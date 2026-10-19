@@ -134,7 +134,7 @@ pnpm dev:functions                     # tsup --watch for the bundled functions
 
 # checks
 pnpm -w typecheck && pnpm -w lint && pnpm -w format:check && pnpm -w test
-pnpm test:emulators                    # build functions, then rules + integration tests under emulators:exec
+pnpm test:emulators                    # build functions + the test probe, then rules + integration tests under emulators:exec (firebase.test.json)
 pnpm test:e2e                          # Playwright against emulators (not yet created)
 ```
 

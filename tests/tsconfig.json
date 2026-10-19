@@ -1,7 +1,11 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    // The suite imports the operation manifests from functions/src, which resolve shared this way.
+    "paths": {
+      "@pilotbin/shared": ["../packages/shared/src/index.ts"]
+    }
   },
   "include": ["**/*.ts"],
   "exclude": ["node_modules"]

@@ -10,10 +10,16 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   INTERNAL: 'internal',
 };
 
-/** An expected failure with a stable code. Services throw these; the wrapper maps them. */
+/**
+ * An expected failure with a stable code. Services throw these; the wrapper maps them.
+ * `reason` is for server logs only and never leaves the callable (e.g. why access was denied).
+ */
 export class AppError extends Error {
   override readonly name = 'AppError';
-  constructor(readonly code: ErrorCode) {
+  constructor(
+    readonly code: ErrorCode,
+    readonly reason?: string,
+  ) {
     super(code);
   }
 }

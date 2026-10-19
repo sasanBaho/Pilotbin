@@ -11,6 +11,8 @@ export interface LogContext {
   companyId?: string;
   outcome?: string;
   errorCode?: string;
+  /** Internal rejection reason (AppError.reason); never sent to the caller. */
+  reason?: string;
 }
 
 export function logInfo(message: string, context: LogContext): void {

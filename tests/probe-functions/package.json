@@ -1,0 +1,14 @@
+{
+  "name": "@pilotbin/test-probe-functions",
+  "version": "0.0.0",
+  "private": true,
+  "description": "TEST-ONLY Functions codebase for the emulator suite (D-032). Never deployed: only firebase.test.json references it.",
+  "main": "lib/index.js",
+  "engines": {
+    "node": "22"
+  },
+  "dependencies": {
+    "firebase-admin": "14.5.0",
+    "firebase-functions": "7.4.0"
+  }
+}

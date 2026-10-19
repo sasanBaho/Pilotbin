@@ -24,6 +24,7 @@ export default tseslint.config(
     ignores: [
       '**/node_modules/**',
       'functions/lib/**',
+      'tests/probe-functions/lib/**',
       'apps/web/.next/**',
       'apps/web/out/**',
       'apps/web/next-env.d.ts',
@@ -89,6 +90,53 @@ export default tseslint.config(
         {
           selector: 'TemplateElement[value.raw=/^\\/c(\\/|\\?|$)/]',
           message: 'Build company URLs with companyHref() from lib/routes (D-042).',
+        },
+      ],
+    },
+  },
+  {
+    // Tenant paths are built only from a verified CompanyContext (SECURITY §3.2, D-047): the
+    // membership lookup in company-context.ts and the repository helpers in repo.ts.
+    files: ['functions/src/**/*.ts'],
+    ignores: [
+      'functions/src/core/company-context.ts',
+      'functions/src/core/repo.ts',
+      'functions/src/**/*.test.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Literal[value=/^companies(\\/|$)/]',
+          message: 'Reach tenant data only through core/repo.ts with a CompanyContext (D-047).',
+        },
+        {
+          selector: 'TemplateElement[value.raw=/^companies(\\/|$)/]',
+          message: 'Reach tenant data only through core/repo.ts with a CompanyContext (D-047).',
+        },
+      ],
+    },
+  },
+  {
+    // Production code defines callables only with defineCallable (the production manifest), and
+    // never reaches the test probe (D-032).
+    files: ['functions/src/**/*.ts'],
+    ignores: ['functions/src/testing/**', 'functions/src/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '(^|/)core/callable$|^\\./callable$',
+              importNames: ['createCallableDefiner'],
+              message: 'Use defineCallable; only the test probe binds its own manifest (D-032).',
+            },
+            {
+              regex: '(^|/)testing(/|$)',
+              message: 'Production code must never import the test probe (D-032).',
+            },
+          ],
         },
       ],
     },

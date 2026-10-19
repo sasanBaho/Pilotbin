@@ -70,6 +70,7 @@ tests/             Emulator suites: rules/ (security rules) and integration/ (fu
 docs/              Product, architecture, security, and process documentation
 .github/workflows/ CI
 firebase.json      Emulator ports and deploy config; .firebaserc holds project aliases
+firebase.test.json Same plus the TEST-ONLY probe codebase; used only by test:emulators (D-047)
 ```
 
 The full target layout is in [docs/ARCHITECTURE.md §13](docs/ARCHITECTURE.md).

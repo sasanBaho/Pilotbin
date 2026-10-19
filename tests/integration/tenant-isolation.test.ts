@@ -1,0 +1,346 @@
+import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { auditEntryDocSchema } from '@pilotbin/shared';
+import { collection, getDocs } from 'firebase/firestore';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { OPERATION_MANIFEST } from '../../functions/src/core/operation-manifest';
+import { PROBE_MANIFEST, PROBE_MARKER } from '../../functions/src/testing/probe-manifest';
+import {
+  asAdmin,
+  COMPANY_A,
+  COMPANY_B,
+  COMPANY_UNKNOWN,
+  createActors,
+  DISPLAY_NAMES,
+  FORGED_CLAIMS,
+  seedMember,
+  seedTenants,
+  updateMembership,
+  type Actors,
+} from '../support/actors';
+import { clearAuth, setCustomClaims, type TestUser } from '../support/auth-emulator';
+import { call, type CallResult } from '../support/callables';
+import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
+
+/**
+ * Tenant isolation of the callable pipeline (SECURITY §3.1, §4; TEST_STRATEGY §4–5; D-047).
+ * Every company-scoped operation is listed in OPERATIONS with a valid payload; until product
+ * operations are company-scoped, the test probe (D-032) stands in for them.
+ */
+interface Operation {
+  name: string;
+  managerOnly: boolean;
+  payload: (companyId: unknown) => Record<string, unknown>;
+}
+
+const OPERATIONS: Operation[] = [
+  { name: 'probeMemberRead', managerOnly: false, payload: (companyId) => ({ companyId }) },
+  {
+    name: 'probeManagerWrite',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, role: 'employee' }),
+  },
+];
+
+const DENIED: CallResult = {
+  status: 403,
+  body: { error: { status: 'PERMISSION_DENIED', message: 'PERMISSION_DENIED' } },
+};
+const INVALID: CallResult = {
+  status: 400,
+  body: { error: { status: 'INVALID_ARGUMENT', message: 'INVALID_INPUT' } },
+};
+const UNAUTHENTICATED: CallResult = {
+  status: 401,
+  body: { error: { status: 'UNAUTHENTICATED', message: 'UNAUTHENTICATED' } },
+};
+
+let env: RulesTestEnvironment;
+let actors: Actors;
+
+beforeAll(async () => {
+  assertProjectIsDemo();
+  env = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: { ...emulators.firestore, rules: readRepoFile('firebase/firestore.rules') },
+  });
+});
+
+afterAll(async () => {
+  await env.cleanup();
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await clearAuth();
+  actors = await createActors();
+  await seedTenants(env, actors);
+});
+
+const invoke = (op: Operation, companyId: unknown, user?: TestUser) =>
+  call(op.name, op.payload(companyId), user?.idToken);
+
+function ok(companyId: string, role: string) {
+  return {
+    status: 200,
+    body: { result: expect.objectContaining({ probe: PROBE_MARKER, companyId, role }) as unknown },
+  };
+}
+
+async function auditEntries(companyId: string) {
+  let entries: Array<Record<string, unknown>> = [];
+  await asAdmin(env, async (db) => {
+    const snapshot = await getDocs(collection(db, `companies/${companyId}/auditLog`));
+    entries = snapshot.docs.map((d) => d.data());
+  });
+  return entries;
+}
+
+describe('coverage guard', () => {
+  it('lists every company-scoped operation (probe and product) in this suite', () => {
+    const scoped = Object.entries({ ...OPERATION_MANIFEST, ...PROBE_MANIFEST })
+      .filter(([, spec]) => 'company' in spec)
+      .map(([name]) => name)
+      .sort();
+    expect(OPERATIONS.map((op) => op.name).sort()).toEqual(scoped);
+  });
+
+  it('marks manager-only operations exactly as the manifest capability does', () => {
+    for (const op of OPERATIONS) {
+      const spec = PROBE_MANIFEST[op.name as keyof typeof PROBE_MANIFEST];
+      expect(spec.company.capability === 'manage_members', op.name).toBe(op.managerOnly);
+    }
+  });
+});
+
+describe.each(OPERATIONS)('$name: who may call it', (op) => {
+  it('Anon (no token) is unauthenticated', async () => {
+    expect(await invoke(op, COMPANY_A)).toEqual(UNAUTHENTICATED);
+  });
+
+  it('Alice (manager of A) succeeds on A', async () => {
+    expect(await invoke(op, COMPANY_A, actors.alice)).toEqual(ok(COMPANY_A, 'manager'));
+  });
+
+  it(`Bob (employee of A) ${op.managerOnly ? 'is denied' : 'succeeds'} on A`, async () => {
+    const res = await invoke(op, COMPANY_A, actors.bob);
+    expect(res).toEqual(op.managerOnly ? DENIED : ok(COMPANY_A, 'employee'));
+  });
+
+  it('a member of A cannot act on B, and a member of B cannot act on A', async () => {
+    expect(await invoke(op, COMPANY_B, actors.alice)).toEqual(DENIED);
+    expect(await invoke(op, COMPANY_B, actors.bob)).toEqual(DENIED);
+    expect(await invoke(op, COMPANY_A, actors.carol)).toEqual(DENIED);
+    // Carol is still fine in her own company.
+    expect(await invoke(op, COMPANY_B, actors.carol)).toEqual(ok(COMPANY_B, 'manager'));
+  });
+
+  it('Dave (no membership) is denied on A and B', async () => {
+    expect(await invoke(op, COMPANY_A, actors.dave)).toEqual(DENIED);
+    expect(await invoke(op, COMPANY_B, actors.dave)).toEqual(DENIED);
+  });
+
+  it('Eve (removed from A, was a manager) is denied on A', async () => {
+    expect(await invoke(op, COMPANY_A, actors.eve)).toEqual(DENIED);
+  });
+
+  it('Mallory (forged platformAdmin/role/company claims) gets exactly what Dave gets', async () => {
+    for (const companyId of [COMPANY_A, COMPANY_B, COMPANY_UNKNOWN]) {
+      const mallory = await invoke(op, companyId, actors.mallory);
+      expect(mallory).toEqual(DENIED);
+      expect(mallory).toEqual(await invoke(op, companyId, actors.dave));
+    }
+  });
+});
+
+describe.each(OPERATIONS)('$name: the company ID is untrusted input', (op) => {
+  const malformed: Array<[string, unknown]> = [
+    ['empty', ''],
+    ['uppercase', COMPANY_A.toUpperCase()],
+    ['too short', COMPANY_A.slice(1)],
+    ['too long', `${COMPANY_A}a`],
+    ['padded', ` ${COMPANY_A}`],
+    ['a path', `${COMPANY_A}/members/x`],
+    ['traversal', '../users'],
+    ['a number', 123],
+    ['null', null],
+    ['an array', [COMPANY_A]],
+    ['an object', { id: COMPANY_A }],
+  ];
+
+  it.each(malformed)('%s → INVALID_INPUT for members and non-members alike', async (_l, value) => {
+    expect(await invoke(op, value, actors.alice)).toEqual(INVALID);
+    expect(await invoke(op, value, actors.dave)).toEqual(INVALID);
+  });
+
+  it('missing → INVALID_INPUT', async () => {
+    const rest = Object.fromEntries(
+      Object.entries(op.payload(COMPANY_A)).filter(([key]) => key !== 'companyId'),
+    );
+    expect(await call(op.name, rest, actors.alice.idToken)).toEqual(INVALID);
+  });
+
+  it('an unknown company is indistinguishable from an existing one the caller is not in', async () => {
+    for (const user of [actors.alice, actors.bob, actors.carol, actors.dave, actors.mallory]) {
+      const unknown = await invoke(op, COMPANY_UNKNOWN, user);
+      expect(unknown).toEqual(DENIED);
+      // Carol is not in A; everyone else here is not in B.
+      const existing = await invoke(op, user === actors.carol ? COMPANY_A : COMPANY_B, user);
+      expect(unknown).toEqual(existing);
+    }
+  });
+});
+
+describe('no enumeration: every denial is byte-identical', () => {
+  it('not a member, removed, unknown company, wrong role, and forged claims all look the same', async () => {
+    const [read, write] = OPERATIONS as [Operation, Operation];
+    const denials = await Promise.all([
+      invoke(read, COMPANY_A, actors.dave), // signed in, no membership
+      invoke(read, COMPANY_UNKNOWN, actors.dave), // company does not exist
+      invoke(read, COMPANY_A, actors.carol), // member elsewhere
+      invoke(read, COMPANY_A, actors.eve), // removed
+      invoke(read, COMPANY_A, actors.mallory), // forged claims
+      invoke(read, COMPANY_UNKNOWN, actors.alice), // member elsewhere, unknown company
+      invoke(write, COMPANY_A, actors.bob), // member, insufficient role
+      invoke(write, COMPANY_B, actors.alice), // manager elsewhere
+    ]);
+    for (const denial of denials) expect(denial).toEqual(DENIED);
+  });
+});
+
+describe('roles come only from members/{uid} in the target company', () => {
+  const [read, write] = OPERATIONS as [Operation, Operation];
+
+  it("ignores a forged role/platformAdmin claim in Bob's own token", async () => {
+    const forgedBob = await setCustomClaims(actors.bob, FORGED_CLAIMS);
+    expect(await invoke(write, COMPANY_A, forgedBob)).toEqual(DENIED);
+    expect(await invoke(write, COMPANY_B, forgedBob)).toEqual(DENIED);
+    expect(await invoke(read, COMPANY_A, forgedBob)).toEqual(ok(COMPANY_A, 'employee'));
+  });
+
+  it('rejects a role or identity smuggled into the payload of an operation that has no such field', async () => {
+    for (const extra of [
+      { role: 'manager' },
+      { uid: actors.alice.uid },
+      { actorUid: actors.alice.uid },
+      { platformAdmin: true },
+      { status: 'active' },
+    ]) {
+      const res = await call(read.name, { companyId: COMPANY_A, ...extra }, actors.bob.idToken);
+      expect(res, JSON.stringify(extra)).toEqual(INVALID);
+    }
+  });
+
+  it("never treats a payload `role` field (a target role) as the caller's role", async () => {
+    const asBob = await call(
+      write.name,
+      { companyId: COMPANY_A, role: 'manager' },
+      actors.bob.idToken,
+    );
+    expect(asBob).toEqual(DENIED);
+    const asDave = await call(
+      write.name,
+      { companyId: COMPANY_A, role: 'manager' },
+      actors.dave.idToken,
+    );
+    expect(asDave).toEqual(DENIED);
+    // And it cannot demote the caller either: Alice stays a manager.
+    const asAlice = await call(
+      write.name,
+      { companyId: COMPANY_A, role: 'employee' },
+      actors.alice.idToken,
+    );
+    expect(asAlice).toEqual(ok(COMPANY_A, 'manager'));
+  });
+});
+
+describe('membership changes take effect on the very next call (same token)', () => {
+  const [read, write] = OPERATIONS as [Operation, Operation];
+
+  it('a removed member loses access immediately', async () => {
+    expect(await invoke(read, COMPANY_A, actors.bob)).toEqual(ok(COMPANY_A, 'employee'));
+    await updateMembership(env, COMPANY_A, actors.bob, { status: 'removed' });
+    expect(await invoke(read, COMPANY_A, actors.bob)).toEqual(DENIED);
+  });
+
+  it('a demoted manager loses manager operations immediately', async () => {
+    expect(await invoke(write, COMPANY_A, actors.alice)).toEqual(ok(COMPANY_A, 'manager'));
+    await updateMembership(env, COMPANY_A, actors.alice, { role: 'employee' });
+    expect(await invoke(write, COMPANY_A, actors.alice)).toEqual(DENIED);
+    expect(await invoke(read, COMPANY_A, actors.alice)).toEqual(ok(COMPANY_A, 'employee'));
+  });
+
+  it('a re-activated member regains access (status is read each time, not cached)', async () => {
+    await updateMembership(env, COMPANY_A, actors.eve, { status: 'active' });
+    expect(await invoke(read, COMPANY_A, actors.eve)).toEqual(ok(COMPANY_A, 'manager'));
+  });
+});
+
+describe('one user in two companies with different roles', () => {
+  const [read, write] = OPERATIONS as [Operation, Operation];
+
+  beforeEach(async () => {
+    // Alice: manager of A (canonical) and employee of B.
+    await asAdmin(env, (db) =>
+      seedMember(db, COMPANY_B, actors.alice, DISPLAY_NAMES.alice, 'employee'),
+    );
+  });
+
+  it('evaluates the role per company', async () => {
+    expect(await invoke(write, COMPANY_A, actors.alice)).toEqual(ok(COMPANY_A, 'manager'));
+    expect(await invoke(write, COMPANY_B, actors.alice)).toEqual(DENIED);
+    expect(await invoke(read, COMPANY_B, actors.alice)).toEqual(ok(COMPANY_B, 'employee'));
+    expect(await invoke(read, COMPANY_A, actors.alice)).toEqual(ok(COMPANY_A, 'manager'));
+  });
+
+  it('removal from one company leaves the other untouched', async () => {
+    await updateMembership(env, COMPANY_A, actors.alice, { status: 'removed' });
+    expect(await invoke(read, COMPANY_A, actors.alice)).toEqual(DENIED);
+    expect(await invoke(read, COMPANY_B, actors.alice)).toEqual(ok(COMPANY_B, 'employee'));
+  });
+
+  it('writes land only in the company that authorized them', async () => {
+    await invoke(write, COMPANY_A, actors.alice);
+    expect(await auditEntries(COMPANY_A)).toHaveLength(1);
+    expect(await auditEntries(COMPANY_B)).toHaveLength(0);
+  });
+});
+
+describe('audit writer (through probeManagerWrite)', () => {
+  const write = OPERATIONS[1] as Operation;
+
+  it('writes one schema-valid entry in the caller’s company, actor from the server', async () => {
+    const res = await invoke(write, COMPANY_A, actors.alice);
+    const auditId = (res.body.result as { auditId: string }).auditId;
+    const entries = await auditEntries(COMPANY_A);
+    expect(entries).toHaveLength(1);
+    const [entry] = entries;
+    expect(auditEntryDocSchema.safeParse(entry).success).toBe(true);
+    expect(entry).toMatchObject({
+      action: 'probe.write',
+      actorType: 'user',
+      actorUid: actors.alice.uid,
+      actorName: DISPLAY_NAMES.alice,
+      targetType: 'member',
+      metadata: { targetRole: 'employee' },
+    });
+    expect(typeof auditId).toBe('string');
+    expect(await auditEntries(COMPANY_B)).toHaveLength(0);
+  });
+
+  it('no denied call writes anything, in any company', async () => {
+    await Promise.all([
+      invoke(write, COMPANY_A, actors.bob),
+      invoke(write, COMPANY_A, actors.carol),
+      invoke(write, COMPANY_A, actors.dave),
+      invoke(write, COMPANY_A, actors.eve),
+      invoke(write, COMPANY_A, actors.mallory),
+      invoke(write, COMPANY_B, actors.alice),
+      invoke(write, COMPANY_UNKNOWN, actors.alice),
+      invoke(write, COMPANY_A),
+    ]);
+    for (const companyId of [COMPANY_A, COMPANY_B, COMPANY_UNKNOWN]) {
+      expect(await auditEntries(companyId), companyId).toHaveLength(0);
+    }
+  });
+});

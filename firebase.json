@@ -16,6 +16,7 @@
         "src",
         "tsconfig.json",
         "tsup.config.ts",
+        "tsup.probe.config.ts",
         "vitest.config.mts",
         "**/*.map",
         "**/*.log",

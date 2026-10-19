@@ -2,12 +2,17 @@ import { randomUUID } from 'node:crypto';
 
 import type { OperationClass } from '@pilotbin/shared';
 import { onCall, type CallableOptions, type CallableRequest } from 'firebase-functions/v2/https';
-import type { z } from 'zod';
+import { z } from 'zod';
 
+import { withCompanyContext, type CompanyContext } from './company-context';
 import { FUNCTIONS_REGION } from './config';
 import { AppError, toHttpsError } from './errors';
-import { logInfo, logUnexpected } from './logger';
-import { OPERATION_MANIFEST, type OperationName } from './operation-manifest';
+import { logInfo, logUnexpected, type LogContext } from './logger';
+import {
+  OPERATION_MANIFEST,
+  type OperationManifest,
+  type OperationSpec,
+} from './operation-manifest';
 import { allowAllRateLimiter, type RateLimiter } from './rate-limit';
 
 /** Caller identity, taken only from the verified ID token (never from input). */
@@ -20,14 +25,20 @@ export interface AuthContext {
 }
 
 /** `auth: 'required'` callables get a non-null AuthContext: the wrapper is the only auth gate. */
-type AuthFor<Name extends OperationName> =
-  (typeof OPERATION_MANIFEST)[Name]['auth'] extends 'required' ? AuthContext : AuthContext | null;
+type AuthFor<Spec extends OperationSpec> = Spec['auth'] extends 'required'
+  ? AuthContext
+  : AuthContext | null;
 
-export interface CallableContext<Name extends OperationName, Input> {
+/** Company-scoped callables get the verified CompanyContext; others get none. */
+type CompanyFor<Spec extends OperationSpec> = Spec extends { company: object }
+  ? { company: CompanyContext }
+  : { company?: never };
+
+export type CallableContext<Spec extends OperationSpec, Input> = {
   input: Input;
-  auth: AuthFor<Name>;
+  auth: AuthFor<Spec>;
   requestId: string;
-}
+} & CompanyFor<Spec>;
 
 /** App Check: enforced everywhere except the local emulator (D-039). */
 export function shouldEnforceAppCheck(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -53,18 +64,20 @@ export function callableOptions(env: NodeJS.ProcessEnv = process.env): CallableO
   return { region: FUNCTIONS_REGION, enforceAppCheck: shouldEnforceAppCheck(env) };
 }
 
-/**
- * Entitlement step (D-032). Only `account` operations exist before the resolver (Phase 2) and
- * `withCompanyContext` (Phase 1 task 4); any other class is refused at definition time so no
- * company operation can ship without them.
- */
-function assertEntitlementSupported(name: string, operationClass: OperationClass): void {
-  if (operationClass !== 'account') {
-    throw new Error(
-      `Callable "${name}" has class "${operationClass}", which needs withCompanyContext and the entitlement resolver`,
-    );
-  }
+/** Which operation classes a definer may serve (the entitlement step, D-032). */
+export interface EntitlementStep {
+  supportsClass(operationClass: OperationClass): boolean;
 }
+
+/**
+ * Phase 1 entitlement step (D-032, D-047). The resolver arrives in Phase 2; until then only
+ * `account` operations, which ARCHITECTURE §7.3 allows in every access mode, can be defined.
+ * Any other class is refused at definition time, so no read/write/export/billing callable can
+ * ship without entitlement enforcement.
+ */
+export const phase1Entitlement: EntitlementStep = {
+  supportsClass: (operationClass) => operationClass === 'account',
+};
 
 function authFromRequest(request: CallableRequest): AuthContext | null {
   if (!request.auth) return null;
@@ -79,46 +92,108 @@ function authFromRequest(request: CallableRequest): AuthContext | null {
   };
 }
 
-interface Definition<Name extends OperationName, Schema extends z.ZodType, Result> {
+interface Definition<
+  Spec extends OperationSpec,
+  Name extends string,
+  Schema extends z.ZodType,
+  Result,
+> {
   name: Name;
   input: Schema;
-  handler: (context: CallableContext<Name, z.output<Schema>>) => Promise<Result> | Result;
+  handler: (context: CallableContext<Spec, z.output<Schema>>) => Promise<Result> | Result;
   rateLimiter?: RateLimiter;
 }
 
-/**
- * The single entry pipeline for every callable: auth → input schema (unknown keys rejected) →
- * rate limit → entitlement → handler → stable error mapping. Class and auth mode come from the
- * operation manifest, so a handler cannot declare something the manifest does not say.
- */
-export function defineCallable<Name extends OperationName, Schema extends z.ZodType, Result>(
-  definition: Definition<Name, Schema, Result>,
+function assertDefinable(
+  name: string,
+  spec: OperationSpec,
+  input: z.ZodType,
+  step: EntitlementStep,
 ) {
-  const { name, input, handler, rateLimiter = allowAllRateLimiter } = definition;
-  const { operationClass, auth: authMode } = OPERATION_MANIFEST[name];
-  assertSafeRuntime();
-  assertEntitlementSupported(name, operationClass);
-
-  return onCall<unknown, Promise<Result>>(callableOptions(), async (request) => {
-    const requestId = randomUUID();
-    const auth = authFromRequest(request);
-    const logContext = { requestId, operation: name, uid: auth?.uid ?? null };
-    try {
-      if (authMode === 'required' && auth === null) throw new AppError('UNAUTHENTICATED');
-      const parsed = input.safeParse(request.data ?? {});
-      if (!parsed.success) throw new AppError('INVALID_INPUT');
-      await rateLimiter.check({ operation: name, uid: auth?.uid ?? null });
-      // Safe: for 'required' callables a null auth was rejected above.
-      const result = await handler({ input: parsed.data, auth: auth as AuthFor<Name>, requestId });
-      logInfo('callable ok', { ...logContext, outcome: 'ok' });
-      return result;
-    } catch (error) {
-      if (error instanceof AppError) {
-        logInfo('callable rejected', { ...logContext, outcome: 'rejected', errorCode: error.code });
-        throw toHttpsError(error.code);
-      }
-      logUnexpected(logContext, error);
-      throw toHttpsError('INTERNAL');
-    }
-  });
+  if (!step.supportsClass(spec.operationClass)) {
+    throw new Error(
+      `Callable "${name}" has class "${spec.operationClass}", which needs the entitlement resolver (Phase 2)`,
+    );
+  }
+  if (spec.company === undefined) return;
+  if (spec.auth !== 'required') {
+    throw new Error(`Company-scoped callable "${name}" must require auth`);
+  }
+  if (!(input instanceof z.ZodObject) || !('companyId' in input.shape)) {
+    throw new Error(`Company-scoped callable "${name}" must take a companyId input`);
+  }
 }
+
+/**
+ * Builds `defineCallable` for one manifest. Production code uses only `defineCallable` below
+ * (ESLint forbids importing this elsewhere); the test probe (D-032) binds its own manifest.
+ *
+ * Pipeline: auth → input schema (unknown keys rejected) → rate limit → company context
+ * (membership, status, role → capability) → entitlement → handler → stable error mapping.
+ * Class, auth mode, and company capability come from the manifest, so a handler cannot
+ * declare something the manifest does not say.
+ */
+export function createCallableDefiner<Manifest extends OperationManifest>(
+  manifest: Manifest,
+  entitlement: EntitlementStep,
+) {
+  return function define<Name extends keyof Manifest & string, Schema extends z.ZodType, Result>(
+    definition: Definition<Manifest[Name], Name, Schema, Result>,
+  ) {
+    const { name, input, handler, rateLimiter = allowAllRateLimiter } = definition;
+    const spec = manifest[name];
+    if (spec === undefined) throw new Error(`Callable "${name}" is not in the operation manifest`);
+    assertSafeRuntime();
+    assertDefinable(name, spec, input, entitlement);
+
+    return onCall<unknown, Promise<Result>>(callableOptions(), async (request) => {
+      const requestId = randomUUID();
+      const auth = authFromRequest(request);
+      const log: LogContext = { requestId, operation: name, uid: auth?.uid ?? null };
+      try {
+        if (spec.auth === 'required' && auth === null) throw new AppError('UNAUTHENTICATED');
+        const parsed = input.safeParse(request.data ?? {});
+        if (!parsed.success) throw new AppError('INVALID_INPUT');
+
+        let company: CompanyContext | undefined;
+        if (spec.company === undefined) {
+          await rateLimiter.check({ operation: name, uid: auth?.uid ?? null });
+        } else {
+          if (auth === null) throw new AppError('UNAUTHENTICATED');
+          const claimed = (parsed.data as { companyId: unknown }).companyId;
+          await rateLimiter.check({
+            operation: name,
+            uid: auth.uid,
+            ...(typeof claimed === 'string' ? { companyId: claimed } : {}),
+          });
+          company = await withCompanyContext(auth, claimed, spec.company.capability);
+          log.companyId = company.companyId;
+        }
+
+        // Safe: a null auth for 'required' and a missing company context were rejected above.
+        const context = { input: parsed.data, auth, requestId, company } as CallableContext<
+          Manifest[Name],
+          z.output<Schema>
+        >;
+        const result = await handler(context);
+        logInfo('callable ok', { ...log, outcome: 'ok' });
+        return result;
+      } catch (error) {
+        if (error instanceof AppError) {
+          logInfo('callable rejected', {
+            ...log,
+            outcome: 'rejected',
+            errorCode: error.code,
+            ...(error.reason === undefined ? {} : { reason: error.reason }),
+          });
+          throw toHttpsError(error.code);
+        }
+        logUnexpected(log, error);
+        throw toHttpsError('INTERNAL');
+      }
+    });
+  };
+}
+
+/** The only way production code defines a callable. */
+export const defineCallable = createCallableDefiner(OPERATION_MANIFEST, phase1Entitlement);

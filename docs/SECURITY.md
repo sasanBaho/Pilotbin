@@ -73,7 +73,7 @@ Employee and Manager (per company, explicit membership docs); no other product r
 
 **Mechanisms:** path-based tenancy (D-005); membership-doc checks in rules and functions (D-004); no collection-group client queries; deterministic IDs never derived from raw user input; Storage paths always begin with `companies/{companyId}/`; export/import job IDs are random and also scoped by path.
 
-**Isolation test suite (mandatory, Phase 1, runs in CI):** for every collection and every operation, with users: Alice (manager of A), Bob (employee of A), Carol (manager of B), Dave (no membership), Eve (removed from A) — assert allowed/denied exactly as the table in DATABASE_SCHEMA §8. A new collection without tests fails CI (a test enumerates collections from the schema registry).
+**Isolation test suite (mandatory, Phase 1, runs in CI):** for every collection and every operation, with users: Alice (manager of A), Bob (employee of A), Carol (manager of B), Dave (no membership), Eve (removed from A) — assert allowed/denied exactly as the table in DATABASE_SCHEMA §8. A new collection without tests fails CI (a test enumerates collections from the schema registry). The callable side lives in `tests/integration/tenant-isolation.test.ts` (D-047): every company-scoped operation in the manifest is driven over the real callable protocol by every actor, plus Anon and Mallory, and a guard fails if one is missing.
 
 Special cases:
 - **Users in multiple companies:** roles are evaluated per company; `lastCompanyId` is a hint, never trusted.

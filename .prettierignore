@@ -1,6 +1,7 @@
 pnpm-lock.yaml
 node_modules/
 functions/lib/
+tests/probe-functions/lib/
 apps/web/.next/
 apps/web/out/
 coverage/

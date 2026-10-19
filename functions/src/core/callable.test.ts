@@ -4,13 +4,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const service = vi.hoisted(() => ({ ensureProfile: vi.fn() }));
 vi.mock('../features/profile/service/ensure-profile', () => service);
 vi.mock('firebase-functions/logger', () => ({ info: vi.fn(), error: vi.fn() }));
+const companyContext = vi.hoisted(() => ({ withCompanyContext: vi.fn() }));
+vi.mock('./company-context', () => companyContext);
 
+import { z } from 'zod';
 import * as logger from 'firebase-functions/logger';
 
 import { ensureProfile } from '../features/profile/handlers/ensure-profile';
 import { ping } from '../features/health/handlers/ping';
-import { assertSafeRuntime, callableOptions, shouldEnforceAppCheck } from './callable';
+import {
+  assertSafeRuntime,
+  callableOptions,
+  createCallableDefiner,
+  phase1Entitlement,
+  shouldEnforceAppCheck,
+} from './callable';
 import { AppError } from './errors';
+import type { OperationManifest } from './operation-manifest';
 
 function request(data: unknown, auth?: { uid: string; token: Record<string, unknown> }) {
   return { data, auth, rawRequest: {}, acceptsStreaming: false } as unknown as CallableRequest;
@@ -142,5 +152,154 @@ describe('App Check flag (D-039)', () => {
     expect(callableOptions({ FUNCTIONS_EMULATOR: 'true' })).toMatchObject({
       enforceAppCheck: false,
     });
+  });
+});
+
+describe('company-scoped pipeline (D-047)', () => {
+  const A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const manifest = {
+    teamWrite: {
+      operationClass: 'write',
+      auth: 'required',
+      company: { capability: 'manage_members' },
+    },
+  } as const satisfies OperationManifest;
+  const define = createCallableDefiner(manifest, { supportsClass: () => true });
+  const order: string[] = [];
+  const rateLimiter = {
+    check: vi.fn((key: unknown) => {
+      order.push(`rate:${JSON.stringify(key)}`);
+      return Promise.resolve();
+    }),
+  };
+  const handler = vi.fn((context: unknown) => {
+    order.push('handler');
+    return context;
+  });
+  const teamWrite = define({
+    name: 'teamWrite',
+    input: z.strictObject({ companyId: z.string(), role: z.enum(['employee', 'manager']) }),
+    handler,
+    rateLimiter,
+  });
+  const verified = { companyId: A, uid: 'alice', role: 'employee', capability: 'manage_members' };
+
+  beforeEach(() => {
+    order.length = 0;
+    companyContext.withCompanyContext.mockImplementation(() => {
+      order.push('company');
+      return Promise.resolve(verified);
+    });
+  });
+
+  it('runs auth → input → rate limit (with the claimed company) → company → handler', async () => {
+    await teamWrite.run(request({ companyId: A, role: 'manager' }, alice));
+    expect(order).toEqual([
+      `rate:${JSON.stringify({ operation: 'teamWrite', uid: 'alice', companyId: A })}`,
+      'company',
+      'handler',
+    ]);
+    expect(companyContext.withCompanyContext).toHaveBeenCalledWith(
+      expect.objectContaining({ uid: 'alice' }),
+      A,
+      'manage_members',
+    );
+  });
+
+  it('hands the handler the verified context, not anything from the payload', async () => {
+    await teamWrite.run(request({ companyId: A, role: 'manager' }, alice));
+    expect(handler).toHaveBeenCalledWith(
+      expect.objectContaining({ company: verified, input: { companyId: A, role: 'manager' } }),
+    );
+  });
+
+  it('ignores forged role/admin claims in the token: the manifest capability is always checked', async () => {
+    const forged = {
+      uid: 'bob',
+      token: { email: 'bob@example.com', role: 'manager', platformAdmin: true, admin: true },
+    };
+    companyContext.withCompanyContext.mockRejectedValue(new AppError('PERMISSION_DENIED', 'role'));
+    const error = await rejection(
+      teamWrite.run(request({ companyId: A, role: 'manager' }, forged)),
+    );
+    expect(error.message).toBe('PERMISSION_DENIED');
+    expect(companyContext.withCompanyContext).toHaveBeenCalledWith(
+      { uid: 'bob', email: 'bob@example.com', emailVerified: false, name: undefined },
+      A,
+      'manage_members',
+    );
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('rejects anonymous callers and bad input before any membership lookup', async () => {
+    expect(
+      (await rejection(teamWrite.run(request({ companyId: A, role: 'manager' })))).message,
+    ).toBe('UNAUTHENTICATED');
+    expect(
+      (await rejection(teamWrite.run(request({ companyId: A, role: 'admin' }, alice)))).message,
+    ).toBe('INVALID_INPUT');
+    expect(companyContext.withCompanyContext).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('maps a denial to a bare PERMISSION_DENIED; the internal reason is only logged', async () => {
+    companyContext.withCompanyContext.mockRejectedValue(
+      new AppError('PERMISSION_DENIED', 'not_active'),
+    );
+    const error = await rejection(teamWrite.run(request({ companyId: A, role: 'manager' }, alice)));
+    expect([error.code, error.message, error.details]).toEqual([
+      'permission-denied',
+      'PERMISSION_DENIED',
+      undefined,
+    ]);
+    expect(JSON.stringify(error.toJSON())).not.toContain('not_active');
+    expect(handler).not.toHaveBeenCalled();
+    expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
+      'callable rejected',
+      expect.objectContaining({ errorCode: 'PERMISSION_DENIED', reason: 'not_active' }),
+    );
+  });
+});
+
+describe('definition-time guards', () => {
+  const schema = z.strictObject({ companyId: z.string() });
+
+  it('production defineCallable serves only the account class until the resolver exists', () => {
+    expect(phase1Entitlement.supportsClass('account')).toBe(true);
+    for (const operationClass of ['read', 'write', 'export', 'billing'] as const) {
+      expect(phase1Entitlement.supportsClass(operationClass)).toBe(false);
+    }
+  });
+
+  it('refuses a company-scoped operation that allows anonymous callers', () => {
+    const define = createCallableDefiner(
+      {
+        op: {
+          operationClass: 'account',
+          auth: 'public',
+          company: { capability: 'view_inventory' },
+        },
+      },
+      phase1Entitlement,
+    );
+    expect(() => define({ name: 'op', input: schema, handler: () => null })).toThrow(
+      /must require auth/,
+    );
+  });
+
+  it('refuses a company-scoped operation whose input has no companyId', () => {
+    const define = createCallableDefiner(
+      {
+        op: {
+          operationClass: 'account',
+          auth: 'required',
+          company: { capability: 'view_inventory' },
+        },
+      },
+      phase1Entitlement,
+    );
+    expect(() =>
+      define({ name: 'op', input: z.strictObject({ id: z.string() }), handler: () => null }),
+    ).toThrow(/must take a companyId/);
   });
 });

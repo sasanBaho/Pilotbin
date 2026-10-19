@@ -370,7 +370,8 @@ pilotbin/
 ├─ functions/                            # Cloud Functions 2nd gen (Node 22, TypeScript, bundled)
 │  ├─ src/
 │  │  ├─ index.ts                        # exports only; no logic
-│  │  ├─ core/                           # callable wrapper, withCompanyContext, auth, appCheck, rateLimit, errors, logger, repos/
+│  │  ├─ core/                           # callable wrapper, withCompanyContext (company-context), audit writer, repo helpers, rateLimit, errors, logger
+│  │  ├─ testing/                        # TEST-ONLY probe callables; own entry point, never in the production bundle (D-032, D-047)
 │  │  ├─ features/
 │  │  │  ├─ company/  members/  inventory/  stock/  reference-data/
 │  │  │  ├─ requests/  import/  notifications/
@@ -378,7 +379,7 @@ pilotbin/
 │  │  │  │   └─ each: handlers (callable/trigger) · service (business flow) · repo (data access) · tests
 │  │  ├─ jobs/                           # scheduled functions + task handlers
 │  │  └─ webhooks/                       # stripe (later)
-│  ├─ package.json  tsconfig.json  tsup.config.ts
+│  ├─ package.json  tsconfig.json  tsup.config.ts  tsup.probe.config.ts (test probe → tests/probe-functions)
 ├─ packages/
 │  └─ shared/                            # pure TS, no Firebase imports
 │     ├─ src/

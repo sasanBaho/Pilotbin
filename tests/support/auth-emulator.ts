@@ -58,6 +58,22 @@ export async function markEmailVerified(user: TestUser): Promise<TestUser> {
   return signIn(user);
 }
 
+/**
+ * Puts arbitrary custom claims into the user's future ID tokens (as an attacker who could mint
+ * their own claims would), then returns a fresh token carrying them.
+ */
+export async function setCustomClaims(
+  user: TestUser,
+  claims: Record<string, unknown>,
+): Promise<TestUser> {
+  await post(
+    `${IDENTITY}/projects/${PROJECT_ID}/accounts:update`,
+    { localId: user.uid, customAttributes: JSON.stringify(claims) },
+    OWNER,
+  );
+  return signIn(user);
+}
+
 export async function clearAuth(): Promise<void> {
   await fetch(`${AUTH}/emulator/v1/projects/${PROJECT_ID}/accounts`, {
     method: 'DELETE',

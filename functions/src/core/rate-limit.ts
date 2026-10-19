@@ -1,8 +1,7 @@
-import type { OperationName } from './operation-manifest';
-
 export interface RateLimitKey {
-  operation: OperationName;
+  operation: string;
   uid: string | null;
+  /** The company ID the caller claims, before membership is checked (SECURITY §3.1 step 3). */
   companyId?: string;
 }
 

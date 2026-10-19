@@ -3,6 +3,7 @@ node_modules/
 
 # build output
 functions/lib/
+tests/probe-functions/lib/
 apps/web/.next/
 apps/web/out/
 apps/web/next-env.d.ts

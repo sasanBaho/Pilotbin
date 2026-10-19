@@ -1,0 +1,43 @@
+import { auditEntryDocSchema } from '@pilotbin/shared';
+import { FieldValue, type DocumentReference, type Transaction } from 'firebase-admin/firestore';
+import type { z } from 'zod';
+
+import type { CompanyContext } from './company-context';
+import { companyCollection } from './repo';
+
+/** What a service supplies; the actor and timestamp come from the context and the server. */
+const auditInputSchema = auditEntryDocSchema.omit({
+  actorType: true,
+  actorUid: true,
+  actorName: true,
+  createdAt: true,
+});
+export type AuditInput = z.input<typeof auditInputSchema>;
+
+const ACTOR_NAME_MAX = 80;
+
+/**
+ * Writes one immutable audit entry (DATABASE_SCHEMA §3.24) inside the caller's transaction, so
+ * the entry exists exactly when the audited change does. The company and actor come only from
+ * the verified CompanyContext. An entry that fails the schema is a programming error: it throws
+ * (→ INTERNAL) and the transaction writes nothing.
+ */
+export function writeAudit(
+  tx: Transaction,
+  context: CompanyContext,
+  entry: AuditInput,
+): DocumentReference {
+  const parsed = auditInputSchema.safeParse(entry);
+  if (!parsed.success) throw new Error('Invalid audit entry');
+  const ref = companyCollection(context, 'auditLog').doc();
+  tx.create(ref, {
+    ...parsed.data,
+    actorType: 'user',
+    actorUid: context.uid,
+    ...(context.displayName === null
+      ? {}
+      : { actorName: context.displayName.slice(0, ACTOR_NAME_MAX) }),
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  return ref;
+}

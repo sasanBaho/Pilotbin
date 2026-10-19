@@ -231,6 +231,41 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Collection registry** (`schemas/registry.ts`): every collection path with its schema, read intent, client-write intent (DATABASE_SCHEMA §8), and phase. Tests pin it to the Phase 1 rules paths and to §8; task 6 rules and task 7's coverage test are built from it. New collections are registered here first.
 - **Verified against real data:** the `ensureProfile` emulator tests parse the stored `users/{uid}` document with `userDocSchema`. Write-side validation (server validates a document before writing it) starts with `createCompany` in task 5.
 
+### D-047 — Phase 1 task 4: `withCompanyContext`, audit writer, repository helpers, test probe (2026-10-19)
+- **Company scope is declared in the operation manifest:** an entry may carry `company: { capability }` (a permission-matrix capability, D-046). For those, `defineCallable` requires `auth: 'required'` and an input object with a `companyId` key (checked when the callable is defined), and the pipeline becomes auth → strict input → rate limit (keyed by uid and the *claimed* company) → `withCompanyContext` → entitlement → handler → stable errors (SECURITY §3.1).
+- **`withCompanyContext(auth, companyId, capability)`** (`functions/src/core/company-context.ts`):
+  - The company ID is untrusted input. A malformed value (anything but 32 lowercase hex, D-034) is `INVALID_INPUT` before any read. That outcome depends only on the format, the same for every caller, so it reveals nothing.
+  - The caller's uid must match `uidSchema`, so it cannot change the document path.
+  - Exactly one document is read, `companies/{companyId}/members/{uid}`. The company document is **never** read, so "no such company" and "not a member" run the same code and return the same response.
+  - Access requires `status == 'active'`, the stored `uid` equal to the caller's, and a role that is exactly `employee` or `manager` with the capability. Role and status come **only** from that document; token claims (e.g. a forged `platformAdmin` or `role`) and payload fields are never consulted.
+  - Every denial is the same bare `PERMISSION_DENIED` (`permission-denied`, no details). The reason (`not_member`, `not_active`, `uid_mismatch`, `role`) goes to server logs only.
+  - Membership is read on every call, never cached, so removal or demotion takes effect on the next call with the same token.
+- **The result is a `CompanyContext`** (`companyId`, `uid`, `role`, `capability`, `displayName`), branded so only `withCompanyContext` creates one. Inside a write transaction, `reverifyInTransaction(tx, context)` re-reads the member document and denies if the member was removed, deleted, or changed role since the pipeline check. Services that write use it; the probe does.
+- **Repository helpers** (`core/repo.ts`): `companyDoc(context)` and `companyCollection(context, name)` build tenant paths only from a `CompanyContext`. The name must be a company subcollection in the collection registry (derived by type). ESLint rejects `companies…` path literals anywhere in `functions/src` except `core/company-context.ts` (the membership lookup) and `core/repo.ts`.
+- **Audit writer** (`core/audit.ts`), `writeAudit(tx, context, entry)`:
+  - Writes one entry inside the caller's transaction, so the entry exists exactly when the change does.
+  - The company, `actorType: 'user'`, `actorUid`, and `actorName` (≤ 80 characters) come from the context; `createdAt` is a server timestamp.
+  - The service's part is validated against `auditEntryDocSchema` minus those fields (strict, so actor fields in it are rejected). An invalid entry throws, which surfaces as `INTERNAL`, and nothing is written.
+- **Entitlement step:** unchanged in production. `defineCallable` still serves only `account`-class operations until the Phase 2 resolver; company-scoped `account` operations (e.g. `leaveCompany`) are now possible.
+- **Test probe (D-032):**
+  - `functions/src/testing/` defines `probeMemberRead` (class `read`, any member) and `probeManagerWrite` (class `write`, manager only; its payload has a target `role` field like a future `updateMemberRole`, and it writes an audit entry). They are defined through `createCallableDefiner(PROBE_MANIFEST, allow-all entitlement)`, so **entitlement is not exercised by the probe**.
+  - The probe is kept out of production five ways:
+    1. It is built from its own entry point (`tsup.probe.config.ts`) into `tests/probe-functions/lib`, outside the deployed `functions/` directory.
+    2. `tests/probe-functions` is a private workspace package, needed only so firebase-tools can find the Functions SDK binary in the codebase's own `node_modules`.
+    3. Only `firebase.test.json` (used by `pnpm test:emulators`) adds the `probe` codebase. `firebase.json` is unchanged apart from ignoring `tsup.probe.config.ts`.
+    4. The probe refuses to load unless `FUNCTIONS_EMULATOR=true` and the project starts with `demo-`.
+    5. ESLint forbids production code from importing `src/testing/` or `createCallableDefiner`.
+  - `tests/integration/probe-exclusion.test.ts` proves it, with a positive control on the probe bundle:
+    - The deploy config has one codebase.
+    - The test config is the deploy config plus the probe codebase only.
+    - The deployable `functions/` files are exactly `package.json` and `lib/index.js`.
+    - The production bundle contains no probe names, marker, or `src/testing/` path.
+- **Isolation suite** (`tests/integration/tenant-isolation.test.ts`):
+  - It uses the actors of SECURITY §4 (Alice, Bob, Carol, Dave, Eve, Anon, Mallory with forged `platformAdmin`/`role`/`companyId` claims) over the real callable protocol, for every company-scoped operation.
+  - A guard fails if a product operation becomes company-scoped without being added to the suite.
+  - Seeded documents are checked against the D-046 schemas.
+- **Revisit:** when the first product operation is company-scoped (Phase 2), add it to the isolation suite's operation list and its own standard battery; once the resolver lands, give the probe the real entitlement step.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -285,3 +320,4 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-19 — D-047 added:** Phase 1 task 4 (`withCompanyContext`, audit writer, repository helpers, deploy-proof test probe, tenant-isolation suite).

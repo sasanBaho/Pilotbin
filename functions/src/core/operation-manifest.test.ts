@@ -1,11 +1,19 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import * as callables from '../index';
+import { PROBE_MANIFEST } from '../testing/probe-manifest';
 import { OPERATION_MANIFEST } from './operation-manifest';
 
 describe('operation manifest (D-032)', () => {
   it('lists exactly the callables that src/index.ts exports', () => {
     expect(Object.keys(callables).sort()).toEqual(Object.keys(OPERATION_MANIFEST).sort());
+  });
+
+  it('shares no names with the test probe, and the production entry exports no probe', () => {
+    for (const name of Object.keys(PROBE_MANIFEST)) {
+      expect(OPERATION_MANIFEST).not.toHaveProperty(name);
+      expect(callables).not.toHaveProperty(name);
+    }
   });
 });
 
@@ -19,7 +27,38 @@ describe('entitlement step before the resolver exists', () => {
     const { pingInputSchema } = await import('@pilotbin/shared');
     expect(() =>
       defineCallable({ name: 'ping', input: pingInputSchema, handler: () => null }),
-    ).toThrow(/needs withCompanyContext/);
+    ).toThrow(/needs the entitlement resolver/);
     vi.doUnmock('./operation-manifest');
+  });
+});
+
+describe('test probe entry point (D-032)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('exports exactly the probe manifest', async () => {
+    vi.stubEnv('FUNCTIONS_EMULATOR', 'true');
+    vi.stubEnv('GCLOUD_PROJECT', 'demo-pilotbin');
+    const probe = await import('../testing/probe-entry');
+    expect(Object.keys(probe).sort()).toEqual(Object.keys(PROBE_MANIFEST).sort());
+  });
+
+  it.each([
+    ['in the cloud', { FUNCTIONS_EMULATOR: '', GCLOUD_PROJECT: 'pilotbin-prod' }],
+    [
+      'in the emulator against a real project',
+      { FUNCTIONS_EMULATOR: 'true', GCLOUD_PROJECT: 'pilotbin-dev' },
+    ],
+    [
+      'outside the emulator with a demo project',
+      { FUNCTIONS_EMULATOR: '', GCLOUD_PROJECT: 'demo-pilotbin' },
+    ],
+  ])('refuses to load %s', async (_label, env) => {
+    for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+    await expect(import('../testing/probe-entry')).rejects.toThrow(
+      /only runs in the Functions emulator/,
+    );
   });
 });
