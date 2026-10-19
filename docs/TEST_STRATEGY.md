@@ -69,7 +69,7 @@ Rules coverage report from the emulator is archived in CI; only passing runs jus
 ## 5. Integration tests (functions + emulators)
 
 Every callable gets the **standard battery**:
-1. unauthenticated → `unauthenticated`
+1. unauthenticated → `unauthenticated` (no token, and a token without a uid). **Emulator limit (D-044):** the Functions emulator decodes ID tokens without verifying signatures, so *forged* tokens are accepted there; forged-token rejection is verified only by the cloud smoke check on `pilotbin-dev`.
 2. authenticated non-member → `permission-denied` (same error as nonexistent company)
 3. insufficient role → `permission-denied`
 4. entitlement matrix: `full` ok; `read_only` → `ENTITLEMENT_READ_ONLY` (for write class); `blocked` rejected; export/billing/account classes behave per ARCHITECTURE §7.3

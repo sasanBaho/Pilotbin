@@ -79,7 +79,14 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 **Prerequisite:** Phase 0 Spike B (static-export routing) settled before any UI route (D-030) — done: D-042.
 
-**Status (2026-10-18):** Task 1 implemented and verified locally (static export, `lib/env.ts`, `lib/firebase`, App Check flag, `companyHref`/`readCompanyId`, `CompanyGate` with the no-access screen; see D-042, D-043). Tasks 2–9 not started. Built and tested against the emulators; `pilotbin-dev` is created once the local auth flow works (D-039).
+**Status (2026-10-19):** Task 1 implemented and verified locally (static export, `lib/env.ts`, `lib/firebase`, App Check flag, `companyHref`/`readCompanyId`, `CompanyGate` with the no-access screen; see D-042, D-043). Task 2 implemented and verified locally against the emulators (sign-up/in/out, verification via Firebase's default action page, password reset, Google via the emulator's fake IdP only, `ensureProfile`, and the non-company part of the task 4 wrapper; see D-044, D-045). Tasks 3–9 not started; task 4 keeps `withCompanyContext`, the audit writer, and the test probe.
+
+**Cloud setup checklist for `pilotbin-dev`** (owner creates the project, D-039; each item verified there, not assumed):
+- [ ] Email enumeration protection on; password policy (length ≥ 10) on (SECURITY §2, D-045).
+- [ ] Real Google sign-in works (OAuth client, authorized domains) (D-045).
+- [ ] Forged/unsigned ID tokens are rejected by deployed callables (D-044).
+- [ ] App Check registered (reCAPTCHA Enterprise site key) and enforced on callables (D-039, D-043).
+- [ ] Verification and reset emails arrive and the default action page continues to `/check-email/` (D-041). Built and tested against the emulators; `pilotbin-dev` is created once the local auth flow works (D-039).
 
 **Tasks**
 1. Firebase client init (`lib/firebase`), emulator connection switch (`NEXT_PUBLIC_USE_EMULATORS`), App Check wiring behind a flag (enforced in cloud, off in the emulator; tested both ways; D-039).

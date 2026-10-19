@@ -1,0 +1,24 @@
+import type { ErrorCode } from '@pilotbin/shared';
+import { HttpsError, type FunctionsErrorCode } from 'firebase-functions/v2/https';
+
+const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
+  UNAUTHENTICATED: 'unauthenticated',
+  INVALID_INPUT: 'invalid-argument',
+  PERMISSION_DENIED: 'permission-denied',
+  EMAIL_REQUIRED: 'failed-precondition',
+  RATE_LIMITED: 'resource-exhausted',
+  INTERNAL: 'internal',
+};
+
+/** An expected failure with a stable code. Services throw these; the wrapper maps them. */
+export class AppError extends Error {
+  override readonly name = 'AppError';
+  constructor(readonly code: ErrorCode) {
+    super(code);
+  }
+}
+
+/** The only shape errors leave a callable in: Firebase code + stable machine code, nothing else. */
+export function toHttpsError(code: ErrorCode): HttpsError {
+  return new HttpsError(HTTPS_CODE[code], code);
+}

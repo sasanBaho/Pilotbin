@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
-import axe from 'axe-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { expectNoAxeViolations } from '../../../test-support/axe';
 import type { CompanyAccess } from '../queries/use-company-access';
 
 interface GateTestState {
@@ -44,11 +44,6 @@ function renderGate(query: string, access: CompanyAccess) {
       <Child />
     </CompanyGate>,
   );
-}
-
-async function expectNoAxeViolations(container: HTMLElement) {
-  const results = await axe.run(container);
-  expect(results.violations.map((v) => v.id)).toEqual([]);
 }
 
 beforeEach(() => {

@@ -1,0 +1,136 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { expectNoAxeViolations } from '../../../test-support/axe';
+import { AUTH_MESSAGES } from '../auth-errors';
+
+const api = vi.hoisted(() => ({
+  signInWithEmail: vi.fn(),
+  signUpWithEmail: vi.fn(),
+  sendPasswordReset: vi.fn(),
+}));
+vi.mock('../api/auth-client', () => api);
+
+import { RESET_SENT_MESSAGE, ResetPasswordForm } from './reset-password-form';
+import { SignInForm } from './sign-in-form';
+import { SignUpForm } from './sign-up-form';
+
+const type = (label: RegExp, value: string) => {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+});
+
+describe('SignInForm', () => {
+  it('shows field errors tied to their inputs and does not call the API', async () => {
+    render(<SignInForm />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    const email = await screen.findByLabelText(/email/i);
+    await waitFor(() => {
+      expect(email.getAttribute('aria-invalid')).toBe('true');
+    });
+    const describedBy = email.getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(describedBy)?.textContent).toBe('Enter a valid email address.');
+    expect(api.signInWithEmail).not.toHaveBeenCalled();
+  });
+
+  it('submits normalized values and shows the generic credential error', async () => {
+    api.signInWithEmail.mockRejectedValue({ code: 'auth/user-not-found' });
+    render(<SignInForm />);
+    type(/email/i, '  Ada@Example.COM ');
+    type(/password/i, 'whatever');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(AUTH_MESSAGES.badCredentials);
+    expect(api.signInWithEmail).toHaveBeenCalledWith({
+      email: 'ada@example.com',
+      password: 'whatever',
+    });
+  });
+
+  it('disables submit while a sign-in is in flight (no double submit)', async () => {
+    let finish: () => void = () => undefined;
+    api.signInWithEmail.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    render(<SignInForm />);
+    type(/email/i, 'ada@example.com');
+    type(/password/i, 'whatever');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    const busy = await screen.findByRole('button', { name: 'Signing in…' });
+    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(busy);
+    expect(api.signInWithEmail).toHaveBeenCalledTimes(1);
+    finish();
+    await screen.findByRole('button', { name: 'Sign in' });
+  });
+
+  it('has no axe violations, including with errors shown', async () => {
+    const { container } = render(<SignInForm />);
+    await expectNoAxeViolations(container);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await screen.findByText('Enter a valid email address.');
+    await expectNoAxeViolations(container);
+  });
+});
+
+describe('SignUpForm', () => {
+  it('enforces the minimum password length before calling the API', async () => {
+    render(<SignUpForm />);
+    type(/your name/i, 'Ada');
+    type(/email/i, 'ada@example.com');
+    type(/^password/i, 'short');
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByText('Use at least 10 characters.')).toBeDefined();
+    expect(api.signUpWithEmail).not.toHaveBeenCalled();
+  });
+
+  it('sends name, email, and password, and hides whether the email is registered', async () => {
+    api.signUpWithEmail.mockRejectedValue({ code: 'auth/email-already-in-use' });
+    render(<SignUpForm />);
+    type(/your name/i, '  Ada   Lovelace ');
+    type(/email/i, 'ada@example.com');
+    type(/^password/i, 'long-enough-password');
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(AUTH_MESSAGES.signUpBlocked);
+    expect(api.signUpWithEmail).toHaveBeenCalledWith({
+      displayName: 'Ada Lovelace',
+      email: 'ada@example.com',
+      password: 'long-enough-password',
+    });
+  });
+
+  it('has no axe violations', async () => {
+    const { container } = render(<SignUpForm />);
+    await expectNoAxeViolations(container);
+  });
+});
+
+describe('ResetPasswordForm', () => {
+  it('shows the same confirmation whether or not the account exists', async () => {
+    const shown: string[] = [];
+    for (const outcome of [
+      () => api.sendPasswordReset.mockResolvedValue(undefined),
+      () => api.sendPasswordReset.mockRejectedValue({ code: 'auth/user-not-found' }),
+    ]) {
+      outcome();
+      const { unmount } = render(<ResetPasswordForm />);
+      type(/email/i, 'someone@example.com');
+      fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
+      shown.push((await screen.findByRole('status')).textContent);
+      unmount();
+    }
+    expect(shown).toEqual([RESET_SENT_MESSAGE, RESET_SENT_MESSAGE]);
+  });
+
+  it('reports real failures (e.g. offline) as errors', async () => {
+    api.sendPasswordReset.mockRejectedValue({ code: 'auth/network-request-failed' });
+    render(<ResetPasswordForm />);
+    type(/email/i, 'someone@example.com');
+    fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(AUTH_MESSAGES.network);
+  });
+});

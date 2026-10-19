@@ -41,6 +41,9 @@ pnpm dev:functions    # rebuild the functions bundle on change
 ```
 
 The emulators always run as the `demo-pilotbin` project, which cannot reach real cloud services.
+Emails (verification, password reset) are not sent: open the link from the Auth emulator in the
+Emulator UI at http://127.0.0.1:4000/auth or from the emulator's log. "Continue with Google" shows
+the emulator's fake account picker; real Google sign-in needs the cloud project.
 
 ## Test and build
 

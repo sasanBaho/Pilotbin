@@ -340,7 +340,7 @@ pilotbin/
 │  └─ web/                               # Next.js (App Router) — Vercel project root
 │     ├─ app/
 │     │  ├─ (marketing)/                 # SSG pages: /, /pricing, /terms, /privacy
-│     │  ├─ (auth)/                      # /login /signup /verify-email /reset-password
+│     │  ├─ login/ signup/ check-email/ reset-password/   # auth screens (D-045); no route group needed
 │     │  ├─ onboarding/                  # create company / accept invite
 │     │  ├─ c/                           # authenticated, client-rendered; company via ?company= (D-042), gated by CompanyGate
 │     │  │  ├─ dashboard/
