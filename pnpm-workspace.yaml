@@ -4,9 +4,12 @@ packages:
   - packages/*
   - tests
 
-# Dependency lifecycle scripts are opt-in. esbuild (tsup) verifies its native binary;
-# the other two postinstalls are not needed to build, test, or run the emulators.
+# Dependency lifecycle scripts are opt-in (D-029). esbuild (tsup) verifies its native binary;
+# the others are not needed to build, test, or run the emulators.
 allowBuilds:
   esbuild: true
   '@firebase/util': false
   protobufjs: false
+  # Optional native regex for superstatic (Hosting serving, unused); falls back to RegExp.
+  # Only installed on Node ^22.22.2 || ^24.15.0, so it surfaces in CI before older local Nodes.
+  re2: false
