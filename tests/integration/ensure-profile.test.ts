@@ -1,4 +1,5 @@
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { userDocSchema } from '@pilotbin/shared';
 import { doc, getDoc, setDoc, Timestamp, updateDoc, type DocumentData } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -96,6 +97,8 @@ describe('ensureProfile — behavior', () => {
       'emailVerified',
       'updatedAt',
     ]);
+    // The stored document satisfies the shared schema (DATABASE_SCHEMA §3.1, task 3).
+    expect(userDocSchema.safeParse(data).success).toBe(true);
   });
 
   it('falls back to the email local part when the account has no display name', async () => {
@@ -134,13 +137,15 @@ describe('ensureProfile — behavior', () => {
     });
     const res = await ensure(ada);
     expect(res.body.result).toMatchObject({ status: 'updated' });
-    expect(await profile(ada.uid)).toMatchObject({
+    const after = await profile(ada.uid);
+    expect(after).toMatchObject({
       email: 'ada@example.com',
       displayName: 'Countess',
       locale: 'en-CA',
       lastCompanyId: '0123456789abcdef0123456789abcdef',
       companiesCreatedCount: 3,
     });
+    expect(userDocSchema.safeParse(after).success).toBe(true);
   });
 
   it('creates exactly one profile under concurrent first calls', async () => {

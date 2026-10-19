@@ -382,8 +382,8 @@ pilotbin/
 ├─ packages/
 │  └─ shared/                            # pure TS, no Firebase imports
 │     ├─ src/
-│     │  ├─ schemas/                     # Zod: documents, callable I/O, import rows
-│     │  ├─ types/  constants/  errors/  # error codes shared client/server
+│     │  ├─ schemas/                     # Zod: documents, callable I/O, import rows; registry.ts (collections + access intent)
+│     │  ├─ types/  constants/  errors/  clock/   # error codes shared client/server; Clock (injected time)
 │     │  ├─ permissions/                 # role → capability matrix
 │     │  ├─ entitlement/                 # resolveEntitlement, operation classes, limits
 │     │  ├─ stock/                       # quantity math, precision, low-stock rule

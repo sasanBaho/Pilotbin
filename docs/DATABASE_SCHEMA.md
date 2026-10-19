@@ -3,7 +3,7 @@
 Status: **Draft v0.1 (2026-10-18) — design only. No collection, rule, or index described here exists or has been tested.**
 Related: [ARCHITECTURE](ARCHITECTURE.md) · [SECURITY](SECURITY.md) · [PRODUCT_SPEC](PRODUCT_SPEC.md) · [DECISIONS](DECISIONS.md)
 
-Authoritative TypeScript/Zod definitions will live in `packages/shared/src/schemas/` (D-015). This document defines intent; if code and doc disagree, fix the doc in the same change.
+Authoritative TypeScript/Zod definitions live in `packages/shared/src/schemas/` (D-015): Phase 1 documents in `documents.ts`, and every collection's path, schema, and access intent in the registry `registry.ts` (D-046). This document defines intent; if code and doc disagree, fix the doc in the same change.
 
 ---
 
@@ -91,13 +91,13 @@ Access: **R(self)**. **W(self-limited)** only `displayName`, `lastCompanyId`, `l
 ### 3.3 `companies/{companyId}`
 | Field | Type | Notes |
 |---|---|---|
-| `name` | string | 2–80 chars |
+| `name` | string | 2–80 chars after NFKC + whitespace normalization |
 | `timezone` | string | IANA, e.g. `America/Toronto` |
 | `status` | `'active'\|'deletion_pending'` | |
 | `planId` | string | references `plans/{planId}`; `trial` while trialing |
 | `accessMode` | `'full'\|'read_only'\|'blocked'` | **UI hint only**; never authoritative (D-006) |
 | `accessModeUpdatedAt` | Timestamp | |
-| `settings.units` | string[] | ≤ 50 labels; seeded: piece, roll, sheet, cartridge, metre, litre, kilogram, box |
+| `settings.units` | string[] | 1–50 labels, each ≤ 40 chars, unique ignoring case; defaults come from `platformConfig.defaultUnits` (D-031) |
 | `settings.allowNegativeStock` | boolean | default false |
 | `settings.followUp` | `{ minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 }` | timing limits for the Follow-up action (FR-LOW-03) |
 | `settings.lowStock` | `{ digest: boolean }` | alert tuning (extendable) |
@@ -114,7 +114,7 @@ Access: **R(active member)**, **W server**. Operator scripts use the Admin SDK u
 | `email`, `displayName` | string | snapshots |
 | `role` | `'employee'\|'manager'` | |
 | `status` | `'active'\|'removed'` | `removed` kept for history/audit |
-| `joinedAt`, `invitedBy`, `removedAt?`, `removedBy?` | | |
+| `joinedAt`, `invitedBy`, `removedAt?`, `removedBy?` | | `invitedBy` is `null` for the founding manager |
 
 Access: **R(active member)** (employees can see the member list; needed for "who did this"; U-010), **W server**. The rules' membership check reads this doc (D-004): `status == 'active'`.
 
@@ -263,7 +263,7 @@ Receiving is recorded by a stock movement (`source.type='delivery'`, `refId=requ
 `{ platform: 'ios'|'android'|'web', pushToken, appVersion, createdAt, lastSeenAt, disabledAt? }`. **No client read** (tokens are sensitive); register/remove through callables.
 
 ### 3.24 `auditLog/{auditId}` (immutable)
-`{ action: string (e.g. 'member.role_changed', 'settings.updated', 'import.committed', 'export.requested', 'item.unit_changed', 'company.deletion_requested', 'operator.trial_extended', 'billing.status_changed'), actorType: 'user'|'operator'|'system', actorUid?, actorName?, targetType?, targetId?, summary, metadata (bounded, secrets stripped), requestId, createdAt }`. **R(manager)**; **W server create-only**. Never stores raw IPs/emails unless required for security events.
+`{ action: string (`area.verb`, e.g. 'member.role_changed', 'settings.updated', 'import.committed', 'export.requested', 'item.unit_changed', 'company.deletion_requested', 'operator.trial_extended', 'billing.status_changed'), actorType: 'user'|'operator'|'system', actorUid?, actorName?, targetType?, targetId?, summary, metadata (flat: ≤ 20 keys, primitive values, strings ≤ 500 chars; secrets stripped), requestId, createdAt }`. **R(manager)**; **W server create-only**. Never stores raw IPs/emails unless required for security events.
 
 ### 3.25 (removed) Support grants
 There are no in-product support grants or platform-admin reads of tenant data. Break-glass access is by named owners through cloud IAM and is logged (SECURITY §11).
@@ -274,7 +274,7 @@ There are no in-product support grants or platform-admin reads of tenant data. B
 
 ### 3.26 Global collections
 - **`plans/{planId}`:** `{ name, active, sortOrder, limits: { maxItems, maxMembers, maxImportRows, maxImportFileMb, maxStorageMb, maxCustomFields }, features: { importTemplates, notificationsSms, … }, stripe?: { productId, priceIds: {monthly,yearly} }, updatedAt, updatedBy }` — **R(any signed-in user)**, **W operator script only**. Seeded: `trial`, plus placeholder tiers (pricing is configuration, U-012).
-- **`platformConfig/global`:** `{ trialDays: 30, maxCompaniesPerUser: 5, defaultUnits: string[], defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...} }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031).
+- **`platformConfig/global`:** `{ trialDays: 30, maxCompaniesPerUser: 5, defaultUnits: string[], defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...}, updatedAt, updatedBy }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031).
 - **`billingEvents/{providerEventId}`:** `{ type, receivedAt, processedAt?, companyId?, outcome }` — **no client access.**
 - **`operatorAuditLog/{auditId}`:** every operator-script action (e.g. trial extension, suspension, plan change), mirrored into the affected company's `auditLog` with `actorType: 'operator'`. **No client access.**
 - **`deletedCompanies/{companyId}`:** `{ deletedAt, requestedBy (uid only), finalExportJobId? }` — PII-free tombstone to prevent ID reuse and support billing disputes.

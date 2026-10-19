@@ -1,0 +1,225 @@
+import { z } from 'zod';
+
+import { MEMBER_ROLES, MEMBER_STATUSES } from '../constants/members';
+import {
+  boundedMetadataSchema,
+  companyNameSchema,
+  requestIdSchema,
+  timestampSchema,
+  timeZoneSchema,
+  uidSchema,
+  unitListSchema,
+} from './common';
+import { companyIdSchema } from './ids';
+import { displayNameSchema } from './profile';
+
+/**
+ * Phase 1 document shapes (DATABASE_SCHEMA §3). Strict: unknown keys are rejected, so a write
+ * validated against these cannot carry fields the schema does not define. The server validates
+ * documents it writes; readers may parse what they read.
+ */
+
+const memberRoleSchema = z.enum(MEMBER_ROLES);
+const memberStatusSchema = z.enum(MEMBER_STATUSES);
+const emailSchema = z.email().max(254);
+
+/** users/{uid} — §3.1 (D-033, D-034). */
+export const userDocSchema = z.strictObject({
+  displayName: displayNameSchema,
+  email: emailSchema,
+  emailVerified: z.boolean(),
+  lastCompanyId: companyIdSchema.optional(),
+  locale: z.string().max(35).optional(),
+  companiesCreatedCount: z.number().int().min(0),
+  createdAt: timestampSchema,
+  updatedAt: timestampSchema,
+});
+export type UserDoc = z.infer<typeof userDocSchema>;
+
+/** users/{uid}/memberships/{companyId} — §3.2 (mirror of members/{uid}). */
+export const membershipMirrorDocSchema = z.strictObject({
+  companyId: companyIdSchema,
+  companyName: companyNameSchema,
+  role: memberRoleSchema,
+  status: memberStatusSchema,
+  joinedAt: timestampSchema,
+});
+export type MembershipMirrorDoc = z.infer<typeof membershipMirrorDocSchema>;
+
+/** companies/{cid}/members/{uid} — §3.4. */
+export const memberDocSchema = z.strictObject({
+  uid: uidSchema,
+  email: emailSchema,
+  displayName: displayNameSchema,
+  role: memberRoleSchema,
+  status: memberStatusSchema,
+  joinedAt: timestampSchema,
+  /** null for the founding manager (created by createCompany). */
+  invitedBy: uidSchema.nullable(),
+  removedAt: timestampSchema.optional(),
+  removedBy: uidSchema.optional(),
+});
+export type MemberDoc = z.infer<typeof memberDocSchema>;
+
+export const ACCESS_MODES = ['full', 'read_only', 'blocked'] as const;
+export type AccessMode = (typeof ACCESS_MODES)[number];
+
+const companySettingsSchema = z.strictObject({
+  units: unitListSchema,
+  allowNegativeStock: z.boolean(),
+  followUp: z.strictObject({
+    minHoursBeforeFirst: z
+      .number()
+      .int()
+      .min(1)
+      .max(24 * 30),
+    minHoursBetween: z
+      .number()
+      .int()
+      .min(1)
+      .max(24 * 30),
+    maxPerRequest: z.number().int().min(0).max(20),
+  }),
+  lowStock: z.strictObject({ digest: z.boolean() }),
+  notificationDefaults: z.record(
+    z.string().regex(/^[a-z_.]{1,60}$/),
+    z.array(z.enum(['in_app', 'email', 'push', 'sms'])).max(4),
+  ),
+});
+
+/** companies/{cid} — §3.3. `accessMode` is a UI hint only (D-006). */
+export const companyDocSchema = z.strictObject({
+  name: companyNameSchema,
+  timezone: timeZoneSchema,
+  status: z.enum(['active', 'deletion_pending']),
+  planId: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+  accessMode: z.enum(ACCESS_MODES),
+  accessModeUpdatedAt: timestampSchema,
+  settings: companySettingsSchema,
+  deletion: z
+    .strictObject({
+      requestedBy: uidSchema,
+      requestedAt: timestampSchema,
+      scheduledFor: timestampSchema,
+    })
+    .optional(),
+  createdAt: timestampSchema,
+  createdBy: uidSchema,
+  updatedAt: timestampSchema,
+  version: z.number().int().min(1),
+});
+export type CompanyDoc = z.infer<typeof companyDocSchema>;
+
+export const SUBSCRIPTION_STATUSES = [
+  'trialing',
+  'trial_expired',
+  'active',
+  'past_due',
+  'canceled',
+  'suspended',
+] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+/** companies/{cid}/billing/subscription — §3.7. Server-written only. */
+export const subscriptionDocSchema = z.strictObject({
+  status: z.enum(SUBSCRIPTION_STATUSES),
+  trialStartedAt: timestampSchema,
+  trialEndsAt: timestampSchema,
+  trialExtendedBy: z.string().max(128).optional(),
+  trialExtensionReason: z.string().max(500).optional(),
+  planId: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+  currentPeriodStart: timestampSchema.optional(),
+  currentPeriodEnd: timestampSchema.optional(),
+  cancelAtPeriodEnd: z.boolean(),
+  canceledAt: timestampSchema.optional(),
+  graceEndsAt: timestampSchema.optional(),
+  lastPaymentFailureAt: timestampSchema.optional(),
+  provider: z.enum(['none', 'stripe']),
+  providerCustomerId: z.string().max(255).optional(),
+  providerSubscriptionId: z.string().max(255).optional(),
+  lastProviderEventId: z.string().max(255).optional(),
+  lastProviderEventAt: timestampSchema.optional(),
+  limitOverrides: z.record(z.string(), z.number().int().min(0)).optional(),
+  updatedAt: timestampSchema,
+  version: z.number().int().min(1),
+});
+export type SubscriptionDoc = z.infer<typeof subscriptionDocSchema>;
+
+/** companies/{cid}/auditLog/{id} — §3.24. Immutable; server create-only. */
+export const auditEntryDocSchema = z.strictObject({
+  action: z.string().regex(/^[a-z][a-z_]*\.[a-z][a-z_]*$/),
+  actorType: z.enum(['user', 'operator', 'system']),
+  actorUid: uidSchema.optional(),
+  actorName: z.string().max(80).optional(),
+  targetType: z
+    .string()
+    .regex(/^[a-z][a-z_]{0,39}$/)
+    .optional(),
+  targetId: z.string().max(128).optional(),
+  summary: z.string().min(1).max(300),
+  metadata: boundedMetadataSchema,
+  requestId: requestIdSchema,
+  createdAt: timestampSchema,
+});
+export type AuditEntryDoc = z.infer<typeof auditEntryDocSchema>;
+
+const limitSchema = z.number().int().min(0);
+
+/** plans/{planId} — §3.26. Written only by the seed/operator scripts (D-016). */
+export const planDocSchema = z.strictObject({
+  name: z.string().min(1).max(60),
+  active: z.boolean(),
+  sortOrder: z.number().int(),
+  limits: z.strictObject({
+    maxItems: limitSchema,
+    maxMembers: limitSchema,
+    maxImportRows: limitSchema,
+    maxImportFileMb: limitSchema,
+    maxStorageMb: limitSchema,
+    maxCustomFields: limitSchema,
+  }),
+  features: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/), z.boolean()),
+  stripe: z
+    .strictObject({
+      productId: z.string().max(255),
+      priceIds: z.strictObject({ monthly: z.string().max(255), yearly: z.string().max(255) }),
+    })
+    .optional(),
+  updatedAt: timestampSchema,
+  updatedBy: z.string().min(1).max(128),
+});
+export type PlanDoc = z.infer<typeof planDocSchema>;
+
+/**
+ * platformConfig/global — §3.26, server-only (D-040). The Phase 1 fields are required so a
+ * missing value fails closed instead of falling back to a constant (D-031). Later fields are
+ * optional until the phase that reads them makes them required.
+ */
+export const platformConfigDocSchema = z.strictObject({
+  trialDays: z.number().int().min(1).max(365),
+  maxCompaniesPerUser: z.number().int().min(1).max(100),
+  defaultUnits: unitListSchema,
+  defaultTimezone: timeZoneSchema,
+  graceDays: z.number().int().min(0).max(90).optional(),
+  webhookToleranceHours: z
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 14)
+    .optional(),
+  exportLinkMinutes: z.number().int().min(1).max(60).optional(),
+  exportRetentionDays: z.number().int().min(1).max(365).optional(),
+  importRowLimitDefault: z.number().int().min(1).optional(),
+  featureFlags: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/), z.boolean()).optional(),
+  updatedAt: timestampSchema,
+  updatedBy: z.string().min(1).max(128),
+});
+export type PlatformConfigDoc = z.infer<typeof platformConfigDocSchema>;
+
+/** createCompany input (D-034, D-035): the user types only the name; nothing server-owned. */
+export const createCompanyInputSchema = z.strictObject({
+  name: companyNameSchema,
+  timezone: timeZoneSchema,
+  requestId: requestIdSchema,
+});
+export type CreateCompanyInput = z.input<typeof createCompanyInputSchema>;

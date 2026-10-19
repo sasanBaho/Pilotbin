@@ -1,0 +1,45 @@
+import { isMemberRole, type MemberRole } from '../constants/members';
+
+/**
+ * Role → capability matrix (PRODUCT_SPEC §2). Role-level only: ownership conditions such as
+ * "own pending report" and re-authentication are checked by the service that uses them.
+ * The server enforces this; the UI only reflects it (S-2).
+ */
+export const PERMISSION_MATRIX = {
+  view_inventory: ['employee', 'manager'],
+  view_stock_history: ['employee', 'manager'],
+  adjust_stock: ['employee', 'manager'],
+  report_low_stock: ['employee', 'manager'],
+  view_procurement_status: ['employee', 'manager'],
+  /** Reporter only, while pending (service checks ownership and timing). */
+  send_follow_up: ['employee', 'manager'],
+  /** Reporter only, while pending (service checks ownership). */
+  cancel_own_request: ['employee', 'manager'],
+  receive_items: ['employee', 'manager'],
+  view_own_notifications: ['employee', 'manager'],
+  manage_catalog: ['manager'],
+  configure_stock_levels: ['manager'],
+  /** Mark Ordered, edit arrival estimates, reject/cancel any request, consolidate. */
+  manage_purchasing: ['manager'],
+  import_data: ['manager'],
+  export_data: ['manager'],
+  manage_members: ['manager'],
+  manage_settings: ['manager'],
+  view_audit_log: ['manager'],
+  manage_billing: ['manager'],
+  /** Also needs recent re-authentication and typed confirmation. */
+  delete_company: ['manager'],
+} as const satisfies Record<string, readonly MemberRole[]>;
+
+export type Capability = keyof typeof PERMISSION_MATRIX;
+
+export const CAPABILITIES = Object.keys(PERMISSION_MATRIX) as Capability[];
+
+/**
+ * `role` is typically read from Firestore, so it is `unknown`: anything that is not exactly a
+ * known role (a removed role, a typo, "admin", "owner") has no capabilities.
+ */
+export function hasCapability(role: unknown, capability: Capability): boolean {
+  if (!isMemberRole(role)) return false;
+  return (PERMISSION_MATRIX[capability] as readonly MemberRole[]).includes(role);
+}

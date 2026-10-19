@@ -1,0 +1,102 @@
+import type { z } from 'zod';
+
+import {
+  auditEntryDocSchema,
+  companyDocSchema,
+  memberDocSchema,
+  membershipMirrorDocSchema,
+  planDocSchema,
+  platformConfigDocSchema,
+  subscriptionDocSchema,
+  userDocSchema,
+} from './documents';
+
+/** Who may read via Security Rules (DATABASE_SCHEMA §8). */
+export type ReadAccess =
+  | 'self' // request.auth.uid == {uid}
+  | 'member' // active member of {cid}
+  | 'manager' // active manager of {cid}
+  | 'signed_in'
+  | 'none';
+
+/** What a client may write directly. Business data is always 'none' (D-002). */
+export type ClientWriteAccess =
+  | 'none'
+  /** Update only, of the listed keys, on the caller's own document. */
+  | { selfUpdateOnly: readonly string[] };
+
+export interface CollectionEntry {
+  /** Firestore path pattern; `{name}` marks a wildcard segment. */
+  path: string;
+  schema: z.ZodType;
+  read: ReadAccess;
+  clientWrite: ClientWriteAccess;
+  /** Phase in which the collection (and its rules + rules tests) appears. */
+  phase: number;
+}
+
+/**
+ * Every collection the app uses, with its schema and access intent. Phase 1 task 7's coverage
+ * test fails if an entry here has no rules test; new collections are added here first
+ * (IMPLEMENTATION_PLAN §0 rule 4).
+ */
+export const COLLECTION_REGISTRY = [
+  {
+    path: 'users/{uid}',
+    schema: userDocSchema,
+    read: 'self',
+    clientWrite: { selfUpdateOnly: ['displayName', 'lastCompanyId', 'locale', 'updatedAt'] },
+    phase: 1,
+  },
+  {
+    path: 'users/{uid}/memberships/{cid}',
+    schema: membershipMirrorDocSchema,
+    read: 'self',
+    clientWrite: 'none',
+    phase: 1,
+  },
+  {
+    path: 'companies/{cid}',
+    schema: companyDocSchema,
+    read: 'member',
+    clientWrite: 'none',
+    phase: 1,
+  },
+  {
+    path: 'companies/{cid}/members/{uid}',
+    schema: memberDocSchema,
+    read: 'member',
+    clientWrite: 'none',
+    phase: 1,
+  },
+  {
+    path: 'companies/{cid}/billing/{docId}',
+    schema: subscriptionDocSchema,
+    read: 'manager',
+    clientWrite: 'none',
+    phase: 1,
+  },
+  {
+    path: 'companies/{cid}/auditLog/{auditId}',
+    schema: auditEntryDocSchema,
+    read: 'manager',
+    clientWrite: 'none',
+    phase: 1,
+  },
+  {
+    path: 'plans/{planId}',
+    schema: planDocSchema,
+    read: 'signed_in',
+    clientWrite: 'none',
+    phase: 1,
+  },
+  {
+    path: 'platformConfig/{docId}',
+    schema: platformConfigDocSchema,
+    read: 'none', // server-only (D-040)
+    clientWrite: 'none',
+    phase: 1,
+  },
+] as const satisfies readonly CollectionEntry[];
+
+export type RegisteredPath = (typeof COLLECTION_REGISTRY)[number]['path'];

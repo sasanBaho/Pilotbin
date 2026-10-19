@@ -224,6 +224,13 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 
 ---
 
+### D-046 — Phase 1 task 3: permission matrix, document schemas, collection registry (2026-10-19)
+- **Permission matrix** (`packages/shared/src/permissions/matrix.ts`): the 19 capabilities of PRODUCT_SPEC §2 as `snake_case` names mapped to roles. Role-level only: ownership ("own pending report"), recent login, and typed confirmation are checked by the service using the capability. `hasCapability(role: unknown, …)` grants nothing to any value that is not exactly `employee` or `manager` (no trimming or case folding), because roles are read from Firestore. The test transcribes the spec table independently of the implementation.
+- **Document schemas** (`schemas/documents.ts`) for every Phase 1 collection, all **strict** (unknown keys rejected). Firestore Timestamps are checked structurally (`seconds`, `nanoseconds`, `toMillis()`), since shared code must not import Firebase. New concrete constraints (mirrored in DATABASE_SCHEMA): company name 2–80 characters after NFKC + whitespace normalization; unit labels ≤ 40 characters, 1–50 per list, unique ignoring case; uids match `[A-Za-z0-9_-]{1,128}` (they are document IDs); `requestId` is a UUID; time zones must be accepted by the runtime's `Intl` and match a strict pattern; `members.invitedBy` is `null` for the founding manager; audit `action` is `area.verb`, and audit `metadata` is flat (≤ 20 keys, primitive values, strings ≤ 500 characters); `platformConfig/global` and `plans` carry `updatedAt`/`updatedBy`. `platformConfig` requires the Phase 1 fields (`trialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone`) so missing config fails closed (D-031); later fields are optional until the phase that reads them.
+- **`createCompanyInputSchema`** = `{ name, timezone, requestId }`, strict (D-034, D-035). Defined now; used by task 5.
+- **Collection registry** (`schemas/registry.ts`): every collection path with its schema, read intent, client-write intent (DATABASE_SCHEMA §8), and phase. Tests pin it to the Phase 1 rules paths and to §8; task 6 rules and task 7's coverage test are built from it. New collections are registered here first.
+- **Verified against real data:** the `ensureProfile` emulator tests parse the stored `users/{uid}` document with `userDocSchema`. Write-side validation (server validates a document before writing it) starts with `createCompany` in task 5.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -277,3 +284,4 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-030 … D-041 added** from the owner's answers to the Phase 1 planning questions.
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
+- **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
