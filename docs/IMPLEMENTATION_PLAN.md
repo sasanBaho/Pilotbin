@@ -1,0 +1,271 @@
+# Pilotbin — Implementation Plan
+
+Status: **Draft v0.1 (2026-10-18) — plan only. Nothing is implemented.**
+Related: [PRODUCT_SPEC](PRODUCT_SPEC.md) · [ARCHITECTURE](ARCHITECTURE.md) · [DATABASE_SCHEMA](DATABASE_SCHEMA.md) · [SECURITY](SECURITY.md) · [TEST_STRATEGY](TEST_STRATEGY.md) · [AI_DEVELOPMENT_GUIDE](AI_DEVELOPMENT_GUIDE.md)
+
+The plan is ordered to guide an AI coding assistant **one verified vertical slice at a time**. A phase is complete only when **all** its acceptance criteria are met **and** its required tests pass (TEST_STRATEGY §13).
+
+---
+
+## 0. Ground rules for every phase
+1. Read the relevant docs first; if a change contradicts them, update the docs in the same PR.
+2. Slice vertically: schema + shared types + rules + indexes + function + UI + tests together.
+3. Every new callable: standard test battery (TEST_STRATEGY §5), entry in the operation manifest with its entitlement class, audit where applicable.
+4. Every new collection: schema doc, Zod schema, rules, rules tests, indexes.
+5. Small PRs (≈ one feature slice); CI green before merge.
+6. Record new decisions/open questions in DECISIONS.md.
+7. No Stripe/notification delivery/Capacitor work until their phases.
+
+## 1. Phase overview and dependencies
+
+```mermaid
+flowchart LR
+  P0["P0 Foundations & spikes"] --> P1["P1 Auth, tenancy core,<br/>rules harness, callable wrapper"]
+  P1 --> P2["P2 Members & settings,<br/>audit, entitlement resolver"]
+  P2 --> P3["P3 Reference data & items"]
+  P3 --> P4["P4 Stock & movements,<br/>low-stock, integrity"]
+  P4 --> P5["P5 Dashboard"]
+  P4 --> P6["P6 Low-stock reports,<br/>ordering & receiving"]
+  P4 --> P7["P7 Import"]
+  P3 --> P8["P8 Export & lifecycle,<br/>trial expiry"]
+  P4 --> P9["P9 In-app notifications"]
+  P5 --> P10["P10 Hardening & private beta"]
+  P6 --> P10
+  P7 --> P10
+  P8 --> P10
+  P9 --> P10
+  P10 --> P11["P11 Stripe billing<br/>(before public launch)"]
+  P10 --> P12["P12 Email/push/SMS"]
+  P10 --> P13["P13 Capacitor apps"]
+  P7 --> P14["P14 AI-assisted import"]
+```
+
+P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant should do them sequentially in the listed order.
+
+---
+
+## Phase 0 — Foundations and risk spikes
+
+**Goal:** a verified, reproducible toolchain and answers to the architecture's biggest unknowns, before feature work.
+
+**Prerequisites/owner decisions:** U-001 (region) confirmed before creating Firebase projects; GitHub repo created; Google Cloud billing account (Blaze plan is required for Cloud Functions/Secret Manager/Cloud Tasks).
+
+**Status (2026-10-18):** Tasks 1–4 implemented locally, plus the CI workflow from task 7 (`.github/workflows/ci.yml`, not yet run on GitHub). Verified locally: typecheck, lint, format check, unit tests (8), web + functions builds, emulator suite (6 deny-all rules tests + 3 `ping` smoke tests). Not done: GitHub repo creation, dev dry-run deploy (no cloud project), tasks 5–9. Findings: D-001 (Spike A), D-029.
+
+**Tasks**
+1. Create GitHub repo; pnpm workspace (`apps/web`, `functions`, `packages/shared`); `tsconfig.base.json` with `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; ESLint (incl. import-boundary rules; ban `firebase-admin` in `apps/web`), Prettier, EditorConfig; Husky/lint-staged optional.
+2. Pin current stable versions after verifying compatibility on install (observed registry latest on 2026-10-18, **not yet install-tested**: Next 16.4.x, React 19.3.x, Tailwind 4.3.x, firebase 13.x, firebase-admin 14.5.x, firebase-functions 7.4.x, firebase-tools 15.34.x, Zod 4.6.x, Vitest 5.0.x, Playwright 1.64.x, `@firebase/rules-unit-testing` 6.0.x, exceljs 4.4.x; TypeScript: registry shows 7.x as latest — confirm toolchain compatibility (Next, ESLint, Vitest, firebase-functions) before choosing; fall back to the newest 5.x/6.x if needed).
+3. Firebase project config: `firebase.json` (emulators for auth, firestore, functions, storage; ports), `.firebaserc` aliases (placeholders), empty deny-all `firestore.rules`/`storage.rules`, `firestore.indexes.json`.
+4. **Spike A — Functions in a pnpm monorepo:** a `ping` callable importing `packages/shared`, bundled with tsup, runs in the emulator; document the working deploy recipe (dry-run deploy to `dev` if available).
+5. **Spike B — Capacitor-compatible Next.js:** prove `output: 'export'` build for the authenticated subtree (`/login`, `/c/[companyId]/dashboard` as client components with dynamic params handled client-side, e.g. via a catch-all shell route + `generateStaticParams` strategy). Write the finding to DECISIONS (confirm/adjust D-010).
+6. **Spike C — Rules `get()` cost:** tiny rules + emulator test measuring reads for list queries with membership `get()`; record in DECISIONS (R-06).
+7. CI workflow (GitHub Actions): install, typecheck, lint, unit tests; emulator job skeleton.
+8. Vercel project linked (preview env uses staging Firebase config later); security headers (CSP baseline) in `next.config`.
+9. Seed script skeleton (`scripts/seed-config`), `README` with run instructions, `CLAUDE.md` pointing to the AI guide.
+
+**Acceptance criteria**
+- Fresh clone → `pnpm i && pnpm -w typecheck && pnpm -w test` passes locally and in CI.
+- Emulator suite starts; the `ping` callable returns a value computed from `packages/shared`.
+- Spike findings documented with a go/no-go for D-001, D-010, R-06.
+- No secrets in repo; `.env.example` lists variable **names** only.
+
+**Tests required:** a trivial shared-package unit test, one emulator smoke test (callable), CI green.
+
+---
+
+## Phase 1 — Authentication, tenancy core, rules harness
+
+**Goal:** a signed-in user can create a company and land in a company-scoped shell; isolation is provably enforced.
+
+**Tasks**
+1. Firebase client init (`lib/firebase`), emulator connection switch (`NEXT_PUBLIC_USE_EMULATORS`), App Check wiring (enforcement toggled later).
+2. Auth UI: sign-up, login, email verification, password reset, Google sign-in; auth state hook; route guard (client-side, UX only).
+3. Shared: base Zod schemas, error codes, permission matrix skeleton, `Clock` interface.
+4. Functions core: `callable` wrapper with token/App Check/validation/rate limit/error mapping; `withCompanyContext`; audit writer; repository base helpers; structured logger with `requestId`.
+5. `createCompany` callable (transaction: company, manager membership, mirror, subscription `trialing`, default units, audit).
+6. Firestore rules v1 (deny-all default + paths for `users`, `companies`, `members`, `memberships`, `plans`, `billing`, `auditLog`), Storage rules deny-all, `firestore.indexes.json` baseline.
+7. **Rules test harness** with actor fixtures (SECURITY §4) and the schema-registry coverage test.
+8. Onboarding screens: create company; company switcher; `/c/{companyId}` layout loads membership & company doc.
+9. Measure and record rules `get()` read cost (R-06 follow-up).
+
+**Acceptance criteria**
+- A new verified user can create a company; the trial dates equal `platformConfig.trialDays`; unverified users cannot.
+- Direct SDK writes to every tenant path fail; cross-tenant reads fail (all actors in the fixture matrix).
+- Every callable passes the standard battery; unknown keys rejected.
+- UI is responsive and axe-clean on login/onboarding.
+
+**Tests required:** rules tests (Phase-1 paths, 100 % of listed paths), integration tests for `createCompany`, component tests for auth forms, E2E journey 1 (partial).
+
+---
+
+## Phase 2 — Members, settings, audit, entitlement resolver
+
+**Goal:** team management, company settings, audit trail, and the server-side entitlement mechanism that all later writes use.
+
+**Tasks**
+1. Shared: `resolveEntitlement`, operation classes, limit lookup (`getLimit`), plans/config schemas; wrapper integration (every write declares a class; operation manifest).
+2. Seed `plans` (`trial` + placeholders) and `platformConfig/global` (script, emulator + dev).
+3. Callables: `inviteMember`, `revokeInvite`, `acceptInvite`, `updateMemberRole`, `removeMember`, `leaveCompany`, `updateCompanySettings`, `getEntitlement`.
+4. Last-manager protection; plan limit `maxMembers`; recent-login (`auth_time`) enforcement.
+5. UI: members page (invite link copy for MVP), role change/removal, settings page (name, timezone, units, employee policy), trial banner using `getEntitlement`.
+6. Audit log page (manager) with pagination.
+7. Scheduler `sweepTrials` (trial → `trial_expired`, display hint) and the first operator scripts in `scripts/operator/` (`extend-trial`, `suspend-company`: IAM-authenticated, dry-run by default on prod, audited in `operatorAuditLog` + company `auditLog`). There is no platform-admin claim, role, callable, or UI (D-024).
+8. Rules v2 for invites, usage, and settings.
+
+**Acceptance criteria**
+- Role matrix enforced server-side; removed members lose access immediately; last-manager rule holds under concurrent attempts.
+- A company past `trialEndsAt` is denied writes even if `sweepTrials` hasn't run; read-only banner appears; export class still allowed (stub until P8).
+- Audit entries appear for all actions listed in FR-AUD-01 implemented so far.
+
+**Tests required:** resolver unit tests (full table), contract test over the operation manifest (all modes), member/invite integration tests incl. races, rules tests for new paths, E2E journey 2.
+
+---
+
+## Phase 3 — Reference data and inventory items
+
+**Goal:** managers can model their inventory; everyone can browse and search it.
+
+**Tasks**
+1. Shared schemas: item, category, supplier, location, custom field; quantity precision helpers (first version); normalization (`nameLower`, `skuLower`).
+2. Uniqueness guards (`uniq` docs) and transaction helpers.
+3. Callables: CRUD/archive for categories, suppliers, locations, custom fields; `createItem`, `updateItem`, `archiveItem`, `restoreItem` (initial quantity ⇒ `initial` movement stub completed in P4 — **create the movement in this phase** to avoid items without history); `createUploadIntent` + `attachItemPhoto`.
+4. Storage rules v1 (intent-based uploads) + image validation/re-encode pipeline.
+5. Indexes for item list/search/facets (DATABASE_SCHEMA §5).
+6. UI: item list (search prefix, filters, sort, pagination), item detail/edit, create item, photo upload, reference-data management, custom fields UI. Empty states, loading, errors, mobile-first.
+7. Plan limit `maxItems` enforcement via `meta/usage`.
+
+**Acceptance criteria**
+- Items can be created/edited/archived with all fields in FR-INV-01; SKU unique case-insensitively; plan limits enforced at boundary.
+- Search/filter/sort work with the documented facet strategy; read-cost budget for the list meets target.
+- Photos are validated/re-encoded; direct upload without intent is denied.
+- Unit change guarded and audited (FR-INV-09).
+
+**Tests required:** schema/unit tests, integration battery per callable, race tests (SKU/name uniqueness, plan limit), storage rules tests, component/a11y tests, E2E journey 3 (items part).
+
+---
+
+## Phase 4 — Stock adjustments, movement history, low-stock
+
+**Goal:** trustworthy quantities with full history and correct low-stock detection.
+
+**Tasks**
+1. Shared: final quantity math (integer-scaled), low-stock rule.
+2. `adjustStock` (delta/set modes, idempotency, negative-stock rule, employee policy), `correctMovement`.
+3. Triggers: `onMovementCreated` → `item.low_stock`/`item.out_of_stock` events (deterministic IDs, transition-only).
+4. `integrityCheck` job (quantity vs last movement, chain continuity; reports drift to logs/alerts).
+5. UI: quick adjust (sheet/dialog optimized for phones), set-count flow, item history tab with pagination, low-stock badges/filter.
+6. Rules/indexes for `stockMovements`, `events` (server-only).
+
+**Acceptance criteria**
+- Every quantity change has exactly one movement with all required fields; no update/delete path exists (rules + code scan).
+- Concurrency suite (TEST_STRATEGY §6) passes; double-submits are idempotent.
+- Low-stock events fire once per transition.
+
+**Tests required:** unit (math/properties), integration battery, **concurrency tests**, rules tests, component tests, E2E journey 3 (stock part).
+
+---
+
+## Phase 5 — Dashboard and summaries
+
+**Tasks:** dashboard route with `count()` aggregations (active, low, out-of-stock, pending low-stock reports (0 until P6), Ordered/overdue items (0 until P6)), low-stock list with quick actions, recent activity; read-budget instrumentation.
+**Acceptance:** numbers match fixtures; page within read-cost budget; responsive/accessible.
+**Tests:** integration for queries/rules (aggregations allowed to members), component tests, E2E.
+
+---
+
+## Phase 6 — Low-stock reports, ordering, and receiving
+
+**Goal:** the owner's flow end to end: any member reports low stock → manager marks **Ordered** with an **arrival estimate** visible to everyone → reporter can send a throttled **Follow-up** while pending → any member records items received and quantity updates.
+
+**Tasks**
+1. Shared (pure, table-tested): request status machine, follow-up throttle rule, `procurement` derivation, overdue rule.
+2. Callables (ARCHITECTURE §6.4/§12): `reportLowStock`, `sendFollowUp`, `cancelPurchaseRequest`, `rejectPurchaseRequest`, `markOrdered` (one or many requests; arrival estimate **required**; order grouping when several), `updateExpectedArrival`, `receiveItem` (any member; partial or complete). Each runs in a transaction updating the request, `items.procurement`, the `uniq/openreq_{itemId}` guard, request history, and (for receiving) the stock movement.
+3. Events and in-app notifications: `request.created` and `request.follow_up` → managers; `request.ordered`, `request.eta_changed`, `request.received`, `request.rejected` → reporter; scheduled `notifyOverdueOrders` → managers once per overdue order.
+4. UI: "Report low stock" on item and dashboard; item badges "Reported" / "Ordered · arrives <date>" / "Overdue" for all users; request queue for managers with multi-select "Mark as Ordered" (arrival-estimate picker, optional supplier/quantity); Follow-up button disabled until allowed (shows when it becomes available); "Receive" flow (quantity, "order complete?"); prompt "Mark order as received?" when a member increases an Ordered item's quantity.
+5. Rules/indexes: requests, history, and orders readable by all members; all client writes denied; indexes per DATABASE_SCHEMA §5.
+
+**Acceptance criteria**
+- Statuses and transitions follow FR-LOW-02/03 and FR-PUR-01..07; invalid transitions are rejected.
+- After **Mark as Ordered**, every member sees "Ordered" and the arrival estimate on the item, list, and dashboard; read-only companies cannot do any of these actions.
+- Follow-up: refused before the waiting period, for non-reporters, for non-pending requests, and beyond 5; succeeds otherwise and notifies all managers exactly once.
+- Receiving updates quantity via a `delivery` movement attributed to the user; complete clears the Ordered status; partial keeps it with quantity received so far.
+- Only one open request per item, even under concurrent reports.
+- Employees cannot order, reject, or edit estimates.
+
+**Tests required:** integration batteries; state-machine tests (all valid/invalid transitions); follow-up throttling with an injected clock; concurrency (parallel reports for one item, parallel receives, receive vs adjust, double `markOrdered`); rules tests; E2E journey 4.
+
+---
+
+
+## Phase 7 — Excel/CSV import
+
+**Tasks**
+1. Shared import helpers (header detection, mapping heuristics, normalization, row schema) with fixtures.
+2. Upload intents for `import_source`; `createImportJob`, `startParse` (ZIP pre-inspection, limits, exceljs/CSV parsing, no formula evaluation).
+3. Mapping UI (worksheet, header row, column mapping, options, quantity mode with plain-language explanations); templates (`saveImportTemplate`).
+4. `runPreview` (classification, diffs, base versions, error report CSV), preview UI with pagination and filters.
+5. `commitImport` via Cloud Tasks chunks with checkpoints, deterministic movement IDs, conflict detection, aggregated usage updates, one summary event.
+6. Import history, error report download via signed URL (audited).
+7. Plan limits (file size, rows) and entitlement.
+
+**Acceptance criteria**
+- All fixture files behave per TEST_STRATEGY §7; hostile files rejected safely within budgets.
+- Default quantity mode is `set`; `add` only when explicitly selected; nothing writes before confirmation.
+- Interrupted commits resume without duplicates; concurrent edits become conflicts.
+- Exactly one post-import shortage summary; no per-item alerts.
+
+**Tests required:** full import suite, concurrency (§6.6), rules/storage tests, E2E journey 5, performance run (5,000 rows) recorded.
+
+---
+
+## Phase 8 — Export, lifecycle, trial-expiry experience
+
+**Tasks:** `requestExport`/`buildExport` (CSV/XLSX, formula-safe; managers only), signed URLs, retention cleanup; read-only UX polish for expired trials; **company deletion** (re-auth + typed confirmation + final export offer + cancellable grace, default 7 days) and `processCompanyDeletion` (removes all company data, files, and membership mirrors; leaves a PII-free tombstone); `deleteMyAccount`; finalize operator scripts (`extend-trial`, `suspend-company`/`unsuspend-company`, `update-plan`) with dry-run and audit; `sweepTrials` reminders (T-7/T-3/T-1 in-app events).
+**Acceptance:** export works for managers in `read_only` (employees denied); data remains after expiry; deletion grace/cancel flows work and deletion is complete; operator-script actions are audited in both logs and no client path can reach them.
+**Tests:** lifecycle integration tests (incl. complete deletion and tombstone), operator-script tests against the emulator, E2E journey 6.
+
+---
+
+## Phase 9 — In-app notifications
+
+**Tasks:** dispatcher function (event → recipients via defaults/preferences → `notifications` + `deliveries` for `in_app`), notification inbox UI (read/unread, deep links), preference schema/callable with minimal UI (company defaults for managers), dedupe keys, retention job.
+**Acceptance:** duplicate trigger runs produce one notification; import produces a single summary; users see only their notifications; preferences stored for future channels.
+**Tests:** integration (fan-out, dedupe, retries), rules tests, component/E2E.
+
+---
+
+## Phase 10 — Hardening and private beta
+
+**Tasks:** enforce App Check; full CSP/security headers audit; rate-limit tuning; error reporting/monitoring/alerts/budgets; backup (PITR + scheduled) and **restore drill**; performance and read-cost review; accessibility audit incl. manual screen-reader pass; load/stress runs; staging smoke automation; privacy policy/terms drafts (U-005); runbooks; onboarding emails minimal (manual) ; feature flags; manual trial-extension procedure (U-002); dependency audit.
+**Acceptance criteria:** all test suites green in CI; restore drill documented; monitoring/alerts live; no critical/high findings open; beta customers can use the product within trial limits.
+
+---
+
+## Phase 11 — Stripe Billing (required before public launch)
+Design in ARCHITECTURE §7.4. Tasks: Stripe products/prices from `plans`; `createCheckoutSession`/`createPortalSession`; `stripeWebhook` (signature verification, idempotent `billingEvents`, ordering); grace period handling; invoice/receipt links via Portal; billing UI; reconciliation job; dunning emails (with P12 or Stripe emails); Stripe test-mode E2E.
+**Acceptance:** all entitlement scenarios (TEST_STRATEGY §8) pass with real Stripe test events/CLI fixtures; clients cannot alter billing state; manual overrides audited.
+
+## Phase 12 — Email, push, SMS delivery
+Provider selection (U-011); email templates + adapter; device registration; push via FCM/APNs (needs P13 for native tokens); SMS adapter with consent/opt-out; retry/backoff/failure handling; delivery dashboards; per-channel caps; preference UI for channels/alert types.
+
+## Phase 13 — Capacitor packaging
+Static export build profile (from Phase 0 spike), Capacitor iOS/Android projects, native auth flows (Google), App Check native providers, push token registration, deep links, store assets/privacy forms, release pipeline.
+
+## Phase 14 — AI-assisted import (optional)
+Server-side proposal of mapping for unfamiliar layouts; user must confirm; feature-flagged, plan-gated, provider-agnostic, no mandatory dependency; PII/data-processing review (U-005).
+
+---
+
+## Appendix A — Definition of Done (per slice)
+- [ ] Docs updated (spec/schema/security/decisions as applicable)
+- [ ] Shared schemas + types updated
+- [ ] Rules + rules tests (or "no rules change" noted)
+- [ ] Indexes updated and reviewed
+- [ ] Callables/triggers with entitlement class + audit + idempotency
+- [ ] Standard test battery + feature tests
+- [ ] UI: responsive, accessible, loading/empty/error states
+- [ ] Read-cost impact reviewed
+- [ ] CI green; commands and results reported honestly
+
+## Appendix B — Recommended first implementation task
+**Phase 0, Task 1–4:** create the pnpm monorepo skeleton with strict TypeScript, lint/format, CI, the Firebase emulator configuration with deny-all rules, and **Spike A** (a `ping` callable that imports a function from `packages/shared`, bundled and running in the emulator, covered by one test). It is small, low-risk, and de-risks the build/deploy structure everything else sits on.

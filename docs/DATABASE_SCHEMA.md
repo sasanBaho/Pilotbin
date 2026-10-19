@@ -1,0 +1,443 @@
+# Pilotbin — Firestore Database Schema
+
+Status: **Draft v0.1 (2026-10-18) — design only. No collection, rule, or index described here exists or has been tested.**
+Related: [ARCHITECTURE](ARCHITECTURE.md) · [SECURITY](SECURITY.md) · [PRODUCT_SPEC](PRODUCT_SPEC.md) · [DECISIONS](DECISIONS.md)
+
+Authoritative TypeScript/Zod definitions will live in `packages/shared/src/schemas/` (D-015). This document defines intent; if code and doc disagree, fix the doc in the same change.
+
+---
+
+## 1. Conventions
+
+| Topic | Convention |
+|---|---|
+| **Tenancy** | All tenant data under `companies/{companyId}/…` (D-005). No tenant collection is top-level. |
+| **Writers** | **W = server only** (Cloud Functions/Admin SDK). **R(role)** = who may read via Security Rules. Clients never write business data (D-002), except where noted `W(self-limited)`. |
+| **IDs** | Firestore auto-IDs, except deterministic IDs where idempotency matters (`stockMovements`, `events`, import row movements, `billingEvents`). Never use user-provided strings (email, SKU, name) as document IDs. |
+| **Timestamps** | Firestore `Timestamp`, set with server time. `createdAt`, `updatedAt` on mutable docs. Display in company timezone. |
+| **Optimistic concurrency** | Mutable business docs carry `version: number` (starts at 1, incremented by server writes). |
+| **Identity snapshots** | Records store `…By` (uid) **and** `…ByName` (display-name snapshot) so history survives user deletion/renames (D-020). |
+| **Normalized search keys** | `nameLower`, `skuLower` = lowercased, trimmed, Unicode-NFKC, single-spaced. Computed by server only. |
+| **Quantities** | JS `number`, rounded by the server to the item's `precision` (0–3) using integer scaled arithmetic (D-007). Never NaN/Infinity. |
+| **Enums** | Lowercase snake_case strings, defined once in `packages/shared/constants`. |
+| **Unbounded growth** | No unbounded arrays in documents. Bounded arrays (e.g. order lines ≤ 200) have explicit caps enforced server-side. Anything that grows → subcollection. |
+| **Soft state** | Archive/status fields rather than deletion for business entities. |
+| **No secrets** | Provider tokens/keys never stored in client-readable docs. Invite tokens stored hashed. |
+
+---
+
+## 2. Collection map
+
+```
+users/{uid}
+  memberships/{companyId}                 # mirror for "my companies" list
+  devices/{deviceId}                      # push tokens (post-MVP)
+
+companies/{companyId}
+  members/{uid}
+  invites/{inviteId}
+  settings-in-doc (company doc fields)
+  meta/usage                              # transactional plan-limit counters
+  meta/counters                           # per-company sequences (e.g. order numbers)
+  billing/subscription                    # server-write only
+  categories/{categoryId}
+  suppliers/{supplierId}
+  locations/{locationId}
+  customFields/{fieldId}
+  items/{itemId}
+  stockMovements/{movementId}             # immutable
+  purchaseRequests/{requestId}            # low-stock report -> ordered -> received
+    history/{historyId}
+  purchaseOrders/{orderId}                # groups requests marked Ordered together
+  importJobs/{jobId}
+    rows/{chunkId}                        # staged rows (≤50 per doc)
+  importTemplates/{templateId}
+  exportJobs/{jobId}
+  events/{eventId}                        # domain events (server)
+  notifications/{notificationId}          # per-recipient, in-app
+  notificationPreferences/{uid}
+  notificationDeliveries/{deliveryId}     # per-channel attempts (server)
+  auditLog/{auditId}                      # immutable
+  uploadIntents/{intentId}                # pre-authorized, expiring Storage uploads
+  uniq/{kind_hash}                        # uniqueness guards (server-only)
+
+plans/{planId}                            # global config
+platformConfig/global                     # trial days, grace days, defaults
+billingEvents/{providerEventId}           # webhook idempotency (post-MVP use)
+operatorAuditLog/{auditId}                # operator-script actions (mirrored to company auditLog)
+deletedCompanies/{companyId}              # PII-free tombstone
+```
+
+---
+
+## 3. Documents
+
+### 3.1 `users/{uid}`
+| Field | Type | Notes |
+|---|---|---|
+| `displayName` | string | max 80; user-editable |
+| `email` | string | mirror of Auth email (lowercase); server-maintained |
+| `emailVerified` | boolean | server-maintained mirror (display only) |
+| `lastCompanyId` | string? | UX convenience |
+| `locale` | string? | |
+| `createdAt`, `updatedAt` | Timestamp | |
+
+Access: **R(self)**. **W(self-limited)** only `displayName`, `lastCompanyId`, `locale`, `updatedAt` (rules `affectedKeys().hasOnly(...)`); everything else server.
+
+### 3.2 `users/{uid}/memberships/{companyId}`
+`{ companyId, companyName (snapshot), role, status: 'active'|'removed', joinedAt }` — **R(self)**, **W server**. Maintained transactionally with `members/{uid}`; `companyName` refreshed on rename. Used for the company switcher (one cheap query instead of a collection-group query).
+
+### 3.3 `companies/{companyId}`
+| Field | Type | Notes |
+|---|---|---|
+| `name` | string | 2–80 chars |
+| `timezone` | string | IANA, e.g. `America/Toronto` |
+| `status` | `'active'\|'deletion_pending'` | |
+| `planId` | string | references `plans/{planId}`; `trial` while trialing |
+| `accessMode` | `'full'\|'read_only'\|'blocked'` | **UI hint only**; never authoritative (D-006) |
+| `accessModeUpdatedAt` | Timestamp | |
+| `settings.units` | string[] | ≤ 50 labels; seeded: piece, roll, sheet, cartridge, metre, litre, kilogram, box |
+| `settings.allowNegativeStock` | boolean | default false |
+| `settings.followUp` | `{ minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 }` | timing limits for the Follow-up action (FR-LOW-03) |
+| `settings.lowStock` | `{ digest: boolean }` | alert tuning (extendable) |
+| `settings.notificationDefaults` | map alertType→channels | manager-configured defaults |
+| `deletion` | `{ requestedBy, requestedAt, scheduledFor }?` | present when `deletion_pending` |
+| `createdAt`, `createdBy`, `updatedAt`, `version` | | |
+
+Access: **R(active member)**, **W server**. Operator scripts use the Admin SDK under cloud IAM (no in-product admin role).
+
+### 3.4 `companies/{cid}/members/{uid}`
+| Field | Type | Notes |
+|---|---|---|
+| `uid` | string | = doc ID |
+| `email`, `displayName` | string | snapshots |
+| `role` | `'employee'\|'manager'` | |
+| `status` | `'active'\|'removed'` | `removed` kept for history/audit |
+| `joinedAt`, `invitedBy`, `removedAt?`, `removedBy?` | | |
+
+Access: **R(active member)** (employees can see the member list; needed for "who did this"; U-010), **W server**. The rules' membership check reads this doc (D-004): `status == 'active'`.
+
+### 3.5 `companies/{cid}/invites/{inviteId}`
+`{ email (lowercase), role, status: 'pending'|'accepted'|'revoked'|'expired', tokenHash, expiresAt, createdBy, createdByName, createdAt, acceptedBy?, acceptedAt?, revokedAt? }`.
+`tokenHash` = SHA-256 of a 256-bit random token that is only shown once in the invite link. **R(manager)**, **W server**. Counts toward `maxMembers` when pending (configurable).
+
+### 3.6 `companies/{cid}/meta/usage` and `meta/counters`
+`usage`: `{ itemCount, activeMemberCount, pendingInviteCount, storageBytes }`. `counters`: `{ purchaseOrder: n }`. **R(manager)** (usage only), **W server** in the same transaction as the operation they gate. During imports they are updated **once per chunk**, not per row, to avoid hot-document contention (R-08).
+
+### 3.7 `companies/{cid}/billing/subscription`
+| Field | Type | Notes |
+|---|---|---|
+| `status` | `'trialing'\|'trial_expired'\|'active'\|'past_due'\|'canceled'\|'suspended'` | server-written (scheduler, webhook, operator script) |
+| `trialStartedAt`, `trialEndsAt` | Timestamp | |
+| `trialExtendedBy?`, `trialExtensionReason?` | | audit companion |
+| `planId` | string | |
+| `currentPeriodStart`, `currentPeriodEnd` | Timestamp? | "paid through" |
+| `cancelAtPeriodEnd` | boolean | |
+| `canceledAt?` | Timestamp | |
+| `graceEndsAt?` | Timestamp | set on payment failure |
+| `lastPaymentFailureAt?` | Timestamp | |
+| `provider` | `'none'\|'stripe'` | |
+| `providerCustomerId?`, `providerSubscriptionId?` | string | opaque IDs; no card data ever |
+| `lastProviderEventId?`, `lastProviderEventAt?` | | debugging/ordering |
+| `limitOverrides?` | map | per-company exceptions (operator script only) |
+| `updatedAt`, `version` | | |
+
+Access: **R(manager)**; **W server only** — no rule or callable allows clients to change these fields.
+
+### 3.8 `categories`, `suppliers`, `locations`
+- **categories:** `{ name, nameLower, status, createdAt, createdBy, updatedAt, version }`
+- **suppliers:** `{ name, nameLower, contactName?, email?, phone?, notes?, status, … }`
+- **locations:** `{ name, nameLower, notes?, status, … }`
+
+`status: 'active'|'archived'`. Uniqueness of `nameLower` enforced by the server via a transaction that also writes a **uniqueness guard**: `companies/{cid}/uniq/{kind}_{hash(nameLower)}` → `{ refId }` (server-only; `kind` ∈ `category|supplier|location|sku`). Avoids query-then-write races. **R(member)**, **W server**.
+
+### 3.9 `customFields/{fieldId}`
+`{ label, type: 'text'|'number'|'date'|'select'|'boolean', options?: string[] (≤100, select), required: boolean (applies to new items), order, status: 'active'|'archived', createdAt, version }`. Max 25 active per company. Items store values keyed by `fieldId` so renaming labels is safe. **R(member)**, **W server**.
+
+### 3.10 `items/{itemId}`
+| Field | Type | Notes |
+|---|---|---|
+| `name`, `nameLower` | string | required, ≤120 |
+| `sku?`, `skuLower?` | string | unique per company via uniqueness guard; ≤64 |
+| `description?` | string | ≤2000 |
+| `categoryId?`, `supplierId?`, `locationId?` | string | references; null if none |
+| `photo?` | `{ path, contentType, sizeBytes, uploadedAt }` | Storage path `companies/{cid}/items/{itemId}/photo` |
+| `custom` | map<fieldId, string\|number\|boolean\|Timestamp> | validated against `customFields` |
+| `unit` | string | one of `settings.units` (or a label added at creation) |
+| `precision` | 0..3 | decimals allowed for this item |
+| `quantity` | number | current stock; ≥ 0 unless negative stock allowed |
+| `minQuantity` | number\|null | null = no threshold tracking |
+| `reorderTarget?` | number | "order up to" |
+| `lowStock` | boolean | **derived**: `minQuantity != null && quantity <= minQuantity` (written with every quantity/min change) |
+| `status` | `'active'\|'archived'` | |
+| `procurement` | `{ state: 'none'\|'reported'\|'ordered', requestId?, reportedAt?, orderedAt?, expectedArrivalAt?, expectedArrivalHasTime?, receivedSoFar? }` | denormalized from the item's single open request; **visible to all members**; written only by request transactions. "Overdue" is derived at read time (`ordered` and `expectedArrivalAt < now`). |
+| `lastMovementAt?` | Timestamp | |
+| `createdAt`, `createdBy`, `createdByName`, `updatedAt`, `updatedBy`, `version` | | |
+
+Access: **R(member)**, **W server**. `quantity`/`lowStock` change **only** inside stock transactions (`adjustStock`, `receiveItem`, import commit, `correctMovement`, item create with initial quantity).
+
+### 3.11 `stockMovements/{movementId}` (immutable)
+| Field | Type | Notes |
+|---|---|---|
+| `itemId` | string | |
+| `itemName`, `unit` | string | snapshots at time of movement |
+| `previousQuantity`, `newQuantity`, `delta` | number | `newQuantity = previousQuantity + delta` (after rounding) |
+| `source` | `{ type: 'manual'\|'delivery'\|'import'\|'initial'\|'correction', refId?: string }` | `refId` = purchase request ID (delivery) / import job ID / corrected movement ID. **There is no `reason` field (D-025).** |
+| `mode?` | `'delta'\|'set'` | how the user entered it (manual) |
+| `performedBy`, `performedByName` | string | |
+| `requestId` | string | idempotency key (movement ID derived deterministically from `(uid, requestId)`) |
+| `correctsMovementId?` | string | for compensating movements |
+| `createdAt` | Timestamp | server time |
+
+Access: **R(member)**, **W server create-only**. No update/delete path exists (D-008). Document ID: `mv_{hash(companyId|uid|requestId)}` for manual and delivery movements; `imp_{jobId}_{rowNo}` for imports.
+
+### 3.12 `purchaseRequests/{requestId}` (low-stock report → ordered → received)
+| Field | Type | Notes |
+|---|---|---|
+| `itemId`, `itemName`, `unit` | string | snapshots at report time |
+| `suggestedQuantity?` | number | optional, from the reporter |
+| `note?` | string | ≤500 |
+| `status` | `'pending'\|'ordered'\|'received'\|'rejected'\|'cancelled'` | |
+| `requestedBy`, `requestedByName`, `createdAt` | | the reporter |
+| `followUpCount`, `lastFollowUpAt?` | number, Timestamp | follow-up throttling (FR-LOW-03); max 5 |
+| `orderedBy?`, `orderedByName?`, `orderedAt?`, `orderedQuantity?`, `supplierId?`, `orderId?` | | set by "Mark as Ordered" |
+| `expectedArrivalAt?`, `expectedArrivalHasTime?` | Timestamp, boolean | arrival estimate (date, optional time); required when `ordered` |
+| `receivedQuantity` | number | running total of received quantity (default 0) |
+| `lastReceivedAt?`, `lastReceivedBy?`, `lastReceivedByName?` | | |
+| `completedAt?`, `completedBy?` | | when the user marked the order complete (`received`) |
+| `decisionNote?`, `decidedBy?`, `decidedAt?` | | rejection/cancel note |
+| `updatedAt`, `version` | | |
+
+**One open request per item** (`pending` or `ordered`), enforced by a server-only guard `uniq/openreq_{itemId}` created at report time and removed when the request becomes `received`, `rejected`, or `cancelled`; the item's `procurement` field mirrors it.
+
+Subcollection `history/{historyId}`: `{ type: 'created'|'follow_up'|'ordered'|'eta_changed'|'received_partial'|'received_complete'|'rejected'|'cancelled', fromStatus?, toStatus?, actorUid, actorName, quantity?, expectedArrivalAt?, at }` — **append-only**.
+
+Access: **R(active member)** — requests are visible to all members (transparency; D-026) — **W server**.
+
+### 3.13 `purchaseOrders/{orderId}` (group of requests marked Ordered together)
+`{ number (from meta/counters), requestIds: string[] (≤50), supplierId?, supplierName?, expectedArrivalAt?, orderedAt, orderedBy, orderedByName, status: 'ordered'|'completed'|'cancelled', note?, createdAt, updatedAt, version }`. Created by `markOrdered` when more than one request is selected (a single request may also get an order record for supplier/number). Per-request estimates remain authoritative. **R(member)**, **W server**.
+
+### 3.14 (merged) Shortage reports
+Low-stock/shortage reports are `purchaseRequests` (§3.12); there is no separate collection.
+
+### 3.15 (removed) Receipts
+Receiving is recorded by a stock movement (`source.type='delivery'`, `refId=requestId`) plus the request's `receivedQuantity` and history entries; there is no separate receipts collection.
+
+
+### 3.16 `importJobs/{jobId}`
+| Field | Notes |
+|---|---|
+| `status` | `uploaded, parsing, needs_mapping, validating, preview_ready, committing, completed, completed_with_errors, failed, cancelled, expired` |
+| `file` | `{ name, sizeBytes, contentType, storagePath, sha256?, kind: 'xlsx'\|'csv' }` |
+| `sheets` | `[{ name, rowCount, colCount }]` (≤50 sheets listed) |
+| `config` | `{ sheetName, headerRow, mapping: {sourceColumn → targetField}, matchKey: 'sku'\|'name', quantityMode: 'set'\|'add'\|'ignore', decimalSeparator, unknownRefs: 'create'\|'blank'\|'error', templateId? }` |
+| `summary` | `{ create, update, unchanged, error, conflict, total }` |
+| `progress` | `{ chunksTotal, chunksDone, lastChunk, lastError? }` (checkpoint for resume) |
+| `report` | `{ errorReportPath?, shortageSummary?: { lowCount, outCount, items[≤20] } }` |
+| `createdBy`, `createdByName`, `createdAt`, `startedAt?`, `completedAt?`, `expiresAt` | |
+| `errorCode?` | |
+
+`rows/{chunkId}`: `{ chunkIndex, rows: [{ rowNo, raw: {...}, normalized?, action: 'create'|'update'|'unchanged'|'error'|'conflict', targetItemId?, baseVersion?, diffs?, errors?: [{field, code, message}], result?: 'applied'|'skipped'|'conflict'|'failed' }] }` (≤50 rows per doc, keeps docs < ~200 KB).
+**R(manager)**, **W server**. Expiry: rows deleted after 30 days; job metadata retained (history).
+
+### 3.17 `importTemplates/{templateId}`
+`{ name, mapping, headerSignature (hash of normalized header names), matchKey, quantityMode, createdBy, createdAt, lastUsedAt }` — **R(manager)**, **W server**. Used to auto-suggest mappings when a new file's `headerSignature` matches.
+
+### 3.18 `exportJobs/{jobId}`
+`{ scope: ['items','movements','requests','orders','suppliers','categories','locations'], format: 'csv'|'xlsx', status: 'queued'|'building'|'ready'|'failed'|'expired', requestedBy, requestedByName, createdAt, completedAt?, storagePath?, sizeBytes?, expiresAt, rowCounts? }` — **R(manager)**, **W server**. Files in `companies/{cid}/exports/{jobId}/…`, downloadable only via short-lived signed URL.
+
+### 3.19 `events/{eventId}`
+`{ type: 'item.low_stock'|'item.out_of_stock'|'request.created'|'request.follow_up'|'request.ordered'|'request.eta_changed'|'request.received'|'request.rejected'|'order.overdue'|'import.completed'|'trial.ending'|'trial.expired'|…, dedupeKey, payload (bounded, no PII beyond ids/names), createdAt, processedAt?, processing: 'pending'|'done'|'failed' }`. Deterministic IDs, e.g. `lowstock_{itemId}_{movementId}`. **No client access.**
+
+### 3.20 `notifications/{notificationId}`
+`{ recipientUid, type, title, body, link? (in-app route), eventId, isRead: boolean, readAt?, createdAt, expiresAt? }`. **R(self: `recipientUid == auth.uid` and active member)**. **W(self-limited)**: update only `isRead` and `readAt` (or via callable). Retention: auto-delete after 90 days.
+
+### 3.21 `notificationPreferences/{uid}`
+`{ channels: { [alertType]: { in_app: boolean, email: boolean, push: boolean, sms: boolean } }, quietHours?: {…}, updatedAt }`. Company defaults live in `settings.notificationDefaults`. **R(self)**; **W server** (callable validates that SMS/push require a verified phone/device, post-MVP).
+
+### 3.22 `notificationDeliveries/{deliveryId}`
+`{ eventId, notificationId?, recipientUid, channel: 'in_app'|'email'|'push'|'sms', status: 'pending'|'sent'|'failed'|'retrying'|'suppressed', attempts, lastAttemptAt?, nextAttemptAt?, errorCode?, providerMessageId?, dedupeKey, createdAt }`. **No client access.** Unique `dedupeKey` per (recipient, channel, window) enforced through deterministic IDs.
+
+### 3.23 `users/{uid}/devices/{deviceId}` (post-MVP)
+`{ platform: 'ios'|'android'|'web', pushToken, appVersion, createdAt, lastSeenAt, disabledAt? }`. **No client read** (tokens are sensitive); register/remove through callables.
+
+### 3.24 `auditLog/{auditId}` (immutable)
+`{ action: string (e.g. 'member.role_changed', 'settings.updated', 'import.committed', 'export.requested', 'item.unit_changed', 'company.deletion_requested', 'operator.trial_extended', 'billing.status_changed'), actorType: 'user'|'operator'|'system', actorUid?, actorName?, targetType?, targetId?, summary, metadata (bounded, secrets stripped), requestId, createdAt }`. **R(manager)**; **W server create-only**. Never stores raw IPs/emails unless required for security events.
+
+### 3.25 (removed) Support grants
+There are no in-product support grants or platform-admin reads of tenant data. Break-glass access is by named owners through cloud IAM and is logged (SECURITY §11).
+
+
+### 3.25a `uploadIntents/{intentId}`
+`{ kind: 'item_photo'|'import_source', path, maxBytes, allowedTypes: string[], createdBy, createdAt, expiresAt (~10 min), used: boolean, usedAt? }`. Created by `createUploadIntent` after role/entitlement/limit checks; read by **Storage Rules** (cross-service lookup) to authorize exactly one upload to `path`. **No client access** through Firestore rules; expired/used intents are purged by a cleanup job.
+
+### 3.26 Global collections
+- **`plans/{planId}`:** `{ name, active, sortOrder, limits: { maxItems, maxMembers, maxImportRows, maxImportFileMb, maxStorageMb, maxCustomFields }, features: { importTemplates, notificationsSms, … }, stripe?: { productId, priceIds: {monthly,yearly} }, updatedAt, updatedBy }` — **R(any signed-in user)**, **W operator script only**. Seeded: `trial`, plus placeholder tiers (pricing is configuration, U-012).
+- **`platformConfig/global`:** `{ trialDays: 30, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...} }` — **R(signed-in)** for non-sensitive subset (or via `getEntitlement`), **W operator script only**.
+- **`billingEvents/{providerEventId}`:** `{ type, receivedAt, processedAt?, companyId?, outcome }` — **no client access.**
+- **`operatorAuditLog/{auditId}`:** every operator-script action (e.g. trial extension, suspension, plan change), mirrored into the affected company's `auditLog` with `actorType: 'operator'`. **No client access.**
+- **`deletedCompanies/{companyId}`:** `{ deletedAt, requestedBy (uid only), finalExportJobId? }` — PII-free tombstone to prevent ID reuse and support billing disputes.
+
+---
+
+## 4. Relationships
+
+```mermaid
+erDiagram
+  USER ||--o{ MEMBERSHIP_MIRROR : has
+  COMPANY ||--o{ MEMBER : has
+  USER ||--o{ MEMBER : "is (uid)"
+  COMPANY ||--|| SUBSCRIPTION : has
+  PLAN ||--o{ COMPANY : "limits for"
+  COMPANY ||--o{ ITEM : owns
+  CATEGORY ||--o{ ITEM : classifies
+  SUPPLIER ||--o{ ITEM : supplies
+  LOCATION ||--o{ ITEM : stores
+  ITEM ||--o{ STOCK_MOVEMENT : "history of"
+  ITEM ||--o{ PURCHASE_REQUEST : "requested for"
+  PURCHASE_REQUEST }o--o| PURCHASE_ORDER : "grouped in"
+  PURCHASE_REQUEST ||--o{ STOCK_MOVEMENT : "receiving creates"
+  IMPORT_JOB ||--o{ STOCK_MOVEMENT : "creates"
+  COMPANY ||--o{ EVENT : emits
+  EVENT ||--o{ NOTIFICATION : "fans out"
+  NOTIFICATION ||--o{ DELIVERY : "attempted via"
+  COMPANY ||--o{ AUDIT_LOG : records
+```
+
+References are by ID (no cascading deletes). Referenced entities are archived, not deleted (FR-REF-04), so IDs never dangle.
+
+---
+
+## 5. Indexes (composite; single-field indexes are automatic)
+
+Defined in `firebase/firestore.indexes.json`. All collection-scoped unless noted. **Every new query needs an index review** (see AI_DEVELOPMENT_GUIDE).
+
+| Collection | Fields | Supports |
+|---|---|---|
+| `items` | `status ↑, nameLower ↑` | default list, name-prefix search |
+| `items` | `status ↑, skuLower ↑` | SKU-prefix search |
+| `items` | `status ↑, lowStock ↑, nameLower ↑` | low-stock list |
+| `items` | `status ↑, categoryId ↑, nameLower ↑` | category filter |
+| `items` | `status ↑, supplierId ↑, nameLower ↑` | supplier filter |
+| `items` | `status ↑, locationId ↑, nameLower ↑` | location filter |
+| `items` | `status ↑, quantity ↑` | sort by quantity |
+| `items` | `status ↑, updatedAt ↓` | recently changed |
+| `stockMovements` | `itemId ↑, createdAt ↓` | item history |
+| `stockMovements` | `createdAt ↓` (single-field, auto) | recent activity |
+| `stockMovements` | `source.refId ↑, createdAt ↓` | movements of an import or delivery (request) |
+| `stockMovements` | `performedBy ↑, createdAt ↓` | "my activity" |
+| `purchaseRequests` | `status ↑, createdAt ↓` | request queue (all members read) |
+| `purchaseRequests` | `requestedBy ↑, createdAt ↓`; `itemId ↑, createdAt ↓` | "my reports"; item request history |
+| `purchaseOrders` | `status ↑, createdAt ↓` | order list |
+| `items` | `status ↑, procurement.state ↑, procurement.expectedArrivalAt ↑` | Ordered / overdue items |
+| `notifications` | `recipientUid ↑, createdAt ↓`; `recipientUid ↑, isRead ↑, createdAt ↓` | inbox, unread count |
+| `auditLog` | `createdAt ↓`; `action ↑, createdAt ↓`; `actorUid ↑, createdAt ↓` | audit views |
+| `importJobs` / `exportJobs` | `createdAt ↓` | history |
+| **Collection group** `billing` | `status ↑, trialEndsAt ↑` | scheduler: expired trials (server only) |
+| **Collection group** `billing` | `status ↑, graceEndsAt ↑`; `status ↑, currentPeriodEnd ↑` | scheduler: grace/period sweeps |
+| **Collection group** `purchaseRequests` | `status ↑, expectedArrivalAt ↑` | scheduler: overdue-order notifications (server only) |
+| **Collection group** `notificationDeliveries` | `status ↑, nextAttemptAt ↑` | retry worker |
+| **Collection group** `exportJobs`/`importJobs` | `expiresAt ↑` | cleanup |
+
+**Facet strategy:** the UI combines at most **one** facet (category | supplier | location) with the low-stock toggle server-side; additional combinations are filtered client-side over the fetched page. This deliberately avoids the combinatorial index explosion (R-08). Revisit with real usage.
+
+Single-field index exemptions: disable indexing on large/free-text fields (`description`, `note`, `rows.raw`, `payload`) to cut write cost and index storage.
+
+---
+
+## 6. Subscription data model — behavior notes
+
+- **Trial start:** created in `createCompany` transaction with `status='trialing'`, `trialEndsAt = trialStartedAt + platformConfig.trialDays`.
+- **Trial extension:** the operator script `extend-trial` updates `trialEndsAt` + audit; if status was `trial_expired` it returns to `trialing`.
+- **State machine (server-owned):**
+  `trialing → trial_expired` (scheduler/timestamp) · `trialing|trial_expired → active` (checkout success webhook, post-MVP) · `active → past_due` (payment failed webhook; sets `graceEndsAt = now + graceDays`) · `past_due → active` (payment succeeded) · `past_due → canceled/ read-only` (grace elapsed or subscription deleted) · `active → canceled` (cancellation; effective at `currentPeriodEnd`) · any → `suspended` (operator script) and back.
+- **Entitlement result is computed, not stored** (D-006; ARCHITECTURE §7.2). Stored `accessMode` is refreshed only for UI.
+- **Expired trial retains data:** no scheduler deletes data (D-018).
+- **Ordering of webhook events:** record `lastProviderEventAt`; ignore events older than the stored one for the same subscription (Stripe events can arrive out of order).
+
+---
+
+## 7. Query patterns
+
+| Use case | Query | Cost/notes |
+|---|---|---|
+| My companies | `users/{uid}/memberships` where `status=='active'` | 1 query |
+| Item list | `items` where `status=='active'` order by `nameLower` limit 50 + cursor | Paginate; avoid unbounded listeners (R-14) |
+| Name search | `items` where `status=='active'` and `nameLower >= q` and `nameLower <= q+''` order by `nameLower` | prefix only (D-013) |
+| SKU lookup | `items` where `skuLower == q` (or prefix) | exact first |
+| Low-stock list | `items` where `status=='active'` and `lowStock==true` order by `nameLower` limit 50 | |
+| Dashboard counts | `count()` aggregation on: active items; `lowStock==true`; `quantity<=0`; pending requests; items `ordered`; items overdue | ~1 read per 1,000 index entries; **no maintained counters on hot docs** |
+| Item history | `stockMovements` where `itemId==X` order by `createdAt desc` limit 25 + cursor | |
+| Recent activity | `stockMovements` order by `createdAt desc` limit 20 | |
+| Manager request queue | `purchaseRequests` where `status=='pending'` order by `createdAt desc` | |
+| My reports | `purchaseRequests` where `requestedBy==uid` order by `createdAt desc` | any member may also list all requests |
+| Inbox | `notifications` where `recipientUid==uid` order by `createdAt desc` limit 30 | unread count via `count()` with `isRead==false` |
+| Trial sweep (server) | collection group `billing` where `status=='trialing'` and `trialEndsAt<=now` | batched, paged |
+| Export (server) | paged reads by `__name__` per collection | uses Admin SDK; off-peak |
+
+Rules must make permitted queries obviously safe: every member-readable collection is readable in full by any active member of that company, so no query-shape restrictions are needed beyond the company path (notifications still require `recipientUid == uid`).
+
+---
+
+## 8. Security-rule access summary (design intent)
+
+Legend: M = active member, Mgr = active manager, S = self, ✖ = denied.
+
+| Path | Read | Client write |
+|---|---|---|
+| `users/{uid}` | S | S (limited fields) |
+| `users/{uid}/memberships/*` | S | ✖ |
+| `users/{uid}/devices/*` | ✖ | ✖ |
+| `companies/{cid}` | M | ✖ |
+| `…/members/*` | M | ✖ |
+| `…/invites/*` | Mgr | ✖ |
+| `…/meta/usage` | Mgr | ✖ |
+| `…/billing/subscription` | Mgr | ✖ |
+| `…/categories, suppliers, locations, customFields, items` | M | ✖ |
+| `…/stockMovements` | M | ✖ (immutable) |
+| `…/purchaseRequests` (+history), `…/purchaseOrders` | M | ✖ |
+| `…/importJobs`, `importTemplates`, `exportJobs` | Mgr | ✖ |
+| `…/events`, `notificationDeliveries`, `uniq`, `uploadIntents`, `meta/counters` | ✖ | ✖ |
+| `…/notifications` | S (+M) | S: `isRead`,`readAt` only |
+| `…/notificationPreferences/{uid}` | S | ✖ (callable) |
+| `…/auditLog` | Mgr | ✖ |
+| `plans`, `platformConfig` | signed-in | ✖ |
+| `billingEvents`, `operatorAuditLog`, `deletedCompanies` | ✖ | ✖ |
+| Any collection-group query / any other path | ✖ (default deny) | ✖ |
+
+Removed members lose access immediately because rules re-check `members/{uid}.status`.
+
+---
+
+## 9. Counters, aggregates, and limits
+
+- **Plan-limit counters** (`meta/usage`): transactional, enforced on create (item, invite/member). Reconciled by a nightly job that compares counters to `count()` results and logs drift.
+- **Dashboard counts** use `count()` aggregations rather than counters (avoids write contention and drift).
+- **Firestore limits to respect:** 1 MiB document size; ≤500 writes per batch/transaction; sustained ~1 write/sec per document; max 40,000 index entries per document; 100 field-level index exemptions per collection; array cap policies above.
+- **Import sizing:** 5,000 rows × (item write + movement write + index fan-out) ≈ 10k+ writes → chunked at ~200 rows (≈ 400–600 writes incl. guards; chunk size tuned in Phase 7 against the 500 limit by splitting transactions).
+
+---
+
+## 10. Data retention and lifecycle
+
+| Data | Retention | Mechanism |
+|---|---|---|
+| Items, movements, requests, orders, audit | Kept while the company exists; **never deleted on trial/subscription expiry** (D-018) | — |
+| Expired/abandoned company data | **Kept indefinitely** (U-004 resolved). The manager may delete all company data and the account at any time (FR-LIFE-03). | — |
+| Company deletion | After manager request (re-auth + typed confirmation) + short grace (default 7 days, cancellable) → recursive delete of company subtree + Storage prefix + membership mirrors; tombstone kept | `processCompanyDeletion` job |
+| User account deletion | Remove `users/{uid}`, devices, membership mirrors, `members` → `removed`; history keeps `…ByName` snapshot + opaque uid | `deleteMyAccount` callable (blocked if sole manager) |
+| Import source files | Deleted after 30 days (job metadata kept) | Storage lifecycle + job |
+| Import `rows` staging | Deleted after 30 days | job |
+| Export files | 7 days (configurable) | Storage lifecycle + job |
+| Notifications | 90 days | TTL policy/job |
+| Notification deliveries/events | 90 days | TTL/job |
+| Audit log | ≥ 2 years (proposal; confirm with U-005) | no automatic delete in MVP |
+| `billingEvents` | ≥ 2 years | |
+| Erasure requests (privacy law) | Manual, documented procedure; replaces PII with placeholders in snapshots but preserves record integrity | U-004/U-005 |
+
+---
+
+## 11. Schema change policy
+- Additive changes only on live data; new required fields need a backfill job and a code path tolerant of absence.
+- Every change updates this doc, shared Zod schemas, rules, indexes, and tests in one PR.
+- Destructive migrations require a documented rollback and an export snapshot first.

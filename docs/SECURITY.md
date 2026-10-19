@@ -1,0 +1,300 @@
+# Pilotbin — Security Design
+
+Status: **Draft v0.1 (2026-10-18) — design only. No rule, function, or control below has been implemented or tested.** Rule snippets are **untested sketches** to communicate intent; they must be rewritten and covered by emulator tests in Phase 1+ before anything relies on them.
+Related: [ARCHITECTURE](ARCHITECTURE.md) · [DATABASE_SCHEMA](DATABASE_SCHEMA.md) · [TEST_STRATEGY](TEST_STRATEGY.md) · [DECISIONS](DECISIONS.md)
+
+---
+
+## 1. Security objectives and invariants
+
+Numbered so tests and reviews can cite them.
+
+| # | Invariant |
+|---|---|
+| **S-1** | **Tenant isolation:** a user can read/write only data of companies where they have an **active** membership. |
+| **S-2** | **Authorization is server-side:** every write is performed by a trusted function that verifies identity, membership, role, entitlement, and input schema. UI hiding is cosmetic. |
+| **S-3** | **Rules independently deny** cross-tenant reads and **all** direct client writes to business data. |
+| **S-4** | **Stock history is append-only:** no client or ordinary server path updates or deletes `stockMovements`, `auditLog`. |
+| **S-5** | **Billing state is server-owned:** clients can never modify subscription/plan/entitlement fields; the server never trusts a client-supplied entitlement. |
+| **S-6** | **No privileged credentials reach browsers or Vercel** (D-003). Only public Firebase web config is shipped. |
+| **S-7** | **Uploaded files are untrusted** until validated server-side; uploads are pre-authorized and private. |
+| **S-8** | **Notifications are server-originated** only; provider credentials live in Secret Manager. |
+| **S-9** | **No in-product operator or cross-tenant access:** the product has only Manager and Employee roles (D-024). Operator tasks run only as IAM-authenticated admin scripts, are logged, and any direct access to customer data is break-glass by named owners and logged. |
+| **S-10** | **Data is never destroyed as a side effect** of trial expiry or subscription lapse. |
+| **S-11** | **Least privilege & defense in depth:** deny-by-default rules, per-function service accounts/secret bindings, App Check, rate limits. |
+
+---
+
+## 2. Authentication
+
+| Topic | Design |
+|---|---|
+| **Provider** | Firebase Authentication: email+password and Google. Others later. |
+| **Email verification** | Required before `createCompany` / `acceptInvite` (server checks `email_verified` in the ID token). |
+| **Password policy** | Enforce a strong minimum via Firebase Auth password policy (length ≥ 10; verify availability for the project's tier). Enable **email enumeration protection**. |
+| **MFA** | Strongly recommended for managers (TOTP/SMS MFA on Firebase requires the Identity Platform upgrade — verify cost/feature at setup). **Required** on the owner's Google Cloud/Firebase console accounts (the only operator identities). |
+| **Tokens** | ID tokens (1 h) sent to callables; refresh tokens managed by the SDK. Callables use `request.auth` only; never accept `uid` from the payload. |
+| **Recent-login for sensitive actions** | `removeMember`, role changes to `manager`, `requestCompanyDeletion`, `deleteMyAccount`, billing management: require `auth_time` within 5 minutes, otherwise `unauthenticated/requires-recent-login` and the UI re-authenticates. |
+| **Sign-out everywhere / revocation** | `revokeRefreshTokens` on password change/account compromise; membership removal takes effect immediately through rules + function checks (no claim lag, D-004). |
+| **No admin claims or admin callables** | The product defines no `platformAdmin` claim and no operator callables. Operator scripts (`scripts/operator/*`: extend trial, suspend/unsuspend, change plan/config, seed config) run from a trusted workstation or protected CI job with the owner's Google Cloud IAM identity (short-lived credentials/impersonation, never downloaded keys), require an explicit `--project`, prompt for confirmation on prod, and write `operatorAuditLog` plus the company `auditLog`. |
+| **Session storage (web)** | Firebase persistent auth (IndexedDB). No custom cookies; no secrets in `localStorage`. |
+| **Anti-abuse** | **Firebase App Check** (reCAPTCHA Enterprise or Turnstile for web; DeviceCheck/Play Integrity for native later) enforced on callables, Firestore, and Storage before beta. Signup/auth endpoints protected by Firebase's own limits + App Check. |
+
+---
+
+## 3. Authorization model
+
+### 3.1 Layers
+1. **UI** reflects capabilities (hide/disable). *Not a control.*
+2. **Callable wrapper (`withCompanyContext`)** — the mandatory pipeline for every tenant operation:
+   1. Verify ID token + App Check.
+   2. Parse and validate input with the shared Zod schema (reject unknown keys).
+   3. Rate-limit by `(uid)` and `(companyId)`.
+   4. Load `members/{uid}` for the **claimed** `companyId`; require `status=='active'`; derive role. Absence ⇒ `permission-denied` (use the same error for "company doesn't exist" and "not a member" to avoid enumeration).
+   5. Check the role against the **permission matrix** (`packages/shared/permissions`), (Employee vs Manager only).
+   6. Resolve **entitlement** from Firestore (never from input) for the operation's class; check plan limits.
+   7. Execute the service in a transaction where required.
+   8. Write audit entry for auditable actions; return a minimal response.
+3. **Security Rules** — independent read scoping and write denial (S-3).
+4. **Storage Rules** — pre-authorized, bounded uploads only.
+
+### 3.2 Rules for function authors
+- Admin SDK **bypasses rules**; therefore **never** read/write `companies/{x}/…` with an ID taken from input unless it passed step 4 above for that exact `x`.
+- Cross-tenant references are forbidden: any `itemId`, `supplierId`, etc. in a payload must be loaded **from the same `companyId` path** and validated to exist there.
+- No function takes `role`, `status`, `planId`, `quantity` (outside the adjust API), `createdBy`, `version`, or any server-owned field from the client without explicit validation/ignoring.
+- Operator tasks are **not** callables; they are IAM-authenticated scripts (§11), so no signed-in product user can reach them.
+
+### 3.3 Roles (summary; full matrix in PRODUCT_SPEC §2)
+Employee and Manager (per company, explicit membership docs); no other product roles. Last-manager protection enforced inside the transaction that changes membership.
+
+---
+
+## 4. Company isolation
+
+**Mechanisms:** path-based tenancy (D-005); membership-doc checks in rules and functions (D-004); no collection-group client queries; deterministic IDs never derived from raw user input; Storage paths always begin with `companies/{companyId}/`; export/import job IDs are random and also scoped by path.
+
+**Isolation test suite (mandatory, Phase 1, runs in CI):** for every collection and every operation, with users: Alice (manager of A), Bob (employee of A), Carol (manager of B), Dave (no membership), Eve (removed from A) — assert allowed/denied exactly as the table in DATABASE_SCHEMA §8. A new collection without tests fails CI (a test enumerates collections from the schema registry).
+
+Special cases:
+- **Users in multiple companies:** roles are evaluated per company; `lastCompanyId` is a hint, never trusted.
+- **Removed member:** `members/{uid}.status='removed'` ⇒ immediate denial; their old notifications and tokens are cleaned up.
+- **Invites:** bound to email, single use, expiring, token hashed; acceptance requires matching verified email; error messages don't reveal whether a company exists.
+
+---
+
+## 5. Firestore Security Rules strategy
+
+Principles: **deny by default**; **no client writes to business data**; **membership-scoped reads**; queries must be provably within the allowed set (rules are not filters); keep helper functions small and reviewed; no rule relies on client-provided fields for authority; version rules with the code; test every path.
+
+### 5.1 Illustrative sketch (UNTESTED — for intent only)
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function memberPath(cid) {
+      return /databases/$(database)/documents/companies/$(cid)/members/$(request.auth.uid);
+    }
+    function isMember(cid) {
+      return signedIn() && exists(memberPath(cid)) && get(memberPath(cid)).data.status == 'active';
+    }
+    function isManager(cid) {
+      return isMember(cid) && get(memberPath(cid)).data.role == 'manager';
+    }
+
+    // Default deny everything not listed
+    match /{document=**} { allow read, write: if false; }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['displayName', 'lastCompanyId', 'locale', 'updatedAt']);
+      allow create, delete: if false;
+      match /memberships/{cid} { allow read: if signedIn() && request.auth.uid == uid; allow write: if false; }
+    }
+
+    match /plans/{planId}   { allow read: if signedIn(); allow write: if false; }
+
+    match /companies/{cid} {
+      allow read: if isMember(cid);
+      allow write: if false;
+
+      match /members/{uid}      { allow read: if isMember(cid); allow write: if false; }
+      match /invites/{id}       { allow read: if isManager(cid); allow write: if false; }
+      match /billing/{doc}      { allow read: if isManager(cid); allow write: if false; }
+      match /meta/usage         { allow read: if isManager(cid); allow write: if false; }
+      match /items/{id}         { allow read: if isMember(cid); allow write: if false; }
+      match /stockMovements/{id}{ allow read: if isMember(cid); allow write: if false; }
+      // …categories, suppliers, locations, customFields, purchaseOrders similarly
+
+      match /purchaseRequests/{id} {
+        allow read: if isMember(cid);   // requests are visible to all members (D-026)
+        allow write: if false;
+      }
+      match /notifications/{id} {
+        allow read: if isMember(cid) && resource.data.recipientUid == request.auth.uid;
+        allow update: if isMember(cid) && resource.data.recipientUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead','readAt']);
+        allow create, delete: if false;
+      }
+      match /auditLog/{id}      { allow read: if isManager(cid); allow write: if false; }
+      // events, notificationDeliveries, uniq, meta/counters: no client access (default deny)
+    }
+  }
+}
+```
+
+Open verification items for Phase 1: how many billed reads each rule `get()`/`exists()` costs for list queries (R-06); behavior of `request.auth.token.get(...)`; whether `exists()+get()` can be reduced to one call; collection `count()` aggregation permission semantics.
+
+### 5.2 Rules testing requirements
+Covered in TEST_STRATEGY §4: per-path positive/negative tests, role matrix, cross-tenantremoved member, write denial for all business collections, notification `affectedKeys` restriction.
+
+---
+
+## 6. Storage and file upload security
+
+### 6.1 Storage layout (all private)
+```
+companies/{cid}/items/{itemId}/photo              # validated, re-encoded item photo
+companies/{cid}/staging/{intentId}/{file}         # raw uploads awaiting validation (lifecycle: 1 day)
+companies/{cid}/imports/{jobId}/source            # uploaded spreadsheet (lifecycle: 30 days)
+companies/{cid}/imports/{jobId}/errors.csv        # generated
+companies/{cid}/exports/{jobId}/…                 # generated (lifecycle: 7 days)
+```
+
+### 6.2 Pre-authorized upload intents
+Uploads must be **authorized by the server before bytes are accepted**:
+1. Client calls `createUploadIntent({companyId, kind, filename, declaredSize, declaredType})`.
+2. Server runs the standard pipeline (membership/role/entitlement/plan limits), then writes `companies/{cid}/uploadIntents/{intentId}` with `{ kind, path, maxBytes, allowedTypes, createdBy, expiresAt (≈10 min), used:false }` and returns `path`.
+3. **Storage Rules** allow `create` only if the intent exists (cross-service Firestore read), belongs to `request.auth.uid`, has not expired, the path matches, and `request.resource.size <= maxBytes` and content type is in `allowedTypes`. `update`/`delete` denied; `read` limited as below.
+4. Server finalizes (`attachItemPhoto`, `startParse`) and marks the intent used.
+
+Effect: expired-trial or limit-exceeded companies cannot consume storage; arbitrary paths are impossible; sizes are bounded at the edge.
+
+### 6.3 Validation after upload (server)
+- **Verify magic bytes**, not extension or declared `Content-Type`.
+- **Images:** allow JPEG/PNG/WebP only; decode and **re-encode** (strips EXIF/GPS and polyglot payloads); cap dimensions/pixels (decompression-bomb guard); cap bytes (default 5 MB); store re-encoded copy at the final path; delete the staged original.
+- **Spreadsheets:** ≤ 5 MB; `.xlsx` (OOXML zip) and `.csv` only; reject `.xls` (OLE), `.xlsm`, `.xlsb`, files containing `vbaProject.bin`, external relationships/links, or DDE-style content; **inspect the ZIP central directory before inflating**: max entries (e.g. 200), max total uncompressed size (e.g. 100 MB), max compression ratio, no path traversal entries; parse with a streaming/limited reader under time and memory budgets; **never evaluate formulas** (use cached values; treat formulas as text/values); strip control characters; cap cell length; cap sheets/rows/columns.
+- **CSV:** UTF-8 (BOM stripped) with delimiter detection; cap rows/columns/line length; reject binary content.
+- **Malware scanning:** MVP relies on strict format validation and not serving files back to other users; add a scanning step (e.g., a scanning service/Cloud Run job) before enabling any user-to-user file sharing. Record as a hardening item.
+- **Failure handling:** parse errors mark the job `failed` with a safe error code; the source file remains private until lifecycle deletion.
+
+### 6.4 Reads
+- Item photos: members may read their company's photo paths via Storage Rules. **Caveat:** Firebase `getDownloadURL()` tokens are bearer secrets; photos are low-sensitivity, so accepted, with the ability to rotate tokens. If photos become sensitive, serve via short-lived signed URLs generated by a function.
+- **Imports, error reports, exports: never use download tokens.** Server issues **V4 signed URLs** (default 10 minutes) after authorization; downloads are audited. Rules deny direct client reads of these paths.
+
+### 6.5 Output safety
+- Exports/error reports neutralize **CSV/XLSX formula injection** (prefix `'` for cells starting with `=`, `+`, `-`, `@`, tab/CR) and set `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`.
+- User-supplied file names are never used as storage paths or in headers without sanitization.
+
+---
+
+## 7. Secrets and configuration management
+
+| Secret / config | Where it lives | Never |
+|---|---|---|
+| Firebase **web config** (apiKey, authDomain, projectId…) | Vercel/`NEXT_PUBLIC_*` env (public by design; protected by rules, App Check, API-key restrictions) | — |
+| Stripe secret key, webhook signing secret (later) | **Secret Manager**, bound only to billing functions via `defineSecret` | Vercel, repo, browser, logs |
+| Email/SMS/push provider keys (later) | Secret Manager, bound only to the notification dispatcher | Vercel, repo, browser |
+| Service-account JSON keys | **Do not create them.** Functions use their runtime identity; CI uses GitHub OIDC → Workload Identity Federation | Repo, CI secrets, laptops |
+| Operator access (IAM identities, MFA) | Google Cloud IAM with short-lived credentials/impersonation; no keys | Repo, Vercel, shared accounts |
+| Emulator seed data | Fake data only | Real customer data |
+
+Practices: separate secrets per environment; rotate on suspicion or staff change; secret scanning (GitHub push protection + CI check) and `.gitignore`d env files; API-key restrictions (HTTP referrers, API scopes); least-privilege IAM for each function service account (custom service accounts per function group where practical); no secrets in logs or error messages.
+
+---
+
+## 8. Auditability
+
+- **`stockMovements`**: immutable record of every stock change (S-4).
+- **`auditLog`**: immutable record of security/admin actions (list in DATABASE_SCHEMA §3.24). Written by the server in the same transaction as the action where feasible, otherwise immediately after with the same `requestId`.
+- **`operatorAuditLog`** + mirrored company `auditLog` entry (`actorType: operator`) for all operator-script actions (visible to the customer's managers).
+- **Tamper resistance:** no client write path; no update/delete function exists; IAM restricts who can write to Firestore directly (humans use break-glass with logged access); Cloud **Audit Logs (Data Access)** enabled on prod Firestore/Storage for administrative access forensics.
+- **Optional hardening (post-MVP):** hash-chain each company's audit entries or export them daily to write-once storage.
+- Correlation: every callable generates/accepts a `requestId` recorded in logs, movement, and audit entries.
+
+---
+
+## 9. Subscription / entitlement security
+
+- Server resolves entitlement from `billing/subscription` + `plans` + timestamps on **every** write (S-5, D-006). Client-provided flags, headers, or custom claims are ignored.
+- Stored `accessMode` is a **display hint** only.
+- Billing fields are unwritable by clients (rules) and not accepted by any callable.
+- **Webhooks (later):** verify Stripe signature with the raw body; reject stale timestamps; idempotency via `billingEvents/{event.id}` create-if-absent; map Stripe customer/subscription IDs → company through server-owned records (never trust metadata from client-created sessions without verification); process events in `lastProviderEventAt` order; alert on unknown customers.
+- **Checkout/portal sessions** created server-side for the caller's **own** company only, manager role, recent login.
+- **Operator actions** (extend trial, suspend, override limits) are scripts that write `operatorAuditLog` and the company `auditLog`.
+
+---
+
+## 10. Notification security
+- Browsers cannot create events, notifications, or deliveries; they can read their own notifications and set `isRead`.
+- Delivery adapters run server-side with secrets from Secret Manager; payloads contain minimal data (no PII beyond what's needed; deep link rather than inventory details for SMS/push).
+- Device tokens are write-only from the client's perspective (registered via callable, never returned); tokens are disabled on logout/removal/invalid-token responses.
+- SMS/email abuse protections: per-company daily caps, per-recipient dedupe windows, opt-out handling, verified phone numbers only.
+
+---
+
+## 11. Operator tasks and break-glass access
+- The product has **no admin UI, role, or claim** (D-024). Operator tasks — extend a trial, suspend/unsuspend, change plans/config, seed config — are scripts in `scripts/operator/` run by the owner with Google Cloud IAM credentials (MFA-protected account, short-lived credentials/impersonation, no downloaded keys).
+- Each script: explicit `--project`, dry-run by default on prod with a confirmation prompt, validates inputs, uses the same shared business rules, and writes `operatorAuditLog` plus the affected company's `auditLog` (visible to its managers).
+- **No inventory reads** are part of any script. Direct database access to customer data is **break-glass** by named owners only, requires a recorded reason, and is traceable through Cloud Audit Logs (Data Access) on prod.
+- Customers who need help share data themselves (screenshots/exports); the product has no impersonation or "login as" feature.
+- IAM hygiene: least privilege, separate roles for deploy vs data access, review quarterly, alert on IAM policy changes.
+
+---
+
+## 12. Threat considerations
+
+| # | Threat | Vector | Controls |
+|---|---|---|---|
+| T-1 | Cross-tenant data leak | Rule bug; function trusts input `companyId`/IDs; collection-group queries; guessable IDs | D-005 path tenancy; deny-all default; `withCompanyContext`; isolation test suite; reference-in-same-tenant validation; no client collection-group queries |
+| T-2 | Privilege escalation (employee→manager) | Tampered payload/Firestore write; role stored in client-writable doc | Server-only membership writes; rules deny writes; role taken only from `members` doc; last-manager and recent-login checks |
+| T-3 | Direct database write bypassing validation | SDK calls from console/devtools | Rules deny all business writes (S-3) |
+| T-4 | Stock history tampering | Edit/delete movement | No write path; compensating movements only (S-4); Data Access audit logs |
+| T-5 | Lost update / double-apply | Concurrent edits, retries, double taps | Transactions, `version`, idempotency keys, deterministic IDs, concurrency tests |
+| T-6 | Entitlement bypass | Client flag, stale state, scheduler lag, replayed webhook, forged webhook | Server resolver by timestamps; wrapper on all writes; signature verification; idempotent events; ordering |
+| T-7 | Malicious spreadsheet (zip bomb, XXE, formulas/macros, huge rows, path traversal) | Import upload | §6.3 controls; no formula evaluation; limits; isolated, time-boxed parsing; no XML external entities (parser configured accordingly; verify library behavior in Phase 7) |
+| T-8 | Malicious image/polyglot, EXIF privacy leak | Photo upload | Magic-byte check, decode + re-encode, size/pixel caps |
+| T-9 | CSV/Excel formula injection to staff | Item names exported then opened in Excel | Output neutralization (§6.5) |
+| T-10 | Invite abuse / account takeover via invite | Guessable/leaked links, wrong-email acceptance | 256-bit tokens, hashed storage, email binding, expiry, single use, rate limits |
+| T-11 | Credential stuffing / signup abuse | Auth endpoints | Firebase protections, App Check, enumeration protection, rate limits, MFA for privileged users |
+| T-12 | Owner/operator account compromise | Stolen Google account or CI identity | MFA on Google accounts, least-privilege IAM, short-lived credentials/WIF, alerts on IAM and Secret Manager changes, scripts dry-run by default, audit logs |
+| T-13 | Secret leakage | Repo, logs, bundle, Vercel env | Secret Manager, WIF (no JSON keys), secret scanning, no `NEXT_PUBLIC_` for secrets, log scrubbing |
+| T-14 | Denial of wallet / DoS | Floods of callables, huge listeners, import abuse | App Check, per-uid/company rate limits, plan limits, budgets + alerts, pagination, max instances caps |
+| T-15 | XSS / injection in UI | User-provided names, notes, custom fields | React escaping, no `dangerouslySetInnerHTML`, strict CSP (nonce/hash), input schemas, output encoding in exports and notifications |
+| T-16 | CSRF / clickjacking | Cross-site requests | Callables require bearer ID token (not cookies); `X-Frame-Options`/CSP `frame-ancestors`; no cookie-based auth |
+| T-17 | Dependency/supply-chain compromise | npm packages, CI actions | Lockfile, minimal dependencies, Dependabot/audit in CI, pinned GitHub Action SHAs, `pnpm` scripts restricted |
+| T-18 | Insider/operator misuse | Reading customer data | No in-product access path; break-glass only, logged (Cloud Audit Logs); operator actions mirrored to customers' audit logs |
+| T-19 | Data loss/ransomware/accidental deletion | Bugs, operator error | Firestore **PITR + scheduled backups** to a separate bucket, deletion grace period, export, restricted IAM; restore drills before launch |
+| T-20 | Notification spoofing/spam | Forged events, loops | Server-only event creation, dedupe keys, rate caps |
+| T-21 | Enumeration of companies/users | Different error messages | Uniform errors for denied/not-found; no user lookup APIs |
+| T-22 | Webview/native risks (later) | Capacitor | Allow-listed navigation, secure storage, certificate validation, review of plugins, App Check native providers |
+| T-23 | Follow-up spam / harassment of managers | Repeated "Follow-up" messages | Server-enforced waiting periods (default 24 h), max 5 per request, reporter-only, pending-only, deterministic IDs per follow-up number, per-uid rate limits, no free text in MVP |
+| T-24 | False or mistaken "received" updates inflating stock | Any member can receive items and change quantities | Everything attributed and immutable in `stockMovements`; managers see request history and can post compensating corrections; optional future manager-confirmation setting; anomaly checks in `integrityCheck` (e.g. received quantity far above ordered) |
+| T-25 | Item procurement status tampering ("Ordered" shown falsely) | Client write to `items.procurement` | Field written only inside request transactions (server); rules deny client writes; test asserts consistency between item and open request |
+
+### Web hardening checklist (Phase 0–1)
+Strict CSP; `Referrer-Policy: strict-origin-when-cross-origin`; `Permissions-Policy` minimal; `X-Content-Type-Options: nosniff`; HSTS (Vercel); `frame-ancestors 'none'`; restrict Firebase API key by referrer; keep `authDomain` aligned with the production domain; Subresource Integrity for third-party scripts (avoid them).
+
+---
+
+## 13. Logging, privacy, and data protection
+- Structured logs with `requestId`, `companyId`, `uid`; **no** payload bodies, emails, tokens, or file contents.
+- Minimize personal data (display name, email). Treat inventory data as confidential business data.
+- Privacy/legal review (PIPEDA, Quebec Law 25), data-processing terms with subprocessors (Firebase/Google, Vercel, Stripe, email/SMS providers), breach-notification process → U-005, before public launch.
+- Right-to-erasure and export procedures: DATABASE_SCHEMA §10.
+
+## 14. Backup and recovery
+Enable Firestore **point-in-time recovery** and scheduled backups for prod; define RPO/RTO targets; run a restore drill into staging before launch; Storage versioning for critical prefixes optional; document the runbook in ENVIRONMENT_SETUP.
+
+## 15. Secure development process
+- PR checklist (AI_DEVELOPMENT_GUIDE §8) includes tenant isolation, rules/indexes updates, entitlement class, audit, idempotency, and test evidence.
+- CI gates: typecheck, lint (including import-boundary and "no Admin SDK in web" rules), unit/rules/integration tests, `pnpm audit` (or equivalent), secret scan.
+- Security review required for: rules changes, new callable, new Storage path, new external provider, import/export changes, anything touching entitlement or billing.
+- Never claim a control exists until a test demonstrates it; keep this document's status line honest.
+
+## 16. Incident response (minimum)
+Contact path for reports (`security@` mailbox + `/.well-known/security.txt`), severity levels, ability to suspend a company or disable a function/feature flag quickly, key/secret rotation runbook, customer notification template, post-incident review within 5 business days.

@@ -1,0 +1,28 @@
+node_modules/
+.pnpm-store/
+
+# build output
+functions/lib/
+apps/web/.next/
+apps/web/out/
+apps/web/next-env.d.ts
+*.tsbuildinfo
+coverage/
+
+# env files (names-only examples are committed)
+.env
+.env.*
+!.env.example
+
+# firebase
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+firestore-debug.log
+ui-debug.log
+database-debug.log
+pubsub-debug.log
+
+# os/editor
+.DS_Store
+*.log

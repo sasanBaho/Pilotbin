@@ -1,0 +1,16 @@
+{
+  "name": "@pilotbin/tests",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test:emulators": "vitest run"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "@pilotbin/shared": "workspace:*",
+    "firebase": "13.0.0",
+    "vitest": "5.0.5"
+  }
+}

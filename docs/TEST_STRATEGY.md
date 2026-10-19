@@ -1,0 +1,199 @@
+# Pilotbin — Test Strategy
+
+Status: **Draft v0.1 (2026-10-18) — plan only. No tests exist yet; nothing has been verified.**
+Related: [SECURITY](SECURITY.md) · [ARCHITECTURE](ARCHITECTURE.md) · [IMPLEMENTATION_PLAN](IMPLEMENTATION_PLAN.md) · [AI_DEVELOPMENT_GUIDE](AI_DEVELOPMENT_GUIDE.md)
+
+Rule zero: **a feature or rule is "done" only when its tests exist and pass in CI.** Reports must state exactly what was run (command + result). Never claim rules, functions, or UI were tested unless they were.
+
+---
+
+## 1. Test pyramid and tooling
+
+| Layer | Scope | Tooling (versions pinned in Phase 0) | Runs |
+|---|---|---|---|
+| **Unit** | Pure logic in `packages/shared` (entitlement, quantity math, low-stock, permissions, import normalization, schemas) and pure service helpers | Vitest | Every commit, < 30 s |
+| **Component** | Accessible UI components and forms | Vitest + React Testing Library + `jest-axe`/axe-core | Every commit |
+| **Rules** | Firestore + Storage Security Rules | `@firebase/rules-unit-testing` + Firestore/Storage emulators (needs Java; Java 21 is present in the dev sandbox) | Every PR (CI) |
+| **Integration (functions)** | Callables/triggers/jobs against emulators (Auth, Firestore, Functions, Storage) | Vitest + `firebase-functions-test` or HTTP calls to the Functions emulator | Every PR |
+| **Concurrency** | Parallel/duplicate operations against emulator | Vitest with `Promise.all` harness | Every PR (small), nightly (stress) |
+| **Import** | File parsing/validation/commit with fixture files incl. hostile files | Vitest + fixtures | Every PR |
+| **End-to-end** | Real browser flows against emulators (and a smoke on staging) | Playwright | PR (critical paths), nightly (full), post-deploy smoke |
+| **Accessibility** | Automated + manual | axe in component and Playwright tests; manual keyboard/screen-reader checks per release | PR + release checklist |
+| **Performance/cost** | Read-count and query budgets, bundle size | Emulator read counters, Lighthouse CI | PR (budgets), release |
+
+Coverage expectations: shared business logic ≥ 90 % lines/branches; rules: **100 % of paths in the access matrix**; functions: every callable has authz, entitlement, validation, and happy-path tests; no coverage target substitutes for the required negative tests.
+
+---
+
+## 2. Unit tests (`packages/shared`)
+
+- **Quantity math:** rounding at precision 0–3; no float drift (property-based tests with `fast-check`: adding/removing sequences stay equal to exact integer-scaled arithmetic); rejection of NaN/Infinity/negative where disallowed; `set` vs `delta` mode deltas.
+- **Low-stock rule:** `minQuantity=null`, equality (`quantity == min` ⇒ low), above/below, transition detection (false→true emits once; true→true doesn't).
+- **Permission matrix:** table-driven test for every capability × role (Employee, Manager only).
+- **Entitlement resolver:** table-driven over every row in ARCHITECTURE §7.2 with boundary instants (`now == trialEndsAt`, ±1 ms), scheduler-lag cases, webhook tolerance, grace boundaries, canceled-at-period-end, suspended, plan limit overrides, operation class × access mode matrix.
+- **Schemas:** valid/invalid fixtures for every document and callable input (unknown keys rejected, length limits, enum values).
+- **Import helpers:** header-row detection, synonym-based column suggestions (EN headers such as "Qty", "Quantity", "On hand", "Min", "Reorder"), decimal-separator handling (`1,5` vs `1.5` with explicit locale), whitespace/NFKC normalization, duplicate key detection, row classification.
+- **Export sanitization:** formula-injection neutralization cases (`=`, `+`, `-`, `@`, tab, CR, Unicode lookalikes).
+
+---
+
+## 3. Component tests
+- Forms (create item, adjust stock, request purchase, mapping UI) validate with shared schemas; error messages associated with inputs; focus management after errors; disabled/loading states prevent double submit (and send a stable `requestId`).
+- Role/entitlement-aware rendering is **tested but never relied upon** for security (server tests are authoritative).
+- Axe checks on each page-level component; keyboard-only flows for dialogs/menus/comboboxes; touch target sizes.
+
+---
+
+## 4. Security Rules tests (mandatory gate)
+
+Harness creates the actors defined in SECURITY §4: **Alice** (manager, company A), **Bob** (employee, A), **Carol** (manager, B), **Dave** (no membership), **Eve** (removed from A), **Anon** (unauthenticated), **Mallory** (signed-in user whose token carries a self-assigned/forged `platformAdmin` claim — must gain nothing).
+
+For **every path** in DATABASE_SCHEMA §8 test read (get, list, and `count()` where relevant) and write (create/update/delete) for every actor, asserting exactly the matrix. Mandatory specifics:
+
+- Cross-tenant: Carol/Dave/Eve cannot read or list A's items/movements/members/etc.; Alice cannot read B's.
+- All **client writes** to business collections denied for **all** actors including managers.
+- `users/{uid}`: self-update only the allowed keys; reject extra keys (`role`, `isAdmin`, …).
+- `notifications`: only recipient reads; update restricted to `isRead`/`readAt`; cannot change `recipientUid`.
+- `purchaseRequests`, `purchaseOrders` (and `history`): readable by every active member of that company only; all client writes denied; client writes to `items.procurement` denied.
+- Removed member (status change) loses access immediately in the same test run.
+- No admin/operator access path exists: Mallory (forged claim) and Dave have identical (no) access to tenant data; there are no support-grant documents or rules to test.
+- `billing/subscription`, `meta/*`, `events`, `notificationDeliveries`, `uniq`, `uploadIntents`: client write denied; reads per matrix.
+- Default deny: unlisted paths and **collection-group queries** denied.
+- Storage rules: upload allowed only with a valid, unexpired, unused intent owned by the caller and matching path, size ≤ `maxBytes`, allowed type; denied for wrong path, wrong user, expired intent, oversized, disallowed type, update/delete attempts, reads of imports/exports/errors paths.
+- A **registry test** fails CI if a collection exists in the schema registry without a rules test.
+
+Rules coverage report from the emulator is archived in CI; only passing runs justify saying "rules tested".
+
+---
+
+## 5. Integration tests (functions + emulators)
+
+Every callable gets the **standard battery**:
+1. unauthenticated → `unauthenticated`
+2. authenticated non-member → `permission-denied` (same error as nonexistent company)
+3. insufficient role → `permission-denied`
+4. entitlement matrix: `full` ok; `read_only` → `ENTITLEMENT_READ_ONLY` (for write class); `blocked` rejected; export/billing/account classes behave per ARCHITECTURE §7.3
+5. invalid input (schema) and unknown keys rejected
+6. cross-tenant reference (e.g. `itemId` from another company) rejected
+7. happy path result + resulting documents + audit entry (if auditable)
+8. idempotent retry with the same `requestId` returns the original result without duplicate effects
+
+Feature-specific suites:
+
+| Area | Key scenarios |
+|---|---|
+| **Onboarding/company** | `createCompany` atomically creates company, manager membership, mirror, subscription (trial dates = config), unverified email rejected |
+| **Members** | invite → accept (email mismatch, expired, reused, revoked tokens fail); role change; **last manager cannot be demoted/removed/leave**; limit `maxMembers`; removal revokes access immediately |
+| **Items** | create/update/archive/restore; SKU uniqueness incl. case-insensitive race (parallel creates → exactly one wins); plan limit `maxItems` at the boundary; unit change guarded and audited; custom field validation |
+| **Stock** | delta and set modes; precision rounding; negative-stock policy; `lowStock` flips correctly; movement fields complete (company, item, previous, new, delta, user, timestamp, source) and **no `reason` field accepted or stored**; employees and managers have identical abilities; no update/delete possible; event emitted exactly once per transition |
+| **Low-stock reports & ordering** | `reportLowStock` (one open request per item); `markOrdered` requires an arrival estimate and updates `items.procurement` for all members; `updateExpectedArrival` notifies reporters; `rejectPurchaseRequest`/`cancel` clear procurement; **`sendFollowUp`** (reporter only, pending only, waiting periods with an injected clock, max 5, notifies all managers once, deterministic IDs); `receiveItem` by any member (partial/complete, `delivery` movement attributed, idempotent); overdue derivation and `notifyOverdueOrders` once; employee cannot order/reject/edit estimate; item/request consistency invariant holds after every transition |
+| **Notifications** | event→notification fan-out by preference; duplicate event delivery (trigger retried) → single notification; import suppresses per-item alerts and yields one summary |
+| **Export** | managers only (employees denied); role/entitlement per state (works in `read_only`, blocked rules), file content correctness, formula neutralization, signed URL expiry, audit entry |
+| **Lifecycle** | company deletion grace + cancellation; user deletion blocked for sole manager; history retains snapshots |
+| **Operator scripts** | each script dry-run by default on prod, requires explicit project, writes `operatorAuditLog` and the company `auditLog`, uses shared rules (e.g. extension restores `trialing`); no callable or rule exposes operator actions |
+| **Jobs** | `sweepTrials` flips only expired trials, idempotent, pages through many companies; reminders sent once; cleanup jobs delete only expired items |
+
+---
+
+## 6. Concurrency tests (stock integrity)
+
+Run against the emulator with parallel callable invocations:
+
+1. **Lost-update test:** 50 concurrent `adjustStock` deltas of −1 on an item with quantity 100 ⇒ final 50; exactly 50 movements; each movement's `previous→new` chain is consistent (sorted by commit order, no gaps/overlaps).
+2. **Mixed modes:** concurrent `set` and `delta` operations preserve a consistent chain; `set` with stale `expectedQuantity` returns a conflict instead of silently overwriting.
+3. **Idempotency:** the same `requestId` sent 10× in parallel ⇒ one movement, identical responses.
+4. **Negative stock:** concurrent decrements beyond available quantity ⇒ never below 0 when disallowed.
+5. **Receive + adjust interleaving:** `receiveItem` concurrent with manual adjustments ⇒ conserved totals; `request.receivedQuantity` equals the sum of its `delivery` movements; two members receiving simultaneously both apply exactly once.
+6. **Import vs live edits:** import commit with items changed after preview ⇒ those rows become `conflict`, not overwritten.
+7. **Plan-limit race:** parallel item creates at `maxItems - 1` ⇒ exactly one succeeds.
+8. **Invite acceptance race:** two accepts of the same invite ⇒ one membership.
+9. **Integrity checker:** after the above, `integrityCheck` job confirms `item.quantity == last movement.newQuantity` and chain continuity for all items.
+10. **One open request per item:** parallel `reportLowStock` for the same item ⇒ exactly one request is created.
+11. **Double order:** parallel `markOrdered` on the same request ⇒ one succeeds, the other fails cleanly; item `procurement` matches the request.
+12. **Follow-up burst:** parallel `sendFollowUp` calls ⇒ at most one is accepted per waiting period; counter never exceeds the cap.
+
+Stress variants (nightly): 500–1,000 operations across 50 items; record retry counts and p95 latency (informational, not a hard gate in the emulator).
+
+---
+
+## 7. Import tests
+
+**Fixtures** (`tests/fixtures/import/`, synthetic data only):
+- Valid xlsx (multiple sheets; header on row 1 and row 4; merged cells; blank rows; date/number/text mixes), valid csv (UTF-8, UTF-8 BOM, `;` delimiter, quoted newlines, CRLF), locale decimals.
+- Unfamiliar layouts: unlabeled columns, duplicate headers, extra columns, missing required columns.
+- Validation cases: missing name, negative qty, non-numeric qty, over-precision, unknown unit, duplicate SKU in file, duplicate vs existing, ambiguous name matches.
+- **Hostile files:** zip bomb (high ratio), too many ZIP entries, path-traversal entry names, `.xlsm`/`vbaProject.bin`, external relationships, XXE payload in XML parts, `.xls` (OLE), renamed executable as `.xlsx`, 1M-row sheet, 100k-column sheet, extremely long cell, formula cells (`=HYPERLINK(...)`, `=cmd|…`), control characters, huge CSV line, binary as `.csv`.
+- Size limits at, below, above the 5 MB boundary and row/column caps.
+
+**Behavior tests:**
+- Worksheet selection and header detection (auto + manual override); mapping suggestions (including saved template match by `headerSignature`) and manual correction.
+- Preview classification correct for create/update/unchanged/error/conflict-risk; **nothing written before confirm**.
+- **Quantity modes:** `set` writes delta movements; `add` adds only when chosen; `ignore` leaves quantity untouched; a regression test asserts the default is `set` and that "add" cannot occur implicitly.
+- Chunked commit: kill the worker mid-job → resume completes without duplicate movements (deterministic IDs); retry storms are idempotent; job checkpoint accurate.
+- Concurrent edit between preview and commit → conflict rows (see §6).
+- Error report CSV content and formula neutralization; import history entry; template save/reuse.
+- **No per-item notifications**; exactly one `import.completed` event with correct shortage summary (items low/out after import).
+- Entitlement/limits: `read_only` company cannot import; `maxImportRows`/file size/plan limits enforced server-side even if the client skips checks; manager-only.
+- Partial failure semantics documented and asserted (`completed_with_errors`).
+- Resource safety: parser aborts within time/memory budgets on hostile fixtures with safe error codes; no formula evaluated (assert via fixture values).
+
+---
+
+## 8. Subscription-entitlement tests
+
+- **Resolver unit tests** (§2) plus **contract tests**: every trusted callable is registered in a manifest with its operation class; a test iterates the manifest and calls each in each access mode, asserting allowed/denied per ARCHITECTURE §7.3. A new callable missing from the manifest fails CI.
+- **Time-travel tests** using an injectable clock: day 0, day 29.99, exactly `trialEndsAt`, +1 ms; scheduler lag (status still `trialing` after expiry ⇒ write denied); extension via the operator script restores access.
+- **State tests:** `trial_expired` retains read access and export; client cannot flip billing fields (rules + callables).
+- **Grace/past-due (when billing lands):** `past_due` within `graceEndsAt` full, after → read-only; webhook out-of-order and duplicate events (idempotency); forged signature rejected; unknown customer alerts.
+- **Limits:** `maxItems`, `maxMembers`, `maxImportRows` at boundary and with `limitOverrides`.
+- **Hint-vs-truth:** corrupt `company.accessMode` to `full` while the subscription says expired ⇒ writes still denied.
+- **Data retention:** after expiry no data is deleted (assert counts before/after sweeps).
+
+---
+
+## 9. End-to-end tests (Playwright against emulators)
+
+Critical journeys (each runs on mobile and desktop viewports):
+1. Sign up → verify (emulator) → create company → see trial banner/dashboard.
+2. Invite employee → accept in second browser context → employee sees inventory, cannot see manager screens/actions.
+3. Manager creates categories/supplier/location/custom field/item with photo; employee adjusts stock; history shows entries; low-stock appears on dashboard and notification inbox.
+4. Employee reports low stock; Follow-up is refused before the waiting period and accepted after (injected clock) and managers are notified; manager marks it **Ordered** with an arrival estimate; every user sees "Ordered" and the date on the item; an employee receives partially then completely; quantity, movements, and history are correct.
+5. Import: upload sample xlsx → map → preview → commit → verify items, movements, summary notification, error report download.
+6. Export after forcing trial expiry (test hook via the operator script or emulator clock): UI is read-only, write actions fail with the right message, export still works.
+7. Multi-company user switches companies; data never bleeds between them; removed member loses access on next action.
+8. Accessibility sweep (axe) on key pages; keyboard-only completion of journey 3.
+
+Staging **smoke suite** (post-deploy): sign-in, create item, adjust stock, read history, sign out — using a dedicated test company; cleaned up by a job.
+
+---
+
+## 10. Non-functional tests
+- **Performance budgets:** item list of 1,000 items; adjust-stock round trip; import of 5,000 rows end-to-end time recorded in CI/nightly; Lighthouse CI thresholds on key pages (mobile).
+- **Read-cost budgets:** emulator read counters assert max reads for dashboard load, item list page, item detail page; fail on regression.
+- **Rules `get()` cost measurement** (R-06) recorded once in Phase 1 and re-checked when rules change.
+- **Resilience:** callable retry on network failure doesn't duplicate; emulator restarts mid-import resume.
+- **Backup/restore drill** on staging before public launch (manual, documented).
+
+---
+
+## 11. CI/CD gates
+
+| Stage | Checks |
+|---|---|
+| PR | install (frozen lockfile) → typecheck (strict) → lint (incl. import boundaries, no Admin SDK in `apps/web`) → unit/component → emulator start → rules tests → functions integration → concurrency (small) → import tests → build web + functions → Playwright critical paths → bundle/read-cost budgets → `pnpm audit`/secret scan |
+| Merge to `main` | all PR checks → deploy rules/indexes/functions to **staging** → staging smoke |
+| Release | manual approval → deploy prod → prod smoke (read-only + test company) → monitor errors/budgets |
+
+Flaky tests are quarantined **with an owner and a deadline**, never ignored.
+
+---
+
+## 12. Test data and environments
+- Seed builders in `tests/fixtures` create companies, members, items, movements with deterministic IDs and a controllable clock. **Only synthetic data.**
+- Emulator ports/config via `firebase.json`; tests never point at dev/staging/prod projects except the post-deploy smoke test using a dedicated service identity and test company.
+- Time is injected (`Clock` interface) in shared/functions code so time-dependent logic is testable.
+
+---
+
+## 13. Definition of "tested" for reports
+When completing a task, the AI/engineer must report: commands executed, their pass/fail counts, what was **not** run (e.g., Playwright, emulator-based tests when emulators unavailable), and any skipped/quarantined tests. Statements like "security rules verified" are only allowed after the rules test suite ran green in that session or CI.

@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    // Not a package dependency (see tsup.config.ts); tsup/esbuild honor these paths too.
+    "paths": {
+      "@pilotbin/shared": ["../packages/shared/src/index.ts"]
+    }
+  },
+  "include": ["src", "tsup.config.ts"]
+}

@@ -1,0 +1,8 @@
+{
+  "projects": {
+    "default": "demo-pilotbin",
+    "dev": "pilotbin-dev",
+    "staging": "pilotbin-staging",
+    "prod": "pilotbin-prod"
+  }
+}

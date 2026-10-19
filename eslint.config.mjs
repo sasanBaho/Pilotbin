@@ -1,0 +1,78 @@
+// @ts-check
+import js from '@eslint/js';
+import prettier from 'eslint-config-prettier';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
+
+const FIREBASE_SERVER_SDKS = [
+  'firebase-admin',
+  'firebase-admin/*',
+  'firebase-functions',
+  'firebase-functions/*',
+];
+const FIREBASE_CLIENT_SDKS = ['firebase', 'firebase/*', '@firebase/*'];
+
+/** Import boundaries from AI_DEVELOPMENT_GUIDE §3 ("Hard boundaries"). */
+function banImports(patterns, message) {
+  return {
+    'no-restricted-imports': ['error', { patterns: [{ group: patterns, message }] }],
+  };
+}
+
+export default tseslint.config(
+  {
+    ignores: [
+      '**/node_modules/**',
+      'functions/lib/**',
+      'apps/web/.next/**',
+      'apps/web/out/**',
+      'apps/web/next-env.d.ts',
+      '**/coverage/**',
+    ],
+  },
+  js.configs.recommended,
+  ...tseslint.configs.strictTypeChecked,
+  {
+    languageOptions: {
+      parserOptions: {
+        projectService: {
+          allowDefaultProject: ['eslint.config.mjs'],
+        },
+        tsconfigRootDir: import.meta.dirname,
+      },
+      globals: { ...globals.node },
+    },
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'error',
+      '@typescript-eslint/ban-ts-comment': [
+        'error',
+        {
+          'ts-ignore': true,
+          'ts-expect-error': 'allow-with-description',
+          minimumDescriptionLength: 10,
+        },
+      ],
+      '@typescript-eslint/consistent-type-imports': 'error',
+    },
+  },
+  {
+    files: ['**/*.mjs'],
+    ...tseslint.configs.disableTypeChecked,
+  },
+  {
+    files: ['packages/shared/**/*.ts'],
+    rules: banImports(
+      [...FIREBASE_SERVER_SDKS, ...FIREBASE_CLIENT_SDKS],
+      'packages/shared must stay pure: no Firebase SDKs.',
+    ),
+  },
+  {
+    files: ['apps/web/**/*.{ts,tsx}'],
+    languageOptions: { globals: { ...globals.browser } },
+    rules: banImports(
+      FIREBASE_SERVER_SDKS,
+      'apps/web must never import server-only Firebase SDKs (D-003).',
+    ),
+  },
+  prettier,
+);

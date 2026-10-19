@@ -1,0 +1,194 @@
+# Pilotbin — Environment Setup
+
+Status: **Draft v0.1 (2026-10-18) — instructions are untested; commands marked "verify" should be checked against current official docs/`--help` before use.** No cloud projects, repositories, or deployments exist yet.
+Related: [ARCHITECTURE](ARCHITECTURE.md) · [SECURITY](SECURITY.md) · [TEST_STRATEGY](TEST_STRATEGY.md) · [IMPLEMENTATION_PLAN](IMPLEMENTATION_PLAN.md)
+
+> Never commit secrets, service-account keys, or real customer data. This document lists variable **names** only.
+
+---
+
+## 1. Required tools
+
+| Tool | Version | Notes |
+|---|---|---|
+| Node.js | ≥ 22 LTS (22.22 was present in the planning sandbox) | Next.js (latest observed 16.4.x) requires ≥ 20.9; Functions runtime targets Node 22. Pin in `.nvmrc`/`engines`. |
+| pnpm | 12.14.0 (pinned in `packageManager`; D-029) | Workspaces. Lifecycle scripts are opt-in via `allowBuilds` in `pnpm-workspace.yaml`. |
+| Git | ≥ 2.40 | |
+| Java (JDK) | 21 (present) | Required by Firebase emulators (Firestore/Storage). Verify the minimum for the pinned `firebase-tools`. |
+| Firebase CLI (`firebase-tools`) | latest stable (15.x observed) | **Not installed in the planning sandbox.** Install as a dev dependency in the repo (`pnpm add -Dw firebase-tools`) and run via `pnpm exec firebase` to pin the version. |
+| Google Cloud CLI (`gcloud`) | latest | For IAM, Workload Identity Federation, Secret Manager, backups. |
+| Vercel CLI | optional | Vercel's Git integration is the default deploy path. |
+| GitHub CLI (`gh`) | optional | Repo/secret/environment management. |
+| Playwright browsers | via `pnpm exec playwright install` | Chromium + WebKit (for iOS-like checks). |
+| Editor | any with ESLint/Prettier/TS support | |
+
+Accounts: Google Cloud/Firebase (Blaze billing required for Functions, Secret Manager, Cloud Tasks), GitHub, Vercel. Later: Stripe, email provider, SMS provider, Apple Developer, Google Play.
+
+---
+
+## 2. Environments
+
+| Environment | Firebase project (placeholder IDs) | Web | Purpose | Data |
+|---|---|---|---|---|
+| **local** | Emulator Suite (no cloud) | `localhost:3000` | Daily development, automated tests | Synthetic seed data |
+| **dev** | `pilotbin-dev` | Vercel preview/dev or local pointing to dev | Shared integration playground | Synthetic only |
+| **staging** | `pilotbin-staging` | Vercel Preview + `staging.<domain>` | Pre-release verification, E2E smoke, restore drills | Synthetic only (no real customers) |
+| **prod** | `pilotbin-prod` | Vercel Production, `app.<domain>` | Customers | Real data — strictest access |
+
+Rules: separate Firebase projects per environment; separate secrets; separate Stripe modes (test for local/dev/staging, live for prod); prod deploys only from CI after checks (D-019). Choose the **same region** everywhere: `northamerica-northeast2` (Toronto) pending U-001 — **Firestore location cannot be changed after creation.**
+
+---
+
+## 3. Environment variable names
+
+### 3.1 Web app (`apps/web`) — public by design (no secrets!)
+| Name | Example/Meaning |
+|---|---|
+| `NEXT_PUBLIC_APP_ENV` | `local` \| `dev` \| `staging` \| `prod` |
+| `NEXT_PUBLIC_APP_URL` | Canonical URL of this deployment |
+| `NEXT_PUBLIC_FIREBASE_API_KEY` | Firebase web API key (public; restrict by HTTP referrer in Google Cloud console) |
+| `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | `<project>.firebaseapp.com` or custom auth domain |
+| `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | project id |
+| `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` | default bucket |
+| `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | sender id |
+| `NEXT_PUBLIC_FIREBASE_APP_ID` | web app id |
+| `NEXT_PUBLIC_FUNCTIONS_REGION` | `northamerica-northeast2` |
+| `NEXT_PUBLIC_APP_CHECK_SITE_KEY` | reCAPTCHA Enterprise/Turnstile **site** key (public) |
+| `NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN` | local/CI only; never in prod |
+| `NEXT_PUBLIC_USE_EMULATORS` | `true` locally |
+| `NEXT_PUBLIC_EMULATOR_HOST` | `127.0.0.1` |
+
+**Do not** define `FIREBASE_ADMIN_*`, `GOOGLE_APPLICATION_CREDENTIALS`, or any provider key in Vercel (D-003). CI lint fails on `NEXT_PUBLIC_*` names containing `SECRET`, `PRIVATE`, `TOKEN` (except the explicit debug-token exception for non-prod).
+
+### 3.2 Cloud Functions — non-secret parameters (`defineString`/`.env.<project>` files kept out of git if they contain anything environment-specific)
+| Name | Meaning |
+|---|---|
+| `APP_ENV` | environment label |
+| `APP_BASE_URL` | used in invite/email links |
+| `FUNCTIONS_REGION` | region constant |
+| `STORAGE_BUCKET` | default bucket name |
+| `SIGNED_URL_TTL_MINUTES` | default 10 (also in `platformConfig`) |
+| `LOG_LEVEL` | `info` \| `debug` |
+
+### 3.3 Cloud Functions — secrets (Secret Manager via `defineSecret`; bind per function)
+| Name | Used by | Phase |
+|---|---|---|
+| `STRIPE_SECRET_KEY` | checkout/portal, webhook | P11 |
+| `STRIPE_WEBHOOK_SECRET` | `stripeWebhook` | P11 |
+| `EMAIL_PROVIDER_API_KEY` | email adapter | P12 |
+| `SMS_PROVIDER_ACCOUNT_ID`, `SMS_PROVIDER_AUTH_TOKEN` | SMS adapter | P12 |
+| `PUSH_*` (if a provider other than FCM) | push adapter | P12 |
+| `AI_PROVIDER_API_KEY` | AI import | P14 |
+
+### 3.4 CI/CD (GitHub Actions)
+| Name | Kind | Notes |
+|---|---|---|
+| `GCP_WORKLOAD_IDENTITY_PROVIDER` | repo/environment **variable** (identifier, not secret) | OIDC federation |
+| `GCP_DEPLOY_SERVICE_ACCOUNT_STAGING` / `_PROD` | variables | least-privilege deployer SAs |
+| `FIREBASE_PROJECT_ID_STAGING` / `_PROD` | variables | |
+| `VERCEL_*` | only if deploying via CLI rather than Git integration | prefer Git integration |
+| Environment protection | GitHub Environments `staging`, `production` with required reviewers for prod | |
+
+No long-lived JSON service-account keys anywhere (SECURITY §7).
+
+### 3.5 Local files
+`.env.example` (committed; names + dummy values) → copy to `apps/web/.env.local` and `functions/.env.local` (git-ignored). Emulator hosts (`FIRESTORE_EMULATOR_HOST`, etc.) are set automatically by the emulator tooling.
+
+---
+
+## 4. Firebase setup (per cloud environment)
+
+> Region is confirmed (`northamerica-northeast2`, U-001 resolved). Execute only after the owner approves project creation and billing.
+
+1. **Create project** `pilotbin-<env>` (console or `gcloud projects create` + `firebase projects:addfirebase` — verify). Link a billing account (Blaze).
+2. **Enable APIs:** Cloud Functions, Cloud Build, Artifact Registry, Cloud Run, Cloud Tasks, Cloud Scheduler, Secret Manager, Eventarc, Identity Toolkit (Auth), Firestore, Cloud Storage, App Check, reCAPTCHA Enterprise (if used).
+3. **Firestore:** create the `(default)` database in **Native mode**, location `northamerica-northeast2` (verify availability) — e.g. `firebase firestore:databases:create "(default)" --location=northamerica-northeast2` (verify command in `firebase --help`). Enable **point-in-time recovery** and a **scheduled backup** policy for prod.
+4. **Authentication:** enable Email/Password and Google; enable email enumeration protection; configure password policy; set authorized domains (prod/staging/local); customize email templates (sender, language). For product MFA for managers upgrade to Identity Platform — verify pricing/feature.
+5. **Storage:** create the default bucket in the same region; set uniform bucket-level access; add **lifecycle rules** for `staging/` (1 day), `imports/` (30 days), `exports/` (7 days).
+6. **App Check:** register the web app with reCAPTCHA Enterprise (or Turnstile via custom provider); start in **unenforced/monitor** mode, **enforce** for callables, Firestore, Storage before private beta.
+7. **API key restrictions:** restrict the browser key by HTTP referrers (prod/staging/local) and to needed APIs.
+8. **Service accounts/IAM:** use default runtime SAs initially; create dedicated SAs per function group when Stripe/notification functions arrive; grant `roles/secretmanager.secretAccessor` only on specific secrets; create a **deployer SA** for CI via Workload Identity Federation (GitHub OIDC).
+9. **Budgets & alerts:** Cloud Billing budgets with alert thresholds (e.g., 50/90/100 %) per project; Firestore/Functions usage alerts; error-rate alerting.
+10. **Audit logs:** enable Data Access audit logs for Firestore and Storage in **prod**.
+11. **Seed config:** run `scripts/seed-config` (plans + `platformConfig/global`) — to be written in Phase 2.
+12. **Operator scripts:** `scripts/operator/*` (extend-trial, suspend-company, update-plan, seed-config) run locally or from a protected CI job using the owner's Google Cloud IAM identity (Application Default Credentials or service-account impersonation; no downloaded keys, no secrets in Vercel). They require an explicit `--project`, default to dry-run on prod, and write `operatorAuditLog` + the company `auditLog`. They are never exposed as callables and there is no admin claim to bootstrap (D-024).
+
+Rules/indexes deploy: `pnpm exec firebase deploy --only firestore:rules,firestore:indexes,storage --project <alias>` (verify flags). Functions: `pnpm exec firebase deploy --only functions --project <alias>` after building the bundle.
+
+---
+
+## 5. Local development
+
+```bash
+# one-time
+corepack enable                        # or install pnpm directly
+pnpm install                           # frozen lockfile in CI
+cp apps/web/.env.example apps/web/.env.local
+cp functions/.env.example functions/.env.local
+
+# run everything locally
+pnpm dev:emulators                     # build functions, then firebase emulators:start (demo-pilotbin; seed comes later)
+pnpm dev:web                           # next dev (emulator wiring arrives in Phase 1)
+pnpm dev:functions                     # tsup --watch for the bundled functions
+
+# checks
+pnpm -w typecheck && pnpm -w lint && pnpm -w format:check && pnpm -w test
+pnpm test:emulators                    # build functions, then rules + integration tests under emulators:exec
+pnpm test:e2e                          # Playwright against emulators (not yet created)
+```
+
+`test:emulators` runs `tests/rules` and `tests/integration` together for now; split into `test:rules`/`test:integration` once the suites are large enough to warrant it.
+
+Default emulator ports (confirm in `firebase.json`): Auth 9099, Firestore 8080, Functions 5001, Storage 9199, Emulator UI 4000. Use `--import/--export-on-exit` for reproducible seed state if desired (synthetic data only).
+
+**Emulator caveats:** Firestore Security Rules for Storage cross-service reads (`firestore.get`) require both emulators running; App Check is bypassed/debug-token locally; scheduled functions and Cloud Tasks need explicit local triggers (document the helper scripts in Phase 2/7); email verification links appear in the Auth emulator UI/log.
+
+---
+
+## 6. Vercel deployment
+
+1. Import the GitHub repo; set **Root Directory** to `apps/web`; framework preset Next.js; install command `pnpm install --frozen-lockfile` (monorepo-aware; enable "Include source files outside of the Root Directory").
+2. Environments:
+   - **Preview** → staging Firebase project values (`NEXT_PUBLIC_*`).
+   - **Production** → prod Firebase project values.
+   - Development (`vercel dev`) → dev or emulators.
+3. Set `NEXT_PUBLIC_*` variables only (§3.1). **No secrets.**
+4. Domains: `app.<domain>` (prod), `staging.<domain>`; add them to Firebase Auth **authorized domains** and to the API key referrer allow-list.
+5. Security headers in `next.config` (CSP incl. Firebase endpoints, HSTS, frame-ancestors none, nosniff, referrer policy, permissions policy) — Phase 0/10.
+6. Branch protections: only `main` deploys to Production; PR previews are protected from indexing (`noindex`) and use staging data only.
+7. If static export for Capacitor is adopted for the authenticated subtree (D-010), maintain a second build profile (e.g., `BUILD_TARGET=mobile`) producing `out/` for Capacitor; the Vercel web build remains the regular build.
+
+---
+
+## 7. CI/CD (GitHub Actions) outline
+- `ci.yml` (PR): install → typecheck → lint → unit/component → start emulators → rules/integration/concurrency/import tests → build web + functions → Playwright critical paths → budgets → audit/secret scan.
+- `deploy-staging.yml` (push to `main`): authenticate with OIDC → deploy rules/indexes → deploy functions → run staging smoke → (Vercel preview/production handled by Vercel Git integration).
+- `deploy-prod.yml` (manual/tag, protected environment with reviewers): same steps to prod + prod smoke test.
+- Pin third-party Actions to commit SHAs; set minimal `permissions:`; cache pnpm store.
+
+---
+
+## 8. Backup, restore, and operations
+- Prod: PITR + scheduled backups to a separate location; test restore into staging **before launch** and quarterly.
+- Runbooks to write by Phase 10: rotate secrets, disable a function/feature flag, suspend a company, restore from backup, handle a Stripe webhook outage, respond to a security report.
+- Monitoring: Cloud Logging + Error Reporting; uptime check on a health callable/endpoint; dashboards for function errors/latency, Firestore reads/writes, Storage egress; budget alerts.
+
+## 9. Later-phase provider setup (placeholders)
+- **Stripe (P11):** products/prices per plan; Customer Portal configuration; webhook endpoint = deployed `stripeWebhook` function URL; test vs live keys per environment; Stripe CLI for local webhook forwarding.
+- **Email (P12):** provider TBD (U-011): verified sending domain (SPF/DKIM/DMARC), templates, suppression handling.
+- **Push (P12/P13):** FCM project config; APNs key uploaded to Firebase; Android SHA fingerprints; Capacitor push plugin.
+- **SMS (P12):** provider account, sender registration (Canada/US rules), opt-in/opt-out handling.
+- **Capacitor (P13):** Xcode/Android Studio toolchains, bundle IDs, signing, store listings, privacy manifests.
+
+## 10. Troubleshooting (to be extended during Phase 0)
+| Symptom | Likely cause / first check |
+|---|---|
+| Emulator fails to start Firestore/Storage | Java missing/old; port in use |
+| Callable returns `unauthenticated` locally | Emulator Auth not connected (`NEXT_PUBLIC_USE_EMULATORS`), or token expired |
+| `permission-denied` on reads | Missing membership doc in seed; rule `get()` path typo; query not provably within rules |
+| `failed-precondition: index required` | Add composite index to `firestore.indexes.json` and deploy/restart emulator |
+| Functions deploy can't resolve `@pilotbin/shared` | Functions not bundled; check tsup config (D-001, Spike A) |
+| `Failed to find location of Firebase Functions SDK` | `functions.source` must be `functions` (the CLI looks for `node_modules/.bin/firebase-functions` there or at the repo root). Do **not** symlink `node_modules` into `lib/` — tsup `clean` follows it (D-001) |
+| `ERR_PNPM_IGNORED_BUILDS` on install | A new dependency has a lifecycle script; decide and add it to `allowBuilds` in `pnpm-workspace.yaml` with a reason (D-029) |
+| `requested "node" version "22" doesn't match your global version` | Expected when developing on Node 24; the emulator uses the host Node. Use `nvm use` (`.nvmrc` = 22) to match production |
+| App Check errors locally | Set debug token or disable enforcement in emulator mode |

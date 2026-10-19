@@ -1,0 +1,198 @@
+# Pilotbin — Architecture Decisions & Open Questions
+
+Status: **Draft v0.2 (2026-10-18). Owner answers to U-001, U-002, U-003, U-004, U-010 and the extra product rules (two roles, no "reason", Ordered + arrival estimate, Follow-up, receiving) are recorded below.** Nothing is implemented or tested.
+
+Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviations" (the prompt asked to explain any) are marked **⚠ Deviation/Clarification**.
+
+---
+
+## 1. Decisions
+
+### D-001 — pnpm monorepo: `apps/web`, `functions`, `packages/shared`
+- **Context:** Next.js app and Cloud Functions need shared Zod schemas, types, and pure business rules (entitlement, low-stock, quantity rounding).
+- **Decision:** One GitHub repo, pnpm workspaces (pnpm 10 is installed in the dev environment). Functions are **bundled** (tsup/esbuild) so the shared package is inlined at deploy.
+- **Alternatives:** Two repos with a published shared package (overhead); copy-pasted types (drift, security-relevant duplication).
+- **Trade-offs:** Firebase Functions deployment with workspace dependencies is a known friction point; mitigated by bundling. **Must be proven in the Phase 0 spike** before building on it.
+- **Spike A result (2026-10-18): GO in the emulator; real deploy not yet tried (no cloud project).** Working recipe:
+  - `functions/` is the Firebase `source` and is deployed as-is. Its `package.json` lists only npm-resolvable deps (`firebase-functions`, `firebase-admin`, dev `tsup`), because Cloud Build runs `npm install` and npm cannot resolve `workspace:*`.
+  - `@pilotbin/shared` is therefore **not** a dependency of `functions`; it resolves through `paths` in `functions/tsconfig.json` (honored by tsc and esbuild/tsup) and is inlined into `lib/index.js` together with `zod`. Only `firebase-functions`/`firebase-admin` stay external.
+  - `"gcp-build": ""` stops Cloud Build from re-running the bundle; `predeploy` builds it locally. `firebase.json` `ignore` excludes `src`, configs, maps, and `node_modules`.
+  - Verified: emulator loads `ping` and the smoke test passes; a copy of the deploy artifact installs with plain `npm install --omit=dev` and loads as a gen-2 callable in `northamerica-northeast2`.
+  - **Rejected during the spike:** pointing `source` at `functions/lib` with a generated `package.json`. The CLI only finds the SDK via `node_modules/.bin/firebase-functions` under the source dir or repo root, and linking `lib/node_modules → ../node_modules` to satisfy it let tsup's `clean` follow the link and delete files across the workspace. **Never place symlinks inside a build output directory.**
+
+### D-002 — All business writes go through trusted callable Cloud Functions; clients read via Firestore SDK under Security Rules; direct client writes to business data are denied
+- **Context:** Entitlement, plan limits, audit, idempotency, movement creation, low-stock transitions, and notifications must be consistent and un-bypassable.
+- **Decision:** Callable (2nd gen, v2) functions are the single write path. Rules allow member reads (scoped by company) and deny writes, with narrow exceptions (e.g. a user marking their own notification read, own profile display fields).
+- **Alternatives:** (a) Client writes guarded by rules only — rules cannot cleanly do multi-document transactions, plan limits, or audit; (b) Next.js route handlers with Admin SDK — would put admin credentials on Vercel (see D-003).
+- **Trade-offs:** Added latency/cold starts for writes (mitigate with `minInstances` on hot functions later, Toronto region); realtime reads remain direct and cheap; more server code to test (accepted).
+
+### D-003 — No Firebase Admin credentials in Vercel; the Next.js app is a Firebase *client*
+- **Decision:** Vercel hosts the UI only. Anything privileged runs in Cloud Functions, whose runtime identity comes from Google Cloud (no downloaded service-account keys anywhere).
+- **Alternatives:** Next.js Server Actions/route handlers with Admin SDK.
+- **Trade-offs:** Fewer secrets to leak and a smaller trust boundary; loses server-side rendering of authenticated data (acceptable — see D-010).
+
+### D-004 — Membership is a Firestore document checked in Security Rules (no admin claim)
+- **Context:** Users can belong to many companies; roles can change; removal must be immediate.
+- **Decision:** `companies/{cid}/members/{uid}` with `role` (`employee`|`manager`) and `status`. Rules do `get()` on that doc. There is **no platform-admin custom claim or role** (D-024).
+- **Alternatives:** Custom claims containing `{companyId: role}` (1000-byte claim limit, stale until token refresh, revocation lag — rejected for tenant roles).
+- **Trade-offs:** Rules `get()` adds a billed read per rule-evaluation (cached per request; to be measured — see risk R-06). Immediate revocation and unlimited memberships in exchange.
+
+### D-005 — Tenant isolation by path: everything under `companies/{companyId}/…`
+- **Decision:** Tenant data lives in subcollections of the company document, never in top-level collections keyed by a `companyId` field.
+- **Alternatives:** Top-level collections with a `companyId` field + collection-group queries (a missed `where` or rule slip leaks across tenants).
+- **Trade-offs:** Cross-tenant platform analytics needs aggregation jobs (acceptable; operators shouldn't browse tenant data anyway). Rules become path-based and simple to review/test.
+
+### D-006 — Entitlement is a pure function evaluated server-side on every operation
+- **Decision:** `resolveEntitlement(company, subscription, plan, now) → {accessMode, reason, limits}` in `packages/shared`, called by a function wrapper for every trusted operation (operation classes: `read-only-safe`, `export`, `billing`, `write`). Stored `accessMode` on the company doc is only a UI hint, refreshed by scheduler/webhooks. Timestamps decide, so a late scheduler can't extend access.
+- **Alternatives:** Rely only on a stored flag (stale-state risk); enforce in rules (possible via `get()` but clumsy, and writes are server-only anyway).
+- **Trade-offs:** One extra document read per write (company + subscription docs; can be cached in-memory per instance for seconds).
+
+### D-007 — Stock model: quantity on the item document + immutable movement log, in one Firestore transaction
+- **Decision:** `adjustStock` runs a transaction: read item → validate → compute new quantity (rounded to item precision) → write item (`quantity`, `lowStock`, `version+1`) and create movement doc with a deterministic ID derived from `requestId` (idempotency). Low-stock transition emits at most one event.
+- **Alternatives:** Pure event sourcing (derive quantity from movements) — expensive reads, complex; sharded counters — unnecessary at SMB scale (single item rarely exceeds 1 write/sec).
+- **Trade-offs:** Transaction contention on a hot item causes retries (fine). Movement log can in theory drift from quantity if code is wrong → integrity checker job (Phase 4).
+- **Fractional quantities:** floats can accumulate error; arithmetic is done in integer "scaled units" using item `precision` (0–3) and stored as a number rounded to that precision. Formal rule in shared package, property-tested.
+
+### D-008 — Corrections are compensating movements; no update/delete of movements or audit entries
+- **Decision:** Rules deny all client writes; no server operation updates/deletes movements/audit entries except a documented, owner-run legal/erasure procedure (U-005).
+- **Trade-offs:** More records; perfect traceability.
+
+### D-009 — Import pipeline: staged parse → server preview → chunked, resumable, idempotent commit; no mandatory AI
+- **Decision:** Files go to private Storage; server parses with **exceljs** (xlsx) and **papaparse/csv parser** (csv); results staged in Firestore; commit processed in chunks (≈200 rows per transaction batch) by a Cloud Tasks–dispatched function with a checkpoint on the job. Per-row optimistic version check; conflicts are reported, not overwritten.
+- **Alternatives:** Client-side parsing (untrusted, can't enforce limits); SheetJS from npm (the registry copy is stale and has had security advisories — avoid unless sourced and reviewed); single giant transaction (500-write limit).
+- **Trade-offs:** Not all-or-nothing across a whole file; mitigated by preview, conflict detection, error report, and idempotency. Row cap (5,000 default) keeps jobs within function limits.
+
+### D-010 — ⚠ Clarification: Capacitor compatibility constrains Next.js usage
+- **Context:** Capacitor wraps *static* web assets (or loads a remote URL). Next.js App Router with server rendering/Server Actions is **not** directly packageable. Apple review (guideline 4.2, minimum functionality) can also be hostile to thin remote-URL wrappers.
+- **Decision:** Treat the authenticated app (`/c/**`, `/onboarding`, `/login`) as **client-rendered and static-export compatible**: no Server Actions, no route handlers, no server-only data fetching, no middleware-dependent auth, no `next/image` optimizer dependence in those routes. Marketing/pricing pages may use SSG/SSR freely. Phase 0 spike proves `output: 'export'` for the app subtree (likely via a separate build profile).
+- **Alternatives:** (1) Capacitor `server.url` pointing at Vercel (works, but review risk and no offline shell); (2) separate React Native app (contradicts requirements).
+- **Trade-offs:** Gives up RSC benefits for the authenticated area; keeps the mobile path open and aligns with D-003. Final packaging choice is a post-MVP decision (U-003).
+
+### D-011 — Firestore/Functions/Storage location: `northamerica-northeast2` (Toronto) — **confirmed by owner 2026-10-18; irreversible once created**
+- **Context:** Firestore location cannot be changed after creation. Owner and likely first customers are in the GTA; Canadian data residency is a sales advantage and a privacy consideration.
+- **Alternatives:** `northamerica-northeast1` (Montréal), `nam5` multi-region (US, higher availability, no Canadian residency).
+- **Trade-offs:** Single-region has lower availability than multi-region (accepted for MVP); some Google services/regions differ in feature availability — verify when creating the project.
+
+### D-012 — Notifications: domain event → notification → delivery-attempt model with dedupe keys
+- **Decision:** Server code appends `events` (deterministic IDs, e.g. `lowstock:{itemId}:{movementId}`); a dispatcher fans out to recipients by preferences, creating per-recipient `notifications` (in-app) and `deliveries` (per channel attempts with status/retries). Browsers never send notifications and never see provider credentials. Import-originated events are *collapsed* into one summary event.
+- **Alternatives:** Send from the transaction path (couples latency/failure to stock writes).
+- **Trade-offs:** Slight delay between stock change and alert (seconds) for reliability and idempotency.
+
+### D-013 — Search: prefix queries on normalized fields in MVP
+- **Decision:** `nameLower` / `skuLower` prefix range queries + facet filters with composite indexes; very small catalogs may filter client-side after a paginated load.
+- **Alternatives:** Algolia/Typesense/Meilisearch (cost + dependency), Firestore full-text (not available).
+- **Trade-offs:** No "contains" search in MVP. Revisit if user feedback demands it (U-009).
+
+### D-014 — UI stack: Tailwind CSS + Radix UI primitives with shadcn-style copied components; React Hook Form + Zod; no global state library
+- **Decision:** Accessible primitives (dialogs, menus, comboboxes) from Radix; owned component source in `components/ui`. Firestore SDK snapshot listeners wrapped in small typed hooks. Add TanStack Query only if callable-mutation caching proves necessary.
+- **Trade-offs:** More hand-written glue than a full component framework; avoids heavy dependencies and licence/lock-in.
+
+### D-015 — Zod schemas in `packages/shared` are the single source of truth for validation and types
+- **Decision:** Callable request/response shapes, document shapes, and import row rules derive from Zod schemas; the web app uses them for forms and the functions use them for server validation.
+
+### D-016 — Plans, limits, and trial length are data
+- **Decision:** `plans/{planId}` documents (limits, features, Stripe price IDs later) and `platformConfig/global` (trial days, grace days, import limits defaults). Seeded by a script; changeable only by the operator through audited admin scripts. No limits hardcoded in feature code — code asks `getLimit(plan, 'maxItems')`.
+
+### D-017 — Billing (future): one Stripe Customer per company; webhook function verifies signature; events stored for idempotency
+- **Decision:** `billing/subscription` doc is server-written only. Webhook handler stores `billingEvents/{stripeEventId}` first (idempotent), then updates subscription state. Checkout/Portal sessions created by trusted callables. Not implemented now.
+
+### D-018 — No data deletion on expiry; deletion only via explicit flows
+- **Decision:** Trial/subscription lapse changes access mode only; data is **kept indefinitely** (owner-confirmed). The manager can delete all company data and the account through an explicit flow (re-auth, typed confirmation, final export offered, short cancellable grace — default 7 days); user deletion preserves history via snapshots.
+
+### D-019 — Three Firebase projects: `dev`, `staging`, `prod` (+ local emulators)
+- **Decision:** Separate projects (and Vercel environments) to isolate data and credentials. Production deploys via CI from `main` after checks, with GitHub OIDC → Google Workload Identity Federation (no long-lived keys).
+- **Trade-offs:** Slightly more setup; prevents test data/keys touching production.
+
+### D-020 — Time & identity conventions
+- **Decision:** All timestamps are Firestore server timestamps (UTC); display in company timezone. Records store `uid` plus a **display-name snapshot** so history survives user deletion. IDs are Firestore auto-IDs except where determinism is needed for idempotency.
+
+### D-021 — (Superseded) Employee adjustment policy
+- Removed. Employees and managers have the same stock-adjustment abilities; employees must be able to increase quantity after receiving items (owner requirement). Every change is attributed and immutable (D-007/D-008). See D-027 for receiving.
+
+
+### D-022 — Authenticated reads use Firestore directly; callable responses are minimal
+- **Decision:** Lists/detail screens subscribe or fetch through the Firestore SDK (rules-protected), keeping read cost low and UI realtime. Callables return IDs/status, not whole datasets.
+
+### D-023 — Uploads are pre-authorized by server-created upload intents
+- **Decision:** A callable verifies role/entitlement/limits and writes an expiring `uploadIntents` doc; Storage Rules allow a single upload only to the intent's path/size/type. Server validates and re-encodes/parses afterwards.
+- **Alternatives:** Rules checking only membership (lets expired/over-limit companies fill storage); proxying uploads through Functions (size limits, cost).
+- **Trade-offs:** One extra callable round trip per upload; relies on cross-service rules reads (verify in Phase 3 with emulators).
+
+
+### D-024 — Exactly two product roles (Manager, Employee); operator tasks are IAM-authenticated scripts, not a product role
+- **Context:** Owner: "App only has Manager and Employee user type." The original brief also listed a platform administrator.
+- **Decision:** No platform-admin role, custom claim, admin callables, admin UI, or support-grant mechanism in the product. Operator tasks needed for a private beta (extend trial, suspend/unsuspend, change plans/config, seed config) are scripts in `scripts/operator/` run by the owner with Google Cloud IAM credentials; they write `operatorAuditLog` and the company `auditLog`. Break-glass database access is by named owners only and logged.
+- **Alternatives:** Keep a claim-gated platform role with callables (larger attack surface, in-product privilege to defend).
+- **Trade-offs:** Smaller trust boundary and less code; operator actions need a trusted workstation/CI job and are less convenient. A future admin UI can be added deliberately if volume demands it.
+
+### D-025 — No "reason" on stock movements
+- **Decision:** `stockMovements` have no `reason` (or note) field. Each movement records company, item, previous quantity, new quantity, delta, user, server timestamp, and `source` (`manual`, `delivery`, `import`, `initial`, `correction`) with a source reference. This supersedes the original reason requirement in the brief (owner instruction).
+- **Trade-offs:** Faster entry on the shop floor; less context when auditing. Mitigated by source/reference (e.g. the delivery's request) and attributed immutable history.
+
+### D-026 — Low-stock reports and purchase requests are one entity; item procurement status is visible to all
+- **Decision:** A user's "Report low stock" creates a `purchaseRequests` document (no separate shortage-report collection). Statuses: `pending` → `ordered` (manager supplies the **arrival estimate**) → `received`; or `rejected` / `cancelled`. One open request per item (server guard). The item carries a denormalized `procurement` field (`none`/`reported`/`ordered` + `expectedArrivalAt`) visible to **all members**; requests and their history are readable by all members. The original `approved` and `partially_received` statuses are dropped; partial receipt is tracked as `receivedQuantity` while the request stays `ordered`.
+- **Alternatives:** Separate shortage reports + approval step + orders (more states than the owner's flow needs).
+- **Trade-offs:** Simple, transparent flow; employees see others' requests (accepted — consistent with "visible to all users").
+
+### D-027 — Any member can record received items; managers order
+- **Decision:** `receiveItem` is available to every member. It adds the received quantity through a stock movement (`source.type='delivery'`, `refId=requestId`), attributes it to the user, and asks whether the order is complete (complete ⇒ `received`, procurement cleared; partial ⇒ stays `ordered`). Normal adjustments still work; the UI offers "Mark order as received" when an Ordered item's quantity is increased.
+- **Trade-offs:** Matches the floor workflow; risk of mistaken/false receipts is handled by attribution, history, and compensating corrections (SECURITY T-24). A manager-confirmation setting can be added later (U-016).
+
+### D-028 — Follow-up is an automatic, throttled message from the reporter to managers
+- **Decision:** While a request is `pending`, its reporter may send a Follow-up (`sendFollowUp`) generating a fixed-text in-app notification to all managers. Server-enforced limits: default ≥ 24 h after the report and ≥ 24 h between follow-ups, max 5 per request, company-configurable timings (`settings.followUp`). Recorded in request history; deterministic IDs prevent duplicates.
+- **Trade-offs:** Prevents spam; no free-text in MVP. Email/push/SMS channels for follow-ups arrive with notification phases.
+
+### D-029 — Phase 0 toolchain pins (install-tested 2026-10-18)
+- **Decision:** TypeScript **6.0.3** (not 7.x: `typescript-eslint` 8.71 requires `typescript <6.1.0`); pnpm **12.14.0** via `packageManager` (installed locally; supersedes the "pnpm 10" note); Node **22** in `.nvmrc`/CI and `engines` to match the `nodejs22` Functions runtime (local dev on Node 24 works; the emulator warns and uses the host Node). Exact versions pinned: Next 16.4.2, React 19.3.1, Zod 4.6.7, Vitest 5.0.5, ESLint 10.13.0, typescript-eslint 8.71.2, tsup 9.0.0, firebase-functions 7.4.0, firebase-admin 14.5.0, firebase-tools 15.34.0, firebase 13.0.0, `@firebase/rules-unit-testing` 6.0.0.
+- **Build scripts:** pnpm 12 fails installs with unreviewed lifecycle scripts. `allowBuilds` in `pnpm-workspace.yaml` permits `esbuild` only; `protobufjs` and `@firebase/util` are denied (not needed to build/test/emulate). New entries need a stated reason.
+- **Emulators:** always run with the `demo-pilotbin` project (also the `.firebaserc` default), so emulated code cannot reach real cloud services; emulator tests refuse to run if `GCLOUD_PROJECT` is anything else.
+- **Import boundaries:** enforced with core ESLint `no-restricted-imports` (no extra plugin): `apps/web` cannot import `firebase-admin`/`firebase-functions`; `packages/shared` cannot import any Firebase SDK.
+- **Revisit:** TypeScript 7 once `typescript-eslint` supports it.
+
+
+---
+
+## 2. Stack review: where the required stack needs care (not rejected)
+
+The required stack is **adopted as specified**. The following are caveats, not changes:
+
+| Topic | Caveat | Handling |
+|---|---|---|
+| Next.js App Router + Capacitor | Server features are incompatible with static packaging | D-010; Phase 0 spike |
+| Firestore + reporting | No joins/aggregations beyond count/sum/avg; no full-text | D-013; `count()` aggregations (no hot counters); exports for analysis |
+| Firestore location | Immutable | D-011 / U-001 |
+| Rules + multi-doc consistency | Rules can't enforce cross-document invariants well | D-002 (server write path) |
+| Cloud Functions in a pnpm workspace | Deploy friction | D-001 bundling |
+| Vercel ↔ Firebase region latency | Vercel serves static UI; data calls go browser → Firebase directly | Not on the critical path |
+
+---
+
+## 3. Questions that need the owner's answer (material to security, data, cost, or behavior)
+
+| ID | Question | Default used until answered | Why it matters |
+|---|---|---|---|
+| ~~U-001~~ | Firestore region | **Resolved: Toronto (`northamerica-northeast2`)** — owner, 2026-10-18 | Irreversible once created. |
+| ~~U-002~~ | Launch sequence | **Resolved:** private beta with manual trial extensions; public launch only after Stripe is built. No credit card for the trial; after expiry users keep read-only access and can export to Excel but cannot update data and must subscribe. | — |
+| ~~U-003~~ | Mobile packaging | **Resolved:** Capacitor with a static-export build (D-010 stands). | — |
+| ~~U-004~~ | Retention | **Resolved:** data is kept indefinitely; the manager can delete all data and the account (FR-LIFE-03). Legal erasure procedure remains under U-005. | — |
+| **U-005** | Privacy/legal review (PIPEDA, Quebec Law 25, terms/privacy policy, DPA) and where customer data may be processed (Stripe, email/SMS providers, AI). | Not started | Required before public launch. |
+| **U-006** | Behavior for `suspended` companies (operator-set; full block vs read-only+export). | Blocked, but managers may still request export | Fairness vs abuse handling. |
+| ~~U-007~~ | Explicit company owner role | **Resolved (owner, 2026-10-18):** no separate owner; any manager can delete the company's data and account (re-auth + typed confirmation + cancellable grace). | — |
+| **U-008** | Offline stock adjustments in the shop floor (poor Wi-Fi)? | Online-only MVP | Large complexity jump if required. |
+| **U-009** | Is prefix-only search acceptable for MVP? | Yes | Customer expectation. |
+| ~~U-010~~ | Employee export / history visibility | **Resolved:** employees cannot export; employees can see all stock history. | — |
+| **U-011** | Email provider (Resend/Postmark/SendGrid/Firebase Extension) and SMS provider (Twilio etc.) for later phases; plan pricing and currency (CAD?). | Deferred | Cost, templates, deliverability. |
+| **U-012** | Pricing model shape (per company flat tiers by item/member limits?). | Configurable; seed `trial` + placeholder tiers | Drives plan limit data model. |
+| **U-013** | Arrival estimate granularity: date only, or date + time? | Date required, time optional (shown in company timezone) | UI and "overdue" semantics. |
+| **U-014** | Follow-up timing defaults and recipients. | ≥24 h after report, ≥24 h between follow-ups, max 5, goes to all managers | Spam vs responsiveness. |
+| **U-015** | Company deletion grace period (or immediate deletion after confirmation). | 7 days, cancellable | Irreversible data loss vs convenience. |
+| **U-016** | Should receipts by employees need manager confirmation? Is partial receiving wanted? | No confirmation; partial receiving allowed | Stock accuracy vs speed. |
+| **U-017** | Who is notified when a manager changes an arrival estimate? | The reporter(s) of that request | Notification volume. |
+
+---
+
+## 4. Risks accepted for now
+- Single-region Firestore availability.
+- No offline support.
+- Rules `get()` billing cost not yet measured (R-06 in ARCHITECTURE).
+- Import is not fully transactional across an entire file.
