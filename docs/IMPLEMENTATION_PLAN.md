@@ -50,7 +50,7 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 **Prerequisites/owner decisions:** U-001 (region) confirmed before creating Firebase projects; GitHub repo created; Google Cloud billing account (Blaze plan is required for Cloud Functions/Secret Manager/Cloud Tasks).
 
-**Status (2026-10-18):** Tasks 1–4 implemented locally, plus the CI workflow from task 7 (`.github/workflows/ci.yml`, not yet run on GitHub). Verified locally: typecheck, lint, format check, unit tests (8), web + functions builds, emulator suite (6 deny-all rules tests + 3 `ping` smoke tests). Not done: GitHub repo creation, dev dry-run deploy (no cloud project), tasks 5–9. Findings: D-001 (Spike A), D-029.
+**Status (2026-10-18):** Tasks 1–4 implemented locally, plus the CI workflow from task 7 (`.github/workflows/ci.yml`, not yet run on GitHub). Verified locally: typecheck, lint, format check, unit tests (8), web + functions builds, emulator suite (6 deny-all rules tests + 3 `ping` smoke tests). Rules tests shown to fail under allow-all rules (mutation check, 2026-10-18). Task 9 partly done: `README.md`, `CLAUDE.md`, `.env.example`; the `scripts/seed-config` skeleton is still open. Not done: dev dry-run deploy (no cloud project), tasks 5, 6, 8. Findings: D-001 (Spike A), D-029.
 
 **Tasks**
 1. Create GitHub repo; pnpm workspace (`apps/web`, `functions`, `packages/shared`); `tsconfig.base.json` with `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; ESLint (incl. import-boundary rules; ban `firebase-admin` in `apps/web`), Prettier, EditorConfig; Husky/lint-staged optional.

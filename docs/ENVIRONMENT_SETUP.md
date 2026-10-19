@@ -92,7 +92,7 @@ Rules: separate Firebase projects per environment; separate secrets; separate St
 No long-lived JSON service-account keys anywhere (SECURITY §7).
 
 ### 3.5 Local files
-`.env.example` (committed; names + dummy values) → copy to `apps/web/.env.local` and `functions/.env.local` (git-ignored). Emulator hosts (`FIRESTORE_EMULATOR_HOST`, etc.) are set automatically by the emulator tooling.
+`.env.example` at the repo root (committed; names + placeholder values + a comment each) lists every variable the code reads. In Phase 0 those are only `GCLOUD_PROJECT` and the emulator hosts (`FIREBASE_EMULATOR_HUB`, `FIRESTORE_EMULATOR_HOST`, `FIREBASE_STORAGE_EMULATOR_HOST`), all set automatically by `firebase emulators:exec`, so no `.env` file is needed yet. When Phase 1 adds the §3.1/§3.2 variables, they go into `.env.example` as code starts reading them, and are copied to `apps/web/.env.local` / `functions/.env.local` (git-ignored), the files Next.js and the Functions emulator load.
 
 ---
 
@@ -123,8 +123,7 @@ Rules/indexes deploy: `pnpm exec firebase deploy --only firestore:rules,firestor
 # one-time
 corepack enable                        # or install pnpm directly
 pnpm install                           # frozen lockfile in CI
-cp apps/web/.env.example apps/web/.env.local
-cp functions/.env.example functions/.env.local
+# no .env files needed in Phase 0; see .env.example and §3.5
 
 # run everything locally
 pnpm dev:emulators                     # build functions, then firebase emulators:start (demo-pilotbin; seed comes later)
