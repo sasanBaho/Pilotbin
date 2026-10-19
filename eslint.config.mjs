@@ -74,5 +74,24 @@ export default tseslint.config(
       'apps/web must never import server-only Firebase SDKs (D-003).',
     ),
   },
+  {
+    // Company URLs are built and parsed only in lib/routes (D-042), so the shape can change in
+    // one place. Tests are exempt: they assert the concrete shape.
+    files: ['apps/web/**/*.{ts,tsx}'],
+    ignores: ['apps/web/lib/routes/**', 'apps/web/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Literal[value=/^\\/c(\\/|\\?|$)/]',
+          message: 'Build company URLs with companyHref() from lib/routes (D-042).',
+        },
+        {
+          selector: 'TemplateElement[value.raw=/^\\/c(\\/|\\?|$)/]',
+          message: 'Build company URLs with companyHref() from lib/routes (D-042).',
+        },
+      ],
+    },
+  },
   prettier,
 );

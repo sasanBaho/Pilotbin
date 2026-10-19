@@ -43,7 +43,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Trade-offs:** Cross-tenant platform analytics needs aggregation jobs (acceptable; operators shouldn't browse tenant data anyway). Rules become path-based and simple to review/test.
 
 ### D-006 — Entitlement is a pure function evaluated server-side on every operation
-- **Decision:** `resolveEntitlement(company, subscription, plan, now) → {accessMode, reason, limits}` in `packages/shared`, called by a function wrapper for every trusted operation (operation classes: `read-only-safe`, `export`, `billing`, `write`). Stored `accessMode` on the company doc is only a UI hint, refreshed by scheduler/webhooks. Timestamps decide, so a late scheduler can't extend access.
+- **Decision:** `resolveEntitlement(company, subscription, plan, now) → {accessMode, reason, limits}` in `packages/shared`, called by a function wrapper for every trusted operation. Operation classes are those of **ARCHITECTURE §7.3, which is canonical: `read`, `export`, `billing`, `write`, `account`** (revised 2026-10-18; see change log §5). Stored `accessMode` on the company doc is only a UI hint, refreshed by scheduler/webhooks. Timestamps decide, so a late scheduler can't extend access.
 - **Alternatives:** Rely only on a stored flag (stale-state risk); enforce in rules (possible via `get()` but clumsy, and writes are server-only anyway).
 - **Trade-offs:** One extra document read per write (company + subscription docs; can be cached in-memory per instance for seconds).
 
@@ -67,6 +67,12 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Decision:** Treat the authenticated app (`/c/**`, `/onboarding`, `/login`) as **client-rendered and static-export compatible**: no Server Actions, no route handlers, no server-only data fetching, no middleware-dependent auth, no `next/image` optimizer dependence in those routes. Marketing/pricing pages may use SSG/SSR freely. Phase 0 spike proves `output: 'export'` for the app subtree (likely via a separate build profile).
 - **Alternatives:** (1) Capacitor `server.url` pointing at Vercel (works, but review risk and no offline shell); (2) separate React Native app (contradicts requirements).
 - **Trade-offs:** Gives up RSC benefits for the authenticated area; keeps the mobile path open and aligns with D-003. Final packaging choice is a post-MVP decision (U-003).
+- **Spike B result (2026-10-18): GO for `output: 'export'`; routing shape awaits an owner decision.** Next 16.4.2, built with `output: 'export'`, served by a local static-host simulator and driven in headless Chrome (tools in the session scratchpad, not the repo):
+  - **Variant A — path param `/c/[companyId]/…`** (export one placeholder `_` via `generateStaticParams` + `dynamicParams=false`, read the real ID from the URL). Build ✅. On a host with **one rewrite** (`/c/:id/* → /c/_/*`, e.g. Vercel): deep links ✅, all navigation client-side incl. between companies ✅. But `useParams()` always returns `_` (use `usePathname()`), and company-dependent text rendered before mount causes a **hydration mismatch** (React #418), so such UI must render after mount. On a host **without rewrites** (unknown path → `/index.html`, the expected Capacitor behavior): deep links render the home page and navigation into a company breaks (full reload onto the wrong page), because Next's client navigation fetches payload files at the real path. ❌ for Capacitor unless the shell can rewrite paths.
+  - **Variant B — query param `/c/dashboard?company={companyId}`** (every page is a fixed static file; `useSearchParams()` inside `Suspense`; `trailingSlash: true` so pages export as `dir/index.html`). On the strictest host simulated (exact file or directory index only, no rewrites, no `.html` mapping): deep links with and without trailing slash ✅, all navigation client-side incl. between companies ✅, no console errors, no hydration errors, no 404s. Works on any static host with zero host config.
+  - **Not built:** a single catch-all shell with a hand-written `pushState` router — it needs rewrites for deep links too and gives up Next's file routing.
+  - **Owner chose Variant B (2026-10-18) → D-042.** Original recommendation: Variant B, with a single build profile that always uses `output: 'export'` so CI enforces static compatibility on every build. Consequences: FR-AUTH-05's URL shape changes from `/c/{companyId}/…` to `/c/…?company={companyId}` (still explicit in the URL, never inferred from client state); security headers/redirects must go in `vercel.json`, because `next.config` `headers()` does not apply to a static export (affects deferred Phase 0 task 8); no middleware, route handlers, or image optimizer anywhere in the web app.
+  - **Not verified:** real Capacitor WebView behavior (Phase 13); Vercel itself (simulated only).
 
 ### D-011 — Firestore/Functions/Storage location: `northamerica-northeast2` (Toronto) — **confirmed by owner 2026-10-18; irreversible once created**
 - **Context:** Firestore location cannot be changed after creation. Owner and likely first customers are in the GTA; Canadian data residency is a sales advantage and a privacy consideration.
@@ -151,6 +157,57 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Import boundaries:** enforced with core ESLint `no-restricted-imports` (no extra plugin): `apps/web` cannot import `firebase-admin`/`firebase-functions`; `packages/shared` cannot import any Firebase SDK.
 - **Revisit:** TypeScript 7 once `typescript-eslint` supports it.
 
+### D-030 — Phase 0 leftovers before Phase 1 (owner, 2026-10-18)
+- **Decision:** Do **Spike B** (static-export routing for `/c/[companyId]`) before any UI route exists. The `scripts/seed-config` skeleton is folded into D-031. **Spike C** (rules `get()` cost) is deferred: it does not block Phase 1, because D-004 already fixes the rule shape and the emulator cannot measure billed reads (Phase 1 task 9 covers R-06 on the emulator; billed cost waits for `pilotbin-dev`). **Task 8** (Vercel + security headers) happens with the first real deploy.
+
+### D-031 — Minimal platform config is seeded from Phase 1 (owner, 2026-10-18)
+- **Decision:** `platformConfig/global` and `plans/trial` are pulled forward from Phase 2 as (1) an emulator fixture used by tests and `dev:emulators`, and (2) a seed script (`scripts/seed-config`). Code reads values such as `trialDays`, `maxCompaniesPerUser`, and default units from these documents; **no temporary constants** (D-016). Missing config is an error (fail closed), never a silent default.
+
+### D-032 — Operation classes and the operation manifest from Phase 1; deploy-proof test probe (owner, 2026-10-18)
+- **Decision:** The callable wrapper requires every callable to declare an operation class (ARCHITECTURE §7.3) and to be registered in the operation manifest; a test fails if an exported callable is missing. The full `resolveEntitlement` arrives in Phase 2; until then the wrapper calls an explicit entitlement step whose behavior is documented and tested.
+- **Test probe:** a test-only callable that exercises `withCompanyContext` lives in a **separate entry point** that the production bundle never includes. A test inspects the built production bundle and fails if the probe (or its entry point) is present, so it cannot be deployed.
+
+### D-033 — Profiles are created by an idempotent `ensureProfile` callable (owner, 2026-10-18)
+- **Decision:** `users/{uid}` is created/refreshed by `ensureProfile` (class `account`), called by the client after sign-in; it is idempotent and only writes server-owned fields from the verified ID token (`email`, `emailVerified`) plus defaults. `createCompany` also ensures the profile inside its own transaction.
+- **Rejected:** blocking functions (require the paid Identity Platform upgrade); Auth `onCreate` triggers (eventual consistency makes them hard to test and race the first screen).
+
+### D-034 — `createCompany` uses a deterministic ID and a per-user cap (owner, 2026-10-18)
+- **Decision:** company ID = a hash of `uid|requestId` (same pattern as movement IDs; the raw `requestId` is never the ID). A retry with the same `requestId` finds the existing company and returns the original result. A cap of **5 companies per user** is a config value (`platformConfig/global.maxCompaniesPerUser`) enforced inside the `createCompany` transaction.
+- **Interpretation to confirm in task review:** the cap counts companies the user **created** (a server-owned counter on `users/{uid}`, incremented in the same transaction), not companies joined by invitation; company deletion (Phase 8) decrements it.
+
+### D-035 — Minimal sign-up; default units are seeded (owner, 2026-10-18)
+- **Decision:** company creation asks only for the **company name**. Default units come from config (D-031) and managers edit them in settings (US-CO-04). The company timezone is taken from the browser (`Intl` resolved time zone), validated server-side as an IANA zone, and editable in settings. US-AUTH-02 updated to match.
+
+### D-036 — Trial end is exactly `trialDays × 24 h` from creation (owner, 2026-10-18)
+- **Decision:** `trialEndsAt = trialStartedAt + trialDays × 24 h` (UTC instant), with `trialDays` read from `platformConfig/global`. The end date is **displayed** in the company's timezone. Manual extensions go only through the operator scripts.
+
+### D-037 — Real rate limiting deferred to Phase 2; stub now (owner, 2026-10-18)
+- **Decision:** the wrapper calls a rate-limiter through a clear interface; Phase 1 ships an allow-all stub with a test of the interface/call site. Real limits land in Phase 2. Accepted for private beta because the per-user company cap (D-034) covers the main abuse path. Real rate limits are a **pre-launch checklist** gate (IMPLEMENTATION_PLAN, Phase 10).
+
+### D-038 — UI and test dependencies approved (owner, 2026-10-18)
+- **Decision:** approved: Tailwind CSS; React Hook Form with `@hookform/resolvers`; Radix primitives (**only those actually used**); React Testing Library with jsdom and axe. Playwright is approved but added only when the first real sign-up flow needs an E2E test. Each dependency is added when first used, pinned exactly, with any install-script (`allowBuilds`) decision noted here.
+
+### D-039 — Emulator-first Phase 1; App Check behind a flag (owner, 2026-10-18)
+- **Decision:** Phase 1 is built and tested against the emulators. The owner creates `pilotbin-dev` in `northamerica-northeast2` once the auth flow works locally and before real Google sign-in. App Check is wired now behind a flag: **enforced in cloud, off in the emulator**, with a test of both settings; it is turned on for real once the project exists.
+
+### D-040 — `platformConfig` is server-only (owner, 2026-10-18)
+- **Decision:** Firestore rules deny all client reads of `platformConfig/*`. The UI receives only the values it needs through callable responses. No feature flags are client-readable. (Supersedes "R(signed-in) for non-sensitive subset" in DATABASE_SCHEMA §3.26.)
+
+### D-041 — Email verification uses Firebase's default action page (owner, 2026-10-18)
+- **Decision:** verification and password-reset links use Firebase's default hosted action handler. A custom `/verify-email` action route comes later together with the custom domain (tracked in IMPLEMENTATION_PLAN Phase 10).
+
+### D-042 — Company routes carry the company ID in the query string; every build is a static export (owner, 2026-10-18)
+- **Context:** Spike B (D-010): path params under `output: 'export'` need a host rewrite that a Capacitor shell cannot provide.
+- **Decision:** company pages are fixed static files addressed as `/c/<page>/?company=<companyId>` (FR-AUTH-05 updated). `apps/web` always builds with `output: 'export'` and `trailingSlash: true`; there is a single build profile.
+- **One place for the URL shape:** `apps/web/lib/routes/company-href.ts` — `companyHref(companyId, page)` builds every company link and `readCompanyId()` parses the URL. An ESLint rule rejects `/c/…` string or template literals anywhere else in `apps/web` (tests exempt).
+- **Untrusted input:** `readCompanyId` accepts exactly one value matching `companyIdSchema` (32 lowercase hex, D-034); missing, repeated, or malformed values become `null` and nothing is read from Firestore. `CompanyGate` (wrapping all of `/c`) then listens to the user's own `companies/{id}/members/{uid}` doc; a missing doc, a non-active status, an unknown role, `permission-denied`, `not-found`, or being signed out all render one identical "no access" screen that never echoes the URL value. Only transient failures (e.g. `unavailable`) show a generic "couldn't load" screen. The gate is UX; rules and callables enforce access independently (S-2, S-3).
+- **Consequences:** no middleware, route handlers, Server Actions, or image optimizer in the web app; `next.config` `headers()`/`redirects()` don't apply, so security headers go in host config (`vercel.json`) when Phase 0 task 8 runs; `next start` is not used. `NEXT_PUBLIC_*` values are referenced literally (typed in `apps/web/env.d.ts`) so Next inlines them, and are read lazily so the export builds without config.
+
+### D-043 — App Check web provider: reCAPTCHA Enterprise (2026-10-18; revisit at project creation)
+- **Decision:** the web client uses Firebase's built-in `ReCaptchaEnterpriseProvider`, created only when not using the emulators (D-039). A cloud build without `NEXT_PUBLIC_APP_CHECK_SITE_KEY` fails closed (the client refuses to initialize). Server-side enforcement (`enforceAppCheck` on callables) is part of the Phase 1 task 4 wrapper.
+- **Alternatives:** Cloudflare Turnstile via a custom provider (extra code; no first-party Firebase support). Revisit when `pilotbin-dev` is created if reCAPTCHA Enterprise pricing or UX is a problem.
+- **Dependencies added with Phase 1 task 1 (D-038):** `firebase` 13.0.0, `zod` 4.6.7 (web); dev: `vitest` 5.0.5, `jsdom` 30.1.3, `@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2, `axe-core` 4.14.0. None has an install script; `firebase`'s `@firebase/util`/`protobufjs` scripts were already denied (D-029). axe runs in jsdom, which cannot compute colour contrast; contrast is verified only once Playwright runs real-browser checks.
+
 
 ---
 
@@ -198,3 +255,11 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - No offline support.
 - Rules `get()` billing cost not yet measured (R-06 in ARCHITECTURE).
 - Import is not fully transactional across an entire file.
+- No real rate limiting until Phase 2 (D-037); private beta only.
+
+---
+
+## 5. Change log
+- **2026-10-18 — D-006 revised (owner-approved):** operation classes changed from `read-only-safe`, `export`, `billing`, `write` to the canonical ARCHITECTURE §7.3 set `read`, `export`, `billing`, `write`, `account`. `read-only-safe` had no definition elsewhere; `account` was used by the operations catalog (§12) but missing here.
+- **2026-10-18 — D-030 … D-041 added** from the owner's answers to the Phase 1 planning questions.
+- **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.

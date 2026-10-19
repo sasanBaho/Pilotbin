@@ -50,7 +50,7 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 **Prerequisites/owner decisions:** U-001 (region) confirmed before creating Firebase projects; GitHub repo created; Google Cloud billing account (Blaze plan is required for Cloud Functions/Secret Manager/Cloud Tasks).
 
-**Status (2026-10-18):** Tasks 1–4 implemented locally, plus the CI workflow from task 7 (`.github/workflows/ci.yml`, not yet run on GitHub). Verified locally: typecheck, lint, format check, unit tests (8), web + functions builds, emulator suite (6 deny-all rules tests + 3 `ping` smoke tests). Rules tests shown to fail under allow-all rules (mutation check, 2026-10-18). Task 9 partly done: `README.md`, `CLAUDE.md`, `.env.example`; the `scripts/seed-config` skeleton is still open. Not done: dev dry-run deploy (no cloud project), tasks 5, 6, 8. Findings: D-001 (Spike A), D-029.
+**Status (2026-10-18):** Tasks 1–4 implemented locally, plus the CI workflow from task 7 (`.github/workflows/ci.yml`, not yet run on GitHub). Verified locally: typecheck, lint, format check, unit tests (8), web + functions builds, emulator suite (6 deny-all rules tests + 3 `ping` smoke tests). Rules tests shown to fail under allow-all rules (mutation check, 2026-10-18). Task 9 done (`README.md`, `CLAUDE.md`, `.env.example`; the `scripts/seed-config` skeleton moved into Phase 1 task 5, D-031). Task 5 (Spike B) done: static export is a GO and the owner chose query-string company routes (D-010 "Spike B result", D-042); spike code removed from the repo. Deferred (D-030): task 6 (Spike C, not blocking), task 8 (Vercel + headers, with the first real deploy), dev dry-run deploy (no cloud project yet). Findings: D-001 (Spike A), D-029.
 
 **Tasks**
 1. Create GitHub repo; pnpm workspace (`apps/web`, `functions`, `packages/shared`); `tsconfig.base.json` with `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`; ESLint (incl. import-boundary rules; ban `firebase-admin` in `apps/web`), Prettier, EditorConfig; Husky/lint-staged optional.
@@ -60,7 +60,7 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 5. **Spike B — Capacitor-compatible Next.js:** prove `output: 'export'` build for the authenticated subtree (`/login`, `/c/[companyId]/dashboard` as client components with dynamic params handled client-side, e.g. via a catch-all shell route + `generateStaticParams` strategy). Write the finding to DECISIONS (confirm/adjust D-010).
 6. **Spike C — Rules `get()` cost:** tiny rules + emulator test measuring reads for list queries with membership `get()`; record in DECISIONS (R-06).
 7. CI workflow (GitHub Actions): install, typecheck, lint, unit tests; emulator job skeleton.
-8. Vercel project linked (preview env uses staging Firebase config later); security headers (CSP baseline) in `next.config`.
+8. Vercel project linked (preview env uses staging Firebase config later); security headers (CSP baseline) in `vercel.json` (`next.config` headers do not apply to a static export, D-042).
 9. Seed script skeleton (`scripts/seed-config`), `README` with run instructions, `CLAUDE.md` pointing to the AI guide.
 
 **Acceptance criteria**
@@ -77,16 +77,20 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 **Goal:** a signed-in user can create a company and land in a company-scoped shell; isolation is provably enforced.
 
+**Prerequisite:** Phase 0 Spike B (static-export routing) settled before any UI route (D-030) — done: D-042.
+
+**Status (2026-10-18):** Task 1 implemented and verified locally (static export, `lib/env.ts`, `lib/firebase`, App Check flag, `companyHref`/`readCompanyId`, `CompanyGate` with the no-access screen; see D-042, D-043). Tasks 2–9 not started. Built and tested against the emulators; `pilotbin-dev` is created once the local auth flow works (D-039).
+
 **Tasks**
-1. Firebase client init (`lib/firebase`), emulator connection switch (`NEXT_PUBLIC_USE_EMULATORS`), App Check wiring (enforcement toggled later).
-2. Auth UI: sign-up, login, email verification, password reset, Google sign-in; auth state hook; route guard (client-side, UX only).
-3. Shared: base Zod schemas, error codes, permission matrix skeleton, `Clock` interface.
-4. Functions core: `callable` wrapper with token/App Check/validation/rate limit/error mapping; `withCompanyContext`; audit writer; repository base helpers; structured logger with `requestId`.
-5. `createCompany` callable (transaction: company, manager membership, mirror, subscription `trialing`, default units, audit).
-6. Firestore rules v1 (deny-all default + paths for `users`, `companies`, `members`, `memberships`, `plans`, `billing`, `auditLog`), Storage rules deny-all, `firestore.indexes.json` baseline.
-7. **Rules test harness** with actor fixtures (SECURITY §4) and the schema-registry coverage test.
-8. Onboarding screens: create company; company switcher; `/c/{companyId}` layout loads membership & company doc.
-9. Measure and record rules `get()` read cost (R-06 follow-up).
+1. Firebase client init (`lib/firebase`), emulator connection switch (`NEXT_PUBLIC_USE_EMULATORS`), App Check wiring behind a flag (enforced in cloud, off in the emulator; tested both ways; D-039).
+2. Auth UI: sign-up, login, password reset, Google sign-in (emulator), email verification via Firebase's default action page (D-041); auth state hook; `ensureProfile` call after sign-in; route guard (client-side, UX only).
+3. Shared: base Zod schemas, error codes, permission matrix skeleton, `Clock` interface, operation classes (ARCHITECTURE §7.3), config schemas for `platformConfig/global` and `plans`.
+4. Functions core: `callable` wrapper with token/App Check/validation/rate-limit **stub** (D-037)/error mapping; required operation class + operation manifest (D-032); `withCompanyContext`; audit writer; repository base helpers; structured logger with `requestId`; **test-only probe callable** in a separate entry point excluded from the production bundle, with a test proving exclusion (D-032).
+5. Config seed (D-031): `platformConfig/global` + `plans/trial` emulator fixture and `scripts/seed-config`. `ensureProfile` (D-033) and `createCompany` (transaction: ensure profile, per-user cap, deterministic ID, company, manager membership, mirror, subscription `trialing` with `trialDays × 24 h`, default units from config, audit; D-034–D-036).
+6. Firestore rules v1 (deny-all default + paths for `users`, `companies`, `members`, `memberships`, `plans`, `billing`, `auditLog`; `platformConfig` denied, D-040), Storage rules deny-all, `firestore.indexes.json` baseline.
+7. **Rules test harness** with actor fixtures (SECURITY §4 plus Anon and Mallory) and the schema-registry coverage test.
+8. Onboarding screens: create company (name only, D-035); company switcher; `/c` layout (company from `?company=`, D-042; the `CompanyGate` from task 1) loads membership & company doc.
+9. Measure and record rules `get()` read cost on the emulator (R-06 follow-up; billed cost on `pilotbin-dev` later).
 
 **Acceptance criteria**
 - A new verified user can create a company; the trial dates equal `platformConfig.trialDays`; unverified users cannot.
@@ -104,7 +108,8 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 **Tasks**
 1. Shared: `resolveEntitlement`, operation classes, limit lookup (`getLimit`), plans/config schemas; wrapper integration (every write declares a class; operation manifest).
-2. Seed `plans` (`trial` + placeholders) and `platformConfig/global` (script, emulator + dev).
+2. Extend the Phase 1 config seed (D-031): placeholder `plans` tiers, remaining `platformConfig/global` fields; run against `dev`.
+2a. **Real rate limiting** replacing the Phase 1 stub (D-037): per-uid and per-company limits in the callable wrapper, with tests.
 3. Callables: `inviteMember`, `revokeInvite`, `acceptInvite`, `updateMemberRole`, `removeMember`, `leaveCompany`, `updateCompanySettings`, `getEntitlement`.
 4. Last-manager protection; plan limit `maxMembers`; recent-login (`auth_time`) enforcement.
 5. UI: members page (invite link copy for MVP), role change/removal, settings page (name, timezone, units, employee policy), trial banner using `getEntitlement`.
@@ -239,6 +244,12 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 **Tasks:** enforce App Check; full CSP/security headers audit; rate-limit tuning; error reporting/monitoring/alerts/budgets; backup (PITR + scheduled) and **restore drill**; performance and read-cost review; accessibility audit incl. manual screen-reader pass; load/stress runs; staging smoke automation; privacy policy/terms drafts (U-005); runbooks; onboarding emails minimal (manual) ; feature flags; manual trial-extension procedure (U-002); dependency audit.
 **Acceptance criteria:** all test suites green in CI; restore drill documented; monitoring/alerts live; no critical/high findings open; beta customers can use the product within trial limits.
 
+**Pre-launch checklist** (each item verified, not assumed):
+- [ ] Real per-uid/per-company rate limits live in the callable wrapper — the Phase 1 stub is gone (D-037).
+- [ ] App Check enforced on callables, Firestore, and Storage in every cloud project (D-039).
+- [ ] Custom email action route (`/verify-email`, password reset) on the custom domain replaces Firebase's default action page (D-041).
+- [ ] No test-only entry point (probe callable) in any deployed bundle (D-032).
+
 ---
 
 ## Phase 11 — Stripe Billing (required before public launch)
@@ -249,7 +260,7 @@ Design in ARCHITECTURE §7.4. Tasks: Stripe products/prices from `plans`; `creat
 Provider selection (U-011); email templates + adapter; device registration; push via FCM/APNs (needs P13 for native tokens); SMS adapter with consent/opt-out; retry/backoff/failure handling; delivery dashboards; per-channel caps; preference UI for channels/alert types.
 
 ## Phase 13 — Capacitor packaging
-Static export build profile (from Phase 0 spike), Capacitor iOS/Android projects, native auth flows (Google), App Check native providers, push token registration, deep links, store assets/privacy forms, release pipeline.
+Package the existing static export (`apps/web/out`, D-042), Capacitor iOS/Android projects, native auth flows (Google), App Check native providers, push token registration, deep links, store assets/privacy forms, release pipeline.
 
 ## Phase 14 — AI-assisted import (optional)
 Server-side proposal of mapping for unfamiliar layouts; user must confirm; feature-flagged, plan-gated, provider-agnostic, no mandatory dependency; PII/data-processing review (U-005).

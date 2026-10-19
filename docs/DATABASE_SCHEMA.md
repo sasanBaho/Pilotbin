@@ -13,7 +13,7 @@ Authoritative TypeScript/Zod definitions will live in `packages/shared/src/schem
 |---|---|
 | **Tenancy** | All tenant data under `companies/{companyId}/…` (D-005). No tenant collection is top-level. |
 | **Writers** | **W = server only** (Cloud Functions/Admin SDK). **R(role)** = who may read via Security Rules. Clients never write business data (D-002), except where noted `W(self-limited)`. |
-| **IDs** | Firestore auto-IDs, except deterministic IDs where idempotency matters (`stockMovements`, `events`, import row movements, `billingEvents`). Never use user-provided strings (email, SKU, name) as document IDs. |
+| **IDs** | Firestore auto-IDs, except deterministic IDs where idempotency matters (`stockMovements`, `events`, import row movements, `billingEvents`, `companies`). Never use user-provided strings (email, SKU, name) as document IDs. **Company IDs** are the first 128 bits of SHA-256(`uid\|requestId`) as 32 lowercase hex characters (D-034); `companyIdSchema` in `packages/shared` is the single definition and also validates IDs read from URLs (D-042). |
 | **Timestamps** | Firestore `Timestamp`, set with server time. `createdAt`, `updatedAt` on mutable docs. Display in company timezone. |
 | **Optimistic concurrency** | Mutable business docs carry `version: number` (starts at 1, incremented by server writes). |
 | **Identity snapshots** | Records store `…By` (uid) **and** `…ByName` (display-name snapshot) so history survives user deletion/renames (D-020). |
@@ -80,9 +80,10 @@ deletedCompanies/{companyId}              # PII-free tombstone
 | `emailVerified` | boolean | server-maintained mirror (display only) |
 | `lastCompanyId` | string? | UX convenience |
 | `locale` | string? | |
+| `companiesCreatedCount` | number | server-owned; enforces `maxCompaniesPerUser` (D-034) |
 | `createdAt`, `updatedAt` | Timestamp | |
 
-Access: **R(self)**. **W(self-limited)** only `displayName`, `lastCompanyId`, `locale`, `updatedAt` (rules `affectedKeys().hasOnly(...)`); everything else server.
+Access: **R(self)**. **W(self-limited)** only `displayName`, `lastCompanyId`, `locale`, `updatedAt` (rules `affectedKeys().hasOnly(...)`, plus type/length checks and `updatedAt == request.time`); everything else server. Created/refreshed by `ensureProfile` and by `createCompany` (D-033).
 
 ### 3.2 `users/{uid}/memberships/{companyId}`
 `{ companyId, companyName (snapshot), role, status: 'active'|'removed', joinedAt }` — **R(self)**, **W server**. Maintained transactionally with `members/{uid}`; `companyName` refreshed on rename. Used for the company switcher (one cheap query instead of a collection-group query).
@@ -273,7 +274,7 @@ There are no in-product support grants or platform-admin reads of tenant data. B
 
 ### 3.26 Global collections
 - **`plans/{planId}`:** `{ name, active, sortOrder, limits: { maxItems, maxMembers, maxImportRows, maxImportFileMb, maxStorageMb, maxCustomFields }, features: { importTemplates, notificationsSms, … }, stripe?: { productId, priceIds: {monthly,yearly} }, updatedAt, updatedBy }` — **R(any signed-in user)**, **W operator script only**. Seeded: `trial`, plus placeholder tiers (pricing is configuration, U-012).
-- **`platformConfig/global`:** `{ trialDays: 30, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...} }` — **R(signed-in)** for non-sensitive subset (or via `getEntitlement`), **W operator script only**.
+- **`platformConfig/global`:** `{ trialDays: 30, maxCompaniesPerUser: 5, defaultUnits: string[], defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...} }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031).
 - **`billingEvents/{providerEventId}`:** `{ type, receivedAt, processedAt?, companyId?, outcome }` — **no client access.**
 - **`operatorAuditLog/{auditId}`:** every operator-script action (e.g. trial extension, suspension, plan change), mirrored into the affected company's `auditLog` with `actorType: 'operator'`. **No client access.**
 - **`deletedCompanies/{companyId}`:** `{ deletedAt, requestedBy (uid only), finalExportJobId? }` — PII-free tombstone to prevent ID reuse and support billing disputes.
@@ -401,7 +402,8 @@ Legend: M = active member, Mgr = active manager, S = self, ✖ = denied.
 | `…/notifications` | S (+M) | S: `isRead`,`readAt` only |
 | `…/notificationPreferences/{uid}` | S | ✖ (callable) |
 | `…/auditLog` | Mgr | ✖ |
-| `plans`, `platformConfig` | signed-in | ✖ |
+| `plans` | signed-in | ✖ |
+| `platformConfig` | ✖ (D-040) | ✖ |
 | `billingEvents`, `operatorAuditLog`, `deletedCompanies` | ✖ | ✖ |
 | Any collection-group query / any other path | ✖ (default deny) | ✖ |
 

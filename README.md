@@ -28,8 +28,9 @@ CI uses `pnpm install --frozen-lockfile`. Dependency install scripts are opt-in 
 `allowBuilds` in `pnpm-workspace.yaml`; a new dependency that needs one fails the install until it
 is reviewed (see D-029 in [docs/DECISIONS.md](docs/DECISIONS.md)).
 
-No environment variables are needed today. [`.env.example`](.env.example) lists every variable the
-project reads and when you would ever set one.
+For `pnpm dev:web`, copy the web section of [`.env.example`](.env.example) into `apps/web/.env.local`
+(the placeholders work with the emulators). `.env.example` lists every variable the project reads
+and where each one is loaded from.
 
 ## Run
 

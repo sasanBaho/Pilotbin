@@ -104,9 +104,9 @@ Key consequences:
 ## 6. Key flows
 
 ### 6.1 Sign-up, onboarding, company creation
-1. Client signs up with Firebase Auth; verifies email.
-2. Client calls `createCompany({name, timezone, requestId})`.
-3. Function (transaction): create `companies/{cid}`, `members/{uid}` (role `manager`), `users/{uid}/memberships/{cid}`, `billing/subscription` (`trialing`, `trialStartedAt=now`, `trialEndsAt=now+trialDays`), seed default units, audit entry.
+1. Client signs up with Firebase Auth; verifies email (Firebase default action page, D-041); calls `ensureProfile` after each sign-in (D-033).
+2. Client calls `createCompany({name, timezone, requestId})`; the user types only the name, the timezone comes from the browser (D-035).
+3. Function (transaction): ensure `users/{uid}`; check `companiesCreatedCount < platformConfig.maxCompaniesPerUser`; company ID = hash of `uid|requestId` (existing ⇒ return it, D-034); create `companies/{cid}`, `members/{uid}` (role `manager`), `users/{uid}/memberships/{cid}`, `billing/subscription` (`trialing`, `trialStartedAt=now`, `trialEndsAt=now+trialDays×24 h`, D-036), default units from `platformConfig`, audit entry.
 4. Client navigates to `/c/{cid}/dashboard`.
 
 ### 6.2 Stock adjustment (the core flow)
@@ -266,7 +266,7 @@ Release strategy: trunk-based, feature flags in `platformConfig/global` for risk
 
 Rules for the authenticated app area from day one:
 1. No Server Actions, route handlers, or middleware for auth in app routes.
-2. Auth state via Firebase client SDK; deep links use `/c/{companyId}/…`.
+2. Auth state via Firebase client SDK; deep links use `/c/<page>/?company={companyId}`, built only by `companyHref()` (D-042). Every build is a static export.
 3. No reliance on cookies for sessions; use persistent Firebase Auth (IndexedDB) — check behavior in WKWebView during the Capacitor phase.
 4. Images through plain `<img>`/signed URLs, not the Next image optimizer.
 5. Feature-detect native plugins behind a small `platform` adapter (`isNative()`), never import Capacitor plugins unconditionally.
@@ -301,7 +301,8 @@ Class = entitlement class (§7.3). Role = minimum company role.
 
 | Operation (callable) | Class | Role | Notes |
 |---|---|---|---|
-| `createCompany` | account | any verified user | creates trial |
+| `ensureProfile` | account | any signed-in user | idempotent; creates/refreshes `users/{uid}` (D-033) |
+| `createCompany` | account | any verified user | creates trial; deterministic ID; per-user cap (D-034) |
 | `inviteMember` / `revokeInvite` | write | manager | plan limit `maxMembers` |
 | `acceptInvite` | account | invited user | email must match |
 | `updateMemberRole` / `removeMember` / `leaveCompany` | write / write / account | manager / manager / self | last-manager rule |
@@ -341,7 +342,7 @@ pilotbin/
 │     │  ├─ (marketing)/                 # SSG pages: /, /pricing, /terms, /privacy
 │     │  ├─ (auth)/                      # /login /signup /verify-email /reset-password
 │     │  ├─ onboarding/                  # create company / accept invite
-│     │  ├─ c/[companyId]/               # authenticated, client-rendered (static-export compatible)
+│     │  ├─ c/                           # authenticated, client-rendered; company via ?company= (D-042), gated by CompanyGate
 │     │  │  ├─ dashboard/
 │     │  │  ├─ inventory/ (list, [itemId], new)
 │     │  │  ├─ stock/ (history)
@@ -411,4 +412,4 @@ pilotbin/
 Layering rule (enforced by lint import boundaries): `features/*/components` → `features/*/hooks` → `lib` ; **business rules only in `packages/shared` or `functions/**/service`**; data access only in `functions/**/repo` (server) and `features/*/queries` (client reads).
 
 ## 14. Architecture decision index
-See [DECISIONS.md](DECISIONS.md): D-001 … D-023 and open questions U-001 … U-012.
+See [DECISIONS.md](DECISIONS.md): D-001 … D-041 and open questions U-001 … U-017.

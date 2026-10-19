@@ -1,0 +1,72 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import type { PublicEnv } from '../env';
+import { EMULATOR_PORTS, FirebaseSetupError, resolveFirebaseSetup } from './setup';
+
+const localEnv: PublicEnv = {
+  appEnv: 'local',
+  firebase: {
+    apiKey: 'demo-key',
+    authDomain: 'demo-pilotbin.firebaseapp.com',
+    projectId: 'demo-pilotbin',
+    storageBucket: 'demo-pilotbin.appspot.com',
+    appId: 'demo-app',
+  },
+  functionsRegion: 'northamerica-northeast2',
+  useEmulators: true,
+};
+
+const cloudEnv: PublicEnv = {
+  ...localEnv,
+  appEnv: 'dev',
+  firebase: { ...localEnv.firebase, projectId: 'pilotbin-dev' },
+  useEmulators: false,
+  appCheckSiteKey: 'site-key',
+};
+
+describe('resolveFirebaseSetup', () => {
+  it('emulator mode: connects to the emulators and leaves App Check off', () => {
+    const setup = resolveFirebaseSetup(localEnv);
+    expect(setup.emulators).toEqual({ host: '127.0.0.1', ports: EMULATOR_PORTS });
+    expect(setup.appCheck).toBeNull();
+  });
+
+  it('cloud mode: no emulators and App Check on', () => {
+    const setup = resolveFirebaseSetup(cloudEnv);
+    expect(setup.emulators).toBeNull();
+    expect(setup.appCheck).toEqual({ siteKey: 'site-key' });
+  });
+
+  it('refuses the cloud without an App Check site key (fail closed)', () => {
+    const withoutKey: PublicEnv = { ...cloudEnv };
+    delete withoutKey.appCheckSiteKey;
+    expect(() => resolveFirebaseSetup(withoutKey)).toThrow(FirebaseSetupError);
+  });
+
+  it('refuses emulators outside the local environment', () => {
+    expect(() => resolveFirebaseSetup({ ...localEnv, appEnv: 'prod' })).toThrow(FirebaseSetupError);
+  });
+
+  it('refuses emulators pointed at a real project', () => {
+    const env = { ...localEnv, firebase: { ...localEnv.firebase, projectId: 'pilotbin-prod' } };
+    expect(() => resolveFirebaseSetup(env)).toThrow(FirebaseSetupError);
+  });
+
+  it('refuses a demo project outside the emulators', () => {
+    const env = { ...cloudEnv, firebase: { ...cloudEnv.firebase, projectId: 'demo-pilotbin' } };
+    expect(() => resolveFirebaseSetup(env)).toThrow(FirebaseSetupError);
+  });
+
+  it('client emulator ports match firebase.json', () => {
+    const firebaseJson = JSON.parse(
+      // Tests run from apps/web (pnpm --filter / workspace scripts); jsdom has no file: import.meta.url.
+      readFileSync(resolve(process.cwd(), '../../firebase.json'), 'utf8'),
+    ) as { emulators: Record<keyof typeof EMULATOR_PORTS, { port: number }> };
+    for (const [name, port] of Object.entries(EMULATOR_PORTS)) {
+      expect(firebaseJson.emulators[name as keyof typeof EMULATOR_PORTS].port, name).toBe(port);
+    }
+  });
+});

@@ -86,7 +86,7 @@ IDs are referenced by the implementation plan and tests.
 
 ### Authentication & onboarding
 - **US-AUTH-01** As a new user I can sign up with email+password or Google and verify my email.
-- **US-AUTH-02** As a new user I can create a company (name, timezone, default units) and automatically start a 30-day trial without entering a credit card.
+- **US-AUTH-02** As a new user I can create a company by entering only its name and automatically start a 30-day trial without entering a credit card. Timezone (from my browser) and default units are pre-set, and a manager can change them in settings (US-CO-04; D-035).
 - **US-AUTH-03** As an invited user I can accept an invitation and join the inviting company with the offered role.
 - **US-AUTH-04** As a user in several companies I can switch between them and always see which company I'm acting in.
 - **US-AUTH-05** As a user I can reset my password and sign out everywhere.
@@ -154,7 +154,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 | FR-AUTH-02 | Email verification required before creating or joining a company. | M |
 | FR-AUTH-03 | Company creation is a server operation that creates the company, first manager membership, and trial subscription atomically. | M |
 | FR-AUTH-04 | Invitations are single-use, expiring (default 7 days), bound to an email, and accepted through a server operation. | M |
-| FR-AUTH-05 | Active company is explicit in the URL (`/c/{companyId}/…`); never inferred from stale client state. | M |
+| FR-AUTH-05 | Active company is explicit in the URL as a query parameter (`/c/<page>/?company={companyId}`, D-042); never inferred from stale client state. The URL value is untrusted: it is format-validated, and a user who is not an active member sees the same "no access" screen whether or not the company exists. | M |
 
 ### 5.2 Company workspace & members
 | ID | Requirement | Pri |

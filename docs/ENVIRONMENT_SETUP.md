@@ -58,6 +58,8 @@ Rules: separate Firebase projects per environment; separate secrets; separate St
 | `NEXT_PUBLIC_USE_EMULATORS` | `true` locally |
 | `NEXT_PUBLIC_EMULATOR_HOST` | `127.0.0.1` |
 
+**Read by code today** (Phase 1 task 1, validated by `apps/web/lib/env.ts`): `APP_ENV`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_APP_ID`, `FUNCTIONS_REGION`, `USE_EMULATORS`, `EMULATOR_HOST` (optional), `APP_CHECK_SITE_KEY` (required outside the emulator), all `NEXT_PUBLIC_`-prefixed. `APP_URL`, `FIREBASE_MESSAGING_SENDER_ID`, and `APP_CHECK_DEBUG_TOKEN` are planned and are added to `env.ts` and `.env.example` when first read. The `NEXT_PUBLIC_*` secret-name lint check below is planned, not yet implemented.
+
 **Do not** define `FIREBASE_ADMIN_*`, `GOOGLE_APPLICATION_CREDENTIALS`, or any provider key in Vercel (D-003). CI lint fails on `NEXT_PUBLIC_*` names containing `SECRET`, `PRIVATE`, `TOKEN` (except the explicit debug-token exception for non-prod).
 
 ### 3.2 Cloud Functions — non-secret parameters (`defineString`/`.env.<project>` files kept out of git if they contain anything environment-specific)
@@ -127,7 +129,7 @@ pnpm install                           # frozen lockfile in CI
 
 # run everything locally
 pnpm dev:emulators                     # build functions, then firebase emulators:start (demo-pilotbin; seed comes later)
-pnpm dev:web                           # next dev (emulator wiring arrives in Phase 1)
+pnpm dev:web                           # next dev; needs apps/web/.env.local (copy the web section of .env.example)
 pnpm dev:functions                     # tsup --watch for the bundled functions
 
 # checks
@@ -153,9 +155,9 @@ Default emulator ports (confirm in `firebase.json`): Auth 9099, Firestore 8080, 
    - Development (`vercel dev`) → dev or emulators.
 3. Set `NEXT_PUBLIC_*` variables only (§3.1). **No secrets.**
 4. Domains: `app.<domain>` (prod), `staging.<domain>`; add them to Firebase Auth **authorized domains** and to the API key referrer allow-list.
-5. Security headers in `next.config` (CSP incl. Firebase endpoints, HSTS, frame-ancestors none, nosniff, referrer policy, permissions policy) — Phase 0/10.
+5. Security headers in `vercel.json` (CSP incl. Firebase endpoints, HSTS, frame-ancestors none, nosniff, referrer policy, permissions policy) — Phase 0 task 8 / Phase 10. `next.config` `headers()` does not apply to a static export (D-042).
 6. Branch protections: only `main` deploys to Production; PR previews are protected from indexing (`noindex`) and use staging data only.
-7. If static export for Capacitor is adopted for the authenticated subtree (D-010), maintain a second build profile (e.g., `BUILD_TARGET=mobile`) producing `out/` for Capacitor; the Vercel web build remains the regular build.
+7. There is one build profile: `next build` always produces a static export in `apps/web/out` (D-042). Vercel serves it as static output (set the output directory to `out`); Capacitor packages the same files.
 
 ---
 
