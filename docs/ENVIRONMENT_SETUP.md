@@ -112,7 +112,7 @@ No long-lived JSON service-account keys anywhere (SECURITY §7).
 8. **Service accounts/IAM:** use default runtime SAs initially; create dedicated SAs per function group when Stripe/notification functions arrive; grant `roles/secretmanager.secretAccessor` only on specific secrets; create a **deployer SA** for CI via Workload Identity Federation (GitHub OIDC).
 9. **Budgets & alerts:** Cloud Billing budgets with alert thresholds (e.g., 50/90/100 %) per project; Firestore/Functions usage alerts; error-rate alerting.
 10. **Audit logs:** enable Data Access audit logs for Firestore and Storage in **prod**.
-11. **Seed config:** run `scripts/seed-config` (plans + `platformConfig/global`) — to be written in Phase 2.
+11. **Seed config:** `node scripts/seed-config.mjs --project <id>` prints what it would write; add `--apply` to write `platformConfig/global` and `plans/trial` from `scripts/seed/config.json` (existing documents are skipped unless `--overwrite`). Locally, with the emulators running: `pnpm seed:emulator` (D-048).
 12. **Operator scripts:** `scripts/operator/*` (extend-trial, suspend-company, update-plan, seed-config) run locally or from a protected CI job using the owner's Google Cloud IAM identity (Application Default Credentials or service-account impersonation; no downloaded keys, no secrets in Vercel). They require an explicit `--project`, default to dry-run on prod, and write `operatorAuditLog` + the company `auditLog`. They are never exposed as callables and there is no admin claim to bootstrap (D-024).
 
 Rules/indexes deploy: `pnpm exec firebase deploy --only firestore:rules,firestore:indexes,storage --project <alias>` (verify flags). Functions: `pnpm exec firebase deploy --only functions --project <alias>` after building the bundle.
@@ -128,7 +128,8 @@ pnpm install                           # frozen lockfile in CI
 # no .env files needed in Phase 0; see .env.example and §3.5
 
 # run everything locally
-pnpm dev:emulators                     # build functions, then firebase emulators:start (demo-pilotbin; seed comes later)
+pnpm dev:emulators                     # build functions, then firebase emulators:start (demo-pilotbin)
+pnpm seed:emulator                     # with the emulators running: seed platformConfig/global + plans/trial
 pnpm dev:web                           # next dev; needs apps/web/.env.local (copy the web section of .env.example)
 pnpm dev:functions                     # tsup --watch for the bundled functions
 

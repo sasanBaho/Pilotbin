@@ -136,6 +136,34 @@ export default tseslint.config(
               regex: '(^|/)testing(/|$)',
               message: 'Production code must never import the test probe (D-032).',
             },
+            {
+              regex: '(^|/)core/company-context$',
+              importNames: ['contextForNewCompany'],
+              message: 'Only createCompany may mint a founder context (D-048).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // createCompany mints the founder's context for the company it creates (D-048).
+    files: ['functions/src/features/company/**/*.ts'],
+    ignores: ['functions/src/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '(^|/)core/callable$',
+              importNames: ['createCallableDefiner'],
+              message: 'Use defineCallable; only the test probe binds its own manifest (D-032).',
+            },
+            {
+              regex: '(^|/)testing(/|$)',
+              message: 'Production code must never import the test probe (D-032).',
+            },
           ],
         },
       ],

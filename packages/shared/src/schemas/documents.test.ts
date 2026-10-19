@@ -100,7 +100,7 @@ describe('createCompanyInputSchema (D-034, D-035)', () => {
     ['status', { status: 'active' }],
     ['trialEndsAt', { trialEndsAt: '2099-01-01' }],
     ['companyId', { companyId: '0123456789abcdef0123456789abcdef' }],
-    ['units', { units: ['roll'] }],
+    ['units', { units: [{ label: 'roll', precision: 0 }] }],
   ])('rejects client-supplied %s', (_label, extra) => {
     expect(createCompanyInputSchema.safeParse({ ...valid, ...extra }).success).toBe(false);
   });

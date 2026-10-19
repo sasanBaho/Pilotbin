@@ -103,6 +103,26 @@ export async function withCompanyContext(
 }
 
 /**
+ * The founder's context for a company that `createCompany` is creating in the same transaction
+ * (there is no member document to check yet). The caller derived `companyId` from its own uid
+ * (D-034) and writes the founding manager membership in that transaction. ESLint allows this
+ * import only in features/company.
+ */
+export function contextForNewCompany(
+  uid: string,
+  companyId: CompanyId,
+  displayName: string,
+): CompanyContext {
+  return {
+    companyId,
+    uid,
+    role: 'manager',
+    capability: 'manage_settings',
+    displayName,
+  } as CompanyContext;
+}
+
+/**
  * Re-checks membership inside a write transaction, so a member removed or demoted after the
  * pipeline check cannot complete the write (the transaction retries if the doc changes).
  */

@@ -79,7 +79,7 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 **Prerequisite:** Phase 0 Spike B (static-export routing) settled before any UI route (D-030) — done: D-042.
 
-**Status (2026-10-19):** Task 1 implemented and verified locally (static export, `lib/env.ts`, `lib/firebase`, App Check flag, `companyHref`/`readCompanyId`, `CompanyGate` with the no-access screen; see D-042, D-043). Task 2 implemented and verified locally against the emulators (sign-up/in/out, verification via Firebase's default action page, password reset, Google via the emulator's fake IdP only, `ensureProfile`, and the non-company part of the task 4 wrapper; see D-044, D-045). Task 3 implemented and verified (permission matrix, strict Phase 1 document schemas, `createCompany` input schema, collection registry; D-046). Task 4 implemented and verified against the emulators (`withCompanyContext`, audit writer, repository helpers, deploy-proof test probe, tenant-isolation suite; D-047). Tasks 5–9 not started.
+**Status (2026-10-19):** Task 1 implemented and verified locally (static export, `lib/env.ts`, `lib/firebase`, App Check flag, `companyHref`/`readCompanyId`, `CompanyGate` with the no-access screen; see D-042, D-043). Task 2 implemented and verified locally against the emulators (sign-up/in/out, verification via Firebase's default action page, password reset, Google via the emulator's fake IdP only, `ensureProfile`, and the non-company part of the task 4 wrapper; see D-044, D-045). Task 3 implemented and verified (permission matrix, strict Phase 1 document schemas, `createCompany` input schema, collection registry; D-046). Task 4 implemented and verified against the emulators (`withCompanyContext`, audit writer, repository helpers, deploy-proof test probe, tenant-isolation suite; D-047). Task 5 implemented and verified against the emulators (`createCompany`, config seed fixture and `scripts/seed-config.mjs`; D-048). Tasks 6–9 not started.
 
 **Cloud setup checklist for `pilotbin-dev`** (owner creates the project, D-039; each item verified there, not assumed):
 - [ ] Email enumeration protection on; password policy (length ≥ 10) on (SECURITY §2, D-045).
@@ -144,6 +144,7 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 4. Storage rules v1 (intent-based uploads) + image validation/re-encode pipeline.
 5. Indexes for item list/search/facets (DATABASE_SCHEMA §5).
 6. UI: item list (search prefix, filters, sort, pagination), item detail/edit, create item, photo upload, reference-data management, custom fields UI. Empty states, loading, errors, mobile-first.
+   - **Unit field (FR-INV-03a, D-049):** a dropdown of the company's units, with **"Other"** as the last option. "Other" shows a text box plus a precision choice (default 0) and is never stored. The label is validated in the shared schema (trimmed, ≤ 40 characters, no control characters, unique ignoring case; a match with an existing unit uses that unit). `createItem`/`updateItem` add the new `{ label, precision }` to `settings.units` in the same transaction as the item write, refused at the 100-unit cap. Picking a unit pre-fills the item's precision from the unit's default. Custom labels go through export sanitization (FR-LIFE-05). Tests: schema tests including control characters; an integration test that the unit and the item are written atomically, and that a concurrent identical custom unit is added once; the cap boundary; an export test with a formula-like custom label.
 7. Plan limit `maxItems` enforcement via `meta/usage`.
 
 **Acceptance criteria**
@@ -151,6 +152,7 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 - Search/filter/sort work with the documented facet strategy; read-cost budget for the list meets target.
 - Photos are validated/re-encoded; direct upload without intent is denied.
 - Unit change guarded and audited (FR-INV-09).
+- "Other" custom units work as FR-INV-03a describes, with the unit-list cap enforced at the boundary.
 
 **Tests required:** schema/unit tests, integration battery per callable, race tests (SKU/name uniqueness, plan limit), storage rules tests, component/a11y tests, E2E journey 3 (items part).
 

@@ -87,7 +87,10 @@ async function seedCompany(db: AdminDb, companyId: string, createdBy: TestUser):
     accessMode: 'full',
     accessModeUpdatedAt: Timestamp.now(),
     settings: {
-      units: ['each', 'box'],
+      units: [
+        { label: 'each', precision: 0 },
+        { label: 'kg', precision: 3 },
+      ],
       allowNegativeStock: false,
       followUp: { minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 },
       lowStock: { digest: false },

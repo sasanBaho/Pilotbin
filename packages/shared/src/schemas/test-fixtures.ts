@@ -40,7 +40,11 @@ export const validDocs = {
     accessMode: 'full',
     accessModeUpdatedAt: ts(),
     settings: {
-      units: ['piece', 'roll', 'sheet'],
+      units: [
+        { label: 'piece', precision: 0 },
+        { label: 'roll', precision: 0 },
+        { label: 'm', precision: 2 },
+      ],
       allowNegativeStock: false,
       followUp: { minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 },
       lowStock: { digest: false },
@@ -101,7 +105,11 @@ export const validDocs = {
   'platformConfig/{docId}': {
     trialDays: 30,
     maxCompaniesPerUser: 5,
-    defaultUnits: ['piece', 'roll', 'sheet', 'cartridge', 'metre', 'litre', 'kilogram', 'box'],
+    defaultUnits: [
+      { label: 'each', precision: 0 },
+      { label: 'box', precision: 0 },
+      { label: 'kg', precision: 3 },
+    ],
     defaultTimezone: 'America/Toronto',
     updatedAt: ts(),
     updatedBy: 'seed-config',

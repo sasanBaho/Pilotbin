@@ -226,7 +226,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 
 ### D-046 — Phase 1 task 3: permission matrix, document schemas, collection registry (2026-10-19)
 - **Permission matrix** (`packages/shared/src/permissions/matrix.ts`): the 19 capabilities of PRODUCT_SPEC §2 as `snake_case` names mapped to roles. Role-level only: ownership ("own pending report"), recent login, and typed confirmation are checked by the service using the capability. `hasCapability(role: unknown, …)` grants nothing to any value that is not exactly `employee` or `manager` (no trimming or case folding), because roles are read from Firestore. The test transcribes the spec table independently of the implementation.
-- **Document schemas** (`schemas/documents.ts`) for every Phase 1 collection, all **strict** (unknown keys rejected). Firestore Timestamps are checked structurally (`seconds`, `nanoseconds`, `toMillis()`), since shared code must not import Firebase. New concrete constraints (mirrored in DATABASE_SCHEMA): company name 2–80 characters after NFKC + whitespace normalization; unit labels ≤ 40 characters, 1–50 per list, unique ignoring case; uids match `[A-Za-z0-9_-]{1,128}` (they are document IDs); `requestId` is a UUID; time zones must be accepted by the runtime's `Intl` and match a strict pattern; `members.invitedBy` is `null` for the founding manager; audit `action` is `area.verb`, and audit `metadata` is flat (≤ 20 keys, primitive values, strings ≤ 500 characters); `platformConfig/global` and `plans` carry `updatedAt`/`updatedBy`. `platformConfig` requires the Phase 1 fields (`trialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone`) so missing config fails closed (D-031); later fields are optional until the phase that reads them.
+- **Document schemas** (`schemas/documents.ts`) for every Phase 1 collection, all **strict** (unknown keys rejected). Firestore Timestamps are checked structurally (`seconds`, `nanoseconds`, `toMillis()`), since shared code must not import Firebase. New concrete constraints (mirrored in DATABASE_SCHEMA): company name 2–80 characters after NFKC + whitespace normalization; unit labels ≤ 40 characters, 1–50 per list, unique ignoring case (**amended 2026-10-19 by D-049:** units are `{ label, precision }` objects and a list holds 1–100); uids match `[A-Za-z0-9_-]{1,128}` (they are document IDs); `requestId` is a UUID; time zones must be accepted by the runtime's `Intl` and match a strict pattern; `members.invitedBy` is `null` for the founding manager; audit `action` is `area.verb`, and audit `metadata` is flat (≤ 20 keys, primitive values, strings ≤ 500 characters); `platformConfig/global` and `plans` carry `updatedAt`/`updatedBy`. `platformConfig` requires the Phase 1 fields (`trialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone`) so missing config fails closed (D-031); later fields are optional until the phase that reads them.
 - **`createCompanyInputSchema`** = `{ name, timezone, requestId }`, strict (D-034, D-035). Defined now; used by task 5.
 - **Collection registry** (`schemas/registry.ts`): every collection path with its schema, read intent, client-write intent (DATABASE_SCHEMA §8), and phase. Tests pin it to the Phase 1 rules paths and to §8; task 6 rules and task 7's coverage test are built from it. New collections are registered here first.
 - **Verified against real data:** the `ensureProfile` emulator tests parse the stored `users/{uid}` document with `userDocSchema`. Write-side validation (server validates a document before writing it) starts with `createCompany` in task 5.
@@ -265,6 +265,69 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - A guard fails if a product operation becomes company-scoped without being added to the suite.
   - Seeded documents are checked against the D-046 schemas.
 - **Revisit:** when the first product operation is company-scoped (Phase 2), add it to the isolation suite's operation list and its own standard battery; once the resolver lands, give the probe the real entitlement step.
+
+### D-048 — Phase 1 task 5: `createCompany` and the config seed (2026-10-19)
+- **`createCompany`** (class `account`, auth required, not company-scoped): input exactly `{ name, timezone, requestId }` (strict, D-046). Anything else, including server-owned fields (`role`, `planId`, `status`, `trialEndsAt`, `companyId`, `uid`, `createdBy`, `companiesCreatedCount`, `accessMode`, `settings`), is `INVALID_INPUT`.
+- **Verified email (FR-AUTH-02, SECURITY §2):**
+  - It is taken from the ID token's `email_verified`, never from the profile mirror.
+  - An unverified caller gets `EMAIL_NOT_VERIFIED` (`failed-precondition`) before any read or write, so not even a profile is created.
+  - An account without an email gets `EMAIL_REQUIRED`.
+- **Deterministic ID (D-034):** the company ID is the first 128 bits of SHA-256(`uid|requestId`), in hex.
+  - If the company already exists, the call returns `{ companyId, created: false }` and writes nothing.
+  - A retry with a different name does not change the original.
+  - The same `requestId` from another user gives a different company.
+  - If the stored `createdBy` ever differed from the caller (a hash collision), the call fails with `INTERNAL` rather than returning the company.
+- **One transaction.** It reads `companies/{id}`, `platformConfig/global`, `plans/trial` and `users/{uid}`, then queues:
+  - the company: name from input, timezone from input, `planId: 'trial'`, `accessMode: 'full'`, units from `platformConfig.defaultUnits`, other settings from the documented defaults in DATABASE_SCHEMA §3.3
+  - `members/{uid}`: manager, active, `invitedBy: null`
+  - `billing/subscription`: `trialing`, `trialEndsAt = trialStartedAt + trialDays × 24 h` with `trialDays` from config (D-036), `provider: 'none'`
+  - the membership mirror
+  - `users/{uid}`: created if missing; otherwise `companiesCreatedCount + 1` and refreshed email mirrors, with user-editable fields untouched
+  - the `company.created` audit entry, carrying the client's `requestId`
+
+  Every document is parsed with its D-046 schema before it is queued (write-side validation).
+- **Cap:** `companiesCreatedCount` is compared with `platformConfig.maxCompaniesPerUser` inside the transaction. At the cap the call returns `COMPANY_LIMIT_REACHED` (`failed-precondition`); a retry of an already-created company still succeeds.
+- **Fail closed (D-031):** `INTERNAL` with a logged reason, and nothing written, if:
+  - `platformConfig/global` or `plans/trial` is missing or fails its schema
+  - the trial plan is inactive
+  - the stored counter is not a non-negative integer
+- **Founder context:** `contextForNewCompany` mints the `CompanyContext` for the company being created (no member document exists yet). ESLint allows that import only in `features/company`. The audit writer and repository helpers are reused unchanged.
+- **Failure midway:** the test probe gains `probeCreateCompanyFault`, which runs the real service with an audit writer that throws after the other five writes are queued. The tests show nothing is committed, including the profile counter or a not-yet-existing profile.
+- **Product defaults that are not config:** `allowNegativeStock: false`, follow-up 24 h / 24 h / 5, `lowStock.digest: false`, no notification defaults (`DEFAULT_COMPANY_SETTINGS` in shared, from DATABASE_SCHEMA §3.3). Managers change them in settings. `TRIAL_PLAN_ID = 'trial'` is an identifier, not a business value.
+- **Config seed (D-031):**
+  - `scripts/seed/config.json` holds `platformConfig/global` (`trialDays` 30, `maxCompaniesPerUser` 5, default units, `defaultTimezone` America/Toronto) and `plans/trial`.
+  - `scripts/seed-config.mjs` (a new `@pilotbin/scripts` workspace package with only `firebase-admin`) requires `--project` and runs as a dry run unless `--apply`. It skips existing documents unless `--overwrite`, and refuses a non-`demo-` project while `FIRESTORE_EMULATOR_HOST` is set (or a `demo-` project without it). It writes `updatedAt` and `updatedBy: 'seed-config'`.
+  - `pnpm seed:emulator` seeds a running emulator.
+  - The fixture is validated by a shared unit test; the emulator suite runs the real script.
+  - Not yet written: `operatorAuditLog` (it lands with the operator scripts).
+- **To confirm:** the trial plan limits are placeholders (`maxItems` 500, `maxMembers` 10, `maxImportFileMb` 10, `maxStorageMb` 1024); `maxImportRows` 5000 and `maxCustomFields` 25 follow the docs. The default unit list was replaced by the owner's 52-unit list with per-unit precision (D-049). `defaultTimezone` is seeded but unused (the browser supplies the timezone, D-035).
+
+### D-049 — Units carry a default precision; list cap 100; "Other" units in the item form (owner, 2026-10-19)
+- **Shape (owner chose option A):**
+  - `platformConfig.defaultUnits` and `companies.settings.units` are lists of `{ label, precision }` (`unitSchema`, strict).
+  - `label` is NFKC- and whitespace-normalized, 1–40 characters.
+  - `precision` is an integer 0–3 (`precisionSchema`, D-007). It is the **default** an item gets when it picks that unit.
+  - Items keep their own `precision`, so changing or removing a unit later never rewrites existing items or movements.
+- **List rules:** 1–100 units (was 50, D-046), with labels unique ignoring case after normalization (`unitListSchema`). The same rules apply to the config default list and to each company's list. Config that breaks them (including the old string-array shape) makes `createCompany` fail closed (D-031, D-048).
+- **Default list:** the owner's 52 units, seeded from `scripts/seed/config.json` and editable data (no code change to alter it). The JSON stores them in the owner's group order, but the groups are not stored.
+  - Count: each, piece, pair, set, dozen, kit
+  - Packaging: pack, box, case, carton, pallet, bundle, bag, tray, bin
+  - Rolls and sheets: roll, sheet, ream, spool, coil, panel, board
+  - Containers: bottle, can, tube, jar, cartridge, drum, tank
+  - Shapes: bar, rod, pipe
+  - Length: mm, cm, m, in, ft, yd
+  - Area: sq in, sq ft, sq m
+  - Volume: ml, L, fl oz, gal, cu ft, cu m
+  - Weight: g, kg, oz, lb, tonne
+
+  Precision is 0 for all count, packaging, rolls, containers and shapes units, and for mm, ml and g. The rest: cm 1, m 2, in 2, ft 2, yd 2; all three area units 2; L 2, fl oz 1, gal 2, cu ft 2, cu m 3; kg 3, oz 1, lb 2, tonne 3.
+- **"Other" units (Phase 3 item form; recorded in PRODUCT_SPEC FR-INV-03a and IMPLEMENTATION_PLAN Phase 3):**
+  - "Other" is the last option of the unit dropdown and is never stored. Choosing it shows a text box for the label and asks for a precision (default 0).
+  - The label is validated: trimmed, ≤ 40 characters, no control characters, unique ignoring case.
+  - The server adds `{ label, precision }` to the company's unit list in the same transaction as the item write, subject to the 100-unit cap.
+  - Custom labels are sanitized on export like any other cell (FR-LIFE-05).
+  - **Interpretations to confirm:** a typed label that matches an existing unit ignoring case uses that existing unit (and its list precision as the default) instead of failing. At the cap, the item write is refused with a stable error, and nothing is written.
+- **Not done now:** the control-character rule belongs to the Phase 3 "Other" validation. `unitLabelSchema` currently normalizes whitespace but does not reject other control characters; Phase 3 adds that to the shared label schema, so seeded and custom labels follow one rule.
 
 ## 2. Stack review: where the required stack needs care (not rejected)
 
@@ -320,4 +383,6 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-19 — D-049 added; D-046 amended:** units become `{ label, precision }`, list cap 50 → 100, owner's 52-unit default list, "Other" unit requirement for Phase 3.
+- **2026-10-19 — D-048 added:** Phase 1 task 5 (`createCompany`, config seed script and fixture).
 - **2026-10-19 — D-047 added:** Phase 1 task 4 (`withCompanyContext`, audit writer, repository helpers, deploy-proof test probe, tenant-isolation suite).

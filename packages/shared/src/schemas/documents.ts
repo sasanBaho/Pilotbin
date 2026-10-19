@@ -223,3 +223,24 @@ export const createCompanyInputSchema = z.strictObject({
   requestId: requestIdSchema,
 });
 export type CreateCompanyInput = z.input<typeof createCompanyInputSchema>;
+
+/** `created: false` means a retry with the same requestId found the original company (D-034). */
+export const createCompanyResultSchema = z.strictObject({
+  companyId: companyIdSchema,
+  created: z.boolean(),
+});
+export type CreateCompanyResult = z.infer<typeof createCompanyResultSchema>;
+
+/** The plan every new company starts on (DATABASE_SCHEMA §3.3); its limits live in plans/trial. */
+export const TRIAL_PLAN_ID = 'trial';
+
+/**
+ * Product defaults for a new company's settings (DATABASE_SCHEMA §3.3), editable by managers in
+ * settings (US-CO-04). Units are not here: they come from platformConfig.defaultUnits (D-031).
+ */
+export const DEFAULT_COMPANY_SETTINGS = {
+  allowNegativeStock: false,
+  followUp: { minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 },
+  lowStock: { digest: false },
+  notificationDefaults: {},
+} as const;

@@ -97,7 +97,7 @@ Access: **R(self)**. **W(self-limited)** only `displayName`, `lastCompanyId`, `l
 | `planId` | string | references `plans/{planId}`; `trial` while trialing |
 | `accessMode` | `'full'\|'read_only'\|'blocked'` | **UI hint only**; never authoritative (D-006) |
 | `accessModeUpdatedAt` | Timestamp | |
-| `settings.units` | string[] | 1–50 labels, each ≤ 40 chars, unique ignoring case; defaults come from `platformConfig.defaultUnits` (D-031) |
+| `settings.units` | `{ label, precision }[]` | 1–100 units; `label` ≤ 40 chars after normalization, unique ignoring case; `precision` 0–3 is the default for items that pick the unit (items keep their own). Copied from `platformConfig.defaultUnits` at creation (D-031); custom units are added by the item write ("Other", D-049) |
 | `settings.allowNegativeStock` | boolean | default false |
 | `settings.followUp` | `{ minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 }` | timing limits for the Follow-up action (FR-LOW-03) |
 | `settings.lowStock` | `{ digest: boolean }` | alert tuning (extendable) |
@@ -164,7 +164,7 @@ Access: **R(manager)**; **W server only** — no rule or callable allows clients
 | `categoryId?`, `supplierId?`, `locationId?` | string | references; null if none |
 | `photo?` | `{ path, contentType, sizeBytes, uploadedAt }` | Storage path `companies/{cid}/items/{itemId}/photo` |
 | `custom` | map<fieldId, string\|number\|boolean\|Timestamp> | validated against `customFields` |
-| `unit` | string | one of `settings.units` (or a label added at creation) |
+| `unit` | string | the `label` of one of `settings.units`; a custom label typed via "Other" is added to `settings.units` in the same transaction (D-049) |
 | `precision` | 0..3 | decimals allowed for this item |
 | `quantity` | number | current stock; ≥ 0 unless negative stock allowed |
 | `minQuantity` | number\|null | null = no threshold tracking |
@@ -273,8 +273,8 @@ There are no in-product support grants or platform-admin reads of tenant data. B
 `{ kind: 'item_photo'|'import_source', path, maxBytes, allowedTypes: string[], createdBy, createdAt, expiresAt (~10 min), used: boolean, usedAt? }`. Created by `createUploadIntent` after role/entitlement/limit checks; read by **Storage Rules** (cross-service lookup) to authorize exactly one upload to `path`. **No client access** through Firestore rules; expired/used intents are purged by a cleanup job.
 
 ### 3.26 Global collections
-- **`plans/{planId}`:** `{ name, active, sortOrder, limits: { maxItems, maxMembers, maxImportRows, maxImportFileMb, maxStorageMb, maxCustomFields }, features: { importTemplates, notificationsSms, … }, stripe?: { productId, priceIds: {monthly,yearly} }, updatedAt, updatedBy }` — **R(any signed-in user)**, **W operator script only**. Seeded: `trial`, plus placeholder tiers (pricing is configuration, U-012).
-- **`platformConfig/global`:** `{ trialDays: 30, maxCompaniesPerUser: 5, defaultUnits: string[], defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...}, updatedAt, updatedBy }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031).
+- **`plans/{planId}`:** `{ name, active, sortOrder, limits: { maxItems, maxMembers, maxImportRows, maxImportFileMb, maxStorageMb, maxCustomFields }, features: { importTemplates, notificationsSms, … }, stripe?: { productId, priceIds: {monthly,yearly} }, updatedAt, updatedBy }` — **R(any signed-in user)**, **W operator script only**. Seeded: `trial` (from `scripts/seed/config.json`, D-048; its limits are placeholders until confirmed), plus placeholder tiers later (pricing is configuration, U-012).
+- **`platformConfig/global`:** `{ trialDays: 30, maxCompaniesPerUser: 5, defaultUnits: { label, precision }[] (same rules as settings.units, D-049), defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...}, updatedAt, updatedBy }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031).
 - **`billingEvents/{providerEventId}`:** `{ type, receivedAt, processedAt?, companyId?, outcome }` — **no client access.**
 - **`operatorAuditLog/{auditId}`:** every operator-script action (e.g. trial extension, suspension, plan change), mirrored into the affected company's `auditLog` with `actorType: 'operator'`. **No client access.**
 - **`deletedCompanies/{companyId}`:** `{ deletedAt, requestedBy (uid only), finalExportJobId? }` — PII-free tombstone to prevent ID reuse and support billing disputes.

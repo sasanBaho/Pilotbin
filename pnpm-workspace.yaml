@@ -2,6 +2,7 @@ packages:
   - apps/*
   - functions
   - packages/*
+  - scripts
   - tests
   # TEST-ONLY Functions codebase for the emulator suite; never deployed (D-032).
   - tests/probe-functions

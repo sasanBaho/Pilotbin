@@ -23,6 +23,8 @@ export const OPERATION_MANIFEST = {
   ping: { operationClass: 'account', auth: 'public' },
   /** Creates/refreshes the caller's own users/{uid} (D-033). */
   ensureProfile: { operationClass: 'account', auth: 'required' },
+  /** Creates a company with its trial; verified email required (D-034–D-036, D-048). */
+  createCompany: { operationClass: 'account', auth: 'required' },
 } as const satisfies OperationManifest;
 
 export type OperationName = keyof typeof OPERATION_MANIFEST;

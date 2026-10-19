@@ -67,19 +67,33 @@ export function isValidTimeZone(value: string): boolean {
 export const timeZoneSchema = z.string().refine(isValidTimeZone, { error: 'Unknown time zone.' });
 
 export const UNIT_LABEL_MAX_LENGTH = 40;
-export const MAX_UNITS = 50;
+export const MAX_UNITS = 100;
+export const MAX_PRECISION = 3;
 
 export const unitLabelSchema = z
   .string()
   .transform(normalizeName)
   .pipe(z.string().min(1).max(UNIT_LABEL_MAX_LENGTH));
 
-/** Bounded list of distinct (case-insensitive) unit labels (DATABASE_SCHEMA §3.3). */
+/** Decimal places a quantity may carry (D-007): an integer 0–3. Items store their own copy. */
+export const precisionSchema = z.number().int().min(0).max(MAX_PRECISION);
+
+/**
+ * One unit of a list: its label and the default precision an item gets when it picks this unit
+ * (D-049). Changing a unit later never rewrites items or movements; they keep their own precision.
+ */
+export const unitSchema = z.strictObject({ label: unitLabelSchema, precision: precisionSchema });
+export type Unit = z.infer<typeof unitSchema>;
+
+/**
+ * Bounded list of units (DATABASE_SCHEMA §3.3, D-049): 1–100 entries, labels unique ignoring
+ * case (after normalization). Used for platformConfig.defaultUnits and companies.settings.units.
+ */
 export const unitListSchema = z
-  .array(unitLabelSchema)
+  .array(unitSchema)
   .min(1)
   .max(MAX_UNITS)
-  .refine((units) => new Set(units.map((u) => u.toLowerCase())).size === units.length, {
+  .refine((units) => new Set(units.map((u) => u.label.toLowerCase())).size === units.length, {
     error: 'Unit labels must be unique.',
   });
 

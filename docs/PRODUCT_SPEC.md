@@ -177,7 +177,8 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 |---|---|---|
 | FR-INV-01 | Fields: name (required), optional SKU, description, category, photo, custom attributes, unit, quantity, minimum level, optional reorder target, optional supplier, optional location, status (active/archived). | M |
 | FR-INV-02 | Quantities may be fractional; each item has a decimal **precision** (0–3). | M |
-| FR-INV-03 | Units are free-form labels from a company list seeded with defaults (piece, roll, sheet, cartridge, metre, litre, kilogram, box). **No automatic unit conversion** between different units. | M |
+| FR-INV-03 | Units come from a company list (up to 100), seeded from the platform default list (52 units such as each, box, roll, m, sq ft, L, kg; D-049). Each unit has a label and a default decimal precision (0–3) that an item takes when it picks the unit; the item keeps its own precision afterwards. **No automatic unit conversion** between different units. | M |
+| FR-INV-03a | The item form's unit dropdown ends with an **"Other"** option. Choosing it shows a text box for a custom unit and asks for its precision (default 0). "Other" itself is never stored. The custom label is trimmed, at most 40 characters, contains no control characters, and is unique ignoring case (a label matching an existing unit uses that unit). The server adds it to the company's unit list in the same transaction as the item write, subject to the 100-unit cap (at the cap the write is refused and nothing is saved). Custom labels are sanitized on export (FR-LIFE-05). | M |
 | FR-INV-04 | SKU, when present, is unique per company (case-insensitive). | M |
 | FR-INV-05 | Search by name/SKU prefix; filter by category, supplier, location, low-stock, status; sort by name, quantity, updated. | M |
 | FR-INV-06 | Photo upload (JPEG/PNG/WebP, size-limited) with server-validated attachment. | M |

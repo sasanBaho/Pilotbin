@@ -36,6 +36,7 @@ and where each one is loaded from.
 
 ```bash
 pnpm dev:emulators    # build functions, start the Firebase emulators (UI at http://127.0.0.1:4000)
+pnpm seed:emulator    # in a second terminal: seed platformConfig/global and plans/trial
 pnpm dev:web          # Next.js dev server at http://localhost:3000
 pnpm dev:functions    # rebuild the functions bundle on change
 ```
@@ -66,6 +67,7 @@ apps/web/          Next.js app (UI only; a Firebase client, never firebase-admin
 functions/         Cloud Functions (2nd gen), bundled with tsup; packages/shared is inlined
 packages/shared/   Pure TypeScript shared by web and functions: Zod schemas, types, business rules
 firebase/          Firestore and Storage rules, Firestore indexes
+scripts/          Seed and operator scripts (seed-config.mjs + seed/config.json)
 tests/             Emulator suites: rules/ (security rules) and integration/ (functions)
 docs/              Product, architecture, security, and process documentation
 .github/workflows/ CI

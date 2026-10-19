@@ -1,10 +1,16 @@
-import { companyIdSchema, MEMBER_ROLES } from '@pilotbin/shared';
+import {
+  companyIdSchema,
+  createCompanyInputSchema,
+  MEMBER_ROLES,
+  systemClock,
+} from '@pilotbin/shared';
 import { z } from 'zod';
 
 import { db } from '../core/admin';
 import { writeAudit } from '../core/audit';
 import { createCallableDefiner } from '../core/callable';
 import { reverifyInTransaction } from '../core/company-context';
+import { createCompany } from '../features/company/service/create-company';
 import { PROBE_MANIFEST, PROBE_MARKER } from './probe-manifest';
 
 /**
@@ -53,4 +59,16 @@ export const probeManagerWrite = defineProbe({
     });
     return { probe: PROBE_MARKER, companyId: company.companyId, role: company.role, auditId };
   },
+});
+
+export const probeCreateCompanyFault = defineProbe({
+  name: 'probeCreateCompanyFault',
+  input: createCompanyInputSchema,
+  handler: ({ auth, input }) =>
+    createCompany(auth, input, {
+      clock: systemClock,
+      writeAudit: () => {
+        throw new Error('Injected failure after the company documents were queued');
+      },
+    }),
 });

@@ -23,6 +23,11 @@ export const PROBE_MANIFEST = {
     auth: 'required',
     company: { capability: 'manage_members' },
   },
+  /**
+   * Runs the real createCompany service with an audit writer that throws after every other
+   * document of the transaction has been queued, to prove a failure midway leaves nothing.
+   */
+  probeCreateCompanyFault: { operationClass: 'account', auth: 'required' },
 } as const satisfies OperationManifest;
 
 /** Appears in every probe response and so in the probe bundle; the exclusion test looks for it. */

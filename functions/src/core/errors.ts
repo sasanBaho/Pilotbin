@@ -6,6 +6,8 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   INVALID_INPUT: 'invalid-argument',
   PERMISSION_DENIED: 'permission-denied',
   EMAIL_REQUIRED: 'failed-precondition',
+  EMAIL_NOT_VERIFIED: 'failed-precondition',
+  COMPANY_LIMIT_REACHED: 'failed-precondition',
   RATE_LIMITED: 'resource-exhausted',
   INTERNAL: 'internal',
 };

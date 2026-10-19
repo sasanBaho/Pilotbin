@@ -1,0 +1,10 @@
+{
+  "name": "@pilotbin/scripts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Seed and operator scripts (IAM-authenticated, never callables). See docs/ENVIRONMENT_SETUP.md.",
+  "dependencies": {
+    "firebase-admin": "14.5.0"
+  }
+}

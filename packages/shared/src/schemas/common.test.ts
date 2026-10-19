@@ -7,6 +7,7 @@ import {
   timestampSchema,
   uidSchema,
   unitListSchema,
+  unitSchema,
 } from './common';
 import { ts } from './test-fixtures';
 
@@ -62,13 +63,59 @@ describe('isValidTimeZone', () => {
   );
 });
 
+const unit = (label: string, precision = 0) => ({ label, precision });
+const units = (n: number) => Array.from({ length: n }, (_, i) => unit(`u${String(i)}`));
+
+describe('unitSchema', () => {
+  it('accepts a label with a precision from 0 to 3, normalizing the label', () => {
+    for (const precision of [0, 1, 2, 3]) {
+      expect(unitSchema.safeParse(unit('kg', precision)).success, String(precision)).toBe(true);
+    }
+    expect(unitSchema.parse(unit('  sq   ft ', 2))).toEqual(unit('sq ft', 2));
+  });
+
+  it.each([
+    ['a negative precision', unit('kg', -1)],
+    ['a precision above 3', unit('kg', 4)],
+    ['a fractional precision', unit('kg', 1.5)],
+    ['a precision given as a string', { label: 'kg', precision: '2' }],
+    ['a missing precision', { label: 'kg' }],
+    ['a missing label', { precision: 0 }],
+    ['an empty label', unit('   ')],
+    ['a label over 40 characters', unit('x'.repeat(41))],
+    ['a bare string (the old shape)', 'kg'],
+    ['an extra key', { ...unit('kg'), group: 'Weight' }],
+  ])('rejects %s', (_label, value) => {
+    expect(unitSchema.safeParse(value).success).toBe(false);
+  });
+});
+
 describe('unitListSchema', () => {
-  it('rejects duplicates ignoring case, empty lists, and more than 50 units', () => {
-    expect(unitListSchema.safeParse(['Roll', 'roll']).success).toBe(false);
+  it('accepts 1 to 100 units', () => {
+    expect(unitListSchema.safeParse(units(1)).success).toBe(true);
+    expect(unitListSchema.safeParse(units(100)).success).toBe(true);
+  });
+
+  it('rejects an empty list and more than 100 units', () => {
     expect(unitListSchema.safeParse([]).success).toBe(false);
-    expect(
-      unitListSchema.safeParse(Array.from({ length: 51 }, (_, i) => `u${String(i)}`)).success,
-    ).toBe(false);
+    expect(unitListSchema.safeParse(units(101)).success).toBe(false);
+  });
+
+  it('rejects labels that repeat ignoring case, even with different precisions', () => {
+    expect(unitListSchema.safeParse([unit('Roll'), unit('roll', 2)]).success).toBe(false);
+    expect(unitListSchema.safeParse([unit('L', 2), unit('l', 2)]).success).toBe(false);
+  });
+
+  it('compares labels after normalization', () => {
+    expect(unitListSchema.safeParse([unit('sq ft', 2), unit(' sq  ft', 2)]).success).toBe(false);
+  });
+
+  it('allows distinct labels that only share a prefix', () => {
+    expect(unitListSchema.safeParse([unit('m', 2), unit('mm'), unit('ml')]).success).toBe(true);
+  });
+
+  it('rejects the old string-array shape', () => {
+    expect(unitListSchema.safeParse(['each', 'box']).success).toBe(false);
   });
 });
 

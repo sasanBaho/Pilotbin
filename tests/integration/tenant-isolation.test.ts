@@ -108,7 +108,8 @@ describe('coverage guard', () => {
   it('marks manager-only operations exactly as the manifest capability does', () => {
     for (const op of OPERATIONS) {
       const spec = PROBE_MANIFEST[op.name as keyof typeof PROBE_MANIFEST];
-      expect(spec.company.capability === 'manage_members', op.name).toBe(op.managerOnly);
+      const capability = 'company' in spec ? spec.company.capability : undefined;
+      expect(capability === 'manage_members', op.name).toBe(op.managerOnly);
     }
   });
 });
