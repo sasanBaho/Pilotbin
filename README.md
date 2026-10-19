@@ -74,7 +74,8 @@ pnpm -w lint            # ESLint, including import-boundary rules
 pnpm -w format:check    # Prettier
 pnpm -w test            # unit tests (no emulators needed)
 pnpm -w build           # Next.js build and functions bundle
-pnpm -w test:emulators  # rules tests and functions smoke tests under the emulators (needs Java)
+pnpm -w test:emulators  # rules tests and functions smoke tests under the emulators (needs Java);
+                        # writes the Firestore rules coverage report to coverage/rules/
 ```
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs all of these on every pull request

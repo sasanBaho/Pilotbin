@@ -40,6 +40,12 @@ import {
 } from '../support/actors';
 import type { TestUser } from '../support/auth-emulator';
 import { assertProjectIsDemo, emulators, PROJECT_ID, REPO_ROOT } from '../support/emulators';
+import {
+  COVERAGE_DIR,
+  fetchCoverage,
+  summarize,
+  writeCoverageArtifact,
+} from '../support/rules-coverage';
 
 /**
  * Firestore rules v1 (Phase 1 task 6, D-050), tested against DATABASE_SCHEMA §8 through the
@@ -352,8 +358,10 @@ describe('users/{uid} self-update (DATABASE_SCHEMA §3.1)', () => {
     ['a whitespace-padded displayName', { displayName: ' Alice ' }],
     ['an 81-character displayName', { displayName: 'x'.repeat(81) }],
     ['a non-string displayName', { displayName: 42 }],
+    ['a non-string lastCompanyId', { lastCompanyId: 42 }],
     ['a malformed lastCompanyId', { lastCompanyId: '../companies/x' }],
     ['an uppercase lastCompanyId', { lastCompanyId: COMPANY_A.toUpperCase() }],
+    ['a non-string locale', { locale: 42 }],
     ['a malformed locale', { locale: 'en_CA; drop' }],
   ])('denies %s', async (_l, fields) => {
     await assertFails(update(aliceDb(), 'alice', fields));
@@ -531,5 +539,20 @@ describe('default deny for paths without rules', () => {
     await assertFails(getDoc(doc(db, path)));
     await assertFails(setDoc(doc(db, path), { injected: true }));
     await assertFails(deleteDoc(doc(db, path)));
+  });
+});
+
+// --- Rules coverage (must stay last: it reads what every test above evaluated) ---------------
+
+describe('rules coverage (CI artifact, D-052)', () => {
+  it(`writes ${COVERAGE_DIR} and every rules expression was exercised both ways`, async () => {
+    const coverage = await fetchCoverage();
+    const summary = summarize(coverage.json);
+    writeCoverageArtifact(coverage, summary);
+    // The report is for the rules under test, not a stale or empty one.
+    expect(coverage.json.rules.files[0]?.content).toBe(RULES);
+    expect(summary.booleanExpressions).toBeGreaterThan(0);
+    expect(summary.unevaluatedAllows).toEqual([]);
+    expect(summary.oneSided).toEqual([]);
   });
 });

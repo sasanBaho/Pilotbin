@@ -1,6 +1,7 @@
 rules_version = '2';
 
-// Phase 0: deny everything. Intent-based uploads arrive in Phase 3 (SECURITY §6, D-023).
+// Deny everything (Phase 1, confirmed in task 7 / D-052). Intent-based uploads arrive in Phase 3
+// (SECURITY §6, D-023); until then no client can read, list, write, or delete any object.
 service firebase.storage {
   match /b/{bucket}/o {
     match /{allPaths=**} {

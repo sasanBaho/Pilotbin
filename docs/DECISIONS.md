@@ -375,6 +375,18 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - The browser checks, now on the test emulators, also passed alongside dev.
 - **Known side effects:** `test:emulators` rebuilds `functions/lib`, which the dev Functions emulator serves from, so dev reloads once (same code). Both sets write the same `*-debug.log` files in the repo root.
 
+### D-052 — Phase 1 task 7: rules-coverage artifact and gate; Storage stays deny-all (2026-10-19)
+- **Artifact:** the last test in `tests/rules/firestore-rules.test.ts` fetches the test Firestore emulator's coverage (`/emulator/v1/projects/<test project>:ruleCoverage` and `.html`; address and project from `firebase.test.json` and `.firebaserc`, D-051). It writes `coverage/rules/firestore-rules-coverage.json`, `firestore-rules-coverage.html` and `summary.json` (gitignored).
+- **CI:** the emulators job uploads `coverage/rules/` as `firestore-rules-coverage`. It uses `actions/upload-artifact` v7.0.2, pinned to commit `cf430e030ddbb5b0abf93d22962f4752f3646cd9` (released 2026-10-07, at least 7 days old), with `if: always()`, `if-no-files-found: error` and 30-day retention. A failing run is still inspectable; a run that produced no report fails.
+- **Gate (beyond archiving):** the coverage test fails unless every boolean rules expression was evaluated both true and false, and every `allow` with a non-constant condition was evaluated. Constant `if false` rules never appear in the emulator's report and deny by definition. A new rule or clause therefore needs tests for both outcomes. Achieving it took two more cases: the `is string` checks on `lastCompanyId` and `locale` had only ever been true. The gate logic has its own tests on synthetic reports (`tests/rules/rules-coverage-gate.test.ts`). Current numbers: 126 expressions evaluated; all 52 boolean ones seen both ways.
+- **Storage:** `firebase/storage.rules` stays a single `allow read, write: if false` until Phase 3 (D-023); only its comment changed. `tests/rules/storage-rules.test.ts`:
+  - checks the file holds exactly that one rule
+  - seeds real objects through the admin path, so the denials come from the rules
+  - has a verified member, Mallory (forged claims) and Anon try to download, read metadata, overwrite, update metadata, delete, create and list on company, import, export, user and root paths
+  - confirms the objects are unchanged afterwards
+
+  No Storage coverage is archived: I found no rules-coverage endpoint for the Storage emulator (not proven absent), and its only rule is a constant deny, which would not appear in a coverage report anyway.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -429,6 +441,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-19 — D-052 added:** rules-coverage CI artifact and gate; Storage deny-all confirmed (task 7).
 - **2026-10-19 — D-051 added; D-029 revised:** separate dev and test emulators (ports, project, isolation guards).
 - **2026-10-19 — D-050 added:** Firestore rules v1 (task 6); `plans` no longer client-readable (supersedes DATABASE_SCHEMA §3.26/§8); verified email required for every client read.
 - **2026-10-19 — D-049 added; D-046 amended:** units become `{ label, precision }`, list cap 50 → 100, owner's 52-unit default list, "Other" unit requirement for Phase 3.

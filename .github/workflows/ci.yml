@@ -48,3 +48,13 @@ jobs:
           java-version: '21'
       - run: pnpm install --frozen-lockfile
       - run: pnpm -w test:emulators
+      # Firestore rules coverage from the emulator (TEST_STRATEGY §4, D-052). Uploaded even when
+      # tests fail so a failing run can be inspected; only a passing run justifies "rules tested".
+      - name: Upload Firestore rules coverage
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firestore-rules-coverage
+          path: coverage/rules/
+          if-no-files-found: error
+          retention-days: 30

@@ -139,7 +139,7 @@ pnpm test:emulators                    # isolation check, build functions + the 
 pnpm test:e2e                          # Playwright against emulators (not yet created)
 ```
 
-`test:emulators` runs `tests/rules` and `tests/integration` together for now; split into `test:rules`/`test:integration` once the suites are large enough to warrant it.
+`test:emulators` runs `tests/rules` and `tests/integration` together for now, and leaves the Firestore rules coverage report in `coverage/rules/` (open `firestore-rules-coverage.html`; CI archives the folder, D-052); split into `test:rules`/`test:integration` once the suites are large enough to warrant it.
 
 **Two emulator sets (D-051).** Dev and tests never share a port or a project, so both can run at once:
 
