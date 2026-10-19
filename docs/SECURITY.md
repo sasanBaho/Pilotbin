@@ -88,6 +88,8 @@ Principles: **deny by default**; **no client writes to business data**; **member
 
 ### 5.1 Illustrative sketch (UNTESTED — for intent only)
 
+The real, tested rules are `firebase/firestore.rules` (D-050); this sketch only records the original intent. Differences in the real rules: a verified email is required, `plans` are not readable, and the role must be exactly `employee` or `manager`.
+
 ```
 rules_version = '2';
 service cloud.firestore {

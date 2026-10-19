@@ -62,7 +62,7 @@ For **every path** in DATABASE_SCHEMA §8 test read (get, list, and `count()` wh
 - Storage rules: upload allowed only with a valid, unexpired, unused intent owned by the caller and matching path, size ≤ `maxBytes`, allowed type; denied for wrong path, wrong user, expired intent, oversized, disallowed type, update/delete attempts, reads of imports/exports/errors paths.
 - A **registry test** fails CI if a collection exists in the schema registry without a rules test.
 
-Rules coverage report from the emulator is archived in CI; only passing runs justify saying "rules tested".
+Implemented in `tests/rules/firestore-rules.test.ts` (D-050), driven by the collection registry, with two extra actors: a member whose email is unverified and a token without an `email_verified` claim. Rules coverage report from the emulator is archived in CI; only passing runs justify saying "rules tested".
 
 ---
 

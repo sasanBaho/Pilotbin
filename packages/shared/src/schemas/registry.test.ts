@@ -49,7 +49,7 @@ describe('collection registry', () => {
       'companies/{cid}/members/{uid}': 'member',
       'companies/{cid}/billing/{docId}': 'manager',
       'companies/{cid}/auditLog/{auditId}': 'manager',
-      'plans/{planId}': 'signed_in',
+      'plans/{planId}': 'none',
       'platformConfig/{docId}': 'none',
     });
   });

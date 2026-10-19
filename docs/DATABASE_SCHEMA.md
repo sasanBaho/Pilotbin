@@ -273,7 +273,7 @@ There are no in-product support grants or platform-admin reads of tenant data. B
 `{ kind: 'item_photo'|'import_source', path, maxBytes, allowedTypes: string[], createdBy, createdAt, expiresAt (~10 min), used: boolean, usedAt? }`. Created by `createUploadIntent` after role/entitlement/limit checks; read by **Storage Rules** (cross-service lookup) to authorize exactly one upload to `path`. **No client access** through Firestore rules; expired/used intents are purged by a cleanup job.
 
 ### 3.26 Global collections
-- **`plans/{planId}`:** `{ name, active, sortOrder, limits: { maxItems, maxMembers, maxImportRows, maxImportFileMb, maxStorageMb, maxCustomFields }, features: { importTemplates, notificationsSms, … }, stripe?: { productId, priceIds: {monthly,yearly} }, updatedAt, updatedBy }` — **R(any signed-in user)**, **W operator script only**. Seeded: `trial` (from `scripts/seed/config.json`, D-048; its limits are placeholders until confirmed), plus placeholder tiers later (pricing is configuration, U-012).
+- **`plans/{planId}`:** `{ name, active, sortOrder, limits: { maxItems, maxMembers, maxImportRows, maxImportFileMb, maxStorageMb, maxCustomFields }, features: { importTemplates, notificationsSms, … }, stripe?: { productId, priceIds: {monthly,yearly} }, updatedAt, updatedBy }` — **no client access** (D-050; the UI gets plan details from callables), **W operator script only**. Seeded: `trial` (from `scripts/seed/config.json`, D-048; its limits are placeholders until confirmed), plus placeholder tiers later (pricing is configuration, U-012).
 - **`platformConfig/global`:** `{ trialDays: 30, maxCompaniesPerUser: 5, defaultUnits: { label, precision }[] (same rules as settings.units, D-049), defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...}, updatedAt, updatedBy }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031).
 - **`billingEvents/{providerEventId}`:** `{ type, receivedAt, processedAt?, companyId?, outcome }` — **no client access.**
 - **`operatorAuditLog/{auditId}`:** every operator-script action (e.g. trial extension, suspension, plan change), mirrored into the affected company's `auditLog` with `actorType: 'operator'`. **No client access.**
@@ -382,7 +382,7 @@ Rules must make permitted queries obviously safe: every member-readable collecti
 
 ## 8. Security-rule access summary (design intent)
 
-Legend: M = active member, Mgr = active manager, S = self, ✖ = denied.
+Legend: M = active member, Mgr = active manager, S = self, ✖ = denied. Every allowed access also requires a verified email (D-050). Implemented for the Phase 1 paths in `firebase/firestore.rules`, one `match` block per path in the collection registry.
 
 | Path | Read | Client write |
 |---|---|---|
@@ -402,7 +402,7 @@ Legend: M = active member, Mgr = active manager, S = self, ✖ = denied.
 | `…/notifications` | S (+M) | S: `isRead`,`readAt` only |
 | `…/notificationPreferences/{uid}` | S | ✖ (callable) |
 | `…/auditLog` | Mgr | ✖ |
-| `plans` | signed-in | ✖ |
+| `plans` | ✖ (D-050) | ✖ |
 | `platformConfig` | ✖ (D-040) | ✖ |
 | `billingEvents`, `operatorAuditLog`, `deletedCompanies` | ✖ | ✖ |
 | Any collection-group query / any other path | ✖ (default deny) | ✖ |

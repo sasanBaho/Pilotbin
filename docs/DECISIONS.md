@@ -329,6 +329,27 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - **Interpretations to confirm:** a typed label that matches an existing unit ignoring case uses that existing unit (and its list precision as the default) instead of failing. At the cap, the item write is refused with a stable error, and nothing is written.
 - **Not done now:** the control-character rule belongs to the Phase 3 "Other" validation. `unitLabelSchema` currently normalizes whitespace but does not reject other control characters; Phase 3 adds that to the shared label schema, so seeded and custom labels follow one rule.
 
+### D-050 — Phase 1 task 6: Firestore rules v1; plans server-only; verified email for every client read (owner, 2026-10-19)
+- **Plans are not client-readable** (owner instruction for task 6). This supersedes "R(any signed-in user)" in DATABASE_SCHEMA §3.26 and §8: like `platformConfig` (D-040), `plans/*` has no client access, and the UI gets plan details (names, limits) from callables. The registry entry is `read: 'none'`, and the unused `'signed_in'` read level is removed.
+- **Every allowed client access requires a verified email** (`request.auth.token.email_verified == true`), including reading your own profile. Unverified users have nothing to read anyway: they cannot create or join a company (FR-AUTH-02), and the web app's only Firestore read (`CompanyGate`'s member document) sits behind `RequireAuth`, which already sends unverified users to `/check-email/`.
+- **Rules** (`firebase/firestore.rules`): one `match` block per registry path, granting exactly its read intent.
+  - `users/{uid}` and its `memberships`: self only.
+  - `companies/{cid}` and `members`: active member.
+  - `billing` and `auditLog`: active manager.
+  - `plans` and `platformConfig`: explicit `if false`.
+  - Membership means `members/{uid}` exists with `status == 'active'` and a role of exactly `employee` or `manager`. It is re-read on every request, so removal and demotion apply to the next read.
+  - Custom token claims are never consulted.
+  - Unmatched paths and every collection-group query are denied by default.
+  - The only client write is the self-update of `users/{uid}`: affected keys only within `displayName`, `lastCompanyId`, `locale`, `updatedAt`; `updatedAt == request.time`; `displayName` a string of 1–80 characters with no leading or trailing whitespace; `lastCompanyId` 32 lowercase hex; `locale` a BCP-47-like tag. Create and delete are denied (`ensureProfile` creates the profile, D-033). The rules cannot apply the NFKC normalization the server does; the server re-normalizes names where it snapshots them.
+- **Storage rules** stay deny-all until Phase 3. **`firestore.indexes.json`** stays empty: the only Phase 1 client query (own memberships filtered by `status`) needs only automatic single-field indexes.
+- **Tests:**
+  - `tests/rules/firestore-rules.test.ts` is driven by the registry. Every registered path has concrete documents in both companies, and every actor gets, lists, creates, updates and deletes them; expected outcomes are derived from the registry's access intent.
+  - Actors: SECURITY §4, plus Bob with an unverified email and Alice with no `email_verified` claim.
+  - A coverage test fails if the rules file has a `match` block that is not a registry path, or the reverse.
+  - Specific cases: removal and demotion, an unknown role, forged claims, self-update allowed and denied fields, cross-company lists, collection-group queries, and unregistered paths.
+  - `tests/rules/storage-rules.test.ts` keeps the Storage deny-all checks from the Phase 0 test, which it replaces.
+- **Task 7 overlap:** the actor fixtures and the registry coverage test that IMPLEMENTATION_PLAN puts in task 7 now exist. What remains for task 7 is the CI artifact (the rules coverage report, TEST_STRATEGY §4).
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -383,6 +404,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-19 — D-050 added:** Firestore rules v1 (task 6); `plans` no longer client-readable (supersedes DATABASE_SCHEMA §3.26/§8); verified email required for every client read.
 - **2026-10-19 — D-049 added; D-046 amended:** units become `{ label, precision }`, list cap 50 → 100, owner's 52-unit default list, "Other" unit requirement for Phase 3.
 - **2026-10-19 — D-048 added:** Phase 1 task 5 (`createCompany`, config seed script and fixture).
 - **2026-10-19 — D-047 added:** Phase 1 task 4 (`withCompanyContext`, audit writer, repository helpers, deploy-proof test probe, tenant-isolation suite).

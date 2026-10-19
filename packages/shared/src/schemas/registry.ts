@@ -11,12 +11,11 @@ import {
   userDocSchema,
 } from './documents';
 
-/** Who may read via Security Rules (DATABASE_SCHEMA §8). */
+/** Who may read via Security Rules (DATABASE_SCHEMA §8). Every client read also needs a verified email (D-050). */
 export type ReadAccess =
   | 'self' // request.auth.uid == {uid}
   | 'member' // active member of {cid}
   | 'manager' // active manager of {cid}
-  | 'signed_in'
   | 'none';
 
 /** What a client may write directly. Business data is always 'none' (D-002). */
@@ -86,7 +85,7 @@ export const COLLECTION_REGISTRY = [
   {
     path: 'plans/{planId}',
     schema: planDocSchema,
-    read: 'signed_in',
+    read: 'none', // server-only (D-050)
     clientWrite: 'none',
     phase: 1,
   },
