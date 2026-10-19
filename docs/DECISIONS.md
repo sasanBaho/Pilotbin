@@ -153,7 +153,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Build scripts:** pnpm 12 fails installs with unreviewed lifecycle scripts. `allowBuilds` in `pnpm-workspace.yaml` permits `esbuild` only; `protobufjs`, `@firebase/util`, and `re2` are denied (not needed to build/test/emulate). New entries need a stated reason.
   - **`re2` (2026-10-18):** optional native dependency of `superstatic` (firebase-tools' Hosting server, unused here), whose `install` script downloads a prebuilt binary from GitHub or compiles with node-gyp. pnpm only installs it on Node `^22.22.2 || ^24.15.0`, so CI (Node 22.23.3) hit `ERR_PNPM_IGNORED_BUILDS` while local Node 24.13 skipped it. Denied: superstatic wraps `require('re2')` in try/catch and falls back to `RegExp` (`re2Available()` is `false`). Verified with a clean `pnpm install --frozen-lockfile` on Node 22.23.3 followed by typecheck, lint, format check, unit tests, build, and `test:emulators` (9/9). Revisit if we adopt Firebase Hosting rewrites with untrusted patterns, where RE2's linear-time matching matters.
 - **CI runners:** pinned to `ubuntu-24.04` rather than `ubuntu-latest`, so a GitHub image change cannot alter the toolchain unannounced. Bump deliberately.
-- **Emulators:** always run with the `demo-pilotbin` project (also the `.firebaserc` default), so emulated code cannot reach real cloud services; emulator tests refuse to run if `GCLOUD_PROJECT` is anything else.
+- **Emulators:** always run with a `demo-` project, so emulated code cannot reach real cloud services: `demo-pilotbin` (the `.firebaserc` default) for dev, and `demo-pilotbin-test` for the emulator tests, which refuse to run on any other project (revised by D-051).
 - **Import boundaries:** enforced with core ESLint `no-restricted-imports` (no extra plugin): `apps/web` cannot import `firebase-admin`/`firebase-functions`; `packages/shared` cannot import any Firebase SDK.
 - **Revisit:** TypeScript 7 once `typescript-eslint` supports it.
 
@@ -350,6 +350,31 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - `tests/rules/storage-rules.test.ts` keeps the Storage deny-all checks from the Phase 0 test, which it replaces.
 - **Task 7 overlap:** the actor fixtures and the registry coverage test that IMPLEMENTATION_PLAN puts in task 7 now exist. What remains for task 7 is the CI artifact (the rules coverage report, TEST_STRATEGY §4).
 
+### D-051 — Separate dev and test emulators (owner, 2026-10-19)
+- **Problem:** `pnpm dev:emulators` and `pnpm test:emulators` used the same ports and the same project, so the owner could not run the app while tests ran.
+- **Dev unchanged:** `firebase.json` and `demo-pilotbin` keep the same ports. The CLI defaults dev already used (hub 4400, logging 4500, Firestore websocket 9150, Eventarc 9299, Cloud Tasks 9499) are now written explicitly, so the isolation check sees every port; the values are the same, so behaviour is identical. `apps/web/.env.local` and `pnpm seed:emulator` keep working.
+- **Tests:** `firebase.test.json` uses dev + 1000 for every port, and the emulator UI is off. Dev UI + 1000 = 5000, which macOS's AirPlay receiver normally holds, and tests don't need the UI. The project is `demo-pilotbin-test`, defined once as the `.firebaserc` alias `emulator-tests`; `test:emulators` passes `--project emulator-tests`.
+- **One source of truth:**
+  - Test ports exist only in `firebase.test.json`. The Firebase CLI reads only literal JSON, so that file is the source rather than a generated copy.
+  - `tests/support/emulators.ts`, the isolation check, and the browser-check tooling all read it.
+  - The test project ID exists only in `.firebaserc`.
+  - The web app's dev defaults stay in `setup.ts` (tested against `firebase.json`). New optional `NEXT_PUBLIC_EMULATOR_{AUTH,FIRESTORE,FUNCTIONS}_PORT` overrides let the browser checks target the test emulators; they are refused outside emulator mode.
+- **Guards:**
+  1. `scripts/check-emulator-isolation.mjs` runs first in `test:emulators`. It fails if:
+     - a test port equals a dev port
+     - a port clashes within one set
+     - a test port is left to a CLI default
+     - the test UI is on
+     - the test project equals the dev project or lacks `demo-`
+  2. `assertProjectIsDemo()` in every suite refuses unless `GCLOUD_PROJECT` is the test project and every emulator host the CLI exported matches `firebase.test.json`.
+  3. The existing `demo-` guards (`assertSafeRuntime`, the probe's runtime guard, `seed-config.mjs`, the web's `resolveFirebaseSetup`) check only the prefix, so they hold for both IDs. Unit tests now cover both.
+- **Proven side by side (2026-10-19):**
+  - With `pnpm dev:emulators` running and seeded (a dev user, a marker document, the config), `pnpm -w test:emulators` passed 444/444 with no port warnings.
+  - Sampled listening ports showed the two sets on disjoint ports. The only other ports were OS-assigned ones (Functions discovery, JVM internals).
+  - The dev data was byte-identical afterwards, and dev still served `ping`.
+  - The browser checks, now on the test emulators, also passed alongside dev.
+- **Known side effects:** `test:emulators` rebuilds `functions/lib`, which the dev Functions emulator serves from, so dev reloads once (same code). Both sets write the same `*-debug.log` files in the repo root.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -404,6 +429,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-19 — D-051 added; D-029 revised:** separate dev and test emulators (ports, project, isolation guards).
 - **2026-10-19 — D-050 added:** Firestore rules v1 (task 6); `plans` no longer client-readable (supersedes DATABASE_SCHEMA §3.26/§8); verified email required for every client read.
 - **2026-10-19 — D-049 added; D-046 amended:** units become `{ label, precision }`, list cap 50 → 100, owner's 52-unit default list, "Other" unit requirement for Phase 3.
 - **2026-10-19 — D-048 added:** Phase 1 task 5 (`createCompany`, config seed script and fixture).

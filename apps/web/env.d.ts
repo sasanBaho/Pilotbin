@@ -11,6 +11,9 @@ declare namespace NodeJS {
     readonly NEXT_PUBLIC_FUNCTIONS_REGION?: string;
     readonly NEXT_PUBLIC_USE_EMULATORS?: string;
     readonly NEXT_PUBLIC_EMULATOR_HOST?: string;
+    readonly NEXT_PUBLIC_EMULATOR_AUTH_PORT?: string;
+    readonly NEXT_PUBLIC_EMULATOR_FIRESTORE_PORT?: string;
+    readonly NEXT_PUBLIC_EMULATOR_FUNCTIONS_PORT?: string;
     readonly NEXT_PUBLIC_APP_CHECK_SITE_KEY?: string;
   }
 }

@@ -38,12 +38,16 @@ describe('test probe entry point (D-032)', () => {
     vi.resetModules();
   });
 
-  it('exports exactly the probe manifest', async () => {
-    vi.stubEnv('FUNCTIONS_EMULATOR', 'true');
-    vi.stubEnv('GCLOUD_PROJECT', 'demo-pilotbin');
-    const probe = await import('../testing/probe-entry');
-    expect(Object.keys(probe).sort()).toEqual(Object.keys(PROBE_MANIFEST).sort());
-  });
+  // The probe runs in the test emulators (demo-pilotbin-test, D-051); any demo- project works.
+  it.each(['demo-pilotbin-test', 'demo-pilotbin'])(
+    'exports exactly the probe manifest (%s)',
+    async (project) => {
+      vi.stubEnv('FUNCTIONS_EMULATOR', 'true');
+      vi.stubEnv('GCLOUD_PROJECT', project);
+      const probe = await import('../testing/probe-entry');
+      expect(Object.keys(probe).sort()).toEqual(Object.keys(PROBE_MANIFEST).sort());
+    },
+  );
 
   it.each([
     ['in the cloud', { FUNCTIONS_EMULATOR: '', GCLOUD_PROJECT: 'pilotbin-prod' }],

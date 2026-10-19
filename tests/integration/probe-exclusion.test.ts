@@ -66,10 +66,14 @@ describe('test probe exclusion (D-032)', () => {
     expect(pkg.main).toBe('lib/index.js');
   });
 
-  it('firebase.test.json is the deploy config plus only the probe codebase', () => {
-    const { functions: testFunctions, ...testRest } = testConfig;
-    const { functions: deployFunctions, ...deployRest } = deployConfig;
-    expect(testRest).toEqual(deployRest);
+  it('firebase.test.json is the deploy config plus only the probe codebase (and its own emulator ports, D-051)', () => {
+    const omit = (config: FirebaseConfig) =>
+      Object.fromEntries(
+        Object.entries(config).filter(([key]) => key !== 'functions' && key !== 'emulators'),
+      );
+    const testFunctions = testConfig.functions;
+    const deployFunctions = deployConfig.functions;
+    expect(omit(testConfig)).toEqual(omit(deployConfig));
     expect(testFunctions.slice(0, -1)).toEqual(deployFunctions);
     expect(testFunctions.at(-1)).toMatchObject({
       source: 'tests/probe-functions',

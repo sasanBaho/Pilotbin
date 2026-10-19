@@ -109,12 +109,13 @@ describe('runtime guard against unverified tokens (D-044)', () => {
     }).not.toThrow();
   });
 
-  it('allows the emulator with a demo- project', () => {
+  // Dev emulators run as demo-pilotbin, test emulators as demo-pilotbin-test (D-051).
+  it.each(['demo-pilotbin', 'demo-pilotbin-test'])('allows the emulator with %s', (project) => {
     expect(() => {
       assertSafeRuntime({
         FUNCTIONS_EMULATOR: 'true',
         FIREBASE_DEBUG_MODE: 'true',
-        GCLOUD_PROJECT: 'demo-pilotbin',
+        GCLOUD_PROJECT: project,
       });
     }).not.toThrow();
   });

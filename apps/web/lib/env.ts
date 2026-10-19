@@ -2,6 +2,14 @@ import { z } from 'zod';
 
 const flag = z.enum(['true', 'false']).transform((value) => value === 'true');
 
+/** Optional emulator port override (the browser checks target the test emulators, D-051). */
+const portOverride = z
+  .string()
+  .regex(/^\d{4,5}$/)
+  .transform(Number)
+  .pipe(z.number().int().min(1024).max(65535))
+  .optional();
+
 const publicEnvSchema = z.strictObject({
   appEnv: z.enum(['local', 'dev', 'staging', 'prod']),
   firebase: z.strictObject({
@@ -14,6 +22,11 @@ const publicEnvSchema = z.strictObject({
   functionsRegion: z.string().min(1),
   useEmulators: flag,
   emulatorHost: z.string().min(1).optional(),
+  emulatorPorts: z.strictObject({
+    auth: portOverride,
+    firestore: portOverride,
+    functions: portOverride,
+  }),
   appCheckSiteKey: z.string().min(1).optional(),
 });
 
@@ -41,6 +54,11 @@ export function readPublicEnv(): PublicEnv {
     functionsRegion: process.env.NEXT_PUBLIC_FUNCTIONS_REGION,
     useEmulators: process.env.NEXT_PUBLIC_USE_EMULATORS,
     emulatorHost: process.env.NEXT_PUBLIC_EMULATOR_HOST,
+    emulatorPorts: {
+      auth: process.env.NEXT_PUBLIC_EMULATOR_AUTH_PORT,
+      firestore: process.env.NEXT_PUBLIC_EMULATOR_FIRESTORE_PORT,
+      functions: process.env.NEXT_PUBLIC_EMULATOR_FUNCTIONS_PORT,
+    },
     appCheckSiteKey: process.env.NEXT_PUBLIC_APP_CHECK_SITE_KEY,
   });
   if (!parsed.success) {

@@ -41,7 +41,27 @@ pnpm dev:web          # Next.js dev server at http://localhost:3000
 pnpm dev:functions    # rebuild the functions bundle on change
 ```
 
-The emulators always run as the `demo-pilotbin` project, which cannot reach real cloud services.
+The emulators always run as `demo-` projects, which cannot reach real cloud services. The dev
+emulators and the test emulators are separate (D-051), so you can keep `pnpm dev:emulators` running
+while `pnpm -w test:emulators` runs:
+
+| Emulator            | Dev (`pnpm dev:emulators`)                | Tests (`pnpm test:emulators`)                         |
+| ------------------- | ----------------------------------------- | ----------------------------------------------------- |
+| Config file         | `firebase.json`                           | `firebase.test.json`                                  |
+| Project ID          | `demo-pilotbin` (`.firebaserc` `default`) | `demo-pilotbin-test` (`.firebaserc` `emulator-tests`) |
+| Auth                | 9099                                      | 10099                                                 |
+| Firestore           | 8080                                      | 9080                                                  |
+| Firestore websocket | 9150                                      | 10150                                                 |
+| Functions           | 5001                                      | 6001                                                  |
+| Storage             | 9199                                      | 10199                                                 |
+| Eventarc            | 9299                                      | 10299                                                 |
+| Cloud Tasks         | 9499                                      | 10499                                                 |
+| Hub                 | 4400                                      | 5400                                                  |
+| Logging             | 4500                                      | 5500                                                  |
+| Emulator UI         | 4000                                      | off                                                   |
+
+The config files are the source of truth; this table only mirrors them. `scripts/check-emulator-isolation.mjs` runs first in `pnpm test:emulators` and fails on any shared port or project (D-051).
+
 Emails (verification, password reset) are not sent: open the link from the Auth emulator in the
 Emulator UI at http://127.0.0.1:4000/auth or from the emulator's log. "Continue with Google" shows
 the emulator's fake account picker; real Google sign-in needs the cloud project.

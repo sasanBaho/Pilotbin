@@ -128,20 +128,39 @@ pnpm install                           # frozen lockfile in CI
 # no .env files needed in Phase 0; see .env.example and §3.5
 
 # run everything locally
-pnpm dev:emulators                     # build functions, then firebase emulators:start (demo-pilotbin)
+pnpm dev:emulators                     # build functions, then firebase emulators:start (firebase.json, demo-pilotbin)
 pnpm seed:emulator                     # with the emulators running: seed platformConfig/global + plans/trial
 pnpm dev:web                           # next dev; needs apps/web/.env.local (copy the web section of .env.example)
 pnpm dev:functions                     # tsup --watch for the bundled functions
 
 # checks
 pnpm -w typecheck && pnpm -w lint && pnpm -w format:check && pnpm -w test
-pnpm test:emulators                    # build functions + the test probe, then rules + integration tests under emulators:exec (firebase.test.json)
+pnpm test:emulators                    # isolation check, build functions + the test probe, then rules + integration tests under emulators:exec (firebase.test.json, demo-pilotbin-test)
 pnpm test:e2e                          # Playwright against emulators (not yet created)
 ```
 
 `test:emulators` runs `tests/rules` and `tests/integration` together for now; split into `test:rules`/`test:integration` once the suites are large enough to warrant it.
 
-Default emulator ports (confirm in `firebase.json`): Auth 9099, Firestore 8080, Functions 5001, Storage 9199, Emulator UI 4000. Use `--import/--export-on-exit` for reproducible seed state if desired (synthetic data only).
+**Two emulator sets (D-051).** Dev and tests never share a port or a project, so both can run at once:
+
+| Emulator | Dev (`pnpm dev:emulators`) | Tests (`pnpm test:emulators`) |
+|---|---|---|
+| Config file | `firebase.json` | `firebase.test.json` |
+| Project ID | `demo-pilotbin` (`.firebaserc` `default`) | `demo-pilotbin-test` (`.firebaserc` `emulator-tests`) |
+| Auth | 9099 | 10099 |
+| Firestore | 8080 | 9080 |
+| Firestore websocket | 9150 | 10150 |
+| Functions | 5001 | 6001 |
+| Storage | 9199 | 10199 |
+| Eventarc | 9299 | 10299 |
+| Cloud Tasks | 9499 | 10499 |
+| Hub | 4400 | 5400 |
+| Logging | 4500 | 5500 |
+| Emulator UI | 4000 | off |
+
+The config files are the source of truth; this table only mirrors them. `scripts/check-emulator-isolation.mjs` runs first in `pnpm test:emulators` and fails on any shared port or project (D-051). The test UI is off because dev UI + 1000 would be 5000, which macOS's AirPlay receiver normally holds. The web app connects to the dev ports by default (`apps/web/lib/firebase/setup.ts`, checked against `firebase.json` by a test); a build can target other emulators with `NEXT_PUBLIC_EMULATOR_AUTH_PORT`, `…_FIRESTORE_PORT` and `…_FUNCTIONS_PORT`, which the browser checks set from `firebase.test.json`. While both run, `pnpm test:emulators` rebuilds `functions/lib`, so the dev Functions emulator reloads once (same code). Both write the same `*-debug.log` files in the repo root.
+
+Use `--import/--export-on-exit` for reproducible seed state if desired (synthetic data only).
 
 **Emulator caveats:** Firestore Security Rules for Storage cross-service reads (`firestore.get`) require both emulators running; App Check is bypassed/debug-token locally; scheduled functions and Cloud Tasks need explicit local triggers (document the helper scripts in Phase 2/7); email verification links appear in the Auth emulator UI/log.
 

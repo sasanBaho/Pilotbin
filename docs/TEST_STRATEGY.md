@@ -25,6 +25,30 @@ Coverage expectations: shared business logic ≥ 90 % lines/branches; rules: **1
 
 ---
 
+### Emulator environments (D-051)
+Emulator suites run on their own emulators, never the dev ones, so a developer can keep `pnpm dev:emulators` running while `pnpm test:emulators` runs:
+
+| Emulator | Dev (`pnpm dev:emulators`) | Tests (`pnpm test:emulators`) |
+|---|---|---|
+| Config file | `firebase.json` | `firebase.test.json` |
+| Project ID | `demo-pilotbin` (`.firebaserc` `default`) | `demo-pilotbin-test` (`.firebaserc` `emulator-tests`) |
+| Auth | 9099 | 10099 |
+| Firestore | 8080 | 9080 |
+| Firestore websocket | 9150 | 10150 |
+| Functions | 5001 | 6001 |
+| Storage | 9199 | 10199 |
+| Eventarc | 9299 | 10299 |
+| Cloud Tasks | 9499 | 10499 |
+| Hub | 4400 | 5400 |
+| Logging | 4500 | 5500 |
+| Emulator UI | 4000 | off |
+
+- **Ports:** defined only in `firebase.test.json`. The test support (`tests/support/emulators.ts`) and the browser checks read them from there.
+- **Project:** the test project is defined only as the `.firebaserc` alias `emulator-tests`, and must start with `demo-`.
+- **Before the emulators start:** `scripts/check-emulator-isolation.mjs` refuses to run if any test port equals a dev port, if a test port is left to a CLI default, if the test UI is on, or if the projects are the same or not `demo-`.
+- **Inside the run:** every suite refuses to start unless `GCLOUD_PROJECT` is the test project and every emulator host the CLI exported matches `firebase.test.json`. So no suite can clear or seed dev data.
+- **Proof:** both sets were run side by side (D-051).
+
 ## 2. Unit tests (`packages/shared`)
 
 - **Quantity math:** rounding at precision 0–3; no float drift (property-based tests with `fast-check`: adding/removing sequences stay equal to exact integer-scaled arithmetic); rejection of NaN/Infinity/negative where disallowed; `set` vs `delta` mode deltas.

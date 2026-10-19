@@ -33,26 +33,14 @@
   ],
   "emulators": {
     "singleProjectMode": true,
-    "auth": {
-      "host": "127.0.0.1",
-      "port": 9099
-    },
-    "firestore": {
-      "host": "127.0.0.1",
-      "port": 8080
-    },
-    "functions": {
-      "host": "127.0.0.1",
-      "port": 5001
-    },
-    "storage": {
-      "host": "127.0.0.1",
-      "port": 9199
-    },
-    "ui": {
-      "enabled": true,
-      "host": "127.0.0.1",
-      "port": 4000
-    }
+    "auth": { "host": "127.0.0.1", "port": 10099 },
+    "firestore": { "host": "127.0.0.1", "port": 9080, "websocketPort": 10150 },
+    "functions": { "host": "127.0.0.1", "port": 6001 },
+    "storage": { "host": "127.0.0.1", "port": 10199 },
+    "eventarc": { "host": "127.0.0.1", "port": 10299 },
+    "tasks": { "host": "127.0.0.1", "port": 10499 },
+    "hub": { "host": "127.0.0.1", "port": 5400 },
+    "logging": { "host": "127.0.0.1", "port": 5500 },
+    "ui": { "enabled": false }
   }
 }

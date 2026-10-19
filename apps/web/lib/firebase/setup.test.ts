@@ -17,6 +17,7 @@ const localEnv: PublicEnv = {
   },
   functionsRegion: 'northamerica-northeast2',
   useEmulators: true,
+  emulatorPorts: {},
 };
 
 const cloudEnv: PublicEnv = {
@@ -32,6 +33,25 @@ describe('resolveFirebaseSetup', () => {
     const setup = resolveFirebaseSetup(localEnv);
     expect(setup.emulators).toEqual({ host: '127.0.0.1', ports: EMULATOR_PORTS });
     expect(setup.appCheck).toBeNull();
+  });
+
+  it('emulator mode: per-port overrides (the test emulators, D-051) replace only what is set', () => {
+    const env: PublicEnv = {
+      ...localEnv,
+      firebase: { ...localEnv.firebase, projectId: 'demo-pilotbin-test' },
+      emulatorPorts: { auth: 12345, firestore: 23456 },
+    };
+    expect(resolveFirebaseSetup(env).emulators?.ports).toEqual({
+      auth: 12345,
+      firestore: 23456,
+      functions: EMULATOR_PORTS.functions,
+    });
+  });
+
+  it('refuses emulator port overrides outside emulator mode', () => {
+    expect(() => resolveFirebaseSetup({ ...cloudEnv, emulatorPorts: { auth: 12345 } })).toThrow(
+      FirebaseSetupError,
+    );
   });
 
   it('cloud mode: no emulators and App Check on', () => {

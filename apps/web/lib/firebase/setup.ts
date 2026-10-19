@@ -1,18 +1,25 @@
 import type { PublicEnv } from '../env';
 
-/** Must match firebase.json → emulators (a test enforces it). */
+/**
+ * Default emulator ports: the DEV emulators (firebase.json → emulators; a test enforces it), so
+ * `pnpm dev:web` with apps/web/.env.local needs no port settings. A build can override them with
+ * NEXT_PUBLIC_EMULATOR_*_PORT, which the browser checks do to target the test emulators
+ * (firebase.test.json, D-051).
+ */
 export const EMULATOR_PORTS = {
   auth: 9099,
   firestore: 8080,
   functions: 5001,
 } as const;
 
+export type EmulatorPorts = Record<keyof typeof EMULATOR_PORTS, number>;
+
 const DEFAULT_EMULATOR_HOST = '127.0.0.1';
 
 export interface FirebaseSetup {
   options: PublicEnv['firebase'];
   functionsRegion: string;
-  emulators: { host: string; ports: typeof EMULATOR_PORTS } | null;
+  emulators: { host: string; ports: EmulatorPorts } | null;
   /** App Check: enforced in cloud, off in the emulator (D-039). */
   appCheck: { siteKey: string } | null;
 }
@@ -27,6 +34,8 @@ export class FirebaseSetupError extends Error {
  */
 export function resolveFirebaseSetup(env: PublicEnv): FirebaseSetup {
   const isDemoProject = env.firebase.projectId.startsWith('demo-');
+  const overrides = env.emulatorPorts;
+  const hasOverrides = Object.values(overrides).some((port) => port !== undefined);
 
   if (env.useEmulators) {
     if (env.appEnv !== 'local') {
@@ -38,13 +47,23 @@ export function resolveFirebaseSetup(env: PublicEnv): FirebaseSetup {
     return {
       options: env.firebase,
       functionsRegion: env.functionsRegion,
-      emulators: { host: env.emulatorHost ?? DEFAULT_EMULATOR_HOST, ports: EMULATOR_PORTS },
+      emulators: {
+        host: env.emulatorHost ?? DEFAULT_EMULATOR_HOST,
+        ports: {
+          auth: overrides.auth ?? EMULATOR_PORTS.auth,
+          firestore: overrides.firestore ?? EMULATOR_PORTS.firestore,
+          functions: overrides.functions ?? EMULATOR_PORTS.functions,
+        },
+      },
       appCheck: null,
     };
   }
 
   if (isDemoProject) {
     throw new FirebaseSetupError('A demo- project ID can only be used with the emulators');
+  }
+  if (hasOverrides) {
+    throw new FirebaseSetupError('Emulator port overrides are only allowed with the emulators');
   }
   if (env.appCheckSiteKey === undefined) {
     throw new FirebaseSetupError('App Check site key is required outside the emulator');
