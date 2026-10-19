@@ -2,13 +2,19 @@ import { z } from 'zod';
 
 const flag = z.enum(['true', 'false']).transform((value) => value === 'true');
 
+/**
+ * Optional variables: an empty value counts as unset. The cloud-dev launcher blanks every
+ * variable its env file does not set, so nothing leaks in from apps/web/.env.local (D-053).
+ */
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
 /** Optional emulator port override (the browser checks target the test emulators, D-051). */
 const portOverride = z
   .string()
   .regex(/^\d{4,5}$/)
   .transform(Number)
-  .pipe(z.number().int().min(1024).max(65535))
-  .optional();
+  .pipe(z.number().int().min(1024).max(65535));
 
 const publicEnvSchema = z.strictObject({
   appEnv: z.enum(['local', 'dev', 'staging', 'prod']),
@@ -19,15 +25,14 @@ const publicEnvSchema = z.strictObject({
     storageBucket: z.string().min(1),
     appId: z.string().min(1),
   }),
-  functionsRegion: z.string().min(1),
   useEmulators: flag,
-  emulatorHost: z.string().min(1).optional(),
+  emulatorHost: optional(z.string().min(1)),
   emulatorPorts: z.strictObject({
-    auth: portOverride,
-    firestore: portOverride,
-    functions: portOverride,
+    auth: optional(portOverride),
+    firestore: optional(portOverride),
+    functions: optional(portOverride),
   }),
-  appCheckSiteKey: z.string().min(1).optional(),
+  appCheckSiteKey: optional(z.string().min(1)),
 });
 
 export type PublicEnv = z.infer<typeof publicEnvSchema>;
@@ -51,7 +56,6 @@ export function readPublicEnv(): PublicEnv {
       storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
       appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
     },
-    functionsRegion: process.env.NEXT_PUBLIC_FUNCTIONS_REGION,
     useEmulators: process.env.NEXT_PUBLIC_USE_EMULATORS,
     emulatorHost: process.env.NEXT_PUBLIC_EMULATOR_HOST,
     emulatorPorts: {

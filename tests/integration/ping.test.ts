@@ -1,9 +1,9 @@
-import { buildPong, SHARED_CONTRACT_VERSION } from '@pilotbin/shared';
+import { buildPong, FUNCTIONS_REGION, SHARED_CONTRACT_VERSION } from '@pilotbin/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { assertProjectIsDemo, emulators, PROJECT_ID } from '../support/emulators';
 
-const REGION = 'northamerica-northeast2';
+const REGION = FUNCTIONS_REGION;
 const { host, port } = emulators.functions;
 const PING_URL = `http://${host}:${String(port)}/${PROJECT_ID}/${REGION}/ping`;
 

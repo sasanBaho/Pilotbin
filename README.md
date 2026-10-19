@@ -37,7 +37,8 @@ and where each one is loaded from.
 ```bash
 pnpm dev:emulators    # build functions, start the Firebase emulators (UI at http://127.0.0.1:4000)
 pnpm seed:emulator    # in a second terminal: seed platformConfig/global and plans/trial
-pnpm dev:web          # Next.js dev server at http://localhost:3000
+pnpm dev:web          # Next.js dev server at http://localhost:3000 (emulators, apps/web/.env.local)
+pnpm dev:web:cloud    # the same against the real pilotbin-dev project (apps/web/.env.cloud.local, D-053)
 pnpm dev:functions    # rebuild the functions bundle on change
 ```
 

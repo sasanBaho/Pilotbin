@@ -2,11 +2,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import * as callables from '../index';
 import { PROBE_MANIFEST } from '../testing/probe-manifest';
+import { FUNCTIONS_REGION } from './config';
 import { OPERATION_MANIFEST } from './operation-manifest';
 
 describe('operation manifest (D-032)', () => {
   it('lists exactly the callables that src/index.ts exports', () => {
     expect(Object.keys(callables).sort()).toEqual(Object.keys(OPERATION_MANIFEST).sort());
+  });
+
+  it('deploys every exported function as 2nd gen in northamerica-northeast2 (D-011, D-053)', () => {
+    expect(FUNCTIONS_REGION).toBe('northamerica-northeast2');
+    for (const [name, fn] of Object.entries(callables)) {
+      const endpoint = (fn as { __endpoint?: { region?: string[]; platform?: string } }).__endpoint;
+      expect(endpoint?.region, name).toEqual([FUNCTIONS_REGION]);
+      expect(endpoint?.platform, name).toBe('gcfv2');
+    }
   });
 
   it('shares no names with the test probe, and the production entry exports no probe', () => {

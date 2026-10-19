@@ -1,6 +1,8 @@
+import { FUNCTIONS_REGION } from '@pilotbin/shared';
+
 import { emulators, PROJECT_ID } from './emulators';
 
-const REGION = 'northamerica-northeast2';
+const REGION = FUNCTIONS_REGION;
 const BASE = `http://${emulators.functions.host}:${String(emulators.functions.port)}/${PROJECT_ID}/${REGION}`;
 
 export interface CallResult {

@@ -2,6 +2,7 @@ export * from './clock/index';
 export * from './constants/index';
 export * from './constants/members';
 export * from './constants/operations';
+export * from './constants/region';
 export * from './errors/codes';
 export * from './permissions/matrix';
 export * from './schemas/auth-forms';

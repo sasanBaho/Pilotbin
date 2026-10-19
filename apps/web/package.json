@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
+    "dev:cloud": "node scripts/with-cloud-env.ts next dev",
     "build": "next build",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"

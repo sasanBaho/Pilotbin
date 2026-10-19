@@ -387,6 +387,28 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 
   No Storage coverage is archived: I found no rules-coverage endpoint for the Storage emulator (not proven absent), and its only rule is a constant deny, which would not appear in a coverage report anyway.
 
+### D-053 — Preparing the first cloud deploy: cloud-dev web mode, one functions region (owner, 2026-10-19)
+- **Project:** `pilotbin-dev` exists in `northamerica-northeast2`, with Firestore, Storage, Email/Password, Google and email enumeration protection. `.firebaserc` already mapped `dev` → `pilotbin-dev` (since Phase 0); `default` → `demo-pilotbin` and `emulator-tests` → `demo-pilotbin-test` are unchanged.
+- **Cloud-dev web mode:** `pnpm dev:web:cloud` runs `apps/web/scripts/with-cloud-env.ts next dev`.
+  - The launcher reads the public web config only from `apps/web/.env.cloud.local` (gitignored by `.env.*`; template in `.env.example` §3).
+  - It accepts only the `NEXT_PUBLIC_*` names declared in `apps/web/env.d.ts`, so a typo or a server credential is refused, and it requires `NEXT_PUBLIC_USE_EMULATORS=false` and an App Check site key.
+  - It sets every other known variable to empty. Next.js fills a variable from `.env.local` only when it is absent from `process.env`, so nothing leaks in from emulator mode; empty optional variables now count as unset.
+  - It puts the web package's `node_modules/.bin` on `PATH`.
+  - Verified with a real `next build` through the launcher, with emulator values planted in a temporary `.env.local`: only the cloud values were inlined.
+  - Firebase web API keys are public identifiers, not secrets, but the real values still stay out of the repo by convention. `messagingSenderId` and `measurementId` are not used (no FCM, no Analytics) and are refused.
+- **Guards, kept and tightened** (`resolveFirebaseSetup`):
+  - Emulator mode still needs `APP_ENV=local` and a `demo-` project.
+  - Cloud mode still refuses `demo-` projects and requires the App Check site key (fail closed, D-043).
+  - New: `APP_ENV=local` without the emulators is refused, and cloud mode refuses an emulator host as well as emulator ports.
+  - Consequence: cloud-dev mode cannot start until the web app is registered with App Check (runbook check 2). This is deliberate, not weakened.
+- **One functions region:** `FUNCTIONS_REGION = 'northamerica-northeast2'` now lives in `packages/shared` (`constants/region.ts`).
+  - Functions re-export it.
+  - The web app uses it directly, so `NEXT_PUBLIC_FUNCTIONS_REGION` is removed (a leftover value in an `.env.local` is ignored).
+  - The emulator tests import it.
+  - A functions test asserts every exported function registers as 2nd gen in exactly that region.
+  - The region is not environment-specific (D-011), so it is a constant, not configuration.
+- **Deploy commands, the region checks, and the five cloud-only checks:** `docs/CLOUD_DEV_RUNBOOK.md`. Nothing was deployed. No `--dry-run` was run either: it needs the owner's login and may enable APIs on the project.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -441,6 +463,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-19 — D-053 added:** cloud-dev web mode, functions region as a shared constant, cloud deploy runbook.
 - **2026-10-19 — D-052 added:** rules-coverage CI artifact and gate; Storage deny-all confirmed (task 7).
 - **2026-10-19 — D-051 added; D-029 revised:** separate dev and test emulators (ports, project, isolation guards).
 - **2026-10-19 — D-050 added:** Firestore rules v1 (task 6); `plans` no longer client-readable (supersedes DATABASE_SCHEMA §3.26/§8); verified email required for every client read.

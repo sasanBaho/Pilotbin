@@ -131,6 +131,7 @@ pnpm install                           # frozen lockfile in CI
 pnpm dev:emulators                     # build functions, then firebase emulators:start (firebase.json, demo-pilotbin)
 pnpm seed:emulator                     # with the emulators running: seed platformConfig/global + plans/trial
 pnpm dev:web                           # next dev; needs apps/web/.env.local (copy the web section of .env.example)
+pnpm dev:web:cloud                     # next dev against pilotbin-dev; needs apps/web/.env.cloud.local (.env.example §3, incl. the App Check site key); see docs/CLOUD_DEV_RUNBOOK.md
 pnpm dev:functions                     # tsup --watch for the bundled functions
 
 # checks

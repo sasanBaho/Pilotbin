@@ -1,0 +1,193 @@
+# Cloud dev runbook — `pilotbin-dev`
+
+First deploy of rules and functions to the real dev project, and the five checks that only the cloud can answer (D-044, D-053). Run by the owner; nothing here runs in CI.
+
+- Project: `pilotbin-dev` (`.firebaserc` alias `dev`), region `northamerica-northeast2` for Firestore, Storage and Functions (D-011).
+- Use the repo's pinned CLI (`pnpm exec firebase`, firebase-tools 15.34.0), never a global one.
+- The emulator projects are unaffected: `demo-pilotbin` (dev emulators) and `demo-pilotbin-test` (test emulators, D-051).
+
+---
+
+## 0. Prerequisites (once)
+
+| Step | Command / place | Notes |
+|---|---|---|
+| Log in to the Firebase CLI | `pnpm exec firebase login` | As the owner account. |
+| Credentials for the seed script | `gcloud auth application-default login` | Application Default Credentials; no key files (SECURITY §11). |
+| Blaze plan | Firebase console → Usage and billing | 2nd-gen Functions and Cloud Build need it; set a budget alert first. |
+| Check locations (read-only) | `pnpm exec firebase firestore:databases:get "(default)" --project dev` | `locationId` must be `northamerica-northeast2`. For Storage: console → Storage → bucket location. |
+| Empty shell | `unset FIRESTORE_EMULATOR_HOST FIREBASE_AUTH_EMULATOR_HOST FIREBASE_STORAGE_EMULATOR_HOST` | So no command talks to an emulator by mistake. |
+
+---
+
+## 1. Deploy commands (in this order)
+
+`--dry-run` exists for `firebase deploy`: it validates and builds without deploying. Its own help says it **may still enable APIs** on the project, so it is not entirely side-effect free. No dry run exists for the seed script's write step; the script is a dry run unless you pass `--apply`.
+
+### 1a. Firestore and Storage rules
+
+```bash
+pnpm exec firebase deploy --project dev --only firestore:rules,storage --dry-run
+pnpm exec firebase deploy --project dev --only firestore:rules,storage
+```
+
+What it changes:
+- **Firestore `(default)` database rules:** replaced by `firebase/firestore.rules`, rules v1 (D-050). Clients can read only their own profile and memberships, and companies, members, billing and audit log by membership and role. All client writes are denied except the limited profile self-update. `plans`, `platformConfig` and everything else are denied, and a verified email is required. The previous rules are those chosen when the database was created (production mode = deny all, or test mode = open until a date). The console keeps rule history, so a rollback is possible.
+- **Storage default bucket (`pilotbin-dev.firebasestorage.app`) rules:** replaced by `firebase/storage.rules`, deny everything (D-052).
+- **Unchanged:** no data, no indexes, no functions.
+
+`firestore:indexes` is deliberately left out: `firebase/firestore.indexes.json` is empty and no Phase 1 query needs a composite index (D-050).
+
+### 1b. Platform config seed (data; needed before `createCompany` works)
+
+```bash
+node scripts/seed-config.mjs --project pilotbin-dev            # dry run: prints what it would write
+node scripts/seed-config.mjs --project pilotbin-dev --apply    # writes
+```
+
+What it changes: creates `platformConfig/global` (`trialDays` 30, `maxCompaniesPerUser` 5, 52 default units, `defaultTimezone`) and `plans/trial` from `scripts/seed/config.json`. Documents that already exist are skipped unless you add `--overwrite`. Until this runs, `createCompany` fails closed (`INTERNAL`, D-031).
+
+### 1c. Functions
+
+```bash
+pnpm exec firebase deploy --project dev --only functions --dry-run
+pnpm exec firebase deploy --project dev --only functions
+```
+
+What it changes:
+- **Build:** the predeploy hook runs `pnpm build:functions` (tsup). It uploads only `functions/package.json` and `functions/lib/index.js`; the test probe cannot be included (D-032; `probe-exclusion.test.ts`).
+- **Creates three HTTPS callable functions,** 2nd gen, Node.js 22, in **`northamerica-northeast2`**: `ping`, `ensureProfile`, `createCompany`. Each becomes a Cloud Run service. Callables are publicly invokable at the IAM level; access is enforced in code (auth, App Check, input, membership).
+- **Cloud Build** runs `npm install` on `functions/package.json` (`firebase-admin` 14.5.0, `firebase-functions` 7.4.0, exact pins; their own dependencies resolve at build time, since there is no lockfile in `functions/`). `gcp-build` is empty, so nothing else is built. Images go to Artifact Registry in the same region.
+- **APIs:** the first deploy enables Cloud Functions, Cloud Build, Artifact Registry, Cloud Run, Eventarc and Pub/Sub if they are off, and asks for an **Artifact Registry cleanup policy**: answer with a number of days (e.g. 1), or set one later with `pnpm exec firebase functions:artifacts:setpolicy --project dev`.
+- **App Check is enforced** on every callable in the cloud (D-039). Until the web app is registered with App Check and has a site key (check 2), every browser call is rejected with `UNAUTHENTICATED`. The dry-run output must list the three functions with region `northamerica-northeast2`.
+- **The D-044 runtime guard passes:** no emulator or debug variables exist in the cloud. Confirm in Cloud Logging that each function starts without errors.
+
+Not deployed: Hosting (the web app goes to Vercel later, Phase 0 task 8), Firestore indexes, any other codebase.
+
+---
+
+## 2. The functions region (confirmed in code)
+
+- **Single source:** `FUNCTIONS_REGION = 'northamerica-northeast2'` in `packages/shared/src/constants/region.ts` (D-053).
+- **Server:** every callable gets it through `callableOptions()`. `functions/src/core/operation-manifest.test.ts` asserts that every exported function registers as 2nd gen in exactly that region.
+- **Web:** the app calls Functions in that region; there is no longer an environment variable for it.
+- **Tests:** the emulator tests address the same region.
+- **In the cloud:** the 1c dry run lists the region; after deploy, `pnpm exec firebase functions:list --project dev` shows it.
+
+---
+
+## 3. Cloud-dev mode for the web app
+
+`pnpm dev:web:cloud` runs `next dev` against `pilotbin-dev`, with the public config from `apps/web/.env.cloud.local` (gitignored; template in `.env.example` §3).
+- **It refuses to start without `NEXT_PUBLIC_APP_CHECK_SITE_KEY`,** because the app fails closed without App Check outside the emulator (D-043). Do check 2's registration first.
+- **Nothing leaks in from emulator mode:** every other public variable is set to empty, so nothing from `apps/web/.env.local` gets in.
+- **The app's guards refuse mixed setups:** emulator settings in cloud mode, `APP_ENV=local` without the emulators, `demo-` projects in the cloud, and real projects in emulator mode.
+
+---
+
+## 4. The five cloud-only checks
+
+Each check states setup, steps, and the pass condition. Record the date and result in IMPLEMENTATION_PLAN's cloud checklist.
+
+Shared variables for the shell steps:
+
+```bash
+API_KEY=…            # NEXT_PUBLIC_FIREBASE_API_KEY from apps/web/.env.cloud.local
+APP_ID=1:585833052930:web:5c01a989371955dd1e201b
+PROJECT_NUMBER=585833052930
+FN=https://northamerica-northeast2-pilotbin-dev.cloudfunctions.net
+IDT=https://identitytoolkit.googleapis.com/v1
+```
+
+### Check 1 — Forged ID tokens are rejected (D-044)
+The emulator accepts unsigned tokens, so this can only be proven in the cloud.
+
+1. **Setup:**
+   - Create a test user (Authentication → Add user, a real inbox you control).
+   - Register an **App Check debug token** for the web app (App Check → Apps → web app → Manage debug tokens).
+   - Exchange it for an App Check token, so this check isolates the ID token:
+   ```bash
+   APPCHECK=$(curl -s -X POST "https://firebaseappcheck.googleapis.com/v1/projects/$PROJECT_NUMBER/apps/$APP_ID:exchangeDebugToken?key=$API_KEY" \
+     -H 'Content-Type: application/json' -d '{"debugToken":"<debug token>"}' | jq -r .token)
+   REAL=$(curl -s -X POST "$IDT/accounts:signInWithPassword?key=$API_KEY" -H 'Content-Type: application/json' \
+     -d '{"email":"<test user>","password":"<password>","returnSecureToken":true}' | jq -r .idToken)
+   ```
+2. **Forged tokens:**
+   - **Tampered:** `REAL` with its payload changed (decode the middle part, set `user_id`/`sub` to another uid, re-encode), keeping the original signature.
+   - **Unsigned:** a header `{"alg":"none","typ":"JWT"}` with the same payload and an empty signature, like the emulator issues.
+   - **Wrong project:** a token minted by the Auth emulator for `demo-pilotbin`.
+3. **Call `ping`** (public, no writes) with each:
+   ```bash
+   curl -s -X POST "$FN/ping" -H 'Content-Type: application/json' -H "X-Firebase-AppCheck: $APPCHECK" \
+     -H "Authorization: Bearer <token>" -d '{"data":{}}'
+   ```
+
+**Pass:**
+- All three forged tokens give HTTP 401, `{"error":{"status":"UNAUTHENTICATED",…}}`.
+- Positive control: `REAL` gives 200, `{"result":{"message":"pong",…}}`.
+- Repeat once against `ensureProfile`: forged → 401, and no `users/{forged uid}` document appears in Firestore.
+
+**Afterwards:** delete the debug token.
+
+### Check 2 — App Check is enforced
+1. **Register the web app** in App Check with **reCAPTCHA Enterprise** (D-043).
+   - Add `localhost` to the key's allowed domains for cloud-dev mode.
+   - Put the site key in `apps/web/.env.cloud.local` as `NEXT_PUBLIC_APP_CHECK_SITE_KEY`.
+2. **Callables are enforced by the code** (`enforceAppCheck: true` in the cloud). Call `ping` three ways:
+   - without `X-Firebase-AppCheck` → expect 401
+   - with `X-Firebase-AppCheck: garbage` → expect 401
+   - with `$APPCHECK` from check 1 → expect 200
+3. **Browser:** run `pnpm dev:web:cloud`, sign in, and watch DevTools → Network. Callable requests carry `X-Firebase-AppCheck`, and `ensureProfile` returns 200.
+4. **Firestore and Storage:** App Check → APIs → watch the metrics until verified requests dominate, then **Enforce** for Cloud Firestore and Cloud Storage. Then:
+   - a Firestore REST read (`https://firestore.googleapis.com/v1/projects/pilotbin-dev/databases/(default)/documents/users/<uid>` with `Authorization: Bearer $REAL`) without an App Check header → rejected
+   - the same read with `X-Firebase-AppCheck: $APPCHECK` → allowed by App Check, then decided by the rules (200 for your own profile)
+
+**Pass:** every unattested request is rejected; attested ones proceed.
+
+### Check 3 — Email enumeration protection is on
+With protection on, the Auth API gives the same answer whether or not an account exists.
+1. Known vs unknown address:
+   ```bash
+   for e in "<test user>" "nobody-$RANDOM@example.com"; do
+     curl -s -X POST "$IDT/accounts:createAuthUri?key=$API_KEY" -H 'Content-Type: application/json' \
+       -d "{\"identifier\":\"$e\",\"continueUri\":\"http://localhost\"}"; echo; done
+   ```
+   **Pass:** neither response contains `registered` or `signinMethods`.
+2. Wrong password vs unknown account: `accounts:signInWithPassword` with `<test user>` + a wrong password, and with an unknown address.
+   **Pass:** both fail with `INVALID_LOGIN_CREDENTIALS`, never `EMAIL_NOT_FOUND` or `INVALID_PASSWORD`.
+3. Password reset for an unknown address: `accounts:sendOobCode` with `{"requestType":"PASSWORD_RESET","email":"nobody-…@example.com"}`.
+   **Pass:** HTTP 200, not `EMAIL_NOT_FOUND`. In the web app's `/reset-password/`, both cases show the same confirmation, and the Network tab shows no 400 (the emulator does return 400 here; that is the known gap from D-045).
+
+### Check 4 — Real Google sign-in works
+1. **Setup:** the Google provider is enabled, and `localhost` is in Authentication → Settings → Authorized domains (it is by default). Run `pnpm dev:web:cloud` (needs check 2's site key).
+2. Open `http://localhost:3000/login/`, click **Continue with Google**, and pick a real Google account.
+
+**Pass:**
+- The popup completes and the app lands on `/onboarding/` (Google accounts arrive verified).
+- Authentication → Users lists the account with provider `google.com`.
+- Firestore has `users/{uid}`, written by `ensureProfile`: `emailVerified: true`, `displayName` from Google.
+- Sign out and back in: the uid is the same and no second profile appears.
+
+**Also:** a blocked popup shows the app's error, not a blank page.
+
+### Check 5 — Real email delivery (verification and password reset)
+1. In cloud-dev mode, sign up at `/signup/` with a real inbox you control.
+2. **Verification email:**
+   - It arrives from `noreply@pilotbin-dev.firebaseapp.com`. Note the delay and whether it landed in spam.
+   - Its link opens Firebase's default action page (`pilotbin-dev.firebaseapp.com/__/auth/action`, D-041).
+   - **Continue** returns to `http://localhost:3000/check-email/`; `localhost` must be an authorized domain.
+   - "I've verified my email" then goes to `/onboarding/`.
+3. **Pass:** the Auth console shows the address as verified, and `users/{uid}.emailVerified` becomes `true` after the next sign-in (`ensureProfile`).
+4. **Password reset** at `/reset-password/` with that address:
+   - The email arrives and its link lets you set a new password.
+   - Signing in with the new password works, and the old one fails.
+   - With an unknown address, no email arrives and the screen is identical (with check 3).
+
+**Pass:** both emails arrive within minutes and every link round-trips to the app.
+
+---
+
+## 5. After the checks
+- Tick the items in IMPLEMENTATION_PLAN's cloud setup checklist, with the date and anything notable (spam placement, delays).
+- Delete App Check debug tokens and any test users you no longer need.
+- Turn on App Check enforcement for Firestore and Storage, if it isn't on yet, before inviting anyone (SECURITY §2).

@@ -1,3 +1,5 @@
+import { FUNCTIONS_REGION } from '@pilotbin/shared';
+
 import type { PublicEnv } from '../env';
 
 /**
@@ -30,7 +32,10 @@ export class FirebaseSetupError extends Error {
 
 /**
  * Pure decision of how the client connects. Refuses mixed setups so a misconfigured build can
- * neither point emulator mode at a real project nor ship to the cloud without App Check.
+ * neither point emulator mode at a real project nor ship to the cloud without App Check:
+ *   emulator mode  ⇔ NEXT_PUBLIC_APP_ENV=local ⇔ a demo- project; no App Check;
+ *   cloud mode (dev/staging/prod) ⇒ a real project, App Check site key, no emulator settings.
+ * Functions are always called in FUNCTIONS_REGION (D-011, D-053).
  */
 export function resolveFirebaseSetup(env: PublicEnv): FirebaseSetup {
   const isDemoProject = env.firebase.projectId.startsWith('demo-');
@@ -46,7 +51,7 @@ export function resolveFirebaseSetup(env: PublicEnv): FirebaseSetup {
     }
     return {
       options: env.firebase,
-      functionsRegion: env.functionsRegion,
+      functionsRegion: FUNCTIONS_REGION,
       emulators: {
         host: env.emulatorHost ?? DEFAULT_EMULATOR_HOST,
         ports: {
@@ -59,18 +64,23 @@ export function resolveFirebaseSetup(env: PublicEnv): FirebaseSetup {
     };
   }
 
+  if (env.appEnv === 'local') {
+    throw new FirebaseSetupError('NEXT_PUBLIC_APP_ENV=local requires the emulators');
+  }
   if (isDemoProject) {
     throw new FirebaseSetupError('A demo- project ID can only be used with the emulators');
   }
-  if (hasOverrides) {
-    throw new FirebaseSetupError('Emulator port overrides are only allowed with the emulators');
+  if (hasOverrides || env.emulatorHost !== undefined) {
+    throw new FirebaseSetupError(
+      'Emulator host and port settings are only allowed with the emulators',
+    );
   }
   if (env.appCheckSiteKey === undefined) {
     throw new FirebaseSetupError('App Check site key is required outside the emulator');
   }
   return {
     options: env.firebase,
-    functionsRegion: env.functionsRegion,
+    functionsRegion: FUNCTIONS_REGION,
     emulators: null,
     appCheck: { siteKey: env.appCheckSiteKey },
   };

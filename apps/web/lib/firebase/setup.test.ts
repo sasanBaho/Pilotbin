@@ -15,7 +15,6 @@ const localEnv: PublicEnv = {
     storageBucket: 'demo-pilotbin.appspot.com',
     appId: 'demo-app',
   },
-  functionsRegion: 'northamerica-northeast2',
   useEmulators: true,
   emulatorPorts: {},
 };
@@ -50,6 +49,28 @@ describe('resolveFirebaseSetup', () => {
 
   it('refuses emulator port overrides outside emulator mode', () => {
     expect(() => resolveFirebaseSetup({ ...cloudEnv, emulatorPorts: { auth: 12345 } })).toThrow(
+      FirebaseSetupError,
+    );
+  });
+
+  it('cloud-dev mode (pilotbin-dev): App Check on, no emulators, functions in Toronto', () => {
+    const setup = resolveFirebaseSetup(cloudEnv);
+    expect(setup).toMatchObject({
+      options: { projectId: 'pilotbin-dev' },
+      functionsRegion: 'northamerica-northeast2',
+      emulators: null,
+      appCheck: { siteKey: 'site-key' },
+    });
+  });
+
+  it('refuses NEXT_PUBLIC_APP_ENV=local without the emulators', () => {
+    expect(() => resolveFirebaseSetup({ ...cloudEnv, appEnv: 'local' })).toThrow(
+      /local requires the emulators/,
+    );
+  });
+
+  it('refuses an emulator host in cloud mode', () => {
+    expect(() => resolveFirebaseSetup({ ...cloudEnv, emulatorHost: '127.0.0.1' })).toThrow(
       FirebaseSetupError,
     );
   });

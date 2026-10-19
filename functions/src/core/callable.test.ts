@@ -19,6 +19,7 @@ import {
   phase1Entitlement,
   shouldEnforceAppCheck,
 } from './callable';
+import { FUNCTIONS_REGION } from './config';
 import { AppError } from './errors';
 import type { OperationManifest } from './operation-manifest';
 
@@ -148,7 +149,7 @@ describe('App Check flag (D-039)', () => {
   it('is passed to every callable through callableOptions', () => {
     expect(callableOptions({})).toMatchObject({
       enforceAppCheck: true,
-      region: 'northamerica-northeast2',
+      region: FUNCTIONS_REGION,
     });
     expect(callableOptions({ FUNCTIONS_EMULATOR: 'true' })).toMatchObject({
       enforceAppCheck: false,

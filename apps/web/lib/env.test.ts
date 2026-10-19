@@ -9,7 +9,6 @@ const BASE = {
   NEXT_PUBLIC_FIREBASE_PROJECT_ID: 'demo-pilotbin',
   NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: 'demo-pilotbin.appspot.com',
   NEXT_PUBLIC_FIREBASE_APP_ID: 'demo-app',
-  NEXT_PUBLIC_FUNCTIONS_REGION: 'northamerica-northeast2',
   NEXT_PUBLIC_USE_EMULATORS: 'true',
 };
 
@@ -41,8 +40,29 @@ describe('readPublicEnv: emulator port overrides (D-051)', () => {
     });
   });
 
-  it.each(['80', '70000', 'abc', '23456 ', '', '-1'])('rejects the override %j', (value) => {
+  it.each(['80', '70000', 'abc', '23456 ', '-1'])('rejects the override %j', (value) => {
     vi.stubEnv('NEXT_PUBLIC_EMULATOR_FIRESTORE_PORT', value);
+    expect(() => readPublicEnv()).toThrow(PublicEnvError);
+  });
+});
+
+describe('readPublicEnv: empty values (cloud-dev launcher, D-053)', () => {
+  it('treats an empty optional variable as unset', () => {
+    vi.stubEnv('NEXT_PUBLIC_EMULATOR_HOST', '');
+    vi.stubEnv('NEXT_PUBLIC_EMULATOR_AUTH_PORT', '');
+    vi.stubEnv('NEXT_PUBLIC_APP_CHECK_SITE_KEY', '');
+    const env = readPublicEnv();
+    expect(env.emulatorHost).toBeUndefined();
+    expect(env.emulatorPorts.auth).toBeUndefined();
+    expect(env.appCheckSiteKey).toBeUndefined();
+  });
+
+  it.each([
+    'NEXT_PUBLIC_FIREBASE_API_KEY',
+    'NEXT_PUBLIC_FIREBASE_PROJECT_ID',
+    'NEXT_PUBLIC_USE_EMULATORS',
+  ])('still rejects an empty required variable (%s)', (name) => {
+    vi.stubEnv(name, '');
     expect(() => readPublicEnv()).toThrow(PublicEnvError);
   });
 });

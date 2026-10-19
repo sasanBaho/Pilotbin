@@ -35,7 +35,6 @@ const BASE_ENV = {
   NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: 'auth.example',
   NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: 'bucket',
   NEXT_PUBLIC_FIREBASE_APP_ID: 'app-id',
-  NEXT_PUBLIC_FUNCTIONS_REGION: 'northamerica-northeast2',
 };
 
 function stubEnv(vars: Record<string, string>) {
