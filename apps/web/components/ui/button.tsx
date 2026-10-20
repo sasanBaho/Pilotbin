@@ -13,7 +13,9 @@ const VARIANTS: Record<Variant, string> = {
 };
 
 /**
- * 48 px tall touch target (44 px is the floor; AI guide §3). Defaults to type="button" so forms
+ * 48 px tall touch target (44 px is the floor; AI guide §3). Colour transitions exclude
+ * outline-color, so the keyboard focus ring appears at full contrast immediately instead of
+ * fading in from the text colour. Defaults to type="button" so forms
  * opt in to submit. `busy` disables the button and shows a spinner next to the (busy) label.
  */
 export function Button({
@@ -30,7 +32,7 @@ export function Button({
       type={type}
       disabled={disabled === true || busy}
       aria-busy={busy || undefined}
-      className={`inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-control px-4 py-3 text-base font-semibold transition-colors disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-control px-4 py-3 text-base font-semibold transition-[background-color,border-color,color] disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
       {...props}
     >
       {busy ? <Spinner /> : null}

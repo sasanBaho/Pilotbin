@@ -27,9 +27,6 @@
   --color-accent-tint: #f5f3ff;
   --color-accent-tint-fg: #6d28d9;
 
-  --color-focus-outer: #0f172a;
-  --color-focus-inner: #ffffff;
-
   --color-danger: #b91c1c;
   --color-danger-fg: #991b1b;
   --color-danger-bg: #fef2f2;
@@ -42,6 +39,16 @@
 
   --radius-control: 8px;
   --radius-card: 12px;
+}
+
+/*
+ * Focus-ring colours are plain variables, not @theme tokens: Tailwind emits only the theme
+ * variables some utility uses, and no utility uses these, so as @theme tokens they were never
+ * defined in light mode and the ring fell back to the text colour (invisible on white).
+ */
+:root {
+  --color-focus-outer: #0f172a;
+  --color-focus-inner: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
