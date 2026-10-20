@@ -91,7 +91,9 @@ describe('Firebase client wiring', () => {
     client.getDb();
     client.getFunctionsClient();
 
-    expect(sdk.ReCaptchaEnterpriseProvider).toHaveBeenCalledWith('6LdoHfctAAAAAEhoWBZYuixS5206mjWAZ4F3uMCV');
+    expect(sdk.ReCaptchaEnterpriseProvider).toHaveBeenCalledWith(
+      '6LdoHfctAAAAAEhoWBZYuixS5206mjWAZ4F3uMCV',
+    );
     expect(sdk.initializeAppCheck).toHaveBeenCalledTimes(1);
     expect(sdk.connectAuthEmulator).not.toHaveBeenCalled();
     expect(sdk.connectFirestoreEmulator).not.toHaveBeenCalled();
