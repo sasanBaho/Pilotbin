@@ -545,6 +545,43 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - The test probe keeps a no-op step, because its tenant fixtures have no subscription. Entitlement is tested through `updateCompany` and unit tests.
 - **Still Phase 2:** `getEntitlement`, plan limits, the `sweepTrials` scheduler and the trial banner.
 
+### D-060 — Phase 1 task 9: rules `get()` cost measured on the emulator; acceptable (R-06) (2026-10-20)
+- **Billing basis** (Firestore pricing and rules docs, read 2026-10-20):
+  - Rules are evaluated once per request; for a query, once per query, not per result.
+  - Each dependent document is billed once per request, however often the rules reference it.
+  - Reads are billed even when the rules deny the request.
+  - Listeners are re-evaluated (and charged) when results change, when a dependent document changes, after reconnecting, and after a rules update.
+- **Structure (asserted by `tests/rules/rules-get-cost.test.ts`):** every `get`/`exists` call in `firestore.rules` targets one document: the caller's own `companies/{cid}/members/{uid}`. The three to four calls in `activeMember`/`activeManager` therefore cost at most **one dependent read per request**.
+- **Measured on the test Firestore emulator** (firebase-tools 15.34.0), from rules-coverage counters: member-document lookups per request.
+
+  | Request | Results | Member lookups |
+  |---|---|---|
+  | `users/{uid}` get, `memberships` list (self) | 1 | **0** |
+  | `companies/{cid}` get (employee); own `members/{uid}` get; `billing/subscription` get (manager) | 1 | **1** |
+  | `members` list (employee) | 3 / 50 | **1 / 1** |
+  | `auditLog` list (manager) | 1 / 50 | **1 / 1** |
+  | Denied: non-member, cross-tenant manager, employee reading billing | 0 | **1** |
+  | Denied: unverified email | 0 | **0** (short-circuits before the lookup) |
+
+  The test writes the table to `coverage/rules/get-cost.json`, so it ships with the CI rules-coverage artifact.
+- **Billed reads per request, from those numbers and the billing basis:**
+  - a company-scoped single-document get costs 2 (the document plus the member document);
+  - a list of N results costs N + 1 (at least 1 + 1 when empty);
+  - self paths add nothing.
+
+  So the overhead is +100 % on single-document reads, about +2 % on a 50-row list, and constant per listener evaluation.
+- **Decision: acceptable for Phase 1 and the private beta.** No membership claim cache (D-004 stays). Revisit if per-document gets or listener re-evaluations dominate a hot screen, for example item detail in Phase 4 or stock listeners in Phase 5.
+- **Regression guard:** a rules change that adds a second dependent document fails the test, as does one that moves the email-verified check after the lookup or does a lookup per result. All three were mutation-checked.
+- **Only measurable after a cloud deploy** (on `pilotbin-dev`, via the usage dashboard or the Cloud Monitoring metric `firestore.googleapis.com/document/read_count`):
+  - the actual billed read counts;
+  - whether a read of one's own member document is billed once or twice (the requested and the dependent document are the same);
+  - read charges for denied requests;
+  - listener re-evaluation charges over a real session;
+  - rules-evaluation latency. Emulator latency is meaningless.
+
+  The emulator does not bill and does not report reads.
+- **Related, not rules:** callables use the Admin SDK and are not subject to rules. Each company-scoped write callable reads the member and subscription documents twice: once in the wrapper and once in its transaction (D-059). That's 4 reads, plus the company document for `updateCompany`. This is derived from the code, not measured.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -587,7 +624,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ## 4. Risks accepted for now
 - Single-region Firestore availability.
 - No offline support.
-- Rules `get()` billing cost not yet measured (R-06 in ARCHITECTURE).
+- Rules `get()` cost: measured on the emulator, one dependent read per request (D-060); billed counts on `pilotbin-dev` still to confirm.
 - Import is not fully transactional across an entire file.
 - No real rate limiting until Phase 2 (D-037); private beta only.
 
@@ -599,6 +636,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-20 — D-060 added:** rules `get()` cost measured (Phase 1 task 9, R-06): one dependent read per request; acceptable.
 - **2026-10-20 — D-057, D-058, D-059 added; D-037 amended:** one trial per person (keyed claims, `repeatTrialDays`, Phase 8 slot rules), `updateCompany` (company profile), access-mode resolver pulled forward.
 - **2026-10-20 — D-056 added:** Phase 1 task 8 (onboarding, `/companies/` switcher, design system option A).
 - **2026-10-20 — D-055 added:** fix for `app/no-app` in the cloud (default Admin app initialized by name).

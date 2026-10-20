@@ -194,7 +194,7 @@ Staging **smoke suite** (post-deploy): sign-in, create item, adjust stock, read 
 ## 10. Non-functional tests
 - **Performance budgets:** item list of 1,000 items; adjust-stock round trip; import of 5,000 rows end-to-end time recorded in CI/nightly; Lighthouse CI thresholds on key pages (mobile).
 - **Read-cost budgets:** emulator read counters assert max reads for dashboard load, item list page, item detail page; fail on regression.
-- **Rules `get()` cost measurement** (R-06) recorded once in Phase 1 and re-checked when rules change.
+- **Rules `get()` cost measurement** (R-06) recorded once in Phase 1 and re-checked when rules change: `tests/rules/rules-get-cost.test.ts` (D-060) runs in every emulator suite and writes `coverage/rules/get-cost.json`.
 - **Resilience:** callable retry on network failure doesn't duplicate; emulator restarts mid-import resume.
 - **Backup/restore drill** on staging before public launch (manual, documented).
 

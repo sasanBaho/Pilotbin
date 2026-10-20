@@ -149,7 +149,7 @@ service cloud.firestore {
 }
 ```
 
-Open verification items for Phase 1: how many billed reads each rule `get()`/`exists()` costs for list queries (R-06); behavior of `request.auth.token.get(...)`; whether `exists()+get()` can be reduced to one call; collection `count()` aggregation permission semantics.
+Open verification items for Phase 1: how many billed reads each rule `get()`/`exists()` costs for list queries (R-06; measured on the emulator, D-060: one dependent read per query; billed count on `pilotbin-dev` pending); behavior of `request.auth.token.get(...)`; whether `exists()+get()` can be reduced to one call; collection `count()` aggregation permission semantics.
 
 ### 5.2 Rules testing requirements
 Covered in TEST_STRATEGY §4: per-path positive/negative tests, role matrix, cross-tenantremoved member, write denial for all business collections, notification `affectedKeys` restriction.
