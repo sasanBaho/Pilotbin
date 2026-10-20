@@ -84,16 +84,14 @@ describe('Firebase client wiring', () => {
       NEXT_PUBLIC_APP_ENV: 'dev',
       NEXT_PUBLIC_FIREBASE_PROJECT_ID: 'pilotbin-dev',
       NEXT_PUBLIC_USE_EMULATORS: 'false',
-      NEXT_PUBLIC_APP_CHECK_SITE_KEY: '6LdoHfctAAAAAEhoWBZYuixS5206mjWAZ4F3uMCV',
+      NEXT_PUBLIC_APP_CHECK_SITE_KEY: 'site-key',
     });
     const client = await loadClient();
     client.getFirebaseAuth();
     client.getDb();
     client.getFunctionsClient();
 
-    expect(sdk.ReCaptchaEnterpriseProvider).toHaveBeenCalledWith(
-      '6LdoHfctAAAAAEhoWBZYuixS5206mjWAZ4F3uMCV',
-    );
+    expect(sdk.ReCaptchaEnterpriseProvider).toHaveBeenCalledWith('site-key');
     expect(sdk.initializeAppCheck).toHaveBeenCalledTimes(1);
     expect(sdk.connectAuthEmulator).not.toHaveBeenCalled();
     expect(sdk.connectFirestoreEmulator).not.toHaveBeenCalled();
