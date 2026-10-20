@@ -1,7 +1,11 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { resetPasswordFormSchema, type ResetPasswordForm as ResetValues } from '@pilotbin/shared';
+import {
+  PASSWORD_MIN_LENGTH,
+  resetPasswordFormSchema,
+  type ResetPasswordForm as ResetValues,
+} from '@pilotbin/shared';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
@@ -10,6 +14,9 @@ import { FormAlert } from '../../../components/ui/form-alert';
 import { TextField } from '../../../components/ui/text-field';
 import { sendPasswordReset } from '../api/auth-client';
 import { authErrorMessage } from '../auth-errors';
+
+/** The new password is chosen on Firebase's hosted page (D-041), so the rule is stated here first. */
+export const RESET_PASSWORD_RULE = `Your new password needs at least ${String(PASSWORD_MIN_LENGTH)} characters.`;
 
 export const RESET_SENT_MESSAGE =
   'If an account exists for that email, we sent a link to reset the password. Check your inbox.';
@@ -43,6 +50,9 @@ export function ResetPasswordForm() {
 
   return (
     <form noValidate onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-4">
+      <p className="text-fg-muted">
+        We&apos;ll email you a link to choose a new password. {RESET_PASSWORD_RULE}
+      </p>
       {result ? <FormAlert tone={result.tone}>{result.text}</FormAlert> : null}
       <TextField
         label="Email"

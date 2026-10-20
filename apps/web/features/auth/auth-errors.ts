@@ -1,3 +1,5 @@
+import { PASSWORD_MIN_LENGTH } from '@pilotbin/shared';
+
 /**
  * Maps Firebase Auth error codes to user messages. Credential failures share one message so the
  * UI never tells an attacker whether an account exists (SECURITY T-11, T-21).
@@ -8,7 +10,9 @@ export const AUTH_MESSAGES = {
   badCredentials: 'Email or password is incorrect.',
   signUpBlocked:
     "We couldn't create an account with this email. If you already have one, sign in or reset your password.",
-  weakPassword: 'Choose a stronger password (at least 10 characters).',
+  weakPassword: `Choose a stronger password (at least ${String(PASSWORD_MIN_LENGTH)} characters).`,
+  /** Require enforcement: an older password below the policy must be replaced before sign-in. */
+  passwordUpgrade: `Your password no longer meets our requirements (at least ${String(PASSWORD_MIN_LENGTH)} characters). Use “Forgot your password?” to set a new one.`,
   tooManyRequests: 'Too many attempts. Wait a few minutes and try again.',
   network: "Couldn't reach the server. Check your connection and try again.",
   googleConflict:
@@ -38,6 +42,7 @@ export function authErrorMessage(action: AuthAction, error: unknown): string | n
 
   switch (action) {
     case 'sign_in':
+      if (code === 'auth/password-does-not-meet-requirements') return AUTH_MESSAGES.passwordUpgrade;
       return CREDENTIAL_CODES.has(code) ? AUTH_MESSAGES.badCredentials : AUTH_MESSAGES.generic;
     case 'sign_up':
       if (code === 'auth/email-already-in-use' || code === 'auth/invalid-email') {

@@ -255,6 +255,12 @@ Run these in order, from the repo root. Each must succeed before the next.
 ## 7. Production checklist notes (from the `pilotbin-dev` setup, 2026-10-20)
 - **App Check enforcement for Firestore and Storage is off by default.** In `pilotbin-dev` both had to be switched on by hand: App Check → APIs → **Enforce**. Code and deploys do not turn it on. Every new cloud project (staging, production) needs the same manual step, verified with a request before and after (runbook check 2).
 - **Authentication App Check enforcement is in preview** and was left on **Monitoring**, not enforced. Revisit before launch.
+- **Password policy (set on `pilotbin-dev` 2026-10-20):** Authentication → Settings → Password policy → **Require enforcement**, minimum length **10**, no other character rules.
+  - It must equal `PASSWORD_MIN_LENGTH` in `packages/shared` (the client validation and the on-screen rule); change both together.
+  - Every new project (staging, production) needs the same setting.
+  - **Check:** a 9-character sign-up is refused with `auth/password-does-not-meet-requirements`, which the app shows as "Choose a stronger password (at least 10 characters)". A 10-character one succeeds.
+  - **Older accounts** with a shorter password are forced to upgrade at sign-in. The app says "Your password no longer meets our requirements… use 'Forgot your password?'".
+  - **The new password on a reset** is typed on Firebase's hosted action page (D-041), which the app can't change. The app states the rule on `/reset-password/` first, and the policy is enforced server-side; whether Firebase's page shows the rule itself is unconfirmed (check once by hand).
 - **`ensureProfile` returned HTTP 500 on the fresh project, and the first logs did not capture the cause:** `logUnexpected` logged only the error type. `logUnexpected` must log a safe error name and code, so cloud-only failures can be diagnosed.
   - This is now done (D-054): the name, code and a scrubbed message are logged.
   - With that logging the cause showed as `app/no-app`, and it was fixed in D-055. The cause was not the fresh database.

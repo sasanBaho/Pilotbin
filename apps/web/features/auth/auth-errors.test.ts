@@ -1,3 +1,4 @@
+import { PASSWORD_MIN_LENGTH } from '@pilotbin/shared';
 import { describe, expect, it } from 'vitest';
 
 import { AUTH_MESSAGES, authErrorMessage } from './auth-errors';
@@ -46,5 +47,26 @@ describe('authErrorMessage — no account enumeration', () => {
 
   it('stays silent when the user closes the Google popup', () => {
     expect(authErrorMessage('google', err('auth/popup-closed-by-user'))).toBeNull();
+  });
+});
+
+describe('authErrorMessage — password policy (Require enforcement, minimum 10)', () => {
+  it('sign-up: a password below the policy gets the friendly rule, not a generic failure', () => {
+    for (const code of ['auth/password-does-not-meet-requirements', 'auth/weak-password']) {
+      expect(authErrorMessage('sign_up', err(code))).toBe(AUTH_MESSAGES.weakPassword);
+    }
+    expect(AUTH_MESSAGES.weakPassword).toContain(`${String(PASSWORD_MIN_LENGTH)} characters`);
+  });
+
+  it('sign-in: an older password below the policy is told how to fix it, not "something went wrong"', () => {
+    const message = authErrorMessage('sign_in', err('auth/password-does-not-meet-requirements'));
+    expect(message).toBe(AUTH_MESSAGES.passwordUpgrade);
+    expect(message).not.toBe(AUTH_MESSAGES.generic);
+    expect(message).toContain(`${String(PASSWORD_MIN_LENGTH)} characters`);
+    expect(message).toMatch(/Forgot your password/);
+  });
+
+  it('uses the shared minimum (the same number the client validates with)', () => {
+    expect(PASSWORD_MIN_LENGTH).toBe(10);
   });
 });

@@ -1,3 +1,4 @@
+import { PASSWORD_MIN_LENGTH } from '@pilotbin/shared';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,7 +12,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../api/auth-client', () => api);
 
-import { RESET_SENT_MESSAGE, ResetPasswordForm } from './reset-password-form';
+import { RESET_PASSWORD_RULE, RESET_SENT_MESSAGE, ResetPasswordForm } from './reset-password-form';
 import { SignInForm } from './sign-in-form';
 import { SignUpForm } from './sign-up-form';
 
@@ -78,6 +79,40 @@ describe('SignInForm', () => {
 });
 
 describe('SignUpForm', () => {
+  it('shows the password rule up front, tied to the field, from the shared minimum', () => {
+    render(<SignUpForm />);
+    const password = screen.getByLabelText(/^password/i);
+    const described = (password.getAttribute('aria-describedby') ?? '').split(' ');
+    const texts = described.map((id) => document.getElementById(id)?.textContent);
+    expect(texts).toContain(`At least ${String(PASSWORD_MIN_LENGTH)} characters.`);
+  });
+
+  it('accepts exactly the minimum and rejects one character less, on the client', async () => {
+    api.signUpWithEmail.mockResolvedValue(undefined);
+    render(<SignUpForm />);
+    type(/your name/i, 'Ada');
+    type(/email/i, 'ada@example.com');
+    type(/^password/i, 'x'.repeat(PASSWORD_MIN_LENGTH - 1));
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByText('Use at least 10 characters.')).toBeDefined();
+    expect(api.signUpWithEmail).not.toHaveBeenCalled();
+    type(/^password/i, 'x'.repeat(PASSWORD_MIN_LENGTH));
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() => {
+      expect(api.signUpWithEmail).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('shows the friendly rule when Firebase refuses the password (policy enforced server-side)', async () => {
+    api.signUpWithEmail.mockRejectedValue({ code: 'auth/password-does-not-meet-requirements' });
+    render(<SignUpForm />);
+    type(/your name/i, 'Ada');
+    type(/email/i, 'ada@example.com');
+    type(/^password/i, 'long-enough-password');
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(AUTH_MESSAGES.weakPassword);
+  });
+
   it('enforces the minimum password length before calling the API', async () => {
     render(<SignUpForm />);
     type(/your name/i, 'Ada');
@@ -110,6 +145,12 @@ describe('SignUpForm', () => {
 });
 
 describe('ResetPasswordForm', () => {
+  it("states the new-password rule up front (the password is chosen on Firebase's page)", () => {
+    render(<ResetPasswordForm />);
+    expect(screen.getByText(new RegExp(RESET_PASSWORD_RULE.replace('.', '\\.')))).toBeDefined();
+    expect(RESET_PASSWORD_RULE).toContain(`${String(PASSWORD_MIN_LENGTH)} characters`);
+  });
+
   it('shows the same confirmation whether or not the account exists', async () => {
     const shown: string[] = [];
     for (const outcome of [
