@@ -295,18 +295,24 @@ describe('createCompany — per-user cap from platformConfig.maxCompaniesPerUser
     expect((await read(`users/${ada.uid}`))?.['companiesCreatedCount']).toBe(2);
   });
 
+  // A contention test: every call's transaction writes the same profile and trial-claim
+  // documents, so most are retried with back-off and the run time depends on the machine (it took
+  // over 20 s on GitHub's runner with 10 calls). A small cap with more than twice as many calls
+  // still proves the cap holds under concurrency; the explicit timeout covers slow runners.
   it('parallel calls with different requestIds cannot exceed the cap', async () => {
-    const cap = seededConfig.maxCompaniesPerUser;
+    const cap = 2;
+    await seedConfig(env, { config: { maxCompaniesPerUser: cap } });
     const ada = await verifiedUser();
-    const results = await Promise.all(Array.from({ length: 2 * cap }, () => create(ada, input())));
+    const calls = 2 * cap + 1;
+    const results = await Promise.all(Array.from({ length: calls }, () => create(ada, input())));
     const ok = results.filter((r) => r.status === 200);
     const limited = results.filter((r) => r.status !== 200);
     for (const res of limited) expect(res).toEqual(LIMIT);
     expect(ok).toHaveLength(cap);
-    expect(limited).toHaveLength(cap);
+    expect(limited).toHaveLength(calls - cap);
     expect((await companiesCreatedBy(ada.uid)).sort()).toEqual(ok.map(companyIdOf).sort());
     expect((await read(`users/${ada.uid}`))?.['companiesCreatedCount']).toBe(cap);
-  });
+  }, 60_000);
 
   it('a retry of an already-created company still succeeds at the cap', async () => {
     await seedConfig(env, { config: { maxCompaniesPerUser: 1 } });
