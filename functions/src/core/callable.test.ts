@@ -89,13 +89,24 @@ describe('defineCallable pipeline', () => {
     expect([error.code, error.message]).toEqual(['failed-precondition', 'EMAIL_REQUIRED']);
   });
 
-  it('turns unexpected errors into INTERNAL without leaking their message or the input', async () => {
-    service.ensureProfile.mockRejectedValue(new Error('db password is hunter2'));
+  it('turns unexpected errors into INTERNAL; only a scrubbed message is logged, never sent', async () => {
+    service.ensureProfile.mockRejectedValue(
+      Object.assign(new Error('5 NOT_FOUND: users/alice for Alice@Example.com'), { code: 5 }),
+    );
     const error = await rejection(ensureProfile.run(request({}, alice)));
     expect([error.code, error.message, error.details]).toEqual(['internal', 'INTERNAL', undefined]);
+    expect(JSON.stringify(error.toJSON())).not.toContain('NOT_FOUND');
+    expect(vi.mocked(logger.error)).toHaveBeenCalledWith('Unexpected callable error', {
+      requestId: expect.any(String) as string,
+      operation: 'ensureProfile',
+      errorName: 'Error',
+      errorCode: 5,
+      errorMessage: '5 NOT_FOUND: <path> for <email>',
+    });
     const logged = JSON.stringify(vi.mocked(logger.error).mock.calls);
-    expect(logged).not.toContain('hunter2');
-    expect(logged).not.toContain('alice@example.com');
+    for (const secret of ['alice', 'Alice@Example.com']) {
+      expect(logged).not.toContain(secret);
+    }
   });
 
   it('allows anonymous calls only where the manifest says public', async () => {

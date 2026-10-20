@@ -82,12 +82,12 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 **Status (2026-10-19):** Task 1 implemented and verified locally (static export, `lib/env.ts`, `lib/firebase`, App Check flag, `companyHref`/`readCompanyId`, `CompanyGate` with the no-access screen; see D-042, D-043). Task 2 implemented and verified locally against the emulators (sign-up/in/out, verification via Firebase's default action page, password reset, Google via the emulator's fake IdP only, `ensureProfile`, and the non-company part of the task 4 wrapper; see D-044, D-045). Task 3 implemented and verified (permission matrix, strict Phase 1 document schemas, `createCompany` input schema, collection registry; D-046). Task 4 implemented and verified against the emulators (`withCompanyContext`, audit writer, repository helpers, deploy-proof test probe, tenant-isolation suite; D-047). Task 5 implemented and verified against the emulators (`createCompany`, config seed fixture and `scripts/seed-config.mjs`; D-048). Task 6 implemented and verified against the emulators (Firestore rules v1, `plans` server-only, verified email required; D-050); its tests already include task 7's actor fixtures and registry coverage test, leaving task 7 the CI rules-coverage artifact. Task 7 done: rules-coverage artifact and gate in CI, Storage deny-all confirmed with a stronger test (D-052). Dev and test emulators are separate (D-051). Tasks 8 and 9 not started.
 
 **Cloud setup checklist for `pilotbin-dev`** (owner creates the project, D-039; each item verified there, not assumed). The project exists (2026-10-19: `northamerica-northeast2`, Firestore, Storage, Email/Password, Google, enumeration protection switched on). Deploy steps and the concrete test for each item: [CLOUD_DEV_RUNBOOK.md](CLOUD_DEV_RUNBOOK.md) (D-053).
-- [ ] First deploy done: rules (runbook 1a), config seed (1b), functions in `northamerica-northeast2` (1c).
-- [ ] Forged/unsigned ID tokens are rejected by deployed callables (D-044) — runbook check 1.
-- [ ] App Check registered (reCAPTCHA Enterprise site key) and enforced on callables, then Firestore and Storage (D-039, D-043) — check 2.
-- [ ] Email enumeration protection verified in behaviour, not just switched on; password policy (length ≥ 10) on (SECURITY §2, D-045) — check 3.
-- [ ] Real Google sign-in works (OAuth client, authorized domains) (D-045) — check 4.
-- [ ] Verification and reset emails arrive and the default action page continues to `/check-email/` (D-041) — check 5. Built and tested against the emulators; `pilotbin-dev` is created once the local auth flow works (D-039).
+- [x] First deploy done: rules (runbook 1a), config seed (1b), functions in `northamerica-northeast2` (1c). **2026-10-20:** all three run by the owner against `pilotbin-dev`.
+- [x] Forged/unsigned ID tokens are rejected by deployed callables (D-044) — runbook check 1. **2026-10-20:** forged token → 401, no data written (other variants not reported; runbook §4 results).
+- [ ] App Check registered (reCAPTCHA Enterprise site key) and enforced on callables, then Firestore and Storage (D-039, D-043) — check 2. **2026-10-20:** Firestore confirmed (200 → 403). Storage enforced, but not yet isolated from its deny-all rules. Firestore/Storage enforcement had to be switched on by hand; Auth enforcement (preview) left on Monitoring (runbook §6).
+- [ ] Email enumeration protection verified in behaviour, not just switched on; password policy (length ≥ 10) on (SECURITY §2, D-045) — check 3. **2026-10-20:** enumeration protection confirmed (same `INVALID_LOGIN_CREDENTIALS`); password policy not yet reported.
+- [x] Real Google sign-in works (OAuth client, authorized domains) (D-045) — check 4. **2026-10-20:** works and creates the profile.
+- [x] Verification and reset emails arrive and the default action page continues to `/check-email/` (D-041) — check 5. **2026-10-20:** both emails arrive. Built and tested against the emulators; `pilotbin-dev` is created once the local auth flow works (D-039).
 
 **Tasks**
 1. Firebase client init (`lib/firebase`), emulator connection switch (`NEXT_PUBLIC_USE_EMULATORS`), App Check wiring behind a flag (enforced in cloud, off in the emulator; tested both ways; D-039).
@@ -256,7 +256,7 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 **Pre-launch checklist** (each item verified, not assumed):
 - [ ] Real per-uid/per-company rate limits live in the callable wrapper — the Phase 1 stub is gone (D-037).
-- [ ] App Check enforced on callables, Firestore, and Storage in every cloud project (D-039).
+- [ ] App Check enforced on callables, Firestore, and Storage in every cloud project (D-039). Firestore and Storage enforcement is **off by default** and must be switched on by hand in each project's console, then verified by a request; Authentication enforcement (preview) is on Monitoring and needs a decision (CLOUD_DEV_RUNBOOK §6).
 - [ ] Custom email action route (`/verify-email`, password reset) on the custom domain replaces Firebase's default action page (D-041).
 - [ ] No test-only entry point (probe callable) in any deployed bundle (D-032).
 

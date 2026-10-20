@@ -409,6 +409,30 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - The region is not environment-specific (D-011), so it is a constant, not configuration.
 - **Deploy commands, the region checks, and the five cloud-only checks:** `docs/CLOUD_DEV_RUNBOOK.md`. Nothing was deployed. No `--dry-run` was run either: it needs the owner's login and may enable APIs on the project.
 
+### D-054 — Unexpected-error logging: allowlisted, scrubbed error fields (owner, 2026-10-19)
+- **Why:** `ensureProfile` returned 500 on `pilotbin-dev` and Cloud Logging showed only "Unexpected callable error" with no cause, because `logUnexpected` logged the error type alone.
+- **What `logUnexpected` logs now** (`functions/src/core/logger.ts`), and nothing else:
+  - `operation` and `requestId`.
+  - `errorName`, only if it looks like a class name; otherwise `object`. For a non-object, its `typeof`.
+  - `errorCode`: an integer (gRPC/Firestore status, e.g. 5, 7), or a short string code (e.g. `auth/user-not-found`) that carries no ID-like word.
+  - `errorMessage` (also for a thrown string), scrubbed, then truncated to 200 characters. The scrubber replaces:
+    - the caller's uid and company ID wherever they appear as a whole word, whatever their shape;
+    - emails (any word with `@`), JWTs, `Bearer`/`Basic` credentials and base64 runs of 40+ characters;
+    - anything containing `/` (document paths, resource names, URLs);
+    - words of 16+ ID characters that contain a digit or mixed case (uids, company IDs, auto IDs, UUIDs);
+    - control characters, with spaces.
+- **No longer in this entry:** `uid` and `companyId`. The entry is correlated with the request by `requestId` only. No other property of the error (`details`, `metadata`, `stack`, `cause`) is read, and request payloads never reach it.
+- **Limit:** a secret with no recognisable shape (e.g. a plain-word password in a message) would still be logged. Error messages must not contain secrets in the first place (SECURITY §13).
+
+### D-055 — Admin SDK: initialize the default app by name (fix, 2026-10-20)
+- **Symptom:** on `pilotbin-dev`, sign-in created the Auth user but no `users/{uid}`; every `ensureProfile` call returned 500. With D-054 logging, the cause showed as `app/no-app` ("The default Firebase app does not exist").
+- **Cause:**
+  - In the cloud, firebase-functions verifies the callable's ID token and App Check token with its own named app, `__FIREBASE_FUNCTIONS_SDK__`, before the handler runs.
+  - `db()` initialized the default app only when `getApps()` was empty, so it skipped initialization and `getFirestore()` found no default app.
+  - The emulator does not verify tokens (D-044), so that app never existed there and no test saw the failure.
+- **Fix:** `db()` (`functions/src/core/admin.ts`) initializes the default app unless one named `[DEFAULT]` exists. A unit test creates the firebase-functions app first and calls `db()`; reverting the fix makes it fail. This also fixes `createCompany`, which uses the same `db()`.
+- **Existing Auth users** without a profile get one on their next sign-in after the fixed functions are deployed: `ensureProfile` is idempotent and the web app calls it on every token event.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -463,6 +487,8 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-20 — D-055 added:** fix for `app/no-app` in the cloud (default Admin app initialized by name).
+- **2026-10-19 — D-054 added:** unexpected-error logging records allowlisted, scrubbed error fields.
 - **2026-10-19 — D-053 added:** cloud-dev web mode, functions region as a shared constant, cloud deploy runbook.
 - **2026-10-19 — D-052 added:** rules-coverage CI artifact and gate; Storage deny-all confirmed (task 7).
 - **2026-10-19 — D-051 added; D-029 revised:** separate dev and test emulators (ports, project, isolation guards).

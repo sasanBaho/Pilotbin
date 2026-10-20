@@ -89,6 +89,22 @@ Not deployed: Hosting (the web app goes to Vercel later, Phase 0 task 8), Firest
 
 Each check states setup, steps, and the pass condition. Record the date and result in IMPLEMENTATION_PLAN's cloud checklist.
 
+### Results — 2026-10-20 (owner, against `pilotbin-dev`)
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Forged ID token rejected | **Pass.** HTTP 401, callable verification `auth: INVALID`, no data written. |
+| 2 | App Check enforcement | **Firestore: pass.** The same request returned 200 before enforcement and 403 after. **Storage: enforced in the console and a request was refused, but not isolated from the rules.** Storage rules are deny-all, so the refusal may come from the rules rather than App Check. Still open: repeat with a request the rules would allow, or compare the App Check metrics. |
+| 3 | Email enumeration protection | **Pass.** An unknown address and a known address with the wrong password both return `INVALID_LOGIN_CREDENTIALS`. |
+| 4 | Real Google sign-in | **Pass.** Sign-in works and `ensureProfile` creates `users/{uid}`. |
+| 5 | Real email delivery | **Pass.** Verification and password-reset emails arrive. |
+
+Not reported in these results, so not yet confirmed:
+- check 1's other forged variants (tampered, unsigned, wrong project) and the positive control;
+- check 2's callable enforcement steps (no header, garbage header);
+- check 3's `createAuthUri` and `sendOobCode` steps;
+- check 5's link round-trips back to the app.
+
 Shared variables for the shell steps:
 
 ```bash
@@ -191,3 +207,12 @@ With protection on, the Auth API gives the same answer whether or not an account
 - Tick the items in IMPLEMENTATION_PLAN's cloud setup checklist, with the date and anything notable (spam placement, delays).
 - Delete App Check debug tokens and any test users you no longer need.
 - Turn on App Check enforcement for Firestore and Storage, if it isn't on yet, before inviting anyone (SECURITY §2).
+
+---
+
+## 6. Production checklist notes (from the `pilotbin-dev` setup, 2026-10-20)
+- **App Check enforcement for Firestore and Storage is off by default.** In `pilotbin-dev` both had to be switched on by hand: App Check → APIs → **Enforce**. Code and deploys do not turn it on. Every new cloud project (staging, production) needs the same manual step, verified with a request before and after (runbook check 2).
+- **Authentication App Check enforcement is in preview** and was left on **Monitoring**, not enforced. Revisit before launch.
+- **`ensureProfile` returned HTTP 500 on the fresh project, and the first logs did not capture the cause:** `logUnexpected` logged only the error type. `logUnexpected` must log a safe error name and code, so cloud-only failures can be diagnosed.
+  - This is now done (D-054): the name, code and a scrubbed message are logged.
+  - With that logging the cause showed as `app/no-app`, and it was fixed in D-055. The cause was not the fresh database.
