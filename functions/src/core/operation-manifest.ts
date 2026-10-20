@@ -25,6 +25,12 @@ export const OPERATION_MANIFEST = {
   ensureProfile: { operationClass: 'account', auth: 'required' },
   /** Creates a company with its trial; verified email required (D-034–D-036, D-048). */
   createCompany: { operationClass: 'account', auth: 'required' },
+  /** Edits the company profile (name, time zone, phone, address); managers only (D-058). */
+  updateCompany: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_settings' },
+  },
 } as const satisfies OperationManifest;
 
 export type OperationName = keyof typeof OPERATION_MANIFEST;

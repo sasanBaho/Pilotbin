@@ -12,11 +12,17 @@ export default function LoginPage() {
       <AuthCard title="Sign in to Pilotbin">
         <SignInForm />
         <GoogleSignInButton />
-        <nav aria-label="Account help" className="flex flex-col gap-2 text-sm">
-          <Link className="text-blue-700 underline" href={ROUTES.resetPassword}>
+        <nav aria-label="Account help" className="flex flex-col items-start text-sm">
+          <Link
+            className="inline-flex min-h-11 items-center text-link underline underline-offset-2"
+            href={ROUTES.resetPassword}
+          >
             Forgot your password?
           </Link>
-          <Link className="text-blue-700 underline" href={ROUTES.signup}>
+          <Link
+            className="inline-flex min-h-11 items-center text-link underline underline-offset-2"
+            href={ROUTES.signup}
+          >
             New to Pilotbin? Create an account
           </Link>
         </nav>

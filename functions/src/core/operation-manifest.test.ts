@@ -27,8 +27,8 @@ describe('operation manifest (D-032)', () => {
   });
 });
 
-describe('entitlement step before the resolver exists', () => {
-  it('refuses to define a non-account callable', async () => {
+describe('entitlement step (D-059)', () => {
+  it('refuses to define a non-account callable that is not company-scoped', async () => {
     vi.resetModules();
     vi.doMock('./operation-manifest', () => ({
       OPERATION_MANIFEST: { ping: { operationClass: 'write', auth: 'required' } },
@@ -37,8 +37,20 @@ describe('entitlement step before the resolver exists', () => {
     const { pingInputSchema } = await import('@pilotbin/shared');
     expect(() =>
       defineCallable({ name: 'ping', input: pingInputSchema, handler: () => null }),
-    ).toThrow(/needs the entitlement resolver/);
+    ).toThrow(/must be company-scoped/);
     vi.doUnmock('./operation-manifest');
+  });
+
+  it('every non-account production operation is company-scoped', () => {
+    for (const [name, spec] of Object.entries(OPERATION_MANIFEST)) {
+      if (spec.operationClass === 'account') continue;
+      expect('company' in spec, name).toBe(true);
+    }
+    expect(OPERATION_MANIFEST.updateCompany).toEqual({
+      operationClass: 'write',
+      auth: 'required',
+      company: { capability: 'manage_settings' },
+    });
   });
 });
 

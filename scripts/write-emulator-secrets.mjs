@@ -1,0 +1,36 @@
+#!/usr/bin/env node
+// Writes the Functions emulator's secret values (D-057) to `.secret.local` in each functions
+// codebase, which the emulator reads instead of Secret Manager. The values are public test
+// values: functions/src/core/secrets.ts refuses them outside the emulator, and `.secret.local`
+// is gitignored and never deployed (firebase.json ignores dotfiles).
+//
+//   node scripts/write-emulator-secrets.mjs
+//
+// Cloud projects get their real values with `firebase functions:secrets:set` instead.
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const REPO = new URL('../', import.meta.url);
+
+/** Must equal EMULATOR_TRIAL_CLAIM_KEY in functions/src/core/secrets.ts (a test checks it). */
+const SECRETS = {
+  TRIAL_CLAIM_HMAC_KEY: 'emulator-only-trial-claim-key-not-secret-0000000000',
+};
+
+const CODEBASES = ['functions', 'tests/probe-functions'];
+
+const body = `${Object.entries(SECRETS)
+  .map(([name, value]) => `${name}=${value}`)
+  .join('\n')}\n`;
+
+for (const dir of CODEBASES) {
+  const file = new URL(`${dir}/.secret.local`, REPO);
+  let current = null;
+  try {
+    current = readFileSync(file, 'utf8');
+  } catch {
+    // not there yet
+  }
+  if (current === body) continue;
+  writeFileSync(file, body, { mode: 0o600 });
+  console.log(`write-emulator-secrets: wrote ${dir}/.secret.local`);
+}

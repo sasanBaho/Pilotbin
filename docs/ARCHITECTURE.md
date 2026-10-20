@@ -106,8 +106,8 @@ Key consequences:
 ### 6.1 Sign-up, onboarding, company creation
 1. Client signs up with Firebase Auth; verifies email (Firebase default action page, D-041); calls `ensureProfile` after each sign-in (D-033).
 2. Client calls `createCompany({name, timezone, requestId})`; the user types only the name, the timezone comes from the browser (D-035).
-3. Function (transaction): ensure `users/{uid}`; check `companiesCreatedCount < platformConfig.maxCompaniesPerUser`; company ID = hash of `uid|requestId` (existing ⇒ return it, D-034); create `companies/{cid}`, `members/{uid}` (role `manager`), `users/{uid}/memberships/{cid}`, `billing/subscription` (`trialing`, `trialStartedAt=now`, `trialEndsAt=now+trialDays×24 h`, D-036), default units from `platformConfig`, audit entry.
-4. Client navigates to `/c/{cid}/dashboard`.
+3. Function (transaction): ensure `users/{uid}`; check `companiesCreatedCount < platformConfig.maxCompaniesPerUser`; read and record the caller's trial claims (keyed hashes of the normalized email and the uid; a repeat trial gets `repeatTrialDays`, D-057); company ID = hash of `uid|requestId` (existing ⇒ return it, D-034); create `companies/{cid}`, `members/{uid}` (role `manager`), `users/{uid}/memberships/{cid}`, `billing/subscription` (`trialing`, `trialStartedAt=now`, `trialEndsAt=now+trialDays×24 h`, D-036), default units from `platformConfig`, audit entry.
+4. Client navigates to `/c/dashboard/?company=<cid>` (the company is in the query string, built only by `companyHref`, D-042). The client keeps the same `requestId` for retries, also across a reload, so a retry returns the existing company instead of creating a second one (D-056).
 
 ### 6.2 Stock adjustment (the core flow)
 
@@ -200,6 +200,8 @@ Scheduler `sweepTrials` (hourly): trials with `trialEndsAt <= now` → `trial_ex
 - `billingEvents/{eventId}` (later) for webhook idempotency.
 
 ### 7.2 Resolver (pure function in `packages/shared`)
+
+Implemented as `resolveAccessMode` and enforced by the callable wrapper for every company-scoped operation since D-059 (pulled forward from Phase 2); write services re-check it inside their transaction.
 
 | Stored status | Condition | Access mode |
 |---|---|---|

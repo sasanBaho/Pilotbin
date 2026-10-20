@@ -16,7 +16,7 @@ import {
   assertSafeRuntime,
   callableOptions,
   createCallableDefiner,
-  phase1Entitlement,
+  resolverEntitlement,
   shouldEnforceAppCheck,
 } from './callable';
 import { FUNCTIONS_REGION } from './config';
@@ -177,8 +177,14 @@ describe('company-scoped pipeline (D-047)', () => {
       company: { capability: 'manage_members' },
     },
   } as const satisfies OperationManifest;
-  const define = createCallableDefiner(manifest, { supportsClass: () => true });
   const order: string[] = [];
+  const entitlement = {
+    check: vi.fn((_context: unknown, operationClass: unknown) => {
+      order.push(`entitlement:${String(operationClass)}`);
+      return Promise.resolve();
+    }),
+  };
+  const define = createCallableDefiner(manifest, entitlement);
   const rateLimiter = {
     check: vi.fn((key: unknown) => {
       order.push(`rate:${JSON.stringify(key)}`);
@@ -205,13 +211,15 @@ describe('company-scoped pipeline (D-047)', () => {
     });
   });
 
-  it('runs auth → input → rate limit (with the claimed company) → company → handler', async () => {
+  it('runs auth → input → rate limit (with the claimed company) → company → entitlement → handler', async () => {
     await teamWrite.run(request({ companyId: A, role: 'manager' }, alice));
     expect(order).toEqual([
       `rate:${JSON.stringify({ operation: 'teamWrite', uid: 'alice', companyId: A })}`,
       'company',
+      'entitlement:write',
       'handler',
     ]);
+    expect(entitlement.check).toHaveBeenCalledWith(verified, 'write');
     expect(companyContext.withCompanyContext).toHaveBeenCalledWith(
       expect.objectContaining({ uid: 'alice' }),
       A,
@@ -272,16 +280,46 @@ describe('company-scoped pipeline (D-047)', () => {
       expect.objectContaining({ errorCode: 'PERMISSION_DENIED', reason: 'not_active' }),
     );
   });
+
+  it.each(['ENTITLEMENT_READ_ONLY', 'ENTITLEMENT_BLOCKED'] as const)(
+    'stops at the entitlement step with a bare %s; the handler never runs',
+    async (code) => {
+      entitlement.check.mockRejectedValueOnce(new AppError(code, 'access_read_only'));
+      const error = await rejection(
+        teamWrite.run(request({ companyId: A, role: 'manager' }, alice)),
+      );
+      expect([error.code, error.message, error.details]).toEqual([
+        'failed-precondition',
+        code,
+        undefined,
+      ]);
+      expect(handler).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('definition-time guards', () => {
   const schema = z.strictObject({ companyId: z.string() });
 
-  it('production defineCallable serves only the account class until the resolver exists', () => {
-    expect(phase1Entitlement.supportsClass('account')).toBe(true);
-    for (const operationClass of ['read', 'write', 'export', 'billing'] as const) {
-      expect(phase1Entitlement.supportsClass(operationClass)).toBe(false);
-    }
+  it.each(['read', 'write', 'export', 'billing'] as const)(
+    'refuses a %s operation that is not company-scoped (access modes are per company, D-059)',
+    (operationClass) => {
+      const define = createCallableDefiner(
+        { op: { operationClass, auth: 'required' } },
+        resolverEntitlement,
+      );
+      expect(() => define({ name: 'op', input: schema, handler: () => null })).toThrow(
+        /must be company-scoped/,
+      );
+    },
+  );
+
+  it('allows a non-company-scoped account operation', () => {
+    const define = createCallableDefiner(
+      { op: { operationClass: 'account', auth: 'required' } },
+      resolverEntitlement,
+    );
+    expect(() => define({ name: 'op', input: schema, handler: () => null })).not.toThrow();
   });
 
   it('refuses a company-scoped operation that allows anonymous callers', () => {
@@ -293,7 +331,7 @@ describe('definition-time guards', () => {
           company: { capability: 'view_inventory' },
         },
       },
-      phase1Entitlement,
+      resolverEntitlement,
     );
     expect(() => define({ name: 'op', input: schema, handler: () => null })).toThrow(
       /must require auth/,
@@ -309,7 +347,7 @@ describe('definition-time guards', () => {
           company: { capability: 'view_inventory' },
         },
       },
-      phase1Entitlement,
+      resolverEntitlement,
     );
     expect(() =>
       define({ name: 'op', input: z.strictObject({ id: z.string() }), handler: () => null }),

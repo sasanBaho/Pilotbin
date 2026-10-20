@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
 import type { OperationClass } from '@pilotbin/shared';
+import type { SecretParam } from 'firebase-functions/params';
 import { onCall, type CallableOptions, type CallableRequest } from 'firebase-functions/v2/https';
 import { z } from 'zod';
 
 import { withCompanyContext, type CompanyContext } from './company-context';
 import { FUNCTIONS_REGION } from './config';
+import { assertEntitlement } from './entitlement';
 import { AppError, toHttpsError } from './errors';
 import { logInfo, logUnexpected, type LogContext } from './logger';
 import {
@@ -64,19 +66,18 @@ export function callableOptions(env: NodeJS.ProcessEnv = process.env): CallableO
   return { region: FUNCTIONS_REGION, enforceAppCheck: shouldEnforceAppCheck(env) };
 }
 
-/** Which operation classes a definer may serve (the entitlement step, D-032). */
+/**
+ * The entitlement step (D-032, D-059): runs after the company context for every company-scoped
+ * operation and throws ENTITLEMENT_READ_ONLY / ENTITLEMENT_BLOCKED when the company's access mode
+ * does not allow the operation's class.
+ */
 export interface EntitlementStep {
-  supportsClass(operationClass: OperationClass): boolean;
+  check(context: CompanyContext, operationClass: OperationClass): Promise<void>;
 }
 
-/**
- * Phase 1 entitlement step (D-032, D-047). The resolver arrives in Phase 2; until then only
- * `account` operations, which ARCHITECTURE §7.3 allows in every access mode, can be defined.
- * Any other class is refused at definition time, so no read/write/export/billing callable can
- * ship without entitlement enforcement.
- */
-export const phase1Entitlement: EntitlementStep = {
-  supportsClass: (operationClass) => operationClass === 'account',
+/** Production step: the access-mode resolver over billing/subscription (D-059). */
+export const resolverEntitlement: EntitlementStep = {
+  check: (context, operationClass) => assertEntitlement(context, operationClass),
 };
 
 function authFromRequest(request: CallableRequest): AuthContext | null {
@@ -102,17 +103,15 @@ interface Definition<
   input: Schema;
   handler: (context: CallableContext<Spec, z.output<Schema>>) => Promise<Result> | Result;
   rateLimiter?: RateLimiter;
+  /** Secret Manager secrets bound to this function only (SECURITY §10). */
+  secrets?: SecretParam[];
 }
 
-function assertDefinable(
-  name: string,
-  spec: OperationSpec,
-  input: z.ZodType,
-  step: EntitlementStep,
-) {
-  if (!step.supportsClass(spec.operationClass)) {
+function assertDefinable(name: string, spec: OperationSpec, input: z.ZodType) {
+  // Access modes are per company: anything but `account` must name the company it acts on.
+  if (spec.operationClass !== 'account' && spec.company === undefined) {
     throw new Error(
-      `Callable "${name}" has class "${spec.operationClass}", which needs the entitlement resolver (Phase 2)`,
+      `Callable "${name}" has class "${spec.operationClass}" and must be company-scoped (D-059)`,
     );
   }
   if (spec.company === undefined) return;
@@ -140,13 +139,14 @@ export function createCallableDefiner<Manifest extends OperationManifest>(
   return function define<Name extends keyof Manifest & string, Schema extends z.ZodType, Result>(
     definition: Definition<Manifest[Name], Name, Schema, Result>,
   ) {
-    const { name, input, handler, rateLimiter = allowAllRateLimiter } = definition;
+    const { name, input, handler, rateLimiter = allowAllRateLimiter, secrets } = definition;
     const spec = manifest[name];
     if (spec === undefined) throw new Error(`Callable "${name}" is not in the operation manifest`);
     assertSafeRuntime();
-    assertDefinable(name, spec, input, entitlement);
+    assertDefinable(name, spec, input);
 
-    return onCall<unknown, Promise<Result>>(callableOptions(), async (request) => {
+    const options = secrets === undefined ? callableOptions() : { ...callableOptions(), secrets };
+    return onCall<unknown, Promise<Result>>(options, async (request) => {
       const requestId = randomUUID();
       const auth = authFromRequest(request);
       const log: LogContext = { requestId, operation: name, uid: auth?.uid ?? null };
@@ -168,6 +168,7 @@ export function createCallableDefiner<Manifest extends OperationManifest>(
           });
           company = await withCompanyContext(auth, claimed, spec.company.capability);
           log.companyId = company.companyId;
+          await entitlement.check(company, spec.operationClass);
         }
 
         // Safe: a null auth for 'required' and a missing company context were rejected above.
@@ -196,4 +197,4 @@ export function createCallableDefiner<Manifest extends OperationManifest>(
 }
 
 /** The only way production code defines a callable. */
-export const defineCallable = createCallableDefiner(OPERATION_MANIFEST, phase1Entitlement);
+export const defineCallable = createCallableDefiner(OPERATION_MANIFEST, resolverEntitlement);

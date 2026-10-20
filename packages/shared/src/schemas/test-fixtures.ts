@@ -104,6 +104,7 @@ export const validDocs = {
   },
   'platformConfig/{docId}': {
     trialDays: 30,
+    repeatTrialDays: 0,
     maxCompaniesPerUser: 5,
     defaultUnits: [
       { label: 'each', precision: 0 },
@@ -113,5 +114,12 @@ export const validDocs = {
     defaultTimezone: 'America/Toronto',
     updatedAt: ts(),
     updatedBy: 'seed-config',
+  },
+  'trialClaims/{claimId}': {
+    kind: 'email',
+    keyVersion: 1,
+    firstClaimedAt: ts(),
+    lastClaimedAt: ts(),
+    claimCount: 1,
   },
 } as const;

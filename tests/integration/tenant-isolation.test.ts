@@ -1,9 +1,12 @@
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { auditEntryDocSchema } from '@pilotbin/shared';
+import { auditEntryDocSchema, hasCapability } from '@pilotbin/shared';
 import { collection, getDocs } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { OPERATION_MANIFEST } from '../../functions/src/core/operation-manifest';
+import {
+  OPERATION_MANIFEST,
+  type OperationSpec,
+} from '../../functions/src/core/operation-manifest';
 import { PROBE_MANIFEST, PROBE_MARKER } from '../../functions/src/testing/probe-manifest';
 import {
   asAdmin,
@@ -14,6 +17,7 @@ import {
   DISPLAY_NAMES,
   FORGED_CLAIMS,
   seedMember,
+  seedSubscription,
   seedTenants,
   updateMembership,
   type Actors,
@@ -31,14 +35,40 @@ interface Operation {
   name: string;
   managerOnly: boolean;
   payload: (companyId: unknown) => Record<string, unknown>;
+  /** What success looks like for this operation, for the caller's company and role. */
+  ok: (companyId: string, role: string) => unknown;
 }
 
+const probeOk = (companyId: string, role: string) => ({
+  status: 200,
+  body: { result: expect.objectContaining({ probe: PROBE_MARKER, companyId, role }) as unknown },
+});
+
 const OPERATIONS: Operation[] = [
-  { name: 'probeMemberRead', managerOnly: false, payload: (companyId) => ({ companyId }) },
+  {
+    name: 'probeMemberRead',
+    managerOnly: false,
+    payload: (companyId) => ({ companyId }),
+    ok: probeOk,
+  },
   {
     name: 'probeManagerWrite',
     managerOnly: true,
     payload: (companyId) => ({ companyId, role: 'employee' }),
+    ok: probeOk,
+  },
+  {
+    // D-058. The same rename every time: the first call applies it, repeats are no-ops, so the
+    // battery can call it repeatedly without version conflicts.
+    name: 'updateCompany',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, expectedVersion: 1, changes: { name: 'Renamed Co' } }),
+    ok: () => ({
+      status: 200,
+      body: {
+        result: { version: expect.any(Number) as unknown, changed: expect.any(Boolean) as unknown },
+      },
+    }),
   },
 ];
 
@@ -75,6 +105,9 @@ beforeEach(async () => {
   await clearAuth();
   actors = await createActors();
   await seedTenants(env, actors);
+  // Company-scoped writes resolve the access mode from billing/subscription (D-059).
+  await seedSubscription(env, COMPANY_A);
+  await seedSubscription(env, COMPANY_B);
 });
 
 const invoke = (op: Operation, companyId: unknown, user?: TestUser) =>
@@ -106,10 +139,12 @@ describe('coverage guard', () => {
   });
 
   it('marks manager-only operations exactly as the manifest capability does', () => {
+    const manifest: Record<string, OperationSpec> = { ...OPERATION_MANIFEST, ...PROBE_MANIFEST };
     for (const op of OPERATIONS) {
-      const spec = PROBE_MANIFEST[op.name as keyof typeof PROBE_MANIFEST];
-      const capability = 'company' in spec ? spec.company.capability : undefined;
-      expect(capability === 'manage_members', op.name).toBe(op.managerOnly);
+      const capability = manifest[op.name]?.company?.capability;
+      if (capability === undefined) throw new Error(`${op.name} is not company-scoped`);
+      // Manager-only means employees lack the capability in the permission matrix.
+      expect(!hasCapability('employee', capability), op.name).toBe(op.managerOnly);
     }
   });
 });
@@ -120,12 +155,12 @@ describe.each(OPERATIONS)('$name: who may call it', (op) => {
   });
 
   it('Alice (manager of A) succeeds on A', async () => {
-    expect(await invoke(op, COMPANY_A, actors.alice)).toEqual(ok(COMPANY_A, 'manager'));
+    expect(await invoke(op, COMPANY_A, actors.alice)).toEqual(op.ok(COMPANY_A, 'manager'));
   });
 
   it(`Bob (employee of A) ${op.managerOnly ? 'is denied' : 'succeeds'} on A`, async () => {
     const res = await invoke(op, COMPANY_A, actors.bob);
-    expect(res).toEqual(op.managerOnly ? DENIED : ok(COMPANY_A, 'employee'));
+    expect(res).toEqual(op.managerOnly ? DENIED : op.ok(COMPANY_A, 'employee'));
   });
 
   it('a member of A cannot act on B, and a member of B cannot act on A', async () => {
@@ -133,7 +168,7 @@ describe.each(OPERATIONS)('$name: who may call it', (op) => {
     expect(await invoke(op, COMPANY_B, actors.bob)).toEqual(DENIED);
     expect(await invoke(op, COMPANY_A, actors.carol)).toEqual(DENIED);
     // Carol is still fine in her own company.
-    expect(await invoke(op, COMPANY_B, actors.carol)).toEqual(ok(COMPANY_B, 'manager'));
+    expect(await invoke(op, COMPANY_B, actors.carol)).toEqual(op.ok(COMPANY_B, 'manager'));
   });
 
   it('Dave (no membership) is denied on A and B', async () => {

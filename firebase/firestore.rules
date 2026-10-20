@@ -86,5 +86,11 @@ service cloud.firestore {
     match /platformConfig/{docId} {
       allow read, write: if false;
     }
+
+    // trialClaims/{claimId}: keyed hashes of who used a trial (D-057). Server-only, never
+    // readable or writable by any client; kept after company and account deletion.
+    match /trialClaims/{claimId} {
+      allow read, write: if false;
+    }
   }
 }

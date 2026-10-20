@@ -1,7 +1,111 @@
 @import 'tailwindcss';
 
-/* Visible focus for keyboard users everywhere (AI guide §3 "Components"). */
+/*
+ * Design tokens (docs/design/DESIGN_SYSTEM.md, option A: mostly blue, purple accents).
+ * Components use these through Tailwind utilities (bg-primary, text-fg-muted, …), never raw hex.
+ * Contrast ratios for every pair are listed in the design doc; all pass WCAG AA in both themes.
+ */
+@theme {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --color-bg: #f8fafc;
+  --color-surface: #ffffff;
+  --color-surface-sunken: #f1f5f9;
+  --color-fg: #0f172a;
+  --color-fg-muted: #475569;
+  --color-border: #e2e8f0;
+  --color-border-strong: #64748b;
+  --color-disabled-fg: #475569;
+  --color-disabled-bg: #e2e8f0;
+
+  --color-primary: #4f46e5;
+  --color-primary-hover: #4338ca;
+  --color-on-primary: #ffffff;
+  --color-link: #2563eb;
+  --color-tint: #eff6ff;
+  --color-tint-fg: #1e40af;
+  --color-accent-tint: #f5f3ff;
+  --color-accent-tint-fg: #6d28d9;
+
+  --color-focus-outer: #0f172a;
+  --color-focus-inner: #ffffff;
+
+  --color-danger: #b91c1c;
+  --color-danger-fg: #991b1b;
+  --color-danger-bg: #fef2f2;
+  --color-success-fg: #166534;
+  --color-success-bg: #f0fdf4;
+  --color-warning-fg: #92400e;
+  --color-warning-bg: #fffbeb;
+  --color-info-fg: #334155;
+  --color-info-bg: #f1f5f9;
+
+  --radius-control: 8px;
+  --radius-card: 12px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --color-bg: #0f172a;
+    --color-surface: #1e293b;
+    --color-surface-sunken: #0b1220;
+    --color-fg: #f1f5f9;
+    --color-fg-muted: #cbd5e1;
+    --color-border: #334155;
+    --color-border-strong: #94a3b8;
+    --color-disabled-fg: #cbd5e1;
+    --color-disabled-bg: #334155;
+
+    --color-primary: #818cf8;
+    --color-primary-hover: #a5b4fc;
+    --color-on-primary: #1e1b4b;
+    --color-link: #93c5fd;
+    --color-tint: #172554;
+    --color-tint-fg: #bfdbfe;
+    --color-accent-tint: #2e1065;
+    --color-accent-tint-fg: #ddd6fe;
+
+    --color-focus-outer: #fcd34d;
+    --color-focus-inner: #0f172a;
+
+    --color-danger: #fca5a5;
+    --color-danger-fg: #fecaca;
+    --color-danger-bg: #450a0a;
+    --color-success-fg: #bbf7d0;
+    --color-success-bg: #052e16;
+    --color-warning-fg: #fde68a;
+    --color-warning-bg: #451a03;
+    --color-info-fg: #e2e8f0;
+    --color-info-bg: #334155;
+  }
+}
+
+/* Decorative only (logo mark, header band, empty-state art); never behind body text. */
+@utility bg-brand-gradient {
+  background-image: linear-gradient(135deg, #2563eb 0%, #4f46e5 55%, #7c3aed 100%);
+  @media (prefers-color-scheme: dark) {
+    background-image: linear-gradient(135deg, #1d4ed8 0%, #4338ca 55%, #6d28d9 100%);
+  }
+}
+
+/*
+ * Two-tone focus ring for keyboard users, on every control: an inner ring in the page colour,
+ * then a dark (light theme) or amber (dark theme) outer ring. Neither is blue or purple, so it
+ * never blends into the buttons. The outline survives Windows high-contrast mode.
+ */
 :focus-visible {
-  outline: 3px solid var(--color-blue-700);
+  outline: 3px solid var(--color-focus-outer);
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-focus-inner);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

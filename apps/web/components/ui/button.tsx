@@ -1,26 +1,40 @@
 import type { ButtonHTMLAttributes } from 'react';
 
+import { Spinner } from './spinner';
+
 type Variant = 'primary' | 'secondary' | 'link';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-blue-700 text-white hover:bg-blue-800 disabled:bg-blue-300',
+  primary:
+    'bg-primary text-on-primary hover:enabled:bg-primary-hover disabled:bg-disabled-bg disabled:text-disabled-fg',
   secondary:
-    'border border-slate-400 bg-white text-slate-900 hover:bg-slate-50 disabled:text-slate-400',
-  link: 'text-blue-700 underline hover:text-blue-900 disabled:text-slate-400',
+    'border border-border-strong bg-surface text-fg hover:enabled:bg-surface-sunken disabled:border-transparent disabled:bg-disabled-bg disabled:text-disabled-fg',
+  link: 'font-medium text-link underline underline-offset-2 disabled:text-disabled-fg',
 };
 
-/** ≥ 44 px tall touch target (AI guide §3). Defaults to type="button" so forms opt in to submit. */
+/**
+ * 48 px tall touch target (44 px is the floor; AI guide §3). Defaults to type="button" so forms
+ * opt in to submit. `busy` disables the button and shows a spinner next to the (busy) label.
+ */
 export function Button({
   variant = 'primary',
+  busy = false,
   className = '',
   type = 'button',
+  disabled,
+  children,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; busy?: boolean }) {
   return (
     <button
       type={type}
-      className={`min-h-11 w-full rounded-md px-4 py-2 text-base font-medium disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
+      disabled={disabled === true || busy}
+      aria-busy={busy || undefined}
+      className={`inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-control px-4 py-3 text-base font-semibold transition-colors disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
       {...props}
-    />
+    >
+      {busy ? <Spinner /> : null}
+      {children}
+    </button>
   );
 }

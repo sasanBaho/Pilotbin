@@ -45,7 +45,8 @@ export const companyNameSchema = z
       })
       .max(COMPANY_NAME_MAX_LENGTH, {
         error: `Use at most ${String(COMPANY_NAME_MAX_LENGTH)} characters.`,
-      }),
+      })
+      .regex(/^[^\p{Cc}\p{Cf}]*$/u, { error: 'Contains characters that are not allowed.' }),
   );
 
 /**

@@ -71,7 +71,7 @@ export function CheckEmailPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-slate-800">
+      <p className="text-fg">
         We sent a verification link to <strong>{user.email}</strong>. Open it, then come back here.
       </p>
       {message ? <FormAlert tone={message.tone}>{message.text}</FormAlert> : null}

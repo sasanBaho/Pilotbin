@@ -17,6 +17,8 @@ coverage/
 
 # firebase
 .firebase/
+# Functions emulator secrets (scripts/write-emulator-secrets.mjs; real values live in Secret Manager)
+.secret.local
 firebase-debug.log
 firebase-debug.*.log
 firestore-debug.log

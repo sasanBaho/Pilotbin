@@ -1,60 +1,217 @@
 {
   "platformConfig/global": {
     "trialDays": 30,
+    "repeatTrialDays": 0,
     "maxCompaniesPerUser": 5,
     "defaultUnits": [
-      { "label": "each", "precision": 0 },
-      { "label": "piece", "precision": 0 },
-      { "label": "pair", "precision": 0 },
-      { "label": "set", "precision": 0 },
-      { "label": "dozen", "precision": 0 },
-      { "label": "kit", "precision": 0 },
-      { "label": "pack", "precision": 0 },
-      { "label": "box", "precision": 0 },
-      { "label": "case", "precision": 0 },
-      { "label": "carton", "precision": 0 },
-      { "label": "pallet", "precision": 0 },
-      { "label": "bundle", "precision": 0 },
-      { "label": "bag", "precision": 0 },
-      { "label": "tray", "precision": 0 },
-      { "label": "bin", "precision": 0 },
-      { "label": "roll", "precision": 0 },
-      { "label": "sheet", "precision": 0 },
-      { "label": "ream", "precision": 0 },
-      { "label": "spool", "precision": 0 },
-      { "label": "coil", "precision": 0 },
-      { "label": "panel", "precision": 0 },
-      { "label": "board", "precision": 0 },
-      { "label": "bottle", "precision": 0 },
-      { "label": "can", "precision": 0 },
-      { "label": "tube", "precision": 0 },
-      { "label": "jar", "precision": 0 },
-      { "label": "cartridge", "precision": 0 },
-      { "label": "drum", "precision": 0 },
-      { "label": "tank", "precision": 0 },
-      { "label": "bar", "precision": 0 },
-      { "label": "rod", "precision": 0 },
-      { "label": "pipe", "precision": 0 },
-      { "label": "mm", "precision": 0 },
-      { "label": "cm", "precision": 1 },
-      { "label": "m", "precision": 2 },
-      { "label": "in", "precision": 2 },
-      { "label": "ft", "precision": 2 },
-      { "label": "yd", "precision": 2 },
-      { "label": "sq in", "precision": 2 },
-      { "label": "sq ft", "precision": 2 },
-      { "label": "sq m", "precision": 2 },
-      { "label": "ml", "precision": 0 },
-      { "label": "L", "precision": 2 },
-      { "label": "fl oz", "precision": 1 },
-      { "label": "gal", "precision": 2 },
-      { "label": "cu ft", "precision": 2 },
-      { "label": "cu m", "precision": 3 },
-      { "label": "g", "precision": 0 },
-      { "label": "kg", "precision": 3 },
-      { "label": "oz", "precision": 1 },
-      { "label": "lb", "precision": 2 },
-      { "label": "tonne", "precision": 3 }
+      {
+        "label": "each",
+        "precision": 0
+      },
+      {
+        "label": "piece",
+        "precision": 0
+      },
+      {
+        "label": "pair",
+        "precision": 0
+      },
+      {
+        "label": "set",
+        "precision": 0
+      },
+      {
+        "label": "dozen",
+        "precision": 0
+      },
+      {
+        "label": "kit",
+        "precision": 0
+      },
+      {
+        "label": "pack",
+        "precision": 0
+      },
+      {
+        "label": "box",
+        "precision": 0
+      },
+      {
+        "label": "case",
+        "precision": 0
+      },
+      {
+        "label": "carton",
+        "precision": 0
+      },
+      {
+        "label": "pallet",
+        "precision": 0
+      },
+      {
+        "label": "bundle",
+        "precision": 0
+      },
+      {
+        "label": "bag",
+        "precision": 0
+      },
+      {
+        "label": "tray",
+        "precision": 0
+      },
+      {
+        "label": "bin",
+        "precision": 0
+      },
+      {
+        "label": "roll",
+        "precision": 0
+      },
+      {
+        "label": "sheet",
+        "precision": 0
+      },
+      {
+        "label": "ream",
+        "precision": 0
+      },
+      {
+        "label": "spool",
+        "precision": 0
+      },
+      {
+        "label": "coil",
+        "precision": 0
+      },
+      {
+        "label": "panel",
+        "precision": 0
+      },
+      {
+        "label": "board",
+        "precision": 0
+      },
+      {
+        "label": "bottle",
+        "precision": 0
+      },
+      {
+        "label": "can",
+        "precision": 0
+      },
+      {
+        "label": "tube",
+        "precision": 0
+      },
+      {
+        "label": "jar",
+        "precision": 0
+      },
+      {
+        "label": "cartridge",
+        "precision": 0
+      },
+      {
+        "label": "drum",
+        "precision": 0
+      },
+      {
+        "label": "tank",
+        "precision": 0
+      },
+      {
+        "label": "bar",
+        "precision": 0
+      },
+      {
+        "label": "rod",
+        "precision": 0
+      },
+      {
+        "label": "pipe",
+        "precision": 0
+      },
+      {
+        "label": "mm",
+        "precision": 0
+      },
+      {
+        "label": "cm",
+        "precision": 1
+      },
+      {
+        "label": "m",
+        "precision": 2
+      },
+      {
+        "label": "in",
+        "precision": 2
+      },
+      {
+        "label": "ft",
+        "precision": 2
+      },
+      {
+        "label": "yd",
+        "precision": 2
+      },
+      {
+        "label": "sq in",
+        "precision": 2
+      },
+      {
+        "label": "sq ft",
+        "precision": 2
+      },
+      {
+        "label": "sq m",
+        "precision": 2
+      },
+      {
+        "label": "ml",
+        "precision": 0
+      },
+      {
+        "label": "L",
+        "precision": 2
+      },
+      {
+        "label": "fl oz",
+        "precision": 1
+      },
+      {
+        "label": "gal",
+        "precision": 2
+      },
+      {
+        "label": "cu ft",
+        "precision": 2
+      },
+      {
+        "label": "cu m",
+        "precision": 3
+      },
+      {
+        "label": "g",
+        "precision": 0
+      },
+      {
+        "label": "kg",
+        "precision": 3
+      },
+      {
+        "label": "oz",
+        "precision": 1
+      },
+      {
+        "label": "lb",
+        "precision": 2
+      },
+      {
+        "label": "tonne",
+        "precision": 3
+      }
     ],
     "defaultTimezone": "America/Toronto"
   },

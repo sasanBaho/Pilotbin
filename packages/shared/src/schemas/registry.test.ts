@@ -34,6 +34,7 @@ describe('collection registry', () => {
         'companies/{cid}/members/{uid}',
         'platformConfig/{docId}',
         'plans/{planId}',
+        'trialClaims/{claimId}',
         'users/{uid}',
         'users/{uid}/memberships/{cid}',
       ].sort(),
@@ -51,6 +52,7 @@ describe('collection registry', () => {
       'companies/{cid}/auditLog/{auditId}': 'manager',
       'plans/{planId}': 'none',
       'platformConfig/{docId}': 'none',
+      'trialClaims/{claimId}': 'none',
     });
   });
 

@@ -6,4 +6,5 @@ export const ROUTES = {
   checkEmail: '/check-email/',
   resetPassword: '/reset-password/',
   onboarding: '/onboarding/',
+  companies: '/companies/',
 } as const;

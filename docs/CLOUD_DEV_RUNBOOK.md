@@ -210,7 +210,47 @@ With protection on, the Auth API gives the same answer whether or not an account
 
 ---
 
-## 6. Production checklist notes (from the `pilotbin-dev` setup, 2026-10-20)
+## 6. Before the next deploy: trial claims and the profile callable (D-057–D-059, 2026-10-20)
+
+Run these in order, from the repo root. Each must succeed before the next.
+
+1. **Create the trial-claim key in Secret Manager** (once per project; this also enables the Secret Manager API):
+   ```bash
+   openssl rand -base64 48 | tr -d '\n' | pnpm exec firebase functions:secrets:set TRIAL_CLAIM_HMAC_KEY --project dev --data-file -
+   ```
+   - It's 64 characters, never stored on disk or in the repo. Don't rotate it later: a new key resets trial history.
+   - Check it exists, without printing the value:
+     ```bash
+     pnpm exec firebase functions:secrets:get TRIAL_CLAIM_HMAC_KEY --project dev
+     ```
+     This lists versions only.
+2. **Deploy the rules and functions:**
+   ```bash
+   pnpm exec firebase deploy --project dev --only firestore:rules,functions
+   ```
+   - The rules add an explicit deny for `trialClaims`.
+   - The functions add `updateCompany` and the trial logic.
+   - The CLI grants the functions' service account access to the secret.
+3. **Immediately afterwards, add `repeatTrialDays` to the live config.** This adds only missing keys and changes no existing value.
+   - Dry run first:
+     ```bash
+     node scripts/seed-config.mjs --project pilotbin-dev --add-missing
+     ```
+     Expect `would add to platformConfig/global: {"repeatTrialDays":0}`.
+   - Then apply:
+     ```bash
+     node scripts/seed-config.mjs --project pilotbin-dev --add-missing --apply
+     ```
+   - It needs Application Default Credentials: `gcloud auth application-default login`.
+
+**Why this order:** the functions deployed before this change validate the config strictly and refuse a document that has `repeatTrialDays`. The new ones refuse a document without it. Between steps 2 and 3, `createCompany` fails closed (`INTERNAL`, nothing written), so run step 3 straight after.
+
+**Check:**
+- Create a company with an account that has never created one: it gets the full trial.
+- Create a second one with the same account: it gets `trial_expired` (read-only).
+- **Extending a trial by hand during the beta:** in `companies/{cid}/billing/subscription`, set `status: trialing` and a later `trialEndsAt`. This is not audited, so note it until `extend-trial` exists.
+
+## 7. Production checklist notes (from the `pilotbin-dev` setup, 2026-10-20)
 - **App Check enforcement for Firestore and Storage is off by default.** In `pilotbin-dev` both had to be switched on by hand: App Check → APIs → **Enforce**. Code and deploys do not turn it on. Every new cloud project (staging, production) needs the same manual step, verified with a request before and after (runbook check 2).
 - **Authentication App Check enforcement is in preview** and was left on **Monitoring**, not enforced. Revisit before launch.
 - **`ensureProfile` returned HTTP 500 on the fresh project, and the first logs did not capture the cause:** `logUnexpected` logged only the error type. `logUnexpected` must log a safe error name and code, so cloud-only failures can be diagnosed.

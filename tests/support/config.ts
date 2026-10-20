@@ -11,6 +11,7 @@ export const SEED = JSON.parse(readRepoFile('scripts/seed/config.json')) as Seed
 
 export const seededConfig = SEED['platformConfig/global'] as {
   trialDays: number;
+  repeatTrialDays: number;
   maxCompaniesPerUser: number;
   defaultUnits: Array<{ label: string; precision: number }>;
   defaultTimezone: string;

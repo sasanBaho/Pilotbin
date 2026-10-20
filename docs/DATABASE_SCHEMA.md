@@ -102,6 +102,8 @@ Access: **R(self)**. **W(self-limited)** only `displayName`, `lastCompanyId`, `l
 | `settings.followUp` | `{ minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 }` | timing limits for the Follow-up action (FR-LOW-03) |
 | `settings.lowStock` | `{ digest: boolean }` | alert tuning (extendable) |
 | `settings.notificationDefaults` | map alertType→channels | manager-configured defaults |
+| `phone` | string? | Business phone, 3–30 chars (digits, spaces, `+ ( ) - .`, optional extension); manager-editable via `updateCompany` (D-058) |
+| `address` | `{ line1, line2?, city, region?, postalCode?, country }`? | Lines ≤ 100, city/region ≤ 60, postal code ≤ 12, ISO 3166 two-letter country; manager-editable (D-058). Never written to the audit log |
 | `deletion` | `{ requestedBy, requestedAt, scheduledFor }?` | present when `deletion_pending` |
 | `createdAt`, `createdBy`, `updatedAt`, `version` | | |
 
@@ -274,7 +276,8 @@ There are no in-product support grants or platform-admin reads of tenant data. B
 
 ### 3.26 Global collections
 - **`plans/{planId}`:** `{ name, active, sortOrder, limits: { maxItems, maxMembers, maxImportRows, maxImportFileMb, maxStorageMb, maxCustomFields }, features: { importTemplates, notificationsSms, … }, stripe?: { productId, priceIds: {monthly,yearly} }, updatedAt, updatedBy }` — **no client access** (D-050; the UI gets plan details from callables), **W operator script only**. Seeded: `trial` (from `scripts/seed/config.json`, D-048; its limits are placeholders until confirmed), plus placeholder tiers later (pricing is configuration, U-012).
-- **`platformConfig/global`:** `{ trialDays: 30, maxCompaniesPerUser: 5, defaultUnits: { label, precision }[] (same rules as settings.units, D-049), defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...}, updatedAt, updatedBy }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031).
+- **`platformConfig/global`:** `{ trialDays: 30, repeatTrialDays: 0 (0–365, ≤ trialDays; D-057), maxCompaniesPerUser: 5, defaultUnits: { label, precision }[] (same rules as settings.units, D-049), defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...}, updatedAt, updatedBy }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `repeatTrialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031, D-057).
+- **`trialClaims/{claimId}`:** `{ kind: 'email'|'uid', keyVersion: 1, firstClaimedAt, lastClaimedAt, claimCount }`. The ID is `v1_e_<HMAC(normalized email)>` or `v1_u_<HMAC(uid)>` (key in Secret Manager). It never holds the email, the uid or a company ID. Written only in the `createCompany` transaction (D-057). It survives company and account deletion; retention is 3 years after `lastClaimedAt` (cleanup job later). **No client access.**
 - **`billingEvents/{providerEventId}`:** `{ type, receivedAt, processedAt?, companyId?, outcome }` — **no client access.**
 - **`operatorAuditLog/{auditId}`:** every operator-script action (e.g. trial extension, suspension, plan change), mirrored into the affected company's `auditLog` with `actorType: 'operator'`. **No client access.**
 - **`deletedCompanies/{companyId}`:** `{ deletedAt, requestedBy (uid only), finalExportJobId? }` — PII-free tombstone to prevent ID reuse and support billing disputes.
@@ -348,7 +351,9 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 
 ## 6. Subscription data model — behavior notes
 
-- **Trial start:** created in `createCompany` transaction with `status='trialing'`, `trialEndsAt = trialStartedAt + platformConfig.trialDays`.
+- **Trial start:** created in the `createCompany` transaction (D-057).
+  - **First trial:** `status='trialing'`, `trialEndsAt = trialStartedAt + platformConfig.trialDays`.
+  - **Repeat trial** (a trial claim exists for the email or uid, or the creator already created a company): `platformConfig.repeatTrialDays`. With 0 days the company starts `trial_expired` (`trialEndsAt = trialStartedAt`, read-only, export allowed).
 - **Trial extension:** the operator script `extend-trial` updates `trialEndsAt` + audit; if status was `trial_expired` it returns to `trialing`.
 - **State machine (server-owned):**
   `trialing → trial_expired` (scheduler/timestamp) · `trialing|trial_expired → active` (checkout success webhook, post-MVP) · `active → past_due` (payment failed webhook; sets `graceEndsAt = now + graceDays`) · `past_due → active` (payment succeeded) · `past_due → canceled/ read-only` (grace elapsed or subscription deleted) · `active → canceled` (cancellation; effective at `currentPeriodEnd`) · any → `suspended` (operator script) and back.
@@ -404,6 +409,7 @@ Legend: M = active member, Mgr = active manager, S = self, ✖ = denied. Every a
 | `…/auditLog` | Mgr | ✖ |
 | `plans` | ✖ (D-050) | ✖ |
 | `platformConfig` | ✖ (D-040) | ✖ |
+| `trialClaims` | ✖ (D-057) | ✖ |
 | `billingEvents`, `operatorAuditLog`, `deletedCompanies` | ✖ | ✖ |
 | Any collection-group query / any other path | ✖ (default deny) | ✖ |
 

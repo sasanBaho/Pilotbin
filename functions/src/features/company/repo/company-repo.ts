@@ -1,7 +1,9 @@
 import {
   planDocSchema,
   platformConfigDocSchema,
+  TRIAL_CLAIM_ID_PATTERN,
   TRIAL_PLAN_ID,
+  trialClaimDocSchema,
   type CompanyDoc,
   type MemberDoc,
   type MembershipMirrorDoc,
@@ -9,13 +11,14 @@ import {
   type PlatformConfigDoc,
   type SubscriptionDoc,
 } from '@pilotbin/shared';
-import type { DocumentReference, Transaction } from 'firebase-admin/firestore';
+import type { DocumentReference, Timestamp, Transaction } from 'firebase-admin/firestore';
 
 import { db } from '../../../core/admin';
 import type { CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
 import { companyCollection, companyDoc } from '../../../core/repo';
 import { userRef } from '../../profile/repo/users-repo';
+import type { TrialClaimIds } from '../service/trial-claims';
 
 function configRef(): DocumentReference {
   return db().doc('platformConfig/global');
@@ -29,6 +32,29 @@ function mirrorRef(uid: string, companyId: string): DocumentReference {
   return db().doc(`users/${uid}/memberships/${companyId}`);
 }
 
+/** trialClaims/{id}: top-level, server-only, not tenant data (D-057). IDs are HMAC hex. */
+function trialClaimRef(claimId: string): DocumentReference {
+  if (!TRIAL_CLAIM_ID_PATTERN.test(claimId)) throw new Error('Invalid trial claim ID');
+  return db().doc(`trialClaims/${claimId}`);
+}
+
+/** What the transaction saw for one trial claim: absent, or present with its usable fields. */
+export type ClaimState =
+  { exists: false } | { exists: true; firstClaimedAt: Timestamp | null; claimCount: number };
+
+function claimState(snapshot: { exists: boolean; data(): unknown } | undefined): ClaimState {
+  if (snapshot?.exists !== true) return { exists: false };
+  // Any document at this ID proves a claim, even a malformed one; it is rewritten valid below.
+  const parsed = trialClaimDocSchema.safeParse(snapshot.data());
+  return parsed.success
+    ? {
+        exists: true,
+        firstClaimedAt: parsed.data.firstClaimedAt as Timestamp,
+        claimCount: parsed.data.claimCount,
+      }
+    : { exists: true, firstClaimedAt: null, claimCount: 0 };
+}
+
 export interface CreationSnapshot {
   companyExists: boolean;
   companyCreatedBy: unknown;
@@ -36,6 +62,7 @@ export interface CreationSnapshot {
   plan: PlanDoc;
   /** undefined when users/{uid} does not exist yet. */
   user: { companiesCreatedCount: unknown; displayName: unknown } | undefined;
+  claims: { email: ClaimState; uid: ClaimState };
 }
 
 /**
@@ -46,12 +73,15 @@ export interface CreationSnapshot {
 export async function readForCreation(
   tx: Transaction,
   context: CompanyContext,
+  claimIds: TrialClaimIds,
 ): Promise<CreationSnapshot> {
-  const [company, config, plan, user] = await tx.getAll(
+  const [company, config, plan, user, emailClaim, uidClaim] = await tx.getAll(
     companyDoc(context),
     configRef(),
     planRef(),
     userRef(context.uid),
+    trialClaimRef(claimIds.email),
+    trialClaimRef(claimIds.uid),
   );
   const parsedConfig = platformConfigDocSchema.safeParse(config?.data());
   if (!parsedConfig.success) throw new AppError('INTERNAL', 'platform_config_unavailable');
@@ -72,6 +102,7 @@ export async function readForCreation(
             companiesCreatedCount: userData['companiesCreatedCount'],
             displayName: userData['displayName'],
           },
+    claims: { email: claimState(emailClaim), uid: claimState(uidClaim) },
   };
 }
 
@@ -100,4 +131,29 @@ export function recordCompanyCreated(
 ): void {
   if (update.kind === 'create') tx.create(userRef(uid), update.profile);
   else tx.update(userRef(uid), update.fields);
+}
+
+/**
+ * Records trial use for both keys in the creation transaction (D-057): a new claim is created,
+ * an existing one gets its count and last-claimed time updated. Nothing else is stored.
+ */
+export function recordTrialClaims(
+  tx: Transaction,
+  claimIds: TrialClaimIds,
+  claims: CreationSnapshot['claims'],
+  now: Timestamp,
+): void {
+  for (const kind of ['email', 'uid'] as const) {
+    const state = claims[kind];
+    tx.set(
+      trialClaimRef(claimIds[kind]),
+      trialClaimDocSchema.parse({
+        kind,
+        keyVersion: 1,
+        firstClaimedAt: state.exists && state.firstClaimedAt !== null ? state.firstClaimedAt : now,
+        lastClaimedAt: now,
+        claimCount: (state.exists ? state.claimCount : 0) + 1,
+      }),
+    );
+  }
 }

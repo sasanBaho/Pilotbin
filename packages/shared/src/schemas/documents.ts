@@ -10,6 +10,7 @@ import {
   uidSchema,
   unitListSchema,
 } from './common';
+import { companyAddressSchema, companyPhoneSchema } from './company-profile';
 import { companyIdSchema } from './ids';
 import { displayNameSchema } from './profile';
 
@@ -96,6 +97,9 @@ export const companyDocSchema = z.strictObject({
   accessMode: z.enum(ACCESS_MODES),
   accessModeUpdatedAt: timestampSchema,
   settings: companySettingsSchema,
+  /** Optional business contact details, editable by managers (D-058). */
+  phone: companyPhoneSchema.optional(),
+  address: companyAddressSchema.optional(),
   deletion: z
     .strictObject({
       requestedBy: uidSchema,
@@ -195,26 +199,51 @@ export type PlanDoc = z.infer<typeof planDocSchema>;
  * missing value fails closed instead of falling back to a constant (D-031). Later fields are
  * optional until the phase that reads them makes them required.
  */
-export const platformConfigDocSchema = z.strictObject({
-  trialDays: z.number().int().min(1).max(365),
-  maxCompaniesPerUser: z.number().int().min(1).max(100),
-  defaultUnits: unitListSchema,
-  defaultTimezone: timeZoneSchema,
-  graceDays: z.number().int().min(0).max(90).optional(),
-  webhookToleranceHours: z
-    .number()
-    .int()
-    .min(0)
-    .max(24 * 14)
-    .optional(),
-  exportLinkMinutes: z.number().int().min(1).max(60).optional(),
-  exportRetentionDays: z.number().int().min(1).max(365).optional(),
-  importRowLimitDefault: z.number().int().min(1).optional(),
-  featureFlags: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/), z.boolean()).optional(),
-  updatedAt: timestampSchema,
-  updatedBy: z.string().min(1).max(128),
-});
+export const platformConfigDocSchema = z
+  .strictObject({
+    trialDays: z.number().int().min(1).max(365),
+    /**
+     * Trial length for a company whose creator (email or uid) already used a trial (D-057).
+     * 0 means no trial: the company starts as `trial_expired` (read-only, export allowed).
+     */
+    repeatTrialDays: z.number().int().min(0).max(365),
+    maxCompaniesPerUser: z.number().int().min(1).max(100),
+    defaultUnits: unitListSchema,
+    defaultTimezone: timeZoneSchema,
+    graceDays: z.number().int().min(0).max(90).optional(),
+    webhookToleranceHours: z
+      .number()
+      .int()
+      .min(0)
+      .max(24 * 14)
+      .optional(),
+    exportLinkMinutes: z.number().int().min(1).max(60).optional(),
+    exportRetentionDays: z.number().int().min(1).max(365).optional(),
+    importRowLimitDefault: z.number().int().min(1).optional(),
+    featureFlags: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/), z.boolean()).optional(),
+    updatedAt: timestampSchema,
+    updatedBy: z.string().min(1).max(128),
+  })
+  .refine((config) => config.repeatTrialDays <= config.trialDays, {
+    error: 'repeatTrialDays cannot be longer than trialDays.',
+    path: ['repeatTrialDays'],
+  });
 export type PlatformConfigDoc = z.infer<typeof platformConfigDocSchema>;
+
+/**
+ * trialClaims/{claimId} — server-only record that a trial was used (D-057). The ID is
+ * `v1_e_<HMAC(normalized email)>` or `v1_u_<HMAC(uid)>`; the document never holds the email,
+ * the uid, or a company ID. Kept after company and account deletion (3-year retention, U-005).
+ */
+export const TRIAL_CLAIM_ID_PATTERN = /^v1_[eu]_[0-9a-f]{64}$/;
+export const trialClaimDocSchema = z.strictObject({
+  kind: z.enum(['email', 'uid']),
+  keyVersion: z.literal(1),
+  firstClaimedAt: timestampSchema,
+  lastClaimedAt: timestampSchema,
+  claimCount: z.number().int().min(1),
+});
+export type TrialClaimDoc = z.infer<typeof trialClaimDocSchema>;
 
 /** createCompany input (D-034, D-035): the user types only the name; nothing server-owned. */
 export const createCompanyInputSchema = z.strictObject({

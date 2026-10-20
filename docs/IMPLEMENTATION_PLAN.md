@@ -79,12 +79,12 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 **Prerequisite:** Phase 0 Spike B (static-export routing) settled before any UI route (D-030) — done: D-042.
 
-**Status (2026-10-19):** Task 1 implemented and verified locally (static export, `lib/env.ts`, `lib/firebase`, App Check flag, `companyHref`/`readCompanyId`, `CompanyGate` with the no-access screen; see D-042, D-043). Task 2 implemented and verified locally against the emulators (sign-up/in/out, verification via Firebase's default action page, password reset, Google via the emulator's fake IdP only, `ensureProfile`, and the non-company part of the task 4 wrapper; see D-044, D-045). Task 3 implemented and verified (permission matrix, strict Phase 1 document schemas, `createCompany` input schema, collection registry; D-046). Task 4 implemented and verified against the emulators (`withCompanyContext`, audit writer, repository helpers, deploy-proof test probe, tenant-isolation suite; D-047). Task 5 implemented and verified against the emulators (`createCompany`, config seed fixture and `scripts/seed-config.mjs`; D-048). Task 6 implemented and verified against the emulators (Firestore rules v1, `plans` server-only, verified email required; D-050); its tests already include task 7's actor fixtures and registry coverage test, leaving task 7 the CI rules-coverage artifact. Task 7 done: rules-coverage artifact and gate in CI, Storage deny-all confirmed with a stronger test (D-052). Dev and test emulators are separate (D-051). Tasks 8 and 9 not started.
+**Status (2026-10-19):** Task 1 implemented and verified locally (static export, `lib/env.ts`, `lib/firebase`, App Check flag, `companyHref`/`readCompanyId`, `CompanyGate` with the no-access screen; see D-042, D-043). Task 2 implemented and verified locally against the emulators (sign-up/in/out, verification via Firebase's default action page, password reset, Google via the emulator's fake IdP only, `ensureProfile`, and the non-company part of the task 4 wrapper; see D-044, D-045). Task 3 implemented and verified (permission matrix, strict Phase 1 document schemas, `createCompany` input schema, collection registry; D-046). Task 4 implemented and verified against the emulators (`withCompanyContext`, audit writer, repository helpers, deploy-proof test probe, tenant-isolation suite; D-047). Task 5 implemented and verified against the emulators (`createCompany`, config seed fixture and `scripts/seed-config.mjs`; D-048). Task 6 implemented and verified against the emulators (Firestore rules v1, `plans` server-only, verified email required; D-050); its tests already include task 7's actor fixtures and registry coverage test, leaving task 7 the CI rules-coverage artifact. Task 7 done: rules-coverage artifact and gate in CI, Storage deny-all confirmed with a stronger test (D-052). Dev and test emulators are separate (D-051). Task 8 implemented and verified locally (2026-10-20): design system option A, `/onboarding/` automatic routing, `/companies/` switcher, create-company form with a requestId kept across reloads, the `/c` shell with company name; auth screens restyled (D-056). Trial tracking (one trial per person, keyed claims, `repeatTrialDays`; D-057), `updateCompany` (company profile, backend only; D-058) and the access-mode resolver pulled forward from Phase 2 (D-059) implemented and verified locally (2026-10-20). Task 9 not started.
 
 **Cloud setup checklist for `pilotbin-dev`** (owner creates the project, D-039; each item verified there, not assumed). The project exists (2026-10-19: `northamerica-northeast2`, Firestore, Storage, Email/Password, Google, enumeration protection switched on). Deploy steps and the concrete test for each item: [CLOUD_DEV_RUNBOOK.md](CLOUD_DEV_RUNBOOK.md) (D-053).
 - [x] First deploy done: rules (runbook 1a), config seed (1b), functions in `northamerica-northeast2` (1c). **2026-10-20:** all three run by the owner against `pilotbin-dev`.
 - [x] Forged/unsigned ID tokens are rejected by deployed callables (D-044) — runbook check 1. **2026-10-20:** forged token → 401, no data written (other variants not reported; runbook §4 results).
-- [ ] App Check registered (reCAPTCHA Enterprise site key) and enforced on callables, then Firestore and Storage (D-039, D-043) — check 2. **2026-10-20:** Firestore confirmed (200 → 403). Storage enforced, but not yet isolated from its deny-all rules. Firestore/Storage enforcement had to be switched on by hand; Auth enforcement (preview) left on Monitoring (runbook §6).
+- [ ] App Check registered (reCAPTCHA Enterprise site key) and enforced on callables, then Firestore and Storage (D-039, D-043) — check 2. **2026-10-20:** Firestore confirmed (200 → 403). Storage enforced, but not yet isolated from its deny-all rules. Firestore/Storage enforcement had to be switched on by hand; Auth enforcement (preview) left on Monitoring (runbook §7).
 - [ ] Email enumeration protection verified in behaviour, not just switched on; password policy (length ≥ 10) on (SECURITY §2, D-045) — check 3. **2026-10-20:** enumeration protection confirmed (same `INVALID_LOGIN_CREDENTIALS`); password policy not yet reported.
 - [x] Real Google sign-in works (OAuth client, authorized domains) (D-045) — check 4. **2026-10-20:** works and creates the profile.
 - [x] Verification and reset emails arrive and the default action page continues to `/check-email/` (D-041) — check 5. **2026-10-20:** both emails arrive. Built and tested against the emulators; `pilotbin-dev` is created once the local auth flow works (D-039).
@@ -115,12 +115,13 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 **Goal:** team management, company settings, audit trail, and the server-side entitlement mechanism that all later writes use.
 
 **Tasks**
-1. Shared: `resolveEntitlement`, operation classes, limit lookup (`getLimit`), plans/config schemas; wrapper integration (every write declares a class; operation manifest).
+1. Shared: `resolveEntitlement`, operation classes, limit lookup (`getLimit`), plans/config schemas; wrapper integration (every write declares a class; operation manifest). **Done early (D-059):** the resolver (`resolveAccessMode`), the class policy, and wrapper and in-transaction enforcement for company-scoped operations. **Left:** `getLimit`, plan limits.
 2. Extend the Phase 1 config seed (D-031): placeholder `plans` tiers, remaining `platformConfig/global` fields; run against `dev`.
 2a. **Real rate limiting** replacing the Phase 1 stub (D-037): per-uid and per-company limits in the callable wrapper, with tests.
-3. Callables: `inviteMember`, `revokeInvite`, `acceptInvite`, `updateMemberRole`, `removeMember`, `leaveCompany`, `updateCompanySettings`, `getEntitlement`.
+3. Callables: `inviteMember`, `revokeInvite`, `acceptInvite`, `updateMemberRole`, `removeMember`, `leaveCompany`, `updateCompanySettings` (units, follow-up, low-stock and notification defaults; the profile fields are `updateCompany`, D-058), `getEntitlement`.
 4. Last-manager protection; plan limit `maxMembers`; recent-login (`auth_time`) enforcement.
 5. UI: members page (invite link copy for MVP), role change/removal, settings page (name, timezone, units, employee policy), trial banner using `getEntitlement`.
+   - The company time zone must be editable here: onboarding takes it from the device without asking (D-035, D-056), so settings is where a wrong zone gets fixed.
 6. Audit log page (manager) with pagination.
 7. Scheduler `sweepTrials` (trial → `trial_expired`, display hint) and the first operator scripts in `scripts/operator/` (`extend-trial`, `suspend-company`: IAM-authenticated, dry-run by default on prod, audited in `operatorAuditLog` + company `auditLog`). There is no platform-admin claim, role, callable, or UI (D-024).
 8. Rules v2 for invites, usage, and settings.
@@ -237,7 +238,30 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 **Tasks:** `requestExport`/`buildExport` (CSV/XLSX, formula-safe; managers only), signed URLs, retention cleanup; read-only UX polish for expired trials; **company deletion** (re-auth + typed confirmation + final export offer + cancellable grace, default 7 days) and `processCompanyDeletion` (removes all company data, files, and membership mirrors; leaves a PII-free tombstone); `deleteMyAccount`; finalize operator scripts (`extend-trial`, `suspend-company`/`unsuspend-company`, `update-plan`) with dry-run and audit; `sweepTrials` reminders (T-7/T-3/T-1 in-app events).
 **Acceptance:** export works for managers in `read_only` (employees denied); data remains after expiry; deletion grace/cancel flows work and deletion is complete; operator-script actions are audited in both logs and no client path can reach them.
-**Tests:** lifecycle integration tests (incl. complete deletion and tombstone), operator-script tests against the emulator, E2E journey 6.
+**Company slot and restore (D-057; rules decided 2026-10-20):**
+- The deletion **request** lowers the creator's (`createdBy`) `companiesCreatedCount` by 1, in the same transaction that sets `deletion_pending`. Never below 0; skipped if the creator's account is gone.
+- **Restore** during grace re-takes the creator's slot in its transaction. Without a free slot it is refused with `COMPANY_LIMIT_REACHED` and the company stays pending.
+- Trial claims are never touched, so a deleted company gives back its slot but not its trial.
+
+**Tests:** lifecycle integration tests (incl. complete deletion and tombstone), operator-script tests against the emulator, E2E journey 6. **Slot tests (D-057), with `maxCompaniesPerUser: 1` seeded:**
+- delete → create succeeds immediately, and the new company gets the repeat trial;
+- the counter goes 1 → 0 → 1;
+- a manager who is not the creator requests deletion: the creator's counter goes down, the requester's does not;
+- a repeated or concurrent deletion request lowers the counter once;
+- the counter never goes below 0, and a deleted creator account is skipped;
+- restore with a free slot succeeds and takes it;
+- restore without a free slot gets `COMPANY_LIMIT_REACHED`, the company stays pending and nothing else changes;
+- requesting deletion of the other company frees the slot, and the restore then succeeds;
+- the final purge does not change the counter again;
+- trial claims are unchanged by delete, restore and purge.
+
+Mutation checks:
+- release at purge instead of request;
+- decrement the requester instead of the creator;
+- no floor at 0;
+- restore without a slot check;
+- double release on a repeated request;
+- deletion touching claims.
 
 ---
 
@@ -256,9 +280,12 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 **Pre-launch checklist** (each item verified, not assumed):
 - [ ] Real per-uid/per-company rate limits live in the callable wrapper — the Phase 1 stub is gone (D-037).
-- [ ] App Check enforced on callables, Firestore, and Storage in every cloud project (D-039). Firestore and Storage enforcement is **off by default** and must be switched on by hand in each project's console, then verified by a request; Authentication enforcement (preview) is on Monitoring and needs a decision (CLOUD_DEV_RUNBOOK §6).
+- [ ] App Check enforced on callables, Firestore, and Storage in every cloud project (D-039). Firestore and Storage enforcement is **off by default** and must be switched on by hand in each project's console, then verified by a request; Authentication enforcement (preview) is on Monitoring and needs a decision (CLOUD_DEV_RUNBOOK §7).
 - [ ] Custom email action route (`/verify-email`, password reset) on the custom domain replaces Firebase's default action page (D-041).
 - [ ] No test-only entry point (probe callable) in any deployed bundle (D-032).
+- [ ] Trial-claim retention: a scheduled cleanup deletes `trialClaims` 3 years after `lastClaimedAt` (D-057).
+- [ ] Privacy policy describes trial claims: purpose, keyed hashing, kept after account deletion, 3-year retention, Canada (U-005, D-057).
+- [ ] `TRIAL_CLAIM_HMAC_KEY` set in Secret Manager in every cloud project, never the emulator key (D-057).
 
 ---
 

@@ -51,6 +51,7 @@ Pilotbin has **exactly two product user types: Manager and Employee** (D-024). A
 | **Export** data to Excel/CSV | ❌ | ✅ |
 | Invite/remove members, change roles | ❌ | ✅ |
 | Company settings and notification defaults | ❌ | ✅ |
+| Edit the company profile: name, time zone, phone, address (D-058) | ❌ | ✅ |
 | View audit log | ❌ | ✅ |
 | Manage subscription / billing | ❌ | ✅ |
 | Delete the company's data and account (re-authentication + typed confirmation) | ❌ | ✅ |
@@ -86,7 +87,7 @@ IDs are referenced by the implementation plan and tests.
 
 ### Authentication & onboarding
 - **US-AUTH-01** As a new user I can sign up with email+password or Google and verify my email.
-- **US-AUTH-02** As a new user I can create a company by entering only its name and automatically start a 30-day trial without entering a credit card. Timezone (from my browser) and default units are pre-set, and a manager can change them in settings (US-CO-04; D-035).
+- **US-AUTH-02** As a new user I can create a company by entering only its name and automatically start a 30-day trial without entering a credit card. The trial is once per person (D-057): a later company by the same person (same verified email, ignoring case, `+` aliases and Gmail dots, or same account) gets `repeatTrialDays` (default 0: read-only with export until extended or paid). Timezone (from my browser) and default units are pre-set, and a manager can change them in settings (US-CO-04; D-035).
 - **US-AUTH-03** As an invited user I can accept an invitation and join the inviting company with the offered role.
 - **US-AUTH-04** As a user in several companies I can switch between them and always see which company I'm acting in.
 - **US-AUTH-05** As a user I can reset my password and sign out everywhere.

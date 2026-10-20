@@ -14,7 +14,10 @@ export default function SignUpPage() {
         <GoogleSignInButton />
         <p className="text-sm">
           Already have an account?{' '}
-          <Link className="text-blue-700 underline" href={ROUTES.login}>
+          <Link
+            className="inline-flex min-h-11 items-center text-link underline underline-offset-2"
+            href={ROUTES.login}
+          >
             Sign in
           </Link>
         </p>

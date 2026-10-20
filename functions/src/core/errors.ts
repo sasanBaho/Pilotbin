@@ -9,6 +9,9 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   EMAIL_NOT_VERIFIED: 'failed-precondition',
   COMPANY_LIMIT_REACHED: 'failed-precondition',
   RATE_LIMITED: 'resource-exhausted',
+  ENTITLEMENT_READ_ONLY: 'failed-precondition',
+  ENTITLEMENT_BLOCKED: 'failed-precondition',
+  STALE_VERSION: 'aborted',
   INTERNAL: 'internal',
 };
 

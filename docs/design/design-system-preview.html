@@ -1,0 +1,1427 @@
+<!doctype html>
+<html lang="en" class="opt-a">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pilotbin design system (proposal, revision 2)</title>
+    <style>
+      /* ===================================================================================
+         TOKENS. Plain CSS variables so this page opens offline with no build step; in the app
+         they become Tailwind v4 @theme variables (DESIGN_SYSTEM.md §5).
+         Brand tokens come in two options (A: mostly blue, B: mostly purple). Each option's raw
+         values are defined once per theme as --a-* / --b-*; .opt-a / .opt-b map them onto the
+         semantic tokens (--primary, --link, ...) that components use.
+         =================================================================================== */
+      :root {
+        color-scheme: light;
+        /* Neutrals */
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --surface-sunken: #f1f5f9;
+        --fg: #0f172a;
+        --fg-muted: #475569;
+        --border: #e2e8f0;
+        --border-strong: #64748b;
+        --disabled-fg: #475569;
+        --disabled-bg: #e2e8f0;
+
+        /* Focus: two-tone, never brand-coloured */
+        --focus-outer: #0f172a;
+        --focus-inner: #ffffff;
+
+        /* Status: semantic, independent of the brand */
+        --danger: #b91c1c;
+        --danger-fg: #991b1b;
+        --danger-bg: #fef2f2;
+        --success-fg: #166534;
+        --success-bg: #f0fdf4;
+        --warning-fg: #92400e;
+        --warning-bg: #fffbeb;
+        --info-fg: #334155;
+        --info-bg: #f1f5f9;
+
+        /* Option A: mostly blue, purple accents */
+        --a-primary: #4f46e5;
+        --a-primary-hover: #4338ca;
+        --a-on-primary: #ffffff;
+        --a-link: #2563eb;
+        --a-tint: #eff6ff;
+        --a-tint-fg: #1e40af;
+        --a-accent: #7c3aed;
+        --a-accent-tint: #f5f3ff;
+        --a-accent-tint-fg: #6d28d9;
+        --a-gradient: linear-gradient(135deg, #2563eb 0%, #4f46e5 55%, #7c3aed 100%);
+
+        /* Option B: mostly purple, blue accents */
+        --b-primary: #7c3aed;
+        --b-primary-hover: #6d28d9;
+        --b-on-primary: #ffffff;
+        --b-link: #6d28d9;
+        --b-tint: #f5f3ff;
+        --b-tint-fg: #5b21b6;
+        --b-accent: #2563eb;
+        --b-accent-tint: #eff6ff;
+        --b-accent-tint-fg: #1e40af;
+        --b-gradient: linear-gradient(135deg, #7c3aed 0%, #6d28d9 45%, #2563eb 100%);
+
+        /* Type: system fonts only */
+        --font-sans:
+          system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        --text-sm: 0.875rem;
+        --text-base: 1rem;
+        --text-lg: 1.125rem;
+        --text-xl: 1.25rem;
+        --text-2xl: 1.5rem;
+        --text-3xl: 1.875rem;
+        --leading-body: 1.5;
+        --leading-tight: 1.25;
+
+        /* Space: 4 px base */
+        --space-1: 4px;
+        --space-2: 8px;
+        --space-3: 12px;
+        --space-4: 16px;
+        --space-6: 24px;
+        --space-8: 32px;
+        --space-12: 48px;
+        --space-16: 64px;
+
+        --radius-control: 8px;
+        --radius-card: 12px;
+        --control-h: 48px;
+        --shadow-card: 0 1px 2px rgb(15 23 42 / 0.06), 0 1px 3px rgb(15 23 42 / 0.1);
+        --duration: 150ms;
+      }
+
+      /* Dark theme: the same token names, new values. Applied by the OS setting unless the page
+         is forced light, or by the switcher. */
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme='light']) {
+          color-scheme: dark;
+          --bg: #0f172a;
+          --surface: #1e293b;
+          --surface-sunken: #0b1220;
+          --fg: #f1f5f9;
+          --fg-muted: #cbd5e1;
+          --border: #334155;
+          --border-strong: #94a3b8;
+          --disabled-fg: #cbd5e1;
+          --disabled-bg: #334155;
+          --focus-outer: #fcd34d;
+          --focus-inner: #0f172a;
+          --danger: #fca5a5;
+          --danger-fg: #fecaca;
+          --danger-bg: #450a0a;
+          --success-fg: #bbf7d0;
+          --success-bg: #052e16;
+          --warning-fg: #fde68a;
+          --warning-bg: #451a03;
+          --info-fg: #e2e8f0;
+          --info-bg: #334155;
+          --a-primary: #818cf8;
+          --a-primary-hover: #a5b4fc;
+          --a-on-primary: #1e1b4b;
+          --a-link: #93c5fd;
+          --a-tint: #172554;
+          --a-tint-fg: #bfdbfe;
+          --a-accent: #c4b5fd;
+          --a-accent-tint: #2e1065;
+          --a-accent-tint-fg: #ddd6fe;
+          --a-gradient: linear-gradient(135deg, #1d4ed8 0%, #4338ca 55%, #6d28d9 100%);
+          --b-primary: #a78bfa;
+          --b-primary-hover: #c4b5fd;
+          --b-on-primary: #2e1065;
+          --b-link: #c4b5fd;
+          --b-tint: #2e1065;
+          --b-tint-fg: #ddd6fe;
+          --b-accent: #93c5fd;
+          --b-accent-tint: #172554;
+          --b-accent-tint-fg: #bfdbfe;
+          --b-gradient: linear-gradient(135deg, #6d28d9 0%, #5b21b6 45%, #1d4ed8 100%);
+          --shadow-card: none;
+        }
+      }
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+        --bg: #0f172a;
+        --surface: #1e293b;
+        --surface-sunken: #0b1220;
+        --fg: #f1f5f9;
+        --fg-muted: #cbd5e1;
+        --border: #334155;
+        --border-strong: #94a3b8;
+        --disabled-fg: #cbd5e1;
+        --disabled-bg: #334155;
+        --focus-outer: #fcd34d;
+        --focus-inner: #0f172a;
+        --danger: #fca5a5;
+        --danger-fg: #fecaca;
+        --danger-bg: #450a0a;
+        --success-fg: #bbf7d0;
+        --success-bg: #052e16;
+        --warning-fg: #fde68a;
+        --warning-bg: #451a03;
+        --info-fg: #e2e8f0;
+        --info-bg: #334155;
+        --a-primary: #818cf8;
+        --a-primary-hover: #a5b4fc;
+        --a-on-primary: #1e1b4b;
+        --a-link: #93c5fd;
+        --a-tint: #172554;
+        --a-tint-fg: #bfdbfe;
+        --a-accent: #c4b5fd;
+        --a-accent-tint: #2e1065;
+        --a-accent-tint-fg: #ddd6fe;
+        --a-gradient: linear-gradient(135deg, #1d4ed8 0%, #4338ca 55%, #6d28d9 100%);
+        --b-primary: #a78bfa;
+        --b-primary-hover: #c4b5fd;
+        --b-on-primary: #2e1065;
+        --b-link: #c4b5fd;
+        --b-tint: #2e1065;
+        --b-tint-fg: #ddd6fe;
+        --b-accent: #93c5fd;
+        --b-accent-tint: #172554;
+        --b-accent-tint-fg: #bfdbfe;
+        --b-gradient: linear-gradient(135deg, #6d28d9 0%, #5b21b6 45%, #1d4ed8 100%);
+        --shadow-card: none;
+      }
+
+      /* Map an option onto the semantic brand tokens. */
+      .opt-a {
+        --primary: var(--a-primary);
+        --primary-hover: var(--a-primary-hover);
+        --on-primary: var(--a-on-primary);
+        --link: var(--a-link);
+        --tint: var(--a-tint);
+        --tint-fg: var(--a-tint-fg);
+        --accent: var(--a-accent);
+        --accent-tint: var(--a-accent-tint);
+        --accent-tint-fg: var(--a-accent-tint-fg);
+        --gradient: var(--a-gradient);
+      }
+      .opt-b {
+        --primary: var(--b-primary);
+        --primary-hover: var(--b-primary-hover);
+        --on-primary: var(--b-on-primary);
+        --link: var(--b-link);
+        --tint: var(--b-tint);
+        --tint-fg: var(--b-tint-fg);
+        --accent: var(--b-accent);
+        --accent-tint: var(--b-accent-tint);
+        --accent-tint-fg: var(--b-accent-tint-fg);
+        --gradient: var(--b-gradient);
+      }
+
+      /* ===================================================================================
+         BASE
+         =================================================================================== */
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--font-sans);
+        font-size: var(--text-base);
+        line-height: var(--leading-body);
+        -webkit-text-size-adjust: 100%;
+      }
+      /* The focus ring: a 2 px inner ring in the page colour, then a 3 px outer ring (dark in
+         light mode, amber in dark mode). The inner ring separates it from any control fill, so
+         it is visible on blue, purple, white, and dark surfaces alike. The outline is kept so
+         Windows high-contrast mode still draws a ring. */
+      :focus-visible,
+      .is-focus {
+        outline: 3px solid var(--focus-outer);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 2px var(--focus-inner);
+      }
+      h1,
+      h2,
+      h3 {
+        line-height: var(--leading-tight);
+        margin: 0;
+      }
+      p {
+        margin: 0;
+      }
+      a {
+        color: var(--link);
+        text-underline-offset: 2px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+
+      /* ===================================================================================
+         COMPONENTS (each maps 1:1 to a components/ui file)
+         =================================================================================== */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+        width: 100%;
+        min-height: var(--control-h);
+        padding: var(--space-3) var(--space-4);
+        border-radius: var(--radius-control);
+        border: 1px solid transparent;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        transition:
+          background-color var(--duration),
+          border-color var(--duration);
+      }
+      .btn-primary {
+        background: var(--primary);
+        color: var(--on-primary);
+      }
+      .btn-primary:hover:not(:disabled),
+      .btn-primary.is-hover {
+        background: var(--primary-hover);
+      }
+      .btn-secondary {
+        background: var(--surface);
+        color: var(--fg);
+        border-color: var(--border-strong);
+      }
+      .btn-secondary:hover:not(:disabled),
+      .btn-secondary.is-hover {
+        background: var(--surface-sunken);
+      }
+      .btn-link {
+        background: none;
+        color: var(--link);
+        text-decoration: underline;
+        font-weight: 500;
+      }
+      .btn:disabled {
+        background: var(--disabled-bg);
+        color: var(--disabled-fg);
+        border-color: transparent;
+        cursor: not-allowed;
+      }
+      .btn-link:disabled {
+        background: none;
+      }
+
+      .spinner {
+        width: 18px;
+        height: 18px;
+        border: 2px solid currentColor;
+        border-right-color: transparent;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+        flex: none;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+      }
+      .label {
+        font-size: var(--text-sm);
+        font-weight: 600;
+      }
+      .hint {
+        font-size: var(--text-sm);
+        color: var(--fg-muted);
+      }
+      .input {
+        min-height: var(--control-h);
+        padding: var(--space-3);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-control);
+        background: var(--surface);
+        color: var(--fg);
+        font: inherit;
+      }
+      .input[aria-invalid='true'] {
+        border: 2px solid var(--danger);
+      }
+      .input:disabled {
+        background: var(--disabled-bg);
+        color: var(--disabled-fg);
+      }
+      .field-error {
+        display: flex;
+        gap: var(--space-1);
+        align-items: flex-start;
+        font-size: var(--text-sm);
+        color: var(--danger);
+        font-weight: 500;
+      }
+
+      .alert {
+        display: flex;
+        gap: var(--space-3);
+        align-items: flex-start;
+        padding: var(--space-3) var(--space-4);
+        border-radius: var(--radius-control);
+        border-left: 4px solid currentColor;
+      }
+      .alert strong {
+        display: block;
+      }
+      .alert-error {
+        background: var(--danger-bg);
+        color: var(--danger-fg);
+      }
+      .alert-success {
+        background: var(--success-bg);
+        color: var(--success-fg);
+      }
+      .alert-info {
+        background: var(--info-bg);
+        color: var(--info-fg);
+      }
+      .alert-warning {
+        background: var(--warning-bg);
+        color: var(--warning-fg);
+      }
+      .icon {
+        width: 20px;
+        height: 20px;
+        flex: none;
+        margin-top: 2px;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px var(--space-2);
+        border-radius: 999px;
+        font-size: var(--text-sm);
+        font-weight: 600;
+        background: var(--accent-tint);
+        color: var(--accent-tint-fg);
+      }
+      .badge-brand {
+        background: var(--tint);
+        color: var(--tint-fg);
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-card);
+        padding: var(--space-6);
+      }
+
+      .skeleton {
+        background: linear-gradient(
+          90deg,
+          var(--surface-sunken) 25%,
+          var(--border) 50%,
+          var(--surface-sunken) 75%
+        );
+        background-size: 200% 100%;
+        animation: shimmer 1.4s ease-in-out infinite;
+        border-radius: var(--radius-control);
+      }
+      @keyframes shimmer {
+        to {
+          background-position: -200% 0;
+        }
+      }
+
+      /* Decorative gradient: logo mark, header band, empty-state art. Never behind body text. */
+      .logo-mark {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: var(--gradient);
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .logo-mark svg {
+        width: 18px;
+        height: 18px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+        font-weight: 700;
+      }
+      .band {
+        height: 6px;
+        background: var(--gradient);
+      }
+
+      .empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: var(--space-3);
+        padding: var(--space-8) var(--space-4);
+      }
+      .empty-art {
+        width: 72px;
+        height: 72px;
+        border-radius: 20px;
+        display: grid;
+        place-items: center;
+        background: var(--gradient);
+        color: #ffffff;
+      }
+      .empty-art svg {
+        width: 36px;
+        height: 36px;
+      }
+
+      .company-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+      .company-row {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        min-height: 64px;
+        padding: var(--space-3) var(--space-4);
+        background: var(--surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-control);
+        color: var(--fg);
+        text-decoration: none;
+      }
+      .company-row:hover {
+        background: var(--surface-sunken);
+      }
+      .avatar {
+        width: 40px;
+        height: 40px;
+        border-radius: var(--radius-control);
+        background: var(--tint);
+        color: var(--tint-fg);
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        flex: none;
+      }
+      .company-row .name {
+        font-weight: 600;
+      }
+      .company-row .meta {
+        font-size: var(--text-sm);
+        color: var(--fg-muted);
+      }
+      .chev {
+        margin-left: auto;
+        width: 20px;
+        height: 20px;
+        color: var(--fg-muted);
+      }
+
+      /* ===================================================================================
+         PREVIEW CHROME
+         =================================================================================== */
+      .page {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: var(--space-6) var(--space-4) var(--space-16);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-12);
+      }
+      .doc-section {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+      }
+      .doc-section > h2 {
+        font-size: var(--text-2xl);
+        padding-bottom: var(--space-2);
+        border-bottom: 1px solid var(--border);
+      }
+      .muted {
+        color: var(--fg-muted);
+      }
+      .small {
+        font-size: var(--text-sm);
+      }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.8125rem;
+      }
+      .grid {
+        display: grid;
+        gap: var(--space-4);
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      }
+      .compare {
+        display: grid;
+        gap: var(--space-6);
+        grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+      }
+      .option-card {
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-card);
+        overflow: hidden;
+        background: var(--bg);
+      }
+      .option-card .option-body {
+        padding: var(--space-6) var(--space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+      }
+      .option-title {
+        font-size: var(--text-xl);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: var(--text-sm);
+      }
+      th,
+      td {
+        text-align: left;
+        padding: var(--space-2) var(--space-3);
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
+      }
+      td.ratio {
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .chip {
+        display: inline-block;
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        border: 1px solid var(--border-strong);
+        vertical-align: -3px;
+        margin-right: var(--space-1);
+      }
+      .scroll-x {
+        overflow-x: auto;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-3);
+        align-items: center;
+      }
+      .toolbar {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: var(--bg);
+        border-bottom: 1px solid var(--border);
+      }
+      .toolbar .inner {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: var(--space-2) var(--space-4);
+        display: flex;
+        gap: var(--space-2) var(--space-4);
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .toolbar .btn {
+        width: auto;
+        min-height: 44px;
+      }
+      .toolbar .btn[aria-pressed='true'] {
+        background: var(--fg);
+        color: var(--bg);
+      }
+      .toolbar .group {
+        display: flex;
+        gap: var(--space-2);
+        align-items: center;
+        flex-wrap: wrap;
+      }
+
+      .frames {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-6);
+        align-items: flex-start;
+      }
+      .frame {
+        max-width: 100%;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+      .frame-label {
+        font-size: var(--text-sm);
+        font-weight: 600;
+        color: var(--fg-muted);
+      }
+      .phone,
+      .desktop {
+        border: 1px solid var(--border-strong);
+        background: var(--bg);
+        overflow: hidden;
+      }
+      .phone {
+        width: 360px;
+        max-width: 100%;
+        min-height: 600px;
+        border-radius: 20px;
+      }
+      .desktop {
+        width: 760px;
+        max-width: 100%;
+        min-height: 460px;
+        border-radius: 10px;
+      }
+      .appbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+        padding: var(--space-3) var(--space-4);
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+      }
+      .appbar .acct {
+        font-size: var(--text-sm);
+        color: var(--fg-muted);
+      }
+      .screen {
+        padding: var(--space-6) var(--space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-6);
+      }
+      .desktop .screen {
+        max-width: 440px;
+        margin: var(--space-8) auto;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-card);
+        padding: var(--space-8);
+        gap: var(--space-4);
+      }
+      .screen h1 {
+        font-size: var(--text-2xl);
+      }
+      .desktop .screen h1 {
+        font-size: var(--text-3xl);
+      }
+      .tz {
+        font-size: var(--text-sm);
+        color: var(--fg-muted);
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <div class="inner">
+        <span class="brand"
+          ><span class="logo-mark" aria-hidden="true"
+            ><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.25">
+              <path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9Zm0 0 2-5h12l2 5M9 13h6" /></svg
+          ></span>
+          Pilotbin design system, revision 2</span
+        >
+        <div class="group" role="group" aria-label="Option">
+          <span class="muted small">Option:</span>
+          <button class="btn btn-secondary" type="button" data-set-option="a" aria-pressed="true">
+            A · blue
+          </button>
+          <button class="btn btn-secondary" type="button" data-set-option="b" aria-pressed="false">
+            B · purple
+          </button>
+        </div>
+        <div class="group" role="group" aria-label="Theme">
+          <span class="muted small">Theme:</span>
+          <button class="btn btn-secondary" type="button" data-set-theme="" aria-pressed="true">
+            System
+          </button>
+          <button class="btn btn-secondary" type="button" data-set-theme="light" aria-pressed="false">
+            Light
+          </button>
+          <button class="btn btn-secondary" type="button" data-set-theme="dark" aria-pressed="false">
+            Dark
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <main class="page">
+      <section class="doc-section" aria-labelledby="intro">
+        <h2 id="intro">What changed in revision 2</h2>
+        <p>
+          The green brand is replaced by blue and purple, offered as two options to choose from.
+          The focus ring is now a two-tone ring that is neither blue nor purple. Status colours stay
+          semantic: green for success, amber for warning, red for errors, and neutral slate for
+          information. Everything else is unchanged: system fonts, 4&nbsp;px spacing, 48&nbsp;px
+          controls, no dependencies, the same screen flow. The "Option" switch above applies A or B
+          to every section below the comparison.
+        </p>
+      </section>
+
+      <!-- ============================== A vs B ============================== -->
+      <section class="doc-section" aria-labelledby="compare">
+        <h2 id="compare">Option A and option B, side by side</h2>
+        <div class="compare">
+          <div class="option-card opt-a">
+            <div class="band" aria-hidden="true"></div>
+            <div class="option-body">
+              <h3 class="option-title">A: mostly blue, purple accents</h3>
+              <p class="muted">
+                Indigo actions, blue links and highlights; purple only for small accents (badges,
+                one end of the gradient).
+              </p>
+              <div class="field">
+                <label class="label" for="ca1">Company name</label>
+                <input class="input" id="ca1" value="Maple Hardware" />
+              </div>
+              <button class="btn btn-primary" type="button">Create company</button>
+              <button class="btn btn-secondary" type="button">Resend email</button>
+              <div class="row">
+                <a href="#compare">A link</a>
+                <span class="badge badge-brand">Manager</span>
+                <span class="badge">New</span>
+              </div>
+              <div class="card empty">
+                <div class="empty-art" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                    <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6" />
+                  </svg>
+                </div>
+                <p><strong>No companies yet</strong></p>
+              </div>
+              <div class="scroll-x" role="region" tabindex="0" aria-label="Option A contrast table">
+                <table>
+                  <caption class="sr-only">
+                    Option A contrast ratios
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th>Pair</th>
+                      <th>Light</th>
+                      <th>Dark</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Button text on primary</td>
+                      <td class="ratio">6.29:1</td>
+                      <td class="ratio">5.36:1</td>
+                    </tr>
+                    <tr>
+                      <td>Button text on hover</td>
+                      <td class="ratio">7.90:1</td>
+                      <td class="ratio">8.02:1</td>
+                    </tr>
+                    <tr>
+                      <td>Link on surface / page</td>
+                      <td class="ratio">5.17 / 4.94:1</td>
+                      <td class="ratio">8.11 / 9.90:1</td>
+                    </tr>
+                    <tr>
+                      <td>Brand badge / avatar</td>
+                      <td class="ratio">8.01:1</td>
+                      <td class="ratio">10.34:1</td>
+                    </tr>
+                    <tr>
+                      <td>Purple badge</td>
+                      <td class="ratio">6.48:1</td>
+                      <td class="ratio">10.97:1</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="option-card opt-b">
+            <div class="band" aria-hidden="true"></div>
+            <div class="option-body">
+              <h3 class="option-title">B: mostly purple, blue accents</h3>
+              <p class="muted">
+                Violet actions, links and highlights; blue only for small accents (badges, one end
+                of the gradient).
+              </p>
+              <div class="field">
+                <label class="label" for="cb1">Company name</label>
+                <input class="input" id="cb1" value="Maple Hardware" />
+              </div>
+              <button class="btn btn-primary" type="button">Create company</button>
+              <button class="btn btn-secondary" type="button">Resend email</button>
+              <div class="row">
+                <a href="#compare">A link</a>
+                <span class="badge badge-brand">Manager</span>
+                <span class="badge">New</span>
+              </div>
+              <div class="card empty">
+                <div class="empty-art" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                    <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6" />
+                  </svg>
+                </div>
+                <p><strong>No companies yet</strong></p>
+              </div>
+              <div class="scroll-x" role="region" tabindex="0" aria-label="Option B contrast table">
+                <table>
+                  <caption class="sr-only">
+                    Option B contrast ratios
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th>Pair</th>
+                      <th>Light</th>
+                      <th>Dark</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Button text on primary</td>
+                      <td class="ratio">5.70:1</td>
+                      <td class="ratio">5.60:1</td>
+                    </tr>
+                    <tr>
+                      <td>Button text on hover</td>
+                      <td class="ratio">7.10:1</td>
+                      <td class="ratio">8.25:1</td>
+                    </tr>
+                    <tr>
+                      <td>Link on surface / page</td>
+                      <td class="ratio">7.10 / 6.79:1</td>
+                      <td class="ratio">7.92 / 9.67:1</td>
+                    </tr>
+                    <tr>
+                      <td>Brand badge / avatar</td>
+                      <td class="ratio">8.19:1</td>
+                      <td class="ratio">10.97:1</td>
+                    </tr>
+                    <tr>
+                      <td>Blue badge</td>
+                      <td class="ratio">8.01:1</td>
+                      <td class="ratio">10.34:1</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================== PALETTE ============================== -->
+      <section class="doc-section" aria-labelledby="palette">
+        <h2 id="palette">Full palette and contrast</h2>
+        <p class="muted">
+          WCAG 2.2 ratios. Text needs 4.5:1; borders and focus rings 3:1. Every pair passes AA in
+          both themes and both options.
+        </p>
+        <div class="scroll-x" role="region" tabindex="0" aria-label="Full palette table">
+          <table>
+            <thead>
+              <tr>
+                <th>Token</th>
+                <th>Light</th>
+                <th>Dark</th>
+                <th>Contrast (light / dark)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>A primary (button), text on it</td>
+                <td><span class="chip" style="background: #4f46e5"></span>#4F46E5, white</td>
+                <td><span class="chip" style="background: #818cf8"></span>#818CF8, #1E1B4B</td>
+                <td>6.29 / 5.36</td>
+              </tr>
+              <tr>
+                <td>A link and brand blue</td>
+                <td><span class="chip" style="background: #2563eb"></span>#2563EB</td>
+                <td><span class="chip" style="background: #93c5fd"></span>#93C5FD</td>
+                <td>5.17 / 8.11 (on surface)</td>
+              </tr>
+              <tr>
+                <td>A purple accent (badge)</td>
+                <td>#6D28D9 on #F5F3FF</td>
+                <td>#DDD6FE on #2E1065</td>
+                <td>6.48 / 10.97</td>
+              </tr>
+              <tr>
+                <td>B primary (button), text on it</td>
+                <td><span class="chip" style="background: #7c3aed"></span>#7C3AED, white</td>
+                <td><span class="chip" style="background: #a78bfa"></span>#A78BFA, #2E1065</td>
+                <td>5.70 / 5.60</td>
+              </tr>
+              <tr>
+                <td>B link and brand purple</td>
+                <td><span class="chip" style="background: #6d28d9"></span>#6D28D9</td>
+                <td><span class="chip" style="background: #c4b5fd"></span>#C4B5FD</td>
+                <td>7.10 / 7.92 (on surface)</td>
+              </tr>
+              <tr>
+                <td>B blue accent (badge)</td>
+                <td>#1E40AF on #EFF6FF</td>
+                <td>#BFDBFE on #172554</td>
+                <td>8.01 / 10.34</td>
+              </tr>
+              <tr>
+                <td>Body text</td>
+                <td><span class="chip" style="background: #0f172a"></span>#0F172A</td>
+                <td><span class="chip" style="background: #f1f5f9"></span>#F1F5F9</td>
+                <td>17.85 / 13.35</td>
+              </tr>
+              <tr>
+                <td>Secondary text</td>
+                <td><span class="chip" style="background: #475569"></span>#475569</td>
+                <td><span class="chip" style="background: #cbd5e1"></span>#CBD5E1</td>
+                <td>7.58 / 9.85</td>
+              </tr>
+              <tr>
+                <td>Input border</td>
+                <td><span class="chip" style="background: #64748b"></span>#64748B</td>
+                <td><span class="chip" style="background: #94a3b8"></span>#94A3B8</td>
+                <td>4.76 / 5.71 (needs 3)</td>
+              </tr>
+              <tr>
+                <td>Disabled</td>
+                <td>#475569 on #E2E8F0</td>
+                <td>#CBD5E1 on #334155</td>
+                <td>6.15 / 6.97</td>
+              </tr>
+              <tr>
+                <td>Success (green)</td>
+                <td>#166534 on #F0FDF4</td>
+                <td>#BBF7D0 on #052E16</td>
+                <td>6.81 / 12.30</td>
+              </tr>
+              <tr>
+                <td>Warning (amber)</td>
+                <td>#92400E on #FFFBEB</td>
+                <td>#FDE68A on #451A03</td>
+                <td>6.84 / 12.03</td>
+              </tr>
+              <tr>
+                <td>Error (red), alert / field</td>
+                <td>#991B1B on #FEF2F2 / #B91C1C</td>
+                <td>#FECACA on #450A0A / #FCA5A5</td>
+                <td>7.60, 6.47 / 11.16, 7.71</td>
+              </tr>
+              <tr>
+                <td>Info (neutral slate, not brand)</td>
+                <td>#334155 on #F1F5F9</td>
+                <td>#E2E8F0 on #334155</td>
+                <td>9.45 / 8.40</td>
+              </tr>
+              <tr>
+                <td>Gradient, white text on any point</td>
+                <td>#2563EB → #7C3AED</td>
+                <td>#1D4ED8 → #6D28D9</td>
+                <td>≥ 5.17 / ≥ 6.70 (decorative use only)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ============================== FOCUS ============================== -->
+      <section class="doc-section" aria-labelledby="focus">
+        <h2 id="focus">Focus ring on every control</h2>
+        <p class="muted">
+          Two-tone: a 2&nbsp;px inner ring in the page colour, then a 3&nbsp;px outer ring. Light
+          mode: white inside, near-black (#0F172A) outside. Dark mode: near-black inside, amber
+          (#FCD34D) outside. Outer ring vs page 17.06:1 light / 12.38:1 dark; inner ring vs button
+          fill 5.70–6.29:1 light / 5.98–6.56:1 dark; outer vs inner 17.85:1 / 12.38:1. Shown here
+          forced on; press Tab to see the real one.
+        </p>
+        <div class="grid">
+          <div class="stack">
+            <button class="btn btn-primary is-focus" type="button">Primary button</button>
+            <button class="btn btn-secondary is-focus" type="button">Secondary button</button>
+            <button class="btn btn-link is-focus" type="button">Link button</button>
+          </div>
+          <div class="stack">
+            <div class="field">
+              <label class="label" for="fx1">Text field</label>
+              <input class="input is-focus" id="fx1" value="Maple Hardware" />
+            </div>
+            <div class="field">
+              <label class="label" for="fx2">Text field with error</label>
+              <input
+                class="input is-focus"
+                id="fx2"
+                aria-invalid="true"
+                aria-describedby="fx2e"
+                value="M"
+              />
+              <p class="field-error" id="fx2e">Use at least 2 characters.</p>
+            </div>
+            <p><a class="is-focus" href="#focus">Inline link</a></p>
+          </div>
+          <div class="stack">
+            <a class="company-row is-focus" href="#focus">
+              <span class="avatar" aria-hidden="true">M</span>
+              <span><span class="name">Company row</span><br /><span class="meta">Manager</span></span>
+            </a>
+            <div class="opt-b stack">
+              <button class="btn btn-primary is-focus" type="button">Primary, option B</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================== TYPE + SPACE ============================== -->
+      <section class="doc-section" aria-labelledby="type">
+        <h2 id="type">Type and spacing (unchanged)</h2>
+        <div class="grid">
+          <div class="stack">
+            <span style="font-size: var(--text-3xl); font-weight: 700">Create your company</span>
+            <span class="small muted">3xl 30&nbsp;px / 700, page title on desktop</span>
+            <span style="font-size: var(--text-2xl); font-weight: 700">Create your company</span>
+            <span class="small muted">2xl 24&nbsp;px / 700, page title on phone</span>
+            <span style="font-size: var(--text-xl); font-weight: 600">Your companies</span>
+            <span class="small muted">xl 20&nbsp;px / 600, section title</span>
+            <span>Body 16&nbsp;px, line height 1.5</span>
+            <span class="small">Small 14&nbsp;px, for hints and labels; never smaller</span>
+          </div>
+          <div class="stack small">
+            <p>System font stack. Sizes in rem, so the phone's text-size setting applies.</p>
+            <p>
+              Spacing on a 4&nbsp;px grid: 4, 8, 12, 16, 24, 32, 48, 64. Controls 48&nbsp;px tall
+              (44&nbsp;px minimum for any tap target). Radius 8 (controls), 12 (cards). Onboarding
+              is one column, max 440&nbsp;px.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================== COMPONENTS ============================== -->
+      <section class="doc-section" aria-labelledby="components">
+        <h2 id="components">Components and states (current option)</h2>
+        <div class="grid">
+          <div class="stack">
+            <span class="label">Buttons</span>
+            <button class="btn btn-primary" type="button">Create company</button>
+            <button class="btn btn-primary is-hover" type="button">Hover</button>
+            <button class="btn btn-primary" type="button" disabled aria-busy="true">
+              <span class="spinner" aria-hidden="true"></span>Creating…
+            </button>
+            <button class="btn btn-secondary" type="button">Resend email</button>
+            <button class="btn btn-secondary" type="button" disabled>Resend email (42 s)</button>
+            <button class="btn btn-link" type="button">Sign out</button>
+          </div>
+          <div class="stack">
+            <span class="label">Fields</span>
+            <div class="field">
+              <label class="label" for="f1">Company name</label>
+              <p class="hint" id="f1h">The name your team will see. You can change it later.</p>
+              <input class="input" id="f1" aria-describedby="f1h" value="" />
+            </div>
+            <div class="field">
+              <label class="label" for="f3">Company name</label>
+              <input
+                class="input"
+                id="f3"
+                aria-invalid="true"
+                aria-describedby="f3e"
+                value="M"
+              />
+              <p class="field-error" id="f3e">
+                <svg class="icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                  <path
+                    fill-rule="evenodd"
+                    d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-8-5a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0v-4.5A.75.75 0 0 1 10 5Zm0 10a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"
+                  />
+                </svg>
+                Use at least 2 characters.
+              </p>
+            </div>
+            <div class="field">
+              <label class="label" for="f4">Company name</label>
+              <input class="input" id="f4" value="Maple Hardware" disabled />
+            </div>
+          </div>
+          <div class="stack">
+            <span class="label">Status messages (not brand-coloured)</span>
+            <div class="alert alert-error">
+              <div>
+                <strong>We couldn't create your company.</strong>Check your connection and try
+                again. Trying again won't create it twice.
+              </div>
+            </div>
+            <div class="alert alert-success"><div>We sent a new verification email.</div></div>
+            <div class="alert alert-warning">
+              <div>You've reached the limit for new companies.</div>
+            </div>
+            <div class="alert alert-info"><div>Your free trial starts today. No card needed.</div></div>
+          </div>
+          <div class="stack">
+            <span class="label">Loading and empty state</span>
+            <div class="card stack" aria-busy="true">
+              <p role="status" class="row muted">
+                <span class="spinner" aria-hidden="true"></span>Loading your companies…
+              </p>
+              <div class="skeleton" style="height: 56px"></div>
+            </div>
+            <div class="card empty">
+              <div class="empty-art" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                  <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6" />
+                </svg>
+              </div>
+              <h3 style="font-size: var(--text-xl)">No companies yet</h3>
+              <p class="muted">Create your company to start tracking stock.</p>
+              <button class="btn btn-primary" type="button">Create your company</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================== FLOW ============================== -->
+      <section class="doc-section" aria-labelledby="flow">
+        <h2 id="flow">Task 8 screens (current option)</h2>
+        <p class="muted">
+          Same flow and copy as approved; only the colours changed. The decorative gradient appears
+          in the logo mark and the thin band above the header, never behind text.
+        </p>
+
+        <div class="frames">
+          <div class="frame">
+            <span class="frame-label">A. Not verified, phone</span>
+            <div class="phone">
+              <div class="band" aria-hidden="true"></div>
+              <div class="appbar">
+                <span class="brand"
+                  ><span class="logo-mark" aria-hidden="true"
+                    ><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.25">
+                      <path
+                        d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9Zm0 0 2-5h12l2 5M9 13h6"
+                      /></svg></span
+                  >Pilotbin</span
+                >
+              </div>
+              <div class="screen">
+                <h1>Check your email</h1>
+                <p>
+                  We sent a link to <strong>sam@maplehardware.ca</strong>. Open it on any device,
+                  then come back here.
+                </p>
+                <div class="alert alert-success"><div>We sent a new verification email.</div></div>
+                <div class="stack">
+                  <button class="btn btn-primary" type="button">I've verified my email</button>
+                  <button class="btn btn-secondary" type="button" disabled>
+                    Resend email (42 s)
+                  </button>
+                  <button class="btn btn-link" type="button">Sign out</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="frame">
+            <span class="frame-label">B. Create company, phone, submitting</span>
+            <div class="phone">
+              <div class="band" aria-hidden="true"></div>
+              <div class="appbar">
+                <span class="brand"
+                  ><span class="logo-mark" aria-hidden="true"
+                    ><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.25">
+                      <path
+                        d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9Zm0 0 2-5h12l2 5M9 13h6"
+                      /></svg></span
+                  >Pilotbin</span
+                ><span class="acct">sam@maplehardware.ca</span>
+              </div>
+              <div class="screen">
+                <div class="stack">
+                  <h1>Create your company</h1>
+                  <p class="muted">Your 30-day free trial starts today. No card needed.</p>
+                </div>
+                <div class="field">
+                  <label class="label" for="b2">Company name</label>
+                  <p class="hint" id="b2h">The name your team will see. You can change it later.</p>
+                  <input class="input" id="b2" aria-describedby="b2h" value="Maple Hardware" readonly />
+                </div>
+                <p class="tz">Time zone: America/Toronto (from this device)</p>
+                <button class="btn btn-primary" type="button" disabled aria-busy="true">
+                  <span class="spinner" aria-hidden="true"></span>Creating your company…
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="frame">
+            <span class="frame-label">C. Picker, phone</span>
+            <div class="phone">
+              <div class="band" aria-hidden="true"></div>
+              <div class="appbar">
+                <span class="brand"
+                  ><span class="logo-mark" aria-hidden="true"
+                    ><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.25">
+                      <path
+                        d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9Zm0 0 2-5h12l2 5M9 13h6"
+                      /></svg></span
+                  >Pilotbin</span
+                ><span class="acct">sam@maplehardware.ca</span>
+              </div>
+              <div class="screen">
+                <h1>Choose a company</h1>
+                <ul class="company-list">
+                  <li>
+                    <a class="company-row" href="#flow">
+                      <span class="avatar" aria-hidden="true">M</span>
+                      <span
+                        ><span class="name">Maple Hardware</span><br /><span class="meta"
+                          >Manager</span
+                        ></span
+                      >
+                      <svg class="chev" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path
+                          fill-rule="evenodd"
+                          d="M7.2 14.8a.75.75 0 0 1 0-1.06L10.94 10 7.2 6.27a.75.75 0 1 1 1.06-1.06l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0Z"
+                        />
+                      </svg>
+                    </a>
+                  </li>
+                  <li>
+                    <a class="company-row" href="#flow">
+                      <span class="avatar" aria-hidden="true">L</span>
+                      <span
+                        ><span class="name">Lakeside Café</span><br /><span class="meta"
+                          >Employee</span
+                        ></span
+                      >
+                      <svg class="chev" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path
+                          fill-rule="evenodd"
+                          d="M7.2 14.8a.75.75 0 0 1 0-1.06L10.94 10 7.2 6.27a.75.75 0 1 1 1.06-1.06l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0Z"
+                        />
+                      </svg>
+                    </a>
+                  </li>
+                </ul>
+                <button class="btn btn-secondary" type="button">Create another company</button>
+                <button class="btn btn-link" type="button">Sign out</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="frame">
+            <span class="frame-label">D. At the cap, desktop</span>
+            <div class="desktop">
+              <div class="band" aria-hidden="true"></div>
+              <div class="appbar">
+                <span class="brand"
+                  ><span class="logo-mark" aria-hidden="true"
+                    ><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.25">
+                      <path
+                        d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9Zm0 0 2-5h12l2 5M9 13h6"
+                      /></svg></span
+                  >Pilotbin</span
+                ><span class="acct">sam@maplehardware.ca · Sign out</span>
+              </div>
+              <div class="screen">
+                <h1>Create your company</h1>
+                <div class="alert alert-warning">
+                  <div>
+                    <strong>You've reached the limit for new companies.</strong>You can still open
+                    the companies you belong to.
+                  </div>
+                </div>
+                <a class="btn btn-primary" href="#flow">Go to your companies</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="frame">
+            <span class="frame-label">E. Request failed, desktop</span>
+            <div class="desktop">
+              <div class="band" aria-hidden="true"></div>
+              <div class="appbar">
+                <span class="brand"
+                  ><span class="logo-mark" aria-hidden="true"
+                    ><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.25">
+                      <path
+                        d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9Zm0 0 2-5h12l2 5M9 13h6"
+                      /></svg></span
+                  >Pilotbin</span
+                ><span class="acct">sam@maplehardware.ca · Sign out</span>
+              </div>
+              <div class="screen">
+                <h1>Create your company</h1>
+                <div class="alert alert-error">
+                  <div>
+                    <strong>We couldn't create your company.</strong>Check your connection and try
+                    again. Trying again won't create it twice.
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="label" for="e1">Company name</label>
+                  <input class="input" id="e1" value="Maple Hardware" />
+                </div>
+                <button class="btn btn-primary" type="button">Try again</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      // Preview controls only.
+      const html = document.documentElement;
+      const press = (group, active) =>
+        group.forEach((b) => b.setAttribute('aria-pressed', String(b === active)));
+      const options = document.querySelectorAll('[data-set-option]');
+      options.forEach((button) =>
+        button.addEventListener('click', () => {
+          html.classList.remove('opt-a', 'opt-b');
+          html.classList.add(`opt-${button.getAttribute('data-set-option')}`);
+          press(options, button);
+        }),
+      );
+      const themes = document.querySelectorAll('[data-set-theme]');
+      themes.forEach((button) =>
+        button.addEventListener('click', () => {
+          const theme = button.getAttribute('data-set-theme');
+          if (theme) html.setAttribute('data-theme', theme);
+          else html.removeAttribute('data-theme');
+          press(themes, button);
+        }),
+      );
+    </script>
+  </body>
+</html>

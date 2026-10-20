@@ -8,6 +8,7 @@ import {
   planDocSchema,
   platformConfigDocSchema,
   subscriptionDocSchema,
+  trialClaimDocSchema,
   userDocSchema,
 } from './documents';
 
@@ -93,6 +94,13 @@ export const COLLECTION_REGISTRY = [
     path: 'platformConfig/{docId}',
     schema: platformConfigDocSchema,
     read: 'none', // server-only (D-040)
+    clientWrite: 'none',
+    phase: 1,
+  },
+  {
+    path: 'trialClaims/{claimId}',
+    schema: trialClaimDocSchema,
+    read: 'none', // server-only; keyed hashes, never the email (D-057)
     clientWrite: 'none',
     phase: 1,
   },

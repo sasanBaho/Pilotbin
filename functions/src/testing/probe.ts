@@ -10,6 +10,7 @@ import { db } from '../core/admin';
 import { writeAudit } from '../core/audit';
 import { createCallableDefiner } from '../core/callable';
 import { reverifyInTransaction } from '../core/company-context';
+import { TRIAL_CLAIM_HMAC_KEY, trialClaimKey } from '../core/secrets';
 import { createCompany } from '../features/company/service/create-company';
 import { PROBE_MANIFEST, PROBE_MARKER } from './probe-manifest';
 
@@ -27,11 +28,11 @@ export function assertProbeRuntime(env: NodeJS.ProcessEnv = process.env): void {
 assertProbeRuntime();
 
 /**
- * Probe operations carry the classes real ones will (read, write), so the Phase 1 entitlement
- * step, which only serves `account`, is replaced by one that allows all classes. Entitlement is
- * therefore NOT exercised by the probe; the Phase 2 resolver brings its own tests.
+ * Probe operations carry real classes (read, write) but their tenant fixtures have no
+ * subscription, so the entitlement step is a no-op here. Entitlement is NOT exercised by the
+ * probe; the resolver (D-059) is tested through updateCompany and its own unit tests.
  */
-const defineProbe = createCallableDefiner(PROBE_MANIFEST, { supportsClass: () => true });
+const defineProbe = createCallableDefiner(PROBE_MANIFEST, { check: () => Promise.resolve() });
 
 export const probeMemberRead = defineProbe({
   name: 'probeMemberRead',
@@ -70,5 +71,7 @@ export const probeCreateCompanyFault = defineProbe({
       writeAudit: () => {
         throw new Error('Injected failure after the company documents were queued');
       },
+      trialClaimKey,
     }),
+  secrets: [TRIAL_CLAIM_HMAC_KEY],
 });

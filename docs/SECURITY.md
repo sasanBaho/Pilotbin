@@ -199,6 +199,7 @@ Effect: expired-trial or limit-exceeded companies cannot consume storage; arbitr
 | Secret / config | Where it lives | Never |
 |---|---|---|
 | Firebase **web config** (apiKey, authDomain, projectId…) | Vercel/`NEXT_PUBLIC_*` env (public by design; protected by rules, App Check, API-key restrictions) | — |
+| `TRIAL_CLAIM_HMAC_KEY` (trial-claim hashing key, D-057) | **Secret Manager**, bound only to `createCompany` via `defineSecret`; the emulators use a public test key that the code refuses outside the emulator | Vercel, repo, browser, logs |
 | Stripe secret key, webhook signing secret (later) | **Secret Manager**, bound only to billing functions via `defineSecret` | Vercel, repo, browser, logs |
 | Email/SMS/push provider keys (later) | Secret Manager, bound only to the notification dispatcher | Vercel, repo, browser |
 | Service-account JSON keys | **Do not create them.** Functions use their runtime identity; CI uses GitHub OIDC → Workload Identity Federation | Repo, CI secrets, laptops |

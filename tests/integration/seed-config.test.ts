@@ -78,6 +78,94 @@ describe('scripts/seed-config.mjs (D-031)', () => {
     expect((await read('platformConfig/global'))?.['trialDays']).toBe(30);
   });
 
+  describe('--add-missing (D-057: adding a new config key to a live project)', () => {
+    /** A config seeded before repeatTrialDays existed, with an owner-changed trialDays. */
+    async function legacyConfig() {
+      const legacy = Object.fromEntries(
+        Object.entries(SEED['platformConfig/global'] ?? {}).filter(
+          ([key]) => key !== 'repeatTrialDays',
+        ),
+      );
+      await asAdmin(env, async (db) => {
+        await setDoc(doc(db, 'platformConfig/global'), {
+          ...legacy,
+          trialDays: 14,
+          updatedBy: 'owner',
+        });
+      });
+    }
+
+    it('adds only the missing keys and never changes existing values', async () => {
+      await legacyConfig();
+      const before = await read('platformConfig/global');
+      const { stdout } = await seed(['--project', PROJECT_ID, '--add-missing', '--apply']);
+      expect(stdout).toContain('added  platformConfig/global: repeatTrialDays');
+      const after = await read('platformConfig/global');
+      expect(after?.['repeatTrialDays']).toBe(0);
+      expect(after?.['trialDays']).toBe(14);
+      expect(after?.['defaultUnits']).toEqual(before?.['defaultUnits']);
+      expect(after?.['updatedBy']).toBe('seed-config');
+      expect(platformConfigDocSchema.safeParse(after).success).toBe(true);
+      // plans/trial was missing, so it is created as usual.
+      expect(planDocSchema.parse(await read('plans/trial'))).toMatchObject(
+        SEED['plans/trial'] ?? {},
+      );
+    });
+
+    it('is a dry run without --apply, and a no-op once nothing is missing', async () => {
+      await legacyConfig();
+      const before = await read('platformConfig/global');
+      const dry = await seed(['--project', PROJECT_ID, '--add-missing']);
+      expect(dry.stdout).toContain('would add to platformConfig/global: {"repeatTrialDays":0}');
+      expect(await read('platformConfig/global')).toEqual(before);
+      await seed(['--project', PROJECT_ID, '--add-missing', '--apply']);
+      const again = await seed(['--project', PROJECT_ID, '--add-missing', '--apply']);
+      expect(again.stdout).toContain('ok     platformConfig/global (no missing keys)');
+    });
+  });
+
+  describe('--set <key>', () => {
+    it('replaces exactly the named key with the fixture value', async () => {
+      await seed(['--project', PROJECT_ID, '--apply']);
+      await asAdmin(env, async (db) => {
+        await setDoc(
+          doc(db, 'platformConfig/global'),
+          { repeatTrialDays: 7, trialDays: 21 },
+          { merge: true },
+        );
+      });
+      const dry = await seed(['--project', PROJECT_ID, '--set', 'repeatTrialDays']);
+      expect(dry.stdout).toContain('would set platformConfig/global.repeatTrialDays: 7 → 0');
+      expect((await read('platformConfig/global'))?.['repeatTrialDays']).toBe(7);
+      await seed(['--project', PROJECT_ID, '--set', 'repeatTrialDays', '--apply']);
+      const after = await read('platformConfig/global');
+      expect(after?.['repeatTrialDays']).toBe(0);
+      expect(after?.['trialDays']).toBe(21);
+    });
+
+    it.each([
+      ['a key no seed document defines', ['--set', 'freeForever']],
+      ['a script-owned key', ['--set', 'updatedBy']],
+      ['a missing key name', ['--set']],
+      ['two modes at once', ['--set', 'repeatTrialDays', '--add-missing']],
+      ['--overwrite with --add-missing', ['--overwrite', '--add-missing']],
+    ])('refuses %s and writes nothing', async (_label, args) => {
+      await seed(['--project', PROJECT_ID, '--apply']);
+      const before = await read('platformConfig/global');
+      await expect(seed(['--project', PROJECT_ID, ...args, '--apply'])).rejects.toMatchObject({
+        code: 1,
+      });
+      expect(await read('platformConfig/global')).toEqual(before);
+    });
+
+    it('refuses when the document does not exist yet', async () => {
+      await expect(
+        seed(['--project', PROJECT_ID, '--set', 'repeatTrialDays', '--apply']),
+      ).rejects.toMatchObject({ code: 1 });
+      expect(await read('platformConfig/global')).toBeUndefined();
+    });
+  });
+
   it.each([
     ['no --project', []],
     ['a non-demo project under the emulator', ['--project', 'pilotbin-prod', '--apply']],

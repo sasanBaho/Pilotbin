@@ -1,0 +1,62 @@
+'use client';
+
+import type { User } from 'firebase/auth';
+import { useEffect, useId, useRef, useState } from 'react';
+
+import { Button } from '../../../components/ui/button';
+import { PageFrame } from '../../../components/ui/page-frame';
+import type { CompanyChoice } from '../queries/use-memberships';
+import { AccountActions } from './account-actions';
+import { CompanyPicker } from './company-picker';
+import { CreateCompanyForm } from './create-company-form';
+
+// Neutral: a creator who already used a trial gets a shorter one or none (D-057).
+export const TRIAL_NOTE = 'New companies include a free trial for first-time users.';
+
+/** No companies yet: the create form is the whole page. */
+export function CreateFirstCompany({ user }: { user: User }) {
+  return (
+    <PageFrame title="Create your company" headerEnd={<AccountActions email={user.email} />}>
+      <p className="text-fg-muted">{TRIAL_NOTE}</p>
+      <CreateCompanyForm user={user} hasCompanies={false} />
+    </PageFrame>
+  );
+}
+
+/** One or more companies: the picker, with "Create another company" behind a disclosure. */
+export function CompanyChooser({ user, companies }: { user: User; companies: CompanyChoice[] }) {
+  const [creating, setCreating] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const sectionId = useId();
+
+  useEffect(() => {
+    if (creating) headingRef.current?.focus();
+  }, [creating]);
+
+  return (
+    <PageFrame title="Choose a company" headerEnd={<AccountActions email={user.email} />}>
+      <CompanyPicker companies={companies} />
+      <Button
+        variant="secondary"
+        aria-expanded={creating}
+        aria-controls={sectionId}
+        onClick={() => {
+          setCreating((open) => !open);
+        }}
+      >
+        {creating ? 'Cancel' : 'Create another company'}
+      </Button>
+      <section id={sectionId} hidden={!creating} aria-label="Create another company">
+        {creating ? (
+          <div className="flex flex-col gap-4">
+            <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold text-fg">
+              Create another company
+            </h2>
+            <p className="text-fg-muted">{TRIAL_NOTE}</p>
+            <CreateCompanyForm user={user} hasCompanies />
+          </div>
+        ) : null}
+      </section>
+    </PageFrame>
+  );
+}

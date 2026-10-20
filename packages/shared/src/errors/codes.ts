@@ -10,6 +10,12 @@ export const ERROR_CODES = [
   'EMAIL_NOT_VERIFIED',
   'COMPANY_LIMIT_REACHED',
   'RATE_LIMITED',
+  /** A write in a read-only company (expired trial, D-059). */
+  'ENTITLEMENT_READ_ONLY',
+  /** Any non-account operation in a blocked (suspended) company (D-059). */
+  'ENTITLEMENT_BLOCKED',
+  /** Optimistic concurrency: the document changed since the caller read it (D-058). */
+  'STALE_VERSION',
   'INTERNAL',
 ] as const;
 

@@ -21,17 +21,26 @@ import { writeAudit } from '../../../core/audit';
 import type { AuthContext } from '../../../core/callable';
 import { contextForNewCompany } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
-import { createCompanyDocs, readForCreation, recordCompanyCreated } from '../repo/company-repo';
+import { trialClaimKey } from '../../../core/secrets';
+import {
+  createCompanyDocs,
+  readForCreation,
+  recordCompanyCreated,
+  recordTrialClaims,
+} from '../repo/company-repo';
 import { deriveCompanyId } from './company-id';
+import { trialClaimIds } from './trial-claims';
 
 const HOUR_MS = 60 * 60 * 1000;
 
 export interface CreateCompanyDeps {
   clock: Clock;
   writeAudit: typeof writeAudit;
+  /** The trial-claim HMAC key (Secret Manager, D-057). */
+  trialClaimKey: () => string;
 }
 
-const defaultDeps: CreateCompanyDeps = { clock: systemClock, writeAudit };
+const defaultDeps: CreateCompanyDeps = { clock: systemClock, writeAudit, trialClaimKey };
 
 /**
  * Creates a company and its trial in ONE transaction (FR-AUTH-03, D-034–D-036): the company,
@@ -39,8 +48,12 @@ const defaultDeps: CreateCompanyDeps = { clock: systemClock, writeAudit };
  * profile (created if missing) with its companiesCreatedCount, and the audit entry. Either all
  * of them are committed or none.
  *
+ * The trial (D-057): the caller's keyed trial claims (normalized email, uid) are read and
+ * written in the same transaction. A caller who already used a trial gets
+ * platformConfig.repeatTrialDays (0 = no trial: `trial_expired`, read-only) instead of trialDays.
+ *
  * Idempotent: the ID is derived from uid|requestId, so a retry (or a concurrent duplicate) finds
- * the existing company and returns `created: false` without writing. The per-user cap and the
+ * the existing company and returns `created: false` without writing — the claims included. The per-user cap and the
  * trial length come from platformConfig/global, read inside the transaction. Every document is
  * validated against its shared schema before it is queued.
  */
@@ -54,9 +67,14 @@ export async function createCompany(
   // FR-AUTH-02 / SECURITY §2: from the verified ID token, never from the profile mirror.
   if (!auth.emailVerified) throw new AppError('EMAIL_NOT_VERIFIED');
   const companyId = deriveCompanyId(auth.uid, input.requestId);
+  const claimIds = trialClaimIds(deps.trialClaimKey(), email, auth.uid);
 
   return db().runTransaction(async (tx) => {
-    const snapshot = await readForCreation(tx, contextForNewCompany(auth.uid, companyId, ''));
+    const snapshot = await readForCreation(
+      tx,
+      contextForNewCompany(auth.uid, companyId, ''),
+      claimIds,
+    );
     if (snapshot.companyExists) {
       // Unreachable unless SHA-256 collides; never hand someone else's company to the caller.
       if (snapshot.companyCreatedBy !== auth.uid) throw new AppError('INTERNAL', 'id_collision');
@@ -72,17 +90,20 @@ export async function createCompany(
     const storedName = displayNameSchema.safeParse(snapshot.user?.displayName);
     const displayName = storedName.success ? storedName.data : initialDisplayName(auth.name, email);
     const now = Timestamp.fromDate(deps.clock.now());
-    // D-036: exactly trialDays × 24 h after creation, from config.
-    const trialEndsAt = Timestamp.fromMillis(
-      now.toMillis() + snapshot.config.trialDays * 24 * HOUR_MS,
-    );
+    // D-057: one trial per person. A trial counts as used if either keyed claim exists, or the
+    // user created a company before claims were recorded (companiesCreatedCount > 0).
+    const repeat = snapshot.claims.email.exists || snapshot.claims.uid.exists || count > 0;
+    const trialDays = repeat ? snapshot.config.repeatTrialDays : snapshot.config.trialDays;
+    // D-036: exactly trialDays × 24 h after creation, from config. 0 days = no trial.
+    const trialEndsAt = Timestamp.fromMillis(now.toMillis() + trialDays * 24 * HOUR_MS);
+    const trialActive = trialDays > 0;
 
     const company = companyDocSchema.parse({
       name: input.name,
       timezone: input.timezone,
       status: 'active',
       planId: TRIAL_PLAN_ID,
-      accessMode: 'full',
+      accessMode: trialActive ? 'full' : 'read_only',
       accessModeUpdatedAt: now,
       settings: { units: snapshot.config.defaultUnits, ...DEFAULT_COMPANY_SETTINGS },
       createdAt: now,
@@ -109,7 +130,7 @@ export async function createCompany(
         joinedAt: now,
       }),
       subscription: subscriptionDocSchema.parse({
-        status: 'trialing',
+        status: trialActive ? 'trialing' : 'trial_expired',
         trialStartedAt: now,
         trialEndsAt,
         planId: TRIAL_PLAN_ID,
@@ -142,12 +163,13 @@ export async function createCompany(
           .parse({ ...mirrors, companiesCreatedCount: count + 1, updatedAt: now }),
       });
     }
+    recordTrialClaims(tx, claimIds, snapshot.claims, now);
     deps.writeAudit(tx, context, {
       action: 'company.created',
       summary: 'Created the company',
       targetType: 'company',
       targetId: companyId,
-      metadata: { planId: TRIAL_PLAN_ID, trialDays: snapshot.config.trialDays },
+      metadata: { planId: TRIAL_PLAN_ID, trialDays, trial: repeat ? 'repeat' : 'first' },
       requestId: input.requestId,
     });
     return { companyId, created: true };

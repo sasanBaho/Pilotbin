@@ -80,3 +80,13 @@ export async function clearAuth(): Promise<void> {
     headers: OWNER,
   });
 }
+
+/** Changes the account's email (kept verified), as a user changing address would; same uid. */
+export async function changeEmail(user: TestUser, email: string): Promise<TestUser> {
+  await post(
+    `${IDENTITY}/projects/${PROJECT_ID}/accounts:update`,
+    { localId: user.uid, email, emailVerified: true },
+    OWNER,
+  );
+  return signIn({ ...user, email });
+}

@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body className="bg-white text-slate-900 antialiased">
+      <body className="bg-bg font-sans text-fg antialiased">
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

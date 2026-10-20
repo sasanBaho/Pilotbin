@@ -5,6 +5,7 @@ import {
   membershipMirrorDocSchema,
   type MemberRole,
   type MemberStatus,
+  subscriptionDocSchema,
 } from '@pilotbin/shared';
 import { doc, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 
@@ -163,5 +164,34 @@ export async function updateMembership(
   await asAdmin(env, async (db) => {
     await updateDoc(doc(db, `companies/${companyId}/members/${user.uid}`), fields);
     await updateDoc(doc(db, `users/${user.uid}/memberships/${companyId}`), fields);
+  });
+}
+
+/**
+ * Seeds companies/{cid}/billing/subscription: a running trial by default (D-059 resolves the
+ * access mode from it). `overrides` changes status or dates, e.g. an expired or suspended one.
+ */
+export async function seedSubscription(
+  env: RulesTestEnvironment,
+  companyId: string,
+  overrides: Record<string, unknown> = {},
+): Promise<void> {
+  const now = Date.now();
+  const hour = 60 * 60 * 1000;
+  await asAdmin(env, async (db) => {
+    await setDoc(
+      doc(db, `companies/${companyId}/billing/subscription`),
+      subscriptionDocSchema.parse({
+        status: 'trialing',
+        trialStartedAt: Timestamp.fromMillis(now - hour),
+        trialEndsAt: Timestamp.fromMillis(now + 24 * hour),
+        planId: 'trial',
+        cancelAtPeriodEnd: false,
+        provider: 'none',
+        updatedAt: Timestamp.fromMillis(now),
+        version: 1,
+        ...overrides,
+      }),
+    );
   });
 }

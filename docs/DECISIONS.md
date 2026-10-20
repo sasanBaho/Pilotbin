@@ -182,7 +182,8 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Decision:** `trialEndsAt = trialStartedAt + trialDays × 24 h` (UTC instant), with `trialDays` read from `platformConfig/global`. The end date is **displayed** in the company's timezone. Manual extensions go only through the operator scripts.
 
 ### D-037 — Real rate limiting deferred to Phase 2; stub now (owner, 2026-10-18)
-- **Decision:** the wrapper calls a rate-limiter through a clear interface; Phase 1 ships an allow-all stub with a test of the interface/call site. Real limits land in Phase 2. Accepted for private beta because the per-user company cap (D-034) covers the main abuse path. Real rate limits are a **pre-launch checklist** gate (IMPLEMENTATION_PLAN, Phase 10).
+- **Decision:** the wrapper calls a rate-limiter through a clear interface; Phase 1 ships an allow-all stub with a test of the interface/call site. Real limits land in Phase 2. Accepted for private beta because the per-user company cap (D-034) and trial tracking (D-057) cover the main abuse path: a person cannot get more than one full trial by creating, deleting or re-creating companies, or by signing up again with an alias of the same email. Real rate limits are a **pre-launch checklist** gate (IMPLEMENTATION_PLAN, Phase 10).
+- **Amended 2026-10-20 (D-057):** trial tracking added as the second abuse control.
 
 ### D-038 — UI and test dependencies approved (owner, 2026-10-18)
 - **Decision:** approved: Tailwind CSS; React Hook Form with `@hookform/resolvers`; Radix primitives (**only those actually used**); React Testing Library with jsdom and axe. Playwright is approved but added only when the first real sign-up flow needs an E2E test. Each dependency is added when first used, pinned exactly, with any install-script (`allowBuilds`) decision noted here.
@@ -433,6 +434,117 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Fix:** `db()` (`functions/src/core/admin.ts`) initializes the default app unless one named `[DEFAULT]` exists. A unit test creates the firebase-functions app first and calls `db()`; reverting the fix makes it fail. This also fixes `createCompany`, which uses the same `db()`.
 - **Existing Auth users** without a profile get one on their next sign-in after the fixed functions are deployed: `ensureProfile` is idempotent and the web app calls it on every token event.
 
+### D-056 — Phase 1 task 8: onboarding, company switcher, design system (owner, 2026-10-20)
+- **Design system:** `docs/design/DESIGN_SYSTEM.md`, option A (mostly blue, purple accents).
+  - The tokens are Tailwind v4 `@theme` variables in `apps/web/app/globals.css`, with dark values under `prefers-color-scheme`. Components use token utilities, never raw hex.
+  - The focus ring is two-tone (white inside and near-black outside in light mode; near-black inside and amber outside in dark mode), never brand-coloured.
+  - Status colours are semantic (green, amber, red; info is neutral slate).
+  - System fonts, a 4 px grid, 48 px controls. No new dependencies.
+- **Routes (owner's decisions):**
+  - `/onboarding/` routes automatically: no companies → the create form; exactly one → `companyHref(id, 'dashboard')`; several → the picker.
+  - The new `/companies/` is the company switcher: always the picker (or the create form with none), with "Create another company" behind a disclosure.
+  - The `/c` shell (inside `CompanyGate`) reads `companies/{cid}` for the name and links to `/companies/`.
+- **Membership list:** read from `users/{uid}/memberships` (self-read, D-050). Each document is parsed with `membershipMirrorDocSchema`; only active entries whose document ID equals `companyId` are listed. This is a convenience only: the gate re-reads `members/{uid}` and the rules decide access.
+- **Verified email:** both pages render under `RequireAuth` (verified). An unverified user is sent to `/check-email/` before anything is read. The callable and the rules enforce verification on their own.
+- **Idempotent create:**
+  - The form sends only `{ name, timezone, requestId }`; the time zone comes from the device, falling back to `UTC`.
+  - The `requestId` is made on the first submit and kept in `sessionStorage` per uid (in memory if storage is blocked) until a success. Retries, including after a reload, reuse it, so the server returns the existing company (D-034).
+  - It is tied to the normalized name. The same name reuses it; a different name gets a new one. Otherwise a leftover id from an attempt that succeeded on the server (but whose response was lost) would make the next, different company return the old one. The browser check found this.
+  - Editing the name after an ambiguous failure therefore counts as a new company. Both companies would then exist and both show in the picker.
+  - A ref plus the form's own pending flag ignore a second submit while one is in flight. React Hook Form's `isSubmitting` is not used for this: an ignored submit resets it early.
+  - The result is parsed with `createCompanyResultSchema` before use.
+- **Failure codes:**
+
+  | Code | What happens |
+  |---|---|
+  | `COMPANY_LIMIT_REACHED` | The form is replaced by a friendly limit message. The cap value is never shown, and `ensureProfile` is unchanged (owner's decision 1). |
+  | `EMAIL_NOT_VERIFIED` | Token refresh, then `/check-email/`, or the retry message if the refreshed token is verified. |
+  | `UNAUTHENTICATED` | Sign out, then `/login/`. |
+  | `INVALID_INPUT`, `EMAIL_REQUIRED`, `RATE_LIMITED` | Each has its own plain message. |
+  | `PERMISSION_DENIED`, `INTERNAL`, network, timeout, App Check, anything unknown | One retry message: "Trying again won't create it twice." |
+
+  Messages never contain a code or the server's wording.
+- **Error format:** the Firebase client (firebase 13) delivers the code with the HTTP status appended (`COMPANY_LIMIT_REACHED [400]`). The parser accepts exactly `CODE` or `CODE [NNN]`, and nothing embedded in other text. The browser check against the emulators found this; the unit fixtures had assumed the bare code.
+- **Lost response on `/onboarding/`:** if the server created the company but the response was lost, the live membership list shows the new company, and `/onboarding/` opens it. No retry is needed.
+- **Restyled:** `/login/`, `/signup/`, `/reset-password/`, `/check-email/` and the access screens. Only classes changed (and the `FormAlert` element). Their existing tests pass unchanged.
+- **Deferred:** `lastCompanyId` (owner's decision 4). The company time zone becomes editable in settings (Phase 2 task 5).
+- **Not covered:** the trial length is not shown on the create screen, because `trialDays` is server-only config (D-040). Since D-057 the copy is neutral: "New companies include a free trial for first-time users."
+
+### D-057 — One trial per person; a deleted company returns its slot but not its trial (owner, 2026-10-20)
+- **Trial claims.**
+  - A new server-only collection, `trialClaims/{claimId}`. Rules deny every client read and write; it is in the collection registry and the rules matrix.
+  - Two claims are recorded per company creation:
+    - `v1_e_<HMAC-SHA256(key, "email:" + normalized email)>`
+    - `v1_u_<HMAC-SHA256(key, "uid:" + uid)>`
+  - Fields: `{ kind, keyVersion, firstClaimedAt, lastClaimedAt, claimCount }`. Never the email, the uid or a company ID.
+  - Claims are not deleted with a company or an account.
+- **Normalisation** (only the verified token email is used):
+  - NFKC, trimmed, lower-case;
+  - a `+tag` in the local part is removed for **every** domain;
+  - for `gmail.com` and `googlemail.com`, dots in the local part are removed and the domain becomes `gmail.com`.
+
+  Accepted risk: two different people at a domain that treats `+` literally could share a claim. The second would get the repeat trial, and the owner can extend it by hand.
+- **Key:** `TRIAL_CLAIM_HMAC_KEY` in Secret Manager.
+  - Bound only to `createCompany` (and the test probe).
+  - At least 32 characters, or the call fails closed.
+  - The emulators use a public key from `.secret.local` (`scripts/write-emulator-secrets.mjs`, gitignored, not deployed), which the code refuses outside the emulator.
+  - Rotating the key effectively resets trial history (old claims no longer match). Rotate only if the key leaks.
+- **In `createCompany`, one transaction:**
+  1. A retry with the same `requestId` returns the existing company before any trial logic, so retries never touch claims.
+  2. Both claims are read with the config, plan and profile.
+  3. The trial is a **repeat** if either claim exists, **or** if `companiesCreatedCount > 0`. That second condition covers creators from before claims existed, so no backfill is needed.
+  4. A repeat gets `platformConfig.repeatTrialDays` (required, 0–365, at most `trialDays`; seeded 0); a first trial gets `trialDays`.
+     - **0 days:** `trial_expired`, with `trialEndsAt = trialStartedAt`, and `accessMode` hint `read_only`. The company can still read and export.
+     - **More than 0:** `trialing` for that many days.
+  5. Both claims are written in the same transaction. A failure anywhere leaves no claim (tested with the fault probe). Concurrent first creations conflict on the claim documents, so exactly one gets the first trial (tested).
+- **Audit:** the `company.created` metadata records `trial: 'first' | 'repeat'` and the days granted.
+- **Extending by hand during the beta:** edit `billing/subscription` (`status: 'trialing'`, a later `trialEndsAt`) in the console. This is not audited, so record it elsewhere until `extend-trial` (Phase 2 task 7) exists.
+- **Slot return and restore (Phase 8; rules decided now):**
+  - **Slot returned:** at the **start** of the grace period. The deletion request lowers the creator's `companiesCreatedCount` (`createdBy`, not the requesting manager) in the transaction that sets `deletion_pending`. It never goes below 0, and is skipped if the creator's account is gone.
+  - **Restore during grace:** re-takes the creator's slot in the same transaction. Without a free slot it is refused with `COMPANY_LIMIT_REACHED` and the company stays pending ("To restore this company, its creator needs a free company slot. Deleting another company frees one immediately."). No data is lost before the purge.
+  - **The trial is never returned:** claims are untouched by deletion and restore.
+  - The test list is in IMPLEMENTATION_PLAN Phase 8.
+- **Retention and privacy** (U-005):
+  - A keyed hash of an email is pseudonymous personal data under PIPEDA and Law 25, because we hold the key.
+  - **Purpose:** preventing repeated free trials.
+  - **Kept:** after company and account deletion.
+  - **Retention:** 3 years after `lastClaimedAt`. A cleanup job is on the pre-launch list.
+  - **Location:** Canada (`northamerica-northeast2`).
+  - **Access and erasure:** a record can only be found from an email the person gives us.
+  - The privacy policy must say all of this.
+- **Config rollout:** `repeatTrialDays` is required, so a deployed project without it refuses company creation (fail closed, D-031). The seed script gained `--add-missing` and `--set <key>` to add it without `--overwrite`.
+
+### D-058 — Managers edit the company profile with `updateCompany` (owner, 2026-10-20)
+- **Callable:** `updateCompany`, class `write` (D-059), company-scoped with `manage_settings`, so managers only. Employees, removed members and non-members get the uniform `PERMISSION_DENIED`.
+- **Input:** `{ companyId, expectedVersion, changes }`, strict at both levels.
+- **Editable fields** (the owner's choice):
+  - `name` (shared `companyNameSchema`);
+  - `timezone` (IANA);
+  - `phone` (3–30 characters: digits, spaces, `+ ( ) - .`, optional `ext`/`x` extension);
+  - `address` (`line1` ≤ 100, `line2?` ≤ 100, `city` ≤ 60, `region?` ≤ 60, `postalCode?` ≤ 12, ISO 3166 two-letter `country`).
+
+  `null` clears `phone` or `address`. All text is NFKC-normalised, whitespace-collapsed and trimmed; control and format characters are refused. Since this change, the company name refuses them too, which also tightens `createCompany`.
+- **Not editable:** everything else, including ID, creation date, creator, plan, status, access mode, deletion, settings, version, counters, members and billing. Any unknown key is `INVALID_INPUT`.
+- **Not added:** `currency` and `businessType` (owner's decision; nothing in the MVP uses them).
+- **Concurrency and retries:**
+  - If every requested value is already stored, the call returns `{ version, changed: false }` and writes nothing, so a retry after a lost response is a success.
+  - Otherwise the stored `version` must equal `expectedVersion`, or the call fails with `STALE_VERSION` (`aborted`).
+  - The write bumps `version` and `updatedAt`. The resulting document is validated against `companyDocSchema` before writing.
+- **In the transaction:** role re-check, entitlement re-check, company read, and on rename the active members' membership mirrors (`companyName`, DATABASE_SCHEMA §3.2); removed members' mirrors are left alone. Then the write and the audit entry.
+- **Audit:** one `company.updated` entry per call, with `changedFields`, and `nameFrom`/`nameTo` and `timezoneFrom`/`timezoneTo` when those changed. **Phone and address values are never logged** (personal data for a sole trader; the audit log is permanent), only their field names.
+- **Not built yet:** the settings screen (Phase 2 task 5).
+
+### D-059 — The access-mode resolver is pulled forward from Phase 2 (owner, 2026-10-20)
+- **Resolver:** `resolveAccessMode(subscription, now)` in `packages/shared` implements the ARCHITECTURE §7.2 table. Anything a rule needs that is missing resolves to `read_only`. The webhook tolerance is a parameter (default 72 h) until Stripe brings its config value.
+- **Class policy:** `CLASS_ACCESS` implements §7.3.
+- **Wrapper:** the Phase 1 "account-only" step is replaced by `resolverEntitlement`.
+  - Any class other than `account` must be company-scoped (refused at definition time).
+  - After `withCompanyContext`, the wrapper reads `companies/{cid}/billing/subscription`, resolves the mode and refuses with `ENTITLEMENT_READ_ONLY` or `ENTITLEMENT_BLOCKED` (`failed-precondition`).
+  - A missing or malformed subscription fails closed (`INTERNAL`).
+- **Write services re-check inside their transaction** (`reverifyEntitlementInTransaction`), as they do for the role, so a trial ending mid-request cannot slip through.
+- The test probe keeps a no-op step, because its tenant fixtures have no subscription. Entitlement is tested through `updateCompany` and unit tests.
+- **Still Phase 2:** `getEntitlement`, plan limits, the `sweepTrials` scheduler and the trial banner.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -456,7 +568,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 | ~~U-002~~ | Launch sequence | **Resolved:** private beta with manual trial extensions; public launch only after Stripe is built. No credit card for the trial; after expiry users keep read-only access and can export to Excel but cannot update data and must subscribe. | — |
 | ~~U-003~~ | Mobile packaging | **Resolved:** Capacitor with a static-export build (D-010 stands). | — |
 | ~~U-004~~ | Retention | **Resolved:** data is kept indefinitely; the manager can delete all data and the account (FR-LIFE-03). Legal erasure procedure remains under U-005. | — |
-| **U-005** | Privacy/legal review (PIPEDA, Quebec Law 25, terms/privacy policy, DPA) and where customer data may be processed (Stripe, email/SMS providers, AI). | Not started | Required before public launch. |
+| **U-005** | Privacy/legal review (PIPEDA, Quebec Law 25, terms/privacy policy, DPA) and where customer data may be processed (Stripe, email/SMS providers, AI). Includes trial claims (D-057): keyed email hashes kept after account deletion for abuse prevention, 3-year retention. | Not started | Required before public launch. |
 | **U-006** | Behavior for `suspended` companies (operator-set; full block vs read-only+export). | Blocked, but managers may still request export | Fairness vs abuse handling. |
 | ~~U-007~~ | Explicit company owner role | **Resolved (owner, 2026-10-18):** no separate owner; any manager can delete the company's data and account (re-auth + typed confirmation + cancellable grace). | — |
 | **U-008** | Offline stock adjustments in the shop floor (poor Wi-Fi)? | Online-only MVP | Large complexity jump if required. |
@@ -487,6 +599,8 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-20 — D-057, D-058, D-059 added; D-037 amended:** one trial per person (keyed claims, `repeatTrialDays`, Phase 8 slot rules), `updateCompany` (company profile), access-mode resolver pulled forward.
+- **2026-10-20 — D-056 added:** Phase 1 task 8 (onboarding, `/companies/` switcher, design system option A).
 - **2026-10-20 — D-055 added:** fix for `app/no-app` in the cloud (default Admin app initialized by name).
 - **2026-10-19 — D-054 added:** unexpected-error logging records allowlisted, scrubbed error fields.
 - **2026-10-19 — D-053 added:** cloud-dev web mode, functions region as a shared constant, cloud deploy runbook.
