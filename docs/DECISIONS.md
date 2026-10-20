@@ -221,6 +221,14 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **No account enumeration in the UI:** every sign-in credential failure shows one message; reset always shows "If an account exists…"; sign-up never says "already registered" in so many words. **The network still differs** (Firebase returns e.g. `EMAIL_NOT_FOUND` vs success); real protection is Firebase's *email enumeration protection* project setting (SECURITY §2), which needs `pilotbin-dev` (cloud setup checklist).
 - **Google:** same interface (`signInWithGoogle`, popup). Tested only against the Auth emulator's fake identity provider; **real Google sign-in is untestable until `pilotbin-dev` exists**.
 - **Dependencies (D-038):** `react-hook-form` 7.90.0, `@hookform/resolvers` 5.9.1; dev `tailwindcss` 4.3.3, `@tailwindcss/postcss` 4.3.3, `postcss` 8.5.29 (web); dev `vitest` 5.0.5, `zod` 4.6.7 (functions; zod is bundled, so the deploy package keeps only `firebase-functions`/`firebase-admin`). None has an install script. **Release-age rule:** pnpm 12 refuses releases younger than its minimum age and, on `add`, silently writes a `minimumReleaseAgeExclude` entry to opt out. We never keep such entries; new direct dependencies are pinned to releases at least 7 days old (hence `@hookform/resolvers` 5.9.1 instead of the 2-day-old 5.9.2, and `postcss` 8.5.29 instead of 8.5.31). Radix is not used yet.
+- **Dependency added 2026-10-20 (owner-approved):** `playwright-core` **1.64.0**, pinned exactly, a dev dependency of `tests` only, for the E2E journeys.
+  - **Release age:** published 2026-10-07, 12 days old when added. The newer 1.64.1 (2026-10-14) was then 6 days old, so it was refused by the 7-day rule.
+  - **Maintainers:** Microsoft (pavelfeldman, yurys, dgozman-ms, microsoft1es, microsoft-oss-releases).
+  - **Install scripts:** none; no browser download.
+  - **Dependencies:** none (no runtime, optional or peer dependencies; the lockfile gained only this package).
+  - **Provenance:** Apache-2.0, SLSA v1 provenance attestation, from `microsoft/playwright`.
+  - **Release-age exclusion:** none written to `pnpm-workspace.yaml`.
+  - **Browser:** the system Chrome (channel `chrome`, or `CHROME_PATH`).
 
 
 ---
@@ -636,6 +644,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-20 — D-045 amended:** `playwright-core` 1.64.0 added for the E2E journeys (supply-chain check recorded).
 - **2026-10-20 — D-060 added:** rules `get()` cost measured (Phase 1 task 9, R-06): one dependent read per request; acceptable.
 - **2026-10-20 — D-057, D-058, D-059 added; D-037 amended:** one trial per person (keyed claims, `repeatTrialDays`, Phase 8 slot rules), `updateCompany` (company profile), access-mode resolver pulled forward.
 - **2026-10-20 — D-056 added:** Phase 1 task 8 (onboarding, `/companies/` switcher, design system option A).

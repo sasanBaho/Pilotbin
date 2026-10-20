@@ -18,6 +18,7 @@
     "dev:web": "pnpm --filter @pilotbin/web dev",
     "dev:web:cloud": "pnpm --filter @pilotbin/web dev:cloud",
     "dev:functions": "pnpm --filter @pilotbin/functions dev",
+    "test:e2e": "node scripts/run-e2e.mjs",
     "test:emulators": "node scripts/check-emulator-isolation.mjs && node scripts/write-emulator-secrets.mjs && pnpm build:functions && pnpm --filter @pilotbin/functions build:probe && firebase emulators:exec --config firebase.test.json --project emulator-tests --only auth,firestore,functions,storage \"pnpm --filter @pilotbin/tests test:emulators\""
   },
   "devDependencies": {

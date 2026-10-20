@@ -108,7 +108,7 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 - Every callable passes the standard battery; unknown keys rejected.
 - UI is responsive and axe-clean on login/onboarding.
 
-**Tests required:** rules tests (Phase-1 paths, 100 % of listed paths), integration tests for `createCompany`, component tests for auth forms, E2E journey 1 (partial). The journey currently runs only as a local browser harness outside the repo; making it a repo/CI test needs `playwright-core` (D-045 check pending owner approval).
+**Tests required:** rules tests (Phase-1 paths, 100 % of listed paths), integration tests for `createCompany`, component tests for auth forms, E2E journey 1 (partial). **In the repo since 2026-10-20:** `tests/e2e/journey-1.e2e.test.ts` (`pnpm test:e2e`, CI job `e2e`, `playwright-core` 1.64.0 per D-045), emulators only. The first run on GitHub's runner is still to be confirmed after the next push.
 
 ---
 

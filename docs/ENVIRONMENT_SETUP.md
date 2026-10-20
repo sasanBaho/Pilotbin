@@ -137,7 +137,7 @@ pnpm dev:functions                     # tsup --watch for the bundled functions
 # checks
 pnpm -w typecheck && pnpm -w lint && pnpm -w format:check && pnpm -w test
 pnpm test:emulators                    # isolation check, build functions + the test probe, then rules + integration tests under emulators:exec (firebase.test.json, demo-pilotbin-test)
-pnpm test:e2e                          # Playwright against emulators (not yet created)
+pnpm test:e2e                          # E2E journeys: builds the site for the TEST emulators, then system Chrome (playwright-core) under emulators:exec; needs Java 21 and Google Chrome (or CHROME_PATH)
 ```
 
 `test:emulators` runs `tests/rules` and `tests/integration` together for now, and leaves the Firestore rules coverage report in `coverage/rules/` (open `firestore-rules-coverage.html`; CI archives the folder, D-052); split into `test:rules`/`test:integration` once the suites are large enough to warrant it.

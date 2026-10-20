@@ -5,12 +5,14 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test:emulators": "vitest run"
+    "test:emulators": "vitest run",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",
     "@pilotbin/shared": "workspace:*",
     "firebase": "13.0.0",
+    "playwright-core": "1.64.0",
     "vitest": "5.0.5"
   }
 }

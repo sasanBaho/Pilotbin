@@ -16,6 +16,7 @@ pnpm -w format:check
 pnpm -w test
 pnpm -w build
 pnpm -w test:emulators   # needs Java 21; starts and stops the Firebase emulators itself
+pnpm -w test:e2e         # needs Java 21 and Google Chrome; E2E journeys against the test emulators only
 ```
 
 Never commit or push unless the user asks.
