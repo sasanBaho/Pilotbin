@@ -212,6 +212,8 @@ With protection on, the Auth API gives the same answer whether or not an account
 
 ## 6. Before the next deploy: trial claims and the profile callable (D-057–D-059, 2026-10-20)
 
+**Done on `pilotbin-dev` (owner, 2026-10-20):** all three steps run, and checked in the console. Keep these steps for every new project (staging, production).
+
 Run these in order, from the repo root. Each must succeed before the next.
 
 1. **Create the trial-claim key in Secret Manager** (once per project; this also enables the Secret Manager API):

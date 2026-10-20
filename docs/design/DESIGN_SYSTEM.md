@@ -104,6 +104,7 @@ shows the outline. The preview shows it on:
 - **The chosen option:** only that option's values ship, not both.
 - **Existing components:** `components/ui` moves to the tokens, so the task 2 auth screens pick up
   the new look without being rewritten.
+- **Focus ring (fixed 2026-10-20):** its two colours are plain CSS variables on `:root`, not `@theme` tokens. Tailwind emits only the theme variables some utility uses, so as tokens they were undefined in light mode. No transition may include `outline-color` (use `transition-[background-color,border-color,color]`, not `transition-colors`), or the ring fades in from the text colour.
 
 ## 4. Components and states
 
