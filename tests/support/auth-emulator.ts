@@ -90,3 +90,23 @@ export async function changeEmail(user: TestUser, email: string): Promise<TestUs
   );
   return signIn({ ...user, email });
 }
+
+/**
+ * The same user's token with some claims changed, e.g. an old `auth_time` (D-064). Only the
+ * Functions emulator accepts it: it decodes ID tokens without verifying signatures (D-044).
+ * The cloud rejects such tokens (CLOUD_DEV_RUNBOOK check 1).
+ */
+export function withTokenClaims(user: TestUser, claims: Record<string, unknown>): TestUser {
+  const [header, payload, signature] = user.idToken.split('.');
+  if (header === undefined || payload === undefined) throw new Error('Malformed ID token');
+  const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as object;
+  const changed = Buffer.from(JSON.stringify({ ...decoded, ...claims }), 'utf8').toString(
+    'base64url',
+  );
+  return { ...user, idToken: [header, changed, signature ?? ''].join('.') };
+}
+
+/** A token whose last sign-in was `minutesAgo` minutes ago. */
+export function signedInMinutesAgo(user: TestUser, minutesAgo: number): TestUser {
+  return withTokenClaims(user, { auth_time: Math.floor(Date.now() / 1000) - minutesAgo * 60 });
+}

@@ -90,6 +90,35 @@ describe('unitSchema', () => {
   });
 });
 
+describe('unit labels are export-safe (D-067, FR-LIFE-05)', () => {
+  it.each([
+    ['=', '=SUM(A1)'],
+    ['+', '+1 box'],
+    ['-', '-each'],
+    ['@', '@cmd'],
+    ['a full-width ＝ (NFKC)', '＝HYPERLINK("x")'],
+    ['a full-width ＋ (NFKC)', '＋box'],
+    ['leading spaces before =', '   =1+1'],
+  ])('rejects a label starting with %s', (_l, label) => {
+    expect(unitSchema.safeParse(unit(label)).success).toBe(false);
+  });
+
+  it.each([
+    ['a NUL', 'kg\u0000'],
+    ['a zero-width space', 'k\u200bg'],
+    ['a right-to-left override', '\u202ekg'],
+    ['a bell', 'box\u0007'],
+  ])('rejects %s', (_l, label) => {
+    expect(unitSchema.safeParse(unit(label)).success).toBe(false);
+  });
+
+  it('allows the symbols inside a label', () => {
+    for (const label of ['m²', 'kg-net', 'box (12)', 'a+b', 'unit@site', '1/2 in']) {
+      expect(unitSchema.safeParse(unit(label)).success, label).toBe(true);
+    }
+  });
+});
+
 describe('unitListSchema', () => {
   it('accepts 1 to 100 units', () => {
     expect(unitListSchema.safeParse(units(1)).success).toBe(true);

@@ -16,6 +16,7 @@ const alice: AuthContext = {
   email: 'alice@example.com',
   emailVerified: true,
   name: 'Alice',
+  authTime: null,
 };
 
 const member = (overrides: Record<string, unknown> = {}) => ({

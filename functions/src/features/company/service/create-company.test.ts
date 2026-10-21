@@ -22,6 +22,7 @@ const verified: AuthContext = {
   email: 'ada@example.com',
   emailVerified: true,
   name: 'Ada',
+  authTime: null,
 };
 const input = { name: 'Acme Signs', timezone: 'America/Toronto', requestId: randomUUID() };
 
@@ -82,6 +83,9 @@ describe('createCompany: the hourly creation counter fails closed (D-066)', () =
     trialDays: 30,
     repeatTrialDays: 0,
     maxCompaniesPerUser: 5,
+    inviteExpiryDays: 7,
+    recentSignInMinutes: 5,
+    trialBannerDays: 7,
     rateLimits: {
       writesPerMinutePerUser: 60,
       companyCreationsPerHourPerUser: 5,

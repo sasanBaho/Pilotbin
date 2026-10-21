@@ -34,7 +34,7 @@ Numbered so tests and reviews can cite them.
 | **Password policy** | Enforce a strong minimum via Firebase Auth password policy (length ≥ 10; verify availability for the project's tier). Enable **email enumeration protection**. |
 | **MFA** | Strongly recommended for managers (TOTP/SMS MFA on Firebase requires the Identity Platform upgrade — verify cost/feature at setup). **Required** on the owner's Google Cloud/Firebase console accounts (the only operator identities). |
 | **Tokens** | ID tokens (1 h) sent to callables; refresh tokens managed by the SDK. Callables use `request.auth` only; never accept `uid` from the payload. |
-| **Recent-login for sensitive actions** | `removeMember`, role changes to `manager`, `requestCompanyDeletion`, `deleteMyAccount`, billing management: require `auth_time` within 5 minutes, otherwise `unauthenticated/requires-recent-login` and the UI re-authenticates. |
+| **Recent-login for sensitive actions** | Built for members (D-064, D-067): role changes in either direction, `removeMember`, and `inviteMember` with role `manager` require `auth_time` within `recentSignInMinutes` (5); otherwise `RECENT_SIGN_IN_REQUIRED`. Checked after the membership re-check, so a non-member learns only `PERMISSION_DENIED`; a missing or far-future `auth_time` counts as stale. The UI must re-authenticate and then **force-refresh the ID token** before retrying, or the old `auth_time` is sent again. Still to come with their phases: `requestCompanyDeletion`, `deleteMyAccount`, billing management. |
 | **Sign-out everywhere / revocation** | `revokeRefreshTokens` on password change/account compromise; membership removal takes effect immediately through rules + function checks (no claim lag, D-004). |
 | **No admin claims or admin callables** | The product defines no `platformAdmin` claim and no operator callables. Operator scripts (`scripts/operator/*`: extend trial, suspend/unsuspend, change plan/config, seed config) run from a trusted workstation or protected CI job with the owner's Google Cloud IAM identity (short-lived credentials/impersonation, never downloaded keys), require an explicit `--project`, prompt for confirmation on prod, and write `operatorAuditLog` plus the company `auditLog`. |
 | **Session storage (web)** | Firebase persistent auth (IndexedDB). No custom cookies; no secrets in `localStorage`. |
@@ -78,7 +78,8 @@ Employee and Manager (per company, explicit membership docs); no other product r
 Special cases:
 - **Users in multiple companies:** roles are evaluated per company; `lastCompanyId` is a hint, never trusted.
 - **Removed member:** `members/{uid}.status='removed'` ⇒ immediate denial; their old notifications and tokens are cleaned up.
-- **Invites:** bound to email, single use, expiring, token hashed; acceptance requires matching verified email; error messages don't reveal whether a company exists.
+- **Invites (D-067):** bound to the invited email (exact, lower-cased) and requiring it verified; single use; 7-day expiry; revocable, and replaced by a re-invite. The 256-bit token is stored only as its SHA-256, compared in constant time, and carried in the link's fragment. Every unusable invite (unknown company or invite, wrong token, revoked, used, expired, blocked or deleted company) gets the same `INVITE_INVALID` after the same reads; only a caller holding a valid token can learn `INVITE_EMAIL_MISMATCH`. Invite audit entries carry the invite ID and role only.
+- **Last manager (D-067):** demoting, removing or a manager leaving reads the active managers inside the transaction; fewer than two refuses (`LAST_MANAGER`). Concurrent demotions retry and see each other's result.
 
 ---
 
@@ -262,7 +263,7 @@ Practices: separate secrets per environment; rotate on suspicion or staff change
 | T-7 | Malicious spreadsheet (zip bomb, XXE, formulas/macros, huge rows, path traversal) | Import upload | §6.3 controls; no formula evaluation; limits; isolated, time-boxed parsing; no XML external entities (parser configured accordingly; verify library behavior in Phase 7) |
 | T-8 | Malicious image/polyglot, EXIF privacy leak | Photo upload | Magic-byte check, decode + re-encode, size/pixel caps |
 | T-9 | CSV/Excel formula injection to staff | Item names exported then opened in Excel | Output neutralization (§6.5) |
-| T-10 | Invite abuse / account takeover via invite | Guessable/leaked links, wrong-email acceptance | 256-bit tokens, hashed storage, email binding, expiry, single use, rate limits |
+| T-10 | Invite abuse / account takeover via invite | Guessable/leaked links, wrong-email acceptance, replay, enumeration | 256-bit tokens in the URL fragment, hashed storage, constant-time comparison, email binding, expiry, single use, uniform `INVITE_INVALID`, per-user and per-company rate limits (D-066, D-067) |
 | T-11 | Credential stuffing / signup abuse | Auth endpoints | Firebase protections, App Check, enumeration protection, rate limits, MFA for privileged users |
 | T-12 | Owner/operator account compromise | Stolen Google account or CI identity | MFA on Google accounts, least-privilege IAM, short-lived credentials/WIF, alerts on IAM and Secret Manager changes, scripts dry-run by default, audit logs |
 | T-13 | Secret leakage | Repo, logs, bundle, Vercel env | Secret Manager, WIF (no JSON keys), secret scanning, no `NEXT_PUBLIC_` for secrets, log scrubbing |

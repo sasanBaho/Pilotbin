@@ -123,6 +123,31 @@ export function contextForNewCompany(
 }
 
 /**
+ * The context acceptInvite works in (D-067): the caller is not a member yet, so nothing has been
+ * verified about the company. acceptInvite uses it first only to address the documents it must
+ * read to validate the invite (the same reads for every outcome), and writes through it only
+ * after the token hash and the verified email matched in the same transaction. `companyId` was
+ * validated by the input schema; it is checked again here so no other shape becomes a path.
+ * ESLint allows this import only in features/members/service/accept-invite.ts.
+ */
+export function contextForInvitee(
+  uid: string,
+  companyId: string,
+  role: MemberRole,
+  displayName: string | null,
+): CompanyContext {
+  if (!isCompanyId(companyId)) throw new AppError('INVALID_INPUT');
+  if (!uidSchema.safeParse(uid).success) throw new AppError('INVITE_INVALID', 'bad_uid');
+  return {
+    companyId,
+    uid,
+    role,
+    capability: 'view_inventory',
+    displayName,
+  } as CompanyContext;
+}
+
+/**
  * Re-checks membership inside a write transaction, so a member removed or demoted after the
  * pipeline check cannot complete the write (the transaction retries if the doc changes).
  */

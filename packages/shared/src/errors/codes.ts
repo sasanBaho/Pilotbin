@@ -16,6 +16,21 @@ export const ERROR_CODES = [
   'ENTITLEMENT_BLOCKED',
   /** A plan limit (or a subscription override of it) would be exceeded (D-061). */
   'PLAN_LIMIT_EXCEEDED',
+  /**
+   * acceptInvite (D-067): one answer for an unknown company or invite, a wrong token, and an
+   * invite that is no longer pending, expired, or in a blocked or deleted company.
+   */
+  'INVITE_INVALID',
+  /** acceptInvite with a valid token, signed in with a different email than invited (D-067). */
+  'INVITE_EMAIL_MISMATCH',
+  /** inviteMember for an email that already belongs to an active member (D-067). */
+  'MEMBER_EXISTS',
+  /** A member operation on a uid that is not a member of the company (D-067). */
+  'MEMBER_NOT_FOUND',
+  /** The company must keep at least one active manager (PRODUCT_SPEC §2, D-067). */
+  'LAST_MANAGER',
+  /** The ID token's auth_time is too old for a sensitive member action (D-064). */
+  'RECENT_SIGN_IN_REQUIRED',
   /** Optimistic concurrency: the document changed since the caller read it (D-058). */
   'STALE_VERSION',
   'INTERNAL',

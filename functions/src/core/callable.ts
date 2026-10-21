@@ -24,6 +24,11 @@ export interface AuthContext {
   emailVerified: boolean;
   /** Raw `name` claim; validate before use. */
   name: unknown;
+  /**
+   * `auth_time` (seconds since epoch): when the user last signed in with a credential, not when
+   * the token was refreshed. null when absent or not a number (D-064 treats that as stale).
+   */
+  authTime: number | null;
 }
 
 /** `auth: 'required'` callables get a non-null AuthContext: the wrapper is the only auth gate. */
@@ -90,6 +95,10 @@ function authFromRequest(request: CallableRequest): AuthContext | null {
     email: typeof token.email === 'string' ? token.email.toLowerCase() : null,
     emailVerified: token.email_verified === true,
     name: token['name'],
+    authTime:
+      typeof token.auth_time === 'number' && Number.isFinite(token.auth_time)
+        ? token.auth_time
+        : null,
   };
 }
 

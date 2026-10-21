@@ -79,7 +79,23 @@ describe('defineCallable pipeline', () => {
       email: 'alice@example.com',
       emailVerified: true,
       name: undefined,
+      authTime: null,
     });
+  });
+
+  it.each([
+    [1_760_000_000, 1_760_000_000],
+    ['1760000000', null],
+    [Number.NaN, null],
+    [undefined, null],
+  ])('takes auth_time %j from the verified token as %j (D-064)', async (authTime, expected) => {
+    service.ensureProfile.mockResolvedValue({ status: 'unchanged', emailVerified: true });
+    await ensureProfile.run(
+      request({}, { uid: 'alice', token: { ...alice.token, auth_time: authTime } }),
+    );
+    expect(service.ensureProfile).toHaveBeenCalledWith(
+      expect.objectContaining({ uid: 'alice', authTime: expected }),
+    );
   });
 
   it('treats a missing data payload as {}', async () => {
@@ -261,7 +277,13 @@ describe('company-scoped pipeline (D-047)', () => {
     );
     expect(error.message).toBe('PERMISSION_DENIED');
     expect(companyContext.withCompanyContext).toHaveBeenCalledWith(
-      { uid: 'bob', email: 'bob@example.com', emailVerified: false, name: undefined },
+      {
+        uid: 'bob',
+        email: 'bob@example.com',
+        emailVerified: false,
+        name: undefined,
+        authTime: null,
+      },
       A,
       'manage_members',
     );

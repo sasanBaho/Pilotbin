@@ -35,7 +35,8 @@ import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../sup
 interface Operation {
   name: string;
   managerOnly: boolean;
-  payload: (companyId: unknown) => Record<string, unknown>;
+  /** `user` is the caller, for operations whose payload names a member (e.g. themselves). */
+  payload: (companyId: unknown, user?: TestUser) => Record<string, unknown>;
   /** What success looks like for this operation, for the caller's company and role. */
   ok: (companyId: string, role: string) => unknown;
 }
@@ -87,6 +88,76 @@ const OPERATIONS: Operation[] = [
   },
 ];
 
+const result = (body: unknown) => ({ status: 200, body: { result: body } });
+const failure = (status: number, code: string, message: string): CallResult => ({
+  status,
+  body: { error: { status: code, message } },
+});
+/** Not a member anywhere; a well-formed uid. */
+const NOBODY = 'nobodyAtAll0001';
+
+/** D-067. Each payload is safe to repeat: a re-invite replaces, the rest are no-ops. */
+const MEMBER_OPERATIONS: Operation[] = [
+  {
+    name: 'inviteMember',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, email: 'new.hire@example.com', role: 'employee' }),
+    ok: () =>
+      result({
+        inviteId: expect.any(String) as unknown,
+        token: expect.any(String) as unknown,
+        expiresAt: expect.any(Number) as unknown,
+      }),
+  },
+  {
+    name: 'revokeInvite',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, inviteId: 'A'.repeat(20) }),
+    ok: () => result({ revoked: false }),
+  },
+  {
+    // The caller sets their own role to what it is: authorized, and a no-op.
+    name: 'updateMemberRole',
+    managerOnly: true,
+    payload: (companyId, user) => ({ companyId, uid: user?.uid ?? NOBODY, role: 'manager' }),
+    ok: () => result({ changed: false }),
+  },
+  {
+    name: 'removeMember',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, uid: NOBODY }),
+    ok: () => failure(404, 'NOT_FOUND', 'MEMBER_NOT_FOUND'),
+  },
+  {
+    // Alice and Carol are their companies' only managers; Bob leaves.
+    name: 'leaveCompany',
+    managerOnly: false,
+    payload: (companyId) => ({ companyId }),
+    ok: (_companyId, role) =>
+      role === 'manager'
+        ? failure(400, 'FAILED_PRECONDITION', 'LAST_MANAGER')
+        : result({ left: true }),
+  },
+  {
+    name: 'updateCompanySettings',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      expectedVersion: 1,
+      changes: { allowNegativeStock: true },
+    }),
+    ok: () =>
+      result({ version: expect.any(Number) as unknown, changed: expect.any(Boolean) as unknown }),
+  },
+  {
+    name: 'getEntitlement',
+    managerOnly: false,
+    payload: (companyId) => ({ companyId }),
+    ok: () => result(expect.objectContaining({ accessMode: 'full' }) as unknown),
+  },
+];
+OPERATIONS.push(...MEMBER_OPERATIONS);
+
 const DENIED: CallResult = {
   status: 403,
   body: { error: { status: 'PERMISSION_DENIED', message: 'PERMISSION_DENIED' } },
@@ -128,7 +199,7 @@ beforeEach(async () => {
 });
 
 const invoke = (op: Operation, companyId: unknown, user?: TestUser) =>
-  call(op.name, op.payload(companyId), user?.idToken);
+  call(op.name, op.payload(companyId, user), user?.idToken);
 
 function ok(companyId: string, role: string) {
   return {

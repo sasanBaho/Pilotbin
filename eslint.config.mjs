@@ -141,6 +141,11 @@ export default tseslint.config(
               importNames: ['contextForNewCompany'],
               message: 'Only createCompany may mint a founder context (D-048).',
             },
+            {
+              regex: '(^|/)core/company-context$',
+              importNames: ['contextForInvitee'],
+              message: 'Only acceptInvite may mint an invitee context (D-067).',
+            },
           ],
         },
       ],
@@ -163,6 +168,38 @@ export default tseslint.config(
             {
               regex: '(^|/)testing(/|$)',
               message: 'Production code must never import the test probe (D-032).',
+            },
+            {
+              regex: '(^|/)core/company-context$',
+              importNames: ['contextForInvitee'],
+              message: 'Only acceptInvite may mint an invitee context (D-067).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // acceptInvite mints the invitee's context once the token and email matched (D-067).
+    files: ['functions/src/features/members/service/accept-invite.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '(^|/)core/callable$',
+              importNames: ['createCallableDefiner'],
+              message: 'Use defineCallable; only the test probe binds its own manifest (D-032).',
+            },
+            {
+              regex: '(^|/)testing(/|$)',
+              message: 'Production code must never import the test probe (D-032).',
+            },
+            {
+              regex: '(^|/)core/company-context$',
+              importNames: ['contextForNewCompany'],
+              message: 'Only createCompany may mint a founder context (D-048).',
             },
           ],
         },

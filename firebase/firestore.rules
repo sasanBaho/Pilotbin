@@ -1,11 +1,12 @@
 rules_version = '2';
 
-// Firestore rules v1 (Phase 1 task 6, D-050). One `match` block per path in the collection
-// registry (packages/shared/src/schemas/registry.ts), granting exactly the read intent of
-// DATABASE_SCHEMA §8. Everything not matched here is denied, including collection-group
-// queries. No client writes business data (D-002); the only client write is a limited
-// self-update of users/{uid}. Authority comes only from members/{uid} documents: custom token
-// claims are never consulted, so a forged claim grants nothing.
+// Firestore rules v1 (Phase 1 task 6, D-050); v2 adds invites and meta/usage (D-067).
+// One `match` block per path in the collection registry (packages/shared/src/schemas/
+// registry.ts), granting exactly the read intent of DATABASE_SCHEMA §8. Everything not matched
+// here is denied, including collection-group queries. No client writes business data
+// (D-002); the only client write is a limited self-update of users/{uid}. Authority comes
+// only from members/{uid} documents: custom token claims are never consulted, so a forged
+// claim grants nothing.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -73,6 +74,19 @@ service cloud.firestore {
 
       match /auditLog/{auditId} {
         allow read: if activeManager(cid);
+      }
+
+      // Rules v2 (D-067). Invites: active managers only (they manage them). The invited person
+      // never reads an invite; they hold a token and call acceptInvite. tokenHash is readable by
+      // managers, which is harmless: a SHA-256 preimage of a 256-bit token cannot be found.
+      match /invites/{inviteId} {
+        allow read: if activeManager(cid);
+      }
+
+      // meta/usage (member and invite counts) for active managers; every other meta document
+      // (e.g. meta/counters) and listing the collection stay server-only. `get` only.
+      match /meta/{docId} {
+        allow get: if docId == 'usage' && activeManager(cid);
       }
     }
 

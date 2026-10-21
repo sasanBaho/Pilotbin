@@ -71,10 +71,30 @@ export const UNIT_LABEL_MAX_LENGTH = 40;
 export const MAX_UNITS = 100;
 export const MAX_PRECISION = 3;
 
+/**
+ * A cell starting with one of these is a formula in Excel and other spreadsheets (FR-LIFE-05).
+ * Checked after NFKC, so full-width look-alikes (＝, ＋, －, ＠) are caught too.
+ */
+export const SPREADSHEET_FORMULA_START = /^[=+\-@]/;
+
+/**
+ * Unit labels (D-049, D-067): NFKC, whitespace collapsed and trimmed, 1–40 characters, no
+ * control or format characters, and never starting like a spreadsheet formula, so a label is
+ * safe in exports without changing it.
+ */
 export const unitLabelSchema = z
   .string()
   .transform(normalizeName)
-  .pipe(z.string().min(1).max(UNIT_LABEL_MAX_LENGTH));
+  .pipe(
+    z
+      .string()
+      .min(1)
+      .max(UNIT_LABEL_MAX_LENGTH)
+      .regex(/^[^\p{Cc}\p{Cf}]*$/u, { error: 'Contains characters that are not allowed.' })
+      .refine((label) => !SPREADSHEET_FORMULA_START.test(label), {
+        error: 'A unit cannot start with =, +, - or @.',
+      }),
+  );
 
 /** Decimal places a quantity may carry (D-007): an integer 0–3. Items store their own copy. */
 export const precisionSchema = z.number().int().min(0).max(MAX_PRECISION);

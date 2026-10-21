@@ -323,7 +323,90 @@ Run in this order, from the repo root. **Order matters:** the new functions *req
 | 4.3 Limit refuses with a retry time | **Pass.** With `companyCreationsPerHourPerUser` at 1, a second company showed "Too many attempts"; the value was restored to 5. |
 | 4.1 Sign in, open a company; 4.4 no `Rate limiter unavailable` logs | Not reported separately. |
 
-## 9. Production checklist notes (from the `pilotbin-dev` setup, 2026-10-20)
+## 9. Phase 2 slice 3: members, invites and settings (D-067, 2026-10-20)
+
+Run in this order, from the repo root (`gcloud auth application-default login` first). **Order matters:**
+- The new functions *require* `inviteExpiryDays`, `recentSignInMinutes` and `trialBannerDays` in `platformConfig/global`. Without them **every** config read fails closed, `createCompany` included.
+- Member operations on a company without `meta/usage` fail closed (`INTERNAL`) until the backfill has run. No UI uses them yet.
+
+1. **Confirm the config has the three keys** (slice 1 added them):
+   ```bash
+   node scripts/seed-config.mjs --project pilotbin-dev --add-missing
+   ```
+   Expect `ok     platformConfig/global (no missing keys)`. If it prints `would add to platformConfig/global: {…}`, stop and run §7 step 2 first.
+2. **Deploy the composite indexes first, and wait until they are built:**
+   ```bash
+   pnpm exec firebase deploy --project dev --only firestore:indexes
+   ```
+   - Three new composite indexes: `members (status, role)`, `invites (email, status)` and `invites (status, expiresAt)`. The emulator doesn't check indexes, so the cloud is the first place a missing one would show.
+   - If the CLI asks whether to delete indexes that are not in `firestore.indexes.json`, answer **No** and tell me which ones it lists.
+   - Console → Firestore → **Indexes → Composite**: wait until all three show **Enabled** (usually a few minutes on an almost empty database).
+3. **Deploy the rules and the functions:**
+   ```bash
+   pnpm exec firebase deploy --project dev --only firestore:rules,functions
+   ```
+   - **Rules:** add `invites` (managers read) and `meta/usage` (managers `get`).
+   - **Functions:** eight new callables: `inviteMember`, `revokeInvite`, `acceptInvite`, `updateMemberRole`, `removeMember`, `leaveCompany`, `updateCompanySettings`, `getEntitlement`.
+   - **Deletion prompt:** the CLI may ask about deleting functions that are not in the source. There should be none; answer **No** if it asks, and tell me which ones it lists.
+4. **Backfill `meta/usage` for the existing companies:**
+   - Dry run first:
+     ```bash
+     node scripts/operator/backfill-usage.mjs --project pilotbin-dev
+     ```
+     Expect one `would create companies/<id>/meta/usage: {"activeMemberCount":1,"pendingInviteCount":0,"itemCount":0,"storageBytes":0}` per company you created (one manager each, no invites yet). It also prints `ok` for any company created after step 3 (`createCompany` writes `meta/usage` itself).
+   - Then apply:
+     ```bash
+     node scripts/operator/backfill-usage.mjs --project pilotbin-dev --apply
+     ```
+   - Run the dry run once more. Every line should now be `ok`. Report any `drift` or `malformed` line to me; the script never overwrites them.
+5. **Check:**
+   1. **New companies get the counter:** create a company in the cloud-dev app. `companies/<new id>/meta/usage` exists with `activeMemberCount: 1`.
+   2. **The app still works:** sign in and open a company, as before. No `INTERNAL` errors in Logs Explorer.
+   3. **Invite and accept over the real callables.** Use the shell setup of check 1 (`$FN`, `$IDT`, `$API_KEY`, an App Check debug token exchanged into `$APPCHECK`) and two accounts you control:
+      - **Manager A:** manager of company `$CID`.
+      - **Account B:** a second verified account.
+      ```bash
+      call() { curl -s -X POST "$FN/$1" -H 'Content-Type: application/json' \
+        -H "X-Firebase-AppCheck: $APPCHECK" -H "Authorization: Bearer $2" -d "{\"data\":$3}"; echo; }
+      TOKEN_A=$(curl -s -X POST "$IDT/accounts:signInWithPassword?key=$API_KEY" -H 'Content-Type: application/json' \
+        -d '{"email":"<A>","password":"<pw>","returnSecureToken":true}' | jq -r .idToken)
+      TOKEN_B=$(curl -s -X POST "$IDT/accounts:signInWithPassword?key=$API_KEY" -H 'Content-Type: application/json' \
+        -d '{"email":"<B>","password":"<pw>","returnSecureToken":true}' | jq -r .idToken)
+      call inviteMember "$TOKEN_A" "{\"companyId\":\"$CID\",\"email\":\"<B>\",\"role\":\"manager\"}"
+      # → {"result":{"inviteId":"…","token":"…","expiresAt":…}}; set INVITE and TOK from it
+      call acceptInvite "$TOKEN_B" "{\"companyId\":\"$CID\",\"inviteId\":\"$INVITE\",\"token\":\"$TOK\"}"
+      # → {"result":{"companyId":"…","companyName":"…","role":"manager","joined":true}}
+      call acceptInvite "$TOKEN_B" "{\"companyId\":\"$CID\",\"inviteId\":\"$INVITE\",\"token\":\"$TOK\"}"
+      # → the same company again, "joined":false
+      call getEntitlement "$TOKEN_A" "{\"companyId\":\"$CID\"}"
+      # → accessMode, showTrialBanner, and plan.usage {"activeMembers":2,"pendingInvites":0}
+      ```
+      In the console:
+      - the invite document has `status: accepted` and a 64-character `tokenHash`;
+      - the token itself appears nowhere in Firestore or the logs;
+      - the audit entries `invite.created` and `invite.accepted` show only `inviteId` and `role`.
+   4. **Parallel demotions (amendment c)** — A and B are now both managers. Sign both in again right before this (recent sign-in, 5 minutes), then fire the two demotions at the same moment, five times:
+      ```bash
+      for round in 1 2 3 4 5; do
+        call updateMemberRole "$TOKEN_A" "{\"companyId\":\"$CID\",\"uid\":\"<uid B>\",\"role\":\"employee\"}" > a.txt &
+        call updateMemberRole "$TOKEN_B" "{\"companyId\":\"$CID\",\"uid\":\"<uid A>\",\"role\":\"employee\"}" > b.txt &
+        wait; echo "round $round"; cat a.txt b.txt
+        # reset: whoever is still a manager promotes the other back
+        call updateMemberRole "$TOKEN_A" "{\"companyId\":\"$CID\",\"uid\":\"<uid B>\",\"role\":\"manager\"}"
+        call updateMemberRole "$TOKEN_B" "{\"companyId\":\"$CID\",\"uid\":\"<uid A>\",\"role\":\"manager\"}"
+      done
+      ```
+      **Pass:**
+      - Every round has exactly one `{"result":{"changed":true}}`.
+      - The other call is `PERMISSION_DENIED` (its caller was demoted first) or `LAST_MANAGER`.
+      - After every round the company has exactly one active manager (Firestore → `members`).
+      - No `INTERNAL` and no "requires an index" error in Logs Explorer.
+
+      Each reset line has one call that succeeds and one `PERMISSION_DENIED`, which is expected. Two `changed: true` in one round, or a company with no manager, is a **fail**: stop and tell me.
+   5. **Recent sign-in:** after 6 minutes without signing in again, `call removeMember "$TOKEN_A" …` returns `RECENT_SIGN_IN_REQUIRED` and changes nothing.
+   6. **Clean up:** remove account B from the company (`call removeMember`, with A freshly signed in), and delete the App Check debug token.
+
+## 10. Production checklist notes (from the `pilotbin-dev` setup, 2026-10-20)
 - **App Check enforcement for Firestore and Storage is off by default.** In `pilotbin-dev` both had to be switched on by hand: App Check → APIs → **Enforce**. Code and deploys do not turn it on. Every new cloud project (staging, production) needs the same manual step, verified with a request before and after (runbook check 2).
 - **Authentication App Check enforcement is in preview** and was left on **Monitoring**, not enforced. Revisit before launch.
 - **Password policy (set on `pilotbin-dev` 2026-10-20):** Authentication → Settings → Password policy → **Require enforcement**, minimum length **10**, no other character rules.

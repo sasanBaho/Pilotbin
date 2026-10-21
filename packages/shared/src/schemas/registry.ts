@@ -5,12 +5,14 @@ import { rateLimitCounterDocSchema } from '../entitlement/rate-limits';
 import {
   auditEntryDocSchema,
   companyDocSchema,
+  inviteDocSchema,
   memberDocSchema,
   membershipMirrorDocSchema,
   planDocSchema,
   platformConfigDocSchema,
   subscriptionDocSchema,
   trialClaimDocSchema,
+  usageDocSchema,
   userDocSchema,
 } from './documents';
 
@@ -32,6 +34,11 @@ export interface CollectionEntry {
   path: string;
   schema: z.ZodType;
   read: ReadAccess;
+  /**
+   * When set, only these document IDs are readable (with `read`); every other ID, and listing
+   * the collection, is denied. E.g. managers read meta/usage but not meta/counters.
+   */
+  docIds?: readonly string[];
   clientWrite: ClientWriteAccess;
   /** Phase in which the collection (and its rules + rules tests) appears. */
   phase: number;
@@ -105,6 +112,21 @@ export const COLLECTION_REGISTRY = [
     read: 'none', // server-only; keyed hashes, never the email (D-057)
     clientWrite: 'none',
     phase: 1,
+  },
+  {
+    path: 'companies/{cid}/invites/{inviteId}',
+    schema: inviteDocSchema,
+    read: 'manager', // tokenHash is readable by managers; a SHA-256 preimage cannot be found (D-067)
+    clientWrite: 'none',
+    phase: 2,
+  },
+  {
+    path: 'companies/{cid}/meta/{docId}',
+    schema: usageDocSchema,
+    read: 'manager',
+    docIds: ['usage'], // meta/counters stays server-only (DATABASE_SCHEMA §3.6)
+    clientWrite: 'none',
+    phase: 2,
   },
   {
     path: 'rateLimits/{counterId}',

@@ -122,11 +122,11 @@ Access: **R(active member)**, **W server**. Operator scripts use the Admin SDK u
 Access: **R(active member)** (employees can see the member list; needed for "who did this"; U-010), **W server**. The rules' membership check reads this doc (D-004): `status == 'active'`.
 
 ### 3.5 `companies/{cid}/invites/{inviteId}`
-`{ email (lowercase), role, status: 'pending'|'accepted'|'revoked'|'expired', tokenHash, expiresAt, createdBy, createdByName, createdAt, acceptedBy?, acceptedAt?, revokedAt? }`.
-`tokenHash` = SHA-256 of a 256-bit random token that is only shown once in the invite link. **R(manager)**, **W server**. Counts toward `maxMembers` when pending (configurable).
+`{ email (trimmed, lowercase), role, status: 'pending'|'accepted'|'revoked'|'expired', tokenHash, expiresAt, createdBy, createdByName?, createdAt, acceptedBy?, acceptedAt?, revokedBy?, revokedAt? }` (D-067).
+`inviteId` is a random auto-ID. `tokenHash` = SHA-256 (hex) of a 256-bit random token that is shown once, in the `inviteMember` response, and travels only in the link's fragment. **R(manager)**, **W server**. A pending invite counts toward `maxMembers` until it is accepted, revoked, replaced (re-invite of the same email) or expired (marked lazily: on accept, or when `inviteMember` is at the limit).
 
 ### 3.6 `companies/{cid}/meta/usage` and `meta/counters`
-`usage`: `{ itemCount, activeMemberCount, pendingInviteCount, storageBytes }`. `counters`: `{ purchaseOrder: n }`. **R(manager)** (usage only), **W server** in the same transaction as the operation they gate. During imports they are updated **once per chunk**, not per row, to avoid hot-document contention (R-08).
+`usage`: `{ itemCount, activeMemberCount, pendingInviteCount, storageBytes }`. Created by `createCompany` (one active member); existing companies get it from `scripts/operator/backfill-usage.mjs`. A missing or malformed `usage` fails closed with `INTERNAL` (D-067). `counters`: `{ purchaseOrder: n }`. **R(manager)** (usage only), **W server** in the same transaction as the operation they gate. During imports they are updated **once per chunk**, not per row, to avoid hot-document contention (R-08).
 
 ### 3.7 `companies/{cid}/billing/subscription`
 | Field | Type | Notes |
@@ -277,7 +277,7 @@ There are no in-product support grants or platform-admin reads of tenant data. B
 
 ### 3.26 Global collections
 - **`plans/{planId}`:** `{ name, active, sortOrder, limits: { maxItems, maxMembers, maxImportRows, maxImportFileMb, maxStorageMb, maxCustomFields }, features: { importTemplates, notificationsSms, … }, stripe?: { productId, priceIds: {monthly,yearly} }, updatedAt, updatedBy }` — **no client access** (D-050; the UI gets plan details from callables), **W operator script only**. Seeded: `trial` (active; from `scripts/seed/config.json`, D-048; its limits are placeholders until confirmed) and the inactive placeholders `starter` and `business` (D-061; pricing is configuration, U-012). Limits are read from the plan named by `billing/subscription.planId`, with `limitOverrides` winning per key; a missing or malformed plan or subscription refuses the operation (D-061).
-- **`platformConfig/global`:** `{ trialDays: 30, repeatTrialDays: 0 (0–365, ≤ trialDays; D-057), rateLimits: { writesPerMinutePerUser: 60, companyCreationsPerHourPerUser: 5, invitesPerDayPerCompany: 20 } (D-062), inviteExpiryDays: 7 (D-063), recentSignInMinutes: 5 (D-064), trialBannerDays: 7 (D-065), maxCompaniesPerUser: 5, defaultUnits: { label, precision }[] (same rules as settings.units, D-049), defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...}, updatedAt, updatedBy }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `repeatTrialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031, D-057); Phase 2 adds `rateLimits` and the other keys above. **`rateLimits` is required** (D-066): a config without it makes every authenticated callable fail closed with `INTERNAL`.
+- **`platformConfig/global`:** `{ trialDays: 30, repeatTrialDays: 0 (0–365, ≤ trialDays; D-057), rateLimits: { writesPerMinutePerUser: 60, companyCreationsPerHourPerUser: 5, invitesPerDayPerCompany: 20 } (D-062), inviteExpiryDays: 7 (D-063), recentSignInMinutes: 5 (D-064), trialBannerDays: 7 (D-065), maxCompaniesPerUser: 5, defaultUnits: { label, precision }[] (same rules as settings.units, D-049), defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...}, updatedAt, updatedBy }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `repeatTrialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031, D-057); Phase 2 adds `rateLimits` and the other keys above. **`rateLimits` is required** (D-066): a config without it makes every authenticated callable fail closed with `INTERNAL`. **`inviteExpiryDays`, `recentSignInMinutes` and `trialBannerDays` are required** from slice 3 (D-067).
 - **`trialClaims/{claimId}`:** `{ kind: 'email'|'uid', keyVersion: 1, firstClaimedAt, lastClaimedAt, claimCount }`. The ID is `v1_e_<HMAC(normalized email)>` or `v1_u_<HMAC(uid)>` (key in Secret Manager). It never holds the email, the uid or a company ID. Written only in the `createCompany` transaction (D-057). It survives company and account deletion; retention is 3 years after `lastClaimedAt` (cleanup job later). **No client access.**
 - **`rateLimits/{limit}:{subject}:{windowIndex}`:** `{ limit, subject, windowStart, count, expiresAt }` (D-066). `subject` is `u:<uid>` or `c:<companyId>`, both verified on the server; `windowIndex = floor(now / windowMs)` with UTC-aligned windows (minute, hour, UTC day). `expiresAt` = window end + 1 day, deleted by a Firestore TTL policy. Written only by the server: the callable wrapper (per-user budget) and the business transactions (company creations, invites). Single-field indexes are exempted. **No client access.**
 - **`billingEvents/{providerEventId}`:** `{ type, receivedAt, processedAt?, companyId?, outcome }` — **no client access.**
@@ -336,6 +336,9 @@ Defined in `firebase/firestore.indexes.json`. All collection-scoped unless noted
 | `purchaseRequests` | `requestedBy ↑, createdAt ↓`; `itemId ↑, createdAt ↓` | "my reports"; item request history |
 | `purchaseOrders` | `status ↑, createdAt ↓` | order list |
 | `items` | `status ↑, procurement.state ↑, procurement.expectedArrivalAt ↑` | Ordered / overdue items |
+| `members` | `status ↑, role ↑` | last-manager rule: active managers (D-067) |
+| `invites` | `email ↑, status ↑` | the pending invite a re-invite replaces (D-067) |
+| `invites` | `status ↑, expiresAt ↑` | overdue pending invites (lazy expiry, D-067) |
 | `notifications` | `recipientUid ↑, createdAt ↓`; `recipientUid ↑, isRead ↑, createdAt ↓` | inbox, unread count |
 | `auditLog` | `createdAt ↓`; `action ↑, createdAt ↓`; `actorUid ↑, createdAt ↓` | audit views |
 | `importJobs` / `exportJobs` | `createdAt ↓` | history |
@@ -398,8 +401,8 @@ Legend: M = active member, Mgr = active manager, S = self, ✖ = denied. Every a
 | `users/{uid}/devices/*` | ✖ | ✖ |
 | `companies/{cid}` | M | ✖ |
 | `…/members/*` | M | ✖ |
-| `…/invites/*` | Mgr | ✖ |
-| `…/meta/usage` | Mgr | ✖ |
+| `…/invites/*` | Mgr (D-067) | ✖ |
+| `…/meta/usage` | Mgr, `get` only (D-067) | ✖ |
 | `…/billing/subscription` | Mgr | ✖ |
 | `…/categories, suppliers, locations, customFields, items` | M | ✖ |
 | `…/stockMovements` | M | ✖ (immutable) |

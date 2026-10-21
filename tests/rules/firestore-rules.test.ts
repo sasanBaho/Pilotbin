@@ -171,9 +171,11 @@ beforeEach(async () => {
         requestId: '00000000-0000-4000-8000-000000000000',
         createdAt: now(),
       });
-      // Paths that exist in the schema but have no rules yet (default deny).
+      // A path that exists in the schema but has no rules yet (default deny).
       await setDoc(doc(db, `companies/${cid}/items/item1`), { name: 'Vinyl', quantity: 1 });
+      // Rules v2 (D-067): managers read invites and meta/usage, never meta/counters.
       await setDoc(doc(db, `companies/${cid}/invites/inv1`), { email: 'x@example.com' });
+      await setDoc(doc(db, `companies/${cid}/meta/counters`), { purchaseOrder: 1 });
     }
     await setDoc(doc(db, 'plans/trial'), { name: 'Trial', active: true });
     await setDoc(doc(db, 'platformConfig/global'), { trialDays: 30 });
@@ -217,6 +219,16 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
   'platformConfig/{docId}': [{ docId: 'global' }],
   'trialClaims/{claimId}': [{ claimId: TRIAL_CLAIM_ID }],
   'rateLimits/{counterId}': [{ counterId: RATE_COUNTER_ID }],
+  'companies/{cid}/invites/{inviteId}': [
+    { cid: COMPANY_A, inviteId: 'inv1' },
+    { cid: COMPANY_B, inviteId: 'inv1' },
+  ],
+  // usage is readable by managers; counters (and any other ID) never is (D-067).
+  'companies/{cid}/meta/{docId}': [
+    { cid: COMPANY_A, docId: 'usage' },
+    { cid: COMPANY_A, docId: 'counters' },
+    { cid: COMPANY_B, docId: 'usage' },
+  ],
 };
 
 const fill = (pattern: string, params: Record<string, string>) =>
@@ -226,8 +238,13 @@ const fill = (pattern: string, params: Record<string, string>) =>
     return value;
   });
 
-function canRead(read: ReadAccess, actor: Actor, params: Record<string, string>): boolean {
+function canRead(entry: CollectionEntry, actor: Actor, params: Record<string, string>): boolean {
+  const { read } = entry;
   if (!actor.verified || actor.uid === null) return false;
+  const docId = /\{(\w+)\}$/.exec(entry.path)?.[1];
+  if (entry.docIds !== undefined && !entry.docIds.includes(params[docId ?? ''] ?? '')) {
+    return false;
+  }
   const role = params['cid'] === undefined ? undefined : ROLES[params['cid']]?.[actor.uid];
   switch (read) {
     case 'self':
@@ -250,9 +267,11 @@ const KEYED_BY: Record<ReadAccess, string | null> = {
 };
 
 function canList(entry: CollectionEntry, actor: Actor, params: Record<string, string>): boolean {
+  // A collection with readable IDs limited (meta/usage) is never listable.
+  if (entry.docIds !== undefined) return false;
   const lastWildcard = /\{(\w+)\}$/.exec(entry.path)?.[1];
   if (lastWildcard !== undefined && lastWildcard === KEYED_BY[entry.read]) return false;
-  return canRead(entry.read, actor, params);
+  return canRead(entry, actor, params);
 }
 
 const expectAccess = (allowed: boolean, promise: Promise<unknown>) =>
@@ -299,7 +318,7 @@ describe('read matrix (DATABASE_SCHEMA §8): get and list for every path × acto
   it.each(MATRIX)('$name reads $path', async ({ entry, params, name, path }) => {
     const actor = ACTORS[name] as Actor;
     const db = actor.context().firestore();
-    await expectAccess(canRead(entry.read, actor, params), getDoc(doc(db, path)));
+    await expectAccess(canRead(entry, actor, params), getDoc(doc(db, path)));
     await expectAccess(canList(entry, actor, params), getDocs(collection(db, parentOf(path))));
   });
 });
@@ -540,7 +559,7 @@ describe('list and collection-group queries cannot cross companies', () => {
 describe('default deny for paths without rules', () => {
   it.each([
     `companies/${COMPANY_A}/items/item1`,
-    `companies/${COMPANY_A}/invites/inv1`,
+    `companies/${COMPANY_A}/meta/counters`,
     'users/alice/devices/d1',
     'billingEvents/evt1',
     'operatorAuditLog/o1',

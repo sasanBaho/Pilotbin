@@ -189,7 +189,7 @@ Scheduler `sweepTrials` (hourly): trials with `trialEndsAt <= now` → `trial_ex
 `requestExport({scope, format})` → function checks role (manager) and entitlement class `export` → enqueues job → builds CSV/XLSX (formula-injection-safe) to private Storage `companies/{cid}/exports/{jobId}` → manager downloads through a short-lived signed URL (minutes) generated per request; audited; files auto-expire (default 7 days).
 
 ### 6.7 Membership
-`inviteMember` creates `invites/{inviteId}` with a random token (only a **hash** stored) and sends email later (MVP can show a copyable link). `acceptInvite({companyId, inviteId, token})` verifies the signed-in, email-verified user matches the invited email, creates `members/{uid}` + `users/{uid}/memberships/{cid}` atomically, marks invite used. `updateMemberRole`/`removeMember` enforce last-manager protection.
+`inviteMember` creates `invites/{inviteId}` with a random token (only a **hash** stored) and sends email later (MVP can show a copyable link). `acceptInvite({companyId, inviteId, token})` verifies the signed-in, email-verified user matches the invited email, creates `members/{uid}` + `users/{uid}/memberships/{cid}` atomically, marks invite used. `updateMemberRole`/`removeMember` enforce last-manager protection. Built as D-067: the token is in the link's fragment, every unusable invite gets the same `INVITE_INVALID`, and `meta/usage` counts pending invites against `maxMembers`.
 
 ## 7. Subscription & entitlement architecture
 
@@ -305,9 +305,9 @@ Class = entitlement class (§7.3). Role = minimum company role.
 |---|---|---|---|
 | `ensureProfile` | account | any signed-in user | idempotent; creates/refreshes `users/{uid}` (D-033) |
 | `createCompany` | account | any verified user | creates trial; deterministic ID; per-user cap (D-034) |
-| `inviteMember` / `revokeInvite` | write | manager | plan limit `maxMembers` |
+| `inviteMember` / `revokeInvite` | write / account (D-067) | manager | plan limit `maxMembers` (pending invites count); revoking only reduces access, so it works in every mode |
 | `acceptInvite` | account | invited user | email must match |
-| `updateMemberRole` / `removeMember` / `leaveCompany` | write / write / account | manager / manager / self | last-manager rule |
+| `updateMemberRole` / `removeMember` / `leaveCompany` | write / account (D-067) / account | manager / manager / self | last-manager rule; recent sign-in for role changes and removal (D-064) |
 | `updateCompanySettings` | write | manager | audited |
 | `createItem` / `updateItem` / `archiveItem` / `restoreItem` | write | manager | SKU uniqueness, plan limits |
 | `createUploadIntent` | write | manager (item photos, imports) | pre-authorizes one bounded upload (SECURITY §6.2) |

@@ -53,6 +53,9 @@ const config = (writesPerMinutePerUser = 3) => ({
   trialDays: 30,
   repeatTrialDays: 0,
   maxCompaniesPerUser: 5,
+  inviteExpiryDays: 7,
+  recentSignInMinutes: 5,
+  trialBannerDays: 7,
   rateLimits: {
     writesPerMinutePerUser,
     companyCreationsPerHourPerUser: 5,

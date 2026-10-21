@@ -1,0 +1,161 @@
+/**
+ * An in-memory Firestore for service unit tests (test-only; never imported by production code).
+ * Documents by path, equality and range filters, limit, `tx.get`/`getAll`, and transactions whose
+ * writes are buffered and applied only on commit. `beforeCommit` runs between an attempt and its
+ * commit and may change the store and throw an ABORTED error, as a concurrent transaction would:
+ * the attempt's writes are discarded and `fn` runs again (up to five attempts, like the SDK).
+ */
+
+type Data = Record<string, unknown>;
+type Filter = { field: string; op: '==' | '<='; value: unknown };
+
+export interface FakeStore {
+  docs: Map<string, Data>;
+  /** Committed writes, in order. */
+  committed: Array<{ op: string; path: string; data?: Data }>;
+  attempts: number;
+  /** getAll calls of the last transaction attempts, as path lists. */
+  reads: string[][];
+  beforeCommit?: ((attempt: number) => void) | undefined;
+  autoId: number;
+}
+
+export function createFakeStore(): FakeStore {
+  return { docs: new Map(), committed: [], attempts: 0, reads: [], autoId: 0 };
+}
+
+const comparable = (value: unknown): unknown =>
+  typeof value === 'object' && value !== null && 'toMillis' in value
+    ? (value as { toMillis(): number }).toMillis()
+    : value;
+
+export function fakeAdmin(store: FakeStore) {
+  interface Snapshot {
+    id: string;
+    ref: Ref;
+    exists: boolean;
+    data(): Data | undefined;
+    get(field: string): unknown;
+  }
+  interface Ref {
+    path: string;
+    id: string;
+    collection(name: string): Collection;
+    get(): Promise<Snapshot>;
+  }
+  interface Query {
+    colPath: string;
+    filters: Filter[];
+    max: number | undefined;
+    where(field: string, op: '==' | '<=', value: unknown): Query;
+    limit(n: number): Query;
+    get(): Promise<{ docs: Snapshot[]; size: number }>;
+  }
+  interface Collection extends Query {
+    doc(id?: string): Ref;
+  }
+
+  const snapshot = (path: string): Snapshot => {
+    const data = store.docs.get(path);
+    return {
+      id: path.split('/').pop() ?? '',
+      ref: ref(path),
+      exists: data !== undefined,
+      data: () => (data === undefined ? undefined : { ...data }),
+      get: (field) => data?.[field],
+    };
+  };
+
+  const runQuery = (q: Query) => {
+    const depth = q.colPath.split('/').length + 1;
+    const docs = [...store.docs.keys()]
+      .filter((p) => p.startsWith(`${q.colPath}/`) && p.split('/').length === depth)
+      .sort()
+      .filter((p) =>
+        q.filters.every(({ field, op, value }) => {
+          const actual = comparable(store.docs.get(p)?.[field]);
+          const expected = comparable(value);
+          if (op === '==') return actual === expected;
+          return (actual as number) <= (expected as number);
+        }),
+      )
+      .slice(0, q.max ?? Number.MAX_SAFE_INTEGER)
+      .map(snapshot);
+    return { docs, size: docs.length };
+  };
+
+  const query = (colPath: string, filters: Filter[], max?: number): Query => ({
+    colPath,
+    filters,
+    max,
+    where: (field, op, value) => query(colPath, [...filters, { field, op, value }], max),
+    limit: (n) => query(colPath, filters, n),
+    get: () => Promise.resolve(runQuery(query(colPath, filters, max))),
+  });
+
+  const collection = (path: string): Collection => ({
+    ...query(path, []),
+    doc: (id) => {
+      store.autoId += 1;
+      return ref(`${path}/${id ?? `auto${String(store.autoId).padStart(16, '0')}`}`);
+    },
+  });
+
+  function ref(path: string): Ref {
+    return {
+      path,
+      id: path.split('/').pop() ?? '',
+      collection: (name) => collection(`${path}/${name}`),
+      get: () => Promise.resolve(snapshot(path)),
+    };
+  }
+
+  const apply = (op: string, path: string, data?: Data) => {
+    if (op === 'create') {
+      if (store.docs.has(path)) throw Object.assign(new Error('ALREADY_EXISTS'), { code: 6 });
+      store.docs.set(path, { ...data });
+    } else if (op === 'set') store.docs.set(path, { ...data });
+    else if (op === 'update') {
+      const current = store.docs.get(path);
+      if (current === undefined) throw Object.assign(new Error('NOT_FOUND'), { code: 5 });
+      store.docs.set(path, { ...current, ...data });
+    }
+    store.committed.push({ op, path, ...(data === undefined ? {} : { data }) });
+  };
+
+  const db = {
+    doc: ref,
+    collection,
+    runTransaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
+      for (let attempt = 1; attempt <= 5; attempt += 1) {
+        store.attempts = attempt;
+        const buffered: Array<[string, string, Data | undefined]> = [];
+        const tx = {
+          get: (target: Ref | Query) =>
+            Promise.resolve('filters' in target ? runQuery(target) : snapshot(target.path)),
+          getAll: (...refs: Ref[]) => {
+            store.reads.push(refs.map((r) => r.path));
+            return Promise.resolve(refs.map((r) => snapshot(r.path)));
+          },
+          create: (r: Ref, data: Data) => buffered.push(['create', r.path, data]),
+          set: (r: Ref, data: Data) => buffered.push(['set', r.path, data]),
+          update: (r: Ref, data: Data) => buffered.push(['update', r.path, data]),
+        };
+        const result = await fn(tx);
+        try {
+          store.beforeCommit?.(attempt);
+        } catch (error) {
+          if ((error as { code?: unknown }).code === 10) continue; // ABORTED: retry
+          throw error;
+        }
+        for (const [op, path, data] of buffered) apply(op, path, data);
+        return result;
+      }
+      throw Object.assign(new Error('Too much contention'), { code: 10 });
+    },
+  };
+  return { db: () => db };
+}
+
+/** What a concurrent transaction's conflict looks like to the SDK. */
+export const aborted = () => Object.assign(new Error('ABORTED'), { code: 10 });

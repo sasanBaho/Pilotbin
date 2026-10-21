@@ -31,6 +31,50 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'manage_settings' },
   },
+  /** Invites by email; returns the token once (D-063, D-067). */
+  inviteMember: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_members' },
+  },
+  /** Kills a pending invite. `account`: only reduces access, so it works in every mode (D-067). */
+  revokeInvite: {
+    operationClass: 'account',
+    auth: 'required',
+    company: { capability: 'manage_members' },
+  },
+  /** Joins a company with an invite token. Not company-scoped: the caller is not a member yet. */
+  acceptInvite: { operationClass: 'account', auth: 'required' },
+  /** Promotes or demotes; recent sign-in and the last-manager rule (D-064, D-067). */
+  updateMemberRole: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_members' },
+  },
+  /** Removes another member. `account`: only reduces access (D-067). */
+  removeMember: {
+    operationClass: 'account',
+    auth: 'required',
+    company: { capability: 'manage_members' },
+  },
+  /** The caller leaves the company; any member, every access mode (D-067). */
+  leaveCompany: {
+    operationClass: 'account',
+    auth: 'required',
+    company: { capability: 'view_inventory' },
+  },
+  /** Units, negative stock, follow-up timing; managers only (D-067). */
+  updateCompanySettings: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_settings' },
+  },
+  /** Access mode, trial banner; plan limits and usage for managers (D-065, D-067). */
+  getEntitlement: {
+    operationClass: 'billing',
+    auth: 'required',
+    company: { capability: 'view_inventory' },
+  },
 } as const satisfies OperationManifest;
 
 export type OperationName = keyof typeof OPERATION_MANIFEST;

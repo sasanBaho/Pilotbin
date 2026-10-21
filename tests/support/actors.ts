@@ -6,6 +6,8 @@ import {
   type MemberRole,
   type MemberStatus,
   subscriptionDocSchema,
+  usageDocSchema,
+  type UsageDoc,
 } from '@pilotbin/shared';
 import { doc, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 
@@ -151,7 +153,28 @@ export async function seedTenants(env: RulesTestEnvironment, actors: Actors): Pr
     await seedMember(db, COMPANY_A, actors.bob, DISPLAY_NAMES.bob, 'employee');
     await seedMember(db, COMPANY_A, actors.eve, DISPLAY_NAMES.eve, 'manager', 'removed');
     await seedMember(db, COMPANY_B, actors.carol, DISPLAY_NAMES.carol, 'manager');
+    // createCompany writes meta/usage with the company (D-067): A has Alice and Bob active.
+    await seedUsage(db, COMPANY_A, { activeMemberCount: 2 });
+    await seedUsage(db, COMPANY_B, { activeMemberCount: 1 });
   });
+}
+
+/** companies/{cid}/meta/usage, schema-checked; counts default to an empty company. */
+export async function seedUsage(
+  db: AdminDb,
+  companyId: string,
+  counts: Partial<UsageDoc> = {},
+): Promise<void> {
+  await setDoc(
+    doc(db, `companies/${companyId}/meta/usage`),
+    usageDocSchema.parse({
+      activeMemberCount: 0,
+      pendingInviteCount: 0,
+      itemCount: 0,
+      storageBytes: 0,
+      ...counts,
+    }),
+  );
 }
 
 /** Server-side membership change (as removeMember / updateMemberRole will do), doc and mirror. */

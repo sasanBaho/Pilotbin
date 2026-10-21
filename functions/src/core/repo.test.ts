@@ -14,6 +14,8 @@ describe('repository base helpers', () => {
   });
 
   it('accept only company subcollections registered in the collection registry', () => {
-    expectTypeOf<CompanySubcollection>().toEqualTypeOf<'members' | 'billing' | 'auditLog'>();
+    expectTypeOf<CompanySubcollection>().toEqualTypeOf<
+      'members' | 'billing' | 'auditLog' | 'invites' | 'meta'
+    >();
   });
 });

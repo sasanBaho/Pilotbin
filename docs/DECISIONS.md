@@ -617,6 +617,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Email binding:** bound to the invited email in its exact lower-case form; the trial normalisation (D-057) is not used for access. Acceptance requires the caller's **verified** token email to match.
 - **Re-inviting** a removed member is allowed. Both roles can be invited.
 - **Inviting a manager** requires a recent sign-in (D-064).
+- **Built as D-067** (slice 3).
 
 ### D-064 — Recent sign-in for sensitive member actions (owner, 2026-10-20)
 - **Rule:** the ID token's `auth_time` must be within **5 minutes** (`platformConfig.recentSignInMinutes`) for:
@@ -658,6 +659,80 @@ Phase 2 slice 2a. Implements D-062 and supersedes the D-037 stub.
 - **Indexes:** single-field index exemptions for every `rateLimits` field (no queries; avoids index writes and hot-spotting on sequential values).
 - **Cleanup:** a Firestore TTL policy on `rateLimits.expiresAt` (window end + 1 day). TTL deletes within about a day of expiry; an undeleted counter is harmless because a new window uses a new document. **The TTL policy is set per project in the console or with gcloud** (runbook); it is on the pre-launch checklist for production.
 - **Tests:** unit tests of the limiter (fake Firestore: contention, infrastructure, other errors, config, cache), the wrapper order, `createCompany` failing closed, the client message; emulator tests of the limits, shared budget, invalid and denied calls counting, a parallel burst, parallel creations, idempotent retries, the per-company quota and a missing config. Mutation-checked.
+
+### D-067 — Members, invites and company settings: design (owner, 2026-10-20)
+Phase 2 slice 3 (tasks 3, 4 and 8). Backend and rules only; the `/invite/` page and the members and settings UI are the next slice (task 5).
+- **Callables and classes:**
+  - `inviteMember`: `write`, manager (`manage_members`).
+  - `revokeInvite`: **`account`**, manager.
+  - `acceptInvite`: `account`, any signed-in user, not company-scoped.
+  - `updateMemberRole`: `write`, manager.
+  - `removeMember`: **`account`**, manager.
+  - `leaveCompany`: `account`, any member.
+  - `updateCompanySettings`: `write`, manager (`manage_settings`).
+  - `getEntitlement`: `billing`, any member.
+
+  `revokeInvite` and `removeMember` are `account` because they only reduce access, so a manager of a read-only or blocked company can still remove a member or kill a leaked link (ARCHITECTURE §12 updated).
+- **Invite document:** `companies/{cid}/invites/{inviteId}`.
+  - **ID:** a random auto-ID.
+  - **Token:** 256 random bits, base64url. Only its SHA-256 is stored; the token appears once, in the `inviteMember` response, and in the link's fragment (`/invite/#c=…&i=…&t=…`), which browsers never send to a server.
+  - **Comparison:** constant time; the hash is computed even when there is no invite.
+  - **Email:** trimmed and lower-cased, nothing else (D-063).
+  - **Expiry:** `inviteExpiryDays` (7).
+  - **Required config:** `inviteExpiryDays`, `recentSignInMinutes` and `trialBannerDays` are now required.
+- **Re-inviting** an email that has a pending invite replaces it: the old link dies, and the count is unchanged.
+- **Accepting** (all checks in one transaction):
+  - **Identity:** from the verified token only. An unverified email gets `EMAIL_NOT_VERIFIED` before anything is read.
+  - **The checks, in order:**
+    1. company active;
+    2. invite exists and the token hash matches;
+    3. pending;
+    4. not expired (an expired invite is marked `expired`);
+    5. company not blocked;
+    6. email exactly equal to the invited address.
+  - **Answers:** every failure of 1–5 is the same `INVITE_INVALID`. A wrong email with a valid token is `INVITE_EMAIL_MISMATCH` (checked after the token hash, so it needs the token). The same reads happen for every outcome.
+  - **Read-only companies** can be joined; blocked or deletion-pending ones give `INVITE_INVALID`.
+  - **Role:** always the invite's.
+  - **Repeats:** the same user accepting again, while still a member, gets the same company back (`joined: false`); anyone else gets `INVITE_INVALID`.
+  - **Rejoining:** a removed member can rejoin through a new invite, but never with one they already used.
+- **Last-manager rule:**
+  - Demoting, removing, or a manager leaving reads the active managers (`status == active && role == manager`, limit 2) inside the transaction. Fewer than two is `LAST_MANAGER`.
+  - It's a query, not a counter, so it can't drift.
+  - The transaction locks what it read, so concurrent demotions retry and see the result. In the emulator, 20 rounds of two managers demoting each other at once always left exactly one.
+  - Managers can't remove themselves (`INVALID_INPUT`); they leave instead.
+- **`maxMembers`:**
+  - `meta/usage` holds `activeMemberCount` and `pendingInviteCount`, written in the same transaction as the change.
+  - `inviteMember` checks `active + pending + 1 ≤ maxMembers`. At the limit, it first expires up to 20 overdue pending invites.
+  - Accepting moves one count from pending to active.
+  - **Amendment (a):**
+    - `createCompany` creates `meta/usage`.
+    - Existing companies get it from `scripts/operator/backfill-usage.mjs`. It is a dry run by default, creates only (never overwrites), and reports drift or malformed counters.
+    - A missing or malformed counter fails closed with `INTERNAL`. Nothing computes it on the fly.
+- **Recent sign-in (D-064):**
+  - **Applies to** role changes (both directions), removal, and inviting a manager: `auth_time` within `recentSignInMinutes`, else `RECENT_SIGN_IN_REQUIRED`.
+  - **Order:** checked after the membership re-check, so a non-member learns only `PERMISSION_DENIED`.
+  - **Fail closed:** a missing or far-future `auth_time` counts as stale.
+  - **Amendment (e):** on `RECENT_SIGN_IN_REQUIRED`, the UI must ask the user to sign in again and then **force-refresh the ID token** (`getIdToken(true)`) before retrying. An unrefreshed token still carries the old `auth_time`.
+- **Rules v2:**
+  - **Invites:** active managers read and list them. Invited people never read them. `tokenHash` is readable by managers, which is harmless: no SHA-256 preimage can be found.
+  - **`meta/usage`:** active managers may `get` it. Other `meta` documents and listing `meta` are denied.
+  - **No client writes** anywhere new.
+- **Audit:**
+  - **Invite entries** (amendment b): `invite.created`, `invite.replaced`, `invite.revoked` and `invite.accepted` carry the invite ID and role only — never the invitee's email, the token or its hash.
+  - **Member entries:** `member.role_changed` (from, to, target name), `member.removed` (role, target name), `member.left` (role).
+  - **Settings:** `company.settings_updated` records the changed fields, old and new values for the small ones, and unit counts for the unit list.
+- **`updateCompanySettings`:**
+  - Edits `units`, `allowNegativeStock` and `followUp`; `lowStock` and `notificationDefaults` come with their features.
+  - **Versioning:** `expectedVersion`, as `updateCompany` (D-058).
+  - **Units (amendment d):** reuse the shared unit schema. Labels are 1–40 characters after NFKC and trimming, with no control or format characters, and never start with `=`, `+`, `-` or `@` (full-width look-alikes included), so they are safe in exports (FR-LIFE-05). The list holds 1–100 entries, unique ignoring case.
+- **`getEntitlement`:**
+  - **Every member** gets the access mode, subscription status, trial end and `showTrialBanner` (D-065).
+  - **Managers** also get plan limits and member usage.
+  - **Blocked company:** `ENTITLEMENT_BLOCKED`.
+- **No invite preview** in the MVP. The accept response returns the company name and role.
+- **Indexes:** `members (status, role)`, `invites (email, status)`, `invites (status, expiresAt)`. The emulator doesn't enforce indexes; the cloud does.
+- **Cloud check (amendment c):** parallel demotions on `pilotbin-dev` (runbook §9). The unit tests also simulate an abort and retry of the last-manager check.
+- **Deliberate exception (owner, 2026-10-20): the `meta/usage` backfill is not audited.** Operator scripts normally write `operatorAuditLog` and the company `auditLog` (IMPLEMENTATION_PLAN Phase 2 task 7). `scripts/operator/backfill-usage.mjs` doesn't: it is a one-off migration that only creates a derived counter (never overwrites one), and it changes no customer-visible state, access or entitlement. Any later script that changes counters, roles, plans or trials must be audited as usual.
 
 ## 2. Stack review: where the required stack needs care (not rejected)
 
@@ -713,6 +788,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-20 — D-067 added:** members, invites and company settings (Phase 2 slice 3), with the owner's answers and amendments (a)–(e); `revokeInvite` and `removeMember` are `account` class.
 - **2026-10-20 — D-066 added; D-037 superseded:** rate limiting (Phase 2 slice 2a): counters, keys, failure handling with the owner's contention amendment, shared per-user budget.
 - **2026-10-20 — D-061 to D-065 added:** Phase 2 decisions (plan tiers and member counting, rate limits, invitations, recent sign-in, trial banner and `sweepTrials`; "employee policy" proposed for removal).
 - **2026-10-20 — D-045 amended:** `playwright-core` 1.64.0 added for the E2E journeys (supply-chain check recorded).

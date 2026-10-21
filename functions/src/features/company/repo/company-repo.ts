@@ -17,6 +17,7 @@ import { db } from '../../../core/admin';
 import type { CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
 import { companyCollection, companyDoc } from '../../../core/repo';
+import { INITIAL_USAGE, usageRef } from '../../../core/usage';
 import { userRef } from '../../profile/repo/users-repo';
 import type { TrialClaimIds } from '../service/trial-claims';
 
@@ -113,9 +114,13 @@ export interface CompanyDocs {
   subscription: SubscriptionDoc;
 }
 
-/** Queues the four company documents; nothing is written unless the transaction commits. */
+/**
+ * Queues the company documents, including its usage counters (one active member, D-067);
+ * nothing is written unless the transaction commits.
+ */
 export function createCompanyDocs(tx: Transaction, context: CompanyContext, docs: CompanyDocs) {
   tx.create(companyDoc(context), docs.company);
+  tx.create(usageRef(context), INITIAL_USAGE);
   tx.create(companyCollection(context, 'members').doc(context.uid), docs.member);
   tx.create(companyCollection(context, 'billing').doc('subscription'), docs.subscription);
   tx.create(mirrorRef(context.uid, context.companyId), docs.mirror);

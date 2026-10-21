@@ -111,6 +111,7 @@ async function footprint(uid: string, companyId: string) {
     members: await list(`companies/${companyId}/members`),
     billing: await list(`companies/${companyId}/billing`),
     audit: await list(`companies/${companyId}/auditLog`),
+    usage: await read(`companies/${companyId}/meta/usage`),
     mirror: await read(`users/${uid}/memberships/${companyId}`),
     user: await read(`users/${uid}`),
   };
@@ -119,7 +120,7 @@ async function footprint(uid: string, companyId: string) {
 const companyIdOf = (res: CallResult) => (res.body.result as { companyId: string }).companyId;
 
 describe('createCompany — happy path', () => {
-  it('creates all six documents in one go, each valid against its schema', async () => {
+  it('creates all seven documents in one go, each valid against its schema', async () => {
     const ada = await verifiedUser();
     const data = input();
     const res = await create(ada, data);
@@ -170,6 +171,13 @@ describe('createCompany — happy path', () => {
     expect(userDocSchema.parse(f.user)).toMatchObject({
       companiesCreatedCount: 1,
       emailVerified: true,
+    });
+    // D-067: the usage counters start with the founding manager.
+    expect(f.usage).toEqual({
+      activeMemberCount: 1,
+      pendingInviteCount: 0,
+      itemCount: 0,
+      storageBytes: 0,
     });
     expect(f.audit).toHaveLength(1);
     expect(auditEntryDocSchema.parse(f.audit[0])).toMatchObject({
@@ -396,6 +404,7 @@ describe('createCompany — atomicity and fail-closed config', () => {
       members: [],
       billing: [],
       audit: [],
+      usage: undefined,
       mirror: undefined,
       user: profileBefore,
     });

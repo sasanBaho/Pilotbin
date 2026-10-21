@@ -65,22 +65,25 @@ export type MemberDoc = z.infer<typeof memberDocSchema>;
 export const ACCESS_MODES = ['full', 'read_only', 'blocked'] as const;
 export type AccessMode = (typeof ACCESS_MODES)[number];
 
+/** Follow-up timing limits (FR-LOW-03); editable by managers through updateCompanySettings. */
+export const followUpSettingsSchema = z.strictObject({
+  minHoursBeforeFirst: z
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 30),
+  minHoursBetween: z
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 30),
+  maxPerRequest: z.number().int().min(0).max(20),
+});
+
 const companySettingsSchema = z.strictObject({
   units: unitListSchema,
   allowNegativeStock: z.boolean(),
-  followUp: z.strictObject({
-    minHoursBeforeFirst: z
-      .number()
-      .int()
-      .min(1)
-      .max(24 * 30),
-    minHoursBetween: z
-      .number()
-      .int()
-      .min(1)
-      .max(24 * 30),
-    maxPerRequest: z.number().int().min(0).max(20),
-  }),
+  followUp: followUpSettingsSchema,
   lowStock: z.strictObject({ digest: z.boolean() }),
   notificationDefaults: z.record(
     z.string().regex(/^[a-z_.]{1,60}$/),
@@ -148,6 +151,48 @@ export const subscriptionDocSchema = z.strictObject({
   version: z.number().int().min(1),
 });
 export type SubscriptionDoc = z.infer<typeof subscriptionDocSchema>;
+
+export const INVITE_STATUSES = ['pending', 'accepted', 'revoked', 'expired'] as const;
+export type InviteStatus = (typeof INVITE_STATUSES)[number];
+
+/** Invite document IDs are Firestore auto-IDs (20 alphanumerics), never derived from the token. */
+export const INVITE_ID_PATTERN = /^[A-Za-z0-9]{20}$/;
+
+/**
+ * companies/{cid}/invites/{inviteId} — §3.5 (D-063, D-067). Only the SHA-256 of the token is
+ * stored (hex); the token itself exists only in the link. `email` is the invited address,
+ * trimmed and lower-cased (no other normalisation).
+ */
+export const inviteDocSchema = z.strictObject({
+  email: emailSchema,
+  role: memberRoleSchema,
+  status: z.enum(INVITE_STATUSES),
+  tokenHash: z.string().regex(/^[0-9a-f]{64}$/),
+  expiresAt: timestampSchema,
+  createdBy: uidSchema,
+  createdByName: z.string().min(1).max(80).optional(),
+  createdAt: timestampSchema,
+  acceptedBy: uidSchema.optional(),
+  acceptedAt: timestampSchema.optional(),
+  revokedBy: uidSchema.optional(),
+  revokedAt: timestampSchema.optional(),
+});
+export type InviteDoc = z.infer<typeof inviteDocSchema>;
+
+const countSchema = z.number().int().min(0);
+
+/**
+ * companies/{cid}/meta/usage — §3.6 (D-067). Server-owned counters, written in the same
+ * transaction as the operation they gate. createCompany creates it; a missing or malformed one
+ * fails closed (INTERNAL).
+ */
+export const usageDocSchema = z.strictObject({
+  activeMemberCount: countSchema,
+  pendingInviteCount: countSchema,
+  itemCount: countSchema,
+  storageBytes: countSchema,
+});
+export type UsageDoc = z.infer<typeof usageDocSchema>;
 
 /** companies/{cid}/auditLog/{id} — §3.24. Immutable; server create-only. */
 export const auditEntryDocSchema = z.strictObject({
@@ -227,12 +272,12 @@ export const platformConfigDocSchema = z
       companyCreationsPerHourPerUser: z.number().int().min(1).max(100),
       invitesPerDayPerCompany: z.number().int().min(1).max(1_000),
     }),
-    /** Invitation link lifetime (D-063). */
-    inviteExpiryDays: z.number().int().min(1).max(30).optional(),
-    /** Window for "recent sign-in" on sensitive member actions (D-064). */
-    recentSignInMinutes: z.number().int().min(1).max(60).optional(),
-    /** Days before trialEndsAt from which the trial banner shows (D-065). */
-    trialBannerDays: z.number().int().min(0).max(30).optional(),
+    /** Invitation link lifetime (D-063); required from slice 3 (D-067). */
+    inviteExpiryDays: z.number().int().min(1).max(30),
+    /** Window for "recent sign-in" on sensitive member actions (D-064); required (D-067). */
+    recentSignInMinutes: z.number().int().min(1).max(60),
+    /** Days before trialEndsAt from which the trial banner shows (D-065); required (D-067). */
+    trialBannerDays: z.number().int().min(0).max(30),
     updatedAt: timestampSchema,
     updatedBy: z.string().min(1).max(128),
   })

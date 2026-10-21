@@ -54,6 +54,37 @@ describe('entitlement step (D-059)', () => {
   });
 });
 
+describe('member operations (D-067)', () => {
+  it('have the agreed classes, auth and capabilities', () => {
+    const scoped = (operationClass: string, capability: string) => ({
+      operationClass,
+      auth: 'required',
+      company: { capability },
+    });
+    expect({
+      inviteMember: OPERATION_MANIFEST.inviteMember,
+      revokeInvite: OPERATION_MANIFEST.revokeInvite,
+      acceptInvite: OPERATION_MANIFEST.acceptInvite,
+      updateMemberRole: OPERATION_MANIFEST.updateMemberRole,
+      removeMember: OPERATION_MANIFEST.removeMember,
+      leaveCompany: OPERATION_MANIFEST.leaveCompany,
+      updateCompanySettings: OPERATION_MANIFEST.updateCompanySettings,
+      getEntitlement: OPERATION_MANIFEST.getEntitlement,
+    }).toEqual({
+      inviteMember: scoped('write', 'manage_members'),
+      // Decision 1: they only reduce access, so they run in read-only and blocked companies.
+      revokeInvite: scoped('account', 'manage_members'),
+      removeMember: scoped('account', 'manage_members'),
+      // Not company-scoped: the caller is not a member yet.
+      acceptInvite: { operationClass: 'account', auth: 'required' },
+      updateMemberRole: scoped('write', 'manage_members'),
+      leaveCompany: scoped('account', 'view_inventory'),
+      updateCompanySettings: scoped('write', 'manage_settings'),
+      getEntitlement: scoped('billing', 'view_inventory'),
+    });
+  });
+});
+
 describe('test probe entry point (D-032)', () => {
   afterEach(() => {
     vi.unstubAllEnvs();

@@ -54,6 +54,8 @@ describe('collection registry', () => {
       'platformConfig/{docId}': 'none',
       'trialClaims/{claimId}': 'none',
       'rateLimits/{counterId}': 'none',
+      'companies/{cid}/invites/{inviteId}': 'manager',
+      'companies/{cid}/meta/{docId}': 'manager',
     });
   });
 
@@ -77,13 +79,21 @@ describe('collection registry', () => {
     for (const key of allowed) expect(Object.keys(userDocSchema.shape)).toContain(key);
   });
 
-  it.each(phase1.map((entry) => [entry.path, entry] as const))(
-    '%s: its schema accepts a valid document and rejects unknown keys',
-    (path, entry) => {
-      const doc = (validDocs as Record<string, object | undefined>)[path];
-      if (doc === undefined) throw new Error(`No valid fixture for ${path} in test-fixtures.ts`);
-      expect(entry.schema.safeParse(doc).success).toBe(true);
-      expect(entry.schema.safeParse({ ...doc, injected: true }).success).toBe(false);
-    },
-  );
+  it('limits readable document IDs only where the schema says so (meta/usage, D-067)', () => {
+    const limited = (COLLECTION_REGISTRY as readonly CollectionEntry[])
+      .filter((entry) => entry.docIds !== undefined)
+      .map((entry) => [entry.path, entry.docIds]);
+    expect(limited).toEqual([['companies/{cid}/meta/{docId}', ['usage']]]);
+  });
+
+  it.each(
+    (COLLECTION_REGISTRY as readonly CollectionEntry[]).map(
+      (entry) => [entry.path, entry] as const,
+    ),
+  )('%s: its schema accepts a valid document and rejects unknown keys', (path, entry) => {
+    const doc = (validDocs as Record<string, object | undefined>)[path];
+    if (doc === undefined) throw new Error(`No valid fixture for ${path} in test-fixtures.ts`);
+    expect(entry.schema.safeParse(doc).success).toBe(true);
+    expect(entry.schema.safeParse({ ...doc, injected: true }).success).toBe(false);
+  });
 });

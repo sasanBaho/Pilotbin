@@ -13,6 +13,12 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   ENTITLEMENT_BLOCKED: 'failed-precondition',
   STALE_VERSION: 'aborted',
   PLAN_LIMIT_EXCEEDED: 'failed-precondition',
+  INVITE_INVALID: 'failed-precondition',
+  INVITE_EMAIL_MISMATCH: 'failed-precondition',
+  MEMBER_EXISTS: 'already-exists',
+  MEMBER_NOT_FOUND: 'not-found',
+  LAST_MANAGER: 'failed-precondition',
+  RECENT_SIGN_IN_REQUIRED: 'failed-precondition',
   INTERNAL: 'internal',
 };
 
