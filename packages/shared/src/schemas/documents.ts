@@ -65,20 +65,17 @@ export type MemberDoc = z.infer<typeof memberDocSchema>;
 export const ACCESS_MODES = ['full', 'read_only', 'blocked'] as const;
 export type AccessMode = (typeof ACCESS_MODES)[number];
 
+/** Follow-up timing bounds; the settings page states them in its hints (D-068). */
+export const FOLLOW_UP_MAX_HOURS = 24 * 30;
+export const FOLLOW_UP_MAX_PER_REQUEST = 20;
+
 /** Follow-up timing limits (FR-LOW-03); editable by managers through updateCompanySettings. */
 export const followUpSettingsSchema = z.strictObject({
-  minHoursBeforeFirst: z
-    .number()
-    .int()
-    .min(1)
-    .max(24 * 30),
-  minHoursBetween: z
-    .number()
-    .int()
-    .min(1)
-    .max(24 * 30),
-  maxPerRequest: z.number().int().min(0).max(20),
+  minHoursBeforeFirst: z.number().int().min(1).max(FOLLOW_UP_MAX_HOURS),
+  minHoursBetween: z.number().int().min(1).max(FOLLOW_UP_MAX_HOURS),
+  maxPerRequest: z.number().int().min(0).max(FOLLOW_UP_MAX_PER_REQUEST),
 });
+export type FollowUpSettings = z.infer<typeof followUpSettingsSchema>;
 
 const companySettingsSchema = z.strictObject({
   units: unitListSchema,

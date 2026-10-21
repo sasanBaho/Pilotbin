@@ -10,6 +10,7 @@ export const COMPANY_QUERY_PARAM = 'company';
 const COMPANY_PAGES = {
   dashboard: '/c/dashboard/',
   members: '/c/members/',
+  settings: '/c/settings/',
 } as const;
 
 export type CompanyPage = keyof typeof COMPANY_PAGES;

@@ -4,19 +4,28 @@ interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
   error?: string | undefined;
   hint?: string;
+  /** Keeps the label for screen readers only, where a visible column header names the field. */
+  hideLabel?: boolean;
   ref?: Ref<HTMLInputElement>;
 }
 
 /** Labelled input; the error and hint are tied to it with aria-describedby. */
-export function TextField({ label, error, hint, ref, ...inputProps }: TextFieldProps) {
+export function TextField({
+  label,
+  error,
+  hint,
+  hideLabel = false,
+  ref,
+  ...inputProps
+}: TextFieldProps) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ');
 
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-semibold text-fg">
+    <div className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={id} className={hideLabel ? 'sr-only' : 'text-sm font-semibold text-fg'}>
         {label}
       </label>
       {hint ? (
@@ -29,7 +38,7 @@ export function TextField({ label, error, hint, ref, ...inputProps }: TextFieldP
         ref={ref}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy || undefined}
-        className="min-h-12 rounded-control border border-border-strong bg-surface p-3 text-base text-fg read-only:bg-surface-sunken disabled:bg-disabled-bg disabled:text-disabled-fg aria-invalid:border-2 aria-invalid:border-danger"
+        className="min-h-12 w-full min-w-0 rounded-control border border-border-strong bg-surface p-3 text-base text-fg read-only:bg-surface-sunken disabled:bg-disabled-bg disabled:text-disabled-fg aria-invalid:border-2 aria-invalid:border-danger"
         {...inputProps}
       />
       {error ? (
@@ -42,7 +51,7 @@ export function TextField({ label, error, hint, ref, ...inputProps }: TextFieldP
   );
 }
 
-function ErrorIcon() {
+export function ErrorIcon() {
   return (
     <svg
       aria-hidden="true"

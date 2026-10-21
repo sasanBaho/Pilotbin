@@ -192,7 +192,11 @@ Stress variants (nightly): 500–1,000 operations across 50 items; record retry 
 - **Failure screens:** a wrong account (mismatch, without the invited address), and tampered, malformed and revoked links (one wording).
 - **Checks:** axe on every screen.
 
-The settings part comes with slice 4b.
+**Implemented (2026-10-21):** journey 2, settings part, in `tests/e2e/journey-2-settings.e2e.test.ts` (D-068):
+- **Saves:** a new unit with its precision, the negative-stock switch, follow-up timing, each checked in Firestore. A formula-like unit is refused in the browser and never sent.
+- **Two devices, same manager:** both edit the name; the second save gets the conflict choice, and **Save mine anyway** wins. Editing follow-up timing while the other device saves the profile rebases silently: exactly two calls (stale base, then the server's version), one version step, and neither change lost.
+- **Banners:** trial ending in 3 days; trial over (settings and invites off, role changes off, revoke and remove still work); suspended (the settings page shows the suspended screen, members stays reachable).
+- **Also:** no sideways scroll at 360 px; the employee in the invite part opens `/c/settings/` and gets only the managers-only notice. Checks: axe on every state.
 
 Critical journeys (each runs on mobile and desktop viewports):
 1. Sign up → verify (emulator) → create company → see trial banner/dashboard.

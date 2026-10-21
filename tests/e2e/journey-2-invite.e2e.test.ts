@@ -186,6 +186,11 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (invite) on %s', (name, view
     const nav = employee.getByRole('navigation', { name: 'Company' });
     await nav.getByRole('link', { name: 'Members' }).waitFor();
     expect(await nav.getByRole('link').allInnerTexts()).toEqual(['Dashboard', 'Members']);
+    // No Settings link; opening the page anyway shows the notice and no form.
+    await employee.goto(`${site.url}/c/settings/?company=${companyId}`);
+    await employee.getByText('Only managers can change company settings.').waitFor();
+    expect(await employee.getByLabel('Company name').count()).toBe(0);
+    expect(await axeViolations(employee)).toEqual([]);
     await nav.getByRole('link', { name: 'Members' }).click();
     await employee.getByRole('heading', { level: 1, name: 'Members' }).waitFor();
     await employee.getByText('Morgan Manager').waitFor();

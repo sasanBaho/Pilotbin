@@ -14,9 +14,11 @@ import { AccountActions } from './account-actions';
 import { BlockedScreen } from './blocked-screen';
 import { TrialBanner } from './trial-banner';
 
-const NAV: Array<{ page: CompanyPage; label: string }> = [
+/** Settings is offered to managers only (D-068 decision 11); the page and server check again. */
+const NAV: Array<{ page: CompanyPage; label: string; managersOnly?: true }> = [
   { page: 'dashboard', label: 'Dashboard' },
   { page: 'members', label: 'Members' },
+  { page: 'settings', label: 'Settings', managersOnly: true },
 ];
 
 /**
@@ -62,24 +64,26 @@ export function CompanyShell({ children }: { children: ReactNode }) {
         </header>
         <nav aria-label="Company" className="border-b border-border bg-surface px-2">
           <ul className="mx-auto flex max-w-3xl flex-wrap gap-1">
-            {NAV.map(({ page, label }) => {
-              const current = isCompanyPage(pathname, page);
-              return (
-                <li key={page}>
-                  <a
-                    href={companyHref(companyId, page)}
-                    aria-current={current ? 'page' : undefined}
-                    className={`inline-flex min-h-11 items-center border-b-2 px-3 font-semibold ${
-                      current
-                        ? 'border-primary text-fg'
-                        : 'border-transparent text-fg-muted hover:text-fg'
-                    }`}
-                  >
-                    {label}
-                  </a>
-                </li>
-              );
-            })}
+            {NAV.filter((item) => role === 'manager' || item.managersOnly !== true).map(
+              ({ page, label }) => {
+                const current = isCompanyPage(pathname, page);
+                return (
+                  <li key={page}>
+                    <a
+                      href={companyHref(companyId, page)}
+                      aria-current={current ? 'page' : undefined}
+                      className={`inline-flex min-h-11 items-center border-b-2 px-3 font-semibold ${
+                        current
+                          ? 'border-primary text-fg'
+                          : 'border-transparent text-fg-muted hover:text-fg'
+                      }`}
+                    >
+                      {label}
+                    </a>
+                  </li>
+                );
+              },
+            )}
           </ul>
         </nav>
         <TrialBanner entitlement={entitlement.entitlement} role={role} timeZone={header.timeZone} />

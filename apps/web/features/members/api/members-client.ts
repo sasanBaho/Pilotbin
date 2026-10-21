@@ -12,22 +12,8 @@ import {
   updateMemberRoleInputSchema,
   type MemberRole,
 } from '@pilotbin/shared';
-import { httpsCallable } from 'firebase/functions';
-import type { z } from 'zod';
 
-import { getFunctionsClient } from '../../../lib/firebase/client';
-
-/** Validates the input, calls the callable, validates the result (D-067). */
-async function invoke<I extends z.ZodType, O extends z.ZodType>(
-  name: string,
-  input: I,
-  output: O,
-  data: z.input<I>,
-): Promise<z.output<O>> {
-  const payload = input.parse(data);
-  const callable = httpsCallable<z.output<I>>(getFunctionsClient(), name);
-  return output.parse((await callable(payload)).data);
-}
+import { invoke } from '../../../lib/firebase/invoke';
 
 /** The token in the result is shown once and never stored (D-068). */
 export const inviteMember = (companyId: string, email: string, role: MemberRole) =>

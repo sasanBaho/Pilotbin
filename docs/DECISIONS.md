@@ -739,8 +739,8 @@ Phase 2 slice 3 (tasks 3, 4 and 8). Backend and rules only; the `/invite/` page 
   - **Tests:** the guards are tested with a preload that fails the run on any network use.
 - **Deliberate exception (owner, 2026-10-20): the `meta/usage` backfill is not audited.** Operator scripts normally write `operatorAuditLog` and the company `auditLog` (IMPLEMENTATION_PLAN Phase 2 task 7). `scripts/operator/backfill-usage.mjs` doesn't: it is a one-off migration that only creates a derived counter (never overwrites one), and it changes no customer-visible state, access or entitlement. Any later script that changes counters, roles, plans or trials must be audited as usual.
 
-### D-068 — Task 5 UI: invite page, members, settings, trial banner; slice 4a built (owner, 2026-10-21)
-The design note was approved with these answers. Slice 4a (the `/c` shell, members, invite page, journey 2 invite part) is built; slice 4b (the settings page and journey 2 settings part) follows.
+### D-068 — Task 5 UI: invite page, members, settings, trial banner; slices 4a and 4b built (owner, 2026-10-21)
+The design note was approved with these answers. Slice 4a (the `/c` shell, members, invite page, journey 2 invite part) and slice 4b (the settings page, journey 2 settings part) are built.
 - **Answers:**
   1. The pending invite is kept in `sessionStorage` (this tab only).
   2. Acceptance is explicit (an **Accept invitation** button).
@@ -766,7 +766,7 @@ The design note was approved with these answers. Slice 4a (the `/c` shell, membe
 - **Redirects:** sign-in and sign-up (`RedirectIfSignedIn`), check-email and onboarding go to `/invite/` when a valid pending invite exists. The destination is fixed, never a stored URL. `/invite/` itself moves only an unverified user (to `/check-email/`). One pure function per page decides the destination; the loop test walks every auth state and pending state through them.
 - **Re-authentication:** `useRecentSignIn(user).run(action)`. On `RECENT_SIGN_IN_REQUIRED` it opens **Confirm it's you** (password or Google), then calls `getIdToken(true)`, then retries exactly once. A second failure shows "We still couldn't confirm your sign-in…"; closing the dialog does nothing.
 - **`/c` shell:**
-  - **Navigation:** Dashboard · Members, with `aria-current`. Settings arrives in slice 4b.
+  - **Navigation:** Dashboard · Members · Settings (managers only), with `aria-current`.
   - **Entitlement:** one `getEntitlement` read per company load, re-read after an `ENTITLEMENT_*` error.
   - **Trial banner:** a neutral notice from `trialBannerDays` before the end, and an amber read-only notice always. Dates are in the company's time zone.
   - **Blocked:** the suspended screen everywhere except the members page.
@@ -775,6 +775,14 @@ The design note was approved with these answers. Slice 4a (the `/c` shell, membe
   1. **A second invite link in the same tab.** Opened while already on `/invite/`, it changed only the fragment, so the old invite and the token stayed. Fixed with `hashchange`.
   2. **A race on check-email.** "I've verified my email" computed its destination after `ensureProfile`. By then the effect had already gone to `/invite/` and the invite could be accepted, which sent the new member back to onboarding and their dashboard. The destination is now decided when verification succeeds, and the page navigates only while mounted.
   3. **A stale memory copy.** The pending-invite store's memory copy outlived a removed storage entry. Memory is now used only when storage is unavailable.
+- **Settings page (slice 4b):** `/c/settings/`, managers only; an employee who opens it gets "Only managers can change company settings." and no form, and the link is not offered. Four sections, each its own form and Save: the company profile (`updateCompany`), units, stock and follow-up timing (`updateCompanySettings`).
+  - **Versions:** both callables check the company's one `version`. An untouched section follows the live document. The first edit records the section's base (the version and the section's own values then), and Save always sends the base version, never the live one. On `STALE_VERSION` the page reads the company from the server and compares **only that section's fields** with the base: unchanged → one silent retry with the server's version; changed → "Another manager changed this while you were editing", with both versions shown and **Use their version** or **Save mine anyway**. A second `STALE_VERSION` on the retry is a conflict too; there is no loop. After a save, the section keeps the saved values until the live document reaches the new version.
+  - **Validation:** in the browser with the shared schemas, on Save and when a field loses focus (except to a button: see finding 5). Units: 1–100, unique ignoring case, no control characters, and not starting with = + - @ after NFKC (so full-width look-alikes are refused too). Follow-up fields: whole numbers in the schema's ranges, named in the hints. An empty phone or an all-empty address clears it (**Clear address** empties the address fields; the phone has no separate Clear button).
+  - **Time zone:** a native select of `Intl.supportedValuesOf('timeZone')`, or a fixed list of 30 zones when that is missing; UTC and the current zone are always included.
+  - **Read-only:** every field disabled, no Save, a note; an edit made before the company turned read-only is never sent. Blocked: the suspended screen (the shell).
+- **Found while building slice 4b and fixed before review:**
+  4. **Horizontal scroll at 360 px.** Text inputs kept their intrinsic width (about 20 characters), so unit rows overflowed. Inputs are now `w-full min-w-0`; the settings journey asserts no sideways scroll.
+  5. **A swallowed click.** Leaving an invalid unit label for **Add unit** showed the error on blur, which pushed the button down between mousedown and mouseup, so the click was lost. A field's own check now skips blur when focus moves to a button (Save checks everything anyway).
 - **New public config (optional):**
   - `NEXT_PUBLIC_APP_URL`: an origin only (http or https; no path, query or fragment).
   - `NEXT_PUBLIC_SUPPORT_EMAIL`: an email address.
@@ -835,6 +843,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-21 — D-068 updated:** slice 4b built (settings page, versions and silent rebase, journey 2 settings part).
 - **2026-10-21 — D-068 added:** task 5 UI design with the owner's answers; slice 4a (`/c` shell, members page, invite page, journey 2 invite part) built.
 - **2026-10-20 — D-067 added:** members, invites and company settings (Phase 2 slice 3), with the owner's answers and amendments (a)–(e); `revokeInvite` and `removeMember` are `account` class.
 - **2026-10-20 — D-066 added; D-037 superseded:** rate limiting (Phase 2 slice 2a): counters, keys, failure handling with the owner's contention amendment, shared per-user budget.

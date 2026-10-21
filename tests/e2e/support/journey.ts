@@ -121,3 +121,49 @@ export async function staleAuthTimeOnce(
   });
   return { rewritten: () => rewritten, calls: () => calls };
 }
+
+/** Signs an existing verified account in from /login/; with one company it lands in it. */
+export async function signIn(page: Page, siteUrl: string, email: string): Promise<void> {
+  await page.goto(`${siteUrl}/login/`);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL(COMPANY_URL);
+}
+
+/**
+ * From the manager's members page: invites `email` as an employee, and has `invitee` (a fresh,
+ * signed-out page) sign up through the link and accept. Returns the new member's uid.
+ */
+export async function inviteAndAccept(
+  manager: Page,
+  invitee: Page,
+  email: string,
+  name: string,
+): Promise<string> {
+  await manager.getByLabel('Email').fill(email);
+  await manager.getByRole('button', { name: 'Create invite link' }).click();
+  const link = await manager.getByLabel('Invite link').inputValue();
+  await manager.getByRole('button', { name: 'Copy link' }).click();
+  await manager.getByRole('button', { name: 'Done' }).click();
+  await invitee.goto(link);
+  await invitee.getByRole('link', { name: 'Create account' }).click();
+  await invitee.waitForURL((url) => url.pathname === '/signup/');
+  const uid = await signUpAndVerify(invitee, name, email);
+  await invitee.waitForURL((url) => url.pathname === '/invite/');
+  await invitee.getByRole('button', { name: 'Accept invitation' }).click();
+  await invitee.getByRole('heading', { name: /^You've joined / }).waitFor();
+  return uid;
+}
+
+/** [scrollWidth, clientWidth] of the page; equal when nothing scrolls sideways (D-068 §7). */
+export async function pageWidths(page: Page): Promise<[number, number]> {
+  return page.evaluate(() => {
+    const root = (
+      globalThis as unknown as {
+        document: { documentElement: { scrollWidth: number; clientWidth: number } };
+      }
+    ).document.documentElement;
+    return [root.scrollWidth, root.clientWidth] as [number, number];
+  });
+}

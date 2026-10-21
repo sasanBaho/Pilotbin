@@ -1,0 +1,34 @@
+import { callableErrorCode, rateLimitedMessage } from '../../lib/errors/callable-error';
+import { MEMBER_MESSAGES } from '../members/member-errors';
+
+export const SETTINGS_MESSAGES = {
+  managersOnly: 'Only managers can change company settings.',
+  readOnly: 'Your trial has ended, so changes are turned off. You can still view the settings.',
+  unchanged: 'No changes to save.',
+  saved: 'Saved.',
+  conflict: 'Another manager changed this while you were editing.',
+  loadFailed: "We couldn't load the settings. Check your connection and reload the page.",
+} as const;
+
+/**
+ * The message for a failed save (D-068 §5). Never the code or the server's wording.
+ * STALE_VERSION never gets here: saveWithRebase turns it into a rebase or a conflict.
+ */
+export function settingsSaveMessage(error: unknown): string {
+  switch (callableErrorCode(error)) {
+    case 'PERMISSION_DENIED':
+      return MEMBER_MESSAGES.denied;
+    case 'ENTITLEMENT_READ_ONLY':
+      return MEMBER_MESSAGES.readOnly;
+    case 'ENTITLEMENT_BLOCKED':
+      return MEMBER_MESSAGES.blocked;
+    case 'RATE_LIMITED':
+      return rateLimitedMessage(error);
+    case 'INVALID_INPUT':
+      return MEMBER_MESSAGES.invalid;
+    case 'UNAUTHENTICATED':
+      return MEMBER_MESSAGES.signIn;
+    default:
+      return MEMBER_MESSAGES.retry;
+  }
+}

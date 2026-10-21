@@ -100,6 +100,27 @@ describe('company navigation (D-068 decision 11)', () => {
     await screen.findByText('entitlement: ready');
     await expectNoAxeViolations(container);
   });
+  it('Settings is linked for managers only, and marked current on the settings page', async () => {
+    state.pathname = '/c/settings/';
+    const manager = renderShell('manager');
+    const settings = within(screen.getByRole('navigation', { name: 'Company' })).getByRole('link', {
+      name: 'Settings',
+    });
+    expect(settings.getAttribute('href')).toBe(`/c/settings/?company=${C}`);
+    expect(settings.getAttribute('aria-current')).toBe('page');
+    await screen.findByText('entitlement: ready');
+    manager.unmount();
+
+    renderShell('employee');
+    const nav = screen.getByRole('navigation', { name: 'Company' });
+    expect(within(nav).queryByRole('link', { name: 'Settings' })).toBeNull();
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Dashboard', 'Members']);
+    await screen.findByText('entitlement: ready');
+  });
 });
 
 describe('entitlement (one read per company load)', () => {
@@ -205,6 +226,14 @@ describe('blocked company (D-068 §6, decision 5)', () => {
     renderShell();
     expect(await screen.findByText('entitlement: blocked')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Page body' })).toBeTruthy();
+  });
+
+  it('the settings page is replaced by the suspended screen', async () => {
+    state.pathname = '/c/settings/';
+    state.entitlement.mockRejectedValue(blocked());
+    renderShell();
+    await screen.findByRole('heading', { name: 'Access to Acme Signs is suspended' });
+    expect(screen.queryByRole('heading', { name: 'Page body' })).toBeNull();
   });
 
   it('Leave from the suspended screen: confirm, leave, go to the company list', async () => {
