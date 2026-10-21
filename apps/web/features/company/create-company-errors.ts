@@ -30,6 +30,28 @@ function serverCode(error: unknown): ErrorCode | null {
   return isErrorCode(code) ? code : null;
 }
 
+/**
+ * RATE_LIMITED carries `details.retryAfterSeconds` (D-066), the only detail a callable sends.
+ * Anything missing or odd falls back to the plain message.
+ */
+export function rateLimitedMessage(error: unknown): string {
+  const seconds = (error as { details?: { retryAfterSeconds?: unknown } } | null)?.details
+    ?.retryAfterSeconds;
+  if (
+    typeof seconds !== 'number' ||
+    !Number.isInteger(seconds) ||
+    seconds < 1 ||
+    seconds > 86_400
+  ) {
+    return CREATE_COMPANY_MESSAGES.rateLimited;
+  }
+  if (seconds < 60) {
+    return `Too many attempts. Try again in ${String(seconds)} second${seconds === 1 ? '' : 's'}.`;
+  }
+  const minutes = Math.ceil(seconds / 60);
+  return `Too many attempts. Try again in ${String(minutes)} minute${minutes === 1 ? '' : 's'}.`;
+}
+
 export function createCompanyFailure(error: unknown): CreateCompanyFailure {
   switch (serverCode(error)) {
     case 'COMPANY_LIMIT_REACHED':
@@ -43,7 +65,7 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'EMAIL_REQUIRED':
       return { kind: 'message', text: CREATE_COMPANY_MESSAGES.noEmail };
     case 'RATE_LIMITED':
-      return { kind: 'message', text: CREATE_COMPANY_MESSAGES.rateLimited };
+      return { kind: 'message', text: rateLimitedMessage(error) };
     // Not returned by createCompany (company-scoped write codes, D-058/D-059); generic if seen.
     case 'ENTITLEMENT_READ_ONLY':
     case 'ENTITLEMENT_BLOCKED':

@@ -1,4 +1,4 @@
-import type { ErrorCode } from '@pilotbin/shared';
+import type { ErrorCode, RateLimitName } from '@pilotbin/shared';
 import { HttpsError, type FunctionsErrorCode } from 'firebase-functions/v2/https';
 
 const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
@@ -25,12 +25,46 @@ export class AppError extends Error {
   constructor(
     readonly code: ErrorCode,
     readonly reason?: string,
+    /** Sent to the client only for RATE_LIMITED (D-066); see toHttpsError. */
+    readonly details?: { retryAfterSeconds: number },
   ) {
     super(code);
   }
 }
 
-/** The only shape errors leave a callable in: Firebase code + stable machine code, nothing else. */
-export function toHttpsError(code: ErrorCode): HttpsError {
+/** Why a request was rate-limited (D-066): the window was full, or the counter was contended. */
+export const RATE_LIMIT_CAUSES = ['count', 'contention'] as const;
+export type RateLimitCause = (typeof RATE_LIMIT_CAUSES)[number];
+
+/**
+ * RATE_LIMITED with a fixed log reason (`count` | `contention`) and the limit's name, so the
+ * wrapper never logs a free-text reason (such as a counter ID) for a rate-limited call.
+ */
+export class RateLimitedError extends AppError {
+  constructor(
+    readonly limit: RateLimitName,
+    override readonly reason: RateLimitCause,
+    retryAfterSeconds: number,
+  ) {
+    super('RATE_LIMITED', reason, { retryAfterSeconds });
+  }
+}
+
+/**
+ * The only shape errors leave a callable in: Firebase code + stable machine code. The single
+ * exception is RATE_LIMITED, which may carry `{ retryAfterSeconds }` (a whole number of seconds,
+ * 1–86400) so the client can say when to retry; nothing else is ever sent.
+ */
+export function toHttpsError(code: ErrorCode, details?: { retryAfterSeconds: number }): HttpsError {
+  const seconds = details?.retryAfterSeconds;
+  if (
+    code === 'RATE_LIMITED' &&
+    typeof seconds === 'number' &&
+    Number.isInteger(seconds) &&
+    seconds >= 1 &&
+    seconds <= 86_400
+  ) {
+    return new HttpsError(HTTPS_CODE[code], code, { retryAfterSeconds: seconds });
+  }
   return new HttpsError(HTTPS_CODE[code], code);
 }

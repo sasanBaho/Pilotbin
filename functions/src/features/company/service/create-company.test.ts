@@ -3,7 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { COMPANY_ID_PATTERN } from '@pilotbin/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const admin = vi.hoisted(() => ({ runTransaction: vi.fn() }));
+const admin = vi.hoisted(() => {
+  const ref = (path: string): Record<string, unknown> => ({
+    path,
+    collection: (name: string) => ({ doc: (id: string) => ref(`${path}/${name}/${id}`) }),
+  });
+  return { runTransaction: vi.fn(), doc: ref };
+});
 vi.mock('../../../core/admin', () => ({ db: () => admin }));
 
 import type { AuthContext } from '../../../core/callable';
@@ -63,4 +69,80 @@ describe('createCompany early checks', () => {
     expect(await code(createCompany({ ...verified, email: null }, input))).toBe('EMAIL_REQUIRED');
     expect(admin.runTransaction).not.toHaveBeenCalled();
   });
+});
+
+describe('createCompany: the hourly creation counter fails closed (D-066)', () => {
+  const ts = { seconds: 0, nanoseconds: 0, toMillis: () => 0 };
+  const snap = (data: unknown) => ({
+    exists: data !== undefined,
+    data: () => data,
+    get: (field: string) => (data as Record<string, unknown> | undefined)?.[field],
+  });
+  const config = {
+    trialDays: 30,
+    repeatTrialDays: 0,
+    maxCompaniesPerUser: 5,
+    rateLimits: {
+      writesPerMinutePerUser: 60,
+      companyCreationsPerHourPerUser: 5,
+      invitesPerDayPerCompany: 20,
+    },
+    defaultUnits: [{ label: 'each', precision: 0 }],
+    defaultTimezone: 'America/Toronto',
+    updatedAt: ts,
+    updatedBy: 'test',
+  };
+  const plan = {
+    name: 'Trial',
+    active: true,
+    sortOrder: 0,
+    limits: {
+      maxItems: 1,
+      maxMembers: 1,
+      maxImportRows: 1,
+      maxImportFileMb: 1,
+      maxStorageMb: 1,
+      maxCustomFields: 1,
+    },
+    features: {},
+    updatedAt: ts,
+    updatedBy: 'test',
+  };
+
+  it.each([
+    ['an infrastructure error', Object.assign(new Error('unavailable'), { code: 14 })],
+    ['contention', Object.assign(new Error('aborted'), { code: 10 })],
+  ])(
+    'rejects and writes nothing when reading the counter fails with %s',
+    async (_label, failure) => {
+      const writes: string[] = [];
+      const tx = {
+        getAll: () =>
+          Promise.resolve([
+            snap(undefined),
+            snap(config),
+            snap(plan),
+            snap(undefined),
+            snap(undefined),
+            snap(undefined),
+          ]),
+        get: (ref: { path: string }) =>
+          ref.path.startsWith('rateLimits/')
+            ? Promise.reject(failure)
+            : Promise.resolve(snap(undefined)),
+        create: (ref: { path: string }) => writes.push(`create ${ref.path}`),
+        set: (ref: { path: string }) => writes.push(`set ${ref.path}`),
+        update: (ref: { path: string }) => writes.push(`update ${ref.path}`),
+      };
+      admin.runTransaction.mockImplementation((fn: (t: typeof tx) => Promise<unknown>) => fn(tx));
+      await expect(
+        createCompany(verified, input, {
+          clock: { now: () => new Date('2026-10-20T12:00:00Z') },
+          writeAudit: vi.fn(),
+          trialClaimKey: () => 'k'.repeat(40),
+        }),
+      ).rejects.toBe(failure);
+      expect(writes).toEqual([]);
+    },
+  );
 });

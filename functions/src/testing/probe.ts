@@ -12,6 +12,7 @@ import { writeAudit } from '../core/audit';
 import { createCallableDefiner } from '../core/callable';
 import { reverifyInTransaction } from '../core/company-context';
 import { assertWithinLimit, readPlanLimitsInTransaction } from '../core/plan-limits';
+import { consumeCounter, readCounter, readRateLimitsInTransaction } from '../core/rate-limit';
 import { TRIAL_CLAIM_HMAC_KEY, trialClaimKey } from '../core/secrets';
 import { createCompany } from '../features/company/service/create-company';
 import { PROBE_MANIFEST, PROBE_MARKER } from './probe-manifest';
@@ -99,5 +100,32 @@ export const probePlanLimit = defineProbe({
       return limits[input.key];
     });
     return { probe: PROBE_MARKER, companyId: company.companyId, role: company.role, limit };
+  },
+});
+
+export const probeCompanyQuota = defineProbe({
+  name: 'probeCompanyQuota',
+  input: z.strictObject({ companyId: companyIdSchema }),
+  handler: async ({ company, requestId }) => {
+    const count = await db().runTransaction(async (tx) => {
+      await reverifyInTransaction(tx, company);
+      const limits = await readRateLimitsInTransaction(tx);
+      // Keyed on the verified company from the context, never on the input.
+      const quota = await readCounter(
+        tx,
+        'invitesPerDayPerCompany',
+        company.companyId,
+        systemClock.now().getTime(),
+      );
+      consumeCounter(tx, quota, limits.invitesPerDayPerCompany);
+      writeAudit(tx, company, {
+        action: 'probe.quota_used',
+        summary: 'Test probe quota use',
+        metadata: { count: quota.count + 1 },
+        requestId,
+      });
+      return quota.count + 1;
+    });
+    return { probe: PROBE_MARKER, companyId: company.companyId, role: company.role, count };
   },
 });

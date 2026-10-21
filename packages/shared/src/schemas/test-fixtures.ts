@@ -106,6 +106,11 @@ export const validDocs = {
     trialDays: 30,
     repeatTrialDays: 0,
     maxCompaniesPerUser: 5,
+    rateLimits: {
+      writesPerMinutePerUser: 60,
+      companyCreationsPerHourPerUser: 5,
+      invitesPerDayPerCompany: 20,
+    },
     defaultUnits: [
       { label: 'each', precision: 0 },
       { label: 'box', precision: 0 },

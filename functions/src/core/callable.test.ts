@@ -6,6 +6,12 @@ vi.mock('../features/profile/service/ensure-profile', () => service);
 vi.mock('firebase-functions/logger', () => ({ info: vi.fn(), error: vi.fn() }));
 const companyContext = vi.hoisted(() => ({ withCompanyContext: vi.fn() }));
 vi.mock('./company-context', () => companyContext);
+// The production per-user limiter (D-066) is a spy here; its own behaviour is rate-limit.test.ts.
+const limiter = vi.hoisted(() => ({ check: vi.fn(() => Promise.resolve()) }));
+vi.mock('./rate-limit', async (importOriginal) => ({
+  ...(await importOriginal<typeof RateLimitModule>()),
+  firestoreUserRateLimiter: limiter,
+}));
 
 import { z } from 'zod';
 import * as logger from 'firebase-functions/logger';
@@ -20,7 +26,8 @@ import {
   shouldEnforceAppCheck,
 } from './callable';
 import { FUNCTIONS_REGION } from './config';
-import { AppError } from './errors';
+import { AppError, RateLimitedError } from './errors';
+import type * as RateLimitModule from './rate-limit';
 import type { OperationManifest } from './operation-manifest';
 
 function request(data: unknown, auth?: { uid: string; token: Record<string, unknown> }) {
@@ -211,13 +218,22 @@ describe('company-scoped pipeline (D-047)', () => {
     });
   });
 
-  it('runs auth → input → rate limit (with the claimed company) → company → entitlement → handler', async () => {
+  it('runs auth → per-user rate limit (verified uid only) → input → company → entitlement → handler', async () => {
     await teamWrite.run(request({ companyId: A, role: 'manager' }, alice));
     expect(order).toEqual([
-      `rate:${JSON.stringify({ operation: 'teamWrite', uid: 'alice', companyId: A })}`,
+      `rate:${JSON.stringify({ operation: 'teamWrite', uid: 'alice', requestId: '<id>' })}`.replace(
+        '"<id>"',
+        JSON.stringify((rateLimiter.check.mock.calls[0]?.[0] as { requestId: string }).requestId),
+      ),
       'company',
       'entitlement:write',
       'handler',
+    ]);
+    // Keyed only on the verified uid: nothing from the payload (no companyId) reaches the limiter.
+    expect(Object.keys(rateLimiter.check.mock.calls[0]?.[0] as object).sort()).toEqual([
+      'operation',
+      'requestId',
+      'uid',
     ]);
     expect(entitlement.check).toHaveBeenCalledWith(verified, 'write');
     expect(companyContext.withCompanyContext).toHaveBeenCalledWith(
@@ -296,6 +312,102 @@ describe('company-scoped pipeline (D-047)', () => {
       expect(handler).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('per-user rate limit in the pipeline (D-066)', () => {
+  beforeEach(() => {
+    limiter.check.mockReset();
+    limiter.check.mockResolvedValue(undefined);
+  });
+
+  it('production callables use the Firestore limiter with the verified uid, before input validation', async () => {
+    const error = await rejection(ensureProfile.run(request({ unexpected: true }, alice)));
+    expect(error.message).toBe('INVALID_INPUT');
+    expect(limiter.check).toHaveBeenCalledTimes(1);
+    expect(limiter.check).toHaveBeenCalledWith(
+      expect.objectContaining({ operation: 'ensureProfile', uid: 'alice' }),
+    );
+  });
+
+  it('passes a null uid for public callables (the limiter skips them)', async () => {
+    await ping.run(request({ echo: 'hi' }));
+    expect(limiter.check).toHaveBeenCalledWith(expect.objectContaining({ uid: null }));
+  });
+
+  it('RATE_LIMITED reaches the client with only retryAfterSeconds; the handler never runs', async () => {
+    limiter.check.mockRejectedValue(new RateLimitedError('writesPerMinutePerUser', 'count', 42));
+    const error = await rejection(ensureProfile.run(request({}, alice)));
+    expect([error.code, error.message, error.details]).toEqual([
+      'resource-exhausted',
+      'RATE_LIMITED',
+      { retryAfterSeconds: 42 },
+    ]);
+    expect(service.ensureProfile).not.toHaveBeenCalled();
+  });
+
+  it.each(['count', 'contention'] as const)(
+    'logs RATE_LIMITED with reason "%s", the limit name and the uid, never an email',
+    async (reason) => {
+      limiter.check.mockRejectedValue(new RateLimitedError('writesPerMinutePerUser', reason, 42));
+      await rejection(ensureProfile.run(request({}, alice)));
+      expect(vi.mocked(logger.info).mock.calls).toEqual([
+        [
+          'callable rejected',
+          {
+            requestId: expect.any(String) as string,
+            operation: 'ensureProfile',
+            uid: 'alice',
+            outcome: 'rejected',
+            errorCode: 'RATE_LIMITED',
+            reason,
+            limit: 'writesPerMinutePerUser',
+          },
+        ],
+      ]);
+      const logged = JSON.stringify(vi.mocked(logger.info).mock.calls);
+      for (const email of ['Alice@Example.com', 'alice@example.com']) {
+        expect(logged).not.toContain(email);
+      }
+    },
+  );
+
+  const COUNTER_ID = 'writesPerMinutePerUser:u:alice:29338741';
+  it.each([
+    ['a plain AppError', new AppError('RATE_LIMITED', COUNTER_ID, { retryAfterSeconds: 42 })],
+    // Bypasses the type: the wrapper checks the value at run time too.
+    [
+      'a RateLimitedError with a forced reason',
+      new RateLimitedError('writesPerMinutePerUser', COUNTER_ID as 'count', 42),
+    ],
+  ])(
+    'drops any other RATE_LIMITED reason (%s), so it cannot carry an identifier',
+    async (_label, thrown) => {
+      limiter.check.mockRejectedValue(thrown);
+      const error = await rejection(ensureProfile.run(request({}, alice)));
+      expect(error.message).toBe('RATE_LIMITED');
+      const [[, entry]] = vi.mocked(logger.info).mock.calls as [[string, Record<string, unknown>]];
+      expect(entry).not.toHaveProperty('reason');
+      expect(entry).toMatchObject({ uid: 'alice', errorCode: 'RATE_LIMITED' });
+      expect(JSON.stringify(entry)).not.toContain(COUNTER_ID);
+    },
+  );
+
+  it('other rejections still log the uid and their internal reason', async () => {
+    limiter.check.mockRejectedValue(new AppError('PERMISSION_DENIED', 'not_active'));
+    await rejection(ensureProfile.run(request({}, alice)));
+    expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
+      'callable rejected',
+      expect.objectContaining({ uid: 'alice', reason: 'not_active' }),
+    );
+  });
+
+  it('never sends details for any other code, even if an AppError carries them', async () => {
+    limiter.check.mockRejectedValue(
+      new AppError('PERMISSION_DENIED', 'x', { retryAfterSeconds: 42 }),
+    );
+    const error = await rejection(ensureProfile.run(request({}, alice)));
+    expect(error.details).toBeUndefined();
+  });
 });
 
 describe('definition-time guards', () => {

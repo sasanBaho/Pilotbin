@@ -1,5 +1,7 @@
 import type { z } from 'zod';
 
+import { rateLimitCounterDocSchema } from '../entitlement/rate-limits';
+
 import {
   auditEntryDocSchema,
   companyDocSchema,
@@ -103,6 +105,13 @@ export const COLLECTION_REGISTRY = [
     read: 'none', // server-only; keyed hashes, never the email (D-057)
     clientWrite: 'none',
     phase: 1,
+  },
+  {
+    path: 'rateLimits/{counterId}',
+    schema: rateLimitCounterDocSchema,
+    read: 'none', // server-only counters (D-066)
+    clientWrite: 'none',
+    phase: 2,
   },
 ] as const satisfies readonly CollectionEntry[];
 

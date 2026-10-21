@@ -57,6 +57,8 @@ const RULES_PATH = 'firebase/firestore.rules';
 const RULES = readFileSync(`${REPO_ROOT}${RULES_PATH}`, 'utf8');
 /** A claim ID of the real shape (D-057); the value is a fixture, not a real hash. */
 const TRIAL_CLAIM_ID = `v1_e_${'ab'.repeat(32)}`;
+/** A rate-limit counter ID of the real shape (D-066). */
+const RATE_COUNTER_ID = 'writesPerMinutePerUser:u:alice:29338741';
 
 let env: RulesTestEnvironment;
 
@@ -176,6 +178,10 @@ beforeEach(async () => {
     await setDoc(doc(db, 'plans/trial'), { name: 'Trial', active: true });
     await setDoc(doc(db, 'platformConfig/global'), { trialDays: 30 });
     await setDoc(doc(db, `trialClaims/${TRIAL_CLAIM_ID}`), { kind: 'email', claimCount: 1 });
+    await setDoc(doc(db, `rateLimits/${RATE_COUNTER_ID}`), {
+      limit: 'writesPerMinutePerUser',
+      count: 1,
+    });
     await setDoc(doc(db, 'users/alice/devices/d1'), { token: 'x' });
     await setDoc(doc(db, 'billingEvents/evt1'), { type: 'x' });
   });
@@ -210,6 +216,7 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
   'plans/{planId}': [{ planId: 'trial' }],
   'platformConfig/{docId}': [{ docId: 'global' }],
   'trialClaims/{claimId}': [{ claimId: TRIAL_CLAIM_ID }],
+  'rateLimits/{counterId}': [{ counterId: RATE_COUNTER_ID }],
 };
 
 const fill = (pattern: string, params: Record<string, string>) =>

@@ -53,6 +53,7 @@ describe('collection registry', () => {
       'plans/{planId}': 'none',
       'platformConfig/{docId}': 'none',
       'trialClaims/{claimId}': 'none',
+      'rateLimits/{counterId}': 'none',
     });
   });
 

@@ -221,14 +221,12 @@ export const platformConfigDocSchema = z
     exportRetentionDays: z.number().int().min(1).max(365).optional(),
     importRowLimitDefault: z.number().int().min(1).optional(),
     featureFlags: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/), z.boolean()).optional(),
-    /** Rate limits (D-062); required once the wrapper enforces them (slice 2a). */
-    rateLimits: z
-      .strictObject({
-        writesPerMinutePerUser: z.number().int().min(1).max(10_000),
-        companyCreationsPerHourPerUser: z.number().int().min(1).max(100),
-        invitesPerDayPerCompany: z.number().int().min(1).max(1_000),
-      })
-      .optional(),
+    /** Rate limits (D-062, D-066): required; a config without them refuses limited operations. */
+    rateLimits: z.strictObject({
+      writesPerMinutePerUser: z.number().int().min(1).max(10_000),
+      companyCreationsPerHourPerUser: z.number().int().min(1).max(100),
+      invitesPerDayPerCompany: z.number().int().min(1).max(1_000),
+    }),
     /** Invitation link lifetime (D-063). */
     inviteExpiryDays: z.number().int().min(1).max(30).optional(),
     /** Window for "recent sign-in" on sensitive member actions (D-064). */

@@ -66,6 +66,13 @@ const OPERATIONS: Operation[] = [
     ok: probeOk,
   },
   {
+    // D-066. Manager-only; consumes one unit of the company's daily invite quota.
+    name: 'probeCompanyQuota',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId }),
+    ok: probeOk,
+  },
+  {
     // D-058. The same rename every time: the first call applies it, repeats are no-ops, so the
     // battery can call it repeatedly without version conflicts.
     name: 'updateCompany',

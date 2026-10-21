@@ -38,6 +38,15 @@ export const PROBE_MANIFEST = {
     auth: 'required',
     company: { capability: 'manage_members' },
   },
+  /**
+   * Manager only. Consumes one unit of the company's daily invite quota (D-066) in a transaction,
+   * keyed on the verified company, and writes one audit entry — a stand-in for inviteMember.
+   */
+  probeCompanyQuota: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_members' },
+  },
 } as const satisfies OperationManifest;
 
 /** Appears in every probe response and so in the probe bundle; the exclusion test looks for it. */

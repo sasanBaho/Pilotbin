@@ -7,7 +7,11 @@ const BASE = `http://${emulators.functions.host}:${String(emulators.functions.po
 
 export interface CallResult {
   status: number;
-  body: { result?: unknown; error?: { status: string; message: string } };
+  body: {
+    result?: unknown;
+    /** `details` is only ever sent with RATE_LIMITED (D-066). */
+    error?: { status: string; message: string; details?: unknown };
+  };
 }
 
 /** Calls a callable over the real wire protocol, optionally as a signed-in user. */

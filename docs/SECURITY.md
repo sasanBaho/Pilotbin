@@ -48,8 +48,8 @@ Numbered so tests and reviews can cite them.
 1. **UI** reflects capabilities (hide/disable). *Not a control.*
 2. **Callable wrapper (`withCompanyContext`)** — the mandatory pipeline for every tenant operation:
    1. Verify ID token + App Check.
-   2. Parse and validate input with the shared Zod schema (reject unknown keys).
-   3. Rate-limit by `(uid)` and `(companyId)`.
+   2. Rate-limit by the verified `uid`: one per-user budget shared by every callable, checked **before** input validation so invalid and denied calls count (D-066). Company-scoped quotas (invites per company) are counted inside the business transaction, after step 4, keyed on the verified `companyId`, never on the claimed one. Contention counts as over the limit; only Firestore outages fail open (logged as ERROR).
+   3. Parse and validate input with the shared Zod schema (reject unknown keys).
    4. Load `members/{uid}` for the **claimed** `companyId`; require `status=='active'`; derive role. Absence ⇒ `permission-denied` (use the same error for "company doesn't exist" and "not a member" to avoid enumeration).
    5. Check the role against the **permission matrix** (`packages/shared/permissions`), (Employee vs Manager only).
    6. Resolve **entitlement** from Firestore (never from input) for the operation's class; check plan limits.

@@ -184,6 +184,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 ### D-037 — Real rate limiting deferred to Phase 2; stub now (owner, 2026-10-18)
 - **Decision:** the wrapper calls a rate-limiter through a clear interface; Phase 1 ships an allow-all stub with a test of the interface/call site. Real limits land in Phase 2. Accepted for private beta because the per-user company cap (D-034) and trial tracking (D-057) cover the main abuse path: a person cannot get more than one full trial by creating, deleting or re-creating companies, or by signing up again with an alias of the same email. Real rate limits are a **pre-launch checklist** gate (IMPLEMENTATION_PLAN, Phase 10).
 - **Amended 2026-10-20 (D-057):** trial tracking added as the second abuse control.
+- **Superseded 2026-10-20 by D-066:** real rate limits replace the stub (Phase 2 slice 2a).
 
 ### D-038 — UI and test dependencies approved (owner, 2026-10-18)
 - **Decision:** approved: Tailwind CSS; React Hook Form with `@hookform/resolvers`; Radix primitives (**only those actually used**); React Testing Library with jsdom and axe. Playwright is approved but added only when the first real sign-up flow needs an E2E test. Each dependency is added when first used, pinned exactly, with any install-script (`allowBuilds`) decision noted here.
@@ -607,6 +608,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 
   A request over a limit gets `RATE_LIMITED`.
 - **Seeded now** (slice 1), optional in the config schema until slice 2a reads them, then required.
+- **Built as D-066** (slice 2a); `rateLimits` is now required in the config schema.
 
 ### D-063 — Invitations (owner, 2026-10-20)
 - **Delivery:** by link only (no email provider yet, U-011). The manager copies the link.
@@ -633,6 +635,29 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - Phase 4 task 2 ("`adjustStock` (…, negative-stock rule, employee policy)").
 
   Nothing in PRODUCT_SPEC, DATABASE_SCHEMA, ARCHITECTURE or SECURITY defines it. Employee permissions are fixed by the role matrix (PRODUCT_SPEC §2), and the only stock-related company setting is "allow negative stock" (FR-STK-05). **Proposed: drop it from the MVP settings page,** pending owner confirmation. The Phase 4 mention reads as the role-matrix check in `adjustStock`.
+
+### D-066 — Rate limiting: design and failure handling (owner, 2026-10-20)
+Phase 2 slice 2a. Implements D-062 and supersedes the D-037 stub.
+- **Counters:** `rateLimits/{limit}:{subject}:{windowIndex}`, a top-level, server-only collection (rules deny all client access). Fields: `limit`, `subject`, `windowStart`, `count`, `expiresAt`.
+- **Windows:** fixed and UTC-aligned (`windowIndex = floor(now / windowMs)`): one minute, one hour, one UTC day. A burst at a window boundary can reach up to twice a limit across two windows; accepted.
+- **Keys:** only the verified uid (`u:<uid>`) or the verified company ID (`c:<companyId>`), both format-checked. Never anything the caller sent, never custom claims.
+- **Three limits** (values in `platformConfig.rateLimits`, D-062):
+  - `writesPerMinutePerUser`: **every authenticated call to any callable shares one per-user budget**, read-style callables included. The name is historical; it is a per-user call budget. Calls without a token (public `ping`) are not counted.
+  - `companyCreationsPerHourPerUser`: companies actually created. A same-`requestId` retry returns the existing company and is not counted.
+  - `invitesPerDayPerCompany`: invitations actually created, counted after the membership check (used by `inviteMember`; tested now through the test probe `probeCompanyQuota`).
+- **Where the per-user check runs:** in the callable wrapper, right after the auth check and **before input validation**, in its own small transaction. Invalid and denied requests therefore count. A refused request only reads, so it does not increment the counter.
+- **Where the other two run:** inside the business transaction, read before and written with the business writes. A counter failure fails the whole operation (fail closed).
+- **Per-user limiter failures (owner amendment):**
+  - **Contention** (`ABORTED`, including retries exhausted) is treated as **over the limit**: `RATE_LIMITED`. A parallel burst from one user can never get past the limit; a burst under the limit may see some calls refused.
+  - **Infrastructure errors** (`UNAVAILABLE`, `DEADLINE_EXCEEDED`) **fail open**: the call proceeds and an ERROR log records the `requestId`, operation and error code.
+  - **Missing or malformed config**, or a malformed counter document: `INTERNAL` (fail closed, D-031).
+  - Anything else propagates as `INTERNAL`.
+- **Log entry:** a refused call logs `callable rejected` with `errorCode: RATE_LIMITED`, `reason: "count"` (the window was full) or `"contention"`, and `limit` (the limit's fixed name). Like every rejection log, it also carries the `requestId`, the operation and the `uid`, and never an email. The wrapper drops any other reason value, so a free-text reason (such as a counter ID) can never reach the log through `reason`. Owner amendments, 2026-10-20.
+- **Client response:** `RATE_LIMITED` (`resource-exhausted`) with `details: { retryAfterSeconds }`, a whole number from 1 to 86,400: the seconds until the window ends. This is the only error that carries details; the wrapper drops details on every other code. The create-company form says "Too many attempts. Try again in N seconds/minutes."
+- **Cost on the hot path:** one counter read and one write per authenticated call. Config is cached for 60 s per function instance, so a limit change takes up to a minute to apply everywhere (no cache in the emulator, so tests can change limits).
+- **Indexes:** single-field index exemptions for every `rateLimits` field (no queries; avoids index writes and hot-spotting on sequential values).
+- **Cleanup:** a Firestore TTL policy on `rateLimits.expiresAt` (window end + 1 day). TTL deletes within about a day of expiry; an undeleted counter is harmless because a new window uses a new document. **The TTL policy is set per project in the console or with gcloud** (runbook); it is on the pre-launch checklist for production.
+- **Tests:** unit tests of the limiter (fake Firestore: contention, infrastructure, other errors, config, cache), the wrapper order, `createCompany` failing closed, the client message; emulator tests of the limits, shared budget, invalid and denied calls counting, a parallel burst, parallel creations, idempotent retries, the per-company quota and a missing config. Mutation-checked.
 
 ## 2. Stack review: where the required stack needs care (not rejected)
 
@@ -688,6 +713,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-20 — D-066 added; D-037 superseded:** rate limiting (Phase 2 slice 2a): counters, keys, failure handling with the owner's contention amendment, shared per-user budget.
 - **2026-10-20 — D-061 to D-065 added:** Phase 2 decisions (plan tiers and member counting, rate limits, invitations, recent sign-in, trial banner and `sweepTrials`; "employee policy" proposed for removal).
 - **2026-10-20 — D-045 amended:** `playwright-core` 1.64.0 added for the E2E journeys (supply-chain check recorded).
 - **2026-10-20 — D-060 added:** rules `get()` cost measured (Phase 1 task 9, R-06): one dependent read per request; acceptable.

@@ -21,6 +21,7 @@ import { writeAudit } from '../../../core/audit';
 import type { AuthContext } from '../../../core/callable';
 import { contextForNewCompany } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
+import { consumeCounter, rateLimited, readCounter } from '../../../core/rate-limit';
 import { trialClaimKey } from '../../../core/secrets';
 import {
   createCompanyDocs,
@@ -87,9 +88,24 @@ export async function createCompany(
     }
     if (count >= snapshot.config.maxCompaniesPerUser) throw new AppError('COMPANY_LIMIT_REACHED');
 
+    // D-066: companies actually created by this user this hour (a same-requestId retry returned
+    // above and never counts). Read here, written with the company: one transaction, so a counter
+    // failure fails closed.
+    const nowDate = deps.clock.now();
+    const creations = await readCounter(
+      tx,
+      'companyCreationsPerHourPerUser',
+      auth.uid,
+      nowDate.getTime(),
+    );
+    const maxCreations = snapshot.config.rateLimits.companyCreationsPerHourPerUser;
+    if (creations.count >= maxCreations) {
+      throw rateLimited('companyCreationsPerHourPerUser', nowDate.getTime());
+    }
+
     const storedName = displayNameSchema.safeParse(snapshot.user?.displayName);
     const displayName = storedName.success ? storedName.data : initialDisplayName(auth.name, email);
-    const now = Timestamp.fromDate(deps.clock.now());
+    const now = Timestamp.fromDate(nowDate);
     // D-057: one trial per person. A trial counts as used if either keyed claim exists, or the
     // user created a company before claims were recorded (companiesCreatedCount > 0).
     const repeat = snapshot.claims.email.exists || snapshot.claims.uid.exists || count > 0;
@@ -164,6 +180,7 @@ export async function createCompany(
       });
     }
     recordTrialClaims(tx, claimIds, snapshot.claims, now);
+    consumeCounter(tx, creations, maxCreations);
     deps.writeAudit(tx, context, {
       action: 'company.created',
       summary: 'Created the company',

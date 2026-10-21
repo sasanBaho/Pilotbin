@@ -92,5 +92,10 @@ service cloud.firestore {
     match /trialClaims/{claimId} {
       allow read, write: if false;
     }
+
+    // rateLimits/{counterId}: server-only rate-limit counters (D-066); expire by TTL on expiresAt.
+    match /rateLimits/{counterId} {
+      allow read, write: if false;
+    }
   }
 }

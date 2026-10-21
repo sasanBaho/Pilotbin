@@ -17,6 +17,16 @@ export const seededConfig = SEED['platformConfig/global'] as {
   defaultTimezone: string;
 };
 
+/**
+ * Generous limits for suites that are not about rate limiting (the production seed's 60 calls per
+ * user per minute is easy to reach in a fast test). rate-limit.test.ts sets its own low values.
+ */
+export const TEST_RATE_LIMITS = {
+  writesPerMinutePerUser: 10_000,
+  companyCreationsPerHourPerUser: 100,
+  invitesPerDayPerCompany: 1_000,
+};
+
 /** Seeds platformConfig/global and plans/trial, with optional overrides for one test. */
 export async function seedConfig(
   env: RulesTestEnvironment,
@@ -26,6 +36,8 @@ export async function seedConfig(
   await asAdmin(env, async (db) => {
     await setDoc(doc(db, 'platformConfig/global'), {
       ...SEED['platformConfig/global'],
+      // Suites make many calls per user per minute; the rate-limit suite lowers these itself.
+      rateLimits: TEST_RATE_LIMITS,
       ...overrides.config,
       ...stamp,
     });

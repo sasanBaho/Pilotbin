@@ -1,0 +1,63 @@
+import { z } from 'zod';
+
+import { timestampSchema, uidSchema } from '../schemas/common';
+import { COMPANY_ID_PATTERN } from '../schemas/ids';
+
+/**
+ * Rate limits (D-062, D-066): fixed windows aligned to UTC epoch time. The limit values live in
+ * platformConfig.rateLimits; the window sizes and whom each limit counts are fixed here.
+ */
+export const RATE_LIMITS = {
+  /** Every authenticated call by a user, all callables together (reads included). */
+  writesPerMinutePerUser: { windowMs: 60_000, subject: 'user' },
+  /** Companies actually created by a user (retries of the same requestId don't count). */
+  companyCreationsPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
+  /** Invitations actually created for a company (counted after the membership check). */
+  invitesPerDayPerCompany: { windowMs: 86_400_000, subject: 'company' },
+} as const satisfies Record<string, { windowMs: number; subject: 'user' | 'company' }>;
+
+export type RateLimitName = keyof typeof RATE_LIMITS;
+export const RATE_LIMIT_NAMES = Object.keys(RATE_LIMITS) as RateLimitName[];
+
+/** Counter documents expire (Firestore TTL) this long after their window ends. */
+export const RATE_LIMIT_TTL_GRACE_MS = 86_400_000;
+
+/** Index of the window containing `nowMs` (windows start at multiples of windowMs since epoch). */
+export function windowIndex(nowMs: number, windowMs: number): number {
+  return Math.floor(nowMs / windowMs);
+}
+
+/** Whole seconds until the current window ends; at least 1. */
+export function retryAfterSeconds(nowMs: number, windowMs: number): number {
+  const end = (windowIndex(nowMs, windowMs) + 1) * windowMs;
+  return Math.max(1, Math.ceil((end - nowMs) / 1000));
+}
+
+/**
+ * The subject a counter is kept for: only a verified uid (`u:`) or a verified company ID (`c:`),
+ * never anything the caller sent. Both formats are validated, so they cannot change the shape of
+ * the document ID.
+ */
+export function rateLimitSubject(kind: 'user' | 'company', id: string): string {
+  if (kind === 'user' && uidSchema.safeParse(id).success) return `u:${id}`;
+  if (kind === 'company' && COMPANY_ID_PATTERN.test(id)) return `c:${id}`;
+  throw new Error('Invalid rate-limit subject');
+}
+
+/** rateLimits/{counterId}: `{limit}:{subject}:{windowIndex}`. */
+export function rateLimitCounterId(limit: RateLimitName, subject: string, index: number): string {
+  return `${limit}:${subject}:${String(index)}`;
+}
+
+export const RATE_LIMIT_COUNTER_ID_PATTERN =
+  /^[a-zA-Z]+:(u:[A-Za-z0-9_-]{1,128}|c:[0-9a-f]{32}):[0-9]{1,15}$/;
+
+/** rateLimits/{counterId} — server-only (D-066). */
+export const rateLimitCounterDocSchema = z.strictObject({
+  limit: z.enum(RATE_LIMIT_NAMES as [RateLimitName, ...RateLimitName[]]),
+  subject: z.string().regex(/^(u:[A-Za-z0-9_-]{1,128}|c:[0-9a-f]{32})$/),
+  windowStart: timestampSchema,
+  count: z.number().int().min(0),
+  expiresAt: timestampSchema,
+});
+export type RateLimitCounterDoc = z.infer<typeof rateLimitCounterDocSchema>;

@@ -63,6 +63,7 @@ companies/{companyId}
 
 plans/{planId}                            # global config
 platformConfig/global                     # trial days, grace days, defaults
+rateLimits/{counterId}                    # rate-limit counters, TTL (server-only, D-066)
 billingEvents/{providerEventId}           # webhook idempotency (post-MVP use)
 operatorAuditLog/{auditId}                # operator-script actions (mirrored to company auditLog)
 deletedCompanies/{companyId}              # PII-free tombstone
@@ -276,8 +277,9 @@ There are no in-product support grants or platform-admin reads of tenant data. B
 
 ### 3.26 Global collections
 - **`plans/{planId}`:** `{ name, active, sortOrder, limits: { maxItems, maxMembers, maxImportRows, maxImportFileMb, maxStorageMb, maxCustomFields }, features: { importTemplates, notificationsSms, … }, stripe?: { productId, priceIds: {monthly,yearly} }, updatedAt, updatedBy }` — **no client access** (D-050; the UI gets plan details from callables), **W operator script only**. Seeded: `trial` (active; from `scripts/seed/config.json`, D-048; its limits are placeholders until confirmed) and the inactive placeholders `starter` and `business` (D-061; pricing is configuration, U-012). Limits are read from the plan named by `billing/subscription.planId`, with `limitOverrides` winning per key; a missing or malformed plan or subscription refuses the operation (D-061).
-- **`platformConfig/global`:** `{ trialDays: 30, repeatTrialDays: 0 (0–365, ≤ trialDays; D-057), rateLimits: { writesPerMinutePerUser: 60, companyCreationsPerHourPerUser: 5, invitesPerDayPerCompany: 20 } (D-062), inviteExpiryDays: 7 (D-063), recentSignInMinutes: 5 (D-064), trialBannerDays: 7 (D-065), maxCompaniesPerUser: 5, defaultUnits: { label, precision }[] (same rules as settings.units, D-049), defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...}, updatedAt, updatedBy }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `repeatTrialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031, D-057).
+- **`platformConfig/global`:** `{ trialDays: 30, repeatTrialDays: 0 (0–365, ≤ trialDays; D-057), rateLimits: { writesPerMinutePerUser: 60, companyCreationsPerHourPerUser: 5, invitesPerDayPerCompany: 20 } (D-062), inviteExpiryDays: 7 (D-063), recentSignInMinutes: 5 (D-064), trialBannerDays: 7 (D-065), maxCompaniesPerUser: 5, defaultUnits: { label, precision }[] (same rules as settings.units, D-049), defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...}, updatedAt, updatedBy }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `repeatTrialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031, D-057); Phase 2 adds `rateLimits` and the other keys above. **`rateLimits` is required** (D-066): a config without it makes every authenticated callable fail closed with `INTERNAL`.
 - **`trialClaims/{claimId}`:** `{ kind: 'email'|'uid', keyVersion: 1, firstClaimedAt, lastClaimedAt, claimCount }`. The ID is `v1_e_<HMAC(normalized email)>` or `v1_u_<HMAC(uid)>` (key in Secret Manager). It never holds the email, the uid or a company ID. Written only in the `createCompany` transaction (D-057). It survives company and account deletion; retention is 3 years after `lastClaimedAt` (cleanup job later). **No client access.**
+- **`rateLimits/{limit}:{subject}:{windowIndex}`:** `{ limit, subject, windowStart, count, expiresAt }` (D-066). `subject` is `u:<uid>` or `c:<companyId>`, both verified on the server; `windowIndex = floor(now / windowMs)` with UTC-aligned windows (minute, hour, UTC day). `expiresAt` = window end + 1 day, deleted by a Firestore TTL policy. Written only by the server: the callable wrapper (per-user budget) and the business transactions (company creations, invites). Single-field indexes are exempted. **No client access.**
 - **`billingEvents/{providerEventId}`:** `{ type, receivedAt, processedAt?, companyId?, outcome }` — **no client access.**
 - **`operatorAuditLog/{auditId}`:** every operator-script action (e.g. trial extension, suspension, plan change), mirrored into the affected company's `auditLog` with `actorType: 'operator'`. **No client access.**
 - **`deletedCompanies/{companyId}`:** `{ deletedAt, requestedBy (uid only), finalExportJobId? }` — PII-free tombstone to prevent ID reuse and support billing disputes.
@@ -410,6 +412,7 @@ Legend: M = active member, Mgr = active manager, S = self, ✖ = denied. Every a
 | `plans` | ✖ (D-050) | ✖ |
 | `platformConfig` | ✖ (D-040) | ✖ |
 | `trialClaims` | ✖ (D-057) | ✖ |
+| `rateLimits` | ✖ (D-066) | ✖ |
 | `billingEvents`, `operatorAuditLog`, `deletedCompanies` | ✖ | ✖ |
 | Any collection-group query / any other path | ✖ (default deny) | ✖ |
 
@@ -420,6 +423,7 @@ Removed members lose access immediately because rules re-check `members/{uid}.st
 ## 9. Counters, aggregates, and limits
 
 - **Plan-limit counters** (`meta/usage`): transactional, enforced on create (item, invite/member). Reconciled by a nightly job that compares counters to `count()` results and logs drift.
+- **Rate-limit counters** (`rateLimits`, D-066): one document per (limit, subject, window); one read and one write per authenticated call. One user's calls hit one document per minute, so a single user's sustained rate is bounded by Firestore's per-document write rate (contention is treated as over the limit).
 - **Dashboard counts** use `count()` aggregations rather than counters (avoids write contention and drift).
 - **Firestore limits to respect:** 1 MiB document size; ≤500 writes per batch/transaction; sustained ~1 write/sec per document; max 40,000 index entries per document; 100 field-level index exemptions per collection; array cap policies above.
 - **Import sizing:** 5,000 rows × (item write + movement write + index fan-out) ≈ 10k+ writes → chunked at ~200 rows (≈ 400–600 writes incl. guards; chunk size tuned in Phase 7 against the 500 limit by splitting transactions).
@@ -437,6 +441,7 @@ Removed members lose access immediately because rules re-check `members/{uid}.st
 | Import source files | Deleted after 30 days (job metadata kept) | Storage lifecycle + job |
 | Import `rows` staging | Deleted after 30 days | job |
 | Export files | 7 days (configurable) | Storage lifecycle + job |
+| Rate-limit counters (`rateLimits`) | 1 day after the window ends | Firestore TTL policy on `expiresAt` (D-066) |
 | Notifications | 90 days | TTL policy/job |
 | Notification deliveries/events | 90 days | TTL/job |
 | Audit log | ≥ 2 years (proposal; confirm with U-005) | no automatic delete in MVP |

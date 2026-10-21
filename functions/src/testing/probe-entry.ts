@@ -7,5 +7,6 @@ export {
   probeCreateCompanyFault,
   probeManagerWrite,
   probeMemberRead,
+  probeCompanyQuota,
   probePlanLimit,
 } from './probe';

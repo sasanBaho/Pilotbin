@@ -1,7 +1,11 @@
 import { ERROR_CODES } from '@pilotbin/shared';
 import { describe, expect, it } from 'vitest';
 
-import { CREATE_COMPANY_MESSAGES, createCompanyFailure } from './create-company-errors';
+import {
+  CREATE_COMPANY_MESSAGES,
+  createCompanyFailure,
+  rateLimitedMessage,
+} from './create-company-errors';
 
 /**
  * What the Firebase client (firebase 13) throws for a callable error: the server's stable code
@@ -70,5 +74,33 @@ describe('createCompanyFailure', () => {
       for (const code of ERROR_CODES) expect(text).not.toContain(code);
       expect(text).not.toMatch(/functions\/|internal|hunter2/i);
     }
+  });
+});
+
+describe('RATE_LIMITED: when to retry (D-066)', () => {
+  const limited = (details?: unknown) =>
+    Object.assign(new Error('RATE_LIMITED [429]'), {
+      code: 'functions/resource-exhausted',
+      details,
+    });
+
+  it.each([
+    [{ retryAfterSeconds: 1 }, 'Too many attempts. Try again in 1 second.'],
+    [{ retryAfterSeconds: 48 }, 'Too many attempts. Try again in 48 seconds.'],
+    [{ retryAfterSeconds: 60 }, 'Too many attempts. Try again in 1 minute.'],
+    [{ retryAfterSeconds: 61 }, 'Too many attempts. Try again in 2 minutes.'],
+    [{ retryAfterSeconds: 3600 }, 'Too many attempts. Try again in 60 minutes.'],
+  ])('%j → %s', (details, text) => {
+    expect(createCompanyFailure(limited(details))).toEqual({ kind: 'message', text });
+  });
+
+  it.each([
+    undefined,
+    {},
+    { retryAfterSeconds: 0 },
+    { retryAfterSeconds: 1.5 },
+    { retryAfterSeconds: '9' },
+  ])('falls back to the plain message for %j', (details) => {
+    expect(rateLimitedMessage(limited(details))).toBe(CREATE_COMPANY_MESSAGES.rateLimited);
   });
 });

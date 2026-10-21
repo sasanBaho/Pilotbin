@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { clearAuth, createUser, markEmailVerified, type TestUser } from '../support/auth-emulator';
 import { call } from '../support/callables';
+import { seedConfig } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
 
 let env: RulesTestEnvironment;
@@ -24,6 +25,8 @@ afterAll(async () => {
 beforeEach(async () => {
   await env.clearFirestore();
   await clearAuth();
+  // Every signed-in call passes the per-user rate limiter, which reads platformConfig (D-066).
+  await seedConfig(env);
 });
 
 /** Reads/writes as an admin (rules bypassed), like the server does. */

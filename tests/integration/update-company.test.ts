@@ -23,6 +23,7 @@ import {
 } from '../support/actors';
 import { clearAuth, type TestUser } from '../support/auth-emulator';
 import { call, type CallResult } from '../support/callables';
+import { seedConfig } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
 
 /** D-058 (updateCompany) and D-059 (write class → access mode), over the real callable. */
@@ -48,6 +49,8 @@ const setSubscription = (companyId: string, overrides: Record<string, unknown> =
 
 beforeEach(async () => {
   await env.clearFirestore();
+  // Every signed-in call passes the per-user rate limiter, which reads platformConfig (D-066).
+  await seedConfig(env);
   await seedTenants(env, actors);
   await setSubscription(COMPANY_A);
   await setSubscription(COMPANY_B);

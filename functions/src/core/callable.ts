@@ -8,14 +8,14 @@ import { z } from 'zod';
 import { withCompanyContext, type CompanyContext } from './company-context';
 import { FUNCTIONS_REGION } from './config';
 import { assertEntitlement } from './entitlement';
-import { AppError, toHttpsError } from './errors';
+import { AppError, RATE_LIMIT_CAUSES, RateLimitedError, toHttpsError } from './errors';
 import { logInfo, logUnexpected, type LogContext } from './logger';
 import {
   OPERATION_MANIFEST,
   type OperationManifest,
   type OperationSpec,
 } from './operation-manifest';
-import { allowAllRateLimiter, type RateLimiter } from './rate-limit';
+import { allowAllRateLimiter, firestoreUserRateLimiter, type RateLimiter } from './rate-limit';
 
 /** Caller identity, taken only from the verified ID token (never from input). */
 export interface AuthContext {
@@ -135,11 +135,12 @@ function assertDefinable(name: string, spec: OperationSpec, input: z.ZodType) {
 export function createCallableDefiner<Manifest extends OperationManifest>(
   manifest: Manifest,
   entitlement: EntitlementStep,
+  defaultRateLimiter: RateLimiter = allowAllRateLimiter,
 ) {
   return function define<Name extends keyof Manifest & string, Schema extends z.ZodType, Result>(
     definition: Definition<Manifest[Name], Name, Schema, Result>,
   ) {
-    const { name, input, handler, rateLimiter = allowAllRateLimiter, secrets } = definition;
+    const { name, input, handler, rateLimiter = defaultRateLimiter, secrets } = definition;
     const spec = manifest[name];
     if (spec === undefined) throw new Error(`Callable "${name}" is not in the operation manifest`);
     assertSafeRuntime();
@@ -152,20 +153,17 @@ export function createCallableDefiner<Manifest extends OperationManifest>(
       const log: LogContext = { requestId, operation: name, uid: auth?.uid ?? null };
       try {
         if (spec.auth === 'required' && auth === null) throw new AppError('UNAUTHENTICATED');
+        // D-066: one per-user budget, keyed only on the verified uid, before input validation so
+        // invalid and refused requests count too. Company-scoped quotas run inside the business
+        // transaction, after the membership check, keyed on the verified company.
+        await rateLimiter.check({ operation: name, uid: auth?.uid ?? null, requestId });
         const parsed = input.safeParse(request.data ?? {});
         if (!parsed.success) throw new AppError('INVALID_INPUT');
 
         let company: CompanyContext | undefined;
-        if (spec.company === undefined) {
-          await rateLimiter.check({ operation: name, uid: auth?.uid ?? null });
-        } else {
+        if (spec.company !== undefined) {
           if (auth === null) throw new AppError('UNAUTHENTICATED');
           const claimed = (parsed.data as { companyId: unknown }).companyId;
-          await rateLimiter.check({
-            operation: name,
-            uid: auth.uid,
-            ...(typeof claimed === 'string' ? { companyId: claimed } : {}),
-          });
           company = await withCompanyContext(auth, claimed, spec.company.capability);
           log.companyId = company.companyId;
           await entitlement.check(company, spec.operationClass);
@@ -181,13 +179,8 @@ export function createCallableDefiner<Manifest extends OperationManifest>(
         return result;
       } catch (error) {
         if (error instanceof AppError) {
-          logInfo('callable rejected', {
-            ...log,
-            outcome: 'rejected',
-            errorCode: error.code,
-            ...(error.reason === undefined ? {} : { reason: error.reason }),
-          });
-          throw toHttpsError(error.code);
+          logInfo('callable rejected', rejectionLog(log, error));
+          throw toHttpsError(error.code, error.details);
         }
         logUnexpected(log, error);
         throw toHttpsError('INTERNAL');
@@ -196,5 +189,30 @@ export function createCallableDefiner<Manifest extends OperationManifest>(
   };
 }
 
+/**
+ * The log entry of an expected rejection, with the usual context (requestId, operation, uid).
+ * RATE_LIMITED (D-066) logs only a fixed reason (`count` | `contention`) and the limit's name: any
+ * other reason is dropped, so a free-text reason (such as a counter ID) can never reach the log.
+ */
+export function rejectionLog(log: LogContext, error: AppError): LogContext {
+  const entry: LogContext = { ...log, outcome: 'rejected', errorCode: error.code };
+  if (error.code === 'RATE_LIMITED') {
+    if (
+      error instanceof RateLimitedError &&
+      (RATE_LIMIT_CAUSES as readonly string[]).includes(error.reason)
+    ) {
+      entry.reason = error.reason;
+      entry.limit = error.limit;
+    }
+    return entry;
+  }
+  if (error.reason !== undefined) entry.reason = error.reason;
+  return entry;
+}
+
 /** The only way production code defines a callable. */
-export const defineCallable = createCallableDefiner(OPERATION_MANIFEST, resolverEntitlement);
+export const defineCallable = createCallableDefiner(
+  OPERATION_MANIFEST,
+  resolverEntitlement,
+  firestoreUserRateLimiter,
+);

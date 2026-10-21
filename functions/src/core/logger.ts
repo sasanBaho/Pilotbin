@@ -13,6 +13,8 @@ export interface LogContext {
   errorCode?: string;
   /** Internal rejection reason (AppError.reason); never sent to the caller. */
   reason?: string;
+  /** RATE_LIMITED only: which limit (a fixed name from RATE_LIMITS). */
+  limit?: string;
 }
 
 export function logInfo(message: string, context: LogContext): void {

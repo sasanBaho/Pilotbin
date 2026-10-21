@@ -276,7 +276,43 @@ Run in this order, from the repo root. **Order matters:** the functions deployed
      ```
 3. **Check:** in the console, `platformConfig/global` has the new keys with your existing values unchanged, and `plans/starter` and `plans/business` exist with `active: false`. Then create one company to confirm creation still works.
 
-## 8. Production checklist notes (from the `pilotbin-dev` setup, 2026-10-20)
+## 8. Phase 2 slice 2a: rate limiting (D-066, 2026-10-20)
+
+Run in this order, from the repo root. **Order matters:** the new functions *require* `platformConfig/global.rateLimits`. Without it, every signed-in call fails with `INTERNAL` (fail closed). Slice 1 (§7) added it, so step 1 only confirms it.
+
+1. **Confirm the config has `rateLimits`** (needs `gcloud auth application-default login`):
+   ```bash
+   node scripts/seed-config.mjs --project pilotbin-dev --add-missing
+   ```
+   Expect `ok     platformConfig/global (no missing keys)`. If it prints `would add to platformConfig/global: {…rateLimits…}`, stop and run §7 step 2 first.
+2. **Deploy the rules, the index exemptions and the functions together:**
+   ```bash
+   pnpm exec firebase deploy --project dev --only firestore:rules,firestore:indexes,functions
+   ```
+   - **Rules:** add `rateLimits/*` (deny all client access).
+   - **Indexes:** single-field index exemptions for the five `rateLimits` fields.
+   - If the CLI asks whether to delete indexes that are not in `firestore.indexes.json`, answer **No** and tell me which ones it lists.
+3. **Turn on the TTL policy** (deletes old counters; nothing in code or the deploy does this). Use either the console or gcloud:
+   - **Console:** Firestore → **Time-to-live** → **Create policy**. Collection group: `rateLimits`. Timestamp field: `expiresAt`. Save.
+   - **gcloud:**
+     ```bash
+     gcloud firestore fields ttls update expiresAt --collection-group=rateLimits --enable-ttl --project=pilotbin-dev
+     ```
+
+   The policy shows **Creating**, then **Serving**. That can take a while; the app works meanwhile.
+4. **Check:**
+   1. **Sign in on the cloud-dev web app** and open a company. Everything works as before.
+   2. **Counters are written:** Firestore → `rateLimits` has documents named `writesPerMinutePerUser:u:<your uid>:<number>`. Each has `count`, `windowStart` and `expiresAt` (one day after the minute ends).
+   3. **The limit refuses, with a retry time:**
+      1. In `platformConfig/global`, set `rateLimits.companyCreationsPerHourPerUser` to `1`. This value is read in the creation transaction, so there's no cache delay.
+      2. On `/onboarding/`, create one company, then try a second.
+      3. The form should say "Too many attempts. Try again in N minutes."
+      4. **Set the value back to `5`.**
+      5. This needs your account to be below `maxCompaniesPerUser`; otherwise the form shows the company-limit message first.
+   4. **No limiter errors:** Logs Explorer for the functions has no `Rate limiter unavailable` entries.
+   5. **TTL:** Firestore → Time-to-live lists `rateLimits` / `expiresAt` as **Serving**.
+
+## 9. Production checklist notes (from the `pilotbin-dev` setup, 2026-10-20)
 - **App Check enforcement for Firestore and Storage is off by default.** In `pilotbin-dev` both had to be switched on by hand: App Check → APIs → **Enforce**. Code and deploys do not turn it on. Every new cloud project (staging, production) needs the same manual step, verified with a request before and after (runbook check 2).
 - **Authentication App Check enforcement is in preview** and was left on **Monitoring**, not enforced. Revisit before launch.
 - **Password policy (set on `pilotbin-dev` 2026-10-20):** Authentication → Settings → Password policy → **Require enforcement**, minimum length **10**, no other character rules.
