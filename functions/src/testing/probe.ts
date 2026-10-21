@@ -15,6 +15,7 @@ import { assertWithinLimit, readPlanLimitsInTransaction } from '../core/plan-lim
 import { consumeCounter, readCounter, readRateLimitsInTransaction } from '../core/rate-limit';
 import { TRIAL_CLAIM_HMAC_KEY, trialClaimKey } from '../core/secrets';
 import { createCompany } from '../features/company/service/create-company';
+import { findOverdue, sweepTrials } from '../features/trials/service/sweep-trials';
 import { PROBE_MANIFEST, PROBE_MARKER } from './probe-manifest';
 
 /**
@@ -128,4 +129,22 @@ export const probeCompanyQuota = defineProbe({
     });
     return { probe: PROBE_MARKER, companyId: company.companyId, role: company.role, count };
   },
+});
+
+export const probeSweepTrials = defineProbe({
+  name: 'probeSweepTrials',
+  input: z.strictObject({
+    pageSize: z.number().int().min(1).max(500).optional(),
+    maxPerRun: z.number().int().min(1).max(5000).optional(),
+  }),
+  handler: async ({ input }) => ({
+    probe: PROBE_MARKER,
+    ...(await sweepTrials(
+      {
+        ...(input.pageSize === undefined ? {} : { pageSize: input.pageSize }),
+        ...(input.maxPerRun === undefined ? {} : { maxPerRun: input.maxPerRun }),
+      },
+      { clock: systemClock, firestore: db, findOverdue, onFailure: () => undefined },
+    )),
+  }),
 });

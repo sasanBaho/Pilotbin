@@ -114,8 +114,8 @@ Feature-specific suites:
 | **Notifications** | event→notification fan-out by preference; duplicate event delivery (trigger retried) → single notification; import suppresses per-item alerts and yields one summary |
 | **Export** | managers only (employees denied); role/entitlement per state (works in `read_only`, blocked rules), file content correctness, formula neutralization, signed URL expiry, audit entry |
 | **Lifecycle** | company deletion grace + cancellation; user deletion blocked for sole manager; history retains snapshots |
-| **Operator scripts** | each script dry-run by default on prod, requires explicit project, writes `operatorAuditLog` and the company `auditLog`, uses shared rules (e.g. extension restores `trialing`); no callable or rule exposes operator actions |
-| **Jobs** | `sweepTrials` flips only expired trials, idempotent, pages through many companies; reminders sent once; cleanup jobs delete only expired items |
+| **Operator scripts** | each script dry-run by default on prod, requires explicit project, writes `operatorAuditLog` and the company `auditLog`, uses shared rules (e.g. extension restores `trialing`); no callable or rule exposes operator actions. **Built (D-069):** plan, guard, identity and command-line unit tests on an in-memory Firestore; the commands against the emulator in-process (`tests/integration/operator.test.ts`); both bundles run as child processes with a no-network preload (`operator-guards.test.ts`) |
+| **Jobs** | `sweepTrials` flips only expired trials, idempotent, pages through many companies; reminders sent once; cleanup jobs delete only expired items. **Built (D-069):** unit tests with a fake finder and clock; emulator tests through the test-only `probeSweepTrials` (the emulator does not fire schedules): selection, the resolver unchanged, two overlapping runs, paging and the cap |
 
 ---
 

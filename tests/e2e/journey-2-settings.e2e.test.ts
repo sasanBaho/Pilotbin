@@ -286,11 +286,31 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     expect(await manager.getByRole('switch').isDisabled()).toBe(true);
     expect(await axeViolations(manager)).toEqual([]);
 
+    // Hold the entitlement read: the page renders first, and while the read is pending writes
+    // stay on (D-068; the server would still refuse them). Release it, then wait for the
+    // read-only state itself before checking what it turns off. No sleeps.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await manager.route('**/getEntitlement', async (route) => {
+      await held;
+      await route.continue();
+    });
     await manager
       .getByRole('navigation', { name: 'Company' })
       .getByRole('link', { name: 'Members' })
       .click();
     await manager.getByRole('heading', { level: 1, name: 'Members' }).waitFor();
+    const createLink = manager.getByRole('button', { name: 'Create invite link' });
+    expect(await createLink.isDisabled()).toBe(false);
+    release();
+    await manager
+      .locator('main')
+      .getByRole('alert')
+      .filter({ hasText: 'Your trial has ended, so changes are turned off.' })
+      .waitFor();
+    await manager.unroute('**/getEntitlement');
     expect(await manager.getByRole('button', { name: 'Create invite link' }).isDisabled()).toBe(
       true,
     );

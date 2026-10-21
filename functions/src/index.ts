@@ -10,3 +10,4 @@ export { acceptInvite } from './features/members/handlers/accept-invite';
 export { updateMemberRole } from './features/members/handlers/update-member-role';
 export { removeMember } from './features/members/handlers/remove-member';
 export { leaveCompany } from './features/members/handlers/leave-company';
+export { sweepTrials } from './features/trials/handlers/sweep-trials';

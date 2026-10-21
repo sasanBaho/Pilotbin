@@ -17,6 +17,7 @@
         "tsconfig.json",
         "tsup.config.ts",
         "tsup.probe.config.ts",
+        "tsup.operator.config.ts",
         "vitest.config.mts",
         "**/*.map",
         "**/*.log",

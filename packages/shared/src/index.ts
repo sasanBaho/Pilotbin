@@ -14,6 +14,7 @@ export * from './schemas/common';
 export * from './schemas/company-profile';
 export * from './schemas/documents';
 export * from './schemas/ids';
+export * from './schemas/jobs';
 export * from './schemas/members';
 export * from './schemas/ping';
 export * from './schemas/profile';

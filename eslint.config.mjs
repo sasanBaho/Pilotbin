@@ -25,6 +25,7 @@ export default tseslint.config(
       '**/node_modules/**',
       'functions/lib/**',
       'tests/probe-functions/lib/**',
+      'scripts/operator/dist/**',
       'apps/web/.next/**',
       'apps/web/out/**',
       'apps/web/next-env.d.ts',
@@ -115,6 +116,37 @@ export default tseslint.config(
         {
           selector: 'TemplateElement[value.raw=/^companies(\\/|$)/]',
           message: 'Reach tenant data only through core/repo.ts with a CompanyContext (D-047).',
+        },
+      ],
+    },
+  },
+  {
+    // The job-only repository helpers (D-069) reach a company without a CompanyContext, so only
+    // the scheduled sweep, the operator scripts and the job audit writer may import them. This
+    // block repeats the tenant-path selectors because it replaces the rule for these files.
+    files: ['functions/src/**/*.ts'],
+    ignores: [
+      'functions/src/core/company-context.ts',
+      'functions/src/core/repo.ts',
+      'functions/src/core/audit.ts',
+      'functions/src/features/trials/**',
+      'functions/src/operator/**',
+      'functions/src/**/*.test.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Literal[value=/^companies(\\/|$)/]',
+          message: 'Reach tenant data only through core/repo.ts with a CompanyContext (D-047).',
+        },
+        {
+          selector: 'TemplateElement[value.raw=/^companies(\\/|$)/]',
+          message: 'Reach tenant data only through core/repo.ts with a CompanyContext (D-047).',
+        },
+        {
+          selector: 'ImportSpecifier[imported.name=/^jobCompany/]',
+          message: 'Job-only helpers: only features/trials and operator may use them (D-069).',
         },
       ],
     },

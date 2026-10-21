@@ -183,7 +183,7 @@ All steps require entitlement class `write`; read-only companies cannot report, 
 
 
 ### 6.5 Entitlement and trial lifecycle (see §7)
-Scheduler `sweepTrials` (hourly): trials with `trialEndsAt <= now` → `trial_expired`, update display hint, emit "trial ended" event; daily reminders at T-7/T-3/T-1 days (in-app first).
+Scheduler `sweepTrials` (hourly, :05 UTC): trials with `trialEndsAt <= now` → `trial_expired`, update display hint, one `system` audit entry, emit a `trial.expired` event (D-069). Daily reminders at T-7/T-3/T-1 days are deferred to the notifications phase (D-069); the in-app banner covers them until then.
 
 ### 6.6 Export
 `requestExport({scope, format})` → function checks role (manager) and entitlement class `export` → enqueues job → builds CSV/XLSX (formula-injection-safe) to private Storage `companies/{cid}/exports/{jobId}` → manager downloads through a short-lived signed URL (minutes) generated per request; audited; files auto-expire (default 7 days).

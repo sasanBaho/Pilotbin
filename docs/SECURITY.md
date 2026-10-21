@@ -246,6 +246,12 @@ Practices: separate secrets per environment; rotate on suspicion or staff change
 ## 11. Operator tasks and break-glass access
 - The product has **no admin UI, role, or claim** (D-024). Operator tasks — extend a trial, suspend/unsuspend, change plans/config, seed config — are scripts in `scripts/operator/` run by the owner with Google Cloud IAM credentials (MFA-protected account, short-lived credentials/impersonation, no downloaded keys).
 - Each script: explicit `--project`, dry-run by default on prod with a confirmation prompt, validates inputs, uses the same shared business rules, and writes `operatorAuditLog` plus the affected company's `auditLog` (visible to its managers).
+- **As built (D-069):** `pnpm operator extend-trial | suspend-company | unsuspend-company`.
+  - **Guards, all before any network call:** an allowlisted project (`pilotbin-dev` only until Phase 10); the emulator only with a `demo-` project; no emulator variables in cloud mode; never a key file (`GOOGLE_APPLICATION_CREDENTIALS` is refused); `--apply` only in an interactive terminal.
+  - **Running it:** a dry run by default. `--apply` needs the last 6 characters of the company ID typed back, and the transaction refuses if the subscription changed since it was shown.
+  - **Who:** the operator is the verified email of the Application Default Credentials (tokeninfo, token in a POST body). It is recorded only in `operatorAuditLog` with the reason. The company's managers see "Pilotbin …" without either.
+  - **Output:** no tokens, credentials, member data or error messages; an unexpected failure prints only its code.
+  - **Credentials:** on dev, the owner's own ADC. Before production, the impersonated `pilotbin-operator` service account with only `roles/datastore.user` (pre-launch checklist).
 - **No inventory reads** are part of any script. Direct database access to customer data is **break-glass** by named owners only, requires a recorded reason, and is traceable through Cloud Audit Logs (Data Access) on prod.
 - Customers who need help share data themselves (screenshots/exports); the product has no impersonation or "login as" feature.
 - IAM hygiene: least privilege, separate roles for deploy vs data access, review quarterly, alert on IAM policy changes.

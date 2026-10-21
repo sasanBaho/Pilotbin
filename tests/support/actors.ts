@@ -81,9 +81,14 @@ export async function asAdmin(
   });
 }
 
-async function seedCompany(db: AdminDb, companyId: string, createdBy: TestUser): Promise<void> {
+/** companies/{cid}, schema-checked; companies other than A and B are named "Test Company". */
+export async function seedCompany(
+  db: AdminDb,
+  companyId: string,
+  createdBy: TestUser,
+): Promise<void> {
   const company = {
-    name: COMPANY_NAMES[companyId],
+    name: COMPANY_NAMES[companyId] ?? 'Test Company',
     timezone: 'America/Toronto',
     status: 'active',
     planId: 'trial',

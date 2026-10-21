@@ -4,10 +4,30 @@ import * as callables from '../index';
 import { PROBE_MANIFEST } from '../testing/probe-manifest';
 import { FUNCTIONS_REGION } from './config';
 import { OPERATION_MANIFEST } from './operation-manifest';
+import { SCHEDULED_JOBS } from './scheduled-jobs';
 
 describe('operation manifest (D-032)', () => {
-  it('lists exactly the callables that src/index.ts exports', () => {
-    expect(Object.keys(callables).sort()).toEqual(Object.keys(OPERATION_MANIFEST).sort());
+  it('src/index.ts exports exactly the manifest callables and the scheduled jobs (D-069)', () => {
+    expect(Object.keys(callables).sort()).toEqual(
+      [...Object.keys(OPERATION_MANIFEST), ...Object.keys(SCHEDULED_JOBS)].sort(),
+    );
+  });
+
+  it('sweepTrials runs hourly at :05 UTC with no retries (D-069 decision 11)', () => {
+    const endpoint = (
+      callables.sweepTrials as unknown as {
+        __endpoint: {
+          scheduleTrigger?: { schedule?: string; timeZone?: string; retryConfig?: object };
+          maxInstances?: number;
+          timeoutSeconds?: number;
+        };
+      }
+    ).__endpoint;
+    expect(endpoint.scheduleTrigger?.schedule).toBe('5 * * * *');
+    expect(endpoint.scheduleTrigger?.timeZone).toBe('UTC');
+    expect(endpoint.scheduleTrigger?.retryConfig).toMatchObject({ retryCount: 0 });
+    expect(endpoint.maxInstances).toBe(1);
+    expect(endpoint.timeoutSeconds).toBe(540);
   });
 
   it('deploys every exported function as 2nd gen in northamerica-northeast2 (D-011, D-053)', () => {

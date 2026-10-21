@@ -1,0 +1,195 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+import { describe, expect, it } from 'vitest';
+
+import { REPO_ROOT } from '../support/emulators';
+
+/**
+ * The two operator bundles (D-069) as the owner runs them, with a preload that kills the process
+ * on any network use (exit 99): every refusal below happens before a single request, and prints
+ * none of the secrets it was given. `pnpm test:emulators` builds the bundles first.
+ */
+const run = promisify(execFile);
+const OPERATOR = 'scripts/operator/dist/operator.mjs';
+const CHECK = 'scripts/operator/dist/cloud-check-trials.mjs';
+const CID = '0123456789abcdef0123456789abcdef';
+
+// Sentinels shaped like the real values, so the format guards accept them.
+const DEBUG_TOKEN = '0f1e2d3c-4b5a-4968-8776-655443322110';
+const API_KEY = `AIza${'S'.repeat(35)}`;
+const APP_ID = '1:123456789012:web:abcdef0123456789';
+const KEY_FILE = '/Users/someone/secret-key-file.json';
+const VALID = {
+  APP_CHECK_DEBUG_TOKEN: DEBUG_TOKEN,
+  NEXT_PUBLIC_FIREBASE_API_KEY: API_KEY,
+  NEXT_PUBLIC_FIREBASE_APP_ID: APP_ID,
+};
+const SECRETS = [DEBUG_TOKEN, API_KEY, APP_ID, KEY_FILE];
+
+function cleanEnv(): Record<string, string> {
+  const strip =
+    /^(FIRESTORE_EMULATOR_HOST|FIREBASE_|FUNCTIONS_EMULATOR|GCLOUD_PROJECT|GOOGLE_CLOUD_PROJECT|GOOGLE_APPLICATION_CREDENTIALS|NEXT_PUBLIC_|APP_CHECK_)/;
+  return Object.fromEntries(
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined && !strip.test(entry[0]),
+    ),
+  );
+}
+
+async function launch(script: string, args: string[], env: Record<string, string>) {
+  try {
+    const { stdout, stderr } = await run(
+      process.execPath,
+      ['--import', `${REPO_ROOT}tests/support/no-network.mjs`, script, ...args],
+      { cwd: REPO_ROOT, env: { ...cleanEnv(), ...env }, timeout: 20_000 },
+    );
+    return { code: 0, out: stdout + stderr };
+  } catch (error) {
+    const e = error as { code?: number; stdout?: string; stderr?: string };
+    return { code: e.code ?? -1, out: `${e.stdout ?? ''}${e.stderr ?? ''}` };
+  }
+}
+
+async function expectRefusal(
+  script: string,
+  args: string[],
+  message: RegExp,
+  env: Record<string, string> = {},
+) {
+  const { code, out } = await launch(script, args, env);
+  expect(out).not.toContain('NETWORK-USED');
+  expect(code).toBe(1);
+  expect(out).toMatch(message);
+  for (const secret of SECRETS) expect(out).not.toContain(secret);
+}
+
+const extend = (project: string, ...extra: string[]) => [
+  'extend-trial',
+  '--project',
+  project,
+  '--company',
+  CID,
+  '--until',
+  '2026-11-30',
+  '--reason',
+  'test',
+  ...extra,
+];
+
+describe('scripts/operator/dist/operator.mjs refuses before any network use (D-069)', () => {
+  it.each([
+    ['no command', [], /Usage/],
+    ['an unknown command', ['delete-company', '--project', 'pilotbin-dev'], /Usage/],
+    [
+      'no project',
+      extend('').filter((a) => a !== '--project' && a !== ''),
+      /--project is required/,
+    ],
+    ['production', extend('pilotbin-prod'), /only against pilotbin-dev/],
+    ['a lookalike', extend('pilotbin-dev2'), /only against pilotbin-dev/],
+    ['demo- without the emulator', extend('demo-pilotbin'), /only in the emulator/],
+    [
+      'a malformed company',
+      ['suspend-company', '--project', 'pilotbin-dev', '--company', 'x'],
+      /company ID/,
+    ],
+    ['--apply without a terminal', extend('pilotbin-dev', '--apply'), /interactive terminal/],
+  ])('%s', async (_label, args, message) => {
+    await expectRefusal(OPERATOR, args, message);
+  });
+
+  it('a key file, without printing its path', async () => {
+    await expectRefusal(OPERATOR, extend('pilotbin-dev'), /never a key file/, {
+      GOOGLE_APPLICATION_CREDENTIALS: KEY_FILE,
+    });
+  });
+
+  it.each(['FIREBASE_AUTH_EMULATOR_HOST', 'FUNCTIONS_EMULATOR', 'FIREBASE_EMULATOR_HUB'])(
+    'pilotbin-dev while %s is set',
+    async (name) => {
+      await expectRefusal(OPERATOR, extend('pilotbin-dev'), new RegExp(`${name} is set`), {
+        [name]: '127.0.0.1:9099',
+      });
+    },
+  );
+
+  it('the emulator with a real project', async () => {
+    await expectRefusal(OPERATOR, extend('pilotbin-dev'), /not demo-\*/, {
+      FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080',
+    });
+  });
+
+  it('pilotbin-dev with every guard passed reaches the network only after them (dry run)', async () => {
+    const { code, out } = await launch(OPERATOR, extend('pilotbin-dev'), {});
+    // The next step is the credentials lookup, which the preload stops.
+    expect(out).toContain('extend-trial → project pilotbin-dev [dry run');
+    expect(code).toBe(99);
+  });
+});
+
+const DEV = ['--project', 'pilotbin-dev'];
+
+describe('scripts/operator/dist/cloud-check-trials.mjs refuses before any network use (D-069)', () => {
+  it.each([
+    ['no arguments', []],
+    ['an extra argument', [...DEV, '--apply']],
+    ['an unknown flag', ['--projects', 'pilotbin-dev']],
+  ])('%s: the usage line', async (_label, args) => {
+    await expectRefusal(
+      CHECK,
+      args,
+      /Usage: node scripts\/operator\/dist\/cloud-check-trials\.mjs/,
+      VALID,
+    );
+  });
+
+  it.each(['pilotbin-prod', 'demo-pilotbin', 'pilotbin-dev2', ' pilotbin-dev'])(
+    'the project %j',
+    async (project) => {
+      await expectRefusal(CHECK, ['--project', project], /only runs against pilotbin-dev/, VALID);
+    },
+  );
+
+  it.each([
+    'FIRESTORE_EMULATOR_HOST',
+    'FIREBASE_AUTH_EMULATOR_HOST',
+    'FIREBASE_STORAGE_EMULATOR_HOST',
+    'FIREBASE_EMULATOR_HUB',
+    'FUNCTIONS_EMULATOR',
+  ])('while %s is set', async (name) => {
+    await expectRefusal(CHECK, DEV, new RegExp(`${name} is set`), {
+      ...VALID,
+      [name]: '127.0.0.1:8080',
+    });
+  });
+
+  it('a key file', async () => {
+    await expectRefusal(CHECK, DEV, /not a key file/, {
+      ...VALID,
+      GOOGLE_APPLICATION_CREDENTIALS: KEY_FILE,
+    });
+  });
+
+  it.each(['GCLOUD_PROJECT', 'GOOGLE_CLOUD_PROJECT', 'NEXT_PUBLIC_FIREBASE_PROJECT_ID'])(
+    'when %s names another project',
+    async (name) => {
+      await expectRefusal(CHECK, DEV, new RegExp(`${name} names a project other`), {
+        ...VALID,
+        [name]: 'pilotbin-prod',
+      });
+    },
+  );
+
+  it.each([
+    ['APP_CHECK_DEBUG_TOKEN', 'not-a-uuid'],
+    ['NEXT_PUBLIC_FIREBASE_API_KEY', 'AIzaShort'],
+    ['NEXT_PUBLIC_FIREBASE_APP_ID', '1:123:ios:abc'],
+  ])('a malformed %s', async (name, value) => {
+    await expectRefusal(CHECK, DEV, new RegExp(name), { ...VALID, [name]: value });
+  });
+
+  it('without an interactive terminal (the password prompt)', async () => {
+    await expectRefusal(CHECK, DEV, /interactive terminal/, VALID);
+  });
+});

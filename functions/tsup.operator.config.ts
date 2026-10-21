@@ -1,0 +1,25 @@
+import { defineConfig } from 'tsup';
+
+/**
+ * Operator command lines (D-024, D-069): bundled into scripts/operator/dist, outside this
+ * deployed directory, and run with the owner's credentials; never deployed, never callables.
+ * @pilotbin/shared and zod are inlined; firebase-admin resolves from scripts/node_modules (the
+ * same pinned version as here).
+ */
+export default defineConfig({
+  entry: {
+    operator: 'src/operator/bin.ts',
+    'cloud-check-trials': 'src/operator/cloud-check-trials.ts',
+  },
+  outDir: '../scripts/operator/dist',
+  format: ['esm'],
+  outExtension: () => ({ js: '.mjs' }),
+  platform: 'node',
+  target: 'node22',
+  clean: true,
+  sourcemap: false,
+  splitting: false,
+  dts: false,
+  external: [/^firebase-admin(\/.*)?$/],
+  noExternal: [/^@pilotbin\//, 'zod'],
+});

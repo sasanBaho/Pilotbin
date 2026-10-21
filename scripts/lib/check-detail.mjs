@@ -1,4 +1,4 @@
-// FAIL details for scripts/cloud-check-members.mjs (D-067): a closed allowlist. A detail is a
+// FAIL details for the cloud checks (members, D-067; trials, D-069): a closed allowlist. A detail is a
 // callable error code, a named count, or a fixed label; anything else (message text, tokens,
 // IDs, emails, links) becomes `unlisted`. The script builds details only with these functions,
 // and failLine() checks again at print time. tests/integration/cloud-check-guards.test.ts keeps
@@ -35,6 +35,8 @@ export const COUNT_NAMES = Object.freeze([
   'auditEntries',
   'documents',
   'logEntries',
+  'events',
+  'operatorEntries',
 ]);
 
 /** Fixed labels for failures that are neither a code nor a count. */
@@ -54,6 +56,24 @@ export const FIXED_LABELS = Object.freeze([
   'hash-mismatch',
   'token-in-firestore',
   'token-in-logs',
+  // Trials check (D-069).
+  'writes-allowed',
+  'scheduler-run',
+  'not-expired',
+  'hint-mismatch',
+  'wrong-audit',
+  'wrong-event',
+  'no-sweep-log',
+  'changed-on-second-run',
+  'operator-refused',
+  'not-extended',
+  'writes-refused',
+  'not-noop',
+  'not-suspended',
+  'not-blocked',
+  'not-restored',
+  'operator-entry',
+  'reason-leaked',
 ]);
 
 /** What a value outside the allowlist turns into. */

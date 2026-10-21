@@ -9,6 +9,7 @@
   "scripts": {
     "build": "tsup",
     "build:probe": "tsup --config tsup.probe.config.ts",
+    "build:operator": "tsup --config tsup.operator.config.ts",
     "dev": "tsup --watch",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",

@@ -15,6 +15,7 @@ import {
   usageDocSchema,
   userDocSchema,
 } from './documents';
+import { eventDocSchema, operatorAuditEntryDocSchema } from './jobs';
 
 /** Who may read via Security Rules (DATABASE_SCHEMA §8). Every client read also needs a verified email (D-050). */
 export type ReadAccess =
@@ -132,6 +133,20 @@ export const COLLECTION_REGISTRY = [
     path: 'rateLimits/{counterId}',
     schema: rateLimitCounterDocSchema,
     read: 'none', // server-only counters (D-066)
+    clientWrite: 'none',
+    phase: 2,
+  },
+  {
+    path: 'companies/{cid}/events/{eventId}',
+    schema: eventDocSchema,
+    read: 'none', // server-only domain events (D-069)
+    clientWrite: 'none',
+    phase: 2,
+  },
+  {
+    path: 'operatorAuditLog/{auditId}',
+    schema: operatorAuditEntryDocSchema,
+    read: 'none', // operator scripts only; mirrored to the company auditLog (D-024, D-069)
     clientWrite: 'none',
     phase: 2,
   },

@@ -133,7 +133,9 @@ Access: **R(active member)** (employees can see the member list; needed for "who
 |---|---|---|
 | `status` | `'trialing'\|'trial_expired'\|'active'\|'past_due'\|'canceled'\|'suspended'` | server-written (scheduler, webhook, operator script) |
 | `trialStartedAt`, `trialEndsAt` | Timestamp | |
-| `trialExtendedBy?`, `trialExtensionReason?` | | audit companion |
+| `trialExtendedBy?` | string | `operatorAuditLog/<id>` of the last `extend-trial` (D-069) |
+| `trialExtensionReason?` | string | unused: the reason lives only in `operatorAuditLog`, because managers can read this document (D-069) |
+| `suspendedAt?`, `suspendedFromStatus?` | Timestamp, status | set by `suspend-company`, removed by `unsuspend-company`; `suspendedFromStatus` is the status to restore, never `suspended` (D-069) |
 | `planId` | string | |
 | `currentPeriodStart`, `currentPeriodEnd` | Timestamp? | "paid through" |
 | `cancelAtPeriodEnd` | boolean | |
@@ -251,7 +253,7 @@ Receiving is recorded by a stock movement (`source.type='delivery'`, `refId=requ
 `{ scope: ['items','movements','requests','orders','suppliers','categories','locations'], format: 'csv'|'xlsx', status: 'queued'|'building'|'ready'|'failed'|'expired', requestedBy, requestedByName, createdAt, completedAt?, storagePath?, sizeBytes?, expiresAt, rowCounts? }` — **R(manager)**, **W server**. Files in `companies/{cid}/exports/{jobId}/…`, downloadable only via short-lived signed URL.
 
 ### 3.19 `events/{eventId}`
-`{ type: 'item.low_stock'|'item.out_of_stock'|'request.created'|'request.follow_up'|'request.ordered'|'request.eta_changed'|'request.received'|'request.rejected'|'order.overdue'|'import.completed'|'trial.ending'|'trial.expired'|…, dedupeKey, payload (bounded, no PII beyond ids/names), createdAt, processedAt?, processing: 'pending'|'done'|'failed' }`. Deterministic IDs, e.g. `lowstock_{itemId}_{movementId}`. **No client access.**
+`{ type: 'item.low_stock'|'item.out_of_stock'|'request.created'|'request.follow_up'|'request.ordered'|'request.eta_changed'|'request.received'|'request.rejected'|'order.overdue'|'import.completed'|'trial.ending'|'trial.expired'|…, dedupeKey, payload (bounded, no PII beyond ids/names), createdAt, processedAt?, processing: 'pending'|'done'|'failed' }`. Deterministic IDs, e.g. `lowstock_{itemId}_{movementId}`. **No client access.** Written from Phase 2 by `sweepTrials`: `trial.expired` at `trial_expired_{trialEndsAtMs}`, payload `{ companyId, trialEndsAt }` (D-069). The future dispatcher must skip events older than 24 hours (`EVENT_MAX_AGE_HOURS`).
 
 ### 3.20 `notifications/{notificationId}`
 `{ recipientUid, type, title, body, link? (in-app route), eventId, isRead: boolean, readAt?, createdAt, expiresAt? }`. **R(self: `recipientUid == auth.uid` and active member)**. **W(self-limited)**: update only `isRead` and `readAt` (or via callable). Retention: auto-delete after 90 days.
@@ -266,7 +268,7 @@ Receiving is recorded by a stock movement (`source.type='delivery'`, `refId=requ
 `{ platform: 'ios'|'android'|'web', pushToken, appVersion, createdAt, lastSeenAt, disabledAt? }`. **No client read** (tokens are sensitive); register/remove through callables.
 
 ### 3.24 `auditLog/{auditId}` (immutable)
-`{ action: string (`area.verb`, e.g. 'member.role_changed', 'settings.updated', 'import.committed', 'export.requested', 'item.unit_changed', 'company.deletion_requested', 'operator.trial_extended', 'billing.status_changed'), actorType: 'user'|'operator'|'system', actorUid?, actorName?, targetType?, targetId?, summary, metadata (flat: ≤ 20 keys, primitive values, strings ≤ 500 chars; secrets stripped), requestId, createdAt }`. **R(manager)**; **W server create-only**. Never stores raw IPs/emails unless required for security events.
+`{ action: string (`area.verb`, e.g. 'member.role_changed', 'settings.updated', 'import.committed', 'export.requested', 'item.unit_changed', 'company.deletion_requested', 'operator.trial_extended', 'operator.suspended', 'operator.unsuspended', 'billing.trial_expired', 'billing.status_changed'), actorType: 'user'|'operator'|'system', actorUid?, actorName?, targetType?, targetId?, summary, metadata (flat: ≤ 20 keys, primitive values, strings ≤ 500 chars; secrets stripped), requestId, createdAt }`. **R(manager)**; **W server create-only**. Never stores raw IPs/emails unless required for security events.
 
 ### 3.25 (removed) Support grants
 There are no in-product support grants or platform-admin reads of tenant data. Break-glass access is by named owners through cloud IAM and is logged (SECURITY §11).
@@ -281,7 +283,7 @@ There are no in-product support grants or platform-admin reads of tenant data. B
 - **`trialClaims/{claimId}`:** `{ kind: 'email'|'uid', keyVersion: 1, firstClaimedAt, lastClaimedAt, claimCount }`. The ID is `v1_e_<HMAC(normalized email)>` or `v1_u_<HMAC(uid)>` (key in Secret Manager). It never holds the email, the uid or a company ID. Written only in the `createCompany` transaction (D-057). It survives company and account deletion; retention is 3 years after `lastClaimedAt` (cleanup job later). **No client access.**
 - **`rateLimits/{limit}:{subject}:{windowIndex}`:** `{ limit, subject, windowStart, count, expiresAt }` (D-066). `subject` is `u:<uid>` or `c:<companyId>`, both verified on the server; `windowIndex = floor(now / windowMs)` with UTC-aligned windows (minute, hour, UTC day). `expiresAt` = window end + 1 day, deleted by a Firestore TTL policy. Written only by the server: the callable wrapper (per-user budget) and the business transactions (company creations, invites). Single-field indexes are exempted. **No client access.**
 - **`billingEvents/{providerEventId}`:** `{ type, receivedAt, processedAt?, companyId?, outcome }` — **no client access.**
-- **`operatorAuditLog/{auditId}`:** every operator-script action (e.g. trial extension, suspension, plan change), mirrored into the affected company's `auditLog` with `actorType: 'operator'`. **No client access.**
+- **`operatorAuditLog/{auditId}`:** every operator-script action (e.g. trial extension, suspension, plan change), mirrored into the affected company's `auditLog` with `actorType: 'operator'` and actor name "Pilotbin". Fields (D-069): `{ action: 'operator.trial_extended'|'operator.suspended'|'operator.unsuspended', companyId, operatorEmail (the verified IAM principal), reason (1–300 chars), before: { status, trialEndsAt }, after: { status, trialEndsAt }, requestId (shared with the company entry), companyAuditId, createdAt }`. The operator's email and the reason never appear in the company's audit log or subscription. **No client access.**
 - **`deletedCompanies/{companyId}`:** `{ deletedAt, requestedBy (uid only), finalExportJobId? }` — PII-free tombstone to prevent ID reuse and support billing disputes.
 
 ---
@@ -342,7 +344,7 @@ Defined in `firebase/firestore.indexes.json`. All collection-scoped unless noted
 | `notifications` | `recipientUid ↑, createdAt ↓`; `recipientUid ↑, isRead ↑, createdAt ↓` | inbox, unread count |
 | `auditLog` | `createdAt ↓`; `action ↑, createdAt ↓`; `actorUid ↑, createdAt ↓` | audit views |
 | `importJobs` / `exportJobs` | `createdAt ↓` | history |
-| **Collection group** `billing` | `status ↑, trialEndsAt ↑` | scheduler: expired trials (server only) |
+| **Collection group** `billing` | `status ↑, trialEndsAt ↑` | `sweepTrials`: expired trials (server only; in `firestore.indexes.json` since D-069) |
 | **Collection group** `billing` | `status ↑, graceEndsAt ↑`; `status ↑, currentPeriodEnd ↑` | scheduler: grace/period sweeps |
 | **Collection group** `purchaseRequests` | `status ↑, expectedArrivalAt ↑` | scheduler: overdue-order notifications (server only) |
 | **Collection group** `notificationDeliveries` | `status ↑, nextAttemptAt ↑` | retry worker |
@@ -359,7 +361,9 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 - **Trial start:** created in the `createCompany` transaction (D-057).
   - **First trial:** `status='trialing'`, `trialEndsAt = trialStartedAt + platformConfig.trialDays`.
   - **Repeat trial** (a trial claim exists for the email or uid, or the creator already created a company): `platformConfig.repeatTrialDays`. With 0 days the company starts `trial_expired` (`trialEndsAt = trialStartedAt`, read-only, export allowed).
-- **Trial extension:** the operator script `extend-trial` updates `trialEndsAt` + audit; if status was `trial_expired` it returns to `trialing`.
+- **Trial extension:** `pnpm operator extend-trial --until YYYY-MM-DD` sets `trialEndsAt` to 23:59 that day in the company's time zone, at most 90 days ahead, never earlier than the current end; if status was `trial_expired` it returns to `trialing`. Audited (D-069).
+- **Suspension:** `suspend-company` saves the current status in `suspendedFromStatus`; `unsuspend-company` restores it (D-069).
+- **`sweepTrials`** (hourly, :05 UTC): `trialing` with `trialEndsAt <= now` → `trial_expired`, plus the hint, one `system` audit entry and one event. Access never waits for it: the resolver already treats an ended trial as read-only (D-059).
 - **State machine (server-owned):**
   `trialing → trial_expired` (scheduler/timestamp) · `trialing|trial_expired → active` (checkout success webhook, post-MVP) · `active → past_due` (payment failed webhook; sets `graceEndsAt = now + graceDays`) · `past_due → active` (payment succeeded) · `past_due → canceled/ read-only` (grace elapsed or subscription deleted) · `active → canceled` (cancellation; effective at `currentPeriodEnd`) · any → `suspended` (operator script) and back.
 - **Entitlement result is computed, not stored** (D-006; ARCHITECTURE §7.2). Stored `accessMode` is refreshed only for UI.

@@ -47,6 +47,12 @@ export const PROBE_MANIFEST = {
     auth: 'required',
     company: { capability: 'manage_members' },
   },
+  /**
+   * Runs the real sweepTrials service once (D-069) with the real collection-group query, so the
+   * emulator suite can drive it on demand: the Functions emulator does not fire schedules. Any
+   * signed-in user; the probe never exists outside the emulator.
+   */
+  probeSweepTrials: { operationClass: 'account', auth: 'required' },
 } as const satisfies OperationManifest;
 
 /** Appears in every probe response and so in the probe bundle; the exclusion test looks for it. */

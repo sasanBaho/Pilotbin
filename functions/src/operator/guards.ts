@@ -1,0 +1,60 @@
+/**
+ * Where an operator command may run (D-024, D-069). Checked before any network call.
+ * Production joins OPERATOR_PROJECTS only by a deliberate code change (Phase 10).
+ */
+export const OPERATOR_PROJECTS: readonly string[] = ['pilotbin-dev'];
+
+/** A refusal the command line prints as is; its message names the problem, never a secret. */
+export class Refusal extends Error {
+  override readonly name = 'Refusal';
+}
+
+/** Variables that would point the Admin SDK at an emulator when the target is the cloud. */
+const EMULATOR_VARIABLES = [
+  'FIREBASE_AUTH_EMULATOR_HOST',
+  'FIREBASE_STORAGE_EMULATOR_HOST',
+  'FIREBASE_EMULATOR_HUB',
+  'FUNCTIONS_EMULATOR',
+];
+
+export type Target = { mode: 'cloud'; project: string } | { mode: 'emulator'; project: string };
+
+/**
+ * - **Key files:** refused always (SECURITY §11: no downloaded keys; use ADC or impersonation).
+ * - **Emulator:** only with FIRESTORE_EMULATOR_HOST and a `demo-` project (the tests).
+ * - **Cloud:** only an allowlisted project, with no emulator variable set and no other project
+ *   named in GCLOUD_PROJECT / GOOGLE_CLOUD_PROJECT.
+ */
+export function checkTarget(project: string | undefined, env: NodeJS.ProcessEnv): Target {
+  if (project === undefined || project === '') {
+    throw new Refusal('--project is required (there is no default project).');
+  }
+  if (env['GOOGLE_APPLICATION_CREDENTIALS']) {
+    throw new Refusal(
+      'Refusing: GOOGLE_APPLICATION_CREDENTIALS is set. Use Application Default Credentials (gcloud auth application-default login), never a key file.',
+    );
+  }
+  if (env['FIRESTORE_EMULATOR_HOST']) {
+    if (!/^demo-[a-z0-9-]+$/.test(project)) {
+      throw new Refusal('Refusing: FIRESTORE_EMULATOR_HOST is set but the project is not demo-*.');
+    }
+    return { mode: 'emulator', project };
+  }
+  if (project.startsWith('demo-')) {
+    throw new Refusal('Refusing: demo-* projects exist only in the emulator.');
+  }
+  if (!OPERATOR_PROJECTS.includes(project)) {
+    throw new Refusal(
+      `Refusing: operator commands run only against ${OPERATOR_PROJECTS.join(', ')}.`,
+    );
+  }
+  for (const name of EMULATOR_VARIABLES) {
+    if (env[name]) throw new Refusal(`Refusing: ${name} is set; unset it (emulator variable).`);
+  }
+  for (const name of ['GCLOUD_PROJECT', 'GOOGLE_CLOUD_PROJECT']) {
+    if (env[name] && env[name] !== project) {
+      throw new Refusal(`Refusing: ${name} names a different project.`);
+    }
+  }
+  return { mode: 'cloud', project };
+}

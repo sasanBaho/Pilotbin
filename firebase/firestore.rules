@@ -88,6 +88,12 @@ service cloud.firestore {
       match /meta/{docId} {
         allow get: if docId == 'usage' && activeManager(cid);
       }
+
+      // events/{eventId}: domain events written by trusted jobs (D-069); no client access. A
+      // future dispatcher reads them server-side and skips any older than 24 hours.
+      match /events/{eventId} {
+        allow read, write: if false;
+      }
     }
 
     // plans/{planId} and platformConfig/{docId}: no client access (D-040, D-050). The UI gets
@@ -109,6 +115,12 @@ service cloud.firestore {
 
     // rateLimits/{counterId}: server-only rate-limit counters (D-066); expire by TTL on expiresAt.
     match /rateLimits/{counterId} {
+      allow read, write: if false;
+    }
+
+    // operatorAuditLog/{auditId}: who ran which operator script and why (D-024, D-069). Only the
+    // scripts write it; the company sees a mirrored entry without the operator or the reason.
+    match /operatorAuditLog/{auditId} {
       allow read, write: if false;
     }
   }

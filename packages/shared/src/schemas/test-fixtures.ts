@@ -153,4 +153,22 @@ export const validDocs = {
     lastClaimedAt: ts(),
     claimCount: 1,
   },
+  'companies/{cid}/events/{eventId}': {
+    type: 'trial.expired',
+    dedupeKey: 'trial_expired_1792540800000',
+    payload: { companyId: COMPANY_ID, trialEndsAt: 1792540800000 },
+    createdAt: ts(),
+    processing: 'pending',
+  },
+  'operatorAuditLog/{auditId}': {
+    action: 'operator.trial_extended',
+    companyId: COMPANY_ID,
+    operatorEmail: 'owner@example.com',
+    reason: 'Beta extension',
+    before: { status: 'trial_expired', trialEndsAt: ts() },
+    after: { status: 'trialing', trialEndsAt: ts(Date.UTC(2026, 10, 30)) },
+    requestId: REQUEST_ID,
+    companyAuditId: 'auditEntry0000000001',
+    createdAt: ts(),
+  },
 } as const;

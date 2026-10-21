@@ -129,3 +129,26 @@ export function logUnexpected(context: LogContext, error: unknown): void {
     ...errorFields(error, [context.uid, context.companyId]),
   });
 }
+
+/** What a scheduled job may log: its name and counts, never document contents (D-069). */
+export interface JobRunFields {
+  expired: number;
+  skipped: number;
+  malformed: number;
+  failed: number;
+  moreRemaining: boolean;
+}
+
+/** One line per run; the trials cloud check waits for it (runbook §11). */
+export function logJobRun(job: string, fields: JobRunFields): void {
+  logger.info(job, { job, ...fields });
+}
+
+/** A job's failure for one company: the company ID and the scrubbed error fields only. */
+export function logJobFailure(job: string, companyId: string | null, error: unknown): void {
+  logger.warn(`${job} failed for one company`, {
+    job,
+    ...(companyId === null ? {} : { companyId }),
+    ...errorFields(error),
+  });
+}

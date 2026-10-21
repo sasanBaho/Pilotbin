@@ -1,9 +1,9 @@
-import { auditEntryDocSchema } from '@pilotbin/shared';
+import { auditEntryDocSchema, type CompanyId } from '@pilotbin/shared';
 import { FieldValue, type DocumentReference, type Transaction } from 'firebase-admin/firestore';
 import type { z } from 'zod';
 
 import type { CompanyContext } from './company-context';
-import { companyCollection } from './repo';
+import { companyCollection, jobCompanyCollection } from './repo';
 
 /** What a service supplies; the actor and timestamp come from the context and the server. */
 const auditInputSchema = auditEntryDocSchema.omit({
@@ -37,6 +37,32 @@ export function writeAudit(
     ...(context.displayName === null
       ? {}
       : { actorName: context.displayName.slice(0, ACTOR_NAME_MAX) }),
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  return ref;
+}
+
+/** How customers' managers see actions taken by Pilotbin itself (jobs and operators, D-069). */
+export const JOB_ACTOR_NAME = 'Pilotbin';
+
+/**
+ * Writes one audit entry for a trusted job (D-069): `system` for the scheduled sweep,
+ * `operator` for the operator scripts. There is no user, so no actorUid; the actor name is
+ * always "Pilotbin", never the operator's identity (that is in operatorAuditLog only).
+ */
+export function writeJobAudit(
+  tx: Transaction,
+  companyId: CompanyId,
+  actorType: 'system' | 'operator',
+  entry: AuditInput,
+): DocumentReference {
+  const parsed = auditInputSchema.safeParse(entry);
+  if (!parsed.success) throw new Error('Invalid audit entry');
+  const ref = jobCompanyCollection(companyId, 'auditLog').doc();
+  tx.create(ref, {
+    ...parsed.data,
+    actorType,
+    actorName: JOB_ACTOR_NAME,
     createdAt: FieldValue.serverTimestamp(),
   });
   return ref;

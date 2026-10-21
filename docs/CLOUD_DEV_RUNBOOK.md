@@ -250,7 +250,7 @@ Run these in order, from the repo root. Each must succeed before the next.
 **Check:**
 - Create a company with an account that has never created one: it gets the full trial.
 - Create a second one with the same account: it gets `trial_expired` (read-only).
-- **Extending a trial by hand during the beta:** in `companies/{cid}/billing/subscription`, set `status: trialing` and a later `trialEndsAt`. This is not audited, so note it until `extend-trial` exists.
+- **Extending a trial during the beta:** use `pnpm operator extend-trial` (§11, D-069). It is audited; editing the subscription in the console is not, so don't.
 
 ## 7. Phase 2 slice 1: plan limits and the extended config seed (D-061–D-065, 2026-10-20)
 
@@ -479,3 +479,77 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
 - **`ensureProfile` returned HTTP 500 on the fresh project, and the first logs did not capture the cause:** `logUnexpected` logged only the error type. `logUnexpected` must log a safe error name and code, so cloud-only failures can be diagnosed.
   - This is now done (D-054): the name, code and a scrubbed message are logged.
   - With that logging the cause showed as `app/no-app`, and it was fixed in D-055. The cause was not the fresh database.
+
+## 11. Phase 2 task 7: `sweepTrials` and the operator scripts (D-069, 2026-10-21)
+
+Run in this order, from the repo root. Nothing here changes a customer's access by itself: the resolver already makes an ended trial read-only (D-059). `sweepTrials` only brings the stored status and hint into line and records the audit entry and event.
+
+1. **Credentials (already set up in §9):** you need `gcloud auth application-default login` and `gcloud auth application-default set-quota-project pilotbin-dev`. Your Owner role covers everything below: Firestore, Cloud Scheduler (`cloudscheduler.jobs.run`), Logs Viewer and Auth admin.
+2. **Enable the Cloud Scheduler API:**
+   ```bash
+   gcloud services enable cloudscheduler.googleapis.com --project pilotbin-dev
+   gcloud services list --enabled --project pilotbin-dev --filter=cloudscheduler
+   ```
+   The second command should list `cloudscheduler.googleapis.com`.
+3. **Deploy the new index first, and wait until it is built:**
+   ```bash
+   pnpm exec firebase deploy --project dev --only firestore:indexes
+   ```
+   - One new composite index: collection ID `billing`, scope **Collection group**, fields `status` ↑ and `trialEndsAt` ↑.
+   - If the CLI asks to delete indexes that are not in `firestore.indexes.json`, answer **No** and tell me which ones it lists.
+   - Console → Firestore → **Indexes → Composite**: wait until it shows **Enabled**. Until then the sweep fails its query, logs an error, and tries again the next hour; nothing is harmed.
+4. **Deploy the rules and the functions:**
+   ```bash
+   pnpm exec firebase deploy --project dev --only firestore:rules,functions
+   ```
+   - **Rules:** two new server-only paths, `companies/{cid}/events` and `operatorAuditLog`. Clients are denied both, as before (default deny).
+   - **Functions:** one new scheduled function, `sweepTrials(northamerica-northeast2)`. The existing callables are updated; none is new or removed.
+   - **App Engine (D-069 addition):** 2nd-gen scheduled functions should not need an App Engine app. **If the deploy asks you to create one, or to pick an App Engine location, stop (answer No, or Ctrl+C) and tell me.** If it only says it is enabling `cloudscheduler.googleapis.com`, that's fine.
+   - **Deletion prompt:** answer **No** to deleting any function, and tell me what it lists.
+5. **Check the job exists:**
+   ```bash
+   gcloud scheduler jobs list --location northamerica-northeast2 --project pilotbin-dev
+   ```
+   Expect one job, `firebase-schedule-sweepTrials-northamerica-northeast2`, with schedule `5 * * * *`, time zone `UTC` and state `ENABLED`. Don't edit or delete it in the console; the next deploy owns it.
+6. **Run the trials check: `cloud-check-trials`.**
+   - **What it does:** creates one throwaway account (`cloud-check-<random>-trials@example.com`) and one test company. It ends that company's trial with the Admin SDK and checks that writes are already refused. It then forces the job twice: the first run must end the trial (status, hint, one system audit entry, one event), and the second must change nothing. Finally it runs `extend-trial`, then `extend-trial` again (no change), then `suspend-company` and `unsuspend-company`, all on its own company only. It checks the audit trail and deletes everything it made, even when a check fails.
+   - **How long:** usually 2–6 minutes; it waits up to 4 minutes for each job run.
+   - **Side effect:** the job also ends any other overdue trial on `pilotbin-dev`. That is its normal work.
+   - **Refuses:** any project but `pilotbin-dev`, emulator variables, a key file in `GOOGLE_APPLICATION_CREDENTIALS`, malformed inputs, and a non-interactive terminal. It never prints a token, a password, the debug token, the operator's email or the reason.
+   1. **Create an App Check debug token**, as in §9 step 5.A.2.
+   2. **Run it** in an interactive terminal:
+      ```bash
+      pnpm --filter @pilotbin/functions build:operator
+      read -rs APP_CHECK_DEBUG_TOKEN && export APP_CHECK_DEBUG_TOKEN
+      set -a; source apps/web/.env.cloud.local; set +a
+      node scripts/operator/dist/cloud-check-trials.mjs --project pilotbin-dev
+      ```
+      It asks twice, without echoing, for a password for the throwaway account (at least 10 characters).
+   3. **Read the result:**
+      - One `PASS`/`FAIL` line per check:
+        - setup;
+        - writes refused before any sweep;
+        - the sweep ends the trial;
+        - the second run changes nothing;
+        - `extend-trial`;
+        - `extend-trial` again changes nothing;
+        - suspend/unsuspend;
+        - the audit trail (who and why only in `operatorAuditLog`);
+        - cleanup.
+      - Exit code 0 only if every line is `PASS`.
+      - A `FAIL` detail comes from the same closed allowlist as §9 (`scripts/lib/check-detail.mjs`), e.g. `(not-expired)`, `(no-sweep-log)`, `(auditEntries=2)`.
+   4. **Delete the debug token** afterwards (§9).
+7. **The operator commands, for your own use.** All three are dry runs unless you add `--apply`. With `--apply` they ask you to type the last 6 characters of the company ID, and they refuse if the subscription changed since it was shown.
+   ```bash
+   pnpm operator extend-trial --project pilotbin-dev --company <id> --until 2026-11-30 --reason "beta extension"
+   pnpm operator suspend-company --project pilotbin-dev --company <id> --reason "…"
+   pnpm operator unsuspend-company --project pilotbin-dev --company <id> --reason "…"
+   ```
+   - **`--until`:** the last day of the trial, which runs to 23:59 in the company's time zone. It is never earlier than the current end, and at most 90 days from today. Running it twice changes nothing.
+   - **What's written:** the subscription, the company's access hint, a company audit entry shown to its managers as "Pilotbin …" (without your email or the reason), and `operatorAuditLog` (your verified email and the reason).
+   - **Refuses:** a key file (`GOOGLE_APPLICATION_CREDENTIALS`) and any project but `pilotbin-dev`. Production is added deliberately in Phase 10.
+8. **Tell me:**
+   - whether the deploy asked about App Engine;
+   - the `gcloud scheduler jobs list` line;
+   - the check's output, all lines;
+   - any prompt you answered No to.

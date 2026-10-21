@@ -144,6 +144,10 @@ export const subscriptionDocSchema = z.strictObject({
   lastProviderEventId: z.string().max(255).optional(),
   lastProviderEventAt: timestampSchema.optional(),
   limitOverrides: z.record(z.string(), z.number().int().min(0)).optional(),
+  /** Set by suspend-company, removed by unsuspend-company (D-069). */
+  suspendedAt: timestampSchema.optional(),
+  /** The status to restore on unsuspend; never `suspended` itself. */
+  suspendedFromStatus: z.enum(SUBSCRIPTION_STATUSES).exclude(['suspended']).optional(),
   updatedAt: timestampSchema,
   version: z.number().int().min(1),
 });

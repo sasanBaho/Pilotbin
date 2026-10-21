@@ -56,6 +56,8 @@ describe('collection registry', () => {
       'rateLimits/{counterId}': 'none',
       'companies/{cid}/invites/{inviteId}': 'manager',
       'companies/{cid}/meta/{docId}': 'manager',
+      'companies/{cid}/events/{eventId}': 'none',
+      'operatorAuditLog/{auditId}': 'none',
     });
   });
 

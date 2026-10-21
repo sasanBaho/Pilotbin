@@ -507,7 +507,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
      - **More than 0:** `trialing` for that many days.
   5. Both claims are written in the same transaction. A failure anywhere leaves no claim (tested with the fault probe). Concurrent first creations conflict on the claim documents, so exactly one gets the first trial (tested).
 - **Audit:** the `company.created` metadata records `trial: 'first' | 'repeat'` and the days granted.
-- **Extending by hand during the beta:** edit `billing/subscription` (`status: 'trialing'`, a later `trialEndsAt`) in the console. This is not audited, so record it elsewhere until `extend-trial` (Phase 2 task 7) exists.
+- **Extending a trial during the beta:** `pnpm operator extend-trial` (D-069), which is audited. (Before it existed, this was a console edit.)
 - **Slot return and restore (Phase 8; rules decided now):**
   - **Slot returned:** at the **start** of the grace period. The deletion request lowers the creator's `companiesCreatedCount` (`createdBy`, not the requesting manager) in the transaction that sets `deletion_pending`. It never goes below 0, and is skipped if the creator's account is gone.
   - **Restore during grace:** re-takes the creator's slot in the same transaction. Without a free slot it is refused with `COMPANY_LIMIT_REACHED` and the company stays pending ("To restore this company, its creator needs a free company slot. Deleting another company frees one immediately."). No data is lost before the purge.
@@ -789,6 +789,50 @@ The design note was approved with these answers. Slice 4a (the `/c` shell, membe
 
   Both are in `.env.example`.
 
+### D-069 — `sweepTrials`, the operator scripts, and the activity page design (owner, 2026-10-21)
+The design note for Phase 2 tasks 7 and 6 was approved with these answers. Task 7 is built (not yet deployed); task 6 (the "Activity" page) follows as its own slice.
+- **Answers:**
+  1. `sweepTrials` writes `trial.expired` events now. The future notification dispatcher must skip events older than **24 hours** (`EVENT_MAX_AGE_HOURS`), so a backlog never sends stale messages.
+  2. Trial-ending reminders (T-7/T-3/T-1) are deferred to the notifications phase; the in-app banner covers them until then.
+  3. `unsuspend-company` is added; it restores the status saved by `suspend-company`.
+  4. The operator's reason is kept only in `operatorAuditLog`, never on the subscription or in the company audit log.
+  5. `extend-trial --until YYYY-MM-DD`: the trial runs to 23:59 that day in the company's time zone. It never shortens a trial, it is capped at 90 days from today, and running it twice changes nothing.
+  6. On dev the scripts run with the owner's own Application Default Credentials. Before production they move to the impersonated `pilotbin-operator` service account (pre-launch checklist). Key files are refused.
+  7. Operator logic is TypeScript in `functions/src/operator/`, bundled by tsup into `scripts/operator/dist/`, so it uses the server's own schemas and resolver; no new dependency.
+  8. The activity page shows invitee emails by looking up the invites (with fallback wording when the invite is gone), rather than adding emails to the immutable audit log.
+  9. The activity page loads 25 entries at a time, with one-time reads and no filters.
+  10. The page is named "Activity".
+  11. `sweepTrials` runs hourly at :05 UTC, with no retries, and handles at most 2,000 companies per run.
+  12. Task 7 first, then task 6, as separate slices.
+
+  Additions: when the scheduled function is deployed, confirm it doesn't ask for an App Engine app; and the trials cloud check stays guarded to `pilotbin-dev` and its own test company.
+- **`sweepTrials` (built):**
+  - **Selection:** a scheduled function in `northamerica-northeast2`, with `maxInstances: 1` and a 540-second timeout. It queries collection group `billing` where `status == 'trialing'` and `trialEndsAt <= now`, ordered by `trialEndsAt` (a new collection-group index), 100 per page.
+  - **Per company, one transaction:** it re-reads the subscription with a fresh `now` and skips anything no longer due.
+  - **What a flip writes:**
+    - `trial_expired` and `version + 1` on the subscription;
+    - the company's `accessMode` hint, from the resolver itself;
+    - one `system` audit entry, `billing.trial_expired`, actor "Pilotbin";
+    - one event, `companies/{cid}/events/trial_expired_<trialEndsAtMs>`, read first and created only if missing.
+  - **Never touched:** `trialEndsAt`, the plan, members and data.
+  - **Logging:** one log line per run with counts only. A failure for one company logs that company's ID and scrubbed error fields, and the others continue.
+  - **Paths:** the sweep reaches companies through new job-only helpers in `core/repo.ts` (`jobCompanyDoc`, `jobCompanyCollection`). ESLint lets only `features/trials`, `operator` and the job audit writer import them.
+- **Operator scripts (built):**
+  - **Commands:** `pnpm operator extend-trial | suspend-company | unsuspend-company --project <id> --company <id> --reason "…" [--until …] [--apply]`.
+  - **Guards, all before any network call:**
+    - project allowlist, currently `pilotbin-dev` only;
+    - emulator mode only with `FIRESTORE_EMULATOR_HOST` and a `demo-` project;
+    - no emulator variables in cloud mode;
+    - no `GOOGLE_APPLICATION_CREDENTIALS`;
+    - `--apply` needs an interactive terminal.
+  - **Who:** the operator is identified by the verified email of the credentials (Google tokeninfo; the token goes in a POST body).
+  - **Dry run** is the default. `--apply` asks for the last 6 characters of the company ID typed back.
+  - **One transaction:** refuses if the subscription's `version` changed since it was shown, decides again, then writes the subscription, the hint, a company audit entry (`operator` actor "Pilotbin", no reason, no email) and `operatorAuditLog`, sharing one `requestId`.
+  - **Output:** an unexpected failure prints only an error code, never its message.
+  - **New optional subscription fields:** `suspendedAt` and `suspendedFromStatus` (never `suspended`).
+- **Trials cloud check:** `scripts/operator/dist/cloud-check-trials.mjs`, `pilotbin-dev` only, its own account and company, PASS/FAIL details from the shared allowlist (runbook §11).
+- **Emulator:** the Functions emulator doesn't fire schedules ("function ignored because the pubsub emulator does not exist"). The emulator suite drives the real service through the test-only `probeSweepTrials`.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -843,6 +887,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-21 — D-069 added:** design for Phase 2 tasks 7 and 6 with the owner's answers; task 7 built (`sweepTrials`, operator scripts, trials cloud check).
 - **2026-10-21 — D-068 updated:** slice 4b built (settings page, versions and silent rebase, journey 2 settings part).
 - **2026-10-21 — D-068 added:** task 5 UI design with the owner's answers; slice 4a (`/c` shell, members page, invite page, journey 2 invite part) built.
 - **2026-10-20 — D-067 added:** members, invites and company settings (Phase 2 slice 3), with the owner's answers and amendments (a)–(e); `revokeInvite` and `removeMember` are `account` class.

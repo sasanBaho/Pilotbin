@@ -176,6 +176,7 @@ beforeEach(async () => {
       // Rules v2 (D-067): managers read invites and meta/usage, never meta/counters.
       await setDoc(doc(db, `companies/${cid}/invites/inv1`), { email: 'x@example.com' });
       await setDoc(doc(db, `companies/${cid}/meta/counters`), { purchaseOrder: 1 });
+      await setDoc(doc(db, `companies/${cid}/events/trial_expired_1`), { type: 'trial.expired' });
     }
     await setDoc(doc(db, 'plans/trial'), { name: 'Trial', active: true });
     await setDoc(doc(db, 'platformConfig/global'), { trialDays: 30 });
@@ -186,6 +187,7 @@ beforeEach(async () => {
     });
     await setDoc(doc(db, 'users/alice/devices/d1'), { token: 'x' });
     await setDoc(doc(db, 'billingEvents/evt1'), { type: 'x' });
+    await setDoc(doc(db, 'operatorAuditLog/op1'), { action: 'operator.suspended' });
   });
 });
 
@@ -229,6 +231,12 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
     { cid: COMPANY_A, docId: 'counters' },
     { cid: COMPANY_B, docId: 'usage' },
   ],
+  // Server-only (D-069): nobody reads them, not even the company's own managers.
+  'companies/{cid}/events/{eventId}': [
+    { cid: COMPANY_A, eventId: 'trial_expired_1' },
+    { cid: COMPANY_B, eventId: 'trial_expired_1' },
+  ],
+  'operatorAuditLog/{auditId}': [{ auditId: 'op1' }],
 };
 
 const fill = (pattern: string, params: Record<string, string>) =>
