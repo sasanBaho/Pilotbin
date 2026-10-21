@@ -2,6 +2,7 @@ import {
   companyIdSchema,
   createCompanyInputSchema,
   MEMBER_ROLES,
+  PLAN_LIMIT_KEYS,
   systemClock,
 } from '@pilotbin/shared';
 import { z } from 'zod';
@@ -10,6 +11,7 @@ import { db } from '../core/admin';
 import { writeAudit } from '../core/audit';
 import { createCallableDefiner } from '../core/callable';
 import { reverifyInTransaction } from '../core/company-context';
+import { assertWithinLimit, readPlanLimitsInTransaction } from '../core/plan-limits';
 import { TRIAL_CLAIM_HMAC_KEY, trialClaimKey } from '../core/secrets';
 import { createCompany } from '../features/company/service/create-company';
 import { PROBE_MANIFEST, PROBE_MARKER } from './probe-manifest';
@@ -74,4 +76,28 @@ export const probeCreateCompanyFault = defineProbe({
       trialClaimKey,
     }),
   secrets: [TRIAL_CLAIM_HMAC_KEY],
+});
+
+export const probePlanLimit = defineProbe({
+  name: 'probePlanLimit',
+  input: z.strictObject({
+    companyId: companyIdSchema,
+    key: z.enum(PLAN_LIMIT_KEYS),
+    current: z.number().int().min(0),
+  }),
+  handler: async ({ input, company, requestId }) => {
+    const limit = await db().runTransaction(async (tx) => {
+      await reverifyInTransaction(tx, company);
+      const limits = await readPlanLimitsInTransaction(tx, company);
+      assertWithinLimit(limits, input.key, input.current);
+      writeAudit(tx, company, {
+        action: 'probe.limit_checked',
+        summary: 'Test probe limit check',
+        metadata: { key: input.key, limit: limits[input.key] },
+        requestId,
+      });
+      return limits[input.key];
+    });
+    return { probe: PROBE_MARKER, companyId: company.companyId, role: company.role, limit };
+  },
 });

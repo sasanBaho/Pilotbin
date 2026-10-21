@@ -3,6 +3,7 @@ export * from './constants/index';
 export * from './constants/members';
 export * from './constants/operations';
 export * from './constants/region';
+export * from './entitlement/limits';
 export * from './entitlement/resolve';
 export * from './errors/codes';
 export * from './permissions/matrix';

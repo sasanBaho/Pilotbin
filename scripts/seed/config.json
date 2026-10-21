@@ -213,7 +213,21 @@
         "precision": 3
       }
     ],
-    "defaultTimezone": "America/Toronto"
+    "defaultTimezone": "America/Toronto",
+    "graceDays": 7,
+    "webhookToleranceHours": 72,
+    "exportLinkMinutes": 10,
+    "exportRetentionDays": 7,
+    "importRowLimitDefault": 5000,
+    "featureFlags": {},
+    "rateLimits": {
+      "writesPerMinutePerUser": 60,
+      "companyCreationsPerHourPerUser": 5,
+      "invitesPerDayPerCompany": 20
+    },
+    "inviteExpiryDays": 7,
+    "recentSignInMinutes": 5,
+    "trialBannerDays": 7
   },
   "plans/trial": {
     "name": "Trial",
@@ -226,6 +240,34 @@
       "maxImportFileMb": 10,
       "maxStorageMb": 1024,
       "maxCustomFields": 25
+    },
+    "features": {}
+  },
+  "plans/starter": {
+    "name": "Starter (placeholder)",
+    "active": false,
+    "sortOrder": 10,
+    "limits": {
+      "maxItems": 2000,
+      "maxMembers": 10,
+      "maxImportRows": 5000,
+      "maxImportFileMb": 10,
+      "maxStorageMb": 5120,
+      "maxCustomFields": 25
+    },
+    "features": {}
+  },
+  "plans/business": {
+    "name": "Business (placeholder)",
+    "active": false,
+    "sortOrder": 20,
+    "limits": {
+      "maxItems": 20000,
+      "maxMembers": 50,
+      "maxImportRows": 20000,
+      "maxImportFileMb": 25,
+      "maxStorageMb": 51200,
+      "maxCustomFields": 50
     },
     "features": {}
   }

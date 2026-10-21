@@ -28,6 +28,16 @@ export const PROBE_MANIFEST = {
    * document of the transaction has been queued, to prove a failure midway leaves nothing.
    */
   probeCreateCompanyFault: { operationClass: 'account', auth: 'required' },
+  /**
+   * Manager only. Reads the company's effective plan limits in a transaction and writes one audit
+   * entry only if `current + 1` is within the requested limit (D-061), until a product operation
+   * (inviteMember, slice 3) uses plan limits.
+   */
+  probePlanLimit: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_members' },
+  },
 } as const satisfies OperationManifest;
 
 /** Appears in every probe response and so in the probe bundle; the exclusion test looks for it. */

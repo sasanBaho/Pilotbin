@@ -53,6 +53,40 @@ async function read(path: string): Promise<DocumentData | undefined> {
 }
 
 describe('scripts/seed-config.mjs (D-031)', () => {
+  it('creates the two inactive placeholder plans with --apply (D-061)', async () => {
+    await seed(['--project', PROJECT_ID, '--apply']);
+    for (const path of ['plans/starter', 'plans/business'] as const) {
+      const plan = planDocSchema.parse(await read(path));
+      expect(plan.active, path).toBe(false);
+      expect(plan).toMatchObject(SEED[path] ?? {});
+    }
+  });
+
+  it('--add-missing adds the Phase 2 config keys to a live config without changing values', async () => {
+    await seed(['--project', PROJECT_ID, '--apply']);
+    await asAdmin(env, async (db) => {
+      const live = Object.fromEntries(
+        Object.entries(SEED['platformConfig/global'] ?? {}).filter(
+          ([key]) =>
+            !['rateLimits', 'inviteExpiryDays', 'recentSignInMinutes', 'trialBannerDays'].includes(
+              key,
+            ),
+        ),
+      );
+      await setDoc(doc(db, 'platformConfig/global'), {
+        ...live,
+        trialDays: 14,
+        updatedBy: 'owner',
+      });
+    });
+    const { stdout } = await seed(['--project', PROJECT_ID, '--add-missing', '--apply']);
+    expect(stdout).toContain(
+      'added  platformConfig/global: rateLimits, inviteExpiryDays, recentSignInMinutes, trialBannerDays',
+    );
+    const after = platformConfigDocSchema.parse(await read('platformConfig/global'));
+    expect(after).toMatchObject({ trialDays: 14, inviteExpiryDays: 7, recentSignInMinutes: 5 });
+  });
+
   it('writes schema-valid platformConfig/global and plans/trial with --apply', async () => {
     const { stdout } = await seed(['--project', PROJECT_ID, '--apply']);
     expect(stdout).toContain('create platformConfig/global');
@@ -116,7 +150,7 @@ describe('scripts/seed-config.mjs (D-031)', () => {
       await legacyConfig();
       const before = await read('platformConfig/global');
       const dry = await seed(['--project', PROJECT_ID, '--add-missing']);
-      expect(dry.stdout).toContain('would add to platformConfig/global: {"repeatTrialDays":0}');
+      expect(dry.stdout).toContain('would add to platformConfig/global: {"repeatTrialDays":0');
       expect(await read('platformConfig/global')).toEqual(before);
       await seed(['--project', PROJECT_ID, '--add-missing', '--apply']);
       const again = await seed(['--project', PROJECT_ID, '--add-missing', '--apply']);

@@ -252,7 +252,31 @@ Run these in order, from the repo root. Each must succeed before the next.
 - Create a second one with the same account: it gets `trial_expired` (read-only).
 - **Extending a trial by hand during the beta:** in `companies/{cid}/billing/subscription`, set `status: trialing` and a later `trialEndsAt`. This is not audited, so note it until `extend-trial` exists.
 
-## 7. Production checklist notes (from the `pilotbin-dev` setup, 2026-10-20)
+## 7. Phase 2 slice 1: plan limits and the extended config seed (D-061–D-065, 2026-10-20)
+
+Run in this order, from the repo root. **Order matters:** the functions deployed now validate `platformConfig/global` strictly and refuse keys they don't know (such as `rateLimits`), so company creation would fail closed if the new keys were added first.
+
+1. **Deploy the functions:**
+   ```bash
+   pnpm exec firebase deploy --project dev --only functions
+   ```
+   Nothing changes for users; the new config schema accepts the new optional keys. There are no rules changes in this slice.
+2. **Then add the new keys and the placeholder plans** (needs `gcloud auth application-default login`):
+   - Dry run first:
+     ```bash
+     node scripts/seed-config.mjs --project pilotbin-dev --add-missing
+     ```
+     Expect:
+     - `would add to platformConfig/global: {…graceDays, webhookToleranceHours, exportLinkMinutes, exportRetentionDays, importRowLimitDefault, featureFlags, rateLimits, inviteExpiryDays, recentSignInMinutes, trialBannerDays…}`;
+     - `would create plans/starter` and `would create plans/business`;
+     - `ok plans/trial`.
+   - Then apply:
+     ```bash
+     node scripts/seed-config.mjs --project pilotbin-dev --add-missing --apply
+     ```
+3. **Check:** in the console, `platformConfig/global` has the new keys with your existing values unchanged, and `plans/starter` and `plans/business` exist with `active: false`. Then create one company to confirm creation still works.
+
+## 8. Production checklist notes (from the `pilotbin-dev` setup, 2026-10-20)
 - **App Check enforcement for Firestore and Storage is off by default.** In `pilotbin-dev` both had to be switched on by hand: App Check → APIs → **Enforce**. Code and deploys do not turn it on. Every new cloud project (staging, production) needs the same manual step, verified with a request before and after (runbook check 2).
 - **Authentication App Check enforcement is in preview** and was left on **Monitoring**, not enforced. Revisit before launch.
 - **Password policy (set on `pilotbin-dev` 2026-10-20):** Authentication → Settings → Password policy → **Require enforcement**, minimum length **10**, no other character rules.

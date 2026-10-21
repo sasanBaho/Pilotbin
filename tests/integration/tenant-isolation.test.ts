@@ -24,6 +24,7 @@ import {
 } from '../support/actors';
 import { clearAuth, setCustomClaims, type TestUser } from '../support/auth-emulator';
 import { call, type CallResult } from '../support/callables';
+import { seedConfig } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
 
 /**
@@ -55,6 +56,13 @@ const OPERATIONS: Operation[] = [
     name: 'probeManagerWrite',
     managerOnly: true,
     payload: (companyId) => ({ companyId, role: 'employee' }),
+    ok: probeOk,
+  },
+  {
+    // D-061. Manager-only; reads the plan limits, writes one audit entry when within them.
+    name: 'probePlanLimit',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, key: 'maxMembers', current: 0 }),
     ok: probeOk,
   },
   {
@@ -108,6 +116,8 @@ beforeEach(async () => {
   // Company-scoped writes resolve the access mode from billing/subscription (D-059).
   await seedSubscription(env, COMPANY_A);
   await seedSubscription(env, COMPANY_B);
+  // probePlanLimit reads plans/trial (D-061).
+  await seedConfig(env);
 });
 
 const invoke = (op: Operation, companyId: unknown, user?: TestUser) =>

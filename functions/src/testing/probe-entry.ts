@@ -3,4 +3,9 @@
  * tests/probe-functions/lib, outside the deployed `functions/` source, and loaded only by
  * firebase.test.json in the emulator. src/index.ts must never import from src/testing/.
  */
-export { probeCreateCompanyFault, probeManagerWrite, probeMemberRead } from './probe';
+export {
+  probeCreateCompanyFault,
+  probeManagerWrite,
+  probeMemberRead,
+  probePlanLimit,
+} from './probe';

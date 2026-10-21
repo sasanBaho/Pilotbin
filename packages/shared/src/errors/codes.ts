@@ -14,6 +14,8 @@ export const ERROR_CODES = [
   'ENTITLEMENT_READ_ONLY',
   /** Any non-account operation in a blocked (suspended) company (D-059). */
   'ENTITLEMENT_BLOCKED',
+  /** A plan limit (or a subscription override of it) would be exceeded (D-061). */
+  'PLAN_LIMIT_EXCEEDED',
   /** Optimistic concurrency: the document changed since the caller read it (D-058). */
   'STALE_VERSION',
   'INTERNAL',

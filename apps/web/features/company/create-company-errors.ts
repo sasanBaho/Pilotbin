@@ -48,6 +48,7 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'ENTITLEMENT_READ_ONLY':
     case 'ENTITLEMENT_BLOCKED':
     case 'STALE_VERSION':
+    case 'PLAN_LIMIT_EXCEEDED':
     case 'PERMISSION_DENIED':
     case 'INTERNAL':
     case null:

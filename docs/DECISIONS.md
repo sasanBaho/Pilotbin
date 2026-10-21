@@ -590,6 +590,50 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   The emulator does not bill and does not report reads.
 - **Related, not rules:** callables use the Admin SDK and are not subject to rules. Each company-scoped write callable reads the member and subscription documents twice: once in the wrapper and once in its transaction (D-059). That's 4 reads, plus the company document for `updateCompany`. This is derived from the code, not measured.
 
+### D-061 — Plan tiers and member counting (owner, 2026-10-20)
+- **Tiers:** `plans/trial` (active) plus two **inactive placeholders**, `plans/starter` and `plans/business`, so plan lookups and overrides work across tiers before pricing exists (U-012).
+  - **"Inactive"** means "not offered for new subscriptions". An existing subscription on an inactive plan keeps its limits.
+  - The placeholder limits are not real prices or limits; they'll be confirmed with Stripe (Phase 11).
+- **Limits** come from the subscription's plan (`billing/subscription.planId` → `plans/{planId}.limits`), with `subscription.limitOverrides` taking precedence per key (operator scripts set them; D-016).
+  - A missing or malformed subscription or plan **refuses the operation and writes nothing** (fail closed, D-031).
+- **`maxMembers` counts active members plus pending invites,** so a company can't over-invite.
+
+### D-062 — Rate limits: Firestore counters with TTL, limits in config (owner, 2026-10-20)
+- **Mechanism:** the Phase 1 stub (D-037) is replaced in slice 2a by fixed-window counters in Firestore, one document per (key, window), with an `expiresAt` field and a Firestore TTL policy to delete old windows. Counting in each instance's memory would not add up across function instances.
+- **Limits** live in `platformConfig.rateLimits`. Starting values:
+  - `writesPerMinutePerUser` 60;
+  - `companyCreationsPerHourPerUser` 5;
+  - `invitesPerDayPerCompany` 20.
+
+  A request over a limit gets `RATE_LIMITED`.
+- **Seeded now** (slice 1), optional in the config schema until slice 2a reads them, then required.
+
+### D-063 — Invitations (owner, 2026-10-20)
+- **Delivery:** by link only (no email provider yet, U-011). The manager copies the link.
+- **The link** carries a random 256-bit single-use token. Only its SHA-256 hash is stored (`invites.tokenHash`).
+- **Expiry:** 7 days (`platformConfig.inviteExpiryDays`).
+- **Email binding:** bound to the invited email in its exact lower-case form; the trial normalisation (D-057) is not used for access. Acceptance requires the caller's **verified** token email to match.
+- **Re-inviting** a removed member is allowed. Both roles can be invited.
+- **Inviting a manager** requires a recent sign-in (D-064).
+
+### D-064 — Recent sign-in for sensitive member actions (owner, 2026-10-20)
+- **Rule:** the ID token's `auth_time` must be within **5 minutes** (`platformConfig.recentSignInMinutes`) for:
+  - changing a member's role;
+  - removing a member;
+  - inviting a manager.
+
+  Company deletion (Phase 8) follows the same rule.
+- **Otherwise** the call is refused with a code that tells the UI to ask the user to sign in again (added with the member callables).
+
+### D-065 — Trial banner and `sweepTrials`; "employee policy" dropped from the MVP settings page (owner, 2026-10-20)
+- **Banner:** shown from **7 days** before `trialEndsAt` (`platformConfig.trialBannerDays`), and always while the company is read-only.
+- **`sweepTrials`:** a scheduled function running **hourly** in `northamerica-northeast2`. Cloud Scheduler supports that region ("Toronto, Ontario, Canada", Cloud Scheduler locations page, checked 2026-10-20). It only updates `status`/`accessMode` and emits events: access is already enforced without it (D-059).
+- **"Employee policy":** the plan mentions it twice:
+  - Phase 2 task 5 ("settings page (name, timezone, units, employee policy)");
+  - Phase 4 task 2 ("`adjustStock` (…, negative-stock rule, employee policy)").
+
+  Nothing in PRODUCT_SPEC, DATABASE_SCHEMA, ARCHITECTURE or SECURITY defines it. Employee permissions are fixed by the role matrix (PRODUCT_SPEC §2), and the only stock-related company setting is "allow negative stock" (FR-STK-05). **Proposed: drop it from the MVP settings page,** pending owner confirmation. The Phase 4 mention reads as the role-matrix check in `adjustStock`.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -644,6 +688,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-20 — D-061 to D-065 added:** Phase 2 decisions (plan tiers and member counting, rate limits, invitations, recent sign-in, trial banner and `sweepTrials`; "employee policy" proposed for removal).
 - **2026-10-20 — D-045 amended:** `playwright-core` 1.64.0 added for the E2E journeys (supply-chain check recorded).
 - **2026-10-20 — D-060 added:** rules `get()` cost measured (Phase 1 task 9, R-06): one dependent read per request; acceptable.
 - **2026-10-20 — D-057, D-058, D-059 added; D-037 amended:** one trial per person (keyed claims, `repeatTrialDays`, Phase 8 slot rules), `updateCompany` (company profile), access-mode resolver pulled forward.

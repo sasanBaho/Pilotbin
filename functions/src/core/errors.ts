@@ -12,6 +12,7 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   ENTITLEMENT_READ_ONLY: 'failed-precondition',
   ENTITLEMENT_BLOCKED: 'failed-precondition',
   STALE_VERSION: 'aborted',
+  PLAN_LIMIT_EXCEEDED: 'failed-precondition',
   INTERNAL: 'internal',
 };
 
