@@ -312,6 +312,17 @@ Run in this order, from the repo root. **Order matters:** the new functions *req
    4. **No limiter errors:** Logs Explorer for the functions has no `Rate limiter unavailable` entries.
    5. **TTL:** Firestore → Time-to-live lists `rateLimits` / `expiresAt` as **Serving**.
 
+### Result — 2026-10-20 (owner, against `pilotbin-dev`)
+
+| Step | Result |
+|---|---|
+| 1. Config has `rateLimits` | **Pass** (added in §7). |
+| 2. Deploy rules, indexes, functions | **Done.** |
+| 3. TTL policy on `rateLimits.expiresAt` | **Serving.** |
+| 4.2 Counters written | **Pass.** `rateLimits` documents are being written. |
+| 4.3 Limit refuses with a retry time | **Pass.** With `companyCreationsPerHourPerUser` at 1, a second company showed "Too many attempts"; the value was restored to 5. |
+| 4.1 Sign in, open a company; 4.4 no `Rate limiter unavailable` logs | Not reported separately. |
+
 ## 9. Production checklist notes (from the `pilotbin-dev` setup, 2026-10-20)
 - **App Check enforcement for Firestore and Storage is off by default.** In `pilotbin-dev` both had to be switched on by hand: App Check → APIs → **Enforce**. Code and deploys do not turn it on. Every new cloud project (staging, production) needs the same manual step, verified with a request before and after (runbook check 2).
 - **Authentication App Check enforcement is in preview** and was left on **Monitoring**, not enforced. Revisit before launch.
