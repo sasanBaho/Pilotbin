@@ -359,7 +359,58 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
      node scripts/operator/backfill-usage.mjs --project pilotbin-dev --apply
      ```
    - Run the dry run once more. Every line should now be `ok`. Report any `drift` or `malformed` line to me; the script never overwrites them.
-5. **Check:**
+5. **Check.** Run steps 5.1 and 5.3–5.5 with the script (5.A below), or by hand (5.1–5.6).
+
+   **5.A Automated: `scripts/cloud-check-members.mjs`.**
+   - **What it does:** creates two throwaway accounts (`cloud-check-<random>-a@example.com` and `-b@example.com`, verified, created with the Admin SDK) and one test company, runs the checks, and deletes all three again, even when a check fails.
+   - **How long:** about 8 minutes. It waits out the recent-sign-in window for the last check.
+   - **Refuses:** any project but `pilotbin-dev`, any emulator variable, and a missing or malformed input. It never prints a token, a password or the invite link.
+   - **Left behind on purpose:** the two accounts' trial claims (keyed hashes, no personal data; D-057) and their rate-limit counters (removed by the TTL policy).
+
+   1. **Prerequisites, once:**
+      ```bash
+      gcloud auth application-default login
+      gcloud auth application-default set-quota-project pilotbin-dev
+      ```
+      - Your account needs Firestore, Firebase Authentication admin and Logs Viewer access on `pilotbin-dev`; the project owner has all three.
+      - The quota project is what lets the Admin SDK manage Auth users with your own credentials.
+   2. **Create an App Check debug token:**
+      1. Console → **App Check** → **Apps** → the web app → ⋮ → **Manage debug tokens** → **Add debug token**.
+      2. Name it `cloud-check <date>` and let the console generate the value (a UUID), or paste the output of `uuidgen`.
+      3. Copy the value, and **Save**.
+   3. **Run it**, in an interactive terminal. `read -rs` keeps the debug token out of your shell history and off the screen; `.env.cloud.local` supplies the public web API key and app ID:
+      ```bash
+      read -rs APP_CHECK_DEBUG_TOKEN && export APP_CHECK_DEBUG_TOKEN
+      set -a; source apps/web/.env.cloud.local; set +a
+      node scripts/cloud-check-members.mjs --project pilotbin-dev
+      ```
+      It asks twice, without echoing, for a password for the two throwaway accounts (at least 10 characters, the password policy). Use a new one; it is never stored.
+   4. **Read the result:**
+      - One `PASS` or `FAIL` line per check:
+        - setup;
+        - new company gets `meta/usage`;
+        - invite, then accept;
+        - repeat accept returns `joined: false`;
+        - audit entries hold only `inviteId` and `role`;
+        - five rounds of parallel demotions;
+        - `RECENT_SIGN_IN_REQUIRED` after the window;
+        - the token appears nowhere in Firestore or the logs;
+        - cleanup.
+      - Exit code 0 only if every line is `PASS`.
+      - A `FAIL` line ends with one short detail in brackets, from a closed allowlist (`scripts/lib/check-detail.mjs`):
+        - **A callable error code,** e.g. `FAIL invite, then accept (RECENT_SIGN_IN_REQUIRED)`.
+        - **A named count,** e.g. `(managers=0)`, `(wins=2)`, `(httpStatus=403)`.
+        - **A fixed label,** e.g. `(token-in-logs)`, `(not-run)`, `(exception)`.
+
+        Anything else prints as `(unlisted)`: never message text, tokens, IDs, emails or links. Tell me the line, and run that check by hand (5.3–5.5) if the detail isn't enough.
+   5. **Afterwards, delete the debug token:**
+      - In the console: App Check → Apps → the web app → **Manage debug tokens** → delete `cloud-check <date>`.
+      - In your shell: `unset APP_CHECK_DEBUG_TOKEN`.
+
+      A debug token lets anyone who has it pass App Check, so it must not outlive the run.
+   6. If cleanup printed `FAIL`, delete what is left by hand: Authentication → users `cloud-check-…@example.com`, and Firestore → the company named `Cloud check <id>` with its subcollections.
+
+   **By hand:**
    1. **New companies get the counter:** create a company in the cloud-dev app. `companies/<new id>/meta/usage` exists with `activeMemberCount: 1`.
    2. **The app still works:** sign in and open a company, as before. No `INTERNAL` errors in Logs Explorer.
    3. **Invite and accept over the real callables.** Use the shell setup of check 1 (`$FN`, `$IDT`, `$API_KEY`, an App Check debug token exchanged into `$APPCHECK`) and two accounts you control:

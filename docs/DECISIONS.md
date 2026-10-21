@@ -731,7 +731,12 @@ Phase 2 slice 3 (tasks 3, 4 and 8). Backend and rules only; the `/invite/` page 
   - **Blocked company:** `ENTITLEMENT_BLOCKED`.
 - **No invite preview** in the MVP. The accept response returns the company name and role.
 - **Indexes:** `members (status, role)`, `invites (email, status)`, `invites (status, expiresAt)`. The emulator doesn't enforce indexes; the cloud does.
-- **Cloud check (amendment c):** parallel demotions on `pilotbin-dev` (runbook §9). The unit tests also simulate an abort and retry of the last-manager check.
+- **Cloud check (amendment c):** parallel demotions on `pilotbin-dev` (runbook §9). The unit tests also simulate an abort and retry of the last-manager check. The runbook §9 step 5 checks are automated by `scripts/cloud-check-members.mjs`:
+  - **Guarded:** it runs only for `pilotbin-dev`, refuses emulator variables and a missing or malformed input, and refuses without an interactive terminal, all before any network call.
+  - **Inputs:** the debug token comes from `APP_CHECK_DEBUG_TOKEN`; passwords are typed at hidden prompts.
+  - **Output:** `PASS`/`FAIL` lines only. A `FAIL` carries one detail from a closed allowlist: a callable error code, a named count (integers 0–9999) or a fixed label. Anything else prints as `unlisted`, so no message text, token, ID, email or link can reach the output (owner, 2026-10-20; tested and mutation-checked).
+  - **Self-cleaning:** it creates and deletes its own accounts and company.
+  - **Tests:** the guards are tested with a preload that fails the run on any network use.
 - **Deliberate exception (owner, 2026-10-20): the `meta/usage` backfill is not audited.** Operator scripts normally write `operatorAuditLog` and the company `auditLog` (IMPLEMENTATION_PLAN Phase 2 task 7). `scripts/operator/backfill-usage.mjs` doesn't: it is a one-off migration that only creates a derived counter (never overwrites one), and it changes no customer-visible state, access or entitlement. Any later script that changes counters, roles, plans or trials must be audited as usual.
 
 ## 2. Stack review: where the required stack needs care (not rejected)

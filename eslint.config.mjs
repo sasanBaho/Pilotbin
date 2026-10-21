@@ -28,6 +28,8 @@ export default tseslint.config(
       'apps/web/.next/**',
       'apps/web/out/**',
       'apps/web/next-env.d.ts',
+      // Declaration-only file for the tests (scripts have no tsconfig); its .mjs is linted.
+      'scripts/**/*.d.mts',
       '**/coverage/**',
     ],
   },
