@@ -94,6 +94,16 @@ async function countOf(limit: RateLimitName, subject: string): Promise<number | 
   return (await read(counterPath(limit, subject)))?.['count'] as number | undefined;
 }
 
+/** The counter of one given window (index), not the one current when the read runs. */
+async function countAt(
+  limit: RateLimitName,
+  subject: string,
+  index: number,
+): Promise<number | undefined> {
+  return (await read(`rateLimits/${limit}:${subject}:${String(index)}`))?.['count'] as
+    number | undefined;
+}
+
 async function size(path: string): Promise<number> {
   let n = 0;
   await asAdmin(env, async (db) => {
@@ -206,15 +216,41 @@ describe('per-user limit across all callables (D-066)', () => {
   it('a parallel burst from one user never gets past the limit', async () => {
     const limit = 5;
     await limits({ writesPerMinutePerUser: limit });
+    const subject = `u:${actors.dave.uid}`;
+    const { windowMs } = RATE_LIMITS.writesPerMinutePerUser;
     const calls = 25;
+    // A slow runner can carry the burst across a minute boundary (windows are UTC-aligned,
+    // D-066). Bracket it, and check every window it touched rather than only the current one.
+    const first = windowIndex(Date.now(), windowMs);
     const results = await Promise.all(Array.from({ length: calls }, () => ping(actors.dave)));
+    const last = windowIndex(Date.now(), windowMs);
     const ok = results.filter((r) => r.status === 200);
+    const windows = last - first + 1;
     // Contention is treated as over the limit, so fewer than `limit` may succeed; never more.
     expect(ok.length).toBeGreaterThanOrEqual(1);
-    expect(ok.length).toBeLessThanOrEqual(limit);
+    expect(ok.length).toBeLessThanOrEqual(limit * windows);
     for (const res of results.filter((r) => r.status !== 200)) expectRateLimited(res, PER_MINUTE);
-    expect(await countOf('writesPerMinutePerUser', `u:${actors.dave.uid}`)).toBe(ok.length);
-    expectRateLimited(await ping(actors.dave), PER_MINUTE);
+    const counts: number[] = [];
+    for (let index = first; index <= last; index += 1) {
+      counts.push((await countAt('writesPerMinutePerUser', subject, index)) ?? 0);
+    }
+    for (const count of counts) expect(count).toBeLessThanOrEqual(limit);
+    expect(counts.reduce((a, b) => a + b, 0)).toBe(ok.length);
+
+    // The next call in the same window: refused at the limit; below it (contention losers
+    // count as over the limit, so that can happen), allowed and counted.
+    const before = windowIndex(Date.now(), windowMs);
+    const used = (await countAt('writesPerMinutePerUser', subject, before)) ?? 0;
+    const next = await ping(actors.dave);
+    if (before === last && windowIndex(Date.now(), windowMs) === last) {
+      if (used >= limit) {
+        expectRateLimited(next, PER_MINUTE);
+        expect(await countAt('writesPerMinutePerUser', subject, last)).toBe(limit);
+      } else {
+        expect(next.status).toBe(200);
+        expect(await countAt('writesPerMinutePerUser', subject, last)).toBe(used + 1);
+      }
+    }
   }, 60_000);
 
   it('a missing rateLimits config fails closed: INTERNAL, nothing written', async () => {

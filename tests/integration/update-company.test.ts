@@ -158,8 +158,13 @@ describe('updateCompany (D-058)', () => {
 
     const audit = await auditOf(COMPANY_A);
     expect(audit).toHaveLength(2);
-    const logged = JSON.stringify(audit);
-    for (const personal of ['555', 'Main St', 'M5V', 'Brampton'])
+    // Random identifiers (request ID, uid) can contain any short digit or letter run, so
+    // they are left out of the scan, and the whole values are searched for.
+    const RANDOM_IDS = new Set(['requestId', 'actorUid', 'targetId']);
+    const logged = JSON.stringify(audit, (key, value: unknown) =>
+      RANDOM_IDS.has(key) ? undefined : value,
+    );
+    for (const personal of ['416 555 0100', '4165550100', 'Main St', 'M5V', 'Brampton'])
       expect(logged).not.toContain(personal);
     expect(
       audit.map((e) => (e['metadata'] as Record<string, unknown>)['changedFields']).sort(),
