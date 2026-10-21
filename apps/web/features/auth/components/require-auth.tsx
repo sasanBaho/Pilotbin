@@ -5,6 +5,7 @@ import { useEffect, type ReactNode } from 'react';
 
 import { ROUTES } from '../../../lib/routes/app-routes';
 import { LoadErrorScreen, LoadingScreen } from '../../company/components/access-screens';
+import { signedInDestination } from '../../invite/redirects';
 import { useAuth } from '../auth-provider';
 
 type Destination = string | null;
@@ -45,16 +46,14 @@ export function RequireAuth({
   return <>{children}</>;
 }
 
-/** For /login and /signup: a signed-in user is sent onward instead of seeing the form. */
+/**
+ * For /login and /signup: a signed-in user is sent onward instead of seeing the form: to a
+ * pending invite if there is a valid one, else onboarding (D-068).
+ */
 export function RedirectIfSignedIn({ children }: { children: ReactNode }) {
   const state = useAuth();
   const router = useRouter();
-  const destination =
-    state.status === 'signed_in'
-      ? state.emailVerified
-        ? ROUTES.onboarding
-        : ROUTES.checkEmail
-      : null;
+  const destination = signedInDestination(state);
 
   useEffect(() => {
     if (destination !== null) router.replace(destination);

@@ -7,4 +7,6 @@ export const ROUTES = {
   resetPassword: '/reset-password/',
   onboarding: '/onboarding/',
   companies: '/companies/',
+  /** Invite links land here; the token is in the fragment, never the path or query (D-067). */
+  invite: '/invite/',
 } as const;

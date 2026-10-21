@@ -184,6 +184,16 @@ Stress variants (nightly): 500–1,000 operations across 50 items; record retry 
 - **No sleeps:** every wait is for a URL, an element or Firestore state.
 - **Also covered:** a lost `createCompany` response plus a reload never creates a second company.
 
+**Implemented (2026-10-21):** journey 2, invite part, in `tests/e2e/journey-2-invite.e2e.test.ts` (D-068):
+- **Main path:** a manager invites and copies the link once; a signed-out person opens it (the fragment leaves the address bar), signs up, verifies and is brought back to the invite, then accepts.
+- **The employee view:** no emails and no manager actions.
+- **Promotion:** the manager promotes them through **Confirm it's you**. One request's `auth_time` is rewritten on the emulator to trigger `RECENT_SIGN_IN_REQUIRED`; the forced token refresh and the single retry are checked.
+- **Removal:** takes effect at once.
+- **Failure screens:** a wrong account (mismatch, without the invited address), and tampered, malformed and revoked links (one wording).
+- **Checks:** axe on every screen.
+
+The settings part comes with slice 4b.
+
 Critical journeys (each runs on mobile and desktop viewports):
 1. Sign up → verify (emulator) → create company → see trial banner/dashboard.
 2. Invite employee → accept in second browser context → employee sees inventory, cannot see manager screens/actions.

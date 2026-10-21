@@ -4,12 +4,14 @@ import { AuthCard } from '../../features/auth/components/auth-card';
 import { GoogleSignInButton } from '../../features/auth/components/google-sign-in-button';
 import { RedirectIfSignedIn } from '../../features/auth/components/require-auth';
 import { SignUpForm } from '../../features/auth/components/sign-up-form';
+import { PendingInviteHint } from '../../features/invite/components/invite-view';
 import { ROUTES } from '../../lib/routes/app-routes';
 
 export default function SignUpPage() {
   return (
     <RedirectIfSignedIn>
       <AuthCard title="Create your account">
+        <PendingInviteHint />
         <SignUpForm />
         <GoogleSignInButton />
         <p className="text-sm">

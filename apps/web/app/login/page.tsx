@@ -4,12 +4,14 @@ import { AuthCard } from '../../features/auth/components/auth-card';
 import { GoogleSignInButton } from '../../features/auth/components/google-sign-in-button';
 import { RedirectIfSignedIn } from '../../features/auth/components/require-auth';
 import { SignInForm } from '../../features/auth/components/sign-in-form';
+import { PendingInviteHint } from '../../features/invite/components/invite-view';
 import { ROUTES } from '../../lib/routes/app-routes';
 
 export default function LoginPage() {
   return (
     <RedirectIfSignedIn>
       <AuthCard title="Sign in to Pilotbin">
+        <PendingInviteHint />
         <SignInForm />
         <GoogleSignInButton />
         <nav aria-label="Account help" className="flex flex-col items-start text-sm">

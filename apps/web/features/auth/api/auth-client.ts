@@ -7,7 +7,10 @@ import type {
 import { resetPasswordFormSchema, signInFormSchema, signUpFormSchema } from '@pilotbin/shared';
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   GoogleAuthProvider,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
@@ -20,6 +23,7 @@ import { httpsCallable } from 'firebase/functions';
 
 import { getFirebaseAuth, getFunctionsClient } from '../../../lib/firebase/client';
 import { ROUTES } from '../../../lib/routes/app-routes';
+import { clearPendingInvite } from '../../invite/pending-invite';
 
 /**
  * The one interface the UI uses for authentication. Email/password and Google sit behind the
@@ -74,8 +78,40 @@ export async function signInWithGoogle(): Promise<User> {
   return user;
 }
 
-export async function signOutUser(): Promise<void> {
+/**
+ * Signs out and forgets any pending invite (D-068), unless the invite page itself is switching
+ * account ("Use a different account", or after INVITE_EMAIL_MISMATCH).
+ */
+export async function signOutUser(options: { keepPendingInvite?: boolean } = {}): Promise<void> {
+  if (options.keepPendingInvite !== true) clearPendingInvite();
   await signOut(getFirebaseAuth());
+}
+
+/** Which sign-in methods the account has, for the re-authentication dialog (D-064, D-068). */
+export function signInMethods(user: User): { password: boolean; google: boolean } {
+  const ids = user.providerData.map((provider) => provider.providerId);
+  return { password: ids.includes('password'), google: ids.includes('google.com') };
+}
+
+/** Re-authenticates with the account's password; `auth_time` becomes now. */
+export async function reauthenticateWithPassword(user: User, password: string): Promise<void> {
+  if (user.email === null) throw new Error('This account has no email address.');
+  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+}
+
+/** Re-authenticates with Google; `auth_time` becomes now. */
+export async function reauthenticateWithGoogle(user: User): Promise<void> {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  await reauthenticateWithPopup(user, provider);
+}
+
+/**
+ * Forces a new ID token. After re-authentication this is what carries the new `auth_time` to
+ * the server; the SDK would otherwise keep sending the cached token with the old one.
+ */
+export async function refreshIdToken(user: User): Promise<void> {
+  await user.getIdToken(true);
 }
 
 export async function resendVerification(user: User): Promise<void> {

@@ -1,0 +1,123 @@
+import { createRequire } from 'node:module';
+
+import type { Page, Route } from 'playwright-core';
+
+import { emulators, PROJECT_ID, readRepoFile, REPO_ROOT } from '../../support/emulators';
+
+/** Shared steps for the E2E journeys (emulators only, D-045). */
+
+// axe-core is the web app's (D-038); reuse that copy rather than adding a dependency here.
+const AXE = readRepoFile(
+  createRequire(`${REPO_ROOT}apps/web/package.json`)
+    .resolve('axe-core/axe.min.js')
+    .slice(REPO_ROOT.length),
+);
+const AUTH = `http://${emulators.auth.host}:${String(emulators.auth.port)}`;
+const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
+export const PASSWORD = 'correct-horse-battery';
+export const COMPANY_URL = /\/c\/dashboard\/\?company=[0-9a-f]{32}$/;
+
+export async function axeViolations(page: Page): Promise<string[]> {
+  await page.addScriptTag({ content: AXE });
+  return page.evaluate(async () => {
+    // Runs in the page; the test tsconfig has no DOM types, hence the casts.
+    const scope = globalThis as unknown as {
+      axe: {
+        run: (context: unknown, options: object) => Promise<{ violations: Array<{ id: string }> }>;
+      };
+      document: unknown;
+    };
+    const result = await scope.axe.run(scope.document, {
+      runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'],
+    });
+    return result.violations.map((v) => v.id);
+  });
+}
+
+/** Marks the account verified through the Auth emulator's admin API; no email is sent anywhere. */
+export async function verifyInEmulator(email: string): Promise<string> {
+  const lookup = await fetch(
+    `${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT_ID}/accounts:lookup`,
+    { method: 'POST', headers: OWNER, body: JSON.stringify({ email: [email] }) },
+  );
+  const { users } = (await lookup.json()) as { users?: Array<{ localId: string }> };
+  const uid = users?.[0]?.localId;
+  if (uid === undefined) throw new Error(`no emulator account for ${email}`);
+  await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT_ID}/accounts:update`, {
+    method: 'POST',
+    headers: OWNER,
+    body: JSON.stringify({ localId: uid, emailVerified: true }),
+  });
+  return uid;
+}
+
+/** From /signup/ (already open) to /check-email/, then verified, ending where the app sends it. */
+export async function signUpAndVerify(page: Page, name: string, email: string): Promise<string> {
+  await page.getByLabel('Your name').fill(name);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.waitForURL((url) => url.pathname === '/check-email/');
+  const uid = await verifyInEmulator(email);
+  await page.getByRole('button', { name: "I've verified my email" }).click();
+  return uid;
+}
+
+/** A new verified manager with one company, through the UI; returns the company ID. */
+export async function managerWithCompany(
+  page: Page,
+  siteUrl: string,
+  email: string,
+  company: string,
+): Promise<{ uid: string; companyId: string }> {
+  await page.goto(`${siteUrl}/signup/`);
+  const uid = await signUpAndVerify(page, 'Morgan Manager', email);
+  await page.waitForURL((url) => url.pathname === '/onboarding/');
+  await page.getByLabel('Company name').fill(company);
+  await page.getByRole('button', { name: 'Create company' }).click();
+  await page.waitForURL(COMPANY_URL);
+  return { uid, companyId: new URL(page.url()).searchParams.get('company') ?? '' };
+}
+
+/**
+ * Rewrites the ID token of the next POST to `callable` so its auth_time is `minutesAgo` minutes
+ * old (D-064), then lets every later request through untouched. Only requests to the local
+ * Functions emulator are touched; the emulator decodes tokens without verifying signatures
+ * (D-044), so this works there and nowhere else (D-068 decision 10).
+ */
+export async function staleAuthTimeOnce(
+  page: Page,
+  callable: string,
+  minutesAgo: number,
+): Promise<{ rewritten: () => number; calls: () => number }> {
+  let rewritten = 0;
+  let calls = 0;
+  const pattern = `http://127.0.0.1:${String(emulators.functions.port)}/**/${callable}`;
+  await page.route(pattern, async (route: Route) => {
+    const request = route.request();
+    if (request.method() !== 'POST') {
+      await route.continue();
+      return;
+    }
+    calls += 1;
+    const header = request.headers()['authorization'] ?? '';
+    if (rewritten > 0 || !header.startsWith('Bearer ')) {
+      await route.continue();
+      return;
+    }
+    const [head, payload, signature] = header.slice('Bearer '.length).split('.');
+    const claims = JSON.parse(Buffer.from(payload ?? '', 'base64url').toString('utf8')) as object;
+    const stale = Buffer.from(
+      JSON.stringify({ ...claims, auth_time: Math.floor(Date.now() / 1000) - minutesAgo * 60 }),
+      'utf8',
+    ).toString('base64url');
+    rewritten += 1;
+    await route.continue({
+      headers: {
+        ...request.headers(),
+        authorization: `Bearer ${[head, stale, signature ?? ''].join('.')}`,
+      },
+    });
+  });
+  return { rewritten: () => rewritten, calls: () => calls };
+}

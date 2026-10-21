@@ -1,0 +1,76 @@
+'use client';
+
+import type { MemberRole } from '@pilotbin/shared';
+
+import { readPublicEnv } from '../../../lib/env';
+import { formatShortDate } from '../../../lib/format/dates';
+import type { EntitlementState } from '../entitlement-context';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function supportEmail(): string | undefined {
+  try {
+    return readPublicEnv().supportEmail;
+  } catch {
+    return undefined;
+  }
+}
+
+function daysLeft(trialEndsAt: number, nowMs: number): string {
+  const days = Math.ceil((trialEndsAt - nowMs) / DAY_MS);
+  if (days <= 0) return 'today';
+  return days === 1 ? 'in 1 day' : `in ${String(days)} days`;
+}
+
+/**
+ * Under the /c header (D-065, D-068 §6). From getEntitlement only, never the company's
+ * accessMode hint. Read-only: an amber notice, always. Trial ending: a neutral notice from
+ * trialBannerDays before the end. Managers also see "Contact us to extend" when
+ * NEXT_PUBLIC_SUPPORT_EMAIL is set. Nothing while loading, after a read error, or when blocked.
+ */
+export function TrialBanner({
+  entitlement,
+  role,
+  timeZone,
+  nowMs = Date.now(),
+}: {
+  entitlement: EntitlementState;
+  role: MemberRole;
+  timeZone: string | null;
+  nowMs?: number;
+}) {
+  if (entitlement.state !== 'ready') return null;
+  const { accessMode, showTrialBanner, trialEndsAt } = entitlement.value;
+  const email = role === 'manager' ? supportEmail() : undefined;
+  const contact = email ? (
+    <>
+      {' '}
+      Contact us to extend:{' '}
+      <a className="font-semibold underline underline-offset-2" href={`mailto:${email}`}>
+        {email}
+      </a>
+      .
+    </>
+  ) : null;
+
+  if (accessMode === 'read_only') {
+    return (
+      <div role="status" className="border-b border-border bg-warning-bg px-4 py-3 text-warning-fg">
+        <p className="mx-auto max-w-3xl">
+          <strong className="font-semibold">Your trial has ended.</strong> You can still view your
+          data, but changes are turned off.{contact}
+        </p>
+      </div>
+    );
+  }
+  if (accessMode !== 'full' || !showTrialBanner) return null;
+  return (
+    <div role="status" className="border-b border-border bg-info-bg px-4 py-3 text-info-fg">
+      <p className="mx-auto max-w-3xl">
+        Your free trial ends on{' '}
+        <strong className="font-semibold">{formatShortDate(trialEndsAt, timeZone)}</strong> (
+        {daysLeft(trialEndsAt, nowMs)}).{contact}
+      </p>
+    </div>
+  );
+}

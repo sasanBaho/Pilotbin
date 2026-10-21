@@ -1,13 +1,13 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
-import { ROUTES } from '../../../lib/routes/app-routes';
 import { ensureProfile, refreshUser, resendVerification } from '../api/auth-client';
 import { authErrorMessage } from '../auth-errors';
+import { afterSignIn, checkEmailDestination } from '../../invite/redirects';
 import { useAuth } from '../auth-provider';
 import { SignOutButton } from './sign-out-button';
 
@@ -22,11 +22,19 @@ export function CheckEmailPanel() {
   const [message, setMessage] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
   const [checking, setChecking] = useState(false);
   const [cooldown, setCooldown] = useState(0);
-
-  const verified = auth.status === 'signed_in' && auth.emailVerified;
+  const mounted = useRef(true);
   useEffect(() => {
-    if (verified) router.replace(ROUTES.onboarding);
-  }, [verified, router]);
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  // Verified: on to the pending invite if there is one, else onboarding (D-068).
+  const destination = checkEmailDestination(auth);
+  useEffect(() => {
+    if (destination !== null) router.replace(destination);
+  }, [destination, router]);
 
   useEffect(() => {
     if (cooldown <= 0) return undefined;
@@ -46,8 +54,11 @@ export function CheckEmailPanel() {
     setMessage(null);
     try {
       if (await refreshUser(user)) {
+        // Decided now: the refreshed token may already have moved the effect above onward (to a
+        // pending invite, which can be accepted and cleared before ensureProfile returns).
+        const next = afterSignIn();
         await ensureProfile(); // refresh the server-side emailVerified mirror now
-        router.replace(ROUTES.onboarding);
+        if (mounted.current) router.replace(next);
       } else {
         setMessage({ tone: 'error', text: NOT_VERIFIED_YET });
       }

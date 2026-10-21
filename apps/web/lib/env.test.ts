@@ -66,3 +66,37 @@ describe('readPublicEnv: empty values (cloud-dev launcher, D-053)', () => {
     expect(() => readPublicEnv()).toThrow(PublicEnvError);
   });
 });
+
+describe('readPublicEnv: invite link origin and support address (D-068)', () => {
+  it('are optional', () => {
+    const env = readPublicEnv();
+    expect(env.appUrl).toBeUndefined();
+    expect(env.supportEmail).toBeUndefined();
+  });
+
+  it('keeps only the origin of NEXT_PUBLIC_APP_URL', () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.example.com');
+    expect(readPublicEnv().appUrl).toBe('https://app.example.com');
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.example.com/');
+    expect(readPublicEnv().appUrl).toBe('https://app.example.com');
+  });
+
+  it.each([
+    'app.example.com',
+    'javascript:alert(1)',
+    'ftp://app.example.com',
+    'https://app.example.com/path',
+    'https://app.example.com/?next=x',
+    'https://app.example.com/#frag',
+  ])('rejects NEXT_PUBLIC_APP_URL %j', (value) => {
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', value);
+    expect(() => readPublicEnv()).toThrow(PublicEnvError);
+  });
+
+  it('accepts a support email, rejects anything else', () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPPORT_EMAIL', 'help@pilotbin.example');
+    expect(readPublicEnv().supportEmail).toBe('help@pilotbin.example');
+    vi.stubEnv('NEXT_PUBLIC_SUPPORT_EMAIL', 'not an email');
+    expect(() => readPublicEnv()).toThrow(PublicEnvError);
+  });
+});

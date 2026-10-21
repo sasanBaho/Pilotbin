@@ -1,4 +1,8 @@
-import { isErrorCode, type ErrorCode } from '@pilotbin/shared';
+import {
+  callableErrorCode,
+  RATE_LIMITED_FALLBACK,
+  rateLimitedMessage,
+} from '../../lib/errors/callable-error';
 
 /**
  * What the create-company screen does with a failed call. Every createCompany failure code maps
@@ -16,44 +20,13 @@ export const CREATE_COMPANY_MESSAGES = {
     "We couldn't create your company. Check your connection and try again. Trying again won't create it twice.",
   invalid: 'Check the company name and try again.',
   noEmail: 'This account has no email address. Sign in with an email account to create a company.',
-  rateLimited: 'Too many attempts. Wait a minute and try again.',
+  rateLimited: RATE_LIMITED_FALLBACK,
 } as const;
 
-/**
- * The callable's stable code. Callables send it as the error message (functions/core/errors);
- * the Firebase client appends the HTTP status, so the message arrives as "CODE [400]".
- */
-function serverCode(error: unknown): ErrorCode | null {
-  const message = (error as { message?: unknown } | null)?.message;
-  if (typeof message !== 'string') return null;
-  const code = /^([A-Z_]+)(?: \[\d{3}\])?$/.exec(message)?.[1];
-  return isErrorCode(code) ? code : null;
-}
-
-/**
- * RATE_LIMITED carries `details.retryAfterSeconds` (D-066), the only detail a callable sends.
- * Anything missing or odd falls back to the plain message.
- */
-export function rateLimitedMessage(error: unknown): string {
-  const seconds = (error as { details?: { retryAfterSeconds?: unknown } } | null)?.details
-    ?.retryAfterSeconds;
-  if (
-    typeof seconds !== 'number' ||
-    !Number.isInteger(seconds) ||
-    seconds < 1 ||
-    seconds > 86_400
-  ) {
-    return CREATE_COMPANY_MESSAGES.rateLimited;
-  }
-  if (seconds < 60) {
-    return `Too many attempts. Try again in ${String(seconds)} second${seconds === 1 ? '' : 's'}.`;
-  }
-  const minutes = Math.ceil(seconds / 60);
-  return `Too many attempts. Try again in ${String(minutes)} minute${minutes === 1 ? '' : 's'}.`;
-}
+export { rateLimitedMessage };
 
 export function createCompanyFailure(error: unknown): CreateCompanyFailure {
-  switch (serverCode(error)) {
+  switch (callableErrorCode(error)) {
     case 'COMPANY_LIMIT_REACHED':
       return { kind: 'limit' };
     case 'EMAIL_NOT_VERIFIED':

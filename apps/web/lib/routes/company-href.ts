@@ -9,6 +9,7 @@ export const COMPANY_QUERY_PARAM = 'company';
 
 const COMPANY_PAGES = {
   dashboard: '/c/dashboard/',
+  members: '/c/members/',
 } as const;
 
 export type CompanyPage = keyof typeof COMPANY_PAGES;
@@ -20,6 +21,13 @@ export function companyHref(companyId: CompanyId, page: CompanyPage): string {
   }
   const query = new URLSearchParams({ [COMPANY_QUERY_PARAM]: companyId });
   return `${COMPANY_PAGES[page]}?${query.toString()}`;
+}
+
+/** Whether `pathname` is the given company page (for the shell's navigation, D-068). */
+export function isCompanyPage(pathname: string | null, page: CompanyPage): boolean {
+  if (pathname === null) return false;
+  const path = COMPANY_PAGES[page];
+  return pathname === path || pathname === path.slice(0, -1);
 }
 
 /**

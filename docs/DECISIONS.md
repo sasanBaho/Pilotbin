@@ -739,6 +739,48 @@ Phase 2 slice 3 (tasks 3, 4 and 8). Backend and rules only; the `/invite/` page 
   - **Tests:** the guards are tested with a preload that fails the run on any network use.
 - **Deliberate exception (owner, 2026-10-20): the `meta/usage` backfill is not audited.** Operator scripts normally write `operatorAuditLog` and the company `auditLog` (IMPLEMENTATION_PLAN Phase 2 task 7). `scripts/operator/backfill-usage.mjs` doesn't: it is a one-off migration that only creates a derived counter (never overwrites one), and it changes no customer-visible state, access or entitlement. Any later script that changes counters, roles, plans or trials must be audited as usual.
 
+### D-068 — Task 5 UI: invite page, members, settings, trial banner; slice 4a built (owner, 2026-10-21)
+The design note was approved with these answers. Slice 4a (the `/c` shell, members, invite page, journey 2 invite part) is built; slice 4b (the settings page and journey 2 settings part) follows.
+- **Answers:**
+  1. The pending invite is kept in `sessionStorage` (this tab only).
+  2. Acceptance is explicit (an **Accept invitation** button).
+  3. Employees see names and roles only; hiding emails is cosmetic (SECURITY §3.1, U-010).
+  4. Managers see "Contact us to extend" in the trial banner, driven by `NEXT_PUBLIC_SUPPORT_EMAIL`, only when that is set.
+  5. A blocked company keeps **Leave** for everyone, and member removal and revoking for managers.
+  6. Invite links use `window.location.origin`, or `NEXT_PUBLIC_APP_URL` when set.
+  7. Re-authentication is reactive only (on `RECENT_SIGN_IN_REQUIRED`).
+  8. `STALE_VERSION` rebases silently when the section's own fields are unchanged on the server (slice 4b).
+  9. The time-zone picker is a native select, with a fallback list when `Intl.supportedValuesOf` isn't available (slice 4b).
+  10. The E2E re-authentication test rewrites one request's `auth_time`, on the emulator and 127.0.0.1 only.
+  11. The company navigation is a link row.
+  12. Managers see a collapsed list of former members.
+
+  Additions: a **Not now** button on `/invite/` that forgets the invite; tests that no redirect loop is possible, and that a malformed or stale pending invite is cleared at all three redirect points.
+- **Invite link and token (client):**
+  - **The link:** `<origin>/invite/#c=<companyId>&i=<inviteId>&t=<token>`. The token travels only in the fragment.
+  - **On load,** `/invite/` validates the fragment, moves it into the tab's pending-invite store and removes it from the address bar and the history entry (`history.replaceState`), valid or not. It does the same on `hashchange`, when a second link is opened in a tab already on `/invite/`.
+  - **The store** (`pilotbin.pendingInvite` in `sessionStorage`; in memory only when storage is unavailable) is re-validated on every read. An entry that is malformed, future-dated or older than 24 hours is cleared.
+  - **When it's cleared:** on accept, on `INVITE_INVALID`, on **Not now**, and on sign-out. The two sign-outs the invite page starts to switch account keep it.
+  - **Where it never goes:** `localStorage`, cookies, the URL or any log.
+- **Manager side:** the token returned by `inviteMember` lives only in the link panel's component state. It is shown once, in a read-only field with **Copy link** (clipboard, falling back to a selected field), and is gone when the panel closes. Closing without copying asks first.
+- **Redirects:** sign-in and sign-up (`RedirectIfSignedIn`), check-email and onboarding go to `/invite/` when a valid pending invite exists. The destination is fixed, never a stored URL. `/invite/` itself moves only an unverified user (to `/check-email/`). One pure function per page decides the destination; the loop test walks every auth state and pending state through them.
+- **Re-authentication:** `useRecentSignIn(user).run(action)`. On `RECENT_SIGN_IN_REQUIRED` it opens **Confirm it's you** (password or Google), then calls `getIdToken(true)`, then retries exactly once. A second failure shows "We still couldn't confirm your sign-in…"; closing the dialog does nothing.
+- **`/c` shell:**
+  - **Navigation:** Dashboard · Members, with `aria-current`. Settings arrives in slice 4b.
+  - **Entitlement:** one `getEntitlement` read per company load, re-read after an `ENTITLEMENT_*` error.
+  - **Trial banner:** a neutral notice from `trialBannerDays` before the end, and an amber read-only notice always. Dates are in the company's time zone.
+  - **Blocked:** the suspended screen everywhere except the members page.
+  - **Writes:** turned off in the UI only for a known read-only or blocked state; while loading or after a read error they stay on and the server answers.
+- **Found by the browser tests and fixed before review:**
+  1. **A second invite link in the same tab.** Opened while already on `/invite/`, it changed only the fragment, so the old invite and the token stayed. Fixed with `hashchange`.
+  2. **A race on check-email.** "I've verified my email" computed its destination after `ensureProfile`. By then the effect had already gone to `/invite/` and the invite could be accepted, which sent the new member back to onboarding and their dashboard. The destination is now decided when verification succeeds, and the page navigates only while mounted.
+  3. **A stale memory copy.** The pending-invite store's memory copy outlived a removed storage entry. Memory is now used only when storage is unavailable.
+- **New public config (optional):**
+  - `NEXT_PUBLIC_APP_URL`: an origin only (http or https; no path, query or fragment).
+  - `NEXT_PUBLIC_SUPPORT_EMAIL`: an email address.
+
+  Both are in `.env.example`.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -793,6 +835,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-21 — D-068 added:** task 5 UI design with the owner's answers; slice 4a (`/c` shell, members page, invite page, journey 2 invite part) built.
 - **2026-10-20 — D-067 added:** members, invites and company settings (Phase 2 slice 3), with the owner's answers and amendments (a)–(e); `revokeInvite` and `removeMember` are `account` class.
 - **2026-10-20 — D-066 added; D-037 superseded:** rate limiting (Phase 2 slice 2a): counters, keys, failure handling with the owner's contention amendment, shared per-user budget.
 - **2026-10-20 — D-061 to D-065 added:** Phase 2 decisions (plan tiers and member counting, rate limits, invitations, recent sign-in, trial banner and `sweepTrials`; "employee policy" proposed for removal).

@@ -1,10 +1,11 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { companyHref } from '../../../lib/routes/company-href';
 import { useAuth } from '../../auth/auth-provider';
+import { onboardingDestination } from '../../invite/redirects';
 import { useMemberships } from '../queries/use-memberships';
 import { LoadErrorScreen, LoadingScreen } from './access-screens';
 import { CompanyChooser, CreateFirstCompany } from './company-chooser';
@@ -18,17 +19,21 @@ export function OnboardingView() {
   const auth = useAuth();
   const router = useRouter();
   const uid = auth.status === 'signed_in' ? auth.user.uid : null;
-  const memberships = useMemberships(uid);
+  // A pending invite comes first (D-068): a new user must not be offered "Create your company".
+  const [toInvite] = useState(() => onboardingDestination());
+  const memberships = useMemberships(toInvite === null ? uid : null);
   const only =
     memberships.state === 'ready' && memberships.companies.length === 1
       ? memberships.companies[0]
       : undefined;
 
   useEffect(() => {
-    if (only) router.replace(companyHref(only.companyId, 'dashboard'));
-  }, [only, router]);
+    if (toInvite !== null) router.replace(toInvite);
+    else if (only) router.replace(companyHref(only.companyId, 'dashboard'));
+  }, [toInvite, only, router]);
 
   if (auth.status !== 'signed_in') return null;
+  if (toInvite !== null) return <LoadingScreen label="Opening your invitation…" />;
   if (memberships.state === 'loading') return <LoadingScreen label="Loading your companies…" />;
   if (memberships.state === 'error') return <LoadErrorScreen />;
   if (only) return <LoadingScreen label={`Opening ${only.companyName}…`} />;

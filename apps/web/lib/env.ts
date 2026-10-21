@@ -33,6 +33,25 @@ const publicEnvSchema = z.strictObject({
     functions: optional(portOverride),
   }),
   appCheckSiteKey: optional(z.string().min(1)),
+  /**
+   * The public web address invite links point to (D-068). Unset: the page's own origin. Set it
+   * when the app runs somewhere a link can't come back to (the Capacitor shell). No path, query
+   * or fragment: the link adds `/invite/#…` itself.
+   */
+  appUrl: optional(
+    z
+      .url({ protocol: /^https?$/ })
+      .regex(/^https?:\/\//, { error: 'Start with https:// (or http:// locally).' })
+      .refine(
+        (value) => URL.canParse(value) && new URL(value).pathname === '/' && !/[?#]/.test(value),
+        {
+          error: 'Use an origin only, e.g. https://app.example.com',
+        },
+      )
+      .transform((value) => new URL(value).origin),
+  ),
+  /** Where the trial banner's "Contact us to extend" line points; hidden when unset (D-068). */
+  supportEmail: optional(z.email()),
 });
 
 export type PublicEnv = z.infer<typeof publicEnvSchema>;
@@ -64,6 +83,8 @@ export function readPublicEnv(): PublicEnv {
       functions: process.env.NEXT_PUBLIC_EMULATOR_FUNCTIONS_PORT,
     },
     appCheckSiteKey: process.env.NEXT_PUBLIC_APP_CHECK_SITE_KEY,
+    appUrl: process.env.NEXT_PUBLIC_APP_URL,
+    supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL,
   });
   if (!parsed.success) {
     // Names only; values are public anyway, but never echo config into logs.
