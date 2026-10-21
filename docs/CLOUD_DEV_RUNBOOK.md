@@ -457,6 +457,16 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
    5. **Recent sign-in:** after 6 minutes without signing in again, `call removeMember "$TOKEN_A" …` returns `RECENT_SIGN_IN_REQUIRED` and changes nothing.
    6. **Clean up:** remove account B from the company (`call removeMember`, with A freshly signed in), and delete the App Check debug token.
 
+### Result — 2026-10-21 (owner, against `pilotbin-dev`)
+
+| Step | Result |
+|---|---|
+| 1. Config has the three keys | **Pass.** |
+| 2. Composite indexes | **Enabled** (all three). |
+| 3. Rules and functions | **Deployed.** |
+| 4. Backfill `meta/usage` | **Applied:** 11 companies created; the dry run afterwards showed 11 `ok`. |
+| 5. Checks, by `scripts/cloud-check-members.mjs` | **Pass:** all eight check lines: setup; new company gets `meta/usage`; invite, then accept; repeat accept returns `joined: false`; audit entries hold only `inviteId` and `role`; five rounds of parallel demotions; `RECENT_SIGN_IN_REQUIRED` after the window; the token appears nowhere in Firestore or the logs. The separate cleanup line was not reported. |
+
 ## 10. Production checklist notes (from the `pilotbin-dev` setup, 2026-10-20)
 - **App Check enforcement for Firestore and Storage is off by default.** In `pilotbin-dev` both had to be switched on by hand: App Check → APIs → **Enforce**. Code and deploys do not turn it on. Every new cloud project (staging, production) needs the same manual step, verified with a request before and after (runbook check 2).
 - **Authentication App Check enforcement is in preview** and was left on **Monitoring**, not enforced. Revisit before launch.
