@@ -218,7 +218,11 @@ describe('per-user limit across all callables (D-066)', () => {
     await limits({ writesPerMinutePerUser: limit });
     const subject = `u:${actors.dave.uid}`;
     const { windowMs } = RATE_LIMITS.writesPerMinutePerUser;
-    const calls = 25;
+    // Twice the limit is enough to show a burst never gets past it. Every concurrent call
+    // starts its own Functions-emulator worker, which loads the whole bundle; on a 2-core CI
+    // runner 25 of them at once took over 60 s, so the burst is kept small and the test gets
+    // its own timeout.
+    const calls = 2 * limit;
     // A slow runner can carry the burst across a minute boundary (windows are UTC-aligned,
     // D-066). Bracket it, and check every window it touched rather than only the current one.
     const first = windowIndex(Date.now(), windowMs);
@@ -251,7 +255,7 @@ describe('per-user limit across all callables (D-066)', () => {
         expect(await countAt('writesPerMinutePerUser', subject, last)).toBe(used + 1);
       }
     }
-  }, 60_000);
+  }, 180_000);
 
   it('a missing rateLimits config fails closed: INTERNAL, nothing written', async () => {
     await withoutRateLimitsConfig();
