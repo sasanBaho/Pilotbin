@@ -38,6 +38,7 @@ import {
 } from '../settings-model';
 import { timeZoneLabel, timeZoneOptions } from '../time-zones';
 import { SectionFrame, useSection } from './section';
+import { PageHeader } from '../../../components/ui/page-header';
 
 /**
  * /c/settings/ (D-068 §5), managers only. Four sections, each its own form and Save: the company
@@ -50,7 +51,7 @@ export function SettingsView() {
   const { companyId, role } = useActiveCompany();
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <h1 className="text-2xl leading-tight font-bold text-fg sm:text-3xl">Settings</h1>
+      <PageHeader section="settings" title="Settings" />
       {role === 'manager' ? (
         <Settings companyId={companyId} />
       ) : (

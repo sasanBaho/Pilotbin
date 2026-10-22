@@ -12,6 +12,7 @@ import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { loadActivityPage, loadInviteEmails } from '../api/activity-client';
 import type { ActivityEntry } from '../api/audit-page';
 import { describeEntry, inviteIdsToLookUp } from '../describe-entry';
+import { PageHeader } from '../../../components/ui/page-header';
 
 export const ACTIVITY_MESSAGES = {
   managersOnly: 'Only managers can see the activity log.',
@@ -35,7 +36,7 @@ export function ActivityView() {
         <Activity companyId={companyId} />
       ) : (
         <>
-          <h1 className="text-2xl leading-tight font-bold text-fg sm:text-3xl">Activity</h1>
+          <PageHeader section="activity" title="Activity" />
           <FormAlert tone="info">{ACTIVITY_MESSAGES.managersOnly}</FormAlert>
         </>
       )}
@@ -142,7 +143,7 @@ function Activity({ companyId }: { companyId: CompanyId }) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl leading-tight font-bold text-fg sm:text-3xl">Activity</h1>
+        <PageHeader section="activity" title="Activity" />
         <Button
           variant="secondary"
           className="sm:w-auto"

@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 
+import { SectionTile, type Section } from '../../../components/ui/icons';
 import { BrandMark } from '../../../components/ui/page-frame';
 import { ROUTES } from '../../../lib/routes/app-routes';
 import { companyHref, isCompanyPage, type CompanyPage } from '../../../lib/routes/company-href';
@@ -18,12 +19,12 @@ import { TrialBanner } from './trial-banner';
  * Catalog, Settings and Activity are offered to managers only (D-068 decision 11, D-069 decision
  * 10, D-073); the pages and the server (callables, rules) check again.
  */
-const NAV: Array<{ page: CompanyPage; label: string; managersOnly?: true }> = [
-  { page: 'dashboard', label: 'Dashboard' },
-  { page: 'members', label: 'Members' },
-  { page: 'catalog', label: 'Catalog', managersOnly: true },
-  { page: 'settings', label: 'Settings', managersOnly: true },
-  { page: 'activity', label: 'Activity', managersOnly: true },
+const NAV: Array<{ page: CompanyPage; label: string; section: Section; managersOnly?: true }> = [
+  { page: 'dashboard', label: 'Dashboard', section: 'home' },
+  { page: 'members', label: 'Members', section: 'members' },
+  { page: 'catalog', label: 'Catalog', section: 'catalog', managersOnly: true },
+  { page: 'settings', label: 'Settings', section: 'settings', managersOnly: true },
+  { page: 'activity', label: 'Activity', section: 'activity', managersOnly: true },
 ];
 
 /**
@@ -41,63 +42,63 @@ export function CompanyShell({ children }: { children: ReactNode }) {
   const blocked = entitlement.entitlement.state === 'blocked';
   const onMembers = isCompanyPage(pathname, 'members');
 
+  const items = NAV.filter((item) => role === 'manager' || item.managersOnly !== true);
+
   return (
     <EntitlementContext value={entitlement}>
       <div className="flex min-h-screen flex-col">
-        <div aria-hidden="true" className="bg-brand-gradient h-1.5" />
-        <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-border bg-surface px-4 py-2">
-          <div className="flex min-w-0 items-center gap-3">
-            <BrandMark />
-            {header.name ? (
-              <span
-                className="truncate font-semibold text-fg-muted"
-                aria-label={`Company: ${header.name}`}
-              >
-                {header.name}
-              </span>
-            ) : null}
-          </div>
+        <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-navy px-4 py-3 lg:px-7">
+          <BrandMark company={header.name} />
           <nav aria-label="Account" className="flex items-center gap-1">
             <a
               href={ROUTES.companies}
-              className="inline-flex min-h-11 items-center px-2 font-medium text-link underline underline-offset-2"
+              className="inline-flex min-h-11 items-center px-2 font-medium text-on-navy underline underline-offset-2"
             >
               Switch company
             </a>
             <AccountActions email={auth.status === 'signed_in' ? auth.user.email : null} />
           </nav>
         </header>
-        <nav aria-label="Company" className="border-b border-border bg-surface px-2">
-          <ul className="mx-auto flex max-w-3xl flex-wrap gap-1">
-            {NAV.filter((item) => role === 'manager' || item.managersOnly !== true).map(
-              ({ page, label }) => {
+        <TrialBanner entitlement={entitlement.entitlement} role={role} timeZone={header.timeZone} />
+        <div className="flex flex-1">
+          {/* One navigation: a bottom bar on phones, a sidebar from 1024 px (D-078). */}
+          <nav
+            aria-label="Company"
+            className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface px-1.5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:static lg:w-60 lg:flex-none lg:border-t-0 lg:border-r lg:px-3.5 lg:py-5"
+          >
+            <ul className="flex justify-around lg:flex-col lg:justify-start lg:gap-1.5">
+              {items.map(({ page, label, section }) => {
                 const current = isCompanyPage(pathname, page);
                 return (
-                  <li key={page}>
+                  <li key={page} className="flex-1 lg:flex-none">
                     <a
                       href={companyHref(companyId, page)}
                       aria-current={current ? 'page' : undefined}
-                      className={`inline-flex min-h-11 items-center border-b-2 px-3 font-semibold ${
+                      className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-card px-1 text-xs lg:min-h-13 lg:flex-row lg:justify-start lg:gap-3 lg:px-2.5 lg:text-[15px] ${
                         current
-                          ? 'border-primary text-fg'
-                          : 'border-transparent text-fg-muted hover:text-fg'
+                          ? 'font-bold text-tint-fg lg:bg-tint'
+                          : 'font-medium text-fg hover:bg-surface-sunken'
                       }`}
                     >
+                      <SectionTile
+                        section={section}
+                        current={current}
+                        className="h-7 w-11 rounded-full lg:size-9 lg:rounded-tile"
+                      />
                       {label}
                     </a>
                   </li>
                 );
-              },
+              })}
+            </ul>
+          </nav>
+          <div className="min-w-0 flex-1 px-4 pt-6 pb-28 lg:px-8 lg:pb-10">
+            {blocked && !onMembers ? (
+              <BlockedScreen companyId={companyId} companyName={header.name} role={role} />
+            ) : (
+              children
             )}
-          </ul>
-        </nav>
-        <TrialBanner entitlement={entitlement.entitlement} role={role} timeZone={header.timeZone} />
-        <div className="flex-1 px-4 py-6">
-          {blocked && !onMembers ? (
-            <BlockedScreen companyId={companyId} companyName={header.name} role={role} />
-          ) : (
-            children
-          )}
+          </div>
         </div>
       </div>
     </EntitlementContext>

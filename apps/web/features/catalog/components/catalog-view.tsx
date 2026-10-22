@@ -4,6 +4,7 @@ import { REFERENCE_KINDS } from '@pilotbin/shared';
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 
 import { FormAlert } from '../../../components/ui/form-alert';
+import { PageHeader } from '../../../components/ui/page-header';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
 import { CATALOG_MESSAGES, FIELD_NOUN, NOUNS } from '../catalog-errors';
@@ -19,12 +20,11 @@ export function CatalogView() {
   const { role } = useActiveCompany();
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl leading-tight font-bold text-fg sm:text-3xl">Catalog</h1>
-        <p className="text-fg-muted">
-          The categories, suppliers, locations and custom fields your items can use.
-        </p>
-      </div>
+      <PageHeader
+        section="catalog"
+        title="Catalog"
+        description="The categories, suppliers, locations and custom fields your items can use."
+      />
       {role === 'manager' ? (
         <Catalog />
       ) : (

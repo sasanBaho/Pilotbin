@@ -73,6 +73,7 @@ export function CustomFieldList({
       </p>
       {canWrite && !full ? (
         <Button
+          variant="attention"
           className="sm:w-auto sm:self-start"
           onClick={() => {
             setNotice(null);

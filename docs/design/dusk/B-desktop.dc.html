@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Items, Dusk direction</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{text-decoration:none}
+a:focus-visible,button:focus-visible{outline:3px solid #F97316;outline-offset:2px}
+label.search:focus-within{box-shadow:0 0 0 3px #FDBA74}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+</helmet>
+<div style="min-height: 800px; display: flex; flex-wrap: wrap; background: #F3F6FB; font-family: Inter, system-ui, sans-serif; color: #1E2530">
+
+<header style="flex: 1 1 100%; box-sizing: border-box; background: #172554; padding: 14px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+  <div style="display: flex; align-items: center; gap: 12px; margin-right: 12px">
+    <div style="width: 38px; height: 38px; border-radius: 12px; background: #FFFFFF; color: #2563EB; display: flex; align-items: center; justify-content: center">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>
+    </div>
+    <div style="display: flex; flex-direction: column">
+      <span style="font-size: 19px; font-weight: 700; color: #FFFFFF; line-height: 1.1">Pilotbin</span>
+      <span style="font-size: 13px; color: #C7D4F5">Harbor Print Co.</span>
+    </div>
+  </div>
+  <label class="search" style="flex: 1 1 260px; max-width: 460px; display: flex; align-items: center; gap: 10px; min-height: 46px; box-sizing: border-box; padding: 0 14px; background: #FFFFFF; border-radius: 12px; color: #4B5565">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+    <input type="search" aria-label="Search items by name or SKU" placeholder="Search name or SKU" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 15px; color: #1E2530">
+  </label>
+  <span style="margin-left: auto; font-size: 12px; font-weight: 600; background: #FFEDD5; color: #9A3412; padding: 5px 12px; border-radius: 999px">Trial · 12 days left</span>
+  <button type="button" style="display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 20px; border: 0; border-radius: 12px; background: #F97316; color: #1E2530; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    Add item
+  </button>
+  <div style="width: 42px; height: 42px; border-radius: 50%; background: #FFFFFF; color: #2563EB; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center">SB</div>
+</header>
+
+<nav aria-label="Main" style="flex: 1 1 232px; box-sizing: border-box; background: #FFFFFF; border-right: 1px solid #DCE3F0; padding: 20px 14px; display: flex; flex-direction: column; gap: 6px">
+  <a href="#items" aria-current="page" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 10px; border-radius: 14px; background: #DBEAFE; color: #1E3A8A; font-size: 15px; font-weight: 700">
+    <span style="width: 34px; height: 34px; border-radius: 10px; background: #2563EB; color: #FFFFFF; display: flex; align-items: center; justify-content: center">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>
+    </span>Items
+  </a>
+  <a href="#catalog" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 10px; border-radius: 14px; color: #1E2530; font-size: 15px; font-weight: 500">
+    <span style="width: 34px; height: 34px; border-radius: 10px; background: #E0ECFF; color: #1D4ED8; display: flex; align-items: center; justify-content: center">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+    </span>Catalog
+  </a>
+  <a href="#activity" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 10px; border-radius: 14px; color: #1E2530; font-size: 15px; font-weight: 500">
+    <span style="width: 34px; height: 34px; border-radius: 10px; background: #FFEDD5; color: #9A3412; display: flex; align-items: center; justify-content: center">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    </span>Activity
+  </a>
+  <a href="#members" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 10px; border-radius: 14px; color: #1E2530; font-size: 15px; font-weight: 500">
+    <span style="width: 34px; height: 34px; border-radius: 10px; background: #E0E7FF; color: #3730A3; display: flex; align-items: center; justify-content: center">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 010 6.8M18 14.4c2.2.6 3.5 2.4 3.5 5.6"/></svg>
+    </span>Members
+  </a>
+  <a href="#settings" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 10px; border-radius: 14px; color: #1E2530; font-size: 15px; font-weight: 500">
+    <span style="width: 34px; height: 34px; border-radius: 10px; background: #E6EAF2; color: #334155; display: flex; align-items: center; justify-content: center">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
+    </span>Settings
+  </a>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 26px 32px; display: flex; flex-direction: column; gap: 22px">
+
+  <div style="display: flex; flex-direction: column; gap: 4px">
+    <h1 style="margin: 0; font-size: 30px; font-weight: 700; color: #1E2530">Items</h1>
+    <span style="font-size: 14px; color: #4B5565">128 active items</span>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
+    <div style="background: #FFFFFF; border: 1px solid #DCE3F0; border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+      <div style="width: 44px; height: 44px; border-radius: 50%; background: #2563EB; color: #FFFFFF; display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>
+      </div>
+      <div style="display: flex; flex-direction: column"><span style="font-size: 30px; font-weight: 700; line-height: 1.1">128</span><span style="font-size: 14px; color: #4B5565">Active items</span></div>
+    </div>
+    <div style="background: #FFF7ED; border: 1px solid #FDBA74; border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+      <div style="width: 44px; height: 44px; border-radius: 50%; background: #FFEDD5; color: #C2410C; display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0zM12 9v4M12 17h.01"/></svg>
+      </div>
+      <div style="display: flex; flex-direction: column"><span style="font-size: 30px; font-weight: 700; line-height: 1.1">7</span><span style="font-size: 14px; color: #7C2D12">Low stock</span></div>
+    </div>
+    <div style="background: #FFFFFF; border: 1px solid #DCE3F0; border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+      <div style="width: 44px; height: 44px; border-radius: 50%; background: #9A3412; color: #FFFFFF; display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
+      </div>
+      <div style="display: flex; flex-direction: column"><span style="font-size: 30px; font-weight: 700; line-height: 1.1">2</span><span style="font-size: 14px; color: #4B5565">Out of stock</span></div>
+    </div>
+    <div style="background: #FFFFFF; border: 1px solid #DCE3F0; border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+      <div style="width: 44px; height: 44px; border-radius: 50%; background: #2563EB; color: #FFFFFF; display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 3h15v13H1zM16 8h4l3 3v5h-7"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+      </div>
+      <div style="display: flex; flex-direction: column"><span style="font-size: 30px; font-weight: 700; line-height: 1.1">3</span><span style="font-size: 14px; color: #4B5565">On order</span></div>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 10px">
+    <button type="button" style="min-height: 44px; padding: 0 20px; border-radius: 12px; border: 0; background: #2563EB; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600">All</button>
+    <button type="button" style="min-height: 44px; padding: 0 20px; border-radius: 12px; border: 1px solid #C9D3E6; background: #FFFFFF; color: #1E2530; font: inherit; font-size: 14px; font-weight: 500">Low stock</button>
+    <button type="button" style="min-height: 44px; padding: 0 20px; border-radius: 12px; border: 1px solid #C9D3E6; background: #FFFFFF; color: #1E2530; font: inherit; font-size: 14px; font-weight: 500">Out of stock</button>
+    <button type="button" style="min-height: 44px; padding: 0 20px; border-radius: 12px; border: 1px solid #C9D3E6; background: #FFFFFF; color: #1E2530; font: inherit; font-size: 14px; font-weight: 500">On order</button>
+    <button type="button" style="min-height: 44px; padding: 0 20px; border-radius: 12px; border: 1px solid #C9D3E6; background: #FFFFFF; color: #1E2530; font: inherit; font-size: 14px; font-weight: 500">Archived</button>
+  </div>
+
+  <div style="background: #FFFFFF; border: 1px solid #DCE3F0; border-radius: 18px; overflow-x: auto">
+    <div style="min-width: 640px">
+      <div style="display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.5fr) 28px; gap: 16px; padding: 14px 20px; background: #EEF2FA; font-size: 13px; font-weight: 600; color: #3A4659">
+        <span>Item</span><span>Category</span><span>In stock</span><span>Status</span><span></span>
+      </div>
+      <sc-for list="{{rows}}" as="row" hint-placeholder-count="6">
+        <div style="display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.5fr) 28px; gap: 16px; align-items: center; padding: 14px 20px; border-top: 1px solid #E6EBF4">
+          <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+            <span style="font-size: 15px; font-weight: 600">{{row.name}}</span>
+            <span style="font-size: 13px; color: #4B5565">{{row.sku}}</span>
+          </div>
+          <span style="justify-self: start; font-size: 13px; font-weight: 500; padding: 4px 10px; border-radius: 8px; background: #DBEAFE; color: #1E3A8A">{{row.category}}</span>
+          <span style="font-size: 15px; font-weight: 600">{{row.qty}}</span>
+          <span style="justify-self: start; display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: {{row.bg}}; color: {{row.fg}}">
+            <span style="width: 8px; height: 8px; border-radius: 50%; background: {{row.dot}}"></span>{{row.status}}
+          </span>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4B5565" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const low = { bg: '#FFEDD5', fg: '#7C2D12', dot: '#EA580C', status: 'Low stock' };
+    const out = { bg: '#9A3412', fg: '#FFFFFF', dot: '#FFFFFF', status: 'Out of stock' };
+    const ord = { bg: '#DBEAFE', fg: '#1E3A8A', dot: '#2563EB', status: 'On order · Oct 28' };
+    const ok = { bg: '#E8EDF5', fg: '#2F3B4F', dot: '#64748B', status: 'In stock' };
+    return {
+      rows: [
+        { name: 'Black ink cartridge 700 ml', sku: 'INK-BK-700', category: 'Ink', qty: '3 each', ...low },
+        { name: 'Cyan ink cartridge 700 ml', sku: 'INK-CY-700', category: 'Ink', qty: '9 each', ...ok },
+        { name: 'Gloss photo paper 24 in', sku: 'PAP-GL-24', category: 'Paper', qty: '4 rolls', ...ord },
+        { name: 'Matte vinyl 54 in', sku: 'VIN-MT-54', category: 'Vinyl', qty: '0 rolls', ...out },
+        { name: 'Laminate film 1.5 mil', sku: 'LAM-15', category: 'Laminate', qty: '11 rolls', ...ok },
+        { name: 'Cleaning swabs, pack of 50', sku: 'CLN-SW-50', category: 'Supplies', qty: '2 packs', ...low }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

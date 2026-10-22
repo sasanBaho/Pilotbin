@@ -42,7 +42,7 @@ export function Dialog({
         event.preventDefault();
         onCancel();
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-[440px] rounded-card border border-border bg-surface p-6 text-fg shadow-lg backdrop:bg-black/60"
+      className="m-auto w-[calc(100%-2rem)] max-w-[440px] rounded-card border border-border bg-surface p-6 text-fg shadow-lg backdrop:bg-backdrop"
     >
       {open ? (
         <div className="flex flex-col gap-4">

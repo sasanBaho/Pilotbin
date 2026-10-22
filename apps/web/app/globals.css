@@ -1,44 +1,94 @@
 @import 'tailwindcss';
 
 /*
- * Design tokens (docs/design/DESIGN_SYSTEM.md, option A: mostly blue, purple accents).
- * Components use these through Tailwind utilities (bg-primary, text-fg-muted, …), never raw hex.
- * Contrast ratios for every pair are listed in the design doc; all pass WCAG AA in both themes.
+ * Design tokens: the Dusk direction (D-078; docs/design/dusk). Components use these through
+ * Tailwind utilities (bg-primary, text-fg-muted, …), never raw hex. Every token has a dark value
+ * below. theme-contrast.test.ts checks the pairs in both themes (4.5:1 text, 3:1 large text,
+ * icons and control edges) and that no text token is darker than #1E2530; no-black.test.ts
+ * fails on pure black anywhere in the web app.
  */
 @theme {
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
-  --color-bg: #f8fafc;
+  /* Surfaces and text. Text is never darker than #1E2530; there is no pure black. */
+  --color-bg: #f3f6fb;
   --color-surface: #ffffff;
-  --color-surface-sunken: #f1f5f9;
-  --color-fg: #0f172a;
-  --color-fg-muted: #475569;
-  --color-border: #e2e8f0;
-  --color-border-strong: #64748b;
-  --color-disabled-fg: #475569;
-  --color-disabled-bg: #e2e8f0;
+  --color-surface-sunken: #eef2fa;
+  --color-fg: #1e2530;
+  --color-fg-muted: #4b5565;
+  --color-border: #dce3f0;
+  --color-border-strong: #c9d3e6;
+  /* A text field's edge needs 3:1 against the page (WCAG 1.4.11); the Dusk borders are lighter. */
+  --color-control-border: #6b778c;
+  --color-disabled-fg: #4b5565;
+  --color-disabled-bg: #e6eaf2;
 
-  --color-primary: #4f46e5;
-  --color-primary-hover: #4338ca;
+  /* Brand: navy header, blue primary. */
+  --color-navy: #172554;
+  --color-on-navy: #ffffff;
+  --color-on-navy-muted: #c7d4f5;
+  /* The logo tile on the navy header: white with the blue box, in both themes. */
+  --color-brand-tile: #ffffff;
+  --color-brand-tile-fg: #2563eb;
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
   --color-on-primary: #ffffff;
   --color-link: #2563eb;
-  --color-tint: #eff6ff;
-  --color-tint-fg: #1e40af;
-  --color-accent-tint: #f5f3ff;
-  --color-accent-tint-fg: #6d28d9;
+  --color-tint: #dbeafe;
+  --color-tint-fg: #1e3a8a;
+  --color-accent-tint: #e0e7ff;
+  --color-accent-tint-fg: #3730a3;
+
+  /* Attention: orange, for add actions, with ink text on it. */
+  --color-attention: #f97316;
+  --color-attention-hover: #fb923c;
+  --color-on-attention: #1e2530;
+  --color-attention-tint: #ffedd5;
+  --color-attention-tint-fg: #9a3412;
+
+  /* Stock states: a dot and a text label always go with the colour. */
+  --color-low-bg: #fff7ed;
+  --color-low-border: #fdba74;
+  --color-low-icon: #c2410c;
+  --color-low-fg: #7c2d12;
+  --color-out-bg: #9a3412;
+  --color-out-fg: #ffffff;
+
+  /* Section tiles (navigation and page headers): the tile and its icon. */
+  --color-tile-items: #2563eb;
+  --color-tile-items-fg: #ffffff;
+  --color-tile-catalog: #e0ecff;
+  --color-tile-catalog-fg: #1d4ed8;
+  --color-tile-activity: #ffedd5;
+  --color-tile-activity-fg: #9a3412;
+  --color-tile-members: #e0e7ff;
+  --color-tile-members-fg: #3730a3;
+  --color-tile-settings: #e6eaf2;
+  --color-tile-settings-fg: #334155;
+  --color-tile-home: #dbeafe;
+  --color-tile-home-fg: #1e3a8a;
 
   --color-danger: #b91c1c;
   --color-danger-fg: #991b1b;
   --color-danger-bg: #fef2f2;
   --color-success-fg: #166534;
   --color-success-bg: #f0fdf4;
-  --color-warning-fg: #92400e;
-  --color-warning-bg: #fffbeb;
-  --color-info-fg: #334155;
-  --color-info-bg: #f1f5f9;
+  --color-warning-fg: #7c2d12;
+  --color-warning-bg: #fff7ed;
+  --color-info-fg: #1e3a8a;
+  --color-info-bg: #eef4ff;
 
-  --radius-control: 8px;
-  --radius-card: 12px;
+  /* The modal backdrop and shadows are navy-tinted, never black. */
+  --color-backdrop: rgb(23 37 84 / 0.6);
+  --shadow-sm: 0 1px 2px 0 rgb(23 37 84 / 0.08);
+  --shadow: 0 1px 3px 0 rgb(23 37 84 / 0.12), 0 1px 2px -1px rgb(23 37 84 / 0.12);
+  --shadow-md: 0 4px 6px -1px rgb(23 37 84 / 0.12), 0 2px 4px -2px rgb(23 37 84 / 0.12);
+  --shadow-lg: 0 10px 15px -3px rgb(23 37 84 / 0.14), 0 4px 6px -4px rgb(23 37 84 / 0.14);
+  --shadow-xl: 0 20px 25px -5px rgb(23 37 84 / 0.16), 0 8px 10px -6px rgb(23 37 84 / 0.16);
+
+  --radius-control: 12px;
+  --radius-card: 18px;
+  --radius-tile: 10px;
 }
 
 /*
@@ -47,59 +97,86 @@
  * defined in light mode and the ring fell back to the text colour (invisible on white).
  */
 :root {
-  --color-focus-outer: #0f172a;
+  --color-focus-outer: #c2410c;
   --color-focus-inner: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --color-bg: #0f172a;
-    --color-surface: #1e293b;
-    --color-surface-sunken: #0b1220;
-    --color-fg: #f1f5f9;
-    --color-fg-muted: #cbd5e1;
-    --color-border: #334155;
-    --color-border-strong: #94a3b8;
-    --color-disabled-fg: #cbd5e1;
-    --color-disabled-bg: #334155;
+    --color-bg: #0b1220;
+    --color-surface: #141c2e;
+    --color-surface-sunken: #0f1726;
+    --color-fg: #e6ebf4;
+    --color-fg-muted: #aeb9cc;
+    --color-border: #26324a;
+    --color-border-strong: #34425e;
+    --color-control-border: #7a879e;
+    --color-disabled-fg: #aeb9cc;
+    --color-disabled-bg: #26324a;
 
-    --color-primary: #818cf8;
-    --color-primary-hover: #a5b4fc;
-    --color-on-primary: #1e1b4b;
+    --color-navy: #0f1a3d;
+    --color-on-navy: #ffffff;
+    --color-on-navy-muted: #c7d4f5;
+    --color-brand-tile: #ffffff;
+    --color-brand-tile-fg: #2563eb;
+    --color-primary: #60a5fa;
+    --color-primary-hover: #93c5fd;
+    --color-on-primary: #1e2530;
     --color-link: #93c5fd;
-    --color-tint: #172554;
-    --color-tint-fg: #bfdbfe;
-    --color-accent-tint: #2e1065;
-    --color-accent-tint-fg: #ddd6fe;
+    --color-tint: #1e3a8a;
+    --color-tint-fg: #dbeafe;
+    --color-accent-tint: #312e81;
+    --color-accent-tint-fg: #e0e7ff;
 
-    --color-focus-outer: #fcd34d;
-    --color-focus-inner: #0f172a;
+    --color-attention: #fb923c;
+    --color-attention-hover: #fdba74;
+    --color-on-attention: #1e2530;
+    --color-attention-tint: #431407;
+    --color-attention-tint-fg: #fed7aa;
+
+    --color-low-bg: #2a1407;
+    --color-low-border: #c2410c;
+    --color-low-icon: #fdba74;
+    --color-low-fg: #fed7aa;
+    --color-out-bg: #9a3412;
+    --color-out-fg: #ffffff;
+
+    --color-tile-items: #60a5fa;
+    --color-tile-items-fg: #1e2530;
+    --color-tile-catalog: #1e3a8a;
+    --color-tile-catalog-fg: #bfdbfe;
+    --color-tile-activity: #431407;
+    --color-tile-activity-fg: #fdba74;
+    --color-tile-members: #312e81;
+    --color-tile-members-fg: #c7d2fe;
+    --color-tile-settings: #26324a;
+    --color-tile-settings-fg: #cbd5e1;
+    --color-tile-home: #1e3a8a;
+    --color-tile-home-fg: #dbeafe;
+
+    --color-focus-outer: #fdba74;
+    --color-focus-inner: #0b1220;
 
     --color-danger: #fca5a5;
     --color-danger-fg: #fecaca;
     --color-danger-bg: #450a0a;
     --color-success-fg: #bbf7d0;
     --color-success-bg: #052e16;
-    --color-warning-fg: #fde68a;
-    --color-warning-bg: #451a03;
-    --color-info-fg: #e2e8f0;
-    --color-info-bg: #334155;
-  }
-}
+    --color-warning-fg: #fed7aa;
+    --color-warning-bg: #2a1407;
+    --color-info-fg: #dbeafe;
+    --color-info-bg: #172554;
 
-/* Decorative only (logo mark, header band, empty-state art); never behind body text. */
-@utility bg-brand-gradient {
-  background-image: linear-gradient(135deg, #2563eb 0%, #4f46e5 55%, #7c3aed 100%);
-  @media (prefers-color-scheme: dark) {
-    background-image: linear-gradient(135deg, #1d4ed8 0%, #4338ca 55%, #6d28d9 100%);
+    --color-backdrop: rgb(4 8 20 / 0.7);
   }
 }
 
 /*
  * Two-tone focus ring for keyboard users, on every control: an inner ring in the page colour,
- * then a dark (light theme) or amber (dark theme) outer ring. Neither is blue or purple, so it
- * never blends into the buttons. The outline survives Windows high-contrast mode.
+ * then a burnt-orange (light theme) or light-orange (dark theme) outer ring, the Dusk attention
+ * colour at a shade that holds 3:1 on the page. On the navy header the inner ring carries it.
+ * The outline survives Windows high-contrast mode.
  */
 :focus-visible {
   outline: 3px solid var(--color-focus-outer);

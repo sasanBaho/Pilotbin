@@ -32,7 +32,7 @@ export function TextArea({ label, error, hint, ref, rows = 3, ...props }: TextAr
         rows={rows}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy || undefined}
-        className="w-full min-w-0 rounded-control border border-border-strong bg-surface p-3 text-base text-fg disabled:bg-disabled-bg disabled:text-disabled-fg aria-invalid:border-2 aria-invalid:border-danger"
+        className="w-full min-w-0 rounded-control border border-control-border bg-surface p-3 text-base text-fg disabled:bg-disabled-bg disabled:text-disabled-fg aria-invalid:border-2 aria-invalid:border-danger"
         {...props}
       />
       {error ? (

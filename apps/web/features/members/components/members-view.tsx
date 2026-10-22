@@ -34,6 +34,7 @@ import { useInvites, useUsage, type PendingInvite } from '../queries/use-invites
 import { useMembers } from '../queries/use-members';
 import { ReauthCancelled, useRecentSignIn } from '../recent-sign-in';
 import { ConfirmDialog, type ConfirmRequest } from './confirm-dialog';
+import { PageHeader } from '../../../components/ui/page-header';
 
 const ROLE_LABEL = { manager: 'Manager', employee: 'Employee' } as const;
 type Notice = { tone: 'error' | 'success'; text: string };
@@ -176,7 +177,7 @@ function Members({ user }: { user: User }) {
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-8">
-      <h1 className="text-2xl leading-tight font-bold text-fg sm:text-3xl">Members</h1>
+      <PageHeader section="members" title="Members" />
       {notice ? (
         <FormAlert ref={noticeRef} tone={notice.tone}>
           {notice.text}
@@ -533,7 +534,12 @@ function InviteSection({
               <p className="text-sm text-fg-muted">You may be asked to confirm your password.</p>
             ) : null}
           </fieldset>
-          <Button type="submit" busy={busy} disabled={!canWrite || limitReached}>
+          <Button
+            type="submit"
+            variant="attention"
+            busy={busy}
+            disabled={!canWrite || limitReached}
+          >
             {busy ? 'Creating link…' : 'Create invite link'}
           </Button>
         </form>

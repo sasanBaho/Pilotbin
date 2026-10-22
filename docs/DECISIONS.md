@@ -971,6 +971,38 @@ The owner approved the slice 4 design note, confirmed its two choices, and added
 - **No total count:** the list shows how many items are loaded ("25 items shown") and a "Load more" button while any query branch returned a full page. A branch that returns a short page is done. Nothing else is read.
 - **Rollout:** indexes are deployed first and must be built before rules, functions and the web (runbook §13).
 
+### D-077 — reserved for the permission change (owner, 2026-10-22)
+All members create items and categories; only managers rename, archive or restore categories and archive or restore items. Not built yet: the change list goes to the owner first.
+
+### D-078 — UI foundation: the Dusk direction (owner, 2026-10-22)
+The owner chose the Dusk direction (mock-ups `docs/design/dusk/B-desktop.dc.html` and `B-phone.dc.html`, Items screen). It supersedes the option A look (D-056) on every screen. Restyle only: no behaviour changes and no new features.
+- **Layout:**
+  - A navy header with the logo tile (white, blue box), the name and the company, "Switch company" and the account.
+  - One navigation element: a white bottom bar on phones that becomes a white sidebar from 1024 px. Each entry has an icon in a tinted rounded tile; the current one is blue.
+  - The sign-in, onboarding, home and invite screens use the same navy header over a white card.
+  - Each section page's title has its tile (`PageHeader`).
+  - The nav order stays Dashboard, Members, Catalog, Settings, Activity; the Items entry arrives with slice 6.
+- **Tokens** (`apps/web/app/globals.css`, Tailwind v4 theme; components use only tokens). Light value, then dark:
+  - **Surfaces:** bg `#F3F6FB`/`#0B1220`; surface `#FFFFFF`/`#141C2E`; sunken `#EEF2FA`/`#0F1726`; borders `#DCE3F0`/`#26324A` and `#C9D3E6`/`#34425E`.
+  - **Text:** `#1E2530`/`#E6EBF4`; secondary `#4B5565`/`#AEB9CC`. No text is darker than `#1E2530`, and there's no pure black anywhere: shadows and the modal backdrop are navy-tinted.
+  - **Brand:** navy `#172554`/`#0F1A3D` with white and `#C7D4F5` text; primary `#2563EB`/`#60A5FA` (hover `#1D4ED8`/`#93C5FD`; on-primary white / `#1E2530`); selected tint `#DBEAFE` with `#1E3A8A` (dark `#1E3A8A` with `#DBEAFE`).
+  - **Attention** (add actions): `#F97316`/`#FB923C`, with `#1E2530` text in both themes.
+  - **Low stock:** tint `#FFF7ED`, border `#FDBA74`, icon `#C2410C`, text `#7C2D12` (dark `#2A1407`, `#C2410C`, `#FDBA74`, `#FED7AA`). **Out of stock:** `#9A3412` with white text, in both themes.
+  - **Section tiles:** items `#2563EB`+white; catalog `#E0ECFF`+`#1D4ED8`; activity `#FFEDD5`+`#9A3412`; members `#E0E7FF`+`#3730A3`; settings `#E6EAF2`+`#334155`; home (Dashboard) `#DBEAFE`+`#1E3A8A`; each with a dark pair.
+  - **Radii:** cards 18 px, controls 12 px, tiles 10 px. Touch targets stay at least 44 px (controls 48).
+  - **One addition to the brief:** a `control-border` token, `#6B778C`/`#7A879E`, for text fields, selects and the switch track. `#C9D3E6` is about 1.5:1 on white, below the 3:1 WCAG 1.4.11 asks for a field's edge. The Dusk borders stay for cards, rows and labelled buttons.
+  - **Focus ring:** two-tone. The inner ring is in the page colour; the outer is `#C2410C` (light) or `#FDBA74` (dark), the attention hue at a shade that holds 3:1. On the navy header the inner ring carries it.
+- **Buttons:** primary blue; `attention` orange for add actions ("Add category/supplier/location", "Add custom field", "Create invite link", "Create company"); confirm buttons in dialogs stay blue.
+- **Icons:** `lucide-react` **1.57.0**, pinned exactly in `apps/web` (owner-approved after the D-045 check).
+  - **Release:** published 2026-10-14, 8 days old; 1.58–1.61 were 2–6 days old and refused by the 7-day rule.
+  - **Supply chain:** ISC licence; SLSA v1 provenance; one maintainer (ericfennis); no dependencies; no install scripts; `sideEffects: false`. React 16–19 peer. No release-age exclusion written.
+  - **Size:** about 3.4 KB gzipped for 20 icons (1.8 KB for the first and the runtime, about 80 bytes per extra icon); 36 MB unpacked on disk, not shipped.
+  - **Use:** imported by name only. Decorative icons are `aria-hidden` and not focusable (the `Icon` wrapper); an icon-only control needs an `aria-label`; statuses keep a dot and a text label (from slice 6).
+- **Checks:**
+  - `theme-contrast.test.ts` reads `globals.css` and checks 36 pairs per theme: 4.5:1 for text; 3:1 for large text, icons, control edges and the primary colour on surfaces. It also checks the focus ring on page, card and navy header (one ring at 3:1), that every light token has a dark value, and that no text token is darker than `#1E2530`.
+  - `no-black.test.ts` scans every source and style file for `#000`, `rgb(0 0 0)`, the `black` keyword and `*-black` utilities.
+  - All 11 UI mutations were caught.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -1025,6 +1057,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-22 — D-078 added; D-077 reserved:** the Dusk UI foundation (tokens, shell, icons via lucide-react 1.57.0, contrast and no-black tests); D-077 is kept for the permission change.
 - **2026-10-22 — D-076 added:** Phase 3 slice 5 (item list query shapes in one module, 32 derived indexes with a guard test, prefix search and escaping, paging, read-cost budget, no total count).
 - **2026-10-22 — D-075 added:** Phase 3 slice 4 (item callables, initial movement and rules for `stockMovements`, active-only `itemCount`, SKU and unit rules, unit-change confirmation, owner's additions).
 - **2026-10-22 — D-074 added:** Phase 3 slice 3 (custom-field callables, fixed type, options archived never removed, labels unique, 25 active and 100 in all, the Custom fields tab).

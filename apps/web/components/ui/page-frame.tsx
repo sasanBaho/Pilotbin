@@ -1,32 +1,34 @@
+import { Package } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-/** The logo mark: the brand gradient is decorative, so it never sits behind text. */
-export function BrandMark() {
+import { Icon } from './icons';
+
+/** The logo on the navy header: a white tile with the blue box, the name, and the company. */
+export function BrandMark({ company }: { company?: string | null }) {
   return (
-    <span className="inline-flex items-center gap-2 font-bold text-fg">
+    <span className="inline-flex min-w-0 items-center gap-3">
       <span
         aria-hidden="true"
-        className="bg-brand-gradient grid size-7 flex-none place-items-center rounded-control"
+        className="grid size-9 flex-none place-items-center rounded-control bg-brand-tile text-brand-tile-fg"
       >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="#fff"
-          strokeWidth="2.25"
-          className="size-[18px]"
-        >
-          <path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9Zm0 0 2-5h12l2 5M9 13h6" />
-        </svg>
+        <Icon icon={Package} className="size-5" strokeWidth={2} />
       </span>
-      Pilotbin
+      <span className="flex min-w-0 flex-col">
+        <span className="text-lg leading-tight font-bold text-on-navy">Pilotbin</span>
+        {company ? (
+          <span className="truncate text-sm text-on-navy-muted" aria-label={`Company: ${company}`}>
+            {company}
+          </span>
+        ) : null}
+      </span>
     </span>
   );
 }
 
 /**
- * Single-column page used by the sign-in and onboarding screens: a thin gradient band, a header
- * with the logo (and optional account actions), and the content. Full width on phones; a
- * centred card from 640 px.
+ * Single-column page used by the home, sign-in and onboarding screens: the navy header with the
+ * logo (and optional account actions), then a white card on the page background. Full width on
+ * phones; a centred card from 640 px.
  */
 export function PageFrame({
   title,
@@ -39,12 +41,11 @@ export function PageFrame({
 }) {
   return (
     <div className="flex min-h-screen flex-col">
-      <div aria-hidden="true" className="bg-brand-gradient h-1.5" />
-      <header className="flex min-h-14 items-center justify-between gap-2 border-b border-border bg-surface px-4">
+      <header className="flex min-h-16 items-center justify-between gap-2 bg-navy px-4 py-3 sm:px-7">
         <BrandMark />
         {headerEnd}
       </header>
-      <main className="mx-auto flex w-full max-w-[440px] flex-col gap-6 px-4 py-6 sm:my-8 sm:rounded-card sm:border sm:border-border sm:bg-surface sm:p-8 sm:shadow-sm">
+      <main className="mx-auto flex w-full max-w-[440px] flex-col gap-6 px-4 py-6 sm:my-10 sm:rounded-card sm:border sm:border-border sm:bg-surface sm:p-8 sm:shadow-md">
         <h1 className="text-2xl leading-tight font-bold text-fg sm:text-3xl">{title}</h1>
         {children}
       </main>

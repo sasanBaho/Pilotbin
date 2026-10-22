@@ -39,9 +39,9 @@ export function Switch({
       />
       <span
         aria-hidden="true"
-        className="relative mt-0.5 inline-flex h-7 w-12 flex-none items-center rounded-full border-2 border-border-strong bg-surface-sunken transition-[background-color,border-color] peer-checked:border-primary peer-checked:bg-primary peer-focus-visible:shadow-[0_0_0_2px_var(--color-focus-inner)] peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--color-focus-outer)] peer-disabled:border-disabled-bg peer-disabled:bg-disabled-bg"
+        className="relative mt-0.5 inline-flex h-7 w-12 flex-none items-center rounded-full border-2 border-control-border bg-surface-sunken transition-[background-color,border-color] peer-checked:border-primary peer-checked:bg-primary peer-focus-visible:shadow-[0_0_0_2px_var(--color-focus-inner)] peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--color-focus-outer)] peer-disabled:border-disabled-bg peer-disabled:bg-disabled-bg"
       >
-        <span className="ml-0.5 size-5 rounded-full bg-border-strong group-has-checked:translate-x-5 group-has-checked:bg-on-primary group-has-disabled:bg-disabled-fg" />
+        <span className="ml-0.5 size-5 rounded-full bg-control-border group-has-checked:translate-x-5 group-has-checked:bg-on-primary group-has-disabled:bg-disabled-fg" />
       </span>
       <span className="flex flex-col">
         <span id={labelId} className="font-semibold text-fg">

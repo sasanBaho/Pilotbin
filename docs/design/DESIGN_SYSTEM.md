@@ -1,6 +1,8 @@
 # Pilotbin design system and task 8 flow (proposal, revision 2, 2026-10-20)
 
-Status: **adopted 2026-10-20 with option A** (D-056); the app's tokens live in `apps/web/app/globals.css`. Preview: open
+Status: **superseded on 2026-10-22 by the Dusk direction (D-078)**: navy header, blue primary, orange attention, mock-ups in [`dusk/`](dusk/). The tokens and their dark values live in `apps/web/app/globals.css` and are listed in DECISIONS D-078; contrast is checked by `apps/web/app/theme-contrast.test.ts`. What follows is the earlier proposal (option A, D-056), kept for its reasoning (§1) and screen flow (§5), which still apply.
+
+Previously: **adopted 2026-10-20 with option A** (D-056); the app's tokens live in `apps/web/app/globals.css`. Preview: open
 [`design-system-preview.html`](design-system-preview.html) in a browser (works offline). It has
 switches for option A or B and for light, dark or system theme, and shows both options side by
 side. Nothing here is product code yet.

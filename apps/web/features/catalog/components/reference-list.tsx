@@ -87,6 +87,7 @@ export function ReferenceList({
     <div className="flex flex-col gap-4">
       {canWrite ? (
         <Button
+          variant="attention"
           className="sm:w-auto sm:self-start"
           onClick={() => {
             setNotice(null);
