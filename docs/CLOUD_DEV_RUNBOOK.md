@@ -568,4 +568,6 @@ Run in this order, from the repo root. Nothing here changes a customer's access 
   - `extend-trial`, and the same date again;
   - suspend/unsuspend;
   - the audit trail.
-- **Not reported separately:** whether the deploy asked about an App Engine app (step 4), and the `gcloud scheduler jobs list` line (step 5). The check's forced runs went through the job, so the job exists and runs.
+- **The check printed nine `PASS` lines:** eight checks plus cleanup. An earlier report of "ten" was a miscount (owner).
+- **The job (step 5):** `firebase-schedule-sweepTrials-northamerica-northeast2`, `5 * * * *` (UTC), `ENABLED`.
+- **App Engine (step 4):** the deploy did not ask for an App Engine app (owner).
