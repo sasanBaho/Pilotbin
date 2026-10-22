@@ -42,6 +42,14 @@ import { runOperator } from './cli';
 import { Refusal } from './guards';
 import { adcEmail } from './identity';
 import { dateInZone, endOfDayMs } from './plans';
+import {
+  endingRun,
+  isTransient,
+  MIN_POLL_MS,
+  observe,
+  quietRunAfter,
+  type ObserveDeps,
+} from './sweep-runs';
 
 const PROJECT = 'pilotbin-dev';
 const REGION = FUNCTIONS_REGION;
@@ -50,6 +58,8 @@ const IDENTITY = 'https://identitytoolkit.googleapis.com/v1';
 const JOB = `projects/${PROJECT}/locations/${REGION}/jobs/firebase-schedule-sweepTrials-${REGION}`;
 const WAIT_MS = 4 * 60 * 1000;
 const POLL_MS = 5000;
+/** Log lines can take a minute or more to become readable; reads also back off on quota. */
+const LOG_WAIT_MS = 6 * 60 * 1000;
 const MIN_PASSWORD = 10;
 
 /** The checks, in the order they run; each prints exactly one PASS or FAIL line. */
@@ -176,7 +186,7 @@ async function postJson(
 }
 
 const sleep = (ms: number) =>
-  new Promise((resolve) => {
+  new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
   });
 
@@ -207,6 +217,8 @@ async function main(): Promise<void> {
     email: `cloud-check-${runId}-trials@example.com`,
   };
   let companyId: CompanyId | undefined;
+  /** When sweepTrials ended the test company's trial (set by the sweep check). */
+  let flippedAtMs: number | undefined;
   let appCheck = '';
   const outcomes: boolean[] = [];
 
@@ -256,10 +268,28 @@ async function main(): Promise<void> {
       },
     });
   };
+  /** Forces one run. A quota or transient error is retried with backoff, not a verdict. */
   const runSweep = async () => {
-    const res = await google(`https://cloudscheduler.googleapis.com/v1/${JOB}:run`, {});
-    return res.status === 200;
+    for (let attempt = 0, wait = MIN_POLL_MS; attempt < 4; attempt += 1, wait *= 2) {
+      const res = await google(`https://cloudscheduler.googleapis.com/v1/${JOB}:run`, {});
+      if (res.status === 200) return true;
+      if (!isTransient(res.status)) return false;
+      await sleep(wait);
+    }
+    return false;
   };
+  /** This job's run lines logged at or after `sinceMs`, oldest first (D-069, sweep-runs.ts). */
+  const runLogsSince =
+    (sinceMs: number): ObserveDeps['list'] =>
+    async () => {
+      const res = await google('https://logging.googleapis.com/v2/entries:list', {
+        resourceNames: [`projects/${PROJECT}`],
+        filter: `resource.type="cloud_run_revision" AND resource.labels.service_name="sweeptrials" AND jsonPayload.job="sweepTrials" AND timestamp>="${new Date(sinceMs).toISOString()}"`,
+        orderBy: 'timestamp asc',
+        pageSize: 50,
+      });
+      return { status: res.status, entries: res.body['entries'] };
+    };
   /** Runs an operator command on this check's own company; its output is not printed. */
   const operator = (args: string[]) =>
     runOperator(
@@ -342,6 +372,8 @@ async function main(): Promise<void> {
         if (Date.now() > deadline) return fixedDetail('not-expired');
         await sleep(POLL_MS);
       }
+      // When the run ended it (the run's own clock, written in the same transaction).
+      flippedAtMs = ((await subRef().get()).get('updatedAt') as Timestamp).toMillis();
       if ((await companyRef().get()).get('accessMode') !== 'read_only') {
         return fixedDetail('hint-mismatch');
       }
@@ -363,23 +395,48 @@ async function main(): Promise<void> {
     });
 
     await check(CHECKS.again, async () => {
-      if (!swept) return notRun;
-      const versionBefore = (await subRef().get()).get('version') as number;
-      const since = new Date().toISOString();
-      if (!(await runSweep())) return fixedDetail('scheduler-run');
-      say('… waiting for the second sweepTrials run to log');
-      const deadline = Date.now() + WAIT_MS;
-      for (;;) {
-        const logs = await google('https://logging.googleapis.com/v2/entries:list', {
-          resourceNames: [`projects/${PROJECT}`],
-          filter: `resource.type="cloud_run_revision" AND resource.labels.service_name="sweeptrials" AND jsonPayload.job="sweepTrials" AND timestamp>="${since}"`,
-          pageSize: 5,
-        });
-        if (logs.status !== 200) return countDetail('httpStatus', logs.status);
-        if (Array.isArray(logs.body['entries']) && logs.body['entries'].length > 0) break;
-        if (Date.now() > deadline) return fixedDetail('no-sweep-log');
-        await sleep(POLL_MS);
+      if (!swept || flippedAtMs === undefined) return notRun;
+      const flippedAt = flippedAtMs;
+      const deps: ObserveDeps = { list: runLogsSince(flippedAt), now: Date.now, sleep };
+      // 1. The run that ended the trial, by its own log line: the earliest at or after the
+      //    moment the trial ended that reports an expiry. Only then is a second run forced, so
+      //    the two can't overlap (one instance, concurrency 1).
+      say('… waiting for the ending run to log');
+      const ending = await observe(
+        deps,
+        (runs) => endingRun(runs, flippedAt),
+        Date.now() + LOG_WAIT_MS,
+      );
+      if (ending.kind === 'error') return countDetail('httpStatus', ending.status);
+      if (ending.kind === 'timeout') {
+        return fixedDetail(ending.throttled ? 'logs-throttled' : 'no-ending-run-log');
       }
+      const versionBefore = (await subRef().get()).get('version') as number;
+
+      // 2. A later run that ended nothing and failed nothing. Forced once; forced again (at most
+      //    twice more, a minute apart) if no such run appears, e.g. because a forced run met
+      //    the hourly one and was turned away, or a later run ended someone else's trial.
+      say('… forcing a second run and waiting for it to log');
+      if (!(await runSweep())) return fixedDetail('scheduler-run');
+      let forced = 1;
+      let lastForcedAt = Date.now();
+      const quiet = await observe(
+        deps,
+        (runs) => quietRunAfter(runs, ending.run),
+        Date.now() + LOG_WAIT_MS,
+        async () => {
+          if (forced < 3 && Date.now() - lastForcedAt >= 60_000 && (await runSweep())) {
+            forced += 1;
+            lastForcedAt = Date.now();
+          }
+        },
+      );
+      if (quiet.kind === 'error') return countDetail('httpStatus', quiet.status);
+      if (quiet.kind === 'timeout') {
+        return fixedDetail(quiet.throttled ? 'logs-throttled' : 'no-quiet-run-log');
+      }
+
+      // 3. And this company is exactly as the ending run left it.
       const unchanged =
         (await subRef().get()).get('version') === versionBefore &&
         (await auditOf('system')).length === 1 &&

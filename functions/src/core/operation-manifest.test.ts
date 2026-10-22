@@ -13,12 +13,13 @@ describe('operation manifest (D-032)', () => {
     );
   });
 
-  it('sweepTrials runs hourly at :05 UTC with no retries (D-069 decision 11)', () => {
+  it('sweepTrials runs hourly at :05 UTC, no retries, one instance handling one run (D-069)', () => {
     const endpoint = (
       callables.sweepTrials as unknown as {
         __endpoint: {
           scheduleTrigger?: { schedule?: string; timeZone?: string; retryConfig?: object };
           maxInstances?: number;
+          concurrency?: number;
           timeoutSeconds?: number;
         };
       }
@@ -26,7 +27,9 @@ describe('operation manifest (D-032)', () => {
     expect(endpoint.scheduleTrigger?.schedule).toBe('5 * * * *');
     expect(endpoint.scheduleTrigger?.timeZone).toBe('UTC');
     expect(endpoint.scheduleTrigger?.retryConfig).toMatchObject({ retryCount: 0 });
+    // One run at a time, as a courtesy; the guarantee is the in-transaction re-check (D-069).
     expect(endpoint.maxInstances).toBe(1);
+    expect(endpoint.concurrency).toBe(1);
     expect(endpoint.timeoutSeconds).toBe(540);
   });
 

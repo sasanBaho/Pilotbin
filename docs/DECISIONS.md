@@ -831,6 +831,16 @@ The design note for Phase 2 tasks 7 and 6 was approved with these answers. Task 
   - **Output:** an unexpected failure prints only an error code, never its message.
   - **New optional subscription fields:** `suspendedAt` and `suspendedFromStatus` (never `suspended`).
 - **Trials cloud check:** `scripts/operator/dist/cloud-check-trials.mjs`, `pilotbin-dev` only, its own account and company, PASS/FAIL details from the shared allowlist (runbook §11).
+- **One run at a time, and what actually guarantees it (amendment, 2026-10-21):** `sweepTrials` now has `concurrency: 1` as well as `maxInstances: 1`. 2nd-gen functions otherwise let one instance handle up to 80 requests at once, so `maxInstances: 1` alone did not stop two runs overlapping. With both, a run forced while another is going is turned away. That is a scheduling courtesy, not the guarantee: Cloud Run can briefly run more instances than its maximum, for example while a deploy rolls out. **The guarantee is each company's transaction**, which re-reads the trial with a fresh `now` and writes only if it is still due. It is tested with two overlapping runs over the same companies on the emulator (one audit entry and one event each).
+- **The trials check's "second run" step (amendment, 2026-10-21):** the first run against `pilotbin-dev` reported `FAIL … (httpStatus=429)` although the sweep behaved correctly: the logs show the ending run (expired 1) and the forced second run (expired 0, failed 0) four seconds apart.
+  - **Where the 429 came from:** in that step, only the Cloud Logging `entries:list` read can produce `httpStatus` (a failed scheduler trigger reports `scheduler-run`). That read is limited to 60 requests per minute per project, shared with every other log reader and impossible to raise. The check polled every 5 seconds and treated any non-200 as a failure.
+  - **A false PASS was also possible:** the check accepted any sweep log line written after it triggered the second run. The ending run logs at its very end, so its own line could satisfy the check.
+  - **Now** (`functions/src/operator/sweep-runs.ts`, unit-tested and mutation-checked):
+    - The ending run is identified by its own line: the earliest at or after the moment the trial ended (the subscription's `updatedAt`, written in the run's transaction) that reports an expiry.
+    - The second run is forced only after that line exists. It is forced again, at most twice more and a minute apart, if no qualifying run appears.
+    - PASS needs a later line with expired 0 and failed 0, and the company unchanged.
+    - Log reads happen at most every 10 seconds; 429 and 5xx back off (doubling, up to 60 s) and are never a verdict.
+    - A deadline reached while throttled reports `logs-throttled`; no qualifying line reports `no-ending-run-log` or `no-quiet-run-log`.
 - **Emulator:** the Functions emulator doesn't fire schedules ("function ignored because the pubsub emulator does not exist"). The emulator suite drives the real service through the test-only `probeSweepTrials`.
 
 ## 2. Stack review: where the required stack needs care (not rejected)

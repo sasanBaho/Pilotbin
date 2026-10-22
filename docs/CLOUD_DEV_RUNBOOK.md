@@ -513,7 +513,8 @@ Run in this order, from the repo root. Nothing here changes a customer's access 
    Expect one job, `firebase-schedule-sweepTrials-northamerica-northeast2`, with schedule `5 * * * *`, time zone `UTC` and state `ENABLED`. Don't edit or delete it in the console; the next deploy owns it.
 6. **Run the trials check: `cloud-check-trials`.**
    - **What it does:** creates one throwaway account (`cloud-check-<random>-trials@example.com`) and one test company. It ends that company's trial with the Admin SDK and checks that writes are already refused. It then forces the job twice: the first run must end the trial (status, hint, one system audit entry, one event), and the second must change nothing. Finally it runs `extend-trial`, then `extend-trial` again (no change), then `suspend-company` and `unsuspend-company`, all on its own company only. It checks the audit trail and deletes everything it made, even when a check fails.
-   - **How long:** usually 2–6 minutes; it waits up to 4 minutes for each job run.
+   - **How it watches the job:** through each run's log line. Cloud Logging allows only 60 log reads per minute per project, shared with anyone viewing the project's logs at the time, so the check reads at most every 10 seconds and backs off on `429`. The second run is forced only after the run that ended the trial has logged. The step passes only on a later run that reports `expired 0`, and only if the company is unchanged.
+   - **How long:** usually 3–8 minutes. It waits up to 4 minutes for the trial to end, then up to 6 minutes each for the two log lines.
    - **Side effect:** the job also ends any other overdue trial on `pilotbin-dev`. That is its normal work.
    - **Refuses:** any project but `pilotbin-dev`, emulator variables, a key file in `GOOGLE_APPLICATION_CREDENTIALS`, malformed inputs, and a non-interactive terminal. It never prints a token, a password, the debug token, the operator's email or the reason.
    1. **Create an App Check debug token**, as in §9 step 5.A.2.
@@ -537,7 +538,7 @@ Run in this order, from the repo root. Nothing here changes a customer's access 
         - the audit trail (who and why only in `operatorAuditLog`);
         - cleanup.
       - Exit code 0 only if every line is `PASS`.
-      - A `FAIL` detail comes from the same closed allowlist as §9 (`scripts/lib/check-detail.mjs`), e.g. `(not-expired)`, `(no-sweep-log)`, `(auditEntries=2)`.
+      - A `FAIL` detail comes from the same closed allowlist as §9 (`scripts/lib/check-detail.mjs`), e.g. `(not-expired)`, `(no-quiet-run-log)`, `(auditEntries=2)`.
    4. **Delete the debug token** afterwards (§9).
 7. **The operator commands, for your own use.** All three are dry runs unless you add `--apply`. With `--apply` they ask you to type the last 6 characters of the company ID, and they refuse if the subscription changed since it was shown.
    ```bash
@@ -553,3 +554,8 @@ Run in this order, from the repo root. Nothing here changes a customer's access 
    - the `gcloud scheduler jobs list` line;
    - the check's output, all lines;
    - any prompt you answered No to.
+
+### First run — 2026-10-21 (owner, against `pilotbin-dev`)
+- **`a second sweepTrials run changes nothing`:** `FAIL (httpStatus=429)`. The sweep was correct: the logs show the ending run (expired 1, 21:40:39 UTC), the forced second run (expired 0, failed 0, 21:40:43), and the hourly :05 run on its own.
+- **Where the 429 came from:** the check's own Cloud Logging read (quota). The check could also have passed on the ending run's own line.
+- **Fixed in the check (D-069 amendment).** `sweepTrials` also gained `concurrency: 1`, so the next deploy changes the function. Rerun steps 4 to 6 after it.
