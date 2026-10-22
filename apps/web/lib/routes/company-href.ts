@@ -8,6 +8,9 @@ import { isCompanyId, type CompanyId } from '@pilotbin/shared';
 export const COMPANY_QUERY_PARAM = 'company';
 
 const COMPANY_PAGES = {
+  items: '/c/items/',
+  item: '/c/items/item/',
+  newItem: '/c/items/new/',
   dashboard: '/c/dashboard/',
   members: '/c/members/',
   catalog: '/c/catalog/',
@@ -17,12 +20,21 @@ const COMPANY_PAGES = {
 
 export type CompanyPage = keyof typeof COMPANY_PAGES;
 
-export function companyHref(companyId: CompanyId, page: CompanyPage): string {
+/** Where a company opens: the item list (D-079). */
+export const COMPANY_HOME: CompanyPage = 'items';
+
+/** `extra` adds page parameters (an item ID, list filters); it can't replace the company. */
+export function companyHref(
+  companyId: CompanyId,
+  page: CompanyPage,
+  extra: Record<string, string> = {},
+): string {
   if (!isCompanyId(companyId)) {
     // Links are built from trusted state (membership docs), so this is a programming error.
     throw new Error('companyHref called with an invalid company ID');
   }
-  const query = new URLSearchParams({ [COMPANY_QUERY_PARAM]: companyId });
+  const query = new URLSearchParams(extra);
+  query.set(COMPANY_QUERY_PARAM, companyId);
   return `${COMPANY_PAGES[page]}?${query.toString()}`;
 }
 
@@ -31,6 +43,13 @@ export function isCompanyPage(pathname: string | null, page: CompanyPage): boole
   if (pathname === null) return false;
   const path = COMPANY_PAGES[page];
   return pathname === path || pathname === path.slice(0, -1);
+}
+
+/** Whether `pathname` is the page or below it (the items section's nav entry, D-079). */
+export function isWithinCompanyPage(pathname: string | null, page: CompanyPage): boolean {
+  if (pathname === null) return false;
+  const path = COMPANY_PAGES[page];
+  return pathname.startsWith(path) || pathname === path.slice(0, -1);
 }
 
 /**

@@ -84,19 +84,21 @@ beforeEach(() => {
 });
 
 describe('company navigation (D-068 decision 11)', () => {
-  it('links Dashboard and Members for this company, marking the current page', async () => {
+  it('links Items and Members for this company, marking the current page (D-079)', async () => {
     state.pathname = '/c/members/';
     const { container } = renderShell();
     const nav = screen.getByRole('navigation', { name: 'Company' });
-    expect(within(nav).getByRole('link', { name: 'Dashboard' }).getAttribute('href')).toBe(
-      `/c/dashboard/?company=${C}`,
+    expect(within(nav).getByRole('link', { name: 'Items' }).getAttribute('href')).toBe(
+      `/c/items/?company=${C}`,
     );
     const members = within(nav).getByRole('link', { name: 'Members' });
     expect(members.getAttribute('href')).toBe(`/c/members/?company=${C}`);
     expect(members.getAttribute('aria-current')).toBe('page');
     expect(
-      within(nav).getByRole('link', { name: 'Dashboard' }).getAttribute('aria-current'),
+      within(nav).getByRole('link', { name: 'Items' }).getAttribute('aria-current'),
     ).toBeNull();
+    // No Dashboard link until Phase 5 (D-079).
+    expect(within(nav).queryByRole('link', { name: 'Dashboard' })).toBeNull();
     await screen.findByText('entitlement: ready');
     await expectNoAxeViolations(container);
   });
@@ -113,7 +115,7 @@ describe('company navigation (D-068 decision 11)', () => {
       within(managerNav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Dashboard', 'Members', 'Catalog', 'Settings', 'Activity']);
+    ).toEqual(['Items', 'Catalog', 'Activity', 'Members', 'Settings']);
     expect(within(managerNav).getByRole('link', { name: 'Catalog' }).getAttribute('href')).toBe(
       `/c/catalog/?company=${C}`,
     );
@@ -130,7 +132,7 @@ describe('company navigation (D-068 decision 11)', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Dashboard', 'Members']);
+    ).toEqual(['Items', 'Members']);
     await screen.findByText('entitlement: ready');
   });
 });
@@ -261,5 +263,17 @@ describe('blocked company (D-068 §6, decision 5)', () => {
     await waitFor(() => {
       expect(state.replace).toHaveBeenCalledWith('/companies/');
     });
+  });
+});
+
+describe('the items entry (D-079)', () => {
+  it.each(['/c/items/', '/c/items/item/', '/c/items/new/'])('is current on %s', async (path) => {
+    state.pathname = path;
+    renderShell();
+    const nav = screen.getByRole('navigation', { name: 'Company' });
+    expect(within(nav).getByRole('link', { name: 'Items' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+    await screen.findByText('entitlement: ready');
   });
 });

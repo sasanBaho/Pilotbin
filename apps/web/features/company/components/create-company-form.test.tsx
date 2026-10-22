@@ -75,7 +75,7 @@ describe('CreateCompanyForm', () => {
     typeName('  Maple   Hardware ');
     submit();
     await waitFor(() => {
-      expect(nav.replace).toHaveBeenCalledWith(`/c/dashboard/?company=${ID}`);
+      expect(nav.replace).toHaveBeenCalledWith(`/c/items/?company=${ID}`);
     });
     const [input] = api.createCompany.mock.calls[0] as [Record<string, unknown>];
     expect(Object.keys(input).sort()).toEqual(['name', 'requestId', 'timezone']);
@@ -123,7 +123,7 @@ describe('CreateCompanyForm', () => {
     typeName('Maple Hardware');
     submit();
     await waitFor(() => {
-      expect(nav.replace).toHaveBeenCalledWith(`/c/dashboard/?company=${ID}`);
+      expect(nav.replace).toHaveBeenCalledWith(`/c/items/?company=${ID}`);
     });
     const ids = requestIds();
     expect(ids).toHaveLength(3);

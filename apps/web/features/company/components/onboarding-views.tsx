@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { companyHref } from '../../../lib/routes/company-href';
+import { COMPANY_HOME, companyHref } from '../../../lib/routes/company-href';
 import { useAuth } from '../../auth/auth-provider';
 import { onboardingDestination } from '../../invite/redirects';
 import { useMemberships } from '../queries/use-memberships';
@@ -29,7 +29,7 @@ export function OnboardingView() {
 
   useEffect(() => {
     if (toInvite !== null) router.replace(toInvite);
-    else if (only) router.replace(companyHref(only.companyId, 'dashboard'));
+    else if (only) router.replace(companyHref(only.companyId, COMPANY_HOME));
   }, [toInvite, only, router]);
 
   if (auth.status !== 'signed_in') return null;

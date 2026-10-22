@@ -222,6 +222,19 @@ Stress variants (nightly): 500–1,000 operations across 50 items; record retry 
 
 **Implemented (2026-10-22):** journey 3, catalog part, in `tests/e2e/journey-3-catalog.e2e.test.ts` (D-073): a manager adds a category and is refused the same name in other case and spacing; adds a supplier with contact details, clears the phone (checked in Firestore), archives it, is told an archived supplier has the name, and restores it; adds a location with two-line notes; keyboard moves between tabs. The audit log holds every action and no contact detail. An employee has no Catalog link and gets only the notice. **Custom fields (D-074):** a choice list with a duplicate option name (other case) is refused in the form; an unsaved row is removed; the field is renamed, one option renamed and one archived, with the option IDs checked unchanged in Firestore; the type is disabled when editing; the field is archived and restored. Also: no sideways scroll at 360 px; axe on every state; no request leaves for the network.
 
+**Implemented (2026-10-22):** journey 3, items part 6a, in `tests/e2e/journey-3-items.e2e.test.ts` (D-079). Items are made through the callables (the form is 6b).
+- **A manager:**
+  - sees the five-entry navigation;
+  - pages through 30 items ("30 items shown" announced; focus on item 26's link);
+  - sorts lowest first in one tap (the out-of-stock item leads);
+  - searches by SKU prefix (the sort is off, with the note);
+  - opens an item, archives and restores it, and returns to the list as it was;
+  - sees "No minimum" on the row and "No minimum set" on the page.
+- **An employee:** two nav entries, no Archived filter, no marker, no archive. On a phone the add button clears the bottom bar, the last row and "Load more".
+- **Also:** axe on every state; no sideways scroll at 360 px; no request leaves for the network.
+- **Component tests** cover the same rules, the names cache (three reads a session, sessionStorage, retry after failure, cleared on sign-out) and the list's address parameters.
+- **Mutation-checked:** 12 of 12.
+
 Critical journeys (each runs on mobile and desktop viewports):
 1. Sign up → verify (emulator) → create company → see trial banner/dashboard.
 2. Invite employee → accept in second browser context → employee sees inventory, cannot see manager screens/actions.

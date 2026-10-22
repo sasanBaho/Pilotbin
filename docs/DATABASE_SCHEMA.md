@@ -382,6 +382,8 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 | Custom fields (managers; item forms later) | `customFields`, limit 100 (the cap); sorted by `order` in the browser | one listener; at most 100 reads |
 | Custom-field checks (server) | `customFields` limit 101 inside the transaction (labels, the 25 / 100 caps) | at most 101 reads per create, rename or restore |
 | Unit-change check (server, D-075) | `stockMovements` where `itemId == X` limit 2, in the update transaction | at most 2 reads; automatic single-field index |
+| Item screens' names (D-079) | `categories`, `suppliers`, `locations`, limit 500 each, one-time | once per session per company, shared by the list and the item page |
+| Item page (D-079) | `items/{id}` get; `customFields` limit 100 | 1 + at most 100 reads |
 | Reference-data cap (server) | `count()` on one kind's collection inside the create transaction | 1 read per 1,000 entries |
 | Activity page (managers) | `auditLog` order by `createdAt desc`, `__name__ desc` limit 25, `startAfter(last document)` | automatic single-field index on `createdAt`; ties never repeat or skip (D-069) |
 | Inbox | `notifications` where `recipientUid==uid` order by `createdAt desc` limit 30 | unread count via `count()` with `isRead==false` |

@@ -14,10 +14,17 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const DIRS = ['app', 'components', 'features', 'lib'];
 const SELF = 'app/no-black.test.ts';
 
-const PATTERNS: Array<[string, RegExp]> = [
-  ['#000', /#000(?:000)?(?:ff)?\b/i],
-  ['rgb(0 0 0)', /rgba?\(\s*0\s*[, ]\s*0\s*[, ]\s*0\b/i],
-  ['the black keyword or a *-black utility', /(?:^|[\s"'`:;(])(?:[a-z:-]+-)?black\b/i],
+const UTILITY =
+  /(?:^|[\s"'`:])(?:bg|text|border|fill|stroke|from|to|via|ring|outline|decoration|shadow|divide|placeholder|caret|accent)-black\b/i;
+
+/** [label, pattern, applies to stylesheets only]. */
+const PATTERNS: Array<[string, RegExp, boolean]> = [
+  ['#000', /#000(?:000)?(?:ff)?\b/i, false],
+  ['rgb(0 0 0)', /rgba?\(\s*0\s*[, ]\s*0\s*[, ]\s*0\b/i, false],
+  ['a *-black utility', UTILITY, false],
+  // In a stylesheet the bare word can only be the colour; in code it may be product text
+  // ("Black ink"), so code is checked for utilities only.
+  ['the black keyword', /(?:^|[\s:,(])black\b/i, true],
 ];
 
 function files(dir: string): string[] {
@@ -31,9 +38,11 @@ function files(dir: string): string[] {
 /** Source without comments, so prose may mention the word. */
 const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-export function blackUses(text: string): string[] {
+export function blackUses(text: string, stylesheet = false): string[] {
   const body = code(text);
-  return PATTERNS.filter(([, re]) => re.test(body)).map(([label]) => label);
+  return PATTERNS.filter(([, re, cssOnly]) => (stylesheet || !cssOnly) && re.test(body)).map(
+    ([label]) => label,
+  );
 }
 
 describe('no pure black in the web app (D-078)', () => {
@@ -48,24 +57,29 @@ describe('no pure black in the web app (D-078)', () => {
 
   it('finds none', () => {
     const found = sources.flatMap((path) =>
-      blackUses(readFileSync(join(ROOT, path), 'utf8')).map((label) => `${path}: ${label}`),
+      blackUses(readFileSync(join(ROOT, path), 'utf8'), path.endsWith('.css')).map(
+        (label) => `${path}: ${label}`,
+      ),
     );
     expect(found).toEqual([]);
   });
 
   it.each([
-    ['color: #000;', true],
-    ['color: #000000;', true],
-    ['box-shadow: 0 0 2px rgb(0 0 0 / 0.2);', true],
-    ['rgba(0,0,0,0.5)', true],
-    ['color: black;', true],
-    ['className="text-black"', true],
-    ["'backdrop:bg-black/60'", true],
-    ['color: #0001aa;', false],
-    ['/* never black */ color: #1e2530;', false],
-    ['className="text-fg"', false],
-    ['const label = "Blacksmith tongs";', false],
-  ])('detects %s → %s', (text, expected) => {
-    expect(blackUses(text).length > 0).toBe(expected);
+    ['color: #000;', true, true],
+    ['color: #000000;', true, true],
+    ['box-shadow: 0 0 2px rgb(0 0 0 / 0.2);', true, true],
+    ['rgba(0,0,0,0.5)', false, true],
+    ['color: black;', true, true],
+    ['border: 1px solid black;', true, true],
+    ['className="text-black"', false, true],
+    ["'backdrop:bg-black/60'", false, true],
+    ['className="hover:border-black"', false, true],
+    ['color: #0001aa;', true, false],
+    ['/* never black */ color: #1e2530;', true, false],
+    ['className="text-fg"', false, false],
+    ["name: 'Black ink 700 ml', nameLower: 'black ink 700 ml'", false, false],
+    ['const label = "Blacksmith tongs";', false, false],
+  ])('detects %s (stylesheet: %s) → %s', (text, stylesheet, expected) => {
+    expect(blackUses(text, stylesheet).length > 0).toBe(expected);
   });
 });

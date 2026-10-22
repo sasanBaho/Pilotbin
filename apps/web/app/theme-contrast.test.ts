@@ -74,6 +74,7 @@ const PAIRS: Array<[string, string, number]> = [
   ['warning-fg', 'warning-bg', TEXT],
   ['info-fg', 'info-bg', TEXT],
   ['disabled-fg', 'disabled-bg', TEXT],
+  ['fg-muted', 'disabled-bg', TEXT],
   // Icons and control edges (WCAG 1.4.11).
   ['low-icon', 'low-bg', LARGE],
   ['brand-tile-fg', 'brand-tile', LARGE],

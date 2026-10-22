@@ -12,7 +12,7 @@ import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { TextField } from '../../../components/ui/text-field';
 import { ROUTES } from '../../../lib/routes/app-routes';
-import { companyHref } from '../../../lib/routes/company-href';
+import { COMPANY_HOME, companyHref } from '../../../lib/routes/company-href';
 import { refreshUser, signOutUser } from '../../auth/api/auth-client';
 import { createCompany, deviceTimeZone } from '../api/company-client';
 import { clearPendingRequestId, pendingRequestId } from '../api/pending-request';
@@ -63,7 +63,7 @@ export function CreateCompanyForm({ user, hasCompanies }: { user: User; hasCompa
         requestId: pendingRequestId(user.uid, name),
       });
       clearPendingRequestId(user.uid);
-      router.replace(companyHref(companyId, 'dashboard'));
+      router.replace(companyHref(companyId, COMPANY_HOME));
     } catch (error) {
       const failure = createCompanyFailure(error);
       switch (failure.kind) {

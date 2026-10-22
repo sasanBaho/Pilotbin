@@ -15,7 +15,7 @@ const AXE = readRepoFile(
 const AUTH = `http://${emulators.auth.host}:${String(emulators.auth.port)}`;
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 export const PASSWORD = 'correct-horse-battery';
-export const COMPANY_URL = /\/c\/dashboard\/\?company=[0-9a-f]{32}$/;
+export const COMPANY_URL = /\/c\/items\/\?company=[0-9a-f]{32}$/;
 
 export async function axeViolations(page: Page): Promise<string[]> {
   await page.addScriptTag({ content: AXE });

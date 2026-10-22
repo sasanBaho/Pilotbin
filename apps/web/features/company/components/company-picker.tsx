@@ -1,4 +1,4 @@
-import { companyHref } from '../../../lib/routes/company-href';
+import { COMPANY_HOME, companyHref } from '../../../lib/routes/company-href';
 import type { CompanyChoice } from '../queries/use-memberships';
 
 const ROLE_LABEL = { manager: 'Manager', employee: 'Employee' } as const;
@@ -10,7 +10,7 @@ export function CompanyPicker({ companies }: { companies: CompanyChoice[] }) {
       {companies.map((company) => (
         <li key={company.companyId}>
           <a
-            href={companyHref(company.companyId, 'dashboard')}
+            href={companyHref(company.companyId, COMPANY_HOME)}
             className="flex min-h-16 items-center gap-3 rounded-control border border-border-strong bg-surface px-4 py-3 text-fg hover:bg-surface-sunken"
           >
             <span

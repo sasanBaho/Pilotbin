@@ -6,7 +6,12 @@ import type { ReactNode } from 'react';
 import { SectionTile, type Section } from '../../../components/ui/icons';
 import { BrandMark } from '../../../components/ui/page-frame';
 import { ROUTES } from '../../../lib/routes/app-routes';
-import { companyHref, isCompanyPage, type CompanyPage } from '../../../lib/routes/company-href';
+import {
+  companyHref,
+  isCompanyPage,
+  isWithinCompanyPage,
+  type CompanyPage,
+} from '../../../lib/routes/company-href';
 import { useAuth } from '../../auth/auth-provider';
 import { useActiveCompany } from '../company-context';
 import { EntitlementContext, useEntitlementLoader } from '../entitlement-context';
@@ -16,16 +21,25 @@ import { BlockedScreen } from './blocked-screen';
 import { TrialBanner } from './trial-banner';
 
 /**
- * Catalog, Settings and Activity are offered to managers only (D-068 decision 11, D-069 decision
- * 10, D-073); the pages and the server (callables, rules) check again.
+ * Items first and the landing page (D-079); Catalog, Activity and Settings for managers only
+ * (D-068 decision 11, D-069 decision 10, D-073); the pages and the server check again. Five
+ * entries at most, for the phone bar. The Dashboard keeps its address but has no link until
+ * Phase 5.
  */
 const NAV: Array<{ page: CompanyPage; label: string; section: Section; managersOnly?: true }> = [
-  { page: 'dashboard', label: 'Dashboard', section: 'home' },
-  { page: 'members', label: 'Members', section: 'members' },
+  { page: 'items', label: 'Items', section: 'items' },
   { page: 'catalog', label: 'Catalog', section: 'catalog', managersOnly: true },
-  { page: 'settings', label: 'Settings', section: 'settings', managersOnly: true },
   { page: 'activity', label: 'Activity', section: 'activity', managersOnly: true },
+  { page: 'members', label: 'Members', section: 'members' },
+  { page: 'settings', label: 'Settings', section: 'settings', managersOnly: true },
 ];
+
+/** Items is current on the list and on every item page. */
+const isCurrent = (pathname: string | null, page: CompanyPage) =>
+  page === 'items' ? isWithinCompanyPage(pathname, page) : isCompanyPage(pathname, page);
+
+/** Where a page may put header content (the item search, D-079); hidden while empty. */
+export const HEADER_SLOT_ID = 'company-header-slot';
 
 /**
  * Every /c page (inside CompanyGate): the company name and switcher, the company navigation,
@@ -49,6 +63,10 @@ export function CompanyShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-screen flex-col">
         <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-navy px-4 py-3 lg:px-7">
           <BrandMark company={header.name} />
+          <div
+            id={HEADER_SLOT_ID}
+            className="order-last w-full empty:hidden lg:order-none lg:w-auto lg:max-w-md lg:flex-1"
+          />
           <nav aria-label="Account" className="flex items-center gap-1">
             <a
               href={ROUTES.companies}
@@ -68,7 +86,7 @@ export function CompanyShell({ children }: { children: ReactNode }) {
           >
             <ul className="flex justify-around lg:flex-col lg:justify-start lg:gap-1.5">
               {items.map(({ page, label, section }) => {
-                const current = isCompanyPage(pathname, page);
+                const current = isCurrent(pathname, page);
                 return (
                   <li key={page} className="flex-1 lg:flex-none">
                     <a

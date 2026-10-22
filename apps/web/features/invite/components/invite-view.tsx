@@ -8,7 +8,7 @@ import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { PageFrame } from '../../../components/ui/page-frame';
 import { ROUTES } from '../../../lib/routes/app-routes';
-import { companyHref } from '../../../lib/routes/company-href';
+import { COMPANY_HOME, companyHref } from '../../../lib/routes/company-href';
 import { refreshUser, signOutUser } from '../../auth/api/auth-client';
 import { useAuth } from '../../auth/auth-provider';
 import { LoadErrorScreen, LoadingScreen } from '../../company/components/access-screens';
@@ -119,7 +119,7 @@ export function InviteView() {
           <p className="text-fg">
             {joined ? `You're ${ROLE[role]} of ${companyName}.` : 'Nothing has changed.'}
           </p>
-          <a className={primaryLink} href={companyHref(companyId, 'dashboard')}>
+          <a className={primaryLink} href={companyHref(companyId, COMPANY_HOME)}>
             Open {companyName}
           </a>
         </div>

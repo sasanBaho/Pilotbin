@@ -35,7 +35,7 @@ const AXE = readRepoFile(
 const AUTH = `http://${emulators.auth.host}:${String(emulators.auth.port)}`;
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 const PASSWORD = 'correct-horse-battery';
-const COMPANY_URL = /\/c\/dashboard\/\?company=[0-9a-f]{32}$/;
+const COMPANY_URL = /\/c\/items\/\?company=[0-9a-f]{32}$/;
 
 let env: RulesTestEnvironment;
 let site: { url: string; close: () => Promise<void> };
@@ -162,7 +162,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 1 on %s', (name, viewport) => 
     await page.getByLabel('Company name').fill('  Maple   Hardware ');
     await page.getByRole('button', { name: 'Create company' }).click();
     await page.waitForURL(COMPANY_URL);
-    await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
+    await page.getByRole('heading', { name: 'Items' }).waitFor();
     await page.getByText('Maple Hardware', { exact: true }).waitFor();
     expect(await axeViolations(page)).toEqual([]);
 

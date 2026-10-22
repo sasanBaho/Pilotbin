@@ -1012,8 +1012,34 @@ The owner chose the Dusk direction (mock-ups `docs/design/dusk/B-desktop.dc.html
   - **Use:** imported by name only. Decorative icons are `aria-hidden` and not focusable (the `Icon` wrapper); an icon-only control needs an `aria-label`; statuses keep a dot and a text label (from slice 6).
 - **Checks:**
   - `theme-contrast.test.ts` reads `globals.css` and checks 36 pairs per theme: 4.5:1 for text; 3:1 for large text, icons, control edges and the primary colour on surfaces. It also checks the focus ring on page, card and navy header (one ring at 3:1), that every light token has a dark value, and that no text token is darker than `#1E2530`.
-  - `no-black.test.ts` scans every source and style file for `#000`, `rgb(0 0 0)`, the `black` keyword and `*-black` utilities.
+  - `no-black.test.ts` scans every source and style file for `#000`, `rgb(0 0 0)` and `*-black` utilities, and stylesheets also for the bare `black` keyword (in code that word can be product text, such as "Black ink"; narrowed in 6a, D-079).
   - All 11 UI mutations were caught.
+
+### D-079 — Items UI, part 6a: the list and an item's page (owner-approved design, 2026-10-22)
+The owner approved the slice 6 design note, its three confirmations, and four additions for 6a (marked ★).
+- **Navigation:** Items is the first entry and the page a company opens on (`COMPANY_HOME`, after sign-in, onboarding, the picker, creating a company and accepting an invite).
+  - Managers: Items, Catalog, Activity, Members, Settings. Employees: Items, Members.
+  - Items replaces the empty Dashboard placeholder in the five-entry phone bar; `/c/dashboard/` keeps its address with no link until Phase 5. The Items entry stays current on an item's pages.
+- **The list (`/c/items/`, every member):**
+  - **Search:** in the navy header (a header slot in the shell), 300 ms after typing stops.
+  - **Show:** All, Low stock, and Archived (managers only; an address asking an employee for archived items gives them the active list).
+  - **Filter by:** one choice of category, supplier or location.
+  - **Sort:** Name, ★ **Lowest stock first** (one tap; there's no Out of stock filter yet) and Recently updated. During a search the sort is disabled with the note "Search results are in name order: name matches first, then SKU matches".
+  - **Address:** search, show, filter and sort live in it, so "All items" on an item's page returns to the list as it was.
+  - **Rows:** a card on phones and a table row from 1024 px. Each row is one link with the name, SKU, category, quantity and unit, and a status label (a dot and text: In stock, Low stock, Out of stock at 0 or below, Archived; shared `itemStatus`). ★ Managers see a "No minimum" marker on active items without one.
+  - **States:** loading, error with retry, no items yet, nothing matches (with "Clear search and filters", keeping the sort), "Load more", and the screen cap ("Showing the first 200…"). In a read-only company Add is hidden with a note.
+  - ★ **"Load more":** the count of items shown is a live region ("50 items shown"), and focus moves to the first new item's link.
+  - ★ **The phone add button** sits above the bottom bar, and the list keeps room for it, so it never covers the last row, the "Load more" button or the bar (E2E checks the geometry).
+  - The mock's count cards and the Out of stock and On order filters wait for queries that support them (owner confirmed).
+- **An item's page (`/c/items/item/?item=…`, every member):** the quantity and status; category, supplier and location (an archived one says so); minimum, reorder level and decimals; the description; custom values through the shared D-072 rules (an archived option says so); who added it and when.
+  - ★ Managers see "No minimum set. Low stock isn't tracked for this item."; employees see "Not set".
+  - **Managers** archive (confirmed first) and restore. A refusal is explained: the item limit, a SKU taken meanwhile, a missing item. **Edit comes with the form in 6b.**
+  - "Add item" points to `/c/items/new/`, a placeholder until 6b.
+- ★ **Names once per session:** category, supplier and location names are read once per session per company, three one-time reads of at most 500 each. They're kept in memory and `sessionStorage`, shared by the list and the item page, refreshed after a failed read, and cleared on sign-out. 6b's "New category" will add to the cache without a read.
+- **Reads:**
+  - list pages as D-076 (at most 25, or 50 for a search);
+  - the names once per session;
+  - an item's page: 1 read, plus the custom-field definitions (at most 100).
 
 ## 2. Stack review: where the required stack needs care (not rejected)
 
@@ -1069,6 +1095,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-22 — D-079 added:** items UI part 6a (Items as the landing page and first nav entry, the list with search, show, filter and sort, one-tap lowest stock, the item page, names once per session, Load more announced, the phone add button clear of the list).
 - **2026-10-22 — D-077 added:** employees create items (without stock levels, `STOCK_LEVELS_MANAGERS_ONLY`) and categories; editing, archiving and restoring stay with managers; `unit.added` audit entries.
 - **2026-10-22 — D-078 added; D-077 reserved:** the Dusk UI foundation (tokens, shell, icons via lucide-react 1.57.0, contrast and no-black tests); D-077 is kept for the permission change.
 - **2026-10-22 — D-076 added:** Phase 3 slice 5 (item list query shapes in one module, 32 derived indexes with a guard test, prefix search and escaping, paging, read-cost budget, no total count).

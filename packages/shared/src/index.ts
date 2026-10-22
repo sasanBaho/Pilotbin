@@ -24,6 +24,7 @@ export * from './schemas/reference-data';
 export * from './schemas/custom-fields';
 export * from './inventory/custom-values';
 export * from './inventory/item-list';
+export * from './inventory/item-status';
 export * from './schemas/items';
 export * from './schemas/movements';
 export * from './schemas/registry';

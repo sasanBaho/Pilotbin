@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { ROUTES } from '../../../lib/routes/app-routes';
 import { signOutUser } from '../../auth/api/auth-client';
+import { clearReferenceNames } from '../../items/queries/reference-names';
 
 /** Header end, on the navy header: who is signed in, and a way out. */
 export function AccountActions({ email }: { email: string | null }) {
@@ -15,6 +16,7 @@ export function AccountActions({ email }: { email: string | null }) {
     setBusy(true);
     try {
       await signOutUser();
+      clearReferenceNames();
       router.replace(ROUTES.login);
     } finally {
       setBusy(false);
