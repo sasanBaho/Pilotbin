@@ -236,6 +236,20 @@ describe('invite → accept (D-067)', () => {
       body: { result: { revoked: false } },
     });
     expect(await usage()).toMatchObject({ pendingInviteCount: 0 });
+    // Exactly one invite.revoked entry (the no-op revoke writes none): who, which invite, the
+    // role, and never the email.
+    const revoked = (await list(`companies/${COMPANY_A}/auditLog`)).filter(
+      (e) => e['action'] === 'invite.revoked',
+    );
+    expect(revoked).toHaveLength(1);
+    expect(revoked[0]).toMatchObject({
+      actorType: 'user',
+      actorUid: actors.alice.uid,
+      targetType: 'invite',
+      targetId: inv.inviteId,
+      metadata: { inviteId: inv.inviteId, role: 'employee' },
+    });
+    expect(JSON.stringify(revoked[0])).not.toContain('pat@example.com');
   });
 
   it('an expired invite is refused and marked expired, freeing its place', async () => {

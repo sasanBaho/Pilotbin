@@ -177,7 +177,7 @@ Stress variants (nightly): 500–1,000 operations across 50 items; record retry 
 
 ## 9. End-to-end tests (Playwright against emulators)
 
-**Implemented (2026-10-20):** journey 1, partial (no trial banner until Phase 2), in `tests/e2e/journey-1.e2e.test.ts`, run by `pnpm test:e2e` (`scripts/run-e2e.mjs`) and by the CI `e2e` job.
+**Implemented (2026-10-20):** journey 1, in `tests/e2e/journey-1.e2e.test.ts`. A new company has a 30-day trial, so the trial banner (shown from 7 days before the end) is not on its dashboard; the banner is covered by `journey-2-settings` (D-068). Run by `pnpm test:e2e` (`scripts/run-e2e.mjs`) and by the CI `e2e` job.
 - **Tool:** `playwright-core` with the system Chrome (D-045), at 360 px and 1280 px.
 - **Emulators only:** `run-e2e.mjs` builds the site with every public variable set explicitly and refuses a non-demo project. The browser aborts, and the test fails on, any request that doesn't go to 127.0.0.1.
 - **No real email:** the email is verified through the Auth emulator's admin API.

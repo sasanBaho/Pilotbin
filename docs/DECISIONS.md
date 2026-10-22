@@ -87,7 +87,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 ### D-013 — Search: prefix queries on normalized fields in MVP
 - **Decision:** `nameLower` / `skuLower` prefix range queries + facet filters with composite indexes; very small catalogs may filter client-side after a paginated load.
 - **Alternatives:** Algolia/Typesense/Meilisearch (cost + dependency), Firestore full-text (not available).
-- **Trade-offs:** No "contains" search in MVP. Revisit if user feedback demands it (U-009).
+- **Trade-offs:** No "contains" search in MVP (accepted, U-009 resolved). Revisit if user feedback demands it.
 
 ### D-014 — UI stack: Tailwind CSS + Radix UI primitives with shadcn-style copied components; React Hook Form + Zod; no global state library
 - **Decision:** Accessible primitives (dialogs, menus, comboboxes) from Radix; owned component source in `components/ui`. Firestore SDK snapshot listeners wrapped in small typed hooks. Add TanStack Query only if callable-mutation caching proves necessary.
@@ -310,7 +310,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - `pnpm seed:emulator` seeds a running emulator.
   - The fixture is validated by a shared unit test; the emulator suite runs the real script.
   - Not yet written: `operatorAuditLog` (it lands with the operator scripts).
-- **To confirm:** the trial plan limits are placeholders (`maxItems` 500, `maxMembers` 10, `maxImportFileMb` 10, `maxStorageMb` 1024); `maxImportRows` 5000 and `maxCustomFields` 25 follow the docs. The default unit list was replaced by the owner's 52-unit list with per-unit precision (D-049). `defaultTimezone` is seeded but unused (the browser supplies the timezone, D-035).
+- **Trial plan limits (confirmed as placeholders by the owner, 2026-10-22, D-071):** they stay placeholders for now (`maxItems` 500, `maxMembers` 10, `maxImportFileMb` 10, `maxStorageMb` 1024); `maxImportRows` 5000 and `maxCustomFields` 25 follow the docs. The default unit list was replaced by the owner's 52-unit list with per-unit precision (D-049). `defaultTimezone` is seeded but unused (the browser supplies the timezone, D-035).
 
 ### D-049 — Units carry a default precision; list cap 100; "Other" units in the item form (owner, 2026-10-19)
 - **Shape (owner chose option A):**
@@ -337,8 +337,8 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - The label is validated: trimmed, ≤ 40 characters, no control characters, unique ignoring case.
   - The server adds `{ label, precision }` to the company's unit list in the same transaction as the item write, subject to the 100-unit cap.
   - Custom labels are sanitized on export like any other cell (FR-LIFE-05).
-  - **Interpretations to confirm:** a typed label that matches an existing unit ignoring case uses that existing unit (and its list precision as the default) instead of failing. At the cap, the item write is refused with a stable error, and nothing is written.
-- **Not done now:** the control-character rule belongs to the Phase 3 "Other" validation. `unitLabelSchema` currently normalizes whitespace but does not reject other control characters; Phase 3 adds that to the shared label schema, so seeded and custom labels follow one rule.
+  - **Confirmed (owner, 2026-10-22, D-071):** a typed label that matches an existing unit ignoring case uses that existing unit (and its list precision as the default) instead of failing. At the cap, the item write is refused with a stable error, and nothing is written.
+- **Control characters:** done. The shared `unitLabelSchema` rejects control and format characters, and labels that start like a spreadsheet formula (D-067), so seeded and custom labels follow one rule.
 
 ### D-050 — Phase 1 task 6: Firestore rules v1; plans server-only; verified email for every client read (owner, 2026-10-19)
 - **Plans are not client-readable** (owner instruction for task 6). This supersedes "R(any signed-in user)" in DATABASE_SCHEMA §3.26 and §8: like `platformConfig` (D-040), `plans/*` has no client access, and the UI gets plan details (names, limits) from callables. The registry entry is `read: 'none'`, and the unused `'signed_in'` read level is removed.
@@ -630,14 +630,14 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   Company deletion (Phase 8) follows the same rule.
 - **Otherwise** the call is refused with a code that tells the UI to ask the user to sign in again (added with the member callables).
 
-### D-065 — Trial banner and `sweepTrials`; "employee policy" dropped from the MVP settings page (owner, 2026-10-20)
+### D-065 — Trial banner and `sweepTrials`; "employee policy" dropped (owner, 2026-10-20; confirmed 2026-10-22)
 - **Banner:** shown from **7 days** before `trialEndsAt` (`platformConfig.trialBannerDays`), and always while the company is read-only.
 - **`sweepTrials`:** a scheduled function running **hourly** in `northamerica-northeast2`. Cloud Scheduler supports that region ("Toronto, Ontario, Canada", Cloud Scheduler locations page, checked 2026-10-20). It only updates `status`/`accessMode` and emits events: access is already enforced without it (D-059).
 - **"Employee policy":** the plan mentions it twice:
   - Phase 2 task 5 ("settings page (name, timezone, units, employee policy)");
   - Phase 4 task 2 ("`adjustStock` (…, negative-stock rule, employee policy)").
 
-  Nothing in PRODUCT_SPEC, DATABASE_SCHEMA, ARCHITECTURE or SECURITY defines it. Employee permissions are fixed by the role matrix (PRODUCT_SPEC §2), and the only stock-related company setting is "allow negative stock" (FR-STK-05). **Proposed: drop it from the MVP settings page,** pending owner confirmation. The Phase 4 mention reads as the role-matrix check in `adjustStock`.
+  Nothing in PRODUCT_SPEC, DATABASE_SCHEMA, ARCHITECTURE or SECURITY defines it. Employee permissions are fixed by the role matrix (PRODUCT_SPEC §2), and the only stock-related company setting is "allow negative stock" (FR-STK-05). **Dropped everywhere (owner, 2026-10-22, D-071):** from the settings page and from Phase 4 task 2. `adjustStock` applies the role matrix and the negative-stock rule only.
 
 ### D-066 — Rate limiting: design and failure handling (owner, 2026-10-20)
 Phase 2 slice 2a. Implements D-062 and supersedes the D-037 stub.
@@ -873,6 +873,13 @@ The design note for Phase 2 tasks 7 and 6 was approved with these answers. Task 
   - Old `company.updated` entries drop the phone and address words, and say "updated the company details" when nothing else changed (owner's answer 4).
   - The migration's own entry reads "Pilotbin moved follow-up timing to days, …".
 
+### D-071 — Phase 2 closeout decisions (owner, 2026-10-22)
+1. An "Other" unit label that matches an existing unit ignoring case uses that unit, with its list precision as the default (resolves D-049).
+2. At the 100-unit cap, the item write is refused with a stable error and nothing is written (resolves D-049).
+3. Prefix-only search is accepted for the MVP (resolves U-009; D-013 stands).
+4. The trial plan limits stay placeholders for now, including `maxItems` 500 (resolves the D-048 note).
+5. "Employee policy" is dropped everywhere: the settings page and Phase 4 task 2 (resolves D-065).
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -900,7 +907,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 | **U-006** | Behavior for `suspended` companies (operator-set; full block vs read-only+export). | Blocked, but managers may still request export | Fairness vs abuse handling. |
 | ~~U-007~~ | Explicit company owner role | **Resolved (owner, 2026-10-18):** no separate owner; any manager can delete the company's data and account (re-auth + typed confirmation + cancellable grace). | — |
 | **U-008** | Offline stock adjustments in the shop floor (poor Wi-Fi)? | Online-only MVP | Large complexity jump if required. |
-| **U-009** | Is prefix-only search acceptable for MVP? | Yes | Customer expectation. |
+| ~~U-009~~ | Is prefix-only search acceptable for MVP? | **Resolved (owner, 2026-10-22, D-071):** yes, prefix-only search for the MVP. | — |
 | ~~U-010~~ | Employee export / history visibility | **Resolved:** employees cannot export; employees can see all stock history. | — |
 | **U-011** | Email provider (Resend/Postmark/SendGrid/Firebase Extension) and SMS provider (Twilio etc.) for later phases; plan pricing and currency (CAD?). | Deferred | Cost, templates, deliverability. |
 | **U-012** | Pricing model shape (per company flat tiers by item/member limits?). | Configurable; seed `trial` + placeholder tiers | Drives plan limit data model. |
@@ -927,6 +934,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-22 — D-071 added:** Phase 2 closeout decisions ("Other" unit matching and the cap, prefix-only search, placeholder plan limits, "employee policy" dropped); D-048, D-049, D-065 and U-009 resolved.
 - **2026-10-22 — D-070 updated:** rolled out on `pilotbin-dev` (11 companies migrated); the tolerant read and the migration command removed.
 - **2026-10-22 — D-070 added; D-049, D-058, D-067, D-068 amended:** settings simplification (no phone or address, units off the settings page, eight default units, follow-up in days), with the tolerant read and the settings migration.
 - **2026-10-21 — D-069 updated:** task 6 built (the Activity page).
