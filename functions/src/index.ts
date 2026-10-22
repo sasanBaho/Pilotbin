@@ -19,3 +19,7 @@ export { createCustomField } from './features/catalog/handlers/create-custom-fie
 export { updateCustomField } from './features/catalog/handlers/update-custom-field';
 export { archiveCustomField } from './features/catalog/handlers/archive-custom-field';
 export { restoreCustomField } from './features/catalog/handlers/restore-custom-field';
+export { createItem } from './features/items/handlers/create-item';
+export { updateItem } from './features/items/handlers/update-item';
+export { archiveItem } from './features/items/handlers/archive-item';
+export { restoreItem } from './features/items/handlers/restore-item';

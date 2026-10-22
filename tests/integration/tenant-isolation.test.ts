@@ -229,6 +229,50 @@ const REFERENCE_OPERATIONS: Operation[] = [
     payload: (companyId) => ({ companyId, id: UNKNOWN_ENTRY }),
     ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
   },
+  // D-075. A fresh requestId every call (no SKU, so no clashes); the others name a missing item.
+  {
+    name: 'createItem',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      requestId: crypto.randomUUID(),
+      item: {
+        name: 'Probe item',
+        categoryId: null,
+        supplierId: null,
+        locationId: null,
+        unit: { label: 'each' },
+        precision: 0,
+        quantity: 0,
+        minQuantity: null,
+        custom: {},
+      },
+    }),
+    ok: () => result({ id: expect.any(String) as unknown, created: true }),
+  },
+  {
+    name: 'updateItem',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      id: UNKNOWN_ENTRY,
+      expectedVersion: 1,
+      changes: { name: 'Renamed' },
+    }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'archiveItem',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, id: UNKNOWN_ENTRY }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'restoreItem',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, id: UNKNOWN_ENTRY }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
 ];
 OPERATIONS.push(...REFERENCE_OPERATIONS);
 

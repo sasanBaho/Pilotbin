@@ -1,0 +1,363 @@
+import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import {
+  auditEntryDocSchema,
+  companyDocSchema,
+  itemDocSchema,
+  stockMovementDocSchema,
+  usageDocSchema,
+} from '@pilotbin/shared';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  Timestamp,
+  updateDoc,
+} from 'firebase/firestore';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  asAdmin,
+  COMPANY_A,
+  createActors,
+  seedSubscription,
+  seedTenants,
+  updateMembership,
+  type Actors,
+} from '../support/actors';
+import { clearAuth } from '../support/auth-emulator';
+import { call } from '../support/callables';
+import { seedConfig } from '../support/config';
+import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
+
+/**
+ * Items over the wire (FR-INV-01..04, FR-INV-09, D-072, D-075): the transaction that writes the
+ * item, its initial movement, itemCount, the SKU guard and "Other" units, and the races the
+ * design note promised.
+ */
+let env: RulesTestEnvironment;
+let actors: Actors;
+
+beforeAll(async () => {
+  assertProjectIsDemo();
+  env = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: { ...emulators.firestore, rules: readRepoFile('firebase/firestore.rules') },
+  });
+  await clearAuth();
+  actors = await createActors();
+});
+
+afterAll(async () => {
+  await env.cleanup();
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await seedConfig(env);
+  await seedTenants(env, actors);
+  await seedSubscription(env, COMPANY_A);
+});
+
+const A = `companies/${COMPANY_A}`;
+const item = (extra: Record<string, unknown> = {}) => ({
+  name: 'Exterior primer',
+  categoryId: null,
+  supplierId: null,
+  locationId: null,
+  unit: { label: 'each' },
+  precision: 0,
+  quantity: 5,
+  minQuantity: null,
+  custom: {},
+  ...extra,
+});
+const create = (
+  extra: Record<string, unknown> = {},
+  requestId: string = crypto.randomUUID(),
+  token = actors.alice.idToken,
+) => call('createItem', { companyId: COMPANY_A, requestId, item: item(extra) }, token);
+const asAlice = (name: string, data: Record<string, unknown>) =>
+  call(name, { companyId: COMPANY_A, ...data }, actors.alice.idToken);
+const idOf = (res: { body: { result?: unknown } }) => (res.body.result as { id: string }).id;
+const codeOf = (res: { body: { error?: { message: string } } }) => res.body.error?.message;
+
+async function list(path: string) {
+  let docs: Array<{ id: string; data: Record<string, unknown> }> = [];
+  await asAdmin(env, async (db) => {
+    docs = (await getDocs(collection(db, path))).docs.map((d) => ({ id: d.id, data: d.data() }));
+  });
+  return docs;
+}
+async function read(path: string) {
+  let data: Record<string, unknown> | undefined;
+  await asAdmin(env, async (db) => {
+    data = (await getDoc(doc(db, path))).data();
+  });
+  return data;
+}
+const usage = async () => usageDocSchema.parse(await read(`${A}/meta/usage`));
+const company = async () => companyDocSchema.parse(await read(A));
+const setMaxItems = (maxItems: number) =>
+  seedSubscription(env, COMPANY_A, { limitOverrides: { maxItems } });
+
+describe('create', () => {
+  it('writes the item, its initial movement and itemCount together; members read the movement', async () => {
+    const res = await create({ sku: 'PR-100', quantity: 0 });
+    expect(res.body.result).toEqual({ id: expect.any(String) as unknown, created: true });
+    const id = idOf(res);
+    expect(itemDocSchema.parse(await read(`${A}/items/${id}`))).toMatchObject({
+      quantity: 0,
+      version: 1,
+    });
+    const movements = await list(`${A}/stockMovements`);
+    expect(movements.map((m) => m.id)).toEqual([`init_${id}`]);
+    expect(stockMovementDocSchema.parse(movements[0]?.data)).toMatchObject({
+      itemId: id,
+      previousQuantity: 0,
+      newQuantity: 0,
+      delta: 0,
+      source: { type: 'initial' },
+    });
+    expect((await usage()).itemCount).toBe(1);
+
+    // Rules (D-075): an employee reads movements; nobody writes, updates or deletes them.
+    const bob = env.authenticatedContext(actors.bob.uid, { email_verified: true }).firestore();
+    expect((await getDocs(collection(bob, `${A}/stockMovements`))).size).toBe(1);
+    const alice = env.authenticatedContext(actors.alice.uid, { email_verified: true }).firestore();
+    const ref = doc(alice, `${A}/stockMovements/init_${id}`);
+    await expect(updateDoc(ref, { newQuantity: 99 })).rejects.toMatchObject({
+      code: 'permission-denied',
+    });
+    await expect(deleteDoc(ref)).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(
+      setDoc(doc(alice, `${A}/stockMovements/forged`), { delta: 1 }),
+    ).rejects.toMatchObject({ code: 'permission-denied' });
+  });
+
+  it("a retry returns the first item; another manager's identical requestId makes a different one", async () => {
+    await updateMembership(env, COMPANY_A, actors.bob, { role: 'manager' });
+    const requestId = crypto.randomUUID();
+    const first = await create({}, requestId);
+    const again = await create({}, requestId);
+    expect(again.body.result).toEqual({ id: idOf(first), created: false });
+    const bobs = await create({}, requestId, actors.bob.idToken);
+    expect((bobs.body.result as { created: boolean }).created).toBe(true);
+    expect(idOf(bobs)).not.toBe(idOf(first));
+    expect(await list(`${A}/items`)).toHaveLength(2);
+    expect((await usage()).itemCount).toBe(2);
+  });
+});
+
+describe('races', () => {
+  it('five parallel creates with one place left under maxItems: exactly one wins', async () => {
+    await setMaxItems(3);
+    for (let i = 0; i < 2; i += 1) expect((await create()).status).toBe(200);
+    const results = await Promise.all(Array.from({ length: 5 }, () => create()));
+    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
+    for (const lost of results.filter((r) => r.status !== 200)) {
+      expect(codeOf(lost)).toBe('PLAN_LIMIT_EXCEEDED');
+    }
+    expect(await list(`${A}/items`)).toHaveLength(3);
+    expect(await list(`${A}/stockMovements`)).toHaveLength(3);
+    expect((await usage()).itemCount).toBe(3);
+  });
+
+  it('ten parallel creates of one SKU in any case and spacing: exactly one wins', async () => {
+    const skus = [
+      'PR-1',
+      'pr-1',
+      ' PR-1 ',
+      'Pr-1',
+      'PR-1',
+      'pR-1',
+      'pr-1 ',
+      'PR-1',
+      'pr-1',
+      'Pr-1',
+    ];
+    const results = await Promise.all(skus.map((sku) => create({ sku })));
+    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
+    for (const lost of results.filter((r) => r.status !== 200)) {
+      expect(codeOf(lost)).toBe('SKU_TAKEN');
+    }
+    expect(await list(`${A}/items`)).toHaveLength(1);
+    expect((await usage()).itemCount).toBe(1);
+    expect((await list(`${A}/uniq`)).filter((g) => g.id.startsWith('sku_'))).toHaveLength(1);
+  });
+
+  it('six parallel creates with the same new "Other" unit: all succeed, the unit is added once', async () => {
+    const labels = ['crate', 'Crate', ' CRATE', 'crate', 'CRATE ', 'Crate'];
+    const results = await Promise.all(
+      labels.map((label) => create({ unit: { other: { label, precision: 0 } } })),
+    );
+    expect(results.every((r) => r.status === 200)).toBe(true);
+    const units = (await company()).settings.units;
+    expect(units.filter((u) => u.label.toLowerCase() === 'crate')).toHaveLength(1);
+    const stored = new Set((await list(`${A}/items`)).map((i) => itemDocSchema.parse(i.data).unit));
+    expect(stored.size).toBe(1);
+  });
+
+  it('settings saves racing "Other" adds never lose either change', async () => {
+    for (let round = 0; round < 4; round += 1) {
+      const { version } = await company();
+      const allow = round % 2 === 0;
+      const [created, saved] = await Promise.all([
+        create({ unit: { other: { label: `unit ${String(round)}`, precision: 1 } }, precision: 1 }),
+        asAlice('updateCompanySettings', {
+          expectedVersion: version,
+          changes: { allowNegativeStock: allow },
+        }),
+      ]);
+      expect(created.status).toBe(200);
+      expect(saved.status).toBe(200);
+      const after = await company();
+      expect(after.settings.allowNegativeStock).toBe(allow);
+      expect(after.settings.units.map((u) => u.label)).toContain(`unit ${String(round)}`);
+    }
+    const final = await company();
+    expect(final.settings.units.map((u) => u.label)).toEqual([
+      'each',
+      'kg',
+      'unit 0',
+      'unit 1',
+      'unit 2',
+      'unit 3',
+    ]);
+    // "Other" never bumps the company version; only the four settings saves did.
+    expect(final.version).toBe(5);
+  });
+});
+
+describe('update, archive, restore', () => {
+  it('a stale version is refused; an archived item is refused with ITEM_ARCHIVED', async () => {
+    const id = idOf(await create());
+    expect(
+      (await asAlice('updateItem', { id, expectedVersion: 1, changes: { name: 'A' } })).status,
+    ).toBe(200);
+    const stale = await asAlice('updateItem', { id, expectedVersion: 1, changes: { name: 'B' } });
+    expect(codeOf(stale)).toBe('STALE_VERSION');
+    expect((await asAlice('archiveItem', { id })).body.result).toEqual({ changed: true });
+    const archived = await asAlice('updateItem', {
+      id,
+      expectedVersion: 3,
+      changes: { name: 'C' },
+    });
+    expect(codeOf(archived)).toBe('ITEM_ARCHIVED');
+  });
+
+  it('archive and restore move itemCount by one; restore is refused at maxItems', async () => {
+    await setMaxItems(1);
+    const id = idOf(await create({ sku: 'PR-9' }));
+    await asAlice('archiveItem', { id });
+    expect((await usage()).itemCount).toBe(0);
+    expect(codeOf(await create({ sku: 'pr-9' }))).toBe('SKU_TAKEN_ARCHIVED');
+    expect((await create()).status).toBe(200);
+    expect(codeOf(await asAlice('restoreItem', { id }))).toBe('PLAN_LIMIT_EXCEEDED');
+    expect((await usage()).itemCount).toBe(1);
+  });
+
+  it('an archive that would take itemCount below 0 is INTERNAL and writes nothing', async () => {
+    const id = idOf(await create());
+    await asAdmin(env, async (db) => {
+      await updateDoc(doc(db, `${A}/meta/usage`), { itemCount: 0 });
+    });
+    expect(codeOf(await asAlice('archiveItem', { id }))).toBe('INTERNAL');
+    expect(itemDocSchema.parse(await read(`${A}/items/${id}`)).status).toBe('active');
+    expect((await usage()).itemCount).toBe(0);
+  });
+
+  it('restore recreates a lost SKU guard only when no other item holds the SKU', async () => {
+    const id = idOf(await create({ sku: 'PR-7' }));
+    await asAlice('archiveItem', { id });
+    const [guard] = (await list(`${A}/uniq`)).filter((g) => g.id.startsWith('sku_'));
+    await asAdmin(env, async (db) => {
+      await deleteDoc(doc(db, `${A}/uniq/${guard?.id ?? ''}`));
+    });
+    const other = idOf(await create({ sku: 'pr-7' }));
+    expect(codeOf(await asAlice('restoreItem', { id }))).toBe('SKU_TAKEN');
+    await asAlice('archiveItem', { id: other });
+    // Still held by the other (archived) item: still SKU_TAKEN.
+    expect(codeOf(await asAlice('restoreItem', { id }))).toBe('SKU_TAKEN');
+  });
+});
+
+describe('unit change (FR-INV-09) over the wire', () => {
+  it('only an initial movement at 0: allowed; a later movement: confirmation needed', async () => {
+    const id = idOf(await create({ quantity: 0 }));
+    const ok = await asAlice('updateItem', {
+      id,
+      expectedVersion: 1,
+      changes: { unit: { label: 'kg' }, precision: 3 },
+    });
+    expect(ok.body.result).toEqual({ version: 2, changed: true });
+
+    await asAdmin(env, async (db) => {
+      await setDoc(doc(db, `${A}/stockMovements/mv_later`), {
+        itemId: id,
+        itemName: 'Exterior primer',
+        unit: 'kg',
+        previousQuantity: 0,
+        newQuantity: 2,
+        delta: 2,
+        source: { type: 'manual' },
+        mode: 'delta',
+        performedBy: actors.bob.uid,
+        performedByName: 'Bob',
+        requestId: crypto.randomUUID(),
+        createdAt: Timestamp.now(),
+      });
+    });
+    const back = { unit: { label: 'each' } };
+    const refused = await asAlice('updateItem', { id, expectedVersion: 2, changes: back });
+    expect(codeOf(refused)).toBe('UNIT_CHANGE_NEEDS_CONFIRMATION');
+    const confirmed = await asAlice('updateItem', {
+      id,
+      expectedVersion: 2,
+      changes: back,
+      confirmUnitChange: true,
+    });
+    expect(confirmed.status).toBe(200);
+  });
+});
+
+describe('audit entries identify no person (D-075)', () => {
+  it('names and SKUs only: no description, custom text, or creator name', async () => {
+    const field = await asAlice('createCustomField', {
+      requestId: crypto.randomUUID(),
+      field: { label: 'Notes', type: 'text', required: false },
+    });
+    const fieldId = idOf(field);
+    const id = idOf(
+      await create({
+        sku: 'PR-5',
+        description: 'Call Quentin Zylberstein before reordering',
+        custom: { [fieldId]: 'Ask quentin.private@example.com' },
+      }),
+    );
+    await asAlice('updateItem', {
+      id,
+      expectedVersion: 1,
+      changes: { description: 'Quentin again', custom: { [fieldId]: 'Quentin 647 555 0187' } },
+    });
+    await asAlice('archiveItem', { id });
+    const entries = (await list(`${A}/auditLog`))
+      .map((e) => auditEntryDocSchema.parse(e.data))
+      .filter((e) => e.action.startsWith('item.'));
+    expect(entries.map((e) => e.action).sort()).toEqual([
+      'item.archived',
+      'item.created',
+      'item.updated',
+    ]);
+    const metadata = JSON.stringify(entries.map((e) => [e.summary, e.metadata])).toLowerCase();
+    for (const value of ['quentin', 'zylberstein', 'example.com', 'alice', 'bob', '6475550187']) {
+      expect(metadata, value).not.toContain(value);
+    }
+    expect(entries.find((e) => e.action === 'item.updated')?.metadata).toEqual({
+      name: 'Exterior primer',
+      changedFields: 'description,custom',
+    });
+  });
+});

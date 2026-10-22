@@ -40,7 +40,7 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'RATE_LIMITED':
       return { kind: 'message', text: rateLimitedMessage(error) };
     // Not returned by createCompany (company-scoped write codes, D-058/D-059, the member and
-    // invite codes, D-067, the name and SKU codes, D-072, and the reference-data and custom-field codes, D-073, D-074);
+    // invite codes, D-067, the name and SKU codes, D-072, and the reference-data, custom-field and item codes, D-073–D-075);
     // generic if seen.
     case 'ENTITLEMENT_READ_ONLY':
     case 'ENTITLEMENT_BLOCKED':
@@ -59,6 +59,10 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'ENTRY_NOT_FOUND':
     case 'ENTRY_LIMIT_REACHED':
     case 'FIELD_LIMIT_REACHED':
+    case 'ENTRY_ARCHIVED':
+    case 'UNIT_LIMIT_REACHED':
+    case 'UNIT_CHANGE_NEEDS_CONFIRMATION':
+    case 'ITEM_ARCHIVED':
     case 'PERMISSION_DENIED':
     case 'INTERNAL':
     case null:

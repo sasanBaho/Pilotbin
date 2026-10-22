@@ -309,7 +309,7 @@ Class = entitlement class (§7.3). Role = minimum company role.
 | `acceptInvite` | account | invited user | email must match |
 | `updateMemberRole` / `removeMember` / `leaveCompany` | write / account (D-067) / account | manager / manager / self | last-manager rule; recent sign-in for role changes and removal (D-064) |
 | `updateCompanySettings` | write | manager | audited |
-| `createItem` / `updateItem` / `archiveItem` / `restoreItem` | write | manager | SKU uniqueness, plan limits |
+| `createItem` / `updateItem` / `archiveItem` / `restoreItem` | write | manager | SKU uniqueness, plan limits (`itemCount`, active only); initial movement; "Other" units; unit change confirmed after recorded stock (D-075) |
 | `createUploadIntent` | write | manager (item photos, imports) | pre-authorizes one bounded upload (SECURITY §6.2) |
 | `attachItemPhoto` | write | manager | validates staged file |
 | `createReferenceEntry` / `updateReferenceEntry` / `archiveReferenceEntry` / `restoreReferenceEntry` | write | manager | one set for categories, suppliers and locations (`kind`); name uniqueness via guards; idempotent create; at most 500 per kind (D-072, D-073) |

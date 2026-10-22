@@ -140,6 +140,67 @@ function describeCustomField(verb: string, m: AuditEntryDoc['metadata']): string
   return parts.length > 0 ? list(parts) : `updated ${the}`;
 }
 
+const ITEM_FIELD_LABELS: Record<string, string> = {
+  description: 'description',
+  categoryId: 'category',
+  supplierId: 'supplier',
+  locationId: 'location',
+  precision: 'decimals',
+  minQuantity: 'minimum',
+  reorderTarget: 'reorder target',
+  custom: 'custom fields',
+};
+
+/**
+ * Items (D-075): "added the item “Primer” (5 each)", "renamed the item “Primer” to “Primer, 1 L”",
+ * "changed the unit of the item “Primer” from litre to kg (confirmed; quantities not converted)",
+ * "updated the item “Primer”: minimum and custom fields". Built only from `name`, `nameFrom`,
+ * `sku*`, `unit*`, `quantity` and `changedFields`; descriptions and custom values are never in
+ * the entry.
+ */
+function describeItem(verb: string, m: AuditEntryDoc['metadata']): string {
+  const name = str(m['name']);
+  const the = name === undefined ? 'an item' : `the item “${name}”`;
+  if (verb === 'archived') return `archived ${the}`;
+  if (verb === 'restored') return `restored ${the}`;
+  if (verb === 'created') {
+    const quantity = num(m['quantity']);
+    const unit = str(m['unit']);
+    return quantity !== undefined && unit !== undefined
+      ? `added ${the} (${String(quantity)} ${unit})`
+      : `added ${the}`;
+  }
+  const fields = (str(m['changedFields']) ?? '').split(',');
+  const parts: string[] = [];
+  const from = str(m['nameFrom']);
+  if (fields.includes('name') && from !== undefined && name !== undefined) {
+    parts.push(`renamed the item “${from}” to “${name}”`);
+  }
+  if (fields.includes('sku')) {
+    const skuTo = str(m['skuTo']);
+    parts.push(skuTo === undefined ? 'removed its SKU' : `set its SKU to ${skuTo}`);
+  }
+  const unitFrom = str(m['unitFrom']);
+  const unitTo = str(m['unitTo']);
+  if (fields.includes('unit') && unitFrom !== undefined && unitTo !== undefined) {
+    const confirmed = m['unitChangeConfirmed'] === true ? 'confirmed; ' : '';
+    parts.push(
+      `changed the unit from ${unitFrom} to ${unitTo} (${confirmed}quantities not converted)`,
+    );
+  }
+  const others = fields
+    .map((field) => ITEM_FIELD_LABELS[field])
+    .filter((label): label is string => label !== undefined);
+  if (parts.length === 0) {
+    return others.length > 0 ? `updated ${the}: ${list(others)}` : `updated ${the}`;
+  }
+  if (!fields.includes('name')) parts.unshift(`updated ${the}`);
+  if (others.length > 0) parts.push(`updated ${list(others)}`);
+  return list(parts);
+}
+
+const ITEM_ACTION = /^item\.(created|updated|archived|restored)$/;
+
 const CUSTOM_FIELD_ACTION = /^custom_field\.(created|updated|archived|restored)$/;
 
 function actorOf(entry: AuditEntryDoc): string {
@@ -160,6 +221,9 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
   if (reference !== null) {
     return { actor, text: describeReference(reference[1] ?? '', reference[2] ?? '', m) };
   }
+
+  const itemAction = ITEM_ACTION.exec(entry.action);
+  if (itemAction !== null) return { actor, text: describeItem(itemAction[1] ?? '', m) };
 
   const customField = CUSTOM_FIELD_ACTION.exec(entry.action);
   if (customField !== null) {

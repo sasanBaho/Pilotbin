@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+
+import { createItemInputSchema, itemTargetSchema, updateItemInputSchema } from './items';
+import { initialMovementId, stockMovementDocSchema } from './movements';
+import { validDocs } from './test-fixtures';
+
+const companyId = '0123456789abcdef0123456789abcdef';
+const requestId = '00000000-0000-4000-8000-000000000001';
+const id = 'itemAAAAAAAAAAAAAAA1';
+const ok = (schema: { safeParse: (v: unknown) => { success: boolean } }, value: unknown) =>
+  schema.safeParse(value).success;
+const item = (extra: Record<string, unknown> = {}) => ({
+  name: 'Primer',
+  categoryId: null,
+  supplierId: null,
+  locationId: null,
+  unit: { label: 'litre' },
+  precision: 2,
+  quantity: 1.5,
+  minQuantity: null,
+  custom: {},
+  ...extra,
+});
+const create = (extra: Record<string, unknown> = {}) =>
+  ok(createItemInputSchema, { companyId, requestId, item: item(extra) });
+const update = (changes: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+  ok(updateItemInputSchema, { companyId, id, expectedVersion: 1, changes, ...extra });
+
+describe('createItem input', () => {
+  it('a unit from the list, or "Other" with its precision', () => {
+    expect(create()).toBe(true);
+    expect(create({ unit: { other: { label: 'crate', precision: 0 } } })).toBe(true);
+    expect(create({ unit: { other: { label: 'crate' } } })).toBe(false);
+    expect(create({ unit: { label: 'crate', other: { label: 'x', precision: 0 } } })).toBe(false);
+    expect(create({ unit: { other: { label: '=SUM(A1)', precision: 0 } } })).toBe(false);
+    expect(create({ unit: 'litre' })).toBe(false);
+  });
+
+  it('the starting quantity is never negative; thresholds neither', () => {
+    expect(create({ quantity: -1 })).toBe(false);
+    expect(create({ quantity: 0 })).toBe(true);
+    expect(create({ minQuantity: -1 })).toBe(false);
+    expect(create({ reorderTarget: -1 })).toBe(false);
+  });
+
+  it('server-owned fields are refused', () => {
+    for (const extra of [
+      { status: 'archived' },
+      { lowStock: true },
+      { version: 2 },
+      { createdBy: 'x' },
+      { procurement: { state: 'none' } },
+      { nameLower: 'primer' },
+    ]) {
+      expect(create(extra)).toBe(false);
+    }
+  });
+
+  it('custom values: by field ID; a date as { date: ms }', () => {
+    expect(create({ custom: { fieldAAAAAAAAAAAAAA1: { date: 1_700_000_000_000 } } })).toBe(true);
+    expect(create({ custom: { fieldAAAAAAAAAAAAAA1: { date: 'today' } } })).toBe(false);
+    expect(create({ custom: { 'not an id': 'x' } })).toBe(false);
+  });
+});
+
+describe('updateItem input', () => {
+  it('never takes a quantity; confirmUnitChange is only ever true', () => {
+    expect(update({ quantity: 3 })).toBe(false);
+    expect(update({ name: 'X' })).toBe(true);
+    expect(update({ unit: { label: 'kg' } }, { confirmUnitChange: true })).toBe(true);
+    expect(update({ unit: { label: 'kg' } }, { confirmUnitChange: false })).toBe(false);
+    expect(update({})).toBe(false);
+  });
+
+  it('optional fields clear with null; the name cannot', () => {
+    expect(update({ sku: null, description: null, reorderTarget: null, categoryId: null })).toBe(
+      true,
+    );
+    expect(update({ name: null })).toBe(false);
+    expect(update({ unit: null })).toBe(false);
+  });
+});
+
+describe('archive and restore input', () => {
+  it('an ID and nothing else', () => {
+    expect(ok(itemTargetSchema, { companyId, id })).toBe(true);
+    expect(ok(itemTargetSchema, { companyId, id, status: 'active' })).toBe(false);
+  });
+});
+
+describe('stock movements (D-075)', () => {
+  const movement = validDocs['companies/{cid}/stockMovements/{movementId}'];
+
+  it('the initial movement fixture is valid, with a deterministic ID', () => {
+    expect(ok(stockMovementDocSchema, movement)).toBe(true);
+    expect(initialMovementId(id)).toBe(`init_${id}`);
+  });
+
+  it('newQuantity = previousQuantity + delta', () => {
+    expect(ok(stockMovementDocSchema, { ...movement, newQuantity: 4 })).toBe(false);
+  });
+
+  it('an initial movement starts at 0, with no reference or mode', () => {
+    expect(
+      ok(stockMovementDocSchema, { ...movement, previousQuantity: 1, newQuantity: 4.25 }),
+    ).toBe(false);
+    expect(ok(stockMovementDocSchema, { ...movement, mode: 'set' })).toBe(false);
+    expect(
+      ok(stockMovementDocSchema, { ...movement, source: { type: 'initial', refId: 'x' } }),
+    ).toBe(false);
+  });
+
+  it('the Phase 4 shapes already fit: a manual movement and a correction', () => {
+    const manual = {
+      ...movement,
+      previousQuantity: 3.25,
+      newQuantity: 2.25,
+      delta: -1,
+      source: { type: 'manual' },
+      mode: 'delta',
+    };
+    expect(ok(stockMovementDocSchema, manual)).toBe(true);
+    expect(
+      ok(stockMovementDocSchema, {
+        ...manual,
+        source: { type: 'correction', refId: 'mvOriginal' },
+        correctsMovementId: 'mvOriginal',
+        mode: undefined,
+      }),
+    ).toBe(true);
+  });
+
+  it('there is no reason field (D-025), and nothing else unknown', () => {
+    expect(ok(stockMovementDocSchema, { ...movement, reason: 'damaged' })).toBe(false);
+  });
+});

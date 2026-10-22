@@ -179,7 +179,7 @@ Access: **R(manager)**; **W server only** — no rule or callable allows clients
 | `lastMovementAt?` | Timestamp | |
 | `createdAt`, `createdBy`, `createdByName`, `updatedAt`, `updatedBy`, `version` | | |
 
-Access: **R(member)**, **W server**. `quantity`/`lowStock` change **only** inside stock transactions (`adjustStock`, `receiveItem`, import commit, `correctMovement`, item create with initial quantity).
+Access: **R(member)**, **W server**. `quantity`/`lowStock` change **only** inside stock transactions (`adjustStock`, `receiveItem`, import commit, `correctMovement`, item create with initial quantity); `updateItem` recomputes `lowStock` only when `minQuantity` changes, from the stored quantity. **Implemented (D-075):** `createItem`, `updateItem` (refused on archived items with `ITEM_ARCHIVED`), `archiveItem`, `restoreItem`; `meta/usage.itemCount` counts active items; stock writes do not bump `version`.
 
 ### 3.11 `stockMovements/{movementId}` (immutable)
 | Field | Type | Notes |
@@ -194,7 +194,7 @@ Access: **R(member)**, **W server**. `quantity`/`lowStock` change **only** insid
 | `correctsMovementId?` | string | for compensating movements |
 | `createdAt` | Timestamp | server time |
 
-Access: **R(member)**, **W server create-only**. No update/delete path exists (D-008). Document ID: `mv_{hash(companyId|uid|requestId)}` for manual and delivery movements; `imp_{jobId}_{rowNo}` for imports.
+Access: **R(member)**, **W server create-only**. No update/delete path exists (D-008). Document ID: `init_{itemId}` for the initial movement (D-075); `mv_{hash(companyId|uid|requestId)}` for manual and delivery movements; `imp_{jobId}_{rowNo}` for imports. **Implemented (D-075):** strict `stockMovementDocSchema` in its full shape; rules (members read, no client writes); only `features/items/repo/movement-repo.ts` reaches the collection (ESLint).
 
 ### 3.12 `purchaseRequests/{requestId}` (low-stock report → ordered → received)
 | Field | Type | Notes |
@@ -388,6 +388,7 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 | Catalog lists (managers, D-073) | `categories` / `suppliers` / `locations`, limit 500 (the per-kind cap); sorted in the browser | one listener per open tab; at most 500 reads per tab load |
 | Custom fields (managers; item forms later) | `customFields`, limit 100 (the cap); sorted by `order` in the browser | one listener; at most 100 reads |
 | Custom-field checks (server) | `customFields` limit 101 inside the transaction (labels, the 25 / 100 caps) | at most 101 reads per create, rename or restore |
+| Unit-change check (server, D-075) | `stockMovements` where `itemId == X` limit 2, in the update transaction | at most 2 reads; automatic single-field index |
 | Reference-data cap (server) | `count()` on one kind's collection inside the create transaction | 1 read per 1,000 entries |
 | Activity page (managers) | `auditLog` order by `createdAt desc`, `__name__ desc` limit 25, `startAfter(last document)` | automatic single-field index on `createdAt`; ties never repeat or skip (D-069) |
 | Inbox | `notifications` where `recipientUid==uid` order by `createdAt desc` limit 30 | unread count via `count()` with `isRead==false` |

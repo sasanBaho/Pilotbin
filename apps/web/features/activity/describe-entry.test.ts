@@ -302,6 +302,41 @@ describe('custom fields (D-074)', () => {
   });
 });
 
+describe('items (D-075)', () => {
+  it.each([
+    [
+      entry('item.created', { name: 'Primer', sku: 'PR-1', unit: 'litre', quantity: 3.25 }),
+      'Alice Manager | added the item “Primer” (3.25 litre)',
+    ],
+    [
+      entry('item.updated', { name: 'Primer, 1 L', nameFrom: 'Primer', changedFields: 'name' }),
+      'Alice Manager | renamed the item “Primer” to “Primer, 1 L”',
+    ],
+    [
+      entry('item.updated', {
+        name: 'Primer',
+        changedFields: 'unit,precision',
+        unitFrom: 'litre',
+        unitTo: 'kg',
+        unitChangeConfirmed: true,
+      }),
+      'Alice Manager | updated the item “Primer”, changed the unit from litre to kg (confirmed; quantities not converted) and updated decimals',
+    ],
+    [
+      entry('item.updated', { name: 'Primer', changedFields: 'sku', skuFrom: 'PR-1', skuTo: null }),
+      'Alice Manager | updated the item “Primer” and removed its SKU',
+    ],
+    [
+      entry('item.updated', { name: 'Primer', changedFields: 'minQuantity,custom' }),
+      'Alice Manager | updated the item “Primer”: minimum and custom fields',
+    ],
+    [entry('item.archived', { name: 'Primer' }), 'Alice Manager | archived the item “Primer”'],
+    [entry('item.restored', { name: 'Primer' }), 'Alice Manager | restored the item “Primer”'],
+  ])('%#', (e, sentence) => {
+    expect(say(e)).toBe(sentence);
+  });
+});
+
 describe('invites that are gone', () => {
   it.each([
     ['invite.created', 'Alice Manager | invited someone as an employee'],

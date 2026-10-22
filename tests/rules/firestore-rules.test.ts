@@ -171,7 +171,9 @@ beforeEach(async () => {
         requestId: '00000000-0000-4000-8000-000000000000',
         createdAt: now(),
       });
-      // A path that exists in the schema but has no rules yet (default deny): Phase 4.
+      // A path that exists in the schema but has no rules yet (default deny): Phase 5.
+      await setDoc(doc(db, `companies/${cid}/purchaseRequests/pr1`), { status: 'pending' });
+      // Stock movements (D-075): members read; nobody writes.
       await setDoc(doc(db, `companies/${cid}/stockMovements/mv1`), { delta: 1 });
       // Rules v2 (D-067): managers read invites and meta/usage, never meta/counters.
       await setDoc(doc(db, `companies/${cid}/invites/inv1`), { email: 'x@example.com' });
@@ -260,6 +262,10 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
   'companies/{cid}/customFields/{fieldId}': [
     { cid: COMPANY_A, fieldId: 'entry1' },
     { cid: COMPANY_B, fieldId: 'entry1' },
+  ],
+  'companies/{cid}/stockMovements/{movementId}': [
+    { cid: COMPANY_A, movementId: 'mv1' },
+    { cid: COMPANY_B, movementId: 'mv1' },
   ],
   'companies/{cid}/items/{itemId}': [
     { cid: COMPANY_A, itemId: 'entry1' },
@@ -593,6 +599,7 @@ describe('list and collection-group queries cannot cross companies', () => {
     'categories',
     'suppliers',
     'uniq',
+    'stockMovements',
     'invites',
     'users',
   ])(
@@ -609,7 +616,7 @@ describe('list and collection-group queries cannot cross companies', () => {
 
 describe('default deny for paths without rules', () => {
   it.each([
-    `companies/${COMPANY_A}/stockMovements/mv1`,
+    `companies/${COMPANY_A}/purchaseRequests/pr1`,
     `companies/${COMPANY_A}/meta/counters`,
     'users/alice/devices/d1',
     'billingEvents/evt1',

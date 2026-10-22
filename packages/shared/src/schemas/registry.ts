@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 
 import { rateLimitCounterDocSchema } from '../entitlement/rate-limits';
+import { stockMovementDocSchema } from './movements';
 
 import {
   auditEntryDocSchema,
@@ -192,6 +193,13 @@ export const COLLECTION_REGISTRY = [
     schema: itemDocSchema,
     read: 'member',
     clientWrite: 'none',
+    phase: 3,
+  },
+  {
+    path: 'companies/{cid}/stockMovements/{movementId}',
+    schema: stockMovementDocSchema,
+    read: 'member',
+    clientWrite: 'none', // immutable, server create-only (D-008, D-075)
     phase: 3,
   },
   {

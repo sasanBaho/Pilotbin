@@ -123,6 +123,30 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'manage_catalog' },
   },
+  /** Item + initial movement + itemCount + SKU guard + "Other" unit, one transaction (D-075). */
+  createItem: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_catalog' },
+  },
+  /** Item details (never quantity); unit change after recorded stock needs confirming. */
+  updateItem: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_catalog' },
+  },
+  /** Archives; itemCount − 1; the SKU stays reserved (D-072, D-075). */
+  archiveItem: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_catalog' },
+  },
+  /** Restores within maxItems; re-checks the SKU guard (D-072, D-075). */
+  restoreItem: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_catalog' },
+  },
 } as const satisfies OperationManifest;
 
 export type OperationName = keyof typeof OPERATION_MANIFEST;

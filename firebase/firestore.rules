@@ -111,6 +111,12 @@ service cloud.firestore {
         allow read: if activeMember(cid);
       }
 
+      // stockMovements/{movementId}: immutable stock history (D-008, D-075); members read, and
+      // only the server creates (never updates or deletes).
+      match /stockMovements/{movementId} {
+        allow read: if activeMember(cid);
+      }
+
       // uniq/{guardId}: uniqueness guards (D-072); server-only, never readable or writable.
       match /uniq/{guardId} {
         allow read, write: if false;

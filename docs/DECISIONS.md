@@ -925,6 +925,31 @@ Defaults chosen for slice 3 (FR-INV-07), applying D-072 item 3. None changes a d
 - **Audit:** `custom_field.created|updated|archived|restored` with the label, the type, `changedFields`, `labelFrom` and option counts (added, renamed, archived, restored). Option labels are not personal data, but counts keep the entry small.
 - **The screen:** a fourth Catalog tab, "Custom fields". It has an add/edit dialog where the type is shown but disabled when editing, an option editor (saved options archive or restore; unsaved rows can be removed), an archive confirmation, and an "Archived (n)" list with Restore. At 25 active fields, Add is replaced by a note.
 
+### D-075 — Item callables, the initial movement, units and item counts (owner-approved design, Phase 3 slice 4, 2026-10-22)
+The owner approved the slice 4 design note, confirmed its two choices, and added six requirements (marked ★).
+- **Callables:** `createItem`, `updateItem`, `archiveItem`, `restoreItem`. All are class `write`, company-scoped with `manage_catalog`, and in the manifest.
+- **★ Idempotent create:** the item ID is 20 letters and digits from SHA-256(company | acting user | "item" | requestId) (`core/derived-id.ts`). The same person's retry returns the first item. Another user's identical requestId names a different item, so it can neither collide with nor probe someone else's.
+- **The initial movement** (`stockMovements/init_{itemId}`), written in the item's transaction **even at quantity 0** (owner's choice): `{ itemId, itemName, unit, previousQuantity: 0, newQuantity, delta, source: { type: 'initial' }, performedBy, performedByName, requestId, createdAt }`.
+  - The shared `stockMovementDocSchema` is already the full Phase 4 shape: optional `mode`, `source.refId`, `correctsMovementId`; all five source types; `newQuantity = previousQuantity + delta`; no `reason` (D-025). Phase 4 adds writers, not fields.
+  - **Immutable:** rules give members read and nobody writes. Server code creates movements only with `tx.create`. An ESLint rule lets only `features/items/repo/movement-repo.ts` name the collection.
+- **`meta/usage.itemCount` counts active items:** +1 on create and restore (checked against `maxItems`), −1 on archive, in the same transaction.
+  - A missing or malformed counter fails closed (`INTERNAL`).
+  - **★ It never goes below 0:** an archive that would is `INTERNAL`, and nothing is written.
+  - Parallel creates at the limit: exactly one wins (emulator race test).
+- **SKUs:** D-072 guards, ignoring case.
+  - Archived items keep their SKU. A SKU change moves the guard; clearing it releases it.
+  - **★ `updateItem` on an archived item is refused with `ITEM_ARCHIVED`:** restore it first.
+  - **★ Restore re-checks the guard and recreates it only if no other item holds the SKU;** otherwise it's `SKU_TAKEN`, whether the holder is active or archived.
+- **Units:** an existing label, or "Other" with a precision (FR-INV-03a, D-049, D-071).
+  - An "Other" label matching a unit ignoring case uses that unit. A new one is appended to `settings.units` in the item's transaction, refused at 100 with `UNIT_LIMIT_REACHED`. A label that isn't in the list is `INVALID_INPUT`.
+  - **★ Adding a unit writes only `settings.units` (a dotted path) and doesn't bump the company version.** `updateCompanySettings` writes only its own dotted fields. A settings save racing an "Other" add never loses either change (emulator test; write shape unit-tested).
+- **Unit change (FR-INV-09)** needs `confirmUnitChange: true` only once stock has been recorded in the old unit (owner's choice): any movement after the initial one, or an initial one that wasn't 0. **★ At most two movements are read.** A confirmed change is audited; quantities are never converted. New code: `UNIT_CHANGE_NEEDS_CONFIRMATION`.
+- **Edits** are versioned (`STALE_VERSION`, D-058). They write only the changed fields with `tx.update`, never `quantity`, and recompute `lowStock` from the stored quantity.
+  - A newly picked category, supplier or location must exist (`ENTRY_NOT_FOUND`) and be active (`ENTRY_ARCHIVED`, new). One an item already has may be archived.
+  - Custom values are checked with the D-074 rules; archived fields' values are kept.
+  - Phase 4 stock writes will not bump `version`.
+- **Audit:** `item.created|updated|archived|restored`, with the item name and SKU, unit and starting quantity, `changedFields` (field names), `nameFrom`, `skuFrom`/`skuTo`, `unitFrom`/`unitTo` and `unitChangeConfirmed`. Never a description, a custom value, or anyone's name (tested).
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -979,6 +1004,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-22 — D-075 added:** Phase 3 slice 4 (item callables, initial movement and rules for `stockMovements`, active-only `itemCount`, SKU and unit rules, unit-change confirmation, owner's additions).
 - **2026-10-22 — D-074 added:** Phase 3 slice 3 (custom-field callables, fixed type, options archived never removed, labels unique, 25 active and 100 in all, the Custom fields tab).
 - **2026-10-22 — D-073 added:** Phase 3 slice 2 (reference-data callables, the 500-entry cap, idempotent create, audit metadata by field name only, the Catalog page); the slice 1 name-claim probe removed.
 - **2026-10-22 — D-072 added:** Phase 3 decisions (uniqueness reserved by archived entries, active-only `maxItems`, custom-field semantics, photos last without a new dependency, supplier details never in audit metadata); slice 1 built.

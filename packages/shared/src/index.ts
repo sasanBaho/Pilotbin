@@ -23,5 +23,7 @@ export * from './schemas/profile';
 export * from './schemas/reference-data';
 export * from './schemas/custom-fields';
 export * from './inventory/custom-values';
+export * from './schemas/items';
+export * from './schemas/movements';
 export * from './schemas/registry';
 export * from './health/ping';

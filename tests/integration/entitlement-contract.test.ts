@@ -86,6 +86,29 @@ const INPUTS: Record<string, () => unknown> = {
   }),
   archiveCustomField: () => ({ companyId: COMPANY_A, id: 'contractEntry0000001' }),
   restoreCustomField: () => ({ companyId: COMPANY_A, id: 'contractEntry0000001' }),
+  createItem: () => ({
+    companyId: COMPANY_A,
+    requestId: crypto.randomUUID(),
+    item: {
+      name: 'Contract item',
+      categoryId: null,
+      supplierId: null,
+      locationId: null,
+      unit: { label: 'each' },
+      precision: 0,
+      quantity: 1,
+      minQuantity: null,
+      custom: {},
+    },
+  }),
+  updateItem: () => ({
+    companyId: COMPANY_A,
+    id: 'contractEntry0000001',
+    expectedVersion: 1,
+    changes: { name: 'Contract item' },
+  }),
+  archiveItem: () => ({ companyId: COMPANY_A, id: 'contractEntry0000001' }),
+  restoreItem: () => ({ companyId: COMPANY_A, id: 'contractEntry0000001' }),
 };
 
 /** How each mode is reached: the subscription, as billing or an operator would leave it. */
@@ -138,9 +161,16 @@ async function snapshot() {
     const invites = (await getDocs(collection(db, `companies/${COMPANY_A}/invites`))).size;
     const audit = (await getDocs(collection(db, `companies/${COMPANY_A}/auditLog`))).size;
     const reference = await Promise.all(
-      ['categories', 'suppliers', 'locations', 'uniq', 'customFields'].map(
-        async (name) => (await getDocs(collection(db, `companies/${COMPANY_A}/${name}`))).size,
-      ),
+      [
+        'categories',
+        'suppliers',
+        'locations',
+        'uniq',
+        'customFields',
+        'items',
+        'stockMovements',
+        'meta',
+      ].map(async (name) => (await getDocs(collection(db, `companies/${COMPANY_A}/${name}`))).size),
     );
     state = JSON.stringify({ company, members, invites, audit, reference });
   });

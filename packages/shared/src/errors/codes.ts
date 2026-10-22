@@ -47,6 +47,14 @@ export const ERROR_CODES = [
   'ENTRY_LIMIT_REACHED',
   /** A company already has the most active custom fields (25, D-074). */
   'FIELD_LIMIT_REACHED',
+  /** A category, supplier or location picked for an item is archived (D-075). */
+  'ENTRY_ARCHIVED',
+  /** "Other" would add a unit to a company that already has 100 (D-049, D-071). */
+  'UNIT_LIMIT_REACHED',
+  /** Changing the unit of an item with recorded stock needs confirmUnitChange (FR-INV-09). */
+  'UNIT_CHANGE_NEEDS_CONFIRMATION',
+  /** updateItem on an archived item: restore it first (D-075). */
+  'ITEM_ARCHIVED',
   'INTERNAL',
 ] as const;
 

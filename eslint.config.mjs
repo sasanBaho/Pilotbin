@@ -148,6 +148,33 @@ export default tseslint.config(
           selector: 'ImportSpecifier[imported.name=/^jobCompany/]',
           message: 'Job-only helpers: only features/trials and operator may use them (D-069).',
         },
+        {
+          selector: "Literal[value='stockMovements']",
+          message:
+            'Stock movements are immutable: reach them only through features/items/repo/movement-repo.ts (D-008, D-075).',
+        },
+      ],
+    },
+  },
+  {
+    // The one module that creates and reads stock movements (D-075): the same tenant-path rules,
+    // without the stockMovements restriction.
+    files: ['functions/src/features/items/repo/movement-repo.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Literal[value=/^companies(\\/|$)/]',
+          message: 'Reach tenant data only through core/repo.ts with a CompanyContext (D-047).',
+        },
+        {
+          selector: 'TemplateElement[value.raw=/^companies(\\/|$)/]',
+          message: 'Reach tenant data only through core/repo.ts with a CompanyContext (D-047).',
+        },
+        {
+          selector: 'ImportSpecifier[imported.name=/^jobCompany/]',
+          message: 'Job-only helpers: only features/trials and operator may use them (D-069).',
+        },
       ],
     },
   },

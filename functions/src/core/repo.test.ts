@@ -26,6 +26,7 @@ describe('repository base helpers', () => {
       | 'locations'
       | 'customFields'
       | 'items'
+      | 'stockMovements'
       | 'uniq'
     >();
   });

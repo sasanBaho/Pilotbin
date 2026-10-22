@@ -1,0 +1,42 @@
+import { stockMovementDocSchema, type StockMovementDoc } from '@pilotbin/shared';
+import type { Transaction } from 'firebase-admin/firestore';
+
+import type { CompanyContext } from '../../../core/company-context';
+import { AppError } from '../../../core/errors';
+import { companyCollection } from '../../../core/repo';
+
+/**
+ * The only module that touches stockMovements (ESLint enforces it, D-075). Movements are
+ * immutable (D-008): they are created with `tx.create`, which fails if the ID exists, and there
+ * is no update or delete here or anywhere else.
+ */
+export function createMovement(
+  tx: Transaction,
+  context: CompanyContext,
+  id: string,
+  movement: StockMovementDoc,
+): void {
+  const parsed = stockMovementDocSchema.safeParse(movement);
+  if (!parsed.success) throw new AppError('INTERNAL', 'movement_invalid');
+  tx.create(companyCollection(context, 'stockMovements').doc(id), parsed.data);
+}
+
+/**
+ * An item's movements, at most `max` (the unit-change check reads two, FR-INV-09). Each is
+ * parsed; a malformed one fails closed.
+ */
+export async function readItemMovements(
+  tx: Transaction,
+  context: CompanyContext,
+  itemId: string,
+  max: number,
+): Promise<StockMovementDoc[]> {
+  const snapshot = await tx.get(
+    companyCollection(context, 'stockMovements').where('itemId', '==', itemId).limit(max),
+  );
+  return snapshot.docs.map((doc) => {
+    const parsed = stockMovementDocSchema.safeParse(doc.data());
+    if (!parsed.success) throw new AppError('INTERNAL', 'movement_unreadable');
+    return parsed.data;
+  });
+}
