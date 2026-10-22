@@ -950,6 +950,27 @@ The owner approved the slice 4 design note, confirmed its two choices, and added
   - Phase 4 stock writes will not bump `version`.
 - **Audit:** `item.created|updated|archived|restored`, with the item name and SKU, unit and starting quantity, `changedFields` (field names), `nameFrom`, `skuFrom`/`skuTo`, `unitFrom`/`unitTo` and `unitChangeConfirmed`. Never a description, a custom value, or anyone's name (tested).
 
+### D-076 — Item list queries, indexes and the read-cost budget (Phase 3 slice 5, 2026-10-22)
+- **One place for every query shape:** `packages/shared/src/inventory/item-list.ts`.
+  - A request is a status (active by default; archived only on request), an optional search, at most one facet (category, supplier or location), an optional low-stock filter (active items only), and a sort: name ↑, quantity ↑ (lowest first), or last updated ↓.
+  - That's 48 shapes. The web's `itemQuery` turns a spec into a query on `companies/{cid}/items` only (never a collection group), so the existing members-read rule applies.
+  - `__name__` breaks ties in the sort's direction, so cursors never repeat or skip an item.
+- **Indexes:** each spec's composite index is derived in code: its equality fields, then its order field. A shared test fails if `firestore.indexes.json` is missing one, or holds an item index no shape uses. The other indexes are listed with their owners.
+  - The emulator doesn't enforce indexes, so that test is the guard.
+  - 32 item indexes, out of Firestore's 200.
+- **Search** is a prefix, case-insensitive through the stored keys (`nameKey`: NFKC, whitespace collapsed, lower case).
+  - It runs two queries, `nameLower` and `skuLower`. The results show name matches first, then SKU matches not already shown; an item matching both appears once.
+  - A search ignores the chosen sort.
+  - **Escaping:** Firestore has no pattern characters, so %, *, _ and quotes are plain text. The upper bound is `prefix + U+10FFFF`, not the usual U+F8FF, so names continuing with an emoji or other high character still match (strings compare as UTF-8 bytes). The emulator orders strings differently (an emoji sorts below U+F8FF there), so only the shared byte-order test can catch a regression here.
+  - **Empty or blank search:** the plain list.
+  - **A search longer than a SKU (64)** skips the SKU query. One longer than a name (120) runs no query and shows no results; the input accepts at most 1,000 characters.
+- **Paging and the budget:**
+  - 25 items a page (`ITEM_PAGE_SIZE`), with a one-time `get` per page, not a live listener.
+  - **A page costs at most 25 reads for the list and 50 for a search.** Firestore bills 1 read for a query with no results, so an empty page costs 1, and an empty search page 2.
+  - A screen loads at most 8 pages (`MAX_ITEM_PAGES`), so a screen costs at most **200 reads for the list and 400 for a search.** After that it asks the person to search or filter.
+- **No total count:** the list shows how many items are loaded ("25 items shown") and a "Load more" button while any query branch returned a full page. A branch that returns a short page is done. Nothing else is read.
+- **Rollout:** indexes are deployed first and must be built before rules, functions and the web (runbook §13).
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -1004,6 +1025,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-22 — D-076 added:** Phase 3 slice 5 (item list query shapes in one module, 32 derived indexes with a guard test, prefix search and escaping, paging, read-cost budget, no total count).
 - **2026-10-22 — D-075 added:** Phase 3 slice 4 (item callables, initial movement and rules for `stockMovements`, active-only `itemCount`, SKU and unit rules, unit-change confirmation, owner's additions).
 - **2026-10-22 — D-074 added:** Phase 3 slice 3 (custom-field callables, fixed type, options archived never removed, labels unique, 25 active and 100 in all, the Custom fields tab).
 - **2026-10-22 — D-073 added:** Phase 3 slice 2 (reference-data callables, the 500-entry cap, idempotent create, audit metadata by field name only, the Catalog page); the slice 1 name-claim probe removed.

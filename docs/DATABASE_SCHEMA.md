@@ -321,14 +321,7 @@ Defined in `firebase/firestore.indexes.json`. All collection-scoped unless noted
 
 | Collection | Fields | Supports |
 |---|---|---|
-| `items` | `status ↑, nameLower ↑` | default list, name-prefix search |
-| `items` | `status ↑, skuLower ↑` | SKU-prefix search |
-| `items` | `status ↑, lowStock ↑, nameLower ↑` | low-stock list |
-| `items` | `status ↑, categoryId ↑, nameLower ↑` | category filter |
-| `items` | `status ↑, supplierId ↑, nameLower ↑` | supplier filter |
-| `items` | `status ↑, locationId ↑, nameLower ↑` | location filter |
-| `items` | `status ↑, quantity ↑` | sort by quantity |
-| `items` | `status ↑, updatedAt ↓` | recently changed |
+| `items` | **32 indexes, derived from the 48 list shapes (D-076):** `status ↑` [, one of `categoryId` / `supplierId` / `locationId` ↑] [, `lowStock ↑`], then `nameLower ↑`, `skuLower ↑`, `quantity ↑` or `updatedAt ↓` | the item list, its facets, low-stock filter, sorts and prefix search; checked both ways against the shapes by `packages/shared/src/inventory/item-list.test.ts` |
 | `stockMovements` | `itemId ↑, createdAt ↓` | item history |
 | `stockMovements` | `createdAt ↓` (single-field, auto) | recent activity |
 | `stockMovements` | `source.refId ↑, createdAt ↓` | movements of an import or delivery (request) |
@@ -376,10 +369,10 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 | Use case | Query | Cost/notes |
 |---|---|---|
 | My companies | `users/{uid}/memberships` where `status=='active'` | 1 query |
-| Item list | `items` where `status=='active'` order by `nameLower` limit 50 + cursor | Paginate; avoid unbounded listeners (R-14) |
+| Item list (D-076) | `items` where `status == active|archived` [and one facet `==`] [and `lowStock == true`] order by `nameLower ↑` / `quantity ↑` / `updatedAt ↓`, `__name__`; limit 25 + `startAfter` | ≤ 25 reads a page, ≤ 8 pages (200 reads) a screen; one-time gets, no listener |
 | Name search | `items` where `status=='active'` and `nameLower >= q` and `nameLower <= q+''` order by `nameLower` | prefix only (D-013) |
 | SKU lookup | `items` where `skuLower == q` (or prefix) | exact first |
-| Low-stock list | `items` where `status=='active'` and `lowStock==true` order by `nameLower` limit 50 | |
+| Low-stock list | the item list with `lowStock == true` (active only) | as the item list |
 | Dashboard counts | `count()` aggregation on: active items; `lowStock==true`; `quantity<=0`; pending requests; items `ordered`; items overdue | ~1 read per 1,000 index entries; **no maintained counters on hot docs** |
 | Item history | `stockMovements` where `itemId==X` order by `createdAt desc` limit 25 + cursor | |
 | Recent activity | `stockMovements` order by `createdAt desc` limit 20 | |

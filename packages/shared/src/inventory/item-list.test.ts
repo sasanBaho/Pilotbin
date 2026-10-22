@@ -1,0 +1,167 @@
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  allItemListShapes,
+  ITEM_PAGE_SIZE,
+  itemListRequestSchema,
+  itemQuerySpecs,
+  maxReadsPerPage,
+  mergeSearchPage,
+  PREFIX_END,
+  requiredIndex,
+  searchPrefix,
+} from './item-list';
+
+const request = (input: Record<string, unknown> = {}) => itemListRequestSchema.parse(input);
+
+describe('firestore.indexes.json matches the query shapes exactly (D-076)', () => {
+  const file = JSON.parse(
+    readFileSync(new URL('../../../../firebase/firestore.indexes.json', import.meta.url), 'utf8'),
+  ) as { indexes: Array<{ collectionGroup: string }> };
+  const key = (index: unknown) => JSON.stringify(index);
+
+  /**
+   * Indexes that belong to other queries, each with its owner. Anything else in the file must be
+   * derived from an item list shape.
+   */
+  const OWNED_ELSEWHERE = new Map([
+    ['members', 'members list by status and role (D-067)'],
+    ['invites', 'pending invites by email and by expiry (D-067)'],
+    ['billing', 'trial sweep collection-group query (D-069)'],
+  ]);
+
+  const needed = new Map<string, string>();
+  for (const shape of allItemListShapes()) {
+    for (const spec of itemQuerySpecs(request(shape))) {
+      needed.set(key(requiredIndex(spec)), JSON.stringify({ shape, branch: spec.branch }));
+    }
+  }
+
+  it('every shape has its composite index in the file', () => {
+    const present = new Set(file.indexes.map(key));
+    const missing = [...needed.entries()].filter(([index]) => !present.has(index));
+    expect(missing.map(([, shape]) => shape)).toEqual([]);
+  });
+
+  it('the file has no item index that no shape uses, and no other unowned index', () => {
+    const unused = file.indexes.filter(
+      (index) =>
+        !needed.has(key(index)) &&
+        !(index.collectionGroup !== 'items' && OWNED_ELSEWHERE.has(index.collectionGroup)),
+    );
+    expect(unused).toEqual([]);
+  });
+
+  it('32 item indexes for 48 shapes (well under the 200-index limit)', () => {
+    expect(allItemListShapes()).toHaveLength(48);
+    expect(needed.size).toBe(32);
+  });
+});
+
+describe('query specs', () => {
+  it('the default is active items by name, one page, scoped by status', () => {
+    const [spec] = itemQuerySpecs(request());
+    expect(spec).toEqual({
+      branch: 'list',
+      where: [{ field: 'status', op: '==', value: 'active' }],
+      orderBy: [
+        { field: 'nameLower', direction: 'asc' },
+        { field: '__name__', direction: 'asc' },
+      ],
+      limit: ITEM_PAGE_SIZE,
+    });
+  });
+
+  it('archived items only on request; low stock only for active items', () => {
+    expect(itemQuerySpecs(request({ status: 'archived' }))[0]?.where).toEqual([
+      { field: 'status', op: '==', value: 'archived' },
+    ]);
+    expect(
+      itemListRequestSchema.safeParse({ status: 'archived', lowStockOnly: true }).success,
+    ).toBe(false);
+  });
+
+  it('one facet plus low stock; sorts by name, quantity or most recently updated', () => {
+    const [spec] = itemQuerySpecs(
+      request({
+        facet: { field: 'supplierId', id: 'supplierAAAAAAAAAAA1' },
+        lowStockOnly: true,
+        sort: 'updated',
+      }),
+    );
+    expect(spec?.where.map((w) => w.field)).toEqual(['status', 'supplierId', 'lowStock']);
+    expect(spec?.orderBy).toEqual([
+      { field: 'updatedAt', direction: 'desc' },
+      { field: '__name__', direction: 'desc' },
+    ]);
+    expect(itemListRequestSchema.safeParse({ facet: [{}, {}] }).success).toBe(false);
+  });
+});
+
+describe('prefix search (D-013, D-076)', () => {
+  it('ignores case and spacing via the stored keys, on name and on SKU', () => {
+    const specs = itemQuerySpecs(request({ search: '  Exterior   PRIMER ', sort: 'quantity' }));
+    expect(specs.map((s) => s.branch)).toEqual(['name', 'sku']);
+    expect(specs[0]?.where.slice(1)).toEqual([
+      { field: 'nameLower', op: '>=', value: 'exterior primer' },
+      { field: 'nameLower', op: '<', value: `exterior primer${PREFIX_END}` },
+    ]);
+    // A search orders by its key; the chosen sort doesn't apply.
+    expect(specs[1]?.orderBy[0]).toEqual({ field: 'skuLower', direction: 'asc' });
+  });
+
+  it('% * _ and quotes are plain text: Firestore has no pattern characters', () => {
+    for (const text of ['50%', 'a*b', 'x_y', "it's", 'C:\\path']) {
+      expect(searchPrefix(text).prefix).toBe(text.toLowerCase());
+      expect(itemQuerySpecs(request({ search: text }))[0]?.where[1]?.value).toBe(
+        text.toLowerCase(),
+      );
+    }
+  });
+
+  it('the upper bound keeps names that continue with an emoji or any high character', () => {
+    // UTF-8 byte order (production): U+10FFFF is above every character, unlike the usual U+F8FF.
+    // The emulator orders emoji below U+F8FF, so its tests can't catch this; this test does.
+    const bound = `paint${PREFIX_END}`;
+    for (const name of ['paint 🎨', 'paint\uFFFD', 'paintａ', 'paint\u{1F600}']) {
+      expect(Buffer.compare(Buffer.from(name), Buffer.from(bound))).toBe(-1);
+    }
+    expect(Buffer.compare(Buffer.from('paint🎨'), Buffer.from('paint\uf8ff'))).toBe(1);
+  });
+
+  it('an empty or blank search is the plain list', () => {
+    expect(searchPrefix('   ').prefix).toBeNull();
+    expect(itemQuerySpecs(request({ search: ' \t ', sort: 'quantity' }))[0]?.branch).toBe('list');
+  });
+
+  it('a search longer than a SKU skips the SKU query; longer than a name runs no query', () => {
+    expect(itemQuerySpecs(request({ search: 'x'.repeat(65) })).map((s) => s.branch)).toEqual([
+      'name',
+    ]);
+    expect(itemQuerySpecs(request({ search: 'x'.repeat(121) }))).toEqual([]);
+    expect(itemListRequestSchema.safeParse({ search: 'x'.repeat(1001) }).success).toBe(false);
+  });
+});
+
+describe('read-cost budget (D-076)', () => {
+  it('25 reads per page for a list, 50 for a search, 0 for an impossible search', () => {
+    expect(maxReadsPerPage(request())).toBe(25);
+    expect(maxReadsPerPage(request({ lowStockOnly: true, sort: 'quantity' }))).toBe(25);
+    expect(maxReadsPerPage(request({ search: 'pr' }))).toBe(50);
+    expect(maxReadsPerPage(request({ search: 'x'.repeat(200) }))).toBe(0);
+  });
+});
+
+describe('merging a search page', () => {
+  it('name matches first, then SKU matches not already shown, across pages', () => {
+    const a = { id: 'a' };
+    const b = { id: 'b' };
+    const c = { id: 'c' };
+    const first = mergeSearchPage([a, b], [b, c], new Set());
+    expect(first.items.map((i) => i.id)).toEqual(['a', 'b', 'c']);
+    const second = mergeSearchPage([c, { id: 'd' }], [a], first.seen);
+    expect(second.items.map((i) => i.id)).toEqual(['d']);
+  });
+});

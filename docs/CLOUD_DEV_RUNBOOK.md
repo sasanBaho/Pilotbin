@@ -627,3 +627,33 @@ Run in this order, from the repo root, after the commits are pushed. Credentials
 - **Migration (step 4):** applied; 11 companies converted. The second dry run said `Nothing to migrate.`
 - **Afterwards:** the tolerant read and `pnpm operator migrate-company-settings` were removed (D-070). The commands in steps 4 and 5 no longer exist. A company in the old shape would now be refused.
 - **Not reported separately:** the dry run's per-field counts, any `Left alone` or `failed` count, and the steps 2 and 5 checks.
+
+## 13. Phase 3 rollout: indexes, rules, functions, web (D-072–D-076, 2026-10-22)
+
+Phase 3 slices 1–5 go out together. **Order matters:** an index that isn't built yet makes the item list fail with `failed-precondition` ("The query requires an index"). Rules and functions must not go out before the indexes are ready. Run from the repo root after the commits are pushed; credentials as in §11 step 1.
+
+1. **Indexes first, and wait until they're built:**
+   ```bash
+   pnpm exec firebase deploy --project dev --only firestore:indexes
+   ```
+   - This adds the 32 `items` indexes (D-076). The members, invites and billing indexes are unchanged.
+   - If it offers to delete indexes that aren't in the file, answer **No**, and tell me what it lists.
+   - Wait until every index shows **Enabled** (Console → Firestore → Indexes → Composite), not "Building". With few items this takes minutes, but don't go on until all 36 are enabled.
+2. **Rules:**
+   ```bash
+   pnpm exec firebase deploy --project dev --only firestore:rules
+   ```
+   This is rules v3 plus stock movements: members read categories, suppliers, locations, custom fields, items and stock movements; nobody writes them from a client; `uniq` stays closed.
+3. **Functions:**
+   ```bash
+   pnpm exec firebase deploy --project dev --only functions
+   ```
+   - It adds 12 callables: the four reference-data ones, the four custom-field ones and the four item ones.
+   - Answer **No** to any function deletion, and tell me what it lists.
+4. **Web:** build or serve the cloud-dev web app from the same tree (`pnpm dev:web:cloud`, or however you serve it).
+5. **Smoke check** on a test company:
+   - Catalog: add, rename, archive and restore a category, a supplier (with an email and phone) and a location. Add a choice-list custom field, archive one option, then archive and restore the field.
+   - The Activity page shows those actions, and no supplier email or phone appears there.
+   - As an employee, the Catalog page shows only the managers-only notice.
+
+Item screens come in slice 6; until then, items are created only through the callables. The read-cost budget (D-076) is checked on `pilotbin-dev` once the item list exists: one page should bill at most 25 reads.

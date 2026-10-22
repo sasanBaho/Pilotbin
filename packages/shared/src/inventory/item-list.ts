@@ -1,0 +1,207 @@
+import { z } from 'zod';
+
+import { ITEM_NAME_MAX, nameKey, SKU_MAX } from '../schemas/inventory';
+
+/**
+ * The item list (FR-INV-05, D-013, D-076): every query shape the UI can produce is defined here,
+ * as data. The web turns a spec into a Firestore query on `companies/{cid}/items` (nothing
+ * else); a test derives each spec's composite index and checks firestore.indexes.json against
+ * the whole set, since the emulator does not enforce indexes.
+ */
+
+/** Items per page, and pages one screen may load before asking to narrow the list (D-076). */
+export const ITEM_PAGE_SIZE = 25;
+export const MAX_ITEM_PAGES = 8;
+
+export const ITEM_SORTS = ['name', 'quantity', 'updated'] as const;
+export type ItemSort = (typeof ITEM_SORTS)[number];
+
+/** One facet at a time (D-076). */
+export const ITEM_FACETS = ['categoryId', 'supplierId', 'locationId'] as const;
+export type ItemFacet = (typeof ITEM_FACETS)[number];
+
+/** What the list screen asks for. Archived items are listed only when asked for. */
+export const itemListRequestSchema = z
+  .strictObject({
+    status: z.enum(['active', 'archived']).default('active'),
+    /** Free text; matched as a prefix of the name or SKU, ignoring case (see searchPrefix). */
+    search: z.string().max(1000).default(''),
+    facet: z
+      .strictObject({ field: z.enum(ITEM_FACETS), id: z.string().regex(/^[A-Za-z0-9]{20}$/) })
+      .nullable()
+      .default(null),
+    lowStockOnly: z.boolean().default(false),
+    sort: z.enum(ITEM_SORTS).default('name'),
+  })
+  .refine((r) => !(r.lowStockOnly && r.status === 'archived'), {
+    error: 'Low stock applies to active items only.',
+  });
+export type ItemListRequest = z.output<typeof itemListRequestSchema>;
+
+/**
+ * Upper bound for a prefix range. Firestore orders strings by UTF-8 bytes, so the common
+ * '' sentinel would miss names whose next character is above U+F8FF (an emoji, say);
+ * U+10FFFF is the highest code point, so `key < prefix + PREFIX_END` keeps every continuation.
+ */
+export const PREFIX_END = '\u{10FFFF}';
+
+/**
+ * The search as a stored-key prefix: the same normalization as `nameLower`/`skuLower`
+ * (NFKC, whitespace collapsed, trimmed, lower case). Firestore has no pattern characters, so %,
+ * *, _ and the like are matched as plain text: there is nothing to escape. Empty → no search
+ * (the plain list). Longer than any name could be → `tooLong` (no query, no reads).
+ */
+export function searchPrefix(search: string): { prefix: string | null; tooLong: boolean } {
+  const prefix = nameKey(search);
+  if (prefix === '') return { prefix: null, tooLong: false };
+  return { prefix, tooLong: prefix.length > ITEM_NAME_MAX };
+}
+
+export interface WhereClause {
+  field: string;
+  op: '==' | '>=' | '<';
+  value: string | boolean;
+}
+export interface OrderClause {
+  field: string;
+  direction: 'asc' | 'desc';
+}
+/** One Firestore query on the company's items collection; `__name__` breaks ties for cursors. */
+export interface ItemQuerySpec {
+  /** Which branch of a search, or the plain list. */
+  branch: 'list' | 'name' | 'sku';
+  where: WhereClause[];
+  orderBy: OrderClause[];
+  limit: number;
+}
+
+const SORT_ORDER: Record<ItemSort, OrderClause> = {
+  name: { field: 'nameLower', direction: 'asc' },
+  quantity: { field: 'quantity', direction: 'asc' },
+  updated: { field: 'updatedAt', direction: 'desc' },
+};
+
+/**
+ * The queries for one page. The plain list is one query in the chosen sort. A search is two
+ * prefix queries, on `nameLower` and on `skuLower` (skipped when the prefix is longer than any
+ * SKU), each in its own key order, merged by mergeSearchPage; the chosen sort doesn't apply to
+ * a search. A search too long to match anything is no query at all.
+ */
+export function itemQuerySpecs(request: ItemListRequest): ItemQuerySpec[] {
+  const equality: WhereClause[] = [{ field: 'status', op: '==', value: request.status }];
+  if (request.facet !== null) {
+    equality.push({ field: request.facet.field, op: '==', value: request.facet.id });
+  }
+  if (request.lowStockOnly) equality.push({ field: 'lowStock', op: '==', value: true });
+
+  const { prefix, tooLong } = searchPrefix(request.search);
+  if (tooLong) return [];
+  if (prefix === null) {
+    const order = SORT_ORDER[request.sort];
+    return [
+      {
+        branch: 'list',
+        where: equality,
+        orderBy: [order, { field: '__name__', direction: order.direction }],
+        limit: ITEM_PAGE_SIZE,
+      },
+    ];
+  }
+  const branch = (key: 'nameLower' | 'skuLower', name: 'name' | 'sku'): ItemQuerySpec => ({
+    branch: name,
+    where: [
+      ...equality,
+      { field: key, op: '>=', value: prefix },
+      { field: key, op: '<', value: `${prefix}${PREFIX_END}` },
+    ],
+    orderBy: [
+      { field: key, direction: 'asc' },
+      { field: '__name__', direction: 'asc' },
+    ],
+    limit: ITEM_PAGE_SIZE,
+  });
+  return prefix.length > SKU_MAX
+    ? [branch('nameLower', 'name')]
+    : [branch('nameLower', 'name'), branch('skuLower', 'sku')];
+}
+
+/** A composite index as firestore.indexes.json writes it. */
+export interface CompositeIndex {
+  collectionGroup: 'items';
+  queryScope: 'COLLECTION';
+  fields: Array<{ fieldPath: string; order: 'ASCENDING' | 'DESCENDING' }>;
+}
+
+/**
+ * The composite index a spec needs: its equality fields, then its order fields. `__name__` is
+ * implied when it follows the last field's direction, and must be listed when it doesn't. Every
+ * spec has the `status` equality and an order on another field, so every one needs a composite
+ * index.
+ */
+export function requiredIndex(spec: ItemQuerySpec): CompositeIndex {
+  const equalities = spec.where.filter((w) => w.op === '==').map((w) => w.field);
+  const fields = spec.orderBy.filter((o) => o.field !== '__name__');
+  const tieBreak = spec.orderBy.find((o) => o.field === '__name__');
+  const orders =
+    tieBreak !== undefined && tieBreak.direction !== fields.at(-1)?.direction
+      ? [...fields, tieBreak]
+      : fields;
+  return {
+    collectionGroup: 'items',
+    queryScope: 'COLLECTION',
+    fields: [
+      ...equalities.map((fieldPath) => ({ fieldPath, order: 'ASCENDING' as const })),
+      ...orders.map((o) => ({
+        fieldPath: o.field,
+        order: o.direction === 'asc' ? ('ASCENDING' as const) : ('DESCENDING' as const),
+      })),
+    ],
+  };
+}
+
+/**
+ * Every request shape the UI can produce, with a placeholder search and facet ID: statuses ×
+ * no facet or one of three × low-stock or not (active only) × three sorts, or a search.
+ */
+export function allItemListShapes(): ItemListRequest[] {
+  const facets: Array<ItemListRequest['facet']> = [
+    null,
+    ...ITEM_FACETS.map((field) => ({ field, id: 'facetAAAAAAAAAAAAAA1' })),
+  ];
+  const shapes: ItemListRequest[] = [];
+  for (const status of ['active', 'archived'] as const) {
+    for (const facet of facets) {
+      for (const lowStockOnly of status === 'active' ? [false, true] : [false]) {
+        for (const sort of ITEM_SORTS) {
+          shapes.push({ status, search: '', facet, lowStockOnly, sort });
+        }
+        shapes.push({ status, search: 'pr', facet, lowStockOnly, sort: 'name' });
+      }
+    }
+  }
+  return shapes;
+}
+
+/** Reads one page costs at most: one per document, and at least one per query (D-076). */
+export function maxReadsPerPage(request: ItemListRequest): number {
+  return itemQuerySpecs(request).length * ITEM_PAGE_SIZE;
+}
+
+/**
+ * One page of a search: the name matches, then SKU matches that aren't already shown (an item
+ * whose name and SKU both match appears once). `seen` carries across pages.
+ */
+export function mergeSearchPage<T extends { id: string }>(
+  nameMatches: readonly T[],
+  skuMatches: readonly T[],
+  seen: ReadonlySet<string>,
+): { items: T[]; seen: Set<string> } {
+  const next = new Set(seen);
+  const items: T[] = [];
+  for (const item of [...nameMatches, ...skuMatches]) {
+    if (next.has(item.id)) continue;
+    next.add(item.id);
+    items.push(item);
+  }
+  return { items, seen: next };
+}
