@@ -39,8 +39,8 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
       return { kind: 'message', text: CREATE_COMPANY_MESSAGES.noEmail };
     case 'RATE_LIMITED':
       return { kind: 'message', text: rateLimitedMessage(error) };
-    // Not returned by createCompany (company-scoped write codes, D-058/D-059, and the member and
-    // invite codes, D-067); generic if seen.
+    // Not returned by createCompany (company-scoped write codes, D-058/D-059, the member and
+    // invite codes, D-067, and the name and SKU codes, D-072); generic if seen.
     case 'ENTITLEMENT_READ_ONLY':
     case 'ENTITLEMENT_BLOCKED':
     case 'STALE_VERSION':
@@ -51,6 +51,10 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'MEMBER_NOT_FOUND':
     case 'LAST_MANAGER':
     case 'RECENT_SIGN_IN_REQUIRED':
+    case 'NAME_TAKEN':
+    case 'NAME_TAKEN_ARCHIVED':
+    case 'SKU_TAKEN':
+    case 'SKU_TAKEN_ARCHIVED':
     case 'PERMISSION_DENIED':
     case 'INTERNAL':
     case null:

@@ -143,7 +143,7 @@ export function fakeAdmin(store: FakeStore) {
       const current = store.docs.get(path);
       if (current === undefined) throw Object.assign(new Error('NOT_FOUND'), { code: 5 });
       store.docs.set(path, applyUpdate(current, data ?? {}));
-    }
+    } else if (op === 'delete') store.docs.delete(path);
     store.committed.push({ op, path, ...(data === undefined ? {} : { data }) });
   };
 
@@ -164,6 +164,7 @@ export function fakeAdmin(store: FakeStore) {
           create: (r: Ref, data: Data) => buffered.push(['create', r.path, data]),
           set: (r: Ref, data: Data) => buffered.push(['set', r.path, data]),
           update: (r: Ref, data: Data) => buffered.push(['update', r.path, data]),
+          delete: (r: Ref) => buffered.push(['delete', r.path, undefined]),
         };
         const result = await fn(tx);
         try {

@@ -154,10 +154,10 @@ Access: **R(manager)**; **W server only** — no rule or callable allows clients
 - **suppliers:** `{ name, nameLower, contactName?, email?, phone?, notes?, status, … }`
 - **locations:** `{ name, nameLower, notes?, status, … }`
 
-`status: 'active'|'archived'`. Uniqueness of `nameLower` enforced by the server via a transaction that also writes a **uniqueness guard**: `companies/{cid}/uniq/{kind}_{hash(nameLower)}` → `{ refId }` (server-only; `kind` ∈ `category|supplier|location|sku`). Avoids query-then-write races. **R(member)**, **W server**.
+`status: 'active'|'archived'`. `nameLower` is the name key: NFKC, whitespace collapsed, trimmed, lower case. Uniqueness of `nameLower` is enforced by the server via a transaction that also writes a **uniqueness guard**: `companies/{cid}/uniq/{kind}_{sha256(nameLower)}` → `{ kind, refId, createdAt }` (server-only; `kind` ∈ `category|supplier|location|sku`; the name itself is not stored in the guard). Avoids query-then-write races. **Archived entries keep their guard** (D-072): the name stays reserved, and a clash with an archived entry is `NAME_TAKEN_ARCHIVED` (`SKU_TAKEN_ARCHIVED` for SKUs) rather than `NAME_TAKEN`. A rename releases the entry's own old guard in the same transaction; a case- or spacing-only rename is no change. **R(member)**, **W server**.
 
 ### 3.9 `customFields/{fieldId}`
-`{ label, type: 'text'|'number'|'date'|'select'|'boolean', options?: string[] (≤100, select), required: boolean (applies to new items), order, status: 'active'|'archived', createdAt, version }`. Max 25 active per company. Items store values keyed by `fieldId` so renaming labels is safe. **R(member)**, **W server**.
+`{ label, type: 'text'|'number'|'date'|'select'|'boolean', options?: { id, label, status: 'active'|'archived' }[] (1–100, select fields only), required: boolean (applies to new items), order, status: 'active'|'archived', createdAt, version }`. Max 25 active per company. Items store values keyed by `fieldId` so renaming labels is safe; a select value is the option `id` (8 letters or digits), so renaming an option is safe too. Option IDs are unique, and labels are unique ignoring case. D-072: the type is fixed after creation; archiving a field keeps item values and restoring brings them back; removing an option archives it so existing values still show; there is no hard delete. **R(member)**, **W server**.
 
 ### 3.10 `items/{itemId}`
 | Field | Type | Notes |
@@ -166,13 +166,13 @@ Access: **R(manager)**; **W server only** — no rule or callable allows clients
 | `sku?`, `skuLower?` | string | unique per company via uniqueness guard; ≤64 |
 | `description?` | string | ≤2000 |
 | `categoryId?`, `supplierId?`, `locationId?` | string | references; null if none |
-| `photo?` | `{ path, contentType, sizeBytes, uploadedAt }` | Storage path `companies/{cid}/items/{itemId}/photo` |
-| `custom` | map<fieldId, string\|number\|boolean\|Timestamp> | validated against `customFields` |
+| `photo?` | `{ path, contentType, sizeBytes, width, height, uploadedAt }` | Storage path `companies/{cid}/items/{itemId}/photo`; JPEG, PNG or WebP, ≤ 10 MB, each side ≤ 10,000 px (D-072) |
+| `custom` | map<fieldId, string\|number\|boolean\|Timestamp> | validated against `customFields`; ≤ 100 keys (archived fields keep their values, D-072) |
 | `unit` | string | the `label` of one of `settings.units`; a custom label typed via "Other" is added to `settings.units` in the same transaction (D-049) |
 | `precision` | 0..3 | decimals allowed for this item |
-| `quantity` | number | current stock; ≥ 0 unless negative stock allowed |
-| `minQuantity` | number\|null | null = no threshold tracking |
-| `reorderTarget?` | number | "order up to" |
+| `quantity` | number | current stock; ≥ 0 unless negative stock allowed; \|value\| ≤ 1e9 and fits `precision` |
+| `minQuantity` | number\|null | null = no threshold tracking; ≥ 0, fits `precision` |
+| `reorderTarget?` | number | "order up to"; ≥ 0, fits `precision` |
 | `lowStock` | boolean | **derived**: `minQuantity != null && quantity <= minQuantity` (written with every quantity/min change) |
 | `status` | `'active'\|'archived'` | |
 | `procurement` | `{ state: 'none'\|'reported'\|'ordered', requestId?, reportedAt?, orderedAt?, expectedArrivalAt?, expectedArrivalHasTime?, receivedSoFar? }` | denormalized from the item's single open request; **visible to all members**; written only by request transactions. "Overdue" is derived at read time (`ordered` and `expectedArrivalAt < now`). |

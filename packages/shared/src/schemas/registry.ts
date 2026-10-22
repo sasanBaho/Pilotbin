@@ -15,6 +15,14 @@ import {
   usageDocSchema,
   userDocSchema,
 } from './documents';
+import {
+  categoryDocSchema,
+  customFieldDocSchema,
+  itemDocSchema,
+  locationDocSchema,
+  supplierDocSchema,
+  uniqGuardDocSchema,
+} from './inventory';
 import { eventDocSchema, operatorAuditEntryDocSchema } from './jobs';
 
 /** Who may read via Security Rules (DATABASE_SCHEMA §8). Every client read also needs a verified email (D-050). */
@@ -149,6 +157,49 @@ export const COLLECTION_REGISTRY = [
     read: 'none', // operator scripts only; mirrored to the company auditLog (D-024, D-069)
     clientWrite: 'none',
     phase: 2,
+  },
+  // Phase 3 (D-072): reference data and items, read by members; guards server-only.
+  {
+    path: 'companies/{cid}/categories/{categoryId}',
+    schema: categoryDocSchema,
+    read: 'member',
+    clientWrite: 'none',
+    phase: 3,
+  },
+  {
+    path: 'companies/{cid}/suppliers/{supplierId}',
+    schema: supplierDocSchema,
+    read: 'member',
+    clientWrite: 'none',
+    phase: 3,
+  },
+  {
+    path: 'companies/{cid}/locations/{locationId}',
+    schema: locationDocSchema,
+    read: 'member',
+    clientWrite: 'none',
+    phase: 3,
+  },
+  {
+    path: 'companies/{cid}/customFields/{fieldId}',
+    schema: customFieldDocSchema,
+    read: 'member',
+    clientWrite: 'none',
+    phase: 3,
+  },
+  {
+    path: 'companies/{cid}/items/{itemId}',
+    schema: itemDocSchema,
+    read: 'member',
+    clientWrite: 'none',
+    phase: 3,
+  },
+  {
+    path: 'companies/{cid}/uniq/{guardId}',
+    schema: uniqGuardDocSchema,
+    read: 'none', // uniqueness guards, server-only (D-072)
+    clientWrite: 'none',
+    phase: 3,
   },
 ] as const satisfies readonly CollectionEntry[];
 

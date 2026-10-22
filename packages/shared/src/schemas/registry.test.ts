@@ -58,6 +58,12 @@ describe('collection registry', () => {
       'companies/{cid}/meta/{docId}': 'manager',
       'companies/{cid}/events/{eventId}': 'none',
       'operatorAuditLog/{auditId}': 'none',
+      'companies/{cid}/categories/{categoryId}': 'member',
+      'companies/{cid}/suppliers/{supplierId}': 'member',
+      'companies/{cid}/locations/{locationId}': 'member',
+      'companies/{cid}/customFields/{fieldId}': 'member',
+      'companies/{cid}/items/{itemId}': 'member',
+      'companies/{cid}/uniq/{guardId}': 'none',
     });
   });
 

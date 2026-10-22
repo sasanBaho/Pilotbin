@@ -171,12 +171,19 @@ beforeEach(async () => {
         requestId: '00000000-0000-4000-8000-000000000000',
         createdAt: now(),
       });
-      // A path that exists in the schema but has no rules yet (default deny).
-      await setDoc(doc(db, `companies/${cid}/items/item1`), { name: 'Vinyl', quantity: 1 });
+      // A path that exists in the schema but has no rules yet (default deny): Phase 4.
+      await setDoc(doc(db, `companies/${cid}/stockMovements/mv1`), { delta: 1 });
       // Rules v2 (D-067): managers read invites and meta/usage, never meta/counters.
       await setDoc(doc(db, `companies/${cid}/invites/inv1`), { email: 'x@example.com' });
       await setDoc(doc(db, `companies/${cid}/meta/counters`), { purchaseOrder: 1 });
       await setDoc(doc(db, `companies/${cid}/events/trial_expired_1`), { type: 'trial.expired' });
+      // Rules v3 (D-072): reference data and items, and a uniqueness guard.
+      for (const sub of ['categories', 'suppliers', 'locations', 'customFields', 'items']) {
+        await setDoc(doc(db, `companies/${cid}/${sub}/entry1`), { name: 'x', status: 'active' });
+      }
+      await setDoc(doc(db, `companies/${cid}/uniq/category_${'a'.repeat(64)}`), {
+        refId: 'entry1',
+      });
     }
     await setDoc(doc(db, 'plans/trial'), { name: 'Trial', active: true });
     await setDoc(doc(db, 'platformConfig/global'), { trialDays: 30 });
@@ -237,6 +244,31 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
     { cid: COMPANY_B, eventId: 'trial_expired_1' },
   ],
   'operatorAuditLog/{auditId}': [{ auditId: 'op1' }],
+  // Rules v3 (D-072): members of the company read these; nobody reads guards.
+  'companies/{cid}/categories/{categoryId}': [
+    { cid: COMPANY_A, categoryId: 'entry1' },
+    { cid: COMPANY_B, categoryId: 'entry1' },
+  ],
+  'companies/{cid}/suppliers/{supplierId}': [
+    { cid: COMPANY_A, supplierId: 'entry1' },
+    { cid: COMPANY_B, supplierId: 'entry1' },
+  ],
+  'companies/{cid}/locations/{locationId}': [
+    { cid: COMPANY_A, locationId: 'entry1' },
+    { cid: COMPANY_B, locationId: 'entry1' },
+  ],
+  'companies/{cid}/customFields/{fieldId}': [
+    { cid: COMPANY_A, fieldId: 'entry1' },
+    { cid: COMPANY_B, fieldId: 'entry1' },
+  ],
+  'companies/{cid}/items/{itemId}': [
+    { cid: COMPANY_A, itemId: 'entry1' },
+    { cid: COMPANY_B, itemId: 'entry1' },
+  ],
+  'companies/{cid}/uniq/{guardId}': [
+    { cid: COMPANY_A, guardId: `category_${'a'.repeat(64)}` },
+    { cid: COMPANY_B, guardId: `category_${'a'.repeat(64)}` },
+  ],
 };
 
 const fill = (pattern: string, params: Record<string, string>) =>
@@ -552,7 +584,18 @@ describe('list and collection-group queries cannot cross companies', () => {
     await assertSucceeds(list('alice', 'users/alice/memberships'));
   });
 
-  it.each(['members', 'memberships', 'billing', 'auditLog', 'items', 'invites', 'users'])(
+  it.each([
+    'members',
+    'memberships',
+    'billing',
+    'auditLog',
+    'items',
+    'categories',
+    'suppliers',
+    'uniq',
+    'invites',
+    'users',
+  ])(
     'collection-group query on %s is denied for everyone, even when filtered to yourself',
     async (group) => {
       for (const name of ['alice', 'carol', 'mallory', 'anon']) {
@@ -566,7 +609,7 @@ describe('list and collection-group queries cannot cross companies', () => {
 
 describe('default deny for paths without rules', () => {
   it.each([
-    `companies/${COMPANY_A}/items/item1`,
+    `companies/${COMPANY_A}/stockMovements/mv1`,
     `companies/${COMPANY_A}/meta/counters`,
     'users/alice/devices/d1',
     'billingEvents/evt1',

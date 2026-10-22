@@ -880,6 +880,24 @@ The design note for Phase 2 tasks 7 and 6 was approved with these answers. Task 
 4. The trial plan limits stay placeholders for now, including `maxItems` 500 (resolves the D-048 note).
 5. "Employee policy" is dropped everywhere: the settings page and Phase 4 task 2 (resolves D-065).
 
+### D-072 — Phase 3 decisions: uniqueness, item limit, custom fields, photos (owner, 2026-10-22)
+The Phase 3 slice plan was approved in this order, with the UI split into list and detail, then create and edit.
+1. **Uniqueness:** archived item names, SKUs and category, supplier and location names still reserve their name. The error says an archived entry already uses it (`NAME_TAKEN_ARCHIVED`, `SKU_TAKEN_ARCHIVED`, as opposed to `NAME_TAKEN` and `SKU_TAKEN`).
+2. **`maxItems`** counts active items only, and restoring an item is refused at the limit.
+3. **Custom fields:**
+   - a field's type is fixed after creation;
+   - archiving a field keeps its values on items, and restoring it brings them back;
+   - removing a select option means archiving it, so existing values still show;
+   - there is no hard delete.
+4. **Photos come last:** client-side re-encode (which strips location data), plus server validation of signature, type, size and dimensions. No new dependency unless the owner approves one later.
+5. **Supplier contact details never go into audit metadata,** only their field names.
+- **Slice 1 (built 2026-10-22):**
+  - **Shared schemas:** strict schemas for categories, suppliers, locations, custom fields and items. Item names are not unique; SKUs are. Select options carry stable IDs, so an item stores the option ID and archived options still show.
+  - **Keys and precision:** name and SKU keys (NFKC, whitespace collapsed, lower case), and the first version of the quantity precision helpers.
+  - **Rules v3:** active members read the five collections; guards (`uniq`) are server-only; no client writes.
+  - **Uniqueness guards:** `companies/{cid}/uniq/{kind}_{sha256(key)}` → `{ kind, refId, createdAt }`, reserved and released inside the caller's transaction. A guard is never released on archive.
+  - **Emulator proof:** a test-only probe.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -934,6 +952,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-22 — D-072 added:** Phase 3 decisions (uniqueness reserved by archived entries, active-only `maxItems`, custom-field semantics, photos last without a new dependency, supplier details never in audit metadata); slice 1 built.
 - **2026-10-22 — D-071 added:** Phase 2 closeout decisions ("Other" unit matching and the cap, prefix-only search, placeholder plan limits, "employee policy" dropped); D-048, D-049, D-065 and U-009 resolved.
 - **2026-10-22 — D-070 updated:** rolled out on `pilotbin-dev` (11 companies migrated); the tolerant read and the migration command removed.
 - **2026-10-22 — D-070 added; D-049, D-058, D-067, D-068 amended:** settings simplification (no phone or address, units off the settings page, eight default units, follow-up in days), with the tolerant read and the settings migration.

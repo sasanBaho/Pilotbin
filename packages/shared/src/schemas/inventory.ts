@@ -1,0 +1,304 @@
+import { z } from 'zod';
+
+import { fitsPrecision, MAX_QUANTITY, type Precision } from '../quantity/precision';
+import { precisionSchema, timestampSchema, uidSchema, unitLabelSchema } from './common';
+import { boundedTextSchema } from './company-profile';
+
+/**
+ * Reference data and items (Phase 3, DATABASE_SCHEMA §3.8–3.10, D-072). Every document is strict
+ * (unknown keys rejected) and written only by callables; members read them (rules v3).
+ */
+
+// Shared pieces --------------------------------------------------------------------------------
+
+/** Firestore auto IDs (20 letters and digits), as used for every document created here. */
+export const AUTO_ID_PATTERN = /^[A-Za-z0-9]{20}$/;
+export const autoIdSchema = z.string().regex(AUTO_ID_PATTERN);
+
+export const ENTRY_STATUSES = ['active', 'archived'] as const;
+export const entryStatusSchema = z.enum(ENTRY_STATUSES);
+export type EntryStatus = z.infer<typeof entryStatusSchema>;
+
+const NO_CONTROL_EXCEPT_NEWLINE = /^[^\p{Cc}\p{Cf}]*$/u;
+
+/**
+ * Multi-line text (notes, descriptions): NFKC, trimmed, line endings unified, at most `max`
+ * characters; control and format characters other than the newline are refused.
+ */
+export function multilineTextSchema(max: number) {
+  return z
+    .string()
+    .transform((value) => value.normalize('NFKC').replace(/\r\n?/g, '\n').trim())
+    .pipe(
+      z
+        .string()
+        .min(1, { error: 'Required.' })
+        .max(max, { error: `Use at most ${String(max)} characters.` })
+        .refine((value) => NO_CONTROL_EXCEPT_NEWLINE.test(value.replaceAll('\n', '')), {
+          error: 'Contains characters that are not allowed.',
+        }),
+    );
+}
+
+/**
+ * The key two names are compared by (D-072): NFKC, whitespace collapsed, trimmed, lower case.
+ * "  Paint  Cans" and "paint cans" are the same name. Stored as `nameLower` / `skuLower`.
+ */
+export function nameKey(value: string): string {
+  return value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+/** Category, supplier and location names: 1–80 characters of single-line text. */
+export const REFERENCE_NAME_MAX = 80;
+export const referenceNameSchema = boundedTextSchema(1, REFERENCE_NAME_MAX);
+
+/** A stored name and its key must agree; the server never stores one without the other. */
+const keyMatches = (doc: { name: string; nameLower: string }) =>
+  doc.nameLower === nameKey(doc.name);
+
+const audited = {
+  createdAt: timestampSchema,
+  createdBy: uidSchema,
+  updatedAt: timestampSchema,
+  version: z.number().int().min(1),
+};
+
+// Categories, suppliers, locations -------------------------------------------------------------
+
+/** companies/{cid}/categories/{id} — §3.8. */
+export const categoryDocSchema = z
+  .strictObject({
+    name: referenceNameSchema,
+    nameLower: z.string(),
+    status: entryStatusSchema,
+    ...audited,
+  })
+  .refine(keyMatches, { error: 'nameLower must be the key of name.' });
+export type CategoryDoc = z.infer<typeof categoryDocSchema>;
+
+/** A supplier contact phone: digits, spaces, + ( ) - . and an optional extension. */
+export const contactPhoneSchema = boundedTextSchema(3, 30).pipe(
+  z
+    .string()
+    .regex(/^\+?[0-9 ().-]{3,25}(?: ?(?:ext\.?|x) ?[0-9]{1,6})?$/i, {
+      error: 'Enter a phone number using digits, spaces and + ( ) - .',
+    })
+    .refine((value) => /[0-9].*[0-9].*[0-9]/.test(value), { error: 'Enter a phone number.' }),
+);
+
+/**
+ * companies/{cid}/suppliers/{id} — §3.8, FR-REF-02. Contact details are personal data for a sole
+ * trader: they never go into audit metadata, only their field names (D-072).
+ */
+export const supplierDocSchema = z
+  .strictObject({
+    name: referenceNameSchema,
+    nameLower: z.string(),
+    contactName: boundedTextSchema(1, REFERENCE_NAME_MAX).optional(),
+    email: z
+      .string()
+      .transform((value) => value.trim().toLowerCase())
+      .pipe(z.email().max(254))
+      .optional(),
+    phone: contactPhoneSchema.optional(),
+    notes: multilineTextSchema(500).optional(),
+    status: entryStatusSchema,
+    ...audited,
+  })
+  .refine(keyMatches, { error: 'nameLower must be the key of name.' });
+export type SupplierDoc = z.infer<typeof supplierDocSchema>;
+
+/** companies/{cid}/locations/{id} — §3.8, FR-REF-03 (a flat list in the MVP). */
+export const locationDocSchema = z
+  .strictObject({
+    name: referenceNameSchema,
+    nameLower: z.string(),
+    notes: multilineTextSchema(500).optional(),
+    status: entryStatusSchema,
+    ...audited,
+  })
+  .refine(keyMatches, { error: 'nameLower must be the key of name.' });
+export type LocationDoc = z.infer<typeof locationDocSchema>;
+
+// Custom fields --------------------------------------------------------------------------------
+
+export const CUSTOM_FIELD_TYPES = ['text', 'number', 'date', 'select', 'boolean'] as const;
+export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
+
+/** At most this many active custom fields per company (DATABASE_SCHEMA §3.9). */
+export const MAX_ACTIVE_CUSTOM_FIELDS = 25;
+export const MAX_SELECT_OPTIONS = 100;
+export const CUSTOM_TEXT_MAX = 500;
+
+/** Select options have stable IDs; an item stores the ID, so a renamed option follows (D-072). */
+export const OPTION_ID_PATTERN = /^[A-Za-z0-9]{8}$/;
+export const selectOptionSchema = z.strictObject({
+  id: z.string().regex(OPTION_ID_PATTERN),
+  label: boundedTextSchema(1, REFERENCE_NAME_MAX),
+  /** Removing an option archives it, so items that use it still show it (D-072). */
+  status: entryStatusSchema,
+});
+export type SelectOption = z.infer<typeof selectOptionSchema>;
+
+/**
+ * companies/{cid}/customFields/{id} — §3.9, FR-INV-07, D-072: the type is fixed after creation;
+ * archiving keeps item values (restoring brings them back); options are archived, never removed;
+ * there is no hard delete. `options` exists exactly for select fields, with unique IDs and
+ * labels unique ignoring case.
+ */
+export const customFieldDocSchema = z
+  .strictObject({
+    label: boundedTextSchema(1, 40),
+    type: z.enum(CUSTOM_FIELD_TYPES),
+    options: z.array(selectOptionSchema).min(1).max(MAX_SELECT_OPTIONS).optional(),
+    /** Applies to new items only. */
+    required: z.boolean(),
+    order: z.number().int().min(0).max(999),
+    status: entryStatusSchema,
+    ...audited,
+  })
+  .refine((field) => (field.type === 'select') === (field.options !== undefined), {
+    error: 'Only select fields have options, and they must.',
+  })
+  .refine(
+    (field) =>
+      field.options === undefined ||
+      (new Set(field.options.map((o) => o.id)).size === field.options.length &&
+        new Set(field.options.map((o) => nameKey(o.label))).size === field.options.length),
+    { error: 'Option IDs and labels must be unique.' },
+  );
+export type CustomFieldDoc = z.infer<typeof customFieldDocSchema>;
+
+/**
+ * One stored custom value. Its kind follows the field's type (text → string, number → number,
+ * date → Timestamp, select → option ID, boolean → boolean); the callables check that against
+ * the field definition, since a document can't see its fields.
+ */
+export const customValueSchema = z.union([
+  z.string().max(CUSTOM_TEXT_MAX),
+  z.number().refine(Number.isFinite),
+  z.boolean(),
+  timestampSchema,
+]);
+
+// Items ----------------------------------------------------------------------------------------
+
+export const ITEM_NAME_MAX = 120;
+export const SKU_MAX = 64;
+/** Values of archived fields are kept (D-072), so allow more keys than active fields. */
+export const MAX_CUSTOM_VALUES = 100;
+export const PHOTO_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+export const PHOTO_MAX_DIMENSION = 10_000;
+
+const quantitySchema = z
+  .number()
+  .refine((value) => Number.isFinite(value) && Math.abs(value) <= MAX_QUANTITY, {
+    error: 'Enter a quantity.',
+  });
+
+export const itemPhotoSchema = z.strictObject({
+  path: z.string().max(300),
+  contentType: z.enum(PHOTO_CONTENT_TYPES),
+  sizeBytes: z.number().int().min(1).max(PHOTO_MAX_BYTES),
+  width: z.number().int().min(1).max(PHOTO_MAX_DIMENSION),
+  height: z.number().int().min(1).max(PHOTO_MAX_DIMENSION),
+  uploadedAt: timestampSchema,
+});
+
+/** Denormalized from the item's single open purchase request (Phase 5; §3.10). */
+export const procurementSchema = z
+  .strictObject({
+    state: z.enum(['none', 'reported', 'ordered']),
+    requestId: autoIdSchema.optional(),
+    reportedAt: timestampSchema.optional(),
+    orderedAt: timestampSchema.optional(),
+    expectedArrivalAt: timestampSchema.optional(),
+    expectedArrivalHasTime: z.boolean().optional(),
+    receivedSoFar: quantitySchema.optional(),
+  })
+  .refine((p) => (p.state === 'none') === (p.requestId === undefined), {
+    error: 'An open request has an ID; no request has none.',
+  });
+
+const optionalRefSchema = autoIdSchema.nullable();
+
+/** companies/{cid}/items/{id} — §3.10, FR-INV-01. Item names are not unique; SKUs are. */
+export const itemDocSchema = z
+  .strictObject({
+    name: boundedTextSchema(1, ITEM_NAME_MAX),
+    nameLower: z.string(),
+    sku: boundedTextSchema(1, SKU_MAX).optional(),
+    skuLower: z.string().optional(),
+    description: multilineTextSchema(2000).optional(),
+    categoryId: optionalRefSchema,
+    supplierId: optionalRefSchema,
+    locationId: optionalRefSchema,
+    photo: itemPhotoSchema.optional(),
+    custom: z
+      .record(autoIdSchema, customValueSchema)
+      .refine((values) => Object.keys(values).length <= MAX_CUSTOM_VALUES, {
+        error: 'Too many custom values.',
+      }),
+    unit: unitLabelSchema,
+    precision: precisionSchema,
+    quantity: quantitySchema,
+    /** null: no low-stock tracking. */
+    minQuantity: quantitySchema.min(0).nullable(),
+    reorderTarget: quantitySchema.min(0).optional(),
+    /** Derived: minQuantity !== null && quantity <= minQuantity (written with every change). */
+    lowStock: z.boolean(),
+    status: entryStatusSchema,
+    procurement: procurementSchema,
+    lastMovementAt: timestampSchema.optional(),
+    createdAt: timestampSchema,
+    createdBy: uidSchema,
+    createdByName: z.string().max(80),
+    updatedAt: timestampSchema,
+    updatedBy: uidSchema,
+    version: z.number().int().min(1),
+  })
+  .refine((item) => item.nameLower === nameKey(item.name), {
+    error: 'nameLower must be the key of name.',
+  })
+  .refine(
+    (item) =>
+      item.sku === undefined ? item.skuLower === undefined : item.skuLower === nameKey(item.sku),
+    { error: 'skuLower must be the key of sku.' },
+  )
+  .refine(
+    (item) => {
+      const p = item.precision as Precision;
+      return (
+        fitsPrecision(item.quantity, p) &&
+        (item.minQuantity === null || fitsPrecision(item.minQuantity, p)) &&
+        (item.reorderTarget === undefined || fitsPrecision(item.reorderTarget, p))
+      );
+    },
+    { error: 'Quantities must fit the item precision.' },
+  )
+  .refine(
+    (item) => item.lowStock === (item.minQuantity !== null && item.quantity <= item.minQuantity),
+    { error: 'lowStock must match quantity and minQuantity.' },
+  );
+export type ItemDoc = z.infer<typeof itemDocSchema>;
+
+// Uniqueness guards ----------------------------------------------------------------------------
+
+/** What a guard reserves: a reference-data name, or an item SKU (D-072). */
+export const GUARD_KINDS = ['category', 'supplier', 'location', 'sku'] as const;
+export type GuardKind = (typeof GUARD_KINDS)[number];
+
+/** The guard document ID: `{kind}_{64 hex}` (SHA-256 of the key, computed on the server). */
+export const GUARD_ID_PATTERN = /^(category|supplier|location|sku)_[0-9a-f]{64}$/;
+
+/**
+ * companies/{cid}/uniq/{guardId} — server-only (no client access). Holds the name for the entry
+ * `refId` while that entry exists, archived or not (D-072).
+ */
+export const uniqGuardDocSchema = z.strictObject({
+  kind: z.enum(GUARD_KINDS),
+  refId: autoIdSchema,
+  createdAt: timestampSchema,
+});
+export type UniqGuardDoc = z.infer<typeof uniqGuardDocSchema>;

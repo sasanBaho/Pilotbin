@@ -86,6 +86,13 @@ const OPERATIONS: Operation[] = [
       },
     }),
   },
+  {
+    // D-072. Manager-only; claims a fresh category name through the uniqueness guards.
+    name: 'probeNameClaim',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, name: `Probe ${crypto.randomUUID()}` }),
+    ok: probeOk,
+  },
 ];
 
 const result = (body: unknown) => ({ status: 200, body: { result: body } });

@@ -33,6 +33,14 @@ export const ERROR_CODES = [
   'RECENT_SIGN_IN_REQUIRED',
   /** Optimistic concurrency: the document changed since the caller read it (D-058). */
   'STALE_VERSION',
+  /** A category, supplier or location name is already used by an active entry (D-072). */
+  'NAME_TAKEN',
+  /** ...by an archived entry, which still reserves it (D-072). */
+  'NAME_TAKEN_ARCHIVED',
+  /** An item SKU is already used by an active item (FR-INV-04, D-072). */
+  'SKU_TAKEN',
+  /** ...by an archived item, which still reserves it (D-072). */
+  'SKU_TAKEN_ARCHIVED',
   'INTERNAL',
 ] as const;
 

@@ -15,7 +15,18 @@ describe('repository base helpers', () => {
 
   it('accept only company subcollections registered in the collection registry', () => {
     expectTypeOf<CompanySubcollection>().toEqualTypeOf<
-      'members' | 'billing' | 'auditLog' | 'invites' | 'meta' | 'events'
+      | 'members'
+      | 'billing'
+      | 'auditLog'
+      | 'invites'
+      | 'meta'
+      | 'events'
+      | 'categories'
+      | 'suppliers'
+      | 'locations'
+      | 'customFields'
+      | 'items'
+      | 'uniq'
     >();
   });
 });

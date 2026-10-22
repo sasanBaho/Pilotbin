@@ -1,19 +1,27 @@
 import {
+  referenceNameSchema,
+  nameKey,
+  categoryDocSchema,
+  autoIdSchema,
   companyIdSchema,
   createCompanyInputSchema,
   MEMBER_ROLES,
   PLAN_LIMIT_KEYS,
   systemClock,
 } from '@pilotbin/shared';
+import { Timestamp } from 'firebase-admin/firestore';
 import { z } from 'zod';
 
 import { db } from '../core/admin';
 import { writeAudit } from '../core/audit';
 import { createCallableDefiner } from '../core/callable';
 import { reverifyInTransaction } from '../core/company-context';
+import { AppError } from '../core/errors';
 import { assertWithinLimit, readPlanLimitsInTransaction } from '../core/plan-limits';
 import { consumeCounter, readCounter, readRateLimitsInTransaction } from '../core/rate-limit';
+import { companyCollection } from '../core/repo';
 import { TRIAL_CLAIM_HMAC_KEY, trialClaimKey } from '../core/secrets';
+import { reserveUnique } from '../core/uniqueness';
 import { createCompany } from '../features/company/service/create-company';
 import { findOverdue, sweepTrials } from '../features/trials/service/sweep-trials';
 import { PROBE_MANIFEST, PROBE_MARKER } from './probe-manifest';
@@ -147,4 +155,45 @@ export const probeSweepTrials = defineProbe({
       { clock: systemClock, firestore: db, findOverdue, onFailure: () => undefined },
     )),
   }),
+});
+
+export const probeNameClaim = defineProbe({
+  name: 'probeNameClaim',
+  input: z.strictObject({
+    companyId: companyIdSchema,
+    name: referenceNameSchema,
+    /** An existing category of the company to rename; omitted to create one. */
+    categoryId: autoIdSchema.optional(),
+  }),
+  handler: async ({ input, company }) => {
+    const categoryId = await db().runTransaction(async (tx) => {
+      await reverifyInTransaction(tx, company);
+      const categories = companyCollection(company, 'categories');
+      const ref =
+        input.categoryId === undefined ? categories.doc() : categories.doc(input.categoryId);
+      const snapshot = input.categoryId === undefined ? null : await tx.get(ref);
+      if (snapshot !== null && !snapshot.exists) throw new AppError('INVALID_INPUT');
+      const current = snapshot === null ? null : categoryDocSchema.parse(snapshot.data());
+      const commit = await reserveUnique(tx, company, {
+        kind: 'category',
+        refId: ref.id,
+        previous: current?.name ?? null,
+        next: input.name,
+      });
+      commit();
+      const now = Timestamp.now();
+      const doc = categoryDocSchema.parse({
+        name: input.name,
+        nameLower: nameKey(input.name),
+        status: current?.status ?? 'active',
+        createdAt: current?.createdAt ?? now,
+        createdBy: current?.createdBy ?? company.uid,
+        updatedAt: now,
+        version: (current?.version ?? 0) + 1,
+      });
+      tx.set(ref, doc);
+      return ref.id;
+    });
+    return { probe: PROBE_MARKER, companyId: company.companyId, role: company.role, categoryId };
+  },
 });

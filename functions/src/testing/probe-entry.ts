@@ -9,5 +9,6 @@ export {
   probeMemberRead,
   probeCompanyQuota,
   probePlanLimit,
+  probeNameClaim,
   probeSweepTrials,
 } from './probe';
