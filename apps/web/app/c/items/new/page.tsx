@@ -1,11 +1,6 @@
-import { PageHeader } from '../../../../components/ui/page-header';
+import { ItemCreateView } from '../../../../features/items/components/item-create-view';
 
-// The item form arrives with slice 6b (D-079); the Add item button already points here.
+// Inside the /c layout. Every member may add an item (D-077, D-080).
 export default function NewItemPage() {
-  return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-      <PageHeader section="items" title="Add item" />
-      <p className="text-fg-muted">The item form arrives in the next update.</p>
-    </main>
-  );
+  return <ItemCreateView />;
 }

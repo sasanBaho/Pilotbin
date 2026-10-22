@@ -235,6 +235,17 @@ Stress variants (nightly): 500–1,000 operations across 50 items; record retry 
 - **Component tests** cover the same rules, the names cache (three reads a session, sessionStorage, retry after failure, cleared on sign-out) and the list's address parameters.
 - **Mutation-checked:** 12 of 12.
 
+**Implemented (2026-10-22):** journey 3, items part 6b, in `tests/e2e/journey-3-item-form.e2e.test.ts` (D-080):
+- **An employee** adds an item with no stock-level fields (checked in Firestore: `minQuantity` null, no reorder level) and sees no Edit.
+- **A manager:**
+  - meets field errors;
+  - adds an item with a category made through "New category";
+  - edits it, adding a unit through "Other" and confirming the unit change (Firestore: the unit changed, quantity unchanged; the audit holds `unitChangeConfirmed` and `unit.added`).
+- **A SKU used by an archived item** gets its own message. **A double tap on Add item** makes one item and one initial movement.
+- **Also:** axe on every state; no sideways scroll at 360 px.
+- **Component tests** cover every state of both forms, every server message, the dialogs, and that a dialog inside a form stays out of it.
+- **Mutation-checked:** 12 of 12, including a quoted black colour in a component.
+
 Critical journeys (each runs on mobile and desktop viewports):
 1. Sign up → verify (emulator) → create company → see trial banner/dashboard.
 2. Invite employee → accept in second browser context → employee sees inventory, cannot see manager screens/actions.

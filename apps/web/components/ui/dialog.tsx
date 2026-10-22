@@ -1,11 +1,16 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 /**
  * A modal built on the native <dialog> (showModal): the browser traps focus, makes the page
  * behind inert, and closes on Escape (reported as onCancel). Focus returns to whatever had it
  * when the dialog opened. Single column, full width on phones.
+ *
+ * It renders into document.body (a portal), so a dialog opened from inside a form (the item
+ * form's "New category" and "Other" unit, D-080) never nests a form in a form, and a submit
+ * inside it stops there instead of also submitting the outer form.
  */
 export function Dialog({
   open,
@@ -19,6 +24,10 @@ export function Dialog({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setHost(document.body);
+  }, []);
   const opener = useRef<Element | null>(null);
   const titleId = useId();
 
@@ -32,15 +41,20 @@ export function Dialog({
       dialog.close();
       if (opener.current instanceof HTMLElement) opener.current.focus();
     }
-  }, [open]);
+  }, [open, host]);
 
-  return (
+  if (host === null) return null;
+  return createPortal(
     <dialog
       ref={ref}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
         onCancel();
+      }}
+      onSubmit={(event) => {
+        // React bubbles events through portals to their owners: keep a submit in here.
+        event.stopPropagation();
       }}
       className="m-auto w-[calc(100%-2rem)] max-w-[440px] rounded-card border border-border bg-surface p-6 text-fg shadow-lg backdrop:bg-backdrop"
     >
@@ -52,6 +66,7 @@ export function Dialog({
           {children}
         </div>
       ) : null}
-    </dialog>
+    </dialog>,
+    host,
   );
 }

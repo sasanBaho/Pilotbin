@@ -1041,6 +1041,24 @@ The owner approved the slice 6 design note, its three confirmations, and four ad
   - the names once per session;
   - an item's page: 1 read, plus the custom-field definitions (at most 100).
 
+### D-080 — Items UI, part 6b: create and edit (owner-approved design, 2026-10-22)
+- **Add item (`/c/items/new/`, every member, D-077):**
+  - **Sections:** Item (name, SKU, description), Where it belongs (category, supplier, location: active entries only), Stock (unit, decimals, starting quantity; minimum and reorder level for managers only), and the active custom fields.
+  - **"New category…"** in the category picker opens a small dialog for any member. It creates the category, selects it, and adds it to the session's names without a read.
+  - **The unit dropdown** ends with "Other…": a dialog for the label (checked with the shared unit rules) and its decimals, shown in the list as "crate (new)". Picking a unit fills in its decimals.
+  - **Custom values:** a choice list offers active options only (plus the archived one an edited item already has); yes/no is a choice, so "not set" stays possible; required fields say so.
+  - **Errors** are checked with the same rules as the server and shown under their fields, with focus on the first. A refused save shows one plain message at the top, with focus, for every code the item and category callables send.
+  - **One request ID per form,** kept across retries, and a save in progress ignores further taps: a double tap makes one item (E2E).
+  - A saved item opens on its page.
+- **Edit (`/c/items/edit/?item=…`, managers only; Edit on the item page):**
+  - the same form without the starting quantity, sending only what changed, with the version it was opened at;
+  - a unit change after recorded stock gets the confirmation dialog ("Quantities won't be converted: 3 roll will read 3 each"), then saves with `confirmUnitChange`;
+  - a stale version, an archived item or a taken SKU each get their own message;
+  - employees, read-only companies, archived and missing items get a notice and no form.
+- **Dialogs** render into `document.body` and keep their submit events. A dialog opened inside a form (New category, Other) nested a form in a form, and its submit also submitted the item form; found by E2E and fixed in the shared `Dialog`, with a regression test.
+- **Custom dates** are calendar dates stored as UTC midnight, so the item page shows them in UTC: in Toronto 2 January no longer reads 1 January.
+- **No-black rule, gap closed (owner):** in code, a string that is just the word (`'black'`, `"black"`), a declaration (`"color: black"`) or a shorthand (`"1px solid black"`) now fails, while product text such as "Black ink 700 ml" passes. A string that is exactly "Black" is treated as a colour; a colour option named that would need another wording in code.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -1095,6 +1113,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-22 — D-080 added:** items UI part 6b (add and edit forms, New category, Other units, unit-change confirmation, dialogs in a portal, no-black gap closed).
 - **2026-10-22 — D-079 added:** items UI part 6a (Items as the landing page and first nav entry, the list with search, show, filter and sort, one-tap lowest stock, the item page, names once per session, Load more announced, the phone add button clear of the list).
 - **2026-10-22 — D-077 added:** employees create items (without stock levels, `STOCK_LEVELS_MANAGERS_ONLY`) and categories; editing, archiving and restoring stay with managers; `unit.added` audit entries.
 - **2026-10-22 — D-078 added; D-077 reserved:** the Dusk UI foundation (tokens, shell, icons via lucide-react 1.57.0, contrast and no-black tests); D-077 is kept for the permission change.

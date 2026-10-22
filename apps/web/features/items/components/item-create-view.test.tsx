@@ -1,0 +1,303 @@
+import type { CustomFieldDoc, GetEntitlementResult } from '@pilotbin/shared';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { expectNoAxeViolations } from '../../../test-support/axe';
+import { CompanyContext } from '../../company/company-context';
+import { EntitlementContext, type EntitlementState } from '../../company/entitlement-context';
+
+const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const CAT = 'categoryAAAAAAAAAAA1';
+const NEW_CAT = 'categoryNNNNNNNNNNN9';
+const FIELD = 'widthAAAAAAAAAAAAAA1';
+const ts = { toMillis: () => 0, seconds: 0, nanoseconds: 0 };
+
+const state = vi.hoisted(() => ({
+  data: { state: 'loading' },
+  replace: vi.fn(),
+  createItem: vi.fn(),
+  createEntry: vi.fn(),
+  remember: vi.fn(),
+}));
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: state.replace }) }));
+vi.mock('../queries/use-item-form-data', () => ({
+  useItemFormData: () => ({ data: state.data, reload: vi.fn() }),
+}));
+vi.mock('../queries/reference-names', () => ({
+  useReferenceNames: () => ({
+    state: 'ready',
+    names: {
+      category: {
+        [CAT]: { name: 'Ink', status: 'active' },
+        categoryOLDOLDOLDOLD1: { name: 'Old', status: 'archived' },
+      },
+      supplier: { supplierAAAAAAAAAAA1: { name: 'Acme', status: 'active' } },
+      location: {},
+    },
+  }),
+  rememberReferenceName: state.remember,
+}));
+vi.mock('../api/items-client', () => ({ createItem: state.createItem }));
+vi.mock('../../catalog/api/catalog-client', () => ({ createReferenceEntry: state.createEntry }));
+
+import { CREATE_MESSAGES, ItemCreateView } from './item-create-view';
+
+const ready = (fields: Array<{ id: string; field: Partial<CustomFieldDoc> }> = []) => ({
+  state: 'ready',
+  units: [
+    { label: 'each', precision: 0 },
+    { label: 'kg', precision: 3 },
+  ],
+  fields: fields.map(({ id, field }) => ({
+    id,
+    field: {
+      type: 'text',
+      required: false,
+      order: 0,
+      status: 'active',
+      createdAt: ts,
+      createdBy: 'aliceUid01',
+      updatedAt: ts,
+      version: 1,
+      ...field,
+    },
+  })),
+});
+const entitlement = (accessMode: 'full' | 'read_only'): EntitlementState => ({
+  state: 'ready',
+  value: {
+    accessMode,
+    subscriptionStatus: 'trialing',
+    trialEndsAt: Date.now(),
+    showTrialBanner: false,
+  } satisfies GetEntitlementResult,
+});
+const renderView = (role: 'manager' | 'employee' = 'manager', ent = entitlement('full')) =>
+  render(
+    <CompanyContext value={{ companyId: C, role }}>
+      <EntitlementContext value={{ entitlement: ent, refresh: vi.fn() }}>
+        <ItemCreateView />
+      </EntitlementContext>
+    </CompanyContext>,
+  );
+const type = (label: RegExp | string, value: string) => {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+};
+const save = async () => {
+  await act(async () => {
+    fireEvent.submit(screen.getByRole('button', { name: 'Add item' }));
+    await Promise.resolve();
+  });
+};
+
+beforeEach(() => {
+  state.data = ready([{ id: FIELD, field: { label: 'Width', type: 'number', required: true } }]);
+  state.replace.mockReset();
+  state.createItem.mockReset();
+  state.createEntry.mockReset();
+  state.remember.mockReset();
+});
+
+describe('who sees what', () => {
+  it('an employee: no minimum or reorder level; the item is sent without them', async () => {
+    state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
+    const { container } = renderView('employee');
+    expect(screen.queryByLabelText(/^Minimum/)).toBeNull();
+    expect(screen.queryByLabelText(/^Reorder up to/)).toBeNull();
+    type('Name', 'Primer');
+    type(/^Width/, '12');
+    await expectNoAxeViolations(container);
+    await save();
+    expect(state.createItem).toHaveBeenCalledWith(C, expect.any(String), {
+      name: 'Primer',
+      categoryId: null,
+      supplierId: null,
+      locationId: null,
+      unit: { label: 'each' },
+      precision: 0,
+      quantity: 0,
+      minQuantity: null,
+      custom: { [FIELD]: 12 },
+    });
+    expect(state.replace).toHaveBeenCalledWith(
+      `/c/items/item/?item=itemNEWNEWNEWNEWNEW1&company=${C}`,
+    );
+  });
+
+  it('a manager sets the minimum and reorder level', async () => {
+    state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
+    renderView('manager');
+    type('Name', 'Primer');
+    type(/^Width/, '12');
+    type(/^Minimum/, '2');
+    type(/^Reorder up to/, '10');
+    await save();
+    expect(state.createItem.mock.calls[0]?.[2]).toMatchObject({
+      minQuantity: 2,
+      reorderTarget: 10,
+    });
+  });
+
+  it('read-only, loading and a failed load', () => {
+    const readOnly = renderView('manager', entitlement('read_only'));
+    expect(screen.getByRole('alert').textContent).toBe(CREATE_MESSAGES.readOnly);
+    expect(screen.queryByRole('button', { name: 'Add item' })).toBeNull();
+    readOnly.unmount();
+    state.data = { state: 'loading' };
+    const loading = renderView();
+    expect(screen.getByRole('status').textContent).toBe('Loading the form…');
+    loading.unmount();
+    state.data = { state: 'error' };
+    renderView();
+    expect(screen.getByRole('alert').textContent).toBe(CREATE_MESSAGES.loadFailed);
+  });
+});
+
+describe('errors', () => {
+  it('field errors sit under their fields, focus the first, and nothing is sent', async () => {
+    const { container } = renderView();
+    type('Starting quantity', '2.5');
+    await save();
+    expect(state.createItem).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Name').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('Give the item a name.')).toBeTruthy();
+    expect(screen.getByText('Use a whole number (this item has no decimals).')).toBeTruthy();
+    expect(screen.getByText('Fill this in: it’s required for new items.')).toBeTruthy();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText('Name'));
+    });
+    await expectNoAxeViolations(container);
+  });
+
+  it.each([
+    ['SKU_TAKEN', 'Another item already uses the SKU “PR-1”. Choose another SKU.'],
+    [
+      'SKU_TAKEN_ARCHIVED',
+      'An archived item already uses the SKU “PR-1”. Restore that item, or choose another SKU.',
+    ],
+    [
+      'PLAN_LIMIT_EXCEEDED',
+      "Your plan's item limit is reached. Archive an item you no longer use first.",
+    ],
+    [
+      'ENTRY_ARCHIVED',
+      'A category, supplier or location you picked was archived meanwhile. Pick another.',
+    ],
+    ['STOCK_LEVELS_MANAGERS_ONLY', 'Only managers can set a minimum or reorder level.'],
+    ['INVALID_INPUT', 'Some details aren’t valid. Check the fields and try again.'],
+  ])('%s: a plain message at the top, with focus', async (code, message) => {
+    state.createItem.mockRejectedValue(new Error(`${code} [400]`));
+    renderView();
+    type('Name', 'Primer');
+    type('SKU (optional)', 'PR-1');
+    type(/^Width/, '1');
+    await save();
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toBe(message);
+    expect(document.activeElement).toBe(alert);
+  });
+
+  it('a double tap saves once; a retry after a failure keeps the same requestId', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    state.createItem
+      .mockRejectedValueOnce(new Error('network'))
+      .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    renderView();
+    type('Name', 'Primer');
+    type(/^Width/, '1');
+    await save();
+    expect(screen.getByRole('alert').textContent).toContain("That didn't work");
+    const button = screen.getByRole('button', { name: 'Add item' });
+    await act(async () => {
+      fireEvent.submit(button);
+      fireEvent.submit(button);
+      await Promise.resolve();
+    });
+    expect(state.createItem).toHaveBeenCalledTimes(2);
+    expect(state.createItem.mock.calls[0]?.[1]).toBe(state.createItem.mock.calls[1]?.[1]);
+    await act(async () => {
+      finish({ id: 'itemNEWNEWNEWNEWNEW1', created: false });
+      await Promise.resolve();
+    });
+    expect(state.replace).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the unit and the category', () => {
+  it('"Other…" asks for a label and decimals; the item is sent with it', async () => {
+    state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
+    const { container } = renderView();
+    fireEvent.change(screen.getByLabelText('Unit'), { target: { value: '__other__' } });
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.submit(dialog.getByRole('button', { name: 'Use this unit' }));
+    expect(dialog.getByText('Name the unit, like crate or sheet.')).toBeTruthy();
+    await expectNoAxeViolations(container);
+    fireEvent.change(dialog.getByLabelText('Unit name'), { target: { value: ' crate ' } });
+    fireEvent.change(dialog.getByLabelText(/^Decimals/), { target: { value: '1' } });
+    fireEvent.submit(dialog.getByRole('button', { name: 'Use this unit' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByLabelText<HTMLSelectElement>('Unit').selectedOptions[0]?.textContent).toBe(
+      'crate (new)',
+    );
+    type('Name', 'Crates of cups');
+    type(/^Width/, '1');
+    await save();
+    expect(state.createItem.mock.calls[0]?.[2]).toMatchObject({
+      unit: { other: { label: 'crate', precision: 1 } },
+      precision: 1,
+    });
+  });
+
+  it('picking a unit fills in its decimals', () => {
+    renderView();
+    fireEvent.change(screen.getByLabelText('Unit'), { target: { value: 'kg' } });
+    expect(screen.getByLabelText<HTMLSelectElement>(/^Decimals/).value).toBe('3');
+  });
+
+  it('archived categories are not offered', () => {
+    renderView();
+    const options = [...screen.getByLabelText<HTMLSelectElement>('Category (optional)').options];
+    expect(options.map((o) => o.textContent)).toEqual(['No category', 'Ink', 'New category…']);
+  });
+
+  it('"New category…" creates it, selects it, and keeps it in the session names', async () => {
+    state.createEntry.mockResolvedValue({ id: NEW_CAT, created: true });
+    renderView('employee');
+    fireEvent.change(screen.getByLabelText('Category (optional)'), {
+      target: { value: '__new__' },
+    });
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Category name'), { target: { value: 'Paper' } });
+    await act(async () => {
+      fireEvent.submit(dialog.getByRole('button', { name: 'Add category' }));
+      await Promise.resolve();
+    });
+    expect(state.createEntry).toHaveBeenCalledWith(C, expect.any(String), {
+      kind: 'category',
+      name: 'Paper',
+    });
+    expect(state.remember).toHaveBeenCalledWith(C, 'category', NEW_CAT, {
+      name: 'Paper',
+      status: 'active',
+    });
+    expect(screen.getByLabelText<HTMLSelectElement>('Category (optional)').value).toBe(NEW_CAT);
+  });
+
+  it('a taken category name is explained in the dialog', async () => {
+    state.createEntry.mockRejectedValue(new Error('NAME_TAKEN_ARCHIVED [409]'));
+    renderView();
+    fireEvent.change(screen.getByLabelText('Category (optional)'), {
+      target: { value: '__new__' },
+    });
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Category name'), { target: { value: 'Old' } });
+    await act(async () => {
+      fireEvent.submit(dialog.getByRole('button', { name: 'Add category' }));
+      await Promise.resolve();
+    });
+    expect(dialog.getByRole('alert').textContent).toBe(
+      'An archived category already uses the name “Old”. A manager can restore it.',
+    );
+  });
+});

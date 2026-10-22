@@ -196,9 +196,18 @@ describe('archive and restore (managers)', () => {
   it('employees and read-only companies see no actions', async () => {
     const employee = await renderView('employee');
     expect(screen.queryByRole('button', { name: /Archive|Restore/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
     employee.unmount();
     await renderView('manager', entitlement('read_only'));
     expect(screen.queryByRole('button', { name: /Archive|Restore/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
+  });
+
+  it('managers open the item for editing (D-080)', async () => {
+    await renderView('manager');
+    expect(screen.getByRole('link', { name: 'Edit' }).getAttribute('href')).toMatch(
+      new RegExp(`^/c/items/edit/?\\?item=${ID}&company=${C}$`),
+    );
   });
 
   it('archiving asks first, then reloads the item', async () => {

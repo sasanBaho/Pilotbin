@@ -1,0 +1,183 @@
+'use client';
+
+import { formatQuantity } from '@pilotbin/shared';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useMemo, useRef, useState } from 'react';
+
+import { FormAlert } from '../../../components/ui/form-alert';
+import { PageHeader } from '../../../components/ui/page-header';
+import { callableErrorCode } from '../../../lib/errors/callable-error';
+import { companyHref } from '../../../lib/routes/company-href';
+import { useActiveCompany } from '../../company/company-context';
+import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
+import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
+import { changesEntitlement } from '../../members/member-errors';
+import { updateItem } from '../api/items-client';
+import { itemSaveMessage } from '../item-errors';
+import {
+  checkDraft,
+  draftFromItem,
+  hasErrors,
+  toItemChanges,
+  unitLabelOf,
+  type ItemDraft,
+  type ItemErrors,
+} from '../item-form';
+import { useItemFormData } from '../queries/use-item-form-data';
+import { useReferenceNames } from '../queries/reference-names';
+import { ItemForm } from './item-form';
+
+export const EDIT_MESSAGES = {
+  managersOnly: 'Only managers can edit items.',
+  readOnly: 'Your trial has ended, so editing is turned off.',
+  missing: "This item doesn't exist, or you can't see it.",
+  archived: 'This item is archived. Restore it before editing.',
+  loadFailed: "We couldn't load the item. Check your connection and reload the page.",
+} as const;
+
+/**
+ * /c/items/edit/?item=… (D-080), managers only. Versioned: a save from a stale copy is refused
+ * with a message to reopen it. Changing the unit after stock was recorded in it asks first
+ * (FR-INV-09): quantities are not converted.
+ */
+export function ItemEditView() {
+  const { companyId, role } = useActiveCompany();
+  const id = useSearchParams().get('item');
+  const { entitlement, refresh } = useCompanyEntitlement();
+  const { data } = useItemFormData(companyId, id);
+  const names = useReferenceNames(companyId);
+  const router = useRouter();
+  const [draft, setDraft] = useState<ItemDraft | null>(null);
+  const [errors, setErrors] = useState<ItemErrors>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+  const saving = useRef(false);
+  const stored = useMemo(
+    () =>
+      data.state === 'ready' && data.item !== undefined
+        ? draftFromItem(data.item, data.fields)
+        : null,
+    [data],
+  );
+  const itemPage = companyHref(companyId, 'item', { item: id ?? '' });
+
+  if (role !== 'manager')
+    return <Main notice={<FormAlert tone="info">{EDIT_MESSAGES.managersOnly}</FormAlert>} />;
+  if (!writesAllowed(entitlement))
+    return <Main notice={<FormAlert tone="warning">{EDIT_MESSAGES.readOnly}</FormAlert>} />;
+  if (data.state === 'loading') {
+    return (
+      <Main
+        notice={
+          <p role="status" className="text-fg-muted">
+            Loading the item…
+          </p>
+        }
+      />
+    );
+  }
+  if (data.state === 'missing')
+    return <Main notice={<FormAlert tone="info">{EDIT_MESSAGES.missing}</FormAlert>} />;
+  if (data.state === 'error' || data.item === undefined || stored === null) {
+    return <Main notice={<FormAlert tone="error">{EDIT_MESSAGES.loadFailed}</FormAlert>} />;
+  }
+  const item = data.item;
+  if (item.status === 'archived')
+    return <Main notice={<FormAlert tone="info">{EDIT_MESSAGES.archived}</FormAlert>} />;
+  const current = draft ?? stored;
+  const options = { fields: data.fields, canSetLevels: true, previous: stored };
+
+  async function save(confirmUnitChange: boolean) {
+    const changes = toItemChanges(
+      current,
+      stored ?? current,
+      data.state === 'ready' ? data.fields : [],
+    );
+    if (changes === null) {
+      router.replace(itemPage);
+      return;
+    }
+    saving.current = true;
+    setBusy(true);
+    setFailure(null);
+    try {
+      await updateItem(companyId, id ?? '', item.version, changes, confirmUnitChange);
+      router.replace(itemPage);
+    } catch (error) {
+      saving.current = false;
+      setBusy(false);
+      if (callableErrorCode(error) === 'UNIT_CHANGE_NEEDS_CONFIRMATION') {
+        const unit = unitLabelOf(current.unit);
+        const quantity = formatQuantity(item.quantity, item.precision);
+        setConfirm({
+          title: `Change the unit to “${unit}”?`,
+          body: `Stock has been recorded in ${item.unit}. Quantities won’t be converted: ${quantity} ${item.unit} will read ${quantity} ${unit}.`,
+          confirmLabel: 'Change the unit',
+          busyLabel: 'Saving…',
+          run: () => save(true),
+        });
+        return;
+      }
+      if (changesEntitlement(error)) refresh();
+      setFailure(
+        itemSaveMessage(error, { sku: current.sku.trim(), unit: unitLabelOf(current.unit) }),
+      );
+    }
+  }
+
+  function submit() {
+    if (saving.current) return;
+    const found = checkDraft(current, options);
+    setErrors(found);
+    if (hasErrors(found)) {
+      setTimeout(() => {
+        document.querySelector<HTMLElement>('main [aria-invalid="true"]')?.focus();
+      });
+      return;
+    }
+    void save(false);
+  }
+
+  return (
+    <Main>
+      <ItemForm
+        companyId={companyId}
+        creating={false}
+        units={data.units}
+        fields={data.fields}
+        names={names.state === 'ready' ? names.names : null}
+        draft={current}
+        previous={stored}
+        errors={errors}
+        canSetLevels
+        busy={busy}
+        failure={failure}
+        submitLabel="Save changes"
+        cancelHref={itemPage}
+        onEdit={(patch) => {
+          const next = { ...current, ...patch };
+          setDraft(next);
+          if (hasErrors(errors)) setErrors(checkDraft(next, options));
+        }}
+        onSubmit={submit}
+      />
+      <ConfirmDialog
+        request={confirm}
+        onClose={() => {
+          setConfirm(null);
+        }}
+      />
+    </Main>
+  );
+}
+
+function Main({ notice, children }: { notice?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+      <PageHeader section="items" title="Edit item" />
+      {notice}
+      {children}
+    </main>
+  );
+}

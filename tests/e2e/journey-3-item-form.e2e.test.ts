@@ -1,0 +1,274 @@
+import { mkdirSync } from 'node:fs';
+
+import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { collection, doc, getDocs, setDoc, Timestamp, type DocumentData } from 'firebase/firestore';
+import type { Browser, BrowserContext, Page } from 'playwright-core';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { asAdmin } from '../support/actors';
+import { clearAuth, createUser, markEmailVerified, type TestUser } from '../support/auth-emulator';
+import { call } from '../support/callables';
+import { seedConfig } from '../support/config';
+import {
+  assertProjectIsDemo,
+  emulators,
+  PROJECT_ID,
+  readRepoFile,
+  REPO_ROOT,
+} from '../support/emulators';
+import { guardNetwork, launchChrome, VIEWPORTS } from './support/browser';
+import { axeViolations, pageWidths, PASSWORD } from './support/journey';
+import { serveStaticSite } from './support/static-site';
+
+/**
+ * E2E journey 3, items part 6b (TEST_STRATEGY §9, D-080): the item form. An employee adds an
+ * item with no stock levels and sees no Edit. A manager adds an item and a category through
+ * "New category", edits it, and changes its unit with the confirmation. A double tap on Save
+ * makes one item; a SKU used by an archived item is refused with its own message.
+ */
+let env: RulesTestEnvironment;
+let site: { url: string; close: () => Promise<void> };
+let browser: Browser;
+
+beforeAll(async () => {
+  assertProjectIsDemo();
+  env = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: { ...emulators.firestore, rules: readRepoFile('firebase/firestore.rules') },
+  });
+  site = await serveStaticSite();
+  browser = await launchChrome();
+});
+
+afterAll(async () => {
+  await browser.close();
+  await site.close();
+  await env.cleanup();
+});
+
+async function adminList(path: string): Promise<DocumentData[]> {
+  let docs: DocumentData[] = [];
+  await asAdmin(env, async (db) => {
+    docs = (await getDocs(collection(db, path))).docs.map((d) => d.data());
+  });
+  return docs;
+}
+
+const dialog = (page: Page) => page.getByRole('dialog');
+
+async function login(page: Page, email: string) {
+  await page.goto(`${site.url}/login/`);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL((url) => url.pathname === '/c/items/');
+}
+
+async function company(name: string) {
+  const email = `form-${name}@example.com`;
+  const manager = await markEmailVerified(await createUser(email, 'Morgan Manager'));
+  const res = await call(
+    'createCompany',
+    { name: 'Harbor Print Co.', timezone: 'America/Toronto', requestId: crypto.randomUUID() },
+    manager.idToken,
+  );
+  return { email, manager, companyId: (res.body.result as { companyId: string }).companyId };
+}
+
+async function addEmployee(companyId: string, manager: TestUser, name: string) {
+  const email = `form-staff-${name}@example.com`;
+  const emp = await markEmailVerified(await createUser(email, 'Bob Employee'));
+  const joined = Timestamp.now();
+  await asAdmin(env, async (db) => {
+    await setDoc(doc(db, `companies/${companyId}/members/${emp.uid}`), {
+      uid: emp.uid,
+      email,
+      displayName: 'Bob Employee',
+      role: 'employee',
+      status: 'active',
+      joinedAt: joined,
+      invitedBy: manager.uid,
+    });
+    await setDoc(doc(db, `users/${emp.uid}/memberships/${companyId}`), {
+      companyId,
+      companyName: 'Harbor Print Co.',
+      role: 'employee',
+      status: 'active',
+      joinedAt: joined,
+    });
+  });
+  return email;
+}
+
+async function openForm(page: Page) {
+  await page.getByRole('link', { name: 'Add item' }).first().click();
+  await page.getByRole('heading', { level: 1, name: 'Add item' }).waitFor();
+  await page.getByLabel('Name', { exact: true }).waitFor();
+}
+
+describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (name, viewport) => {
+  const contexts: BrowserContext[] = [];
+  const pages: Page[] = [];
+  let blocked: string[][] = [];
+
+  async function newPage(): Promise<Page> {
+    const context = await browser.newContext({ viewport });
+    blocked.push(await guardNetwork(context));
+    contexts.push(context);
+    const page = await context.newPage();
+    pages.push(page);
+    return page;
+  }
+
+  beforeEach(async () => {
+    await env.clearFirestore();
+    await clearAuth();
+    await seedConfig(env);
+    blocked = [];
+  });
+
+  afterEach(async (testContext) => {
+    if (testContext.task.result?.state === 'fail') {
+      mkdirSync(`${REPO_ROOT}coverage/e2e`, { recursive: true });
+      for (const [i, page] of pages.entries()) {
+        await page.screenshot({
+          path: `${REPO_ROOT}coverage/e2e/${name}-${testContext.task.name.replace(/\W+/g, '-')}-${String(i)}.png`,
+          fullPage: true,
+        });
+      }
+    }
+    for (const context of contexts.splice(0)) await context.close();
+    pages.length = 0;
+  });
+
+  it('an employee adds an item with no stock levels and sees no Edit', async () => {
+    const { companyId, manager } = await company(name);
+    const email = await addEmployee(companyId, manager, name);
+    const page = await newPage();
+    await login(page, email);
+    await openForm(page);
+    expect(await page.getByLabel(/^Minimum/).count()).toBe(0);
+    expect(await page.getByLabel(/^Reorder up to/).count()).toBe(0);
+    expect(await axeViolations(page)).toEqual([]);
+    await page.getByLabel('Name', { exact: true }).fill('Cleaning swabs');
+    await page.getByLabel('Starting quantity').fill('5');
+    await page.getByRole('button', { name: 'Add item' }).click();
+    await page.getByRole('heading', { level: 1, name: 'Cleaning swabs' }).waitFor();
+    expect(await page.getByRole('link', { name: 'Edit' }).count()).toBe(0);
+    const [item] = await adminList(`companies/${companyId}/items`);
+    expect(item).toMatchObject({ name: 'Cleaning swabs', quantity: 5, minQuantity: null });
+    expect(item).not.toHaveProperty('reorderTarget');
+    for (const list of blocked) expect(list).toEqual([]);
+  });
+
+  it('a manager adds an item and a category, edits it, and changes the unit with confirmation', async () => {
+    const { email, companyId } = await company(name);
+    const page = await newPage();
+    await login(page, email);
+    await openForm(page);
+
+    // Field errors first.
+    await page.getByLabel('Starting quantity').fill('2.5');
+    await page.getByRole('button', { name: 'Add item' }).click();
+    await page.getByText('Give the item a name.').waitFor();
+    await page.getByText('Use a whole number (this item has no decimals).').waitFor();
+    expect(await axeViolations(page)).toEqual([]);
+
+    await page.getByLabel('Name', { exact: true }).fill('Matte vinyl 54 in');
+    await page.getByLabel('SKU (optional)').fill('VIN-MT-54');
+    await page.getByLabel('Category (optional)').selectOption('__new__');
+    await dialog(page).getByLabel('Category name').fill('Vinyl');
+    await dialog(page).getByRole('button', { name: 'Add category' }).click();
+    await page
+      .getByRole('dialog')
+      .waitFor({ state: 'detached' })
+      .catch(() => undefined);
+    expect(await page.getByLabel('Category (optional)').locator('option:checked').innerText()).toBe(
+      'Vinyl',
+    );
+    await page.getByLabel('Starting quantity').fill('3');
+    await page.getByLabel(/^Minimum/).fill('1');
+    const [scrollWidth, clientWidth] = await pageWidths(page);
+    expect(scrollWidth).toBe(clientWidth);
+    await page.getByRole('button', { name: 'Add item' }).click();
+    await page.getByRole('heading', { level: 1, name: 'Matte vinyl 54 in' }).waitFor();
+    const categories = await adminList(`companies/${companyId}/categories`);
+    expect(categories.map((c) => c['name'] as string)).toEqual(['Vinyl']);
+
+    // Edit: rename, then a unit change after stock was recorded asks first.
+    await page.getByRole('link', { name: 'Edit' }).click();
+    await page.getByRole('heading', { level: 1, name: 'Edit item' }).waitFor();
+    expect(await page.getByLabel('Starting quantity').count()).toBe(0);
+    await page.getByLabel('Name', { exact: true }).fill('Matte vinyl, 54 in');
+    await page.getByLabel('Unit').selectOption('__other__');
+    await dialog(page).getByLabel('Unit name').fill('sheet');
+    await dialog(page).getByRole('button', { name: 'Use this unit' }).click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await dialog(page)
+      .getByText(/Quantities won’t be converted: 3 each will read 3 sheet\./)
+      .waitFor();
+    expect(await axeViolations(page)).toEqual([]);
+    await dialog(page).getByRole('button', { name: 'Change the unit' }).click();
+    await page.getByRole('heading', { level: 1, name: 'Matte vinyl, 54 in' }).waitFor();
+    await page.getByRole('region', { name: 'Stock' }).getByText('sheet').waitFor();
+    const [item] = await adminList(`companies/${companyId}/items`);
+    expect(item).toMatchObject({ name: 'Matte vinyl, 54 in', unit: 'sheet', quantity: 3 });
+    const audit = await adminList(`companies/${companyId}/auditLog`);
+    expect(audit.find((e) => e['action'] === 'item.updated')?.['metadata']).toMatchObject({
+      unitFrom: 'each',
+      unitTo: 'sheet',
+      unitChangeConfirmed: true,
+    });
+    expect(audit.some((e) => e['action'] === 'unit.added')).toBe(true);
+    for (const list of blocked) expect(list).toEqual([]);
+  });
+
+  it('a double tap on Save makes one item; an archived SKU is refused with its own message', async () => {
+    const { email, manager, companyId } = await company(name);
+    const old = await call(
+      'createItem',
+      {
+        companyId,
+        requestId: crypto.randomUUID(),
+        item: {
+          name: 'Old toner',
+          sku: 'TON-1',
+          categoryId: null,
+          supplierId: null,
+          locationId: null,
+          unit: { label: 'each' },
+          precision: 0,
+          quantity: 0,
+          minQuantity: null,
+          custom: {},
+        },
+      },
+      manager.idToken,
+    );
+    await call(
+      'archiveItem',
+      { companyId, id: (old.body.result as { id: string }).id },
+      manager.idToken,
+    );
+    const page = await newPage();
+    await login(page, email);
+    await openForm(page);
+    await page.getByLabel('Name', { exact: true }).fill('New toner');
+    await page.getByLabel('SKU (optional)').fill('ton-1');
+    await page.getByRole('button', { name: 'Add item' }).click();
+    await page
+      .getByRole('alert')
+      .filter({ hasText: 'An archived item already uses the SKU “ton-1”.' })
+      .waitFor();
+    expect(await axeViolations(page)).toEqual([]);
+
+    await page.getByLabel('SKU (optional)').fill('TON-2');
+    await page.getByRole('button', { name: 'Add item' }).dblclick();
+    await page.getByRole('heading', { level: 1, name: 'New toner' }).waitFor();
+    const items = await adminList(`companies/${companyId}/items`);
+    expect(items.filter((i) => i['name'] === 'New toner')).toHaveLength(1);
+    const movements = await adminList(`companies/${companyId}/stockMovements`);
+    expect(movements).toHaveLength(2);
+    for (const list of blocked) expect(list).toEqual([]);
+  });
+});

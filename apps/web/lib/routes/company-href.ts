@@ -11,6 +11,7 @@ const COMPANY_PAGES = {
   items: '/c/items/',
   item: '/c/items/item/',
   newItem: '/c/items/new/',
+  editItem: '/c/items/edit/',
   dashboard: '/c/dashboard/',
   members: '/c/members/',
   catalog: '/c/catalog/',

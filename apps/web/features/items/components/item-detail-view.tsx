@@ -101,7 +101,7 @@ function listHref(companyId: CompanyId): string {
 
 /**
  * /c/items/item/?item=… (D-079): what an item is, for every member. Managers also archive and
- * restore it (Edit comes with the item form, slice 6b), and see when no minimum is set.
+ * restore it, open it for editing (D-080), and see when no minimum is set.
  */
 export function ItemDetailView() {
   const { companyId, role } = useActiveCompany();
@@ -166,25 +166,33 @@ export function ItemDetailView() {
           actions={
             isManager && writesAllowed(entitlement) ? (
               loaded.item.status === 'active' ? (
-                <Button
-                  variant="secondary"
-                  className="sm:w-auto"
-                  onClick={() => {
-                    setConfirm({
-                      title: `Archive “${loaded.item.name}”?`,
-                      body: 'It leaves the item list and keeps its history. Its SKU stays reserved. You can restore it.',
-                      confirmLabel: 'Archive',
-                      busyLabel: 'Archiving…',
-                      run: () =>
-                        act(
-                          () => archiveItem(companyId, id ?? ''),
-                          `Archived “${loaded.item.name}”.`,
-                        ),
-                    });
-                  }}
-                >
-                  Archive
-                </Button>
+                <>
+                  <Link
+                    href={companyHref(companyId, 'editItem', { item: id ?? '' })}
+                    className="inline-flex min-h-12 items-center justify-center rounded-control bg-primary px-5 font-semibold text-on-primary hover:bg-primary-hover"
+                  >
+                    Edit
+                  </Link>
+                  <Button
+                    variant="secondary"
+                    className="sm:w-auto"
+                    onClick={() => {
+                      setConfirm({
+                        title: `Archive “${loaded.item.name}”?`,
+                        body: 'It leaves the item list and keeps its history. Its SKU stays reserved. You can restore it.',
+                        confirmLabel: 'Archive',
+                        busyLabel: 'Archiving…',
+                        run: () =>
+                          act(
+                            () => archiveItem(companyId, id ?? ''),
+                            `Archived “${loaded.item.name}”.`,
+                          ),
+                      });
+                    }}
+                  >
+                    Archive
+                  </Button>
+                </>
               ) : (
                 <Button
                   className="sm:w-auto"
@@ -326,7 +334,7 @@ function ItemDetail({
           ) : null}
           {shown.map((value) => (
             <Row key={value.fieldId} label={value.label}>
-              {customText(value, timeZone)}
+              {customText(value)}
             </Row>
           ))}
           <Row label="Added">
@@ -349,7 +357,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** A custom value as text; an archived option says so (D-072). */
-function customText(value: ShownCustomValue, timeZone: string | null): string {
+function customText(value: ShownCustomValue): string {
   if (value.option !== undefined) {
     return `${value.option.label}${value.option.archived ? ' (archived)' : ''}`;
   }
@@ -358,7 +366,8 @@ function customText(value: ShownCustomValue, timeZone: string | null): string {
   if (typeof raw === 'number') return formatQuantity(raw, 6);
   if (typeof raw === 'string') return raw;
   if (typeof raw === 'object' && raw !== null && 'toMillis' in raw) {
-    return formatShortDate((raw as { toMillis(): number }).toMillis(), timeZone);
+    // A calendar date, stored as UTC midnight (D-080): shown as that date, in any time zone.
+    return formatShortDate((raw as { toMillis(): number }).toMillis(), 'UTC');
   }
   return '';
 }

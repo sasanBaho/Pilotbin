@@ -1,0 +1,207 @@
+import type { CustomFieldDoc, FieldWithId, ItemDoc } from '@pilotbin/shared';
+import { describe, expect, it } from 'vitest';
+
+import {
+  checkDraft,
+  draftFromItem,
+  emptyDraft,
+  toCreateItem,
+  toItemChanges,
+  type ItemDraft,
+} from './item-form';
+
+const ts = (ms = 0) => ({ toMillis: () => ms, seconds: ms / 1000, nanoseconds: 0 });
+const field = (id: string, extra: Partial<CustomFieldDoc>): FieldWithId => ({
+  id,
+  field: {
+    label: 'Field',
+    type: 'text',
+    required: false,
+    order: 0,
+    status: 'active',
+    createdAt: ts(),
+    createdBy: 'aliceUid01',
+    updatedAt: ts(),
+    version: 1,
+    ...extra,
+  },
+});
+const FINISH = field('finishAAAAAAAAAAAAA1', {
+  label: 'Finish',
+  type: 'select',
+  options: [
+    { id: 'optMatte', label: 'Matte', status: 'active' },
+    { id: 'optGloss', label: 'Gloss', status: 'archived' },
+  ],
+});
+const SIZE = field('sizeAAAAAAAAAAAAAAA1', { label: 'Width', type: 'number', required: true });
+const SINCE = field('sinceAAAAAAAAAAAAAA1', { label: 'Since', type: 'date' });
+const OK = field('okAAAAAAAAAAAAAAAAA1', { label: 'Hazardous', type: 'boolean' });
+const FIELDS = [FINISH, SIZE, SINCE, OK];
+
+const draft = (patch: Partial<ItemDraft> = {}): ItemDraft => ({
+  ...emptyDraft({ label: 'each', precision: 0 }),
+  name: 'Primer',
+  custom: { [SIZE.id]: '12' },
+  ...patch,
+});
+const check = (d: ItemDraft, canSetLevels = true) =>
+  checkDraft(d, { fields: FIELDS, canSetLevels });
+
+describe('checking a draft (D-080)', () => {
+  it('a valid draft has no errors', () => {
+    expect(check(draft())).toEqual({});
+  });
+
+  it('name required; SKU and description bounded; quantities fit the decimals', () => {
+    expect(check(draft({ name: '  ' })).name).toBe('Give the item a name.');
+    expect(check(draft({ sku: 'x'.repeat(65) })).sku).toBeDefined();
+    expect(check(draft({ quantity: '' })).quantity).toBe('Enter a quantity.');
+    expect(check(draft({ quantity: 'lots' })).quantity).toBe('Enter a number, like 12 or 3.5.');
+    expect(check(draft({ quantity: '-1' })).quantity).toBe('It can’t be below 0.');
+    expect(check(draft({ quantity: '2.5' })).quantity).toBe(
+      'Use a whole number (this item has no decimals).',
+    );
+    expect(check(draft({ quantity: '2.555', precision: '2' })).quantity).toBe(
+      'Use at most 2 decimals.',
+    );
+    expect(check(draft({ minQuantity: '1.5' })).minQuantity).toBeDefined();
+  });
+
+  it('stock levels are only checked for people who can set them', () => {
+    expect(check(draft({ minQuantity: 'x' }), false)).toEqual({});
+  });
+
+  it('a new "Other" unit is checked with the shared unit rules', () => {
+    expect(check(draft({ unit: { other: { label: '=SUM(A1)', precision: 0 } } })).unit).toBe(
+      'A unit cannot start with =, +, - or @.',
+    );
+    expect(check(draft({ unit: { label: '' } })).unit).toBe('Choose a unit.');
+  });
+
+  it('custom values: required on create, by type, archived options only if already there', () => {
+    expect(check(draft({ custom: {} })).custom).toEqual({
+      [SIZE.id]: 'Fill this in: it’s required for new items.',
+    });
+    expect(
+      check(draft({ custom: { [SIZE.id]: 'wide', [SINCE.id]: '22/10', [OK.id]: 'maybe' } })).custom,
+    ).toEqual({
+      [SIZE.id]: 'Enter a number, like 12 or 3.5.',
+      [SINCE.id]: 'Enter a date.',
+      [OK.id]: 'Choose yes or no.',
+    });
+    expect(check(draft({ custom: { [SIZE.id]: '1', [FINISH.id]: 'optGloss' } })).custom).toEqual({
+      [FINISH.id]: 'Choose one of the options.',
+    });
+    const previous = draft({ custom: { [FINISH.id]: 'optGloss' } });
+    expect(
+      checkDraft(draft({ custom: { [FINISH.id]: 'optGloss' } }), {
+        fields: FIELDS,
+        canSetLevels: true,
+        previous,
+      }),
+    ).toEqual({});
+  });
+});
+
+describe('what create sends', () => {
+  it('trimmed blanks left out; employees never send stock levels (D-077)', () => {
+    const d = draft({
+      sku: ' ',
+      minQuantity: '4',
+      reorderTarget: '10',
+      categoryId: 'categoryAAAAAAAAAAA1',
+      custom: { [SIZE.id]: '12.5', [SINCE.id]: '2026-10-22', [OK.id]: 'no', [FINISH.id]: '' },
+    });
+    expect(toCreateItem(d, { fields: FIELDS, canSetLevels: true })).toEqual({
+      name: 'Primer',
+      categoryId: 'categoryAAAAAAAAAAA1',
+      supplierId: null,
+      locationId: null,
+      unit: { label: 'each' },
+      precision: 0,
+      quantity: 0,
+      minQuantity: 4,
+      reorderTarget: 10,
+      custom: {
+        [SIZE.id]: 12.5,
+        [SINCE.id]: { date: Date.UTC(2026, 9, 22) },
+        [OK.id]: false,
+      },
+    });
+    const employee = toCreateItem(d, { fields: FIELDS, canSetLevels: false });
+    expect(employee.minQuantity).toBeNull();
+    expect(employee).not.toHaveProperty('reorderTarget');
+  });
+
+  it('an "Other" unit is sent as other, with its decimals', () => {
+    expect(
+      toCreateItem(draft({ unit: { other: { label: 'crate', precision: 1 } }, precision: '1' }), {
+        fields: FIELDS,
+        canSetLevels: true,
+      }),
+    ).toMatchObject({ unit: { other: { label: 'crate', precision: 1 } }, precision: 1 });
+  });
+});
+
+describe('what an edit sends', () => {
+  const item = {
+    name: 'Primer',
+    nameLower: 'primer',
+    sku: 'PR-1',
+    skuLower: 'pr-1',
+    categoryId: null,
+    supplierId: null,
+    locationId: null,
+    custom: { [FINISH.id]: 'optGloss', [SINCE.id]: ts(Date.UTC(2026, 0, 2)), [OK.id]: true },
+    unit: 'each',
+    precision: 0,
+    quantity: 3,
+    minQuantity: 4,
+    lowStock: true,
+    status: 'active',
+    procurement: { state: 'none' },
+    createdAt: ts(),
+    createdBy: 'aliceUid01',
+    createdByName: 'Alice',
+    updatedAt: ts(),
+    updatedBy: 'aliceUid01',
+    version: 3,
+  } as unknown as ItemDoc;
+  const stored = draftFromItem(item, FIELDS);
+
+  it('the stored item becomes a draft', () => {
+    expect(stored).toMatchObject({
+      sku: 'PR-1',
+      quantity: '3',
+      minQuantity: '4',
+      custom: { [FINISH.id]: 'optGloss', [SINCE.id]: '2026-01-02', [OK.id]: 'yes' },
+    });
+  });
+
+  it('nothing changed: null; never the quantity', () => {
+    expect(toItemChanges(stored, stored, FIELDS)).toBeNull();
+    expect(toItemChanges({ ...stored, quantity: '99' }, stored, FIELDS)).toBeNull();
+  });
+
+  it('only what changed; a cleared field is null', () => {
+    expect(
+      toItemChanges({ ...stored, name: 'Primer, 1 L', sku: '', minQuantity: '' }, stored, FIELDS),
+    ).toEqual({ name: 'Primer, 1 L', sku: null, minQuantity: null });
+    expect(
+      toItemChanges({ ...stored, unit: { label: 'kg' }, precision: '3' }, stored, FIELDS),
+    ).toEqual({ unit: { label: 'kg' }, precision: 3 });
+  });
+
+  it('custom values are sent whole when any changes (archived fields are kept by the server)', () => {
+    expect(
+      toItemChanges({ ...stored, custom: { ...stored.custom, [OK.id]: 'no' } }, stored, FIELDS),
+    ).toEqual({
+      custom: {
+        [FINISH.id]: 'optGloss',
+        [SINCE.id]: { date: Date.UTC(2026, 0, 2) },
+        [OK.id]: false,
+      },
+    });
+  });
+});
