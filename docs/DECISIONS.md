@@ -910,6 +910,21 @@ Defaults chosen for slice 2 (FR-REF-01..04), building on D-072. None changes a d
 - **Audit (D-072 item 5):** actions `{kind}.created|updated|archived|restored`. Metadata holds only `name`, `nameFrom` (on a rename) and `changedFields` (field names). Supplier contact name, email, phone and notes, and location notes, never appear as values, in metadata or in the summary. Unit and emulator tests fail if any value appears, in any case or phone formatting.
 - **The Catalog page** (`/c/catalog/`, managers only in the navigation; an employee who opens it gets a notice): one tab each for categories, suppliers and locations. Add and edit happen in a dialog, archive asks first, and archived entries sit under a folded "Archived (n)". In a read-only company the lists show with every action off.
 
+### D-074 — Custom fields: callables, limits and the management screen (Phase 3 slice 3, 2026-10-22)
+Defaults chosen for slice 3 (FR-INV-07), applying D-072 item 3. None changes a documented decision.
+- **Four callables:** `createCustomField`, `updateCustomField`, `archiveCustomField`, `restoreCustomField`. All are class `write`, company-scoped with `manage_catalog` (managers only), and in the operation manifest. Create is idempotent per `requestId` like D-073.
+- **The type is fixed:** `updateCustomField` has no `type` input, so asking to change it is `INVALID_INPUT`. It edits the label, "required for new items", and a choice list's options.
+- **Options:** the editor sends the whole list in display order. Each option has an 8-character ID the browser makes when the option is added, so a retried save is the same save and an item's stored value (the option ID) survives any rename. Every stored option must still be listed: removing one is `INVALID_INPUT`, and archiving is the only way to retire it. A new option starts active. Labels are unique ignoring case, archived options included.
+- **Labels are unique ignoring case** among a company's fields, archived ones included (`NAME_TAKEN` / `NAME_TAKEN_ARCHIVED`), like names in D-072. They're checked against every field read in the transaction; there's no guard document, since there are at most 100 fields.
+- **Limits:** at most 25 active fields (`FIELD_LIMIT_REACHED`, a new code), on create and on restore. At most 100 in all, archived included (`ENTRY_LIMIT_REACHED`): archived fields keep their values on items, and an item holds at most 100 custom values. A new field goes last (`order` = highest + 1). There's no reordering yet.
+- **Items are never written by these callables.** Values are keyed by field ID and hold option IDs, so renaming, archiving and restoring never touch items. The shared read model (`packages/shared/src/inventory/custom-values.ts`) holds the D-072 rules for the item slices:
+  - active options only for new values;
+  - a value an item already has is always kept;
+  - an archived field's values are hidden but kept through edits, and show again on restore;
+  - an archived option still shows where it's used, marked archived.
+- **Audit:** `custom_field.created|updated|archived|restored` with the label, the type, `changedFields`, `labelFrom` and option counts (added, renamed, archived, restored). Option labels are not personal data, but counts keep the entry small.
+- **The screen:** a fourth Catalog tab, "Custom fields". It has an add/edit dialog where the type is shown but disabled when editing, an option editor (saved options archive or restore; unsaved rows can be removed), an archive confirmation, and an "Archived (n)" list with Restore. At 25 active fields, Add is replaced by a note.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -964,6 +979,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-22 — D-074 added:** Phase 3 slice 3 (custom-field callables, fixed type, options archived never removed, labels unique, 25 active and 100 in all, the Custom fields tab).
 - **2026-10-22 — D-073 added:** Phase 3 slice 2 (reference-data callables, the 500-entry cap, idempotent create, audit metadata by field name only, the Catalog page); the slice 1 name-claim probe removed.
 - **2026-10-22 — D-072 added:** Phase 3 decisions (uniqueness reserved by archived entries, active-only `maxItems`, custom-field semantics, photos last without a new dependency, supplier details never in audit metadata); slice 1 built.
 - **2026-10-22 — D-071 added:** Phase 2 closeout decisions ("Other" unit matching and the cap, prefix-only search, placeholder plan limits, "employee policy" dropped); D-048, D-049, D-065 and U-009 resolved.

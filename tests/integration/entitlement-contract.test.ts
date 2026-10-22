@@ -73,6 +73,19 @@ const INPUTS: Record<string, () => unknown> = {
     kind: 'category',
     id: 'contractEntry0000001',
   }),
+  createCustomField: () => ({
+    companyId: COMPANY_A,
+    requestId: crypto.randomUUID(),
+    field: { label: 'Contract field', type: 'boolean', required: false },
+  }),
+  updateCustomField: () => ({
+    companyId: COMPANY_A,
+    id: 'contractEntry0000001',
+    expectedVersion: 1,
+    changes: { label: 'Contract field' },
+  }),
+  archiveCustomField: () => ({ companyId: COMPANY_A, id: 'contractEntry0000001' }),
+  restoreCustomField: () => ({ companyId: COMPANY_A, id: 'contractEntry0000001' }),
 };
 
 /** How each mode is reached: the subscription, as billing or an operator would leave it. */
@@ -125,7 +138,7 @@ async function snapshot() {
     const invites = (await getDocs(collection(db, `companies/${COMPANY_A}/invites`))).size;
     const audit = (await getDocs(collection(db, `companies/${COMPANY_A}/auditLog`))).size;
     const reference = await Promise.all(
-      ['categories', 'suppliers', 'locations', 'uniq'].map(
+      ['categories', 'suppliers', 'locations', 'uniq', 'customFields'].map(
         async (name) => (await getDocs(collection(db, `companies/${COMPANY_A}/${name}`))).size,
       ),
     );

@@ -91,6 +91,57 @@ function describeReference(kind: string, verb: string, m: AuditEntryDoc['metadat
   return `updated ${the}`;
 }
 
+const FIELD_TYPE_WORDS: Record<string, string> = {
+  text: 'text',
+  number: 'number',
+  date: 'date',
+  select: 'choice list',
+  boolean: 'yes/no',
+};
+
+const count = (n: number | undefined, verb: string) =>
+  n !== undefined && n > 0 ? `${verb} ${String(n)} option${n === 1 ? '' : 's'}` : undefined;
+
+/**
+ * Custom fields (D-074): "added the custom field “Width” (number)", "renamed the custom field
+ * “Finish” to “Surface” and archived 1 option", "made the custom field “Width” required for new
+ * items". Built only from `label`, `labelFrom`, `type`, `required`, `changedFields` and the
+ * option counts.
+ */
+function describeCustomField(verb: string, m: AuditEntryDoc['metadata']): string {
+  const label = str(m['label']);
+  const the = label === undefined ? 'a custom field' : `the custom field “${label}”`;
+  if (verb === 'archived') return `archived ${the}`;
+  if (verb === 'restored') return `restored ${the}`;
+  if (verb === 'created') {
+    const type = FIELD_TYPE_WORDS[str(m['type']) ?? ''];
+    return type === undefined ? `added ${the}` : `added ${the} (${type})`;
+  }
+  const fields = (str(m['changedFields']) ?? '').split(',');
+  const from = str(m['labelFrom']);
+  const parts: string[] = [];
+  if (fields.includes('label') && from !== undefined && label !== undefined) {
+    parts.push(`renamed the custom field “${from}” to “${label}”`);
+  }
+  if (fields.includes('required') && typeof m['required'] === 'boolean') {
+    const what = parts.length > 0 ? 'made it' : `made ${the}`;
+    parts.push(m['required'] ? `${what} required for new items` : `${what} optional`);
+  }
+  if (fields.includes('options')) {
+    const options = [
+      count(num(m['optionsAdded']), 'added'),
+      count(num(m['optionsRenamed']), 'renamed'),
+      count(num(m['optionsArchived']), 'archived'),
+      count(num(m['optionsRestored']), 'restored'),
+    ].filter((part): part is string => part !== undefined);
+    if (parts.length === 0) parts.push(`changed the options of ${the}`);
+    if (options.length > 0) parts.push(...options);
+  }
+  return parts.length > 0 ? list(parts) : `updated ${the}`;
+}
+
+const CUSTOM_FIELD_ACTION = /^custom_field\.(created|updated|archived|restored)$/;
+
 function actorOf(entry: AuditEntryDoc): string {
   if (entry.actorType !== 'user') return PILOTBIN;
   return entry.actorName ?? 'Someone';
@@ -108,6 +159,11 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
   const reference = REFERENCE_ACTION.exec(entry.action);
   if (reference !== null) {
     return { actor, text: describeReference(reference[1] ?? '', reference[2] ?? '', m) };
+  }
+
+  const customField = CUSTOM_FIELD_ACTION.exec(entry.action);
+  if (customField !== null) {
+    return { actor, text: describeCustomField(customField[1] ?? '', m) };
   }
 
   switch (entry.action) {

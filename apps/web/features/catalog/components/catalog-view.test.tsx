@@ -28,6 +28,9 @@ vi.mock('../queries/use-reference-entries', () => ({
   },
 }));
 vi.mock('../api/catalog-client', () => state.api);
+vi.mock('../queries/use-custom-fields', () => ({
+  useCustomFields: () => ({ state: 'ready', active: [], archived: [] }),
+}));
 
 import { CatalogView } from './catalog-view';
 
@@ -110,7 +113,7 @@ describe('who sees the catalog', () => {
   it('an employee gets the managers-only notice: no list, no read, no call', () => {
     renderView('employee');
     expect(screen.getByRole('status').textContent).toBe(
-      'Only managers can manage categories, suppliers and locations.',
+      'Only managers can manage categories, suppliers, locations and custom fields.',
     );
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(state.hookCalls).toEqual([]);
@@ -143,14 +146,19 @@ describe('tabs', () => {
     expect(document.activeElement).toBe(suppliers);
     expect(screen.getByText('Pat Lee · orders@acme.example · 416 555 0100')).toBeTruthy();
     fireEvent.keyDown(suppliers, { key: 'End' });
+    const fields = screen.getByRole('tab', { name: 'Custom fields' });
+    expect(fields.getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(fields, { key: 'ArrowLeft' });
     expect(screen.getByRole('tab', { name: 'Locations' }).getAttribute('aria-selected')).toBe(
       'true',
     );
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Locations' }), { key: 'ArrowRight' });
+    fireEvent.keyDown(fields, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(categories);
     // Only the selected tab is in the tab order.
     expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('tabindex'))).toEqual([
       '0',
+      '-1',
       '-1',
       '-1',
     ]);

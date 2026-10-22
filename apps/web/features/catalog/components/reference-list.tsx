@@ -10,6 +10,7 @@ import { changesEntitlement } from '../../members/member-errors';
 import { archiveReferenceEntry, restoreReferenceEntry } from '../api/catalog-client';
 import { CATALOG_MESSAGES, catalogActionMessage, NOUNS } from '../catalog-errors';
 import { useReferenceEntries, type ReferenceEntry } from '../queries/use-reference-entries';
+import { ArchivedSection, CatalogRow } from './catalog-rows';
 import { EntryDialog, type EntryDialogRequest } from './entry-dialog';
 
 type Notice = { tone: 'error' | 'success'; text: string };
@@ -118,7 +119,7 @@ export function ReferenceList({
       {entries.state === 'ready' && entries.active.length > 0 ? (
         <ul aria-label={noun.title} className="flex flex-col gap-2">
           {entries.active.map((entry) => (
-            <EntryRow key={entry.id} entry={entry}>
+            <CatalogRow key={entry.id} name={entry.name} line={details(entry)}>
               {canWrite ? (
                 <>
                   <Button
@@ -144,44 +145,28 @@ export function ReferenceList({
                   </Button>
                 </>
               ) : null}
-            </EntryRow>
+            </CatalogRow>
           ))}
         </ul>
       ) : null}
 
       {entries.state === 'ready' && entries.archived.length > 0 ? (
-        <details className="group flex flex-col gap-2">
-          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold text-fg [&::-webkit-details-marker]:hidden">
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 20 20"
-              fill="currentColor"
-              className="size-5 flex-none group-open:rotate-90"
-            >
-              <path
-                fillRule="evenodd"
-                d="M7.2 14.8a.75.75 0 0 1 0-1.06L10.94 10 7.2 6.27a.75.75 0 1 1 1.06-1.06l4.27 4.26a.75.75 0 0 1 0 1.06l-4.27 4.27a.75.75 0 0 1-1.06 0Z"
-              />
-            </svg>
-            Archived ({entries.archived.length})
-          </summary>
-          <ul aria-label={`Archived ${noun.many}`} className="mt-2 flex flex-col gap-2">
-            {entries.archived.map((entry) => (
-              <EntryRow key={entry.id} entry={entry} archived>
-                {canWrite ? (
-                  <Button
-                    variant="secondary"
-                    className="sm:w-auto"
-                    aria-label={`Restore ${entry.name}`}
-                    onClick={() => void restore(entry)}
-                  >
-                    Restore
-                  </Button>
-                ) : null}
-              </EntryRow>
-            ))}
-          </ul>
-        </details>
+        <ArchivedSection count={entries.archived.length} listLabel={`Archived ${noun.many}`}>
+          {entries.archived.map((entry) => (
+            <CatalogRow key={entry.id} name={entry.name} line={details(entry)} archived>
+              {canWrite ? (
+                <Button
+                  variant="secondary"
+                  className="sm:w-auto"
+                  aria-label={`Restore ${entry.name}`}
+                  onClick={() => void restore(entry)}
+                >
+                  Restore
+                </Button>
+              ) : null}
+            </CatalogRow>
+          ))}
+        </ArchivedSection>
       ) : null}
 
       <EntryDialog
@@ -204,35 +189,5 @@ export function ReferenceList({
         }}
       />
     </div>
-  );
-}
-
-function EntryRow({
-  entry,
-  archived = false,
-  children,
-}: {
-  entry: ReferenceEntry;
-  archived?: boolean;
-  children: React.ReactNode;
-}) {
-  const line = details(entry);
-  return (
-    <li
-      className={`flex flex-col gap-3 rounded-control border border-border p-4 sm:flex-row sm:items-center ${
-        archived ? 'bg-surface-sunken' : 'bg-surface'
-      }`}
-    >
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span className="font-semibold break-words text-fg">{entry.name}</span>
-        {line !== undefined ? (
-          <span className="text-sm break-words whitespace-pre-line text-fg-muted">{line}</span>
-        ) : null}
-      </div>
-      {/* Two actions side by side even on phones, so a row stays short. */}
-      <div className={archived ? 'flex flex-col sm:flex-row' : 'grid grid-cols-2 gap-2 sm:flex'}>
-        {children}
-      </div>
-    </li>
   );
 }

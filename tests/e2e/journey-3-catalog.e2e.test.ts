@@ -210,11 +210,81 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (catalog) on %s', (name, vie
     expect(await nav(employee).getByRole('link', { name: 'Catalog' }).count()).toBe(0);
     await employee.goto(`${site.url}/c/catalog/?company=${companyId}`);
     await employee
-      .getByText('Only managers can manage categories, suppliers and locations.')
+      .getByText('Only managers can manage categories, suppliers, locations and custom fields.')
       .waitFor();
     expect(await employee.getByRole('tablist').count()).toBe(0);
     expect(await axeViolations(employee)).toEqual([]);
 
+    for (const list of blocked) expect(list).toEqual([]);
+  });
+
+  it('custom fields: a choice list keeps its option IDs through renames; archive and restore', async () => {
+    const manager = await newPage();
+    const { companyId } = await managerWithCompany(
+      manager,
+      site.url,
+      `fields-${name}@example.com`,
+      'Maple Hardware',
+    );
+    await nav(manager).getByRole('link', { name: 'Catalog' }).click();
+    await manager.getByRole('tab', { name: 'Custom fields' }).click();
+    await manager.getByText('No custom fields yet.').waitFor();
+    expect(await axeViolations(manager)).toEqual([]);
+
+    // A choice list: two options with the same name ignoring case are refused in the form.
+    await manager.getByRole('button', { name: 'Add custom field' }).click();
+    await dialog(manager).getByLabel('Name', { exact: true }).fill('Finish');
+    await dialog(manager).getByLabel('Type', { exact: true }).selectOption('select');
+    await dialog(manager).getByLabel('Option 1', { exact: true }).fill('Matte');
+    await dialog(manager).getByRole('button', { name: 'Add option' }).click();
+    await dialog(manager).getByLabel('Option 2', { exact: true }).fill('Gloss');
+    await dialog(manager).getByRole('button', { name: 'Add option' }).click();
+    await dialog(manager).getByLabel('Option 3', { exact: true }).fill(' MATTE');
+    await dialog(manager).getByRole('button', { name: 'Add field' }).click();
+    await dialog(manager).getByText('Another option has this name.').waitFor();
+    expect(await axeViolations(manager)).toEqual([]);
+    await dialog(manager).getByRole('button', { name: 'Remove MATTE', exact: true }).click();
+    await dialog(manager).getByRole('button', { name: 'Add field' }).click();
+    await manager.getByRole('status').filter({ hasText: 'Added “Finish”.' }).waitFor();
+    const [created] = await adminList(`companies/${companyId}/customFields`);
+    const ids = (created?.['options'] as Array<{ id: string }>).map((o) => o.id);
+
+    // Rename the field and an option, archive the other: same option IDs, none removed.
+    await manager.getByRole('button', { name: 'Edit Finish' }).click();
+    expect(await dialog(manager).getByLabel('Type', { exact: true }).isDisabled()).toBe(true);
+    await dialog(manager).getByLabel('Name', { exact: true }).fill('Surface');
+    await dialog(manager).getByLabel('Option 1', { exact: true }).fill('Flat');
+    await dialog(manager).getByRole('button', { name: 'Archive Gloss' }).click();
+    await dialog(manager).getByLabel('Option 2 (archived)', { exact: true }).waitFor();
+    await dialog(manager).getByRole('button', { name: 'Save' }).click();
+    await manager.getByRole('status').filter({ hasText: 'Saved “Surface”.' }).waitFor();
+    await manager.getByText('Choice list · 2 options, 1 archived').waitFor();
+    const [renamed] = await adminList(`companies/${companyId}/customFields`);
+    expect(renamed?.['options']).toEqual([
+      { id: ids[0], label: 'Flat', status: 'active' },
+      { id: ids[1], label: 'Gloss', status: 'archived' },
+    ]);
+
+    // Archive the field, then restore it.
+    await manager.getByRole('button', { name: 'Archive Surface' }).click();
+    await dialog(manager).getByRole('button', { name: 'Archive' }).click();
+    await manager.getByRole('status').filter({ hasText: 'Archived “Surface”.' }).waitFor();
+    await manager.getByText('Archived (1)').click();
+    await manager.getByRole('button', { name: 'Restore Surface' }).click();
+    await manager.getByRole('status').filter({ hasText: 'Restored “Surface”.' }).waitFor();
+    await manager.getByRole('list', { name: 'Custom fields' }).getByText('Surface').waitFor();
+    const [scrollWidth, clientWidth] = await pageWidths(manager);
+    expect(scrollWidth).toBe(clientWidth);
+
+    const actions = (await adminList(`companies/${companyId}/auditLog`)).map(
+      (e) => e['action'] as string,
+    );
+    expect(actions.filter((a) => a.startsWith('custom_field.')).sort()).toEqual([
+      'custom_field.archived',
+      'custom_field.created',
+      'custom_field.restored',
+      'custom_field.updated',
+    ]);
     for (const list of blocked) expect(list).toEqual([]);
   });
 });

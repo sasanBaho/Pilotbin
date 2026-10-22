@@ -195,6 +195,40 @@ const REFERENCE_OPERATIONS: Operation[] = [
     payload: (companyId) => ({ companyId, kind: 'category', id: UNKNOWN_ENTRY }),
     ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
   },
+  // D-074. A fresh label every call; the others name a field that doesn't exist.
+  {
+    name: 'createCustomField',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      requestId: crypto.randomUUID(),
+      field: { label: `F ${crypto.randomUUID().slice(0, 8)}`, type: 'text', required: false },
+    }),
+    ok: () => result({ id: expect.any(String) as unknown, created: true }),
+  },
+  {
+    name: 'updateCustomField',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      id: UNKNOWN_ENTRY,
+      expectedVersion: 1,
+      changes: { label: 'Renamed' },
+    }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'archiveCustomField',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, id: UNKNOWN_ENTRY }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'restoreCustomField',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, id: UNKNOWN_ENTRY }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
 ];
 OPERATIONS.push(...REFERENCE_OPERATIONS);
 

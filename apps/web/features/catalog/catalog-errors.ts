@@ -1,26 +1,55 @@
-import { MAX_REFERENCE_ENTRIES, type ReferenceKind } from '@pilotbin/shared';
+import {
+  MAX_ACTIVE_CUSTOM_FIELDS,
+  MAX_CUSTOM_FIELDS,
+  MAX_REFERENCE_ENTRIES,
+  type ReferenceKind,
+} from '@pilotbin/shared';
 
 import { callableErrorCode, rateLimitedMessage } from '../../lib/errors/callable-error';
 import { MEMBER_MESSAGES } from '../members/member-errors';
 
-export const NOUNS: Record<ReferenceKind, { one: string; many: string; title: string }> = {
-  category: { one: 'category', many: 'categories', title: 'Categories' },
-  supplier: { one: 'supplier', many: 'suppliers', title: 'Suppliers' },
-  location: { one: 'location', many: 'locations', title: 'Locations' },
+export interface Noun {
+  one: string;
+  many: string;
+  title: string;
+  /** How many may exist, archived included. */
+  max: number;
+}
+
+export const NOUNS: Record<ReferenceKind, Noun> = {
+  category: {
+    one: 'category',
+    many: 'categories',
+    title: 'Categories',
+    max: MAX_REFERENCE_ENTRIES,
+  },
+  supplier: { one: 'supplier', many: 'suppliers', title: 'Suppliers', max: MAX_REFERENCE_ENTRIES },
+  location: { one: 'location', many: 'locations', title: 'Locations', max: MAX_REFERENCE_ENTRIES },
+};
+
+export const FIELD_NOUN: Noun = {
+  one: 'custom field',
+  many: 'custom fields',
+  title: 'Custom fields',
+  max: MAX_CUSTOM_FIELDS,
 };
 
 export const CATALOG_MESSAGES = {
-  managersOnly: 'Only managers can manage categories, suppliers and locations.',
+  managersOnly: 'Only managers can manage categories, suppliers, locations and custom fields.',
   readOnly: 'Your trial has ended, so changes are turned off. You can still view these lists.',
   loadFailed: "We couldn't load this list. Check your connection and reload the page.",
 } as const;
 
 /**
- * The message for a failed add, edit, archive or restore (D-072, D-073). Never the code or the
- * server's wording. `name` is the name the manager typed or acted on.
+ * The message for a failed add, edit, archive or restore (D-072, D-073, D-074). Never the code or
+ * the server's wording. `name` is the name the manager typed or acted on.
  */
-export function catalogActionMessage(error: unknown, kind: ReferenceKind, name: string): string {
-  const noun = NOUNS[kind];
+export function catalogActionMessage(
+  error: unknown,
+  kind: ReferenceKind | 'customField',
+  name: string,
+): string {
+  const noun = kind === 'customField' ? FIELD_NOUN : NOUNS[kind];
   switch (callableErrorCode(error)) {
     case 'NAME_TAKEN':
       return `There's already a ${noun.one} called “${name}”. Choose another name.`;
@@ -29,7 +58,9 @@ export function catalogActionMessage(error: unknown, kind: ReferenceKind, name: 
     case 'ENTRY_NOT_FOUND':
       return `That ${noun.one} no longer exists.`;
     case 'ENTRY_LIMIT_REACHED':
-      return `You've reached the limit of ${String(MAX_REFERENCE_ENTRIES)} ${noun.many}, archived ones included.`;
+      return `You've reached the limit of ${String(noun.max)} ${noun.many}, archived ones included.`;
+    case 'FIELD_LIMIT_REACHED':
+      return `You can have up to ${String(MAX_ACTIVE_CUSTOM_FIELDS)} active custom fields. Archive one first.`;
     case 'STALE_VERSION':
       return `Someone else changed this ${noun.one} while you were editing. Close this and try again.`;
     case 'PERMISSION_DENIED':

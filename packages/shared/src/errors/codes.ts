@@ -45,6 +45,8 @@ export const ERROR_CODES = [
   'ENTRY_NOT_FOUND',
   /** A company already has the most categories, suppliers or locations of one kind (D-073). */
   'ENTRY_LIMIT_REACHED',
+  /** A company already has the most active custom fields (25, D-074). */
+  'FIELD_LIMIT_REACHED',
   'INTERNAL',
 ] as const;
 

@@ -23,6 +23,7 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   MEMBER_NOT_FOUND: 'not-found',
   ENTRY_NOT_FOUND: 'not-found',
   ENTRY_LIMIT_REACHED: 'failed-precondition',
+  FIELD_LIMIT_REACHED: 'failed-precondition',
   LAST_MANAGER: 'failed-precondition',
   RECENT_SIGN_IN_REQUIRED: 'failed-precondition',
   INTERNAL: 'internal',

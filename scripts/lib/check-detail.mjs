@@ -29,6 +29,7 @@ export const ERROR_CODES = Object.freeze([
   'SKU_TAKEN_ARCHIVED',
   'ENTRY_NOT_FOUND',
   'ENTRY_LIMIT_REACHED',
+  'FIELD_LIMIT_REACHED',
   'INTERNAL',
 ]);
 

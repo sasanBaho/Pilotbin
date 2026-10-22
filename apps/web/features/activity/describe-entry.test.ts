@@ -251,6 +251,57 @@ describe('categories, suppliers and locations (D-073)', () => {
   });
 });
 
+describe('custom fields (D-074)', () => {
+  it.each([
+    [
+      entry('custom_field.created', { label: 'Width', type: 'number', required: false }),
+      'Alice Manager | added the custom field “Width” (number)',
+    ],
+    [
+      entry('custom_field.created', { label: 'Finish', type: 'select', optionCount: 3 }),
+      'Alice Manager | added the custom field “Finish” (choice list)',
+    ],
+    [
+      entry('custom_field.updated', {
+        label: 'Surface',
+        labelFrom: 'Finish',
+        changedFields: 'label,options',
+        optionsAdded: 0,
+        optionsRenamed: 1,
+        optionsArchived: 2,
+        optionsRestored: 0,
+      }),
+      'Alice Manager | renamed the custom field “Finish” to “Surface”, renamed 1 option and archived 2 options',
+    ],
+    [
+      entry('custom_field.updated', {
+        label: 'Finish',
+        changedFields: 'options',
+        optionsAdded: 1,
+        optionsRenamed: 0,
+        optionsArchived: 0,
+        optionsRestored: 0,
+      }),
+      'Alice Manager | changed the options of the custom field “Finish” and added 1 option',
+    ],
+    [
+      entry('custom_field.updated', { label: 'Width', changedFields: 'required', required: true }),
+      'Alice Manager | made the custom field “Width” required for new items',
+    ],
+    [
+      entry('custom_field.archived', { label: 'Colour' }),
+      'Alice Manager | archived the custom field “Colour”',
+    ],
+    [
+      entry('custom_field.restored', { label: 'Colour' }),
+      'Alice Manager | restored the custom field “Colour”',
+    ],
+    [entry('custom_field.updated', {}), 'Alice Manager | updated a custom field'],
+  ])('%#', (e, sentence) => {
+    expect(say(e)).toBe(sentence);
+  });
+});
+
 describe('invites that are gone', () => {
   it.each([
     ['invite.created', 'Alice Manager | invited someone as an employee'],

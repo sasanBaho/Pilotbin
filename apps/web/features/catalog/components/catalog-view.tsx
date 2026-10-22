@@ -1,17 +1,19 @@
 'use client';
 
-import { REFERENCE_KINDS, type ReferenceKind } from '@pilotbin/shared';
+import { REFERENCE_KINDS } from '@pilotbin/shared';
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 
 import { FormAlert } from '../../../components/ui/form-alert';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
-import { CATALOG_MESSAGES, NOUNS } from '../catalog-errors';
+import { CATALOG_MESSAGES, FIELD_NOUN, NOUNS } from '../catalog-errors';
+import { CustomFieldList } from './custom-field-list';
 import { ReferenceList } from './reference-list';
 
 /**
- * /c/catalog/ (D-073), managers only: categories, suppliers and locations, one tab each. The
- * callables decide every change; an employee who reaches this page gets a notice and no list.
+ * /c/catalog/ (D-073, D-074), managers only: categories, suppliers, locations and custom fields,
+ * one tab each. The callables decide every change; an employee who reaches this page gets a
+ * notice and no list.
  */
 export function CatalogView() {
   const { role } = useActiveCompany();
@@ -19,7 +21,9 @@ export function CatalogView() {
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl leading-tight font-bold text-fg sm:text-3xl">Catalog</h1>
-        <p className="text-fg-muted">The categories, suppliers and locations your items can use.</p>
+        <p className="text-fg-muted">
+          The categories, suppliers, locations and custom fields your items can use.
+        </p>
       </div>
       {role === 'manager' ? (
         <Catalog />
@@ -30,17 +34,21 @@ export function CatalogView() {
   );
 }
 
+const TABS = [...REFERENCE_KINDS, 'customField'] as const;
+type Tab = (typeof TABS)[number];
+const tabTitle = (tab: Tab) => (tab === 'customField' ? FIELD_NOUN.title : NOUNS[tab].title);
+
 function Catalog() {
   const { companyId } = useActiveCompany();
   const { entitlement, refresh } = useCompanyEntitlement();
   const canWrite = writesAllowed(entitlement);
-  const [kind, setKind] = useState<ReferenceKind>('category');
+  const [kind, setKind] = useState<Tab>('category');
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
   const id = useId();
 
   /** Arrow keys, Home and End move between tabs (WAI-ARIA tabs, automatic activation). */
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const last = REFERENCE_KINDS.length - 1;
+    const last = TABS.length - 1;
     const next =
       event.key === 'ArrowRight'
         ? index === last
@@ -57,7 +65,7 @@ function Catalog() {
               : null;
     if (next === null) return;
     event.preventDefault();
-    setKind(REFERENCE_KINDS[next] ?? 'category');
+    setKind(TABS[next] ?? 'category');
     tabs.current[next]?.focus();
   }
 
@@ -67,9 +75,9 @@ function Catalog() {
       <div
         role="tablist"
         aria-label="Catalog lists"
-        className="grid grid-cols-3 gap-1 rounded-control border border-border bg-surface-sunken p-1"
+        className="grid grid-cols-2 gap-1 sm:grid-cols-4 rounded-control border border-border bg-surface-sunken p-1"
       >
-        {REFERENCE_KINDS.map((tab, index) => {
+        {TABS.map((tab, index) => {
           const selected = tab === kind;
           return (
             <button
@@ -89,13 +97,13 @@ function Catalog() {
               onKeyDown={(event) => {
                 onKeyDown(event, index);
               }}
-              className={`min-h-11 min-w-0 truncate rounded-control px-2 font-semibold transition-[background-color,color] ${
+              className={`min-h-11 min-w-0 truncate rounded-control px-2 font-semibold ${
                 selected
                   ? 'bg-surface text-fg shadow-sm ring-1 ring-border-strong'
                   : 'text-fg-muted hover:text-fg'
               }`}
             >
-              {NOUNS[tab].title}
+              {tabTitle(tab)}
             </button>
           );
         })}
@@ -106,13 +114,21 @@ function Catalog() {
         aria-labelledby={`${id}-${kind}-tab`}
         className="flex flex-col gap-4"
       >
-        <ReferenceList
-          key={kind}
-          companyId={companyId}
-          kind={kind}
-          canWrite={canWrite}
-          onEntitlementChange={refresh}
-        />
+        {kind === 'customField' ? (
+          <CustomFieldList
+            companyId={companyId}
+            canWrite={canWrite}
+            onEntitlementChange={refresh}
+          />
+        ) : (
+          <ReferenceList
+            key={kind}
+            companyId={companyId}
+            kind={kind}
+            canWrite={canWrite}
+            onEntitlementChange={refresh}
+          />
+        )}
       </section>
     </>
   );

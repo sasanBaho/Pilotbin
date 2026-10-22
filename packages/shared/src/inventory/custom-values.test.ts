@@ -1,0 +1,176 @@
+import { describe, expect, it } from 'vitest';
+
+import type { CustomFieldDoc } from '../schemas/inventory';
+import {
+  customValueProblem,
+  customValuesProblems,
+  keepArchivedValues,
+  selectableOptions,
+  shownCustomValues,
+  type FieldWithId,
+} from './custom-values';
+
+const ts = (ms: number) => ({ toMillis: () => ms, seconds: Math.floor(ms / 1000), nanoseconds: 0 });
+const FINISH = 'finishAAAAAAAAAAAAA1';
+const COLOUR = 'colourAAAAAAAAAAAAA1';
+const WIDTH = 'widthAAAAAAAAAAAAAA1';
+const SINCE = 'sinceAAAAAAAAAAAAAA1';
+
+function field(overrides: Partial<CustomFieldDoc>): CustomFieldDoc {
+  return {
+    label: 'Field',
+    type: 'text',
+    required: false,
+    order: 0,
+    status: 'active',
+    createdAt: ts(0),
+    createdBy: 'aliceUid01',
+    updatedAt: ts(0),
+    version: 1,
+    ...overrides,
+  };
+}
+
+const finish = (overrides: Partial<CustomFieldDoc> = {}) =>
+  field({
+    label: 'Finish',
+    type: 'select',
+    order: 0,
+    options: [
+      { id: 'optMatte', label: 'Matte', status: 'active' },
+      { id: 'optGloss', label: 'Gloss', status: 'archived' },
+    ],
+    ...overrides,
+  });
+const fields = (overrides: Record<string, Partial<CustomFieldDoc>> = {}): FieldWithId[] => [
+  { id: FINISH, field: finish(overrides[FINISH]) },
+  { id: COLOUR, field: field({ label: 'Colour', order: 1, ...overrides[COLOUR] }) },
+  { id: WIDTH, field: field({ label: 'Width', type: 'number', order: 2, ...overrides[WIDTH] }) },
+  { id: SINCE, field: field({ label: 'Since', type: 'date', order: 3, ...overrides[SINCE] }) },
+];
+/** An item's stored values. */
+const ITEM = { [FINISH]: 'optMatte', [COLOUR]: 'Teal', [WIDTH]: 12.5 };
+
+describe('renaming a field or an option keeps item values attached (D-072)', () => {
+  it('values are keyed by field ID and hold the option ID, so a rename only changes labels', () => {
+    const before = shownCustomValues(fields(), ITEM);
+    const renamed = fields({
+      [FINISH]: {
+        label: 'Surface',
+        options: [
+          { id: 'optMatte', label: 'Flat', status: 'active' },
+          { id: 'optGloss', label: 'Gloss', status: 'archived' },
+        ],
+      },
+      [COLOUR]: { label: 'Color' },
+    });
+    const after = shownCustomValues(renamed, ITEM);
+    expect(before.map((v) => [v.label, v.option?.label ?? v.value])).toEqual([
+      ['Finish', 'Matte'],
+      ['Colour', 'Teal'],
+      ['Width', 12.5],
+    ]);
+    expect(after.map((v) => [v.label, v.option?.label ?? v.value])).toEqual([
+      ['Surface', 'Flat'],
+      ['Color', 'Teal'],
+      ['Width', 12.5],
+    ]);
+    // And the stored values, unchanged, are still valid for the renamed fields.
+    expect(customValuesProblems(renamed, ITEM, ITEM)).toEqual({});
+  });
+});
+
+describe('an archived option (D-072)', () => {
+  it('is not offered for new values', () => {
+    expect(selectableOptions(finish()).map((o) => o.label)).toEqual(['Matte']);
+  });
+
+  it('is refused as a new value, but an item that already has it keeps it', () => {
+    expect(customValueProblem(finish(), 'optGloss', undefined)).toBe('archived_option');
+    expect(customValueProblem(finish(), 'optGloss', 'optMatte')).toBe('archived_option');
+    expect(customValueProblem(finish(), 'optGloss', 'optGloss')).toBeNull();
+  });
+
+  it('still shows on an item that has it, marked archived, with its current label', () => {
+    expect(shownCustomValues(fields(), { [FINISH]: 'optGloss' })).toEqual([
+      {
+        fieldId: FINISH,
+        label: 'Finish',
+        type: 'select',
+        value: 'optGloss',
+        option: { label: 'Gloss', archived: true },
+      },
+    ]);
+  });
+
+  it('an option ID that matches nothing is refused and not shown', () => {
+    expect(customValueProblem(finish(), 'optNope1', undefined)).toBe('unknown_option');
+    expect(shownCustomValues(fields(), { [FINISH]: 'optNope1' })).toEqual([]);
+  });
+});
+
+describe('archiving a field and restoring it brings its values back (D-072)', () => {
+  const archived = fields({ [COLOUR]: { status: 'archived' } });
+
+  it('while archived: the value is hidden, but an edit keeps it stored', () => {
+    expect(shownCustomValues(archived, ITEM).map((v) => v.label)).toEqual(['Finish', 'Width']);
+    // An edit form only sees active fields; what it sends can't drop or change the hidden value.
+    const edits = { [FINISH]: 'optMatte', [WIDTH]: 14, [COLOUR]: 'Overwritten' };
+    expect(keepArchivedValues(archived, ITEM, edits)).toEqual({
+      [FINISH]: 'optMatte',
+      [WIDTH]: 14,
+      [COLOUR]: 'Teal',
+    });
+    expect(keepArchivedValues(archived, ITEM, { [WIDTH]: 14 })).toEqual({
+      [WIDTH]: 14,
+      [COLOUR]: 'Teal',
+    });
+  });
+
+  it('a new value for an archived field is refused; the kept one is fine', () => {
+    expect(customValueProblem(archived[1]?.field as CustomFieldDoc, 'Red', 'Teal')).toBe(
+      'archived_field',
+    );
+    expect(customValueProblem(archived[1]?.field as CustomFieldDoc, 'Teal', 'Teal')).toBeNull();
+  });
+
+  it('after restoring, the same stored value shows again', () => {
+    const restored = fields({ [COLOUR]: { status: 'active' } });
+    expect(shownCustomValues(restored, ITEM).find((v) => v.fieldId === COLOUR)?.value).toBe('Teal');
+  });
+});
+
+describe('types and required fields', () => {
+  it('each type takes its own kind of value', () => {
+    const [, colour, width, since] = fields().map((f) => f.field);
+    expect(customValueProblem(colour as CustomFieldDoc, 'Teal', undefined)).toBeNull();
+    expect(customValueProblem(colour as CustomFieldDoc, '   ', undefined)).toBe('wrong_type');
+    expect(customValueProblem(colour as CustomFieldDoc, 'x'.repeat(501), undefined)).toBe(
+      'too_long',
+    );
+    expect(customValueProblem(width as CustomFieldDoc, '12', undefined)).toBe('wrong_type');
+    expect(customValueProblem(width as CustomFieldDoc, Number.NaN, undefined)).toBe('wrong_type');
+    expect(customValueProblem(since as CustomFieldDoc, ts(5), undefined)).toBeNull();
+    expect(customValueProblem(since as CustomFieldDoc, '2026-10-22', undefined)).toBe('wrong_type');
+    expect(customValueProblem(field({ type: 'boolean' }), 'yes', undefined)).toBe('wrong_type');
+    // A Timestamp equal in time to the stored one is unchanged.
+    expect(
+      customValueProblem(field({ type: 'date', status: 'archived' }), ts(5), ts(5)),
+    ).toBeNull();
+  });
+
+  it('a new item must fill active required fields; unknown fields are refused', () => {
+    const required = fields({
+      [WIDTH]: { required: true },
+      [SINCE]: { required: true, status: 'archived' },
+    });
+    expect(customValuesProblems(required, null, { [COLOUR]: 'Teal' })).toEqual({
+      [WIDTH]: 'required',
+    });
+    // An existing item isn't forced to fill a field made required later.
+    expect(customValuesProblems(required, {}, { [COLOUR]: 'Teal' })).toEqual({});
+    expect(
+      customValuesProblems(required, null, { [WIDTH]: 3, ['nope'.padEnd(20, 'A')]: 1 }),
+    ).toEqual({ ['nope'.padEnd(20, 'A')]: 'unknown_field' });
+  });
+});

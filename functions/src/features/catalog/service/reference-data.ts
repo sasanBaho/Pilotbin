@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-
 import {
   categoryDocSchema,
   locationDocSchema,
@@ -24,6 +22,7 @@ import type { z } from 'zod';
 import { db } from '../../../core/admin';
 import { writeAudit } from '../../../core/audit';
 import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
+import { deriveRequestDocId } from '../../../core/derived-id';
 import { reverifyEntitlementInTransaction } from '../../../core/entitlement';
 import { AppError } from '../../../core/errors';
 import { reserveUnique } from '../../../core/uniqueness';
@@ -59,17 +58,9 @@ const NOUN: Record<ReferenceKind, string> = {
   location: 'location',
 };
 
-const BASE62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-
-/**
- * The new entry's ID: 20 letters and digits from SHA-256(company|uid|kind|requestId), so a retry
- * of the same request finds the entry it created (D-073). The raw requestId is never the ID.
- */
+/** The new entry's ID, derived from the request so a retry finds it (D-073). */
 export function deriveEntryId(context: CompanyContext, kind: ReferenceKind, requestId: string) {
-  const digest = createHash('sha256')
-    .update(`${context.companyId}|${context.uid}|${kind}|${requestId}`)
-    .digest();
-  return Array.from(digest.subarray(0, 20), (byte) => BASE62[byte % 62]).join('');
+  return deriveRequestDocId(context, kind, requestId);
 }
 
 /** Parses a stored entry; anything malformed is a server fault, never shown to the caller. */

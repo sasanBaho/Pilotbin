@@ -313,7 +313,7 @@ Class = entitlement class (§7.3). Role = minimum company role.
 | `createUploadIntent` | write | manager (item photos, imports) | pre-authorizes one bounded upload (SECURITY §6.2) |
 | `attachItemPhoto` | write | manager | validates staged file |
 | `createReferenceEntry` / `updateReferenceEntry` / `archiveReferenceEntry` / `restoreReferenceEntry` | write | manager | one set for categories, suppliers and locations (`kind`); name uniqueness via guards; idempotent create; at most 500 per kind (D-072, D-073) |
-| `defineCustomField` / `updateCustomField` | write | manager | |
+| `createCustomField` / `updateCustomField` / `archiveCustomField` / `restoreCustomField` | write | manager | type fixed; options archived, never removed; 25 active, 100 in all; never writes items (D-072, D-074) |
 | `adjustStock` | write | any member | delta or set; no reason field (D-025) |
 | `correctMovement` | write | manager | creates compensating movement |
 | `reportLowStock` | write | any member | creates request; item `procurement=reported`; one open request per item |

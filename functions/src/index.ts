@@ -15,3 +15,7 @@ export { createReferenceEntry } from './features/catalog/handlers/create-referen
 export { updateReferenceEntry } from './features/catalog/handlers/update-reference-entry';
 export { archiveReferenceEntry } from './features/catalog/handlers/archive-reference-entry';
 export { restoreReferenceEntry } from './features/catalog/handlers/restore-reference-entry';
+export { createCustomField } from './features/catalog/handlers/create-custom-field';
+export { updateCustomField } from './features/catalog/handlers/update-custom-field';
+export { archiveCustomField } from './features/catalog/handlers/archive-custom-field';
+export { restoreCustomField } from './features/catalog/handlers/restore-custom-field';

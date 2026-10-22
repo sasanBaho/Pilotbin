@@ -99,6 +99,30 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'manage_catalog' },
   },
+  /** Adds a custom field (25 active, 100 in all); idempotent per requestId (D-072, D-074). */
+  createCustomField: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_catalog' },
+  },
+  /** Label, "required", select options; the type never changes (D-072, D-074). */
+  updateCustomField: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_catalog' },
+  },
+  /** Archives a field; items keep its values (D-072). */
+  archiveCustomField: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_catalog' },
+  },
+  /** Brings an archived field and its values back; refused at 25 active (D-074). */
+  restoreCustomField: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_catalog' },
+  },
 } as const satisfies OperationManifest;
 
 export type OperationName = keyof typeof OPERATION_MANIFEST;
