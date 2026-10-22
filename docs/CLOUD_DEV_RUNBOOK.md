@@ -559,3 +559,13 @@ Run in this order, from the repo root. Nothing here changes a customer's access 
 - **`a second sweepTrials run changes nothing`:** `FAIL (httpStatus=429)`. The sweep was correct: the logs show the ending run (expired 1, 21:40:39 UTC), the forced second run (expired 0, failed 0, 21:40:43), and the hourly :05 run on its own.
 - **Where the 429 came from:** the check's own Cloud Logging read (quota). The check could also have passed on the ending run's own line.
 - **Fixed in the check (D-069 amendment).** `sweepTrials` also gained `concurrency: 1`, so the next deploy changes the function. Rerun steps 4 to 6 after it.
+
+### Result — 2026-10-21 (owner, against `pilotbin-dev`, after the fix and the redeploy)
+- **The trials check (step 6):** every line `PASS`, cleanup included:
+  - writes refused before any sweep;
+  - the sweep ends the trial;
+  - a second run changes nothing (now seen as a later run with expired 0);
+  - `extend-trial`, and the same date again;
+  - suspend/unsuspend;
+  - the audit trail.
+- **Not reported separately:** whether the deploy asked about an App Engine app (step 4), and the `gcloud scheduler jobs list` line (step 5). The check's forced runs went through the job, so the job exists and runs.
