@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { inviteDocSchema, platformConfigDocSchema, usageDocSchema } from './documents';
+import {
+  companyDocSchema,
+  inviteDocSchema,
+  platformConfigDocSchema,
+  usageDocSchema,
+} from './documents';
 import {
   acceptInviteInputSchema,
   companySettingsChangesSchema,
@@ -91,6 +96,33 @@ describe('member change inputs', () => {
     expect(removeMemberInputSchema.safeParse({ companyId: COMPANY_ID, uid: '' }).success).toBe(
       false,
     );
+  });
+});
+
+describe('the stored company shape after D-070 (no tolerant read)', () => {
+  const company = validDocs['companies/{cid}'];
+  it.each([
+    [
+      'follow-up in hours',
+      {
+        ...company,
+        settings: {
+          ...company.settings,
+          followUp: { minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 },
+        },
+      },
+    ],
+    ['a phone', { ...company, phone: '+1 416 555 0100' }],
+    [
+      'an address',
+      { ...company, address: { line1: '12 Main St', city: 'Toronto', country: 'CA' } },
+    ],
+  ])('refuses %s', (_label, doc) => {
+    expect(companyDocSchema.safeParse(doc).success).toBe(false);
+  });
+
+  it('accepts the new shape', () => {
+    expect(companyDocSchema.safeParse(company).success).toBe(true);
   });
 });
 

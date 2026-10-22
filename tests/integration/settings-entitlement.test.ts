@@ -70,7 +70,7 @@ const failure = (status: number, code: string, message: string): CallResult => (
 });
 const INVALID = failure(400, 'INVALID_ARGUMENT', 'INVALID_INPUT');
 
-/** companies/A as stored before D-070: follow-up in hours, phone and address. Written raw. */
+/** companies/A as stored before the D-070 migration: hours, phone and address. Written raw. */
 async function storeOldShape(): Promise<void> {
   await asAdmin(env, async (db) => {
     const ref = doc(db, `companies/${COMPANY_A}`);
@@ -120,43 +120,16 @@ describe('updateCompanySettings (D-067, D-070)', () => {
     });
   });
 
-  it('an old-shape company (hours, phone, address) still saves; its follow-up is written in days', async () => {
+  it('a company still in the pre-D-070 shape is refused (the tolerant read is gone): INTERNAL, nothing written', async () => {
     await storeOldShape();
-    const res = await settings({ allowNegativeStock: true });
-    expect(res).toEqual({ status: 200, body: { result: { version: 2, changed: true } } });
-    // Only what was saved is written: the old fields wait for the migration.
+    expect(await settings({ allowNegativeStock: true })).toEqual(
+      failure(500, 'INTERNAL', 'INTERNAL'),
+    );
     let raw: Record<string, unknown> | undefined;
     await asAdmin(env, async (db) => {
       raw = (await getDoc(doc(db, `companies/${COMPANY_A}`))).data();
     });
-    expect(raw?.['phone']).toBe('+1 416 555 0100');
-    expect((raw?.['settings'] as { followUp: object }).followUp).toEqual({
-      minHoursBeforeFirst: 36,
-      minHoursBetween: 24,
-      maxPerRequest: 5,
-    });
-    expect(
-      await settings(
-        { followUp: { minDaysBeforeFirst: 2, minDaysBetween: 1, maxPerRequest: 5 } },
-        2,
-      ),
-    ).toEqual({ status: 200, body: { result: { version: 2, changed: false } } });
-    expect(
-      (
-        await settings(
-          { followUp: { minDaysBeforeFirst: 3, minDaysBetween: 1, maxPerRequest: 5 } },
-          2,
-        )
-      ).status,
-    ).toBe(200);
-    await asAdmin(env, async (db) => {
-      raw = (await getDoc(doc(db, `companies/${COMPANY_A}`))).data();
-    });
-    expect((raw?.['settings'] as { followUp: object }).followUp).toEqual({
-      minDaysBeforeFirst: 3,
-      minDaysBetween: 1,
-      maxPerRequest: 5,
-    });
+    expect(raw?.['version']).toBe(1);
   });
 
   it('a stale version is STALE_VERSION; an applied retry is a no-op', async () => {

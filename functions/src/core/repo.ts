@@ -44,8 +44,3 @@ export function jobCompanyCollection(
 ): CollectionReference {
   return jobCompanyDoc(companyId).collection(name);
 }
-
-/** Every company, for a trusted job that must visit them all (the D-070 settings migration). */
-export function jobCompanyList(): CollectionReference {
-  return db().collection('companies');
-}

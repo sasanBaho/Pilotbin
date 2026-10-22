@@ -199,10 +199,8 @@ Stress variants (nightly): 500–1,000 operations across 50 items; record retry 
 - **Also:** no sideways scroll at 360 px; the employee in the invite part opens `/c/settings/` and gets only the managers-only notice. Checks: axe on every state.
 
 **Settings simplification (D-070):**
-- **The tolerant read** (`packages/shared`): rounds up, clamps to 1–30, never changes its input, drops phone and address, and refuses mixed or garbage documents.
-- **Strict inputs:** the shared schemas refuse phone, address, units and hours.
-- **The migration** on the in-memory Firestore and on the emulator: dry run by default; guards; typed count; one transaction per company that changes only a company still in the old shape; idempotent; audited with field names only; nothing printed but counts and field names.
-- **The old shape still works before migrating:** invites, entitlement, both settings callables.
+- **Strict shapes:** the shared schemas refuse phone, address, units and hours, in callable inputs and in the stored company. A company still in the old shape gets `INTERNAL` from both settings callables, and nothing is written.
+- **The tolerant read and the migration** were tested and mutation-checked while they existed (unit and emulator tests). Both were removed on 2026-10-22, after `pilotbin-dev` was migrated.
 - **The Activity page** renders old entries: hours, and phone or address dropped.
 
 **Implemented (2026-10-21):** journey 2, Activity part, in `tests/e2e/journey-2-activity.e2e.test.ts` (D-069 task 6):

@@ -103,7 +103,7 @@ Access: **R(self)**. **W(self-limited)** only `displayName`, `lastCompanyId`, `l
 | `settings.followUp` | `{ minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 5 }` (whole days, 1–30; 0–20 per request; D-070) | timing limits for the Follow-up action (FR-LOW-03) |
 | `settings.lowStock` | `{ digest: boolean }` | alert tuning (extendable) |
 | `settings.notificationDefaults` | map alertType→channels | manager-configured defaults |
-| ~~`phone`, `address`~~ | removed (D-070) | Old documents may still have them until the D-070 migration; the shared tolerant read ignores them |
+| ~~`phone`, `address`~~ | removed (D-070) | Removed from every `pilotbin-dev` company by the D-070 migration (2026-10-22); the company schema refuses them |
 | `deletion` | `{ requestedBy, requestedAt, scheduledFor }?` | present when `deletion_pending` |
 | `createdAt`, `createdBy`, `updatedAt`, `version` | | |
 

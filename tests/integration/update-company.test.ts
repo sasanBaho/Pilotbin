@@ -139,28 +139,16 @@ describe('updateCompany (D-058)', () => {
     expect(await read(`companies/${COMPANY_A}`)).toEqual(before);
   });
 
-  it('an old-shape company (hours, phone, address) can still be renamed; the old fields wait for the migration', async () => {
+  it('a company still in the pre-D-070 shape is refused (the tolerant read is gone): INTERNAL, nothing written', async () => {
     await asAdmin(env, async (db) => {
       const ref = doc(db, `companies/${COMPANY_A}`);
-      const data = (await getDoc(ref)).data() ?? {};
-      await setDoc(ref, {
-        ...data,
-        settings: {
-          ...(data['settings'] as object),
-          followUp: { minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 },
-        },
-        phone: '+1 416 555 0100',
-      });
+      await setDoc(ref, { ...(await getDoc(ref)).data(), phone: '+1 416 555 0100' });
     });
-    expect((await update(actors.alice, body({ name: 'Maple Hardware' }))).status).toBe(200);
-    const raw = await read(`companies/${COMPANY_A}`);
-    expect(raw?.['name']).toBe('Maple Hardware');
-    expect(raw?.['phone']).toBe('+1 416 555 0100');
-    expect(companyDocSchema.parse(raw).settings.followUp).toEqual({
-      minDaysBeforeFirst: 1,
-      minDaysBetween: 1,
-      maxPerRequest: 5,
-    });
+    const before = await read(`companies/${COMPANY_A}`);
+    expect((await update(actors.alice, body({ name: 'Maple Hardware' }))).body.error?.message).toBe(
+      'INTERNAL',
+    );
+    expect(await read(`companies/${COMPANY_A}`)).toEqual(before);
   });
 
   it.each([

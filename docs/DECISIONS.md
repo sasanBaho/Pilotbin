@@ -867,6 +867,7 @@ The design note for Phase 2 tasks 7 and 6 was approved with these answers. Task 
     - It prints only the target, counts and field names.
   - **Deploy order:** functions and web together, then the default units in the config, then the migration (runbook §12).
   - **Afterwards:** remove the tolerant read and the migration command once `pilotbin-dev` is migrated (pre-launch checklist).
+- **Rollout and removal (2026-10-22):** the owner applied the migration on `pilotbin-dev`. 11 companies were converted, and the second dry run said "Nothing to migrate." The tolerant read, `pnpm operator migrate-company-settings` and the job-only `jobCompanyList` helper were then removed. The company schema is plain strict again, and a company still in the old shape is refused (`INTERNAL`). The `operator.settings_migrated` audit shapes and the Activity sentence stay, because those entries are permanent.
 - **Activity page:** old audit entries are permanent.
   - Old follow-up entries in hours ("24h/24h/5") still render, and so do old unit-change entries.
   - Old `company.updated` entries drop the phone and address words, and say "updated the company details" when nothing else changed (owner's answer 4).
@@ -926,6 +927,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-22 — D-070 updated:** rolled out on `pilotbin-dev` (11 companies migrated); the tolerant read and the migration command removed.
 - **2026-10-22 — D-070 added; D-049, D-058, D-067, D-068 amended:** settings simplification (no phone or address, units off the settings page, eight default units, follow-up in days), with the tolerant read and the settings migration.
 - **2026-10-21 — D-069 updated:** task 6 built (the Activity page).
 - **2026-10-21 — D-069 added:** design for Phase 2 tasks 7 and 6 with the owner's answers; task 7 built (`sweepTrials`, operator scripts, trials cloud check).

@@ -622,3 +622,8 @@ Run in this order, from the repo root, after the commits are pushed. Credentials
    - any prompt you answered No to.
 
    Then I remove the tolerant read and the migration command in a small follow-up commit (pre-launch checklist).
+
+### Result — 2026-10-22 (owner, against `pilotbin-dev`)
+- **Migration (step 4):** applied; 11 companies converted. The second dry run said `Nothing to migrate.`
+- **Afterwards:** the tolerant read and `pnpm operator migrate-company-settings` were removed (D-070). The commands in steps 4 and 5 no longer exist. A company in the old shape would now be refused.
+- **Not reported separately:** the dry run's per-field counts, any `Left alone` or `failed` count, and the steps 2 and 5 checks.
