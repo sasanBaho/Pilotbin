@@ -55,6 +55,8 @@ export const ERROR_CODES = [
   'UNIT_CHANGE_NEEDS_CONFIRMATION',
   /** updateItem on an archived item: restore it first (D-075). */
   'ITEM_ARCHIVED',
+  /** createItem with a minimum or reorder level by someone without configure_stock_levels (D-077). */
+  'STOCK_LEVELS_MANAGERS_ONLY',
   'INTERNAL',
 ] as const;
 

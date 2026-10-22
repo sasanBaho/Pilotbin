@@ -44,7 +44,8 @@ Pilotbin has **exactly two product user types: Manager and Employee** (D-024). A
 | Send a **Follow-up** on their own still-pending low-stock report | ✅ | ✅ |
 | Record items **received** (adds to quantity, completes the order) | ✅ | ✅ |
 | View in-app notifications relevant to them | ✅ | ✅ |
-| Create/edit/archive items, categories, suppliers, locations, custom fields | ❌ | ✅ |
+| Create items (without a minimum or reorder level) and categories (D-077) | ✅ | ✅ |
+| Edit, archive and restore items; rename, archive and restore categories; create and manage suppliers, locations and custom fields | ❌ | ✅ |
 | Configure minimum / reorder levels | ❌ | ✅ |
 | Mark an item **Ordered** with an arrival estimate; edit the estimate; reject/cancel requests; consolidate requests | ❌ | ✅ |
 | Import inventory from Excel/CSV | ❌ | ✅ |

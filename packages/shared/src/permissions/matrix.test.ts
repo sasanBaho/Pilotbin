@@ -17,6 +17,8 @@ const SPEC: Record<Capability, { employee: boolean; manager: boolean }> = {
   cancel_own_request: { employee: true, manager: true },
   receive_items: { employee: true, manager: true },
   view_own_notifications: { employee: true, manager: true },
+  create_items: { employee: true, manager: true },
+  create_categories: { employee: true, manager: true },
   manage_catalog: { employee: false, manager: true },
   configure_stock_levels: { employee: false, manager: true },
   manage_purchasing: { employee: false, manager: true },

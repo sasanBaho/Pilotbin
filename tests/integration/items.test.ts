@@ -361,3 +361,52 @@ describe('audit entries identify no person (D-075)', () => {
     });
   });
 });
+
+describe('employees (D-077)', () => {
+  const asBob = (name: string, data: Record<string, unknown>) =>
+    call(name, { companyId: COMPANY_A, ...data }, actors.bob.idToken);
+
+  it('create an item without stock levels; never with them; never edit, archive or restore', async () => {
+    const created = await create({ minQuantity: null }, crypto.randomUUID(), actors.bob.idToken);
+    expect(created.status).toBe(200);
+    const id = idOf(created);
+    expect(itemDocSchema.parse(await read(`${A}/items/${id}`)).createdBy).toBe(actors.bob.uid);
+
+    const levels = await create({ minQuantity: 2 }, crypto.randomUUID(), actors.bob.idToken);
+    expect(codeOf(levels)).toBe('STOCK_LEVELS_MANAGERS_ONLY');
+    const target = await create(
+      { minQuantity: null, reorderTarget: 5 },
+      crypto.randomUUID(),
+      actors.bob.idToken,
+    );
+    expect(codeOf(target)).toBe('STOCK_LEVELS_MANAGERS_ONLY');
+
+    for (const [name, data] of [
+      ['updateItem', { id, expectedVersion: 1, changes: { name: 'Renamed' } }],
+      ['archiveItem', { id }],
+      ['restoreItem', { id }],
+    ] as const) {
+      expect(codeOf(await asBob(name, data))).toBe('PERMISSION_DENIED');
+    }
+    expect(await list(`${A}/items`)).toHaveLength(1);
+    expect((await usage()).itemCount).toBe(1);
+  });
+
+  it('a unit added through "Other" is audited with who added it', async () => {
+    const res = await create(
+      { minQuantity: null, unit: { other: { label: 'crate', precision: 0 } } },
+      crypto.randomUUID(),
+      actors.bob.idToken,
+    );
+    expect(res.status).toBe(200);
+    const added = (await list(`${A}/auditLog`))
+      .map((e) => auditEntryDocSchema.parse(e.data))
+      .filter((e) => e.action === 'unit.added');
+    expect(added).toEqual([
+      expect.objectContaining({
+        actorUid: actors.bob.uid,
+        metadata: { unit: 'crate', precision: 0 },
+      }),
+    ]);
+  });
+});

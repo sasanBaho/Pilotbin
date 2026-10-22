@@ -1,5 +1,6 @@
 import {
   categoryDocSchema,
+  hasCapability,
   locationDocSchema,
   MAX_REFERENCE_ENTRIES,
   nameKey,
@@ -101,8 +102,8 @@ function auditMetadata(
 }
 
 /**
- * createReferenceEntry (FR-REF-01..03, D-072, D-073). Manager only (`manage_catalog`), class
- * `write`. The name is reserved through the uniqueness guards in the same transaction; at most
+ * createReferenceEntry (FR-REF-01..03, D-072, D-073, D-077). Categories: any member
+ * (`create_categories`); suppliers and locations: managers (`manage_catalog`). Class `write`. The name is reserved through the uniqueness guards in the same transaction; at most
  * MAX_REFERENCE_ENTRIES of one kind. Idempotent per requestId.
  */
 export async function createReferenceEntry(
@@ -113,6 +114,10 @@ export async function createReferenceEntry(
 ): Promise<CreateReferenceEntryResult> {
   const { kind, ...fields } = input.entry;
   const id = deriveEntryId(context, kind, input.requestId);
+  // Any member may add a category; suppliers and locations stay with managers (D-077).
+  if (kind !== 'category' && !hasCapability(context.role, 'manage_catalog')) {
+    throw new AppError('PERMISSION_DENIED', 'kind_needs_manage_catalog');
+  }
   return db().runTransaction(async (tx) => {
     await reverify(tx, context, deps);
     const ref = referenceEntryRef(context, kind, id);

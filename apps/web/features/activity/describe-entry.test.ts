@@ -302,6 +302,22 @@ describe('custom fields (D-074)', () => {
   });
 });
 
+describe('units (D-077)', () => {
+  it.each([
+    [
+      entry('unit.added', { unit: 'crate', precision: 0 }),
+      'Alice Manager | added the unit “crate” (0 decimals)',
+    ],
+    [
+      entry('unit.added', { unit: 'm', precision: 1 }),
+      'Alice Manager | added the unit “m” (1 decimal)',
+    ],
+    [entry('unit.added', {}), 'Alice Manager | added a unit'],
+  ])('%#', (e, sentence) => {
+    expect(say(e)).toBe(sentence);
+  });
+});
+
 describe('items (D-075)', () => {
   it.each([
     [

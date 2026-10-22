@@ -63,6 +63,7 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'UNIT_LIMIT_REACHED':
     case 'UNIT_CHANGE_NEEDS_CONFIRMATION':
     case 'ITEM_ARCHIVED':
+    case 'STOCK_LEVELS_MANAGERS_ONLY':
     case 'PERMISSION_DENIED':
     case 'INTERNAL':
     case null:

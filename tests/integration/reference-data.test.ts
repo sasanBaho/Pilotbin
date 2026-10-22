@@ -231,3 +231,30 @@ describe('members read; nobody writes directly (rules v3)', () => {
     ).rejects.toMatchObject({ code: 'permission-denied' });
   });
 });
+
+describe('employees add categories only (D-077)', () => {
+  it('a category is created; a supplier or location is refused', async () => {
+    const asBob = (entry: Record<string, unknown>) =>
+      call(
+        'createReferenceEntry',
+        { companyId: COMPANY_A, requestId: crypto.randomUUID(), entry },
+        actors.bob.idToken,
+      );
+    expect((await asBob({ kind: 'category', name: 'Paint' })).status).toBe(200);
+    for (const kind of ['supplier', 'location']) {
+      expect((await asBob({ kind, name: 'Acme' })).body.error?.message).toBe('PERMISSION_DENIED');
+    }
+    const id = idOf(await create({ kind: 'category', name: 'Brushes' }));
+    for (const [name, data] of [
+      [
+        'updateReferenceEntry',
+        { kind: 'category', id, expectedVersion: 1, changes: { name: 'B' } },
+      ],
+      ['archiveReferenceEntry', { kind: 'category', id }],
+      ['restoreReferenceEntry', { kind: 'category', id }],
+    ] as const) {
+      const res = await call(name, { companyId: COMPANY_A, ...data }, actors.bob.idToken);
+      expect(res.body.error?.message).toBe('PERMISSION_DENIED');
+    }
+  });
+});

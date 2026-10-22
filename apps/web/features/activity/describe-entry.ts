@@ -231,6 +231,19 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
   }
 
   switch (entry.action) {
+    case 'unit.added': {
+      // D-077: who grew the unit list, through an item's "Other".
+      const unit = str(m['unit']);
+      const precision = num(m['precision']);
+      if (unit === undefined) return { actor, text: 'added a unit' };
+      return {
+        actor,
+        text:
+          precision === undefined
+            ? `added the unit “${unit}”`
+            : `added the unit “${unit}” (${String(precision)} decimal${precision === 1 ? '' : 's'})`,
+      };
+    }
     case 'company.created': {
       const days = num(m['trialDays']);
       return {

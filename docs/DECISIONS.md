@@ -971,8 +971,20 @@ The owner approved the slice 4 design note, confirmed its two choices, and added
 - **No total count:** the list shows how many items are loaded ("25 items shown") and a "Load more" button while any query branch returned a full page. A branch that returns a short page is done. Nothing else is read.
 - **Rollout:** indexes are deployed first and must be built before rules, functions and the web (runbook §13).
 
-### D-077 — reserved for the permission change (owner, 2026-10-22)
-All members create items and categories; only managers rename, archive or restore categories and archive or restore items. Not built yet: the change list goes to the owner first.
+### D-077 — Employees create items and categories (owner, 2026-10-22)
+- **Who may do what:**
+  - **Every member** creates items and categories. Two new capabilities, `create_items` and `create_categories`, belong to both roles (PRODUCT_SPEC §2).
+  - **Managers only:** editing items (`updateItem`), archiving and restoring items, renaming, archiving and restoring categories, and everything about suppliers, locations and custom fields.
+- **`createItem`** runs with `create_items`.
+  - **Stock levels:** a minimum or reorder level needs `configure_stock_levels` (managers). An employee who sends either is **refused** with `STOCK_LEVELS_MANAGERS_ONLY` (HTTP `permission-denied`) and nothing is written. A refusal, not a silent drop, so a form never believes a level was saved. "No minimum" is `minQuantity: null`.
+  - **Everything else** (the `maxItems` limit, the SKU check, the initial movement, the audit) is as D-075, attributed to whoever created the item.
+- **`createReferenceEntry`** runs with `create_categories`. The service refuses suppliers and locations without `manage_catalog` (`PERMISSION_DENIED`), since one callable serves all three kinds.
+- **Units (side effect accepted):** any member can grow the unit list through "Other" (cap 100). A new unit gets its own audit entry, `unit.added` (`unit`, `precision`), so the log names who added it. The Activity page says "added the unit "crate" (0 decimals)".
+- **Where employees add categories:** a "New category" option in the item form's category picker (slice 6). The Catalog page stays managers-only.
+- **Tests:**
+  - tenant isolation now treats `createItem` and `createReferenceEntry` as member operations;
+  - unit and emulator tests for: employees creating items with and without levels; employees refused edit, archive and restore; categories versus suppliers and locations; the `unit.added` entry;
+  - 8 mutations, all caught.
 
 ### D-078 — UI foundation: the Dusk direction (owner, 2026-10-22)
 The owner chose the Dusk direction (mock-ups `docs/design/dusk/B-desktop.dc.html` and `B-phone.dc.html`, Items screen). It supersedes the option A look (D-056) on every screen. Restyle only: no behaviour changes and no new features.
@@ -1057,6 +1069,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-22 — D-077 added:** employees create items (without stock levels, `STOCK_LEVELS_MANAGERS_ONLY`) and categories; editing, archiving and restoring stay with managers; `unit.added` audit entries.
 - **2026-10-22 — D-078 added; D-077 reserved:** the Dusk UI foundation (tokens, shell, icons via lucide-react 1.57.0, contrast and no-black tests); D-077 is kept for the permission change.
 - **2026-10-22 — D-076 added:** Phase 3 slice 5 (item list query shapes in one module, 32 derived indexes with a guard test, prefix search and escaping, paging, read-cost budget, no total count).
 - **2026-10-22 — D-075 added:** Phase 3 slice 4 (item callables, initial movement and rules for `stockMovements`, active-only `itemCount`, SKU and unit rules, unit-change confirmation, owner's additions).

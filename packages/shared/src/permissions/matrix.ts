@@ -17,6 +17,10 @@ export const PERMISSION_MATRIX = {
   cancel_own_request: ['employee', 'manager'],
   receive_items: ['employee', 'manager'],
   view_own_notifications: ['employee', 'manager'],
+  /** Create an item, without a minimum or reorder level (configure_stock_levels, D-077). */
+  create_items: ['employee', 'manager'],
+  /** Create a category; renaming, archiving and restoring stay with manage_catalog (D-077). */
+  create_categories: ['employee', 'manager'],
   manage_catalog: ['manager'],
   configure_stock_levels: ['manager'],
   /** Mark Ordered, edit arrival estimates, reject/cancel any request, consolidate. */

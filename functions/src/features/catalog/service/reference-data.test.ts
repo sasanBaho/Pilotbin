@@ -379,3 +379,33 @@ describe('archive and restore', () => {
     expect(await code(setStatus('location', OTHER, 'archived'))).toBe('ENTRY_NOT_FOUND');
   });
 });
+
+describe('employees add categories only (D-077)', () => {
+  const bob = {
+    companyId: CID,
+    uid: 'bob',
+    role: 'employee',
+    capability: 'create_categories',
+    displayName: 'Bob',
+  } as unknown as CompanyContext;
+  beforeEach(() => {
+    store.docs.set(`${base}/members/bob`, {
+      uid: 'bob',
+      role: 'employee',
+      status: 'active',
+      displayName: 'Bob',
+    });
+  });
+  const asBob = (entry: Record<string, unknown>) =>
+    createReferenceEntry(bob, { companyId: CID, requestId: REQ, entry } as never, SERVER_REQ, deps);
+
+  it('a category: created and attributed', async () => {
+    const { id } = await asBob({ kind: 'category', name: 'Paint' });
+    expect(store.docs.get(`${base}/categories/${id}`)).toMatchObject({ createdBy: 'bob' });
+  });
+
+  it.each(['supplier', 'location'])('a %s: PERMISSION_DENIED, nothing written', async (kind) => {
+    expect(await code(asBob({ kind, name: 'Acme' }))).toBe('PERMISSION_DENIED');
+    expect(store.committed).toEqual([]);
+  });
+});

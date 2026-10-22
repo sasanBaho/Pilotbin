@@ -75,11 +75,14 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'view_inventory' },
   },
-  /** Adds a category, supplier or location; idempotent per requestId (D-072, D-073). */
+  /**
+   * Adds a category (any member, D-077), or a supplier or location (managers: the service
+   * checks manage_catalog by kind); idempotent per requestId (D-072, D-073).
+   */
   createReferenceEntry: {
     operationClass: 'write',
     auth: 'required',
-    company: { capability: 'manage_catalog' },
+    company: { capability: 'create_categories' },
   },
   /** Renames, or edits supplier contact details and notes (D-073). */
   updateReferenceEntry: {
@@ -123,11 +126,14 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'manage_catalog' },
   },
-  /** Item + initial movement + itemCount + SKU guard + "Other" unit, one transaction (D-075). */
+  /**
+   * Item + initial movement + itemCount + SKU guard + "Other" unit, one transaction (D-075). Any
+   * member (D-077); a minimum or reorder level needs configure_stock_levels.
+   */
   createItem: {
     operationClass: 'write',
     auth: 'required',
-    company: { capability: 'manage_catalog' },
+    company: { capability: 'create_items' },
   },
   /** Item details (never quantity); unit change after recorded stock needs confirming. */
   updateItem: {

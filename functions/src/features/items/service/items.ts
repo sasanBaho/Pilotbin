@@ -3,6 +3,7 @@ import {
   companyDocSchema,
   customFieldDocSchema,
   customValuesProblems,
+  hasCapability,
   initialMovementId,
   itemDocSchema,
   keepArchivedValues,
@@ -152,13 +153,34 @@ function toStoredItem(doc: Record<string, unknown>): ItemDoc {
   return parsed.data;
 }
 
+/**
+ * A unit added through "Other" gets its own audit entry, so the log says who grew the company's
+ * unit list (D-077): any member can, when creating an item.
+ */
+function auditUnitAdded(
+  tx: Transaction,
+  context: CompanyContext,
+  unit: Unit,
+  requestId: string,
+  deps: ItemDeps,
+) {
+  deps.writeAudit(tx, context, {
+    action: 'unit.added',
+    summary: 'Added a unit',
+    targetType: 'unit',
+    metadata: { unit: unit.label, precision: unit.precision },
+    requestId,
+  });
+}
+
 const lowStockOf = (quantity: number, minQuantity: number | null) =>
   minQuantity !== null && quantity <= minQuantity;
 
 // Create ----------------------------------------------------------------------------------------
 
 /**
- * createItem (FR-INV-01..04, D-072, D-075). Manager only (`manage_catalog`), class `write`. One
+ * createItem (FR-INV-01..04, D-072, D-075, D-077). Any member (`create_items`); a minimum or
+ * reorder level needs `configure_stock_levels`. Class `write`. One
  * transaction writes the item, its initial movement (always, even at quantity 0), `itemCount + 1`
  * within `maxItems`, the SKU guard, and any "Other" unit. The ID comes from (company, acting
  * user, requestId): the same person's retry returns the first item; nobody else's request can
@@ -172,6 +194,14 @@ export async function createItem(
 ): Promise<CreateItemResult> {
   const id = deriveRequestDocId(context, 'item', input.requestId);
   const item = input.item;
+  // Any member creates items; only managers set stock levels (D-077). Refused, not ignored, so a
+  // form never believes a level was saved.
+  if (
+    !hasCapability(context.role, 'configure_stock_levels') &&
+    (item.minQuantity !== null || item.reorderTarget !== undefined)
+  ) {
+    throw new AppError('STOCK_LEVELS_MANAGERS_ONLY');
+  }
   return db().runTransaction(async (tx) => {
     await reverify(tx, context, deps);
     if ((await tx.get(itemRef(context, id))).exists) return { id, created: false };
@@ -227,6 +257,7 @@ export async function createItem(
     if (unit.add !== undefined) {
       // Only the unit list: a settings save racing this one never loses either change (D-075).
       tx.update(companyRef(context), { 'settings.units': [...units, unit.add] });
+      auditUnitAdded(tx, context, unit.add, requestId, deps);
     }
     tx.create(itemRef(context, id), doc);
     createMovement(tx, context, initialMovementId(id), {
@@ -400,6 +431,7 @@ export async function updateItem(
     commitSku();
     if (unit?.add !== undefined) {
       tx.update(companyRef(context), { 'settings.units': [...units, unit.add] });
+      auditUnitAdded(tx, context, unit.add, requestId, deps);
     }
     tx.update(itemRef(context, id), patch);
 

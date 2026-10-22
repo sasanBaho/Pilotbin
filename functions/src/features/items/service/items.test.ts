@@ -542,3 +542,60 @@ describe('archive and restore', () => {
     });
   });
 });
+
+describe('employees create items (D-077)', () => {
+  const bob = {
+    companyId: CID,
+    uid: 'bob',
+    role: 'employee',
+    capability: 'create_items',
+    displayName: 'Bob Employee',
+  } as unknown as CompanyContext;
+  beforeEach(() => {
+    store.docs.set(`${base}/members/bob`, {
+      uid: 'bob',
+      role: 'employee',
+      status: 'active',
+      displayName: 'Bob Employee',
+    });
+  });
+  const asBob = (extra: Record<string, unknown>) =>
+    createItem(bob, { companyId: CID, requestId: REQ, item: newItem(extra) }, SERVER_REQ, deps);
+
+  it('without stock levels: created, attributed to the employee', async () => {
+    const { id, created } = await asBob({ minQuantity: null });
+    expect(created).toBe(true);
+    expect(item(id)).toMatchObject({ createdBy: 'bob', minQuantity: null, lowStock: false });
+    expect(audits()).toEqual([
+      expect.objectContaining({ action: 'item.created', actorUid: 'bob' }),
+    ]);
+  });
+
+  it('a minimum or a reorder level is refused with STOCK_LEVELS_MANAGERS_ONLY; nothing written', async () => {
+    expect(await code(asBob({ minQuantity: 4 }))).toBe('STOCK_LEVELS_MANAGERS_ONLY');
+    expect(await code(asBob({ minQuantity: 0 }))).toBe('STOCK_LEVELS_MANAGERS_ONLY');
+    expect(await code(asBob({ minQuantity: null, reorderTarget: 10 }))).toBe(
+      'STOCK_LEVELS_MANAGERS_ONLY',
+    );
+    expect(store.committed).toEqual([]);
+  });
+
+  it('a unit added through "Other" gets its own audit entry naming who added it', async () => {
+    await asBob({
+      minQuantity: null,
+      unit: { other: { label: 'crate', precision: 0 } },
+      precision: 0,
+      quantity: 2,
+    });
+    expect(audits()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: 'unit.added',
+          actorUid: 'bob',
+          actorName: 'Bob Employee',
+          metadata: { unit: 'crate', precision: 0 },
+        }),
+      ]),
+    );
+  });
+});

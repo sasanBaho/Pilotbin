@@ -162,8 +162,9 @@ OPERATIONS.push(...MEMBER_OPERATIONS);
 const UNKNOWN_ENTRY = 'A'.repeat(20);
 const REFERENCE_OPERATIONS: Operation[] = [
   {
+    // Any member may add a category (D-077); suppliers and locations are checked by kind.
     name: 'createReferenceEntry',
-    managerOnly: true,
+    managerOnly: false,
     payload: (companyId) => ({
       companyId,
       requestId: crypto.randomUUID(),
@@ -231,8 +232,9 @@ const REFERENCE_OPERATIONS: Operation[] = [
   },
   // D-075. A fresh requestId every call (no SKU, so no clashes); the others name a missing item.
   {
+    // Any member may create an item without stock levels (D-077).
     name: 'createItem',
-    managerOnly: true,
+    managerOnly: false,
     payload: (companyId) => ({
       companyId,
       requestId: crypto.randomUUID(),
