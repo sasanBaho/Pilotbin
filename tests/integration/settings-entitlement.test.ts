@@ -70,42 +70,92 @@ const failure = (status: number, code: string, message: string): CallResult => (
 });
 const INVALID = failure(400, 'INVALID_ARGUMENT', 'INVALID_INPUT');
 
-describe('updateCompanySettings (D-067)', () => {
-  it('changes units, negative stock and follow-up timing; versioned and audited', async () => {
+/** companies/A as stored before D-070: follow-up in hours, phone and address. Written raw. */
+async function storeOldShape(): Promise<void> {
+  await asAdmin(env, async (db) => {
+    const ref = doc(db, `companies/${COMPANY_A}`);
+    const data = (await getDoc(ref)).data() ?? {};
+    await setDoc(ref, {
+      ...data,
+      settings: {
+        ...(data['settings'] as object),
+        followUp: { minHoursBeforeFirst: 36, minHoursBetween: 24, maxPerRequest: 5 },
+      },
+      phone: '+1 416 555 0100',
+      address: { line1: '12 Main St', city: 'Brampton', country: 'CA' },
+    });
+  });
+}
+
+describe('updateCompanySettings (D-067, D-070)', () => {
+  it('changes negative stock and follow-up timing in days; versioned and audited', async () => {
     const res = await settings({
-      units: [
-        { label: '  sq   ft ', precision: 2 },
-        { label: 'each', precision: 0 },
-      ],
       allowNegativeStock: true,
-      followUp: { minHoursBeforeFirst: 12, minHoursBetween: 6, maxPerRequest: 3 },
+      followUp: { minDaysBeforeFirst: 2, minDaysBetween: 1, maxPerRequest: 3 },
     });
     expect(res).toEqual({ status: 200, body: { result: { version: 2, changed: true } } });
     const after = await company();
-    expect(after.settings.units).toEqual([
-      { label: 'sq ft', precision: 2 },
-      { label: 'each', precision: 0 },
-    ]);
     expect(after.settings.allowNegativeStock).toBe(true);
     expect(after.settings.followUp).toEqual({
-      minHoursBeforeFirst: 12,
-      minHoursBetween: 6,
+      minDaysBeforeFirst: 2,
+      minDaysBetween: 1,
       maxPerRequest: 3,
     });
-    // Untouched settings stay as they were.
+    // Untouched settings stay as they were, units included (no longer edited here, D-070).
     expect(after.settings.lowStock).toEqual({ digest: false });
+    expect(after.settings.units).toEqual([
+      { label: 'each', precision: 0 },
+      { label: 'kg', precision: 3 },
+    ]);
     const [entry] = await audit();
     expect(entry).toMatchObject({
       action: 'company.settings_updated',
       metadata: {
-        changedFields: 'units,allowNegativeStock,followUp',
+        changedFields: 'allowNegativeStock,followUp',
         allowNegativeStockFrom: false,
         allowNegativeStockTo: true,
-        followUpFrom: '24h/24h/5',
-        followUpTo: '12h/6h/3',
-        unitCountFrom: 2,
-        unitCountTo: 2,
+        followUpFrom: '1d/1d/5',
+        followUpTo: '2d/1d/3',
       },
+    });
+  });
+
+  it('an old-shape company (hours, phone, address) still saves; its follow-up is written in days', async () => {
+    await storeOldShape();
+    const res = await settings({ allowNegativeStock: true });
+    expect(res).toEqual({ status: 200, body: { result: { version: 2, changed: true } } });
+    // Only what was saved is written: the old fields wait for the migration.
+    let raw: Record<string, unknown> | undefined;
+    await asAdmin(env, async (db) => {
+      raw = (await getDoc(doc(db, `companies/${COMPANY_A}`))).data();
+    });
+    expect(raw?.['phone']).toBe('+1 416 555 0100');
+    expect((raw?.['settings'] as { followUp: object }).followUp).toEqual({
+      minHoursBeforeFirst: 36,
+      minHoursBetween: 24,
+      maxPerRequest: 5,
+    });
+    expect(
+      await settings(
+        { followUp: { minDaysBeforeFirst: 2, minDaysBetween: 1, maxPerRequest: 5 } },
+        2,
+      ),
+    ).toEqual({ status: 200, body: { result: { version: 2, changed: false } } });
+    expect(
+      (
+        await settings(
+          { followUp: { minDaysBeforeFirst: 3, minDaysBetween: 1, maxPerRequest: 5 } },
+          2,
+        )
+      ).status,
+    ).toBe(200);
+    await asAdmin(env, async (db) => {
+      raw = (await getDoc(doc(db, `companies/${COMPANY_A}`))).data();
+    });
+    expect((raw?.['settings'] as { followUp: object }).followUp).toEqual({
+      minDaysBeforeFirst: 3,
+      minDaysBetween: 1,
+      maxPerRequest: 5,
     });
   });
 
@@ -121,19 +171,13 @@ describe('updateCompanySettings (D-067)', () => {
   });
 
   it.each([
-    ['a formula-like unit', { units: [{ label: '=HYPERLINK("x")', precision: 0 }] }],
-    ['a full-width formula unit', { units: [{ label: '＠cmd', precision: 0 }] }],
-    ['a control character', { units: [{ label: 'kg\u0000', precision: 0 }] }],
+    ['units (no longer edited here, D-070)', { units: [{ label: 'box', precision: 0 }] }],
     [
-      'a duplicate unit',
-      {
-        units: [
-          { label: 'Box', precision: 0 },
-          { label: 'box', precision: 1 },
-        ],
-      },
+      'follow-up in hours (the old shape)',
+      { followUp: { minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 } },
     ],
-    ['an empty unit list', { units: [] }],
+    ['31 days', { followUp: { minDaysBeforeFirst: 31, minDaysBetween: 1, maxPerRequest: 5 } }],
+    ['0 days', { followUp: { minDaysBeforeFirst: 1, minDaysBetween: 0, maxPerRequest: 5 } }],
     ['notificationDefaults (not in this slice)', { notificationDefaults: {} }],
     ['the company name (that is updateCompany)', { name: 'Renamed' }],
   ])('rejects %s with INVALID_INPUT and writes nothing', async (_l, changes) => {

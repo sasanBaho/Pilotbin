@@ -6,6 +6,8 @@
  * the attempt's writes are discarded and `fn` runs again (up to five attempts, like the SDK).
  */
 
+import { FieldValue } from 'firebase-admin/firestore';
+
 type Data = Record<string, unknown>;
 type Filter = { field: string; op: '==' | '<='; value: unknown };
 
@@ -28,6 +30,28 @@ const comparable = (value: unknown): unknown =>
   typeof value === 'object' && value !== null && 'toMillis' in value
     ? (value as { toMillis(): number }).toMillis()
     : value;
+
+/**
+ * Firestore `update` semantics: dotted keys are field paths into maps, and FieldValue.delete()
+ * removes the field. Returns new objects; the stored document is replaced, never mutated.
+ */
+function applyUpdate(current: Data, changes: Data): Data {
+  const next: Data = { ...current };
+  for (const [key, value] of Object.entries(changes)) {
+    const parts = key.split('.');
+    let target = next;
+    for (const part of parts.slice(0, -1)) {
+      const child = target[part];
+      target[part] = typeof child === 'object' && child !== null ? { ...(child as Data) } : {};
+      target = target[part] as Data;
+    }
+    const last = parts.at(-1) ?? key;
+    if (value instanceof FieldValue && value.isEqual(FieldValue.delete())) {
+      Reflect.deleteProperty(target, last);
+    } else target[last] = value;
+  }
+  return next;
+}
 
 export function fakeAdmin(store: FakeStore) {
   interface Snapshot {
@@ -118,7 +142,7 @@ export function fakeAdmin(store: FakeStore) {
     else if (op === 'update') {
       const current = store.docs.get(path);
       if (current === undefined) throw Object.assign(new Error('NOT_FOUND'), { code: 5 });
-      store.docs.set(path, { ...current, ...data });
+      store.docs.set(path, applyUpdate(current, data ?? {}));
     }
     store.committed.push({ op, path, ...(data === undefined ? {} : { data }) });
   };

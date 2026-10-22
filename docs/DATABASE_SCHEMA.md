@@ -98,13 +98,12 @@ Access: **R(self)**. **W(self-limited)** only `displayName`, `lastCompanyId`, `l
 | `planId` | string | references `plans/{planId}`; `trial` while trialing |
 | `accessMode` | `'full'\|'read_only'\|'blocked'` | **UI hint only**; never authoritative (D-006) |
 | `accessModeUpdatedAt` | Timestamp | |
-| `settings.units` | `{ label, precision }[]` | 1–100 units; `label` ≤ 40 chars after normalization, unique ignoring case; `precision` 0–3 is the default for items that pick the unit (items keep their own). Copied from `platformConfig.defaultUnits` at creation (D-031); custom units are added by the item write ("Other", D-049) |
+| `settings.units` | `{ label, precision }[]` | 1–100 units; `label` ≤ 40 chars after normalization, unique ignoring case; `precision` 0–3 is the default for items that pick the unit (items keep their own). Copied from `platformConfig.defaultUnits` at creation (D-031); custom units are added by the item write ("Other", D-049) | Not edited on the settings page since D-070: the list grows only through the item form's "Other" (server-side, D-049).
 | `settings.allowNegativeStock` | boolean | default false |
-| `settings.followUp` | `{ minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 }` | timing limits for the Follow-up action (FR-LOW-03) |
+| `settings.followUp` | `{ minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 5 }` (whole days, 1–30; 0–20 per request; D-070) | timing limits for the Follow-up action (FR-LOW-03) |
 | `settings.lowStock` | `{ digest: boolean }` | alert tuning (extendable) |
 | `settings.notificationDefaults` | map alertType→channels | manager-configured defaults |
-| `phone` | string? | Business phone, 3–30 chars (digits, spaces, `+ ( ) - .`, optional extension); manager-editable via `updateCompany` (D-058) |
-| `address` | `{ line1, line2?, city, region?, postalCode?, country }`? | Lines ≤ 100, city/region ≤ 60, postal code ≤ 12, ISO 3166 two-letter country; manager-editable (D-058). Never written to the audit log |
+| ~~`phone`, `address`~~ | removed (D-070) | Old documents may still have them until the D-070 migration; the shared tolerant read ignores them |
 | `deletion` | `{ requestedBy, requestedAt, scheduledFor }?` | present when `deletion_pending` |
 | `createdAt`, `createdBy`, `updatedAt`, `version` | | |
 
@@ -268,7 +267,7 @@ Receiving is recorded by a stock movement (`source.type='delivery'`, `refId=requ
 `{ platform: 'ios'|'android'|'web', pushToken, appVersion, createdAt, lastSeenAt, disabledAt? }`. **No client read** (tokens are sensitive); register/remove through callables.
 
 ### 3.24 `auditLog/{auditId}` (immutable)
-`{ action: string (`area.verb`, e.g. 'member.role_changed', 'settings.updated', 'import.committed', 'export.requested', 'item.unit_changed', 'company.deletion_requested', 'operator.trial_extended', 'operator.suspended', 'operator.unsuspended', 'billing.trial_expired', 'billing.status_changed'), actorType: 'user'|'operator'|'system', actorUid?, actorName?, targetType?, targetId?, summary, metadata (flat: ≤ 20 keys, primitive values, strings ≤ 500 chars; secrets stripped), requestId, createdAt }`. **R(manager)**; **W server create-only**. Never stores raw IPs/emails unless required for security events.
+`{ action: string (`area.verb`, e.g. 'member.role_changed', 'settings.updated', 'import.committed', 'export.requested', 'item.unit_changed', 'company.deletion_requested', 'operator.trial_extended', 'operator.suspended', 'operator.unsuspended', 'operator.settings_migrated', 'billing.trial_expired', 'billing.status_changed'), actorType: 'user'|'operator'|'system', actorUid?, actorName?, targetType?, targetId?, summary, metadata (flat: ≤ 20 keys, primitive values, strings ≤ 500 chars; secrets stripped), requestId, createdAt }`. **R(manager)**; **W server create-only**. Never stores raw IPs/emails unless required for security events.
 
 ### 3.25 (removed) Support grants
 There are no in-product support grants or platform-admin reads of tenant data. Break-glass access is by named owners through cloud IAM and is logged (SECURITY §11).
@@ -283,7 +282,7 @@ There are no in-product support grants or platform-admin reads of tenant data. B
 - **`trialClaims/{claimId}`:** `{ kind: 'email'|'uid', keyVersion: 1, firstClaimedAt, lastClaimedAt, claimCount }`. The ID is `v1_e_<HMAC(normalized email)>` or `v1_u_<HMAC(uid)>` (key in Secret Manager). It never holds the email, the uid or a company ID. Written only in the `createCompany` transaction (D-057). It survives company and account deletion; retention is 3 years after `lastClaimedAt` (cleanup job later). **No client access.**
 - **`rateLimits/{limit}:{subject}:{windowIndex}`:** `{ limit, subject, windowStart, count, expiresAt }` (D-066). `subject` is `u:<uid>` or `c:<companyId>`, both verified on the server; `windowIndex = floor(now / windowMs)` with UTC-aligned windows (minute, hour, UTC day). `expiresAt` = window end + 1 day, deleted by a Firestore TTL policy. Written only by the server: the callable wrapper (per-user budget) and the business transactions (company creations, invites). Single-field indexes are exempted. **No client access.**
 - **`billingEvents/{providerEventId}`:** `{ type, receivedAt, processedAt?, companyId?, outcome }` — **no client access.**
-- **`operatorAuditLog/{auditId}`:** every operator-script action (e.g. trial extension, suspension, plan change), mirrored into the affected company's `auditLog` with `actorType: 'operator'` and actor name "Pilotbin". Fields (D-069): `{ action: 'operator.trial_extended'|'operator.suspended'|'operator.unsuspended', companyId, operatorEmail (the verified IAM principal), reason (1–300 chars), before: { status, trialEndsAt }, after: { status, trialEndsAt }, requestId (shared with the company entry), companyAuditId, createdAt }`. The operator's email and the reason never appear in the company's audit log or subscription. **No client access.**
+- **`operatorAuditLog/{auditId}`:** every operator-script action (e.g. trial extension, suspension, plan change), mirrored into the affected company's `auditLog` with `actorType: 'operator'` and actor name "Pilotbin". Fields (D-069): `{ action: 'operator.trial_extended'|'operator.suspended'|'operator.unsuspended', companyId, operatorEmail (the verified IAM principal), reason (1–300 chars), before: { status, trialEndsAt }, after: { status, trialEndsAt }, requestId (shared with the company entry), companyAuditId, createdAt }`; the D-070 migration's entries have `action: 'operator.settings_migrated'` and `changedFields` (field names only) instead of `before`/`after`. The operator's email and the reason never appear in the company's audit log or subscription. **No client access.**
 - **`deletedCompanies/{companyId}`:** `{ deletedAt, requestedBy (uid only), finalExportJobId? }` — PII-free tombstone to prevent ID reuse and support billing disputes.
 
 ---

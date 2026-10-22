@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   companyDocSchema,
-  operatorAuditEntryDocSchema,
+  subscriptionOperatorEntrySchema,
   resolveAccessMode,
   subscriptionDocSchema,
   type Clock,
@@ -175,7 +175,7 @@ export async function applyCommand(input: ApplyInput): Promise<Applied> {
       metadata,
       requestId,
     });
-    const entry = operatorAuditEntryDocSchema.omit({ createdAt: true }).parse({
+    const entry = subscriptionOperatorEntrySchema.omit({ createdAt: true }).parse({
       action,
       companyId: input.companyId,
       operatorEmail: input.operatorEmail,

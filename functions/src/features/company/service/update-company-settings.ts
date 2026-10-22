@@ -27,7 +27,7 @@ export interface UpdateCompanySettingsDeps {
 
 const defaultDeps: UpdateCompanySettingsDeps = { clock: systemClock, writeAudit };
 
-const FIELDS: readonly Field[] = ['units', 'allowNegativeStock', 'followUp'];
+const FIELDS: readonly Field[] = ['allowNegativeStock', 'followUp'];
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -37,12 +37,12 @@ function changedFields(current: CompanyDoc['settings'], changes: Changes): Field
     const next = changes[field];
     if (next === undefined) return false;
     if (field === 'followUp' && changes.followUp !== undefined) {
-      const { minHoursBeforeFirst, minHoursBetween, maxPerRequest } = current.followUp;
+      const { minDaysBeforeFirst, minDaysBetween, maxPerRequest } = current.followUp;
       return !same(
-        [minHoursBeforeFirst, minHoursBetween, maxPerRequest],
+        [minDaysBeforeFirst, minDaysBetween, maxPerRequest],
         [
-          changes.followUp.minHoursBeforeFirst,
-          changes.followUp.minHoursBetween,
+          changes.followUp.minDaysBeforeFirst,
+          changes.followUp.minDaysBetween,
           changes.followUp.maxPerRequest,
         ],
       );
@@ -52,17 +52,16 @@ function changedFields(current: CompanyDoc['settings'], changes: Changes): Field
 }
 
 const followUpText = (f: CompanyDoc['settings']['followUp']) =>
-  `${String(f.minHoursBeforeFirst)}h/${String(f.minHoursBetween)}h/${String(f.maxPerRequest)}`;
+  `${String(f.minDaysBeforeFirst)}d/${String(f.minDaysBetween)}d/${String(f.maxPerRequest)}`;
 
 /**
- * Edits company settings (D-067): the unit list, "allow negative stock", and follow-up timing.
+ * Edits company settings (D-067, amended by D-070): "allow negative stock" and follow-up timing
+ * in whole days. Units are no longer edited here (D-070).
  * Manager only (`manage_settings`), class `write`. Same versioning as updateCompany (D-058):
- * `expectedVersion` must match unless every requested value is already stored. Units reuse the
- * shared unit schema (1–100, trimmed, no control characters, export-safe). Changing units never
- * rewrites items; they keep their own unit and precision (D-049).
+ * `expectedVersion` must match unless every requested value is already stored.
  *
- * The audit entry names the changed fields, with old and new values for the small ones and only
- * the unit counts for the unit list.
+ * The audit entry names the changed fields, with their old and new values (follow-up timing as
+ * "1d/1d/5").
  */
 export async function updateCompanySettings(
   context: CompanyContext,
@@ -108,10 +107,6 @@ export async function updateCompanySettings(
     if (fields.includes('followUp')) {
       metadata['followUpFrom'] = followUpText(current.settings.followUp);
       metadata['followUpTo'] = followUpText(settings.followUp);
-    }
-    if (fields.includes('units')) {
-      metadata['unitCountFrom'] = current.settings.units.length;
-      metadata['unitCountTo'] = settings.units.length;
     }
     deps.writeAudit(tx, context, {
       action: 'company.settings_updated',

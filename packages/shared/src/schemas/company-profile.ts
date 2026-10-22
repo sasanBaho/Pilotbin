@@ -4,9 +4,10 @@ import { companyNameSchema, timeZoneSchema } from './common';
 import { companyIdSchema } from './ids';
 
 /**
- * Company profile fields a manager may edit (D-058): name, time zone, phone, address. Everything
- * else on the company (ID, creation, creator, plan, status, access mode, deletion, settings,
- * counters, members, billing) is never accepted from a client.
+ * Company profile fields a manager may edit (D-058, amended by D-070): name and time zone.
+ * Everything else on the company (ID, creation, creator, plan, status, access mode, deletion,
+ * settings, counters, members, billing) is never accepted from a client. Phone and address were
+ * removed in D-070.
  */
 
 /** NFKC, whitespace collapsed and trimmed; control characters are then rejected. */
@@ -30,43 +31,11 @@ export function boundedTextSchema(min: number, max: number) {
     );
 }
 
-export const COMPANY_PHONE_MAX_LENGTH = 30;
-
-/** Free-form business phone: digits, spaces, + ( ) - . and an optional "ext"/"x" extension. */
-export const companyPhoneSchema = boundedTextSchema(3, COMPANY_PHONE_MAX_LENGTH).pipe(
-  z
-    .string()
-    .regex(/^\+?[0-9 ().-]{3,25}(?: ?(?:ext\.?|x) ?[0-9]{1,6})?$/i, {
-      error: 'Enter a phone number using digits, spaces and + ( ) - .',
-    })
-    .refine((value) => /[0-9].*[0-9].*[0-9]/.test(value), { error: 'Enter a phone number.' }),
-);
-
-/** ISO 3166-1 alpha-2, upper case (e.g. "CA"). */
-export const countryCodeSchema = z
-  .string()
-  .transform((value) => value.trim().toUpperCase())
-  .pipe(z.string().regex(/^[A-Z]{2}$/, { error: 'Use a two-letter country code.' }));
-
-export const companyAddressSchema = z.strictObject({
-  line1: boundedTextSchema(1, 100),
-  line2: boundedTextSchema(1, 100).optional(),
-  city: boundedTextSchema(1, 60),
-  region: boundedTextSchema(1, 60).optional(),
-  postalCode: boundedTextSchema(1, 12)
-    .pipe(z.string().regex(/^[A-Za-z0-9 -]+$/, { error: 'Use letters, digits, spaces and -.' }))
-    .optional(),
-  country: countryCodeSchema,
-});
-export type CompanyAddress = z.output<typeof companyAddressSchema>;
-
-/** The editable fields; `null` clears an optional field. */
+/** The editable fields: name and time zone (D-058 as amended by D-070). */
 export const companyProfileChangesSchema = z
   .strictObject({
     name: companyNameSchema.optional(),
     timezone: timeZoneSchema.optional(),
-    phone: companyPhoneSchema.nullable().optional(),
-    address: companyAddressSchema.nullable().optional(),
   })
   .refine((changes) => Object.keys(changes).length > 0, { error: 'Nothing to change.' });
 

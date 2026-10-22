@@ -94,14 +94,6 @@ const STALE = failure(409, 'ABORTED', 'STALE_VERSION');
 const READ_ONLY = failure(400, 'FAILED_PRECONDITION', 'ENTITLEMENT_READ_ONLY');
 const BLOCKED = failure(400, 'FAILED_PRECONDITION', 'ENTITLEMENT_BLOCKED');
 
-const ADDRESS = {
-  line1: ' 12  Main St ',
-  city: 'Brampton',
-  region: 'ON',
-  postalCode: 'M5V 2T6',
-  country: 'ca',
-};
-
 describe('updateCompany (D-058)', () => {
   it('a manager renames the company: trimmed, versioned, mirrors refreshed, audited', async () => {
     const before = companyDocSchema.parse(await read(`companies/${COMPANY_A}`));
@@ -136,39 +128,39 @@ describe('updateCompany (D-058)', () => {
     });
   });
 
-  it('sets and clears phone and address; their values never reach the audit log', async () => {
-    const set = await update(
-      actors.alice,
-      body({ timezone: 'America/Vancouver', phone: ' +1 416 555 0100 ', address: ADDRESS }),
-    );
-    expect(set.body.result).toEqual({ version: 2, changed: true });
-    const company = companyDocSchema.parse(await read(`companies/${COMPANY_A}`));
-    expect(company.phone).toBe('+1 416 555 0100');
-    expect(company.address).toEqual({ ...ADDRESS, line1: '12 Main St', country: 'CA' });
-    expect(company.timezone).toBe('America/Vancouver');
+  it.each([
+    ['a phone number', { phone: '+1 416 555 0100' }],
+    ['a cleared phone', { phone: null }],
+    ['an address', { address: { line1: '12 Main St', city: 'Brampton', country: 'CA' } }],
+    ['a cleared address', { address: null }],
+  ])('refuses %s: phone and address were removed (D-070); nothing changes', async (_l, extra) => {
+    const before = await read(`companies/${COMPANY_A}`);
+    expect(await update(actors.alice, body({ name: 'Maple Hardware', ...extra }))).toEqual(INVALID);
+    expect(await read(`companies/${COMPANY_A}`)).toEqual(before);
+  });
 
-    const clear = await update(
-      actors.alice,
-      body({ phone: null, address: null }, { expectedVersion: 2 }),
-    );
-    expect(clear.body.result).toEqual({ version: 3, changed: true });
-    const cleared = await read(`companies/${COMPANY_A}`);
-    expect(cleared).not.toHaveProperty('phone');
-    expect(cleared).not.toHaveProperty('address');
-
-    const audit = await auditOf(COMPANY_A);
-    expect(audit).toHaveLength(2);
-    // Random identifiers (request ID, uid) can contain any short digit or letter run, so
-    // they are left out of the scan, and the whole values are searched for.
-    const RANDOM_IDS = new Set(['requestId', 'actorUid', 'targetId']);
-    const logged = JSON.stringify(audit, (key, value: unknown) =>
-      RANDOM_IDS.has(key) ? undefined : value,
-    );
-    for (const personal of ['416 555 0100', '4165550100', 'Main St', 'M5V', 'Brampton'])
-      expect(logged).not.toContain(personal);
-    expect(
-      audit.map((e) => (e['metadata'] as Record<string, unknown>)['changedFields']).sort(),
-    ).toEqual(['phone,address', 'timezone,phone,address'].sort());
+  it('an old-shape company (hours, phone, address) can still be renamed; the old fields wait for the migration', async () => {
+    await asAdmin(env, async (db) => {
+      const ref = doc(db, `companies/${COMPANY_A}`);
+      const data = (await getDoc(ref)).data() ?? {};
+      await setDoc(ref, {
+        ...data,
+        settings: {
+          ...(data['settings'] as object),
+          followUp: { minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 },
+        },
+        phone: '+1 416 555 0100',
+      });
+    });
+    expect((await update(actors.alice, body({ name: 'Maple Hardware' }))).status).toBe(200);
+    const raw = await read(`companies/${COMPANY_A}`);
+    expect(raw?.['name']).toBe('Maple Hardware');
+    expect(raw?.['phone']).toBe('+1 416 555 0100');
+    expect(companyDocSchema.parse(raw).settings.followUp).toEqual({
+      minDaysBeforeFirst: 1,
+      minDaysBetween: 1,
+      maxPerRequest: 5,
+    });
   });
 
   it.each([
@@ -225,7 +217,6 @@ describe('updateCompany (D-058)', () => {
   it.each([
     ['a top-level role', body({ name: 'X Co' }, { role: 'manager' })],
     ['an empty change', body({})],
-    ['a bad phone', body({ phone: 'call me' })],
     ['a control character', body({ name: 'Bad\u0000Name' })],
   ])('rejects %s as INVALID_INPUT', async (_label, data) => {
     expect(await update(actors.alice, data)).toEqual(INVALID);

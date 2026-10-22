@@ -51,7 +51,7 @@ Pilotbin has **exactly two product user types: Manager and Employee** (D-024). A
 | **Export** data to Excel/CSV | ❌ | ✅ |
 | Invite/remove members, change roles | ❌ | ✅ |
 | Company settings and notification defaults | ❌ | ✅ |
-| Edit the company profile: name, time zone, phone, address (D-058) | ❌ | ✅ |
+| Edit the company profile: name and time zone (D-058, D-070) | ❌ | ✅ |
 | View audit log | ❌ | ✅ |
 | Manage subscription / billing | ❌ | ✅ |
 | Delete the company's data and account (re-authentication + typed confirmation) | ❌ | ✅ |
@@ -96,7 +96,7 @@ IDs are referenced by the implementation plan and tests.
 - **US-CO-01** As a manager I can invite people by email and choose Employee or Manager.
 - **US-CO-02** As a manager I can change a member's role or remove a member; removal takes effect immediately.
 - **US-CO-03** As a manager I can revoke a pending invitation.
-- **US-CO-04** As a manager I can edit company settings (name, timezone, default units, follow-up timing).
+- **US-CO-04** As a manager I can edit company settings (name, time zone, negative stock, follow-up timing in days). Units are added from the item form ("Other", D-070).
 
 ### Inventory
 - **US-INV-01** As a manager I can create an item with name, optional SKU, description, category, photo, unit, quantity, minimum level, optional reorder target, optional supplier/location, and custom attributes.
@@ -163,7 +163,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 | FR-CO-01 | Member list with role and status (invited, active, removed). | M |
 | FR-CO-02 | Last-manager protection (see §2). | M |
 | FR-CO-03 | Plan limits (e.g. max members) enforced server-side. | M |
-| FR-CO-04 | Company settings: name, timezone, default unit list, low-stock alert rules, follow-up timing (FR-LOW-03). | M |
+| FR-CO-04 | Company settings: name, time zone, negative stock, low-stock alert rules, follow-up timing in whole days (FR-LOW-03). The unit list is not edited here (D-070). | M |
 
 ### 5.3 Dashboard
 | ID | Requirement | Pri |
@@ -178,7 +178,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 |---|---|---|
 | FR-INV-01 | Fields: name (required), optional SKU, description, category, photo, custom attributes, unit, quantity, minimum level, optional reorder target, optional supplier, optional location, status (active/archived). | M |
 | FR-INV-02 | Quantities may be fractional; each item has a decimal **precision** (0–3). | M |
-| FR-INV-03 | Units come from a company list (up to 100), seeded from the platform default list (52 units such as each, box, roll, m, sq ft, L, kg; D-049). Each unit has a label and a default decimal precision (0–3) that an item takes when it picks the unit; the item keeps its own precision afterwards. **No automatic unit conversion** between different units. | M |
+| FR-INV-03 | Units come from a company list (up to 100), seeded from the platform default list (each, pair, box, pack, case, roll, kg, litre; D-049, D-070) and grown through the item form's "Other" (FR-INV-03a). Each unit has a label and a default decimal precision (0–3) that an item takes when it picks the unit; the item keeps its own precision afterwards. **No automatic unit conversion** between different units. | M |
 | FR-INV-03a | The item form's unit dropdown ends with an **"Other"** option. Choosing it shows a text box for a custom unit and asks for its precision (default 0). "Other" itself is never stored. The custom label is trimmed, at most 40 characters, contains no control characters, and is unique ignoring case (a label matching an existing unit uses that unit). The server adds it to the company's unit list in the same transaction as the item write, subject to the 100-unit cap (at the cap the write is refused and nothing is saved). Custom labels are sanitized on export (FR-LIFE-05). | M |
 | FR-INV-04 | SKU, when present, is unique per company (case-insensitive). | M |
 | FR-INV-05 | Search by name/SKU prefix; filter by category, supplier, location, low-stock, status; sort by name, quantity, updated. | M |
@@ -212,7 +212,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 |---|---|---|
 | FR-LOW-01 | `lowStock = minQuantity != null && quantity <= minQuantity`, maintained by the same transaction that changes quantity or minimum. Low-stock items are flagged for everyone. | M |
 | FR-LOW-02 | Any member can **report low stock** on any active item (optional note, optional suggested quantity). This creates a **request** (status `pending`) and sets the item's procurement state to "Reported". Only **one open request per item**; a second report is refused with a pointer to the existing request. | M |
-| FR-LOW-03 | **Follow-up:** while a request is `pending`, its reporter can send a Follow-up, which generates an **automatic** in-app message to all managers ("Follow-up: low-stock report for *Item* from *date* is still pending"). Allowed only after `followUp.minHoursBeforeFirst` (default 24 h) since the report and `followUp.minHoursBetween` (default 24 h) since the previous follow-up; max 5 per request; not available once the request is `ordered`/`rejected`/`cancelled`. Each follow-up is recorded in request history. Free-text follow-ups are not in MVP. | M |
+| FR-LOW-03 | **Follow-up:** while a request is `pending`, its reporter can send a Follow-up, which generates an **automatic** in-app message to all managers ("Follow-up: low-stock report for *Item* from *date* is still pending"). Allowed only after `followUp.minDaysBeforeFirst` (whole days, default 1) since the report and `followUp.minDaysBetween` (default 1 day) since the previous follow-up; at most `followUp.maxPerRequest` (default 5) per request (D-070); not available once the request is `ordered`/`rejected`/`cancelled`. Each follow-up is recorded in request history. Free-text follow-ups are not in MVP. | M |
 | FR-LOW-04 | A low-stock transition (not-low → low) emits **one** event; staying low does not re-emit. Automatic low-stock detection alone does **not** create a request. | M |
 
 ### 5.8 Ordering and receiving

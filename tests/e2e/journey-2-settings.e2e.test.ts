@@ -26,7 +26,7 @@ import {
 import { serveStaticSite } from './support/static-site';
 
 /**
- * E2E journey 2, settings part (TEST_STRATEGY §9, D-068 §5–§6): a manager edits units, stock and
+ * E2E journey 2, settings part (TEST_STRATEGY §9, D-068 §5–§6, D-070): a manager edits stock and
  * follow-up timing; the same manager on a second device causes a real conflict (same section)
  * and a silent rebase (another section); then the trial banner, read-only (settings and invites
  * off, revoke and remove still on) and the suspended screen. Real browser, real static export,
@@ -126,7 +126,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     pages.length = 0;
   });
 
-  it('units, stock and follow-up saved; a conflict on the same section; a silent rebase across sections', async () => {
+  it('default units, stock and follow-up in days; a conflict on the same section; a silent rebase across sections', async () => {
     const email = `settings-${name}@example.com`;
     const a = await newPage();
     const { companyId } = await managerWithCompany(a, site.url, email, 'Maple Hardware');
@@ -136,50 +136,37 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     const [scrollWidth, clientWidth] = await pageWidths(a);
     expect(scrollWidth).toBe(clientWidth);
 
-    // Units: a new unit with 2 decimal places.
-    const units = a.getByRole('region', { name: 'Units' });
-    const before = ((await adminRead(companyPath))?.['settings'] as { units: unknown[] }).units;
-    await units.getByRole('button', { name: 'Add unit' }).click();
-    const added = units.getByLabel(`Unit ${String(before.length + 1)}`, { exact: true });
-    await added.fill('lin ft');
-    await units
-      .getByLabel(`Decimal places for unit ${String(before.length + 1)}`)
-      .selectOption('2');
-    await units.getByRole('button', { name: 'Save' }).click();
-    await units.getByText('Saved.').waitFor();
-    const saved = (await adminRead(companyPath))?.['settings'] as {
-      units: Array<{ label: string; precision: number }>;
-    };
-    expect(saved.units).toHaveLength(before.length + 1);
-    expect(saved.units.at(-1)).toEqual({ label: 'lin ft', precision: 2 });
+    // No Units section (D-070); a new company starts with the eight default units.
+    expect(await a.getByRole('region', { name: 'Units' }).count()).toBe(0);
+    expect(await a.getByLabel(/Phone|Address/).count()).toBe(0);
+    const units = (
+      (await adminRead(companyPath))?.['settings'] as {
+        units: Array<{ label: string; precision: number }>;
+      }
+    ).units;
+    expect(units.map((u) => `${u.label}:${String(u.precision)}`)).toEqual([
+      'each:0',
+      'pair:0',
+      'box:0',
+      'pack:0',
+      'case:0',
+      'roll:0',
+      'kg:3',
+      'litre:2',
+    ]);
 
-    // A formula-like unit never leaves the browser.
+    // Whole days only: 0 is refused in the browser, and going straight from the field to Save
+    // still lands the click (the error appears from Save itself).
     const settingsCalls = countCalls(a, 'updateCompanySettings');
-    await units.getByRole('button', { name: 'Add unit' }).click();
-    const formula = units.getByLabel(`Unit ${String(before.length + 2)}`, { exact: true });
-    await formula.fill('=HYPERLINK("http://x")');
-    // Straight from an invalid label to "Add unit": the click is not swallowed by the error
-    // appearing as focus leaves the field (found while taking the review screenshots).
-    await units.getByRole('button', { name: 'Add unit' }).click();
-    const spare = units.getByLabel(`Unit ${String(before.length + 3)}`, { exact: true });
-    expect(
-      await spare.evaluate(
-        (el) =>
-          (globalThis as unknown as { document: { activeElement: unknown } }).document
-            .activeElement === el,
-      ),
-    ).toBe(true);
-    await units.getByRole('button', { name: `Remove unit ${String(before.length + 3)}` }).click();
-    await units.getByRole('button', { name: 'Save' }).click();
-    await units.getByText('A unit cannot start with =, +, - or @.').waitFor();
-    expect(await formula.getAttribute('aria-invalid')).toBe('true');
-    expect(await axeViolations(a)).toEqual([]);
+    const followUp = a.getByRole('region', { name: 'Follow-up timing' });
+    const between = followUp.getByLabel('Days between follow-ups');
+    await between.fill('0');
+    await followUp.getByRole('button', { name: 'Save' }).click();
+    await followUp.getByText('Enter a whole number from 1 to 30.').waitFor();
+    expect(await between.getAttribute('aria-invalid')).toBe('true');
     expect(settingsCalls()).toBe(0);
-    await units
-      .getByRole('button', {
-        name: `Remove unit ${String(before.length + 2)} (=HYPERLINK("http://x"))`,
-      })
-      .click();
+    expect(await axeViolations(a)).toEqual([]);
+    await between.fill('1');
 
     // Stock: the switch.
     const stock = a.getByRole('region', { name: 'Stock' });
@@ -219,9 +206,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
 
     // Silent rebase: A edits follow-up timing, B saves the profile, A's save still goes through.
     const aFollowUp = a.getByRole('region', { name: 'Follow-up timing' });
-    await aFollowUp.getByLabel('Hours between follow-ups').fill('12');
+    await aFollowUp.getByLabel('Days between follow-ups').fill('3');
     await b.getByLabel('Company name').waitFor();
-    await bProfile.getByLabel('Phone (optional)').fill('416 555 0100');
+    await bProfile.getByLabel('Time zone').selectOption('America/Vancouver');
     await bProfile.getByRole('button', { name: 'Save' }).click();
     await bProfile.getByText('Saved.').waitFor();
     const versionBefore = (await adminRead(companyPath))?.['version'] as number;
@@ -234,9 +221,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     const after = await adminRead(companyPath);
     expect(after?.['version']).toBe(versionBefore + 1);
     expect(
-      (after?.['settings'] as { followUp: { minHoursBetween: number } }).followUp.minHoursBetween,
-    ).toBe(12);
-    expect(after?.['phone']).toBe('416 555 0100');
+      (after?.['settings'] as { followUp: { minDaysBetween: number } }).followUp.minDaysBetween,
+    ).toBe(3);
+    expect(after?.['timezone']).toBe('America/Vancouver');
     expect(after?.['name']).toBe('Maple Hardware East');
 
     for (const list of blocked) expect(list).toEqual([]);

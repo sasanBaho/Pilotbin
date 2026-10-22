@@ -155,7 +155,10 @@ describe('Load older entries', () => {
       'Person 25 left the company',
       'Person 26 left the company',
     ]);
-    expect(document.activeElement?.getAttribute('data-entry-id')).toBe('entry026');
+    // Focus moves in an effect after the render that made it appear.
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute('data-entry-id')).toBe('entry026');
+    });
     expect(screen.queryByRole('button', { name: 'Load older entries' })).toBeNull();
     expect(screen.getByText("That's everything.")).toBeTruthy();
   });

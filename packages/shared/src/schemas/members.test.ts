@@ -97,16 +97,22 @@ describe('member change inputs', () => {
 describe('updateCompanySettings input (D-067)', () => {
   const input = (changes: unknown) => ({ companyId: COMPANY_ID, expectedVersion: 1, changes });
 
-  it('accepts units, allowNegativeStock and followUp', () => {
+  it('accepts allowNegativeStock and followUp in whole days (D-070)', () => {
     expect(
       updateCompanySettingsInputSchema.safeParse(
         input({
-          units: [{ label: ' sq  ft ', precision: 2 }],
           allowNegativeStock: true,
-          followUp: { minHoursBeforeFirst: 12, minHoursBetween: 6, maxPerRequest: 3 },
+          followUp: { minDaysBeforeFirst: 2, minDaysBetween: 1, maxPerRequest: 3 },
         }),
       ).success,
     ).toBe(true);
+    for (const days of [1, 30]) {
+      expect(
+        companySettingsChangesSchema.safeParse({
+          followUp: { minDaysBeforeFirst: days, minDaysBetween: days, maxPerRequest: 0 },
+        }).success,
+      ).toBe(true);
+    }
   });
 
   it.each([
@@ -114,24 +120,28 @@ describe('updateCompanySettings input (D-067)', () => {
     ['notificationDefaults (later)', { notificationDefaults: {} }],
     ['lowStock (later)', { lowStock: { digest: true } }],
     ['the profile fields (updateCompany)', { name: 'X Co' }],
-    ['an empty unit list', { units: [] }],
+    ['units (no longer edited here, D-070)', { units: [{ label: 'box', precision: 0 }] }],
     [
-      '101 units',
-      { units: Array.from({ length: 101 }, (_, i) => ({ label: `u${String(i)}`, precision: 0 })) },
+      'units alongside a real change (never silently dropped)',
+      { allowNegativeStock: true, units: [{ label: 'box', precision: 0 }] },
     ],
-    ['a formula unit', { units: [{ label: '=1+1', precision: 0 }] }],
     [
-      'a duplicate unit',
-      {
-        units: [
-          { label: 'Box', precision: 0 },
-          { label: 'box', precision: 1 },
-        ],
-      },
+      'follow-up in hours (the old shape)',
+      { followUp: { minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 } },
+    ],
+    ['0 days', { followUp: { minDaysBeforeFirst: 0, minDaysBetween: 1, maxPerRequest: 1 } }],
+    ['31 days', { followUp: { minDaysBeforeFirst: 1, minDaysBetween: 31, maxPerRequest: 1 } }],
+    [
+      'a fraction of a day',
+      { followUp: { minDaysBeforeFirst: 1.5, minDaysBetween: 1, maxPerRequest: 1 } },
+    ],
+    [
+      '21 follow-ups',
+      { followUp: { minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 21 } },
     ],
     [
       'a followUp with an extra key',
-      { followUp: { minHoursBeforeFirst: 1, minHoursBetween: 1, maxPerRequest: 1, x: 1 } },
+      { followUp: { minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 1, x: 1 } },
     ],
   ])('rejects %s', (_l, changes) => {
     expect(companySettingsChangesSchema.safeParse(changes).success).toBe(false);

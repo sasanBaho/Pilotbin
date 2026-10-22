@@ -319,7 +319,8 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - `precision` is an integer 0–3 (`precisionSchema`, D-007). It is the **default** an item gets when it picks that unit.
   - Items keep their own `precision`, so changing or removing a unit later never rewrites existing items or movements.
 - **List rules:** 1–100 units (was 50, D-046), with labels unique ignoring case after normalization (`unitListSchema`). The same rules apply to the config default list and to each company's list. Config that breaks them (including the old string-array shape) makes `createCompany` fail closed (D-031, D-048).
-- **Default list:** the owner's 52 units, seeded from `scripts/seed/config.json` and editable data (no code change to alter it). The JSON stores them in the owner's group order, but the groups are not stored.
+- **Amended by D-070 (2026-10-22):** new companies start with eight units (each, pair, box, pack, case, roll 0; kg 3; litre 2). The settings page no longer edits units; a company's list grows only through the item form's "Other". Existing companies keep their lists.
+- **Default list (until D-070):** the owner's 52 units, seeded from `scripts/seed/config.json` and editable data (no code change to alter it). The JSON stores them in the owner's group order, but the groups are not stored.
   - Count: each, piece, pair, set, dozen, kit
   - Packaging: pack, box, case, carton, pallet, bundle, bag, tray, bin
   - Rolls and sheets: roll, sheet, ream, spool, coil, panel, board
@@ -524,6 +525,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Config rollout:** `repeatTrialDays` is required, so a deployed project without it refuses company creation (fail closed, D-031). The seed script gained `--add-missing` and `--set <key>` to add it without `--overwrite`.
 
 ### D-058 — Managers edit the company profile with `updateCompany` (owner, 2026-10-20)
+- **Amended by D-070 (2026-10-22):** phone and address are removed. The profile is name and time zone only; `updateCompany` refuses `phone` and `address` (`INVALID_INPUT`). The phone and address details below are history.
 - **Callable:** `updateCompany`, class `write` (D-059), company-scoped with `manage_settings`, so managers only. Employees, removed members and non-members get the uniform `PERMISSION_DENIED`.
 - **Input:** `{ companyId, expectedVersion, changes }`, strict at both levels.
 - **Editable fields** (the owner's choice):
@@ -722,7 +724,7 @@ Phase 2 slice 3 (tasks 3, 4 and 8). Backend and rules only; the `/invite/` page 
   - **Member entries:** `member.role_changed` (from, to, target name), `member.removed` (role, target name), `member.left` (role).
   - **Settings:** `company.settings_updated` records the changed fields, old and new values for the small ones, and unit counts for the unit list.
 - **`updateCompanySettings`:**
-  - Edits `units`, `allowNegativeStock` and `followUp`; `lowStock` and `notificationDefaults` come with their features.
+  - Edits `units`, `allowNegativeStock` and `followUp`; `lowStock` and `notificationDefaults` come with their features. **Amended by D-070:** `units` is no longer accepted, and `followUp` is in whole days (`minDaysBeforeFirst`, `minDaysBetween`, 1–30; `maxPerRequest` 0–20).
   - **Versioning:** `expectedVersion`, as `updateCompany` (D-058).
   - **Units (amendment d):** reuse the shared unit schema. Labels are 1–40 characters after NFKC and trimming, with no control or format characters, and never start with `=`, `+`, `-` or `@` (full-width look-alikes included), so they are safe in exports (FR-LIFE-05). The list holds 1–100 entries, unique ignoring case.
 - **`getEntitlement`:**
@@ -775,6 +777,7 @@ The design note was approved with these answers. Slice 4a (the `/c` shell, membe
   1. **A second invite link in the same tab.** Opened while already on `/invite/`, it changed only the fragment, so the old invite and the token stayed. Fixed with `hashchange`.
   2. **A race on check-email.** "I've verified my email" computed its destination after `ensureProfile`. By then the effect had already gone to `/invite/` and the invite could be accepted, which sent the new member back to onboarding and their dashboard. The destination is now decided when verification succeeds, and the page navigates only while mounted.
   3. **A stale memory copy.** The pending-invite store's memory copy outlived a removed storage entry. Memory is now used only when storage is unavailable.
+- **Amended by D-070 (2026-10-22):** the settings page has three sections (profile: name and time zone; stock; follow-up timing in days). The Units section and the phone and address fields are gone.
 - **Settings page (slice 4b):** `/c/settings/`, managers only; an employee who opens it gets "Only managers can change company settings." and no form, and the link is not offered. Four sections, each its own form and Save: the company profile (`updateCompany`), units, stock and follow-up timing (`updateCompanySettings`).
   - **Versions:** both callables check the company's one `version`. An untouched section follows the live document. The first edit records the section's base (the version and the section's own values then), and Save always sends the base version, never the live one. On `STALE_VERSION` the page reads the company from the server and compares **only that section's fields** with the base: unchanged → one silent retry with the server's version; changed → "Another manager changed this while you were editing", with both versions shown and **Use their version** or **Save mine anyway**. A second `STALE_VERSION` on the retry is a conflict too; there is no loop. After a save, the section keeps the saved values until the live document reaches the new version.
   - **Validation:** in the browser with the shared schemas, on Save and when a field loses focus (except to a button: see finding 5). Units: 1–100, unique ignoring case, no control characters, and not starting with = + - @ after NFKC (so full-width look-alikes are refused too). Follow-up fields: whole numbers in the schema's ranges, named in the hints. An empty phone or an all-empty address clears it (**Clear address** empties the address fields; the phone has no separate Clear button).
@@ -849,6 +852,26 @@ The design note for Phase 2 tasks 7 and 6 was approved with these answers. Task 
   - **Malformed entries:** skipped and counted ("1 entry couldn't be shown").
 - **Emulator:** the Functions emulator doesn't fire schedules ("function ignored because the pubsub emulator does not exist"). The emulator suite drives the real service through the test-only `probeSweepTrials`.
 
+### D-070 — Settings simplification: no phone or address, units off the settings page, follow-up in days (owner, 2026-10-22)
+- **Product changes (owner):**
+  1. Phone and address are removed everywhere: settings page, `updateCompany` and its schema, the company document, and the Activity sentences. The profile is name and time zone. Amends D-058.
+  2. The Units section is removed from the settings page, and `updateCompanySettings` no longer accepts `units`. New companies start with a short default list: each, pair, box, pack, case and roll (0 decimal places), kg (3) and litre (2), seeded as `platformConfig.defaultUnits`. The item form (Phase 3) shows the company's units plus "Other", which adds the typed unit to the company's list on the server (D-049). The label rules, decimal places per unit and the 100-unit cap stay. Existing companies keep their lists. Amends D-049.
+  3. Follow-up timing is in whole days: first follow-up after N days (1–30), between follow-ups N days (1–30), at most N per request (0–20); defaults 1 / 1 / 5. Stored as `settings.followUp.{minDaysBeforeFirst, minDaysBetween, maxPerRequest}`. The audit metadata writes it as "1d/1d/5". Amends D-067.
+- **Migration (approved note):**
+  - **Tolerant read:** in `packages/shared` (`upgradeLegacyCompany`, the preprocess step of `companyDocSchema`), used by the server and the web app. An old company converts hours to days, rounding up (`ceil(hours / 24)`, clamped to 1–30), and drops phone and address. It is pure and never writes. A document mixing old and new follow-up keys is not converted, and is refused.
+  - **Writes are always the new shape:** a follow-up save writes the whole `settings.followUp` map in days; a profile save writes only the fields that changed.
+  - **Migration command:** `pnpm operator migrate-company-settings --project pilotbin-dev [--apply]`, under the operator guards.
+    - Dry run by default; `--apply` only in an interactive terminal, with the number of companies typed back.
+    - One transaction per company. It re-reads the company and changes it only if old fields remain: converts the timing, deletes phone and address, sets `version + 1` and `updatedAt`. Running it again changes nothing.
+    - Audited per company (owner's answer 2): `operatorAuditLog` (`operator.settings_migrated`, `changedFields`) plus a company entry, "Pilotbin moved follow-up timing to days, removed the phone number and removed the address", with field names only.
+    - It prints only the target, counts and field names.
+  - **Deploy order:** functions and web together, then the default units in the config, then the migration (runbook §12).
+  - **Afterwards:** remove the tolerant read and the migration command once `pilotbin-dev` is migrated (pre-launch checklist).
+- **Activity page:** old audit entries are permanent.
+  - Old follow-up entries in hours ("24h/24h/5") still render, and so do old unit-change entries.
+  - Old `company.updated` entries drop the phone and address words, and say "updated the company details" when nothing else changed (owner's answer 4).
+  - The migration's own entry reads "Pilotbin moved follow-up timing to days, …".
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -881,7 +904,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 | **U-011** | Email provider (Resend/Postmark/SendGrid/Firebase Extension) and SMS provider (Twilio etc.) for later phases; plan pricing and currency (CAD?). | Deferred | Cost, templates, deliverability. |
 | **U-012** | Pricing model shape (per company flat tiers by item/member limits?). | Configurable; seed `trial` + placeholder tiers | Drives plan limit data model. |
 | **U-013** | Arrival estimate granularity: date only, or date + time? | Date required, time optional (shown in company timezone) | UI and "overdue" semantics. |
-| **U-014** | Follow-up timing defaults and recipients. | ≥24 h after report, ≥24 h between follow-ups, max 5, goes to all managers | Spam vs responsiveness. |
+| **U-014** | Follow-up timing defaults and recipients. | ≥1 day after report, ≥1 day between follow-ups, max 5 (whole days since D-070), goes to all managers | Spam vs responsiveness. |
 | **U-015** | Company deletion grace period (or immediate deletion after confirmation). | 7 days, cancellable | Irreversible data loss vs convenience. |
 | **U-016** | Should receipts by employees need manager confirmation? Is partial receiving wanted? | No confirmation; partial receiving allowed | Stock accuracy vs speed. |
 | **U-017** | Who is notified when a manager changes an arrival estimate? | The reporter(s) of that request | Notification volume. |
@@ -903,6 +926,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-22 — D-070 added; D-049, D-058, D-067, D-068 amended:** settings simplification (no phone or address, units off the settings page, eight default units, follow-up in days), with the tolerant read and the settings migration.
 - **2026-10-21 — D-069 updated:** task 6 built (the Activity page).
 - **2026-10-21 — D-069 added:** design for Phase 2 tasks 7 and 6 with the owner's answers; task 7 built (`sweepTrials`, operator scripts, trials cloud check).
 - **2026-10-21 — D-068 updated:** slice 4b built (settings page, versions and silent rebase, journey 2 settings part).

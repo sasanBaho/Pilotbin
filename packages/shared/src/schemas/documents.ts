@@ -10,7 +10,6 @@ import {
   uidSchema,
   unitListSchema,
 } from './common';
-import { companyAddressSchema, companyPhoneSchema } from './company-profile';
 import { companyIdSchema } from './ids';
 import { displayNameSchema } from './profile';
 
@@ -65,14 +64,14 @@ export type MemberDoc = z.infer<typeof memberDocSchema>;
 export const ACCESS_MODES = ['full', 'read_only', 'blocked'] as const;
 export type AccessMode = (typeof ACCESS_MODES)[number];
 
-/** Follow-up timing bounds; the settings page states them in its hints (D-068). */
-export const FOLLOW_UP_MAX_HOURS = 24 * 30;
+/** Follow-up timing bounds, in whole days (D-070); the settings page states them in its hints. */
+export const FOLLOW_UP_MAX_DAYS = 30;
 export const FOLLOW_UP_MAX_PER_REQUEST = 20;
 
-/** Follow-up timing limits (FR-LOW-03); editable by managers through updateCompanySettings. */
+/** Follow-up timing limits (FR-LOW-03), whole days; editable through updateCompanySettings. */
 export const followUpSettingsSchema = z.strictObject({
-  minHoursBeforeFirst: z.number().int().min(1).max(FOLLOW_UP_MAX_HOURS),
-  minHoursBetween: z.number().int().min(1).max(FOLLOW_UP_MAX_HOURS),
+  minDaysBeforeFirst: z.number().int().min(1).max(FOLLOW_UP_MAX_DAYS),
+  minDaysBetween: z.number().int().min(1).max(FOLLOW_UP_MAX_DAYS),
   maxPerRequest: z.number().int().min(0).max(FOLLOW_UP_MAX_PER_REQUEST),
 });
 export type FollowUpSettings = z.infer<typeof followUpSettingsSchema>;
@@ -88,8 +87,72 @@ const companySettingsSchema = z.strictObject({
   ),
 });
 
-/** companies/{cid} — §3.3. `accessMode` is a UI hint only (D-006). */
-export const companyDocSchema = z.strictObject({
+// --- D-070 transition shim: remove once pilotbin-dev is migrated (pre-launch checklist). ---
+
+/** Old fields a stored company may still have before the D-070 migration. */
+export type LegacyCompanyField = 'followUp' | 'phone' | 'address';
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Old follow-up hours → whole days, rounded up so no wait gets shorter, clamped to 1–30. */
+export function hoursToDays(hours: unknown): unknown {
+  if (typeof hours !== 'number' || !Number.isFinite(hours)) return hours;
+  return Math.min(FOLLOW_UP_MAX_DAYS, Math.max(1, Math.ceil(hours / 24)));
+}
+
+const hasOldFollowUp = (followUp: unknown): followUp is Record<string, unknown> =>
+  isRecord(followUp) &&
+  ('minHoursBeforeFirst' in followUp || 'minHoursBetween' in followUp) &&
+  !('minDaysBeforeFirst' in followUp) &&
+  !('minDaysBetween' in followUp);
+
+/** Which old fields a raw stored company document still has (the migration's test). */
+export function legacyCompanyFields(raw: unknown): LegacyCompanyField[] {
+  if (!isRecord(raw)) return [];
+  const fields: LegacyCompanyField[] = [];
+  if (isRecord(raw['settings']) && hasOldFollowUp(raw['settings']['followUp'])) {
+    fields.push('followUp');
+  }
+  if ('phone' in raw) fields.push('phone');
+  if ('address' in raw) fields.push('address');
+  return fields;
+}
+
+/**
+ * The tolerant read (D-070): a stored company in the old shape, as the new strict schema expects
+ * it. Follow-up hours become days (rounded up, 1–30); phone and address are dropped. Pure: it
+ * returns new objects and never changes its input, and nothing here writes. Anything else is
+ * passed through unchanged, so a malformed document still fails the strict schema.
+ */
+export function upgradeLegacyCompany(raw: unknown): unknown {
+  if (legacyCompanyFields(raw).length === 0 || !isRecord(raw)) return raw;
+  const rest = Object.fromEntries(
+    Object.entries(raw).filter(([key]) => key !== 'phone' && key !== 'address'),
+  );
+  const settings = rest['settings'];
+  if (!isRecord(settings) || !hasOldFollowUp(settings['followUp'])) return rest;
+  const { minHoursBeforeFirst, minHoursBetween, ...followUp } = settings['followUp'];
+  return {
+    ...rest,
+    settings: {
+      ...settings,
+      followUp: {
+        ...followUp,
+        minDaysBeforeFirst: hoursToDays(minHoursBeforeFirst),
+        minDaysBetween: hoursToDays(minHoursBetween),
+      },
+    },
+  };
+}
+
+// --- end of the D-070 transition shim. ---
+
+/**
+ * companies/{cid} — §3.3. `accessMode` is a UI hint only (D-006). Read through the D-070
+ * transition shim until pilotbin-dev is migrated; the stored shape is then exactly this.
+ */
+const companyDocShape = z.strictObject({
   name: companyNameSchema,
   timezone: timeZoneSchema,
   status: z.enum(['active', 'deletion_pending']),
@@ -97,9 +160,6 @@ export const companyDocSchema = z.strictObject({
   accessMode: z.enum(ACCESS_MODES),
   accessModeUpdatedAt: timestampSchema,
   settings: companySettingsSchema,
-  /** Optional business contact details, editable by managers (D-058). */
-  phone: companyPhoneSchema.optional(),
-  address: companyAddressSchema.optional(),
   deletion: z
     .strictObject({
       requestedBy: uidSchema,
@@ -112,7 +172,8 @@ export const companyDocSchema = z.strictObject({
   updatedAt: timestampSchema,
   version: z.number().int().min(1),
 });
-export type CompanyDoc = z.infer<typeof companyDocSchema>;
+export const companyDocSchema = z.preprocess(upgradeLegacyCompany, companyDocShape);
+export type CompanyDoc = z.infer<typeof companyDocShape>;
 
 export const SUBSCRIPTION_STATUSES = [
   'trialing',
@@ -327,7 +388,7 @@ export const TRIAL_PLAN_ID = 'trial';
  */
 export const DEFAULT_COMPANY_SETTINGS = {
   allowNegativeStock: false,
-  followUp: { minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 },
+  followUp: { minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 5 },
   lowStock: { digest: false },
   notificationDefaults: {},
 } as const;

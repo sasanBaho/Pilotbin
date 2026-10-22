@@ -7,7 +7,6 @@ import {
   sameValues,
   saveWithRebase,
   stockChanges,
-  unitsChanges,
   type ProfileValues,
   type Versioned,
 } from './settings-model';
@@ -16,8 +15,6 @@ const stale = () => new Error('STALE_VERSION [400]');
 const profile: ProfileValues = {
   name: 'Acme Signs',
   timezone: 'America/Toronto',
-  phone: null,
-  address: null,
 };
 
 describe('sameValues', () => {
@@ -29,24 +26,19 @@ describe('sameValues', () => {
 });
 
 describe('section diffs', () => {
-  it('profile: only the fields that differ; null clears phone and address', () => {
+  it('profile: only the fields that differ (name, time zone)', () => {
     expect(profileChanges(profile, profile)).toBeNull();
     expect(profileChanges(profile, { ...profile, name: 'Acme' })).toEqual({ name: 'Acme' });
-    expect(profileChanges({ ...profile, phone: '555 0100' }, profile)).toEqual({ phone: null });
-    const address = { line1: '1 Main St', city: 'Toronto', country: 'CA' };
-    expect(profileChanges(profile, { ...profile, address })).toEqual({ address });
-    expect(profileChanges({ ...profile, address }, profile)).toEqual({ address: null });
+    expect(profileChanges(profile, { name: 'Acme', timezone: 'UTC' })).toEqual({
+      name: 'Acme',
+      timezone: 'UTC',
+    });
   });
 
   it('settings: the whole field when it differs, nothing when equal', () => {
-    const units = [{ label: 'each', precision: 0 }];
-    expect(unitsChanges(units, [{ label: 'each', precision: 0 }])).toBeNull();
-    expect(unitsChanges(units, [{ label: 'each', precision: 1 }])).toEqual({
-      units: [{ label: 'each', precision: 1 }],
-    });
     expect(stockChanges(false, false)).toBeNull();
     expect(stockChanges(false, true)).toEqual({ allowNegativeStock: true });
-    const f = { minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 };
+    const f = { minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 5 };
     expect(followUpChanges(f, { ...f })).toBeNull();
     expect(followUpChanges(f, { ...f, maxPerRequest: 3 })).toEqual({
       followUp: { ...f, maxPerRequest: 3 },
@@ -122,7 +114,7 @@ describe('saveWithRebase (D-068 decision 8)', () => {
   });
 
   it('a field outside the section changing is not this section changing', async () => {
-    // Only the profile values are compared; the stock or units moving on the server is a rebase.
+    // Only the profile values are compared; the stock moving on the server is a rebase.
     const { send, readServer } = setup([stale(), ok(8)], [{ ...profile }]);
     await saveWithRebase({ base, next, diff: profileChanges, send, readServer });
     expect(send).toHaveBeenCalledTimes(2);

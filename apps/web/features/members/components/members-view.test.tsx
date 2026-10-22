@@ -258,7 +258,10 @@ describe('the invite link is shown once (D-068 §4)', () => {
     await createInvite();
     fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
     expect(await screen.findByText('Press Ctrl+C or ⌘C to copy the selected link.')).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByLabelText('Invite link'));
+    // Focus moves when the copy attempt fails, which may settle after the message appears.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText('Invite link'));
+    });
   });
 
   it('closing without copying asks first', async () => {

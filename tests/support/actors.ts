@@ -100,7 +100,7 @@ export async function seedCompany(
         { label: 'kg', precision: 3 },
       ],
       allowNegativeStock: false,
-      followUp: { minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 },
+      followUp: { minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 5 },
       lowStock: { digest: false },
       notificationDefaults: {},
     },

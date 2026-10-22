@@ -39,9 +39,20 @@ function list(parts: string[]): string {
   return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1) ?? ''}`;
 }
 
-/** "24h/24h/5" (as the server writes follow-up timing) or nothing. */
+/**
+ * Follow-up timing as the server writes it: "1d/1d/5" (whole days, D-070), or "24h/24h/5" in
+ * entries written before D-070 (audit entries are permanent). Anything else: nothing.
+ */
 const followUp = (value: unknown) =>
-  typeof value === 'string' && /^\d{1,3}h\/\d{1,3}h\/\d{1,2}$/.test(value) ? value : undefined;
+  typeof value === 'string' && /^(\d{1,3}[hd])\/(\d{1,3}[hd])\/\d{1,2}$/.test(value)
+    ? value
+    : undefined;
+
+const MIGRATED_PHRASES: Record<string, string> = {
+  followUp: 'moved follow-up timing to days',
+  phone: 'removed the phone number',
+  address: 'removed the address',
+};
 
 function actorOf(entry: AuditEntryDoc): string {
   if (entry.actorType !== 'user') return PILOTBIN;
@@ -89,9 +100,8 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
             : 'changed the time zone',
         );
       }
-      // Phone and address values are never in the audit log (D-058): field names only.
-      if (fields.includes('phone')) parts.push('changed the phone number');
-      if (fields.includes('address')) parts.push('changed the address');
+      // Phone and address were removed (D-070): older entries naming them say nothing about
+      // them here, and say "updated the company details" when nothing else changed.
       return { actor, text: parts.length > 0 ? list(parts) : 'updated the company details' };
     }
     case 'company.settings_updated': {
@@ -183,6 +193,16 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
       return { actor: PILOTBIN, text: 'suspended access to the company' };
     case 'operator.unsuspended':
       return { actor: PILOTBIN, text: 'restored access to the company' };
+    case 'operator.settings_migrated': {
+      const parts = (str(m['changedFields']) ?? '')
+        .split(',')
+        .map((field) => MIGRATED_PHRASES[field])
+        .filter((phrase): phrase is string => phrase !== undefined);
+      return {
+        actor: PILOTBIN,
+        text: parts.length > 0 ? list(parts) : 'updated the company settings format',
+      };
+    }
     default:
       // Unknown to this page: the server-written summary only, never the metadata.
       return { text: entry.summary, by: actor };

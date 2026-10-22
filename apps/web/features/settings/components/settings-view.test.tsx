@@ -19,7 +19,7 @@ function company(version: number, overrides: Partial<CompanyDoc> = {}): CompanyD
         { label: 'box', precision: 0 },
       ],
       allowNegativeStock: false,
-      followUp: { minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 },
+      followUp: { minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 5 },
       lowStock: { digest: false },
       notificationDefaults: {},
     },
@@ -127,14 +127,20 @@ describe('who sees the settings', () => {
     expect(state.hookCalls).toBe(0);
   });
 
-  it('a manager sees the four sections with the live values', async () => {
+  it('a manager sees the three sections with the live values (D-070)', async () => {
     const { container } = renderView();
-    for (const name of ['Company profile', 'Units', 'Stock', 'Follow-up timing']) {
-      expect(section(name)).toBeTruthy();
-    }
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby'))).toEqual([
+      'profile-heading',
+      'stock-heading',
+      'follow-up-heading',
+    ]);
     expect(valueOf(screen.getByLabelText('Company name'))).toBe('Acme Signs');
     expect(valueOf(screen.getByLabelText('Time zone'))).toBe('America/Toronto');
-    expect(valueOf(screen.getByLabelText('Unit 2'))).toBe('box');
+    // Removed in D-070: no units, phone or address on the page.
+    expect(screen.queryByRole('region', { name: 'Units' })).toBeNull();
+    expect(screen.queryByLabelText(/Unit|Phone|Address|City|Country/)).toBeNull();
+    expect(valueOf(screen.getByLabelText('Days before the first follow-up'))).toBe('1');
+    expect(valueOf(screen.getByLabelText('Days between follow-ups'))).toBe('1');
     expect(isChecked(screen.getByRole('switch', { name: 'Allow stock to go below zero' }))).toBe(
       false,
     );
@@ -165,7 +171,8 @@ describe('read-only company', () => {
     ]) {
       expect(isDisabled(field)).toBe(true);
     }
-    for (const button of screen.getAllByRole('button')) expect(isDisabled(button)).toBe(true);
+    // No buttons at all remain enabled (none are offered once Save is gone).
+    for (const button of screen.queryAllByRole('button')) expect(isDisabled(button)).toBe(true);
     fireEvent.submit(within(section('Stock')).getByRole('switch').closest('form') as HTMLElement);
     expect(state.api.updateCompanySettings).not.toHaveBeenCalled();
     await expectNoAxeViolations(container);
@@ -206,16 +213,19 @@ describe('saving and versions', () => {
 
   it('an untouched section follows the live document; an edited one keeps its edits', () => {
     const { live } = renderView();
-    fireEvent.change(screen.getByLabelText('Unit 1'), { target: { value: 'piece' } });
+    fireEvent.change(screen.getByLabelText('Days between follow-ups'), { target: { value: '3' } });
     live(
       company(4, {
         name: 'Other Name',
-        settings: { ...company(4).settings, units: [{ label: 'kg', precision: 3 }] },
+        settings: {
+          ...company(4).settings,
+          followUp: { minDaysBeforeFirst: 7, minDaysBetween: 7, maxPerRequest: 2 },
+        },
       }),
     );
     expect(valueOf(screen.getByLabelText('Company name'))).toBe('Other Name');
-    expect(valueOf(screen.getByLabelText('Unit 1'))).toBe('piece');
-    expect(valueOf(screen.getByLabelText('Unit 2'))).toBe('box');
+    expect(valueOf(screen.getByLabelText('Days between follow-ups'))).toBe('3');
+    expect(valueOf(screen.getByLabelText('Days before the first follow-up'))).toBe('1');
   });
 
   it('an edited section sends its base version even after the live version moved', async () => {
@@ -246,7 +256,10 @@ describe('saving and versions', () => {
     const heading = await screen.findByRole('heading', {
       name: 'Another manager changed this while you were editing.',
     });
-    expect(document.activeElement).toBe(heading);
+    // Focus moves in an effect after the render that made it appear.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(heading);
+    });
     const profile = section('Company profile');
     expect(within(profile).getByText('Name: Their Name')).toBeTruthy();
     expect(within(profile).getByText('Name: My Name')).toBeTruthy();
@@ -324,75 +337,12 @@ describe('saving and versions', () => {
     const alert = await within(section('Stock')).findByRole('alert');
     expect(alert.textContent).toContain(message);
     expect(alert.textContent).not.toContain(code);
-    expect(document.activeElement).toBe(alert);
+    // Focus moves in an effect after the render that made it appear.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(alert);
+    });
     expect(state.refresh).toHaveBeenCalledTimes(refreshes ? 1 : 0);
     expect(state.api.readCompanyFromServer).not.toHaveBeenCalled();
-  });
-});
-
-describe('units', () => {
-  it('Add unit puts a focused row at the end; precision and label are sent', async () => {
-    state.api.updateCompanySettings.mockResolvedValue({ version: 4, changed: true });
-    renderView();
-    fireEvent.click(screen.getByRole('button', { name: 'Add unit' }));
-    const added = screen.getByLabelText('Unit 3');
-    expect(document.activeElement).toBe(added);
-    fireEvent.change(added, { target: { value: ' sq  ft ' } });
-    fireEvent.change(screen.getByLabelText('Decimal places for unit 3'), {
-      target: { value: '2' },
-    });
-    fireEvent.click(saveIn('Units'));
-    await waitFor(() => {
-      expect(state.api.updateCompanySettings).toHaveBeenCalledExactlyOnceWith(C, 3, {
-        units: [
-          { label: 'each', precision: 0 },
-          { label: 'box', precision: 0 },
-          { label: 'sq ft', precision: 2 },
-        ],
-      });
-    });
-  });
-
-  it('a formula-like label is refused in the browser: error on blur and on Save, focused, nothing sent', () => {
-    renderView();
-    const unit = screen.getByLabelText('Unit 2');
-    fireEvent.change(unit, { target: { value: '=HYPERLINK("x")' } });
-    fireEvent.blur(unit);
-    expect(unit.getAttribute('aria-invalid')).toBe('true');
-    expect(descriptionOf(unit)).toMatch(/A unit cannot start with =, \+, - or @\./);
-    fireEvent.click(saveIn('Units'));
-    expect(document.activeElement).toBe(unit);
-    expect(state.api.updateCompanySettings).not.toHaveBeenCalled();
-  });
-
-  it('leaving a label for a button (Add unit) does not show the error yet, so the click lands', () => {
-    renderView();
-    const unit = screen.getByLabelText('Unit 2');
-    fireEvent.change(unit, { target: { value: '=1' } });
-    fireEvent.blur(unit, { relatedTarget: screen.getByRole('button', { name: 'Add unit' }) });
-    expect(unit.getAttribute('aria-invalid')).toBeNull();
-    fireEvent.blur(unit, { relatedTarget: screen.getByLabelText('Unit 1') });
-    expect(unit.getAttribute('aria-invalid')).toBe('true');
-  });
-
-  it('a duplicate ignoring case is marked on its row; nothing sent', () => {
-    renderView();
-    fireEvent.change(screen.getByLabelText('Unit 2'), { target: { value: 'EACH' } });
-    fireEvent.click(saveIn('Units'));
-    expect(descriptionOf(screen.getByLabelText('Unit 2'))).toMatch(
-      /This unit is already in the list\./,
-    );
-    expect(state.api.updateCompanySettings).not.toHaveBeenCalled();
-  });
-
-  it('Remove takes the row out and moves focus; the last unit cannot be removed', () => {
-    renderView();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove unit 1 (each)' }));
-    expect(screen.queryByDisplayValue('each')).toBeNull();
-    const remaining = screen.getByLabelText('Unit 1');
-    expect(valueOf(remaining)).toBe('box');
-    expect(document.activeElement).toBe(remaining);
-    expect(isDisabled(screen.getByRole('button', { name: 'Remove unit 1 (box)' }))).toBe(true);
   });
 });
 
@@ -414,59 +364,42 @@ describe('stock and follow-up timing', () => {
   it('an out-of-range number is refused with its range; a valid one is sent', async () => {
     state.api.updateCompanySettings.mockResolvedValue({ version: 4, changed: true });
     renderView();
-    const first = screen.getByLabelText('Hours before the first follow-up');
-    fireEvent.change(first, { target: { value: '0' } });
+    const first = screen.getByLabelText('Days before the first follow-up');
+    expect(descriptionOf(first)).toMatch(/1 to 30 days\./);
+    fireEvent.change(first, { target: { value: '31' } });
     fireEvent.click(saveIn('Follow-up timing'));
-    expect(descriptionOf(first)).toMatch(/Enter a whole number from 1 to 720\./);
+    expect(descriptionOf(first)).toMatch(/Enter a whole number from 1 to 30\./);
     expect(document.activeElement).toBe(first);
     expect(state.api.updateCompanySettings).not.toHaveBeenCalled();
-    fireEvent.change(first, { target: { value: '48' } });
+    fireEvent.change(first, { target: { value: '2' } });
     fireEvent.click(saveIn('Follow-up timing'));
     await waitFor(() => {
       expect(state.api.updateCompanySettings).toHaveBeenCalledExactlyOnceWith(C, 3, {
-        followUp: { minHoursBeforeFirst: 48, minHoursBetween: 24, maxPerRequest: 5 },
+        followUp: { minDaysBeforeFirst: 2, minDaysBetween: 1, maxPerRequest: 5 },
       });
     });
+  });
+
+  it('leaving a field for a button (Save) does not show its error yet, so the click lands', () => {
+    renderView();
+    const between = screen.getByLabelText('Days between follow-ups');
+    fireEvent.change(between, { target: { value: '0' } });
+    fireEvent.blur(between, { relatedTarget: saveIn('Follow-up timing') });
+    expect(between.getAttribute('aria-invalid')).toBeNull();
+    fireEvent.blur(between, {
+      relatedTarget: screen.getByLabelText('Days before the first follow-up'),
+    });
+    expect(between.getAttribute('aria-invalid')).toBe('true');
   });
 });
 
 describe('company profile fields', () => {
-  it('clearing the phone and the address sends null for each', async () => {
-    state.company = ready(
-      company(3, {
-        phone: '416 555 0100',
-        address: { line1: '1 Main St', city: 'Toronto', country: 'CA' },
-      }),
-    );
-    state.api.updateCompany.mockResolvedValue({ version: 4, changed: true });
-    renderView();
-    fireEvent.change(screen.getByLabelText('Phone (optional)'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Clear address' }));
-    expect(valueOf(screen.getByLabelText('Address line 1'))).toBe('');
-    fireEvent.click(saveIn('Company profile'));
-    await waitFor(() => {
-      expect(state.api.updateCompany).toHaveBeenCalledExactlyOnceWith(C, 3, {
-        phone: null,
-        address: null,
-      });
-    });
-  });
-
   it('the time zone is a native select of zones, including the current one', () => {
     renderView();
     const select = screen.getByLabelText('Time zone');
     expect(select.tagName).toBe('SELECT');
     expect(within(select).getByRole('option', { name: 'America/Toronto' })).toBeTruthy();
     expect(within(select).getAllByRole('option').length).toBeGreaterThan(100);
-  });
-
-  it('a partial address names the missing fields', () => {
-    renderView();
-    fireEvent.change(screen.getByLabelText('Address line 1'), { target: { value: '1 Main St' } });
-    fireEvent.click(saveIn('Company profile'));
-    expect(descriptionOf(screen.getByLabelText('City'))).toMatch(/Required\./);
-    expect(descriptionOf(screen.getByLabelText('Country'))).toMatch(/Required\./);
-    expect(state.api.updateCompany).not.toHaveBeenCalled();
   });
 });
 

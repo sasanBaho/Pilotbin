@@ -46,7 +46,7 @@ export const validDocs = {
         { label: 'm', precision: 2 },
       ],
       allowNegativeStock: false,
-      followUp: { minHoursBeforeFirst: 24, minHoursBetween: 24, maxPerRequest: 5 },
+      followUp: { minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 5 },
       lowStock: { digest: false },
       notificationDefaults: { 'item.low_stock': ['in_app'] },
     },

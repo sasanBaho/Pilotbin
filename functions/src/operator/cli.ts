@@ -2,6 +2,7 @@ import { isCompanyId, operatorReasonSchema, type Clock, type CompanyId } from '@
 
 import { applyCommand, plan, readView, type Command, type CompanyView } from './execute';
 import { checkTarget, Refusal, type Target } from './guards';
+import { MIGRATE_COMMAND, runMigration } from './migrate-settings';
 
 /**
  * The operator command line (D-024, D-069):
@@ -9,6 +10,7 @@ import { checkTarget, Refusal, type Target } from './guards';
  *   pnpm operator extend-trial      --project <id> --company <id> --until YYYY-MM-DD --reason "…" [--apply]
  *   pnpm operator suspend-company   --project <id> --company <id> --reason "…" [--apply]
  *   pnpm operator unsuspend-company --project <id> --company <id> --reason "…" [--apply]
+ *   pnpm operator migrate-company-settings --project <id> [--apply]   (D-070, temporary)
  *
  * In order: arguments, target guards and (for --apply) an interactive terminal, all before any
  * network call; then who is running it; then the dry run (what would change); then, only with
@@ -35,6 +37,7 @@ const USAGE = [
   '  pnpm operator extend-trial      --project <id> --company <id> --until YYYY-MM-DD --reason "…" [--apply]',
   '  pnpm operator suspend-company   --project <id> --company <id> --reason "…" [--apply]',
   '  pnpm operator unsuspend-company --project <id> --company <id> --reason "…" [--apply]',
+  '  pnpm operator migrate-company-settings --project <id> [--apply]',
 ].join('\n');
 
 interface Args {
@@ -117,6 +120,8 @@ function describe(view: CompanyView): string[] {
 /** Runs one command; returns the exit code. */
 export async function runOperator(argv: readonly string[], io: OperatorIo): Promise<number> {
   try {
+    const given = argv[0] === '--' ? argv.slice(1) : argv;
+    if (given[0] === MIGRATE_COMMAND) return await runMigration(given.slice(1), io);
     const args = parseArgs(argv);
     const target = checkTarget(args.project, io.env);
     if (args.apply && !io.isTty) {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { MEMBER_ROLES } from '../constants/members';
-import { uidSchema, unitListSchema } from './common';
+import { uidSchema } from './common';
 import { followUpSettingsSchema, INVITE_ID_PATTERN, SUBSCRIPTION_STATUSES } from './documents';
 import { companyIdSchema } from './ids';
 
@@ -90,10 +90,13 @@ export type LeaveCompanyInput = z.input<typeof leaveCompanyInputSchema>;
 export const leaveCompanyResultSchema = z.strictObject({ left: z.literal(true) });
 export type LeaveCompanyResult = z.infer<typeof leaveCompanyResultSchema>;
 
-/** The settings a manager edits here (D-067); the profile fields are updateCompany (D-058). */
+/**
+ * The settings a manager edits here (D-067, amended by D-070): "allow negative stock" and
+ * follow-up timing in days. Units are no longer edited here: the item form's "Other" adds to the
+ * company's list on the server (D-049, D-070). The profile fields are updateCompany (D-058).
+ */
 export const companySettingsChangesSchema = z
   .strictObject({
-    units: unitListSchema.optional(),
     allowNegativeStock: z.boolean().optional(),
     followUp: followUpSettingsSchema.optional(),
   })

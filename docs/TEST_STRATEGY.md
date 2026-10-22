@@ -193,10 +193,17 @@ Stress variants (nightly): 500–1,000 operations across 50 items; record retry 
 - **Checks:** axe on every screen.
 
 **Implemented (2026-10-21):** journey 2, settings part, in `tests/e2e/journey-2-settings.e2e.test.ts` (D-068):
-- **Saves:** a new unit with its precision, the negative-stock switch, follow-up timing, each checked in Firestore. A formula-like unit is refused in the browser and never sent.
-- **Two devices, same manager:** both edit the name; the second save gets the conflict choice, and **Save mine anyway** wins. Editing follow-up timing while the other device saves the profile rebases silently: exactly two calls (stale base, then the server's version), one version step, and neither change lost.
+- **Saves:** the negative-stock switch and follow-up timing in days, each checked in Firestore. No Units section, phone or address (D-070); a new company starts with the eight default units. 0 days is refused in the browser and never sent.
+- **Two devices, same manager:** both edit the name; the second save gets the conflict choice, and **Save mine anyway** wins. Editing follow-up timing while the other device saves the profile (its time zone) rebases silently: exactly two calls (stale base, then the server's version), one version step, and neither change lost.
 - **Banners:** trial ending in 3 days; trial over (settings and invites off, role changes off, revoke and remove still work); suspended (the settings page shows the suspended screen, members stays reachable).
 - **Also:** no sideways scroll at 360 px; the employee in the invite part opens `/c/settings/` and gets only the managers-only notice. Checks: axe on every state.
+
+**Settings simplification (D-070):**
+- **The tolerant read** (`packages/shared`): rounds up, clamps to 1–30, never changes its input, drops phone and address, and refuses mixed or garbage documents.
+- **Strict inputs:** the shared schemas refuse phone, address, units and hours.
+- **The migration** on the in-memory Firestore and on the emulator: dry run by default; guards; typed count; one transaction per company that changes only a company still in the old shape; idempotent; audited with field names only; nothing printed but counts and field names.
+- **The old shape still works before migrating:** invites, entitlement, both settings callables.
+- **The Activity page** renders old entries: hours, and phone or address dropped.
 
 **Implemented (2026-10-21):** journey 2, Activity part, in `tests/e2e/journey-2-activity.e2e.test.ts` (D-069 task 6):
 - **Own actions:** a manager renames the company, allows negative stock, invites and revokes. The Activity page then shows exactly those sentences, newest first, with the invitee's email, ending with "created the company (30-day free trial)".

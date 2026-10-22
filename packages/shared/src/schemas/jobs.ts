@@ -43,6 +43,7 @@ export const OPERATOR_ACTIONS = [
   'operator.trial_extended',
   'operator.suspended',
   'operator.unsuspended',
+  'operator.settings_migrated',
 ] as const;
 export type OperatorAction = (typeof OPERATOR_ACTIONS)[number];
 
@@ -54,18 +55,45 @@ const subscriptionStateSchema = z.strictObject({
   trialEndsAt: timestampSchema,
 });
 
-/** operatorAuditLog/{auditId} — DATABASE_SCHEMA §3.26. Server-only, immutable. */
-export const operatorAuditEntryDocSchema = z.strictObject({
-  action: z.enum(OPERATOR_ACTIONS),
+const operatorEntryBase = {
   companyId: companyIdSchema,
   /** The verified IAM principal that ran the script. */
   operatorEmail: z.email().max(254),
   reason: operatorReasonSchema,
-  before: subscriptionStateSchema,
-  after: subscriptionStateSchema,
   /** Shared with the company audit entry this mirrors. */
   requestId: requestIdSchema,
   companyAuditId: z.string().regex(/^[A-Za-z0-9]{1,128}$/),
   createdAt: timestampSchema,
+};
+
+/** The fields the D-070 settings migration changes; names only, never values. */
+export const MIGRATED_FIELDS = ['followUp', 'phone', 'address'] as const;
+
+/** An operator entry for a subscription change: extend, suspend, unsuspend (D-069). */
+export const subscriptionOperatorEntrySchema = z.strictObject({
+  action: z.enum(['operator.trial_extended', 'operator.suspended', 'operator.unsuspended']),
+  ...operatorEntryBase,
+  before: subscriptionStateSchema,
+  after: subscriptionStateSchema,
 });
+
+/** An operator entry for the D-070 settings migration: field names only, never values. */
+export const migrationOperatorEntrySchema = z.strictObject({
+  action: z.literal('operator.settings_migrated'),
+  ...operatorEntryBase,
+  /** Comma-separated names from MIGRATED_FIELDS. */
+  changedFields: z
+    .string()
+    .refine(
+      (value) =>
+        value !== '' &&
+        value.split(',').every((f) => (MIGRATED_FIELDS as readonly string[]).includes(f)),
+    ),
+});
+
+/** operatorAuditLog/{auditId} — DATABASE_SCHEMA §3.26. Server-only, immutable. */
+export const operatorAuditEntryDocSchema = z.discriminatedUnion('action', [
+  subscriptionOperatorEntrySchema,
+  migrationOperatorEntrySchema,
+]);
 export type OperatorAuditEntryDoc = z.infer<typeof operatorAuditEntryDocSchema>;

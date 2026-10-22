@@ -571,3 +571,54 @@ Run in this order, from the repo root. Nothing here changes a customer's access 
 - **The check printed nine `PASS` lines:** eight checks plus cleanup. An earlier report of "ten" was a miscount (owner).
 - **The job (step 5):** `firebase-schedule-sweepTrials-northamerica-northeast2`, `5 * * * *` (UTC), `ENABLED`.
 - **App Engine (step 4):** the deploy did not ask for an App Engine app (owner).
+
+## 12. Settings simplification: deploy, default units, migration (D-070, 2026-10-22)
+
+Run in this order, from the repo root, after the commits are pushed. Credentials are as in §11 step 1.
+
+**Why the order:** until the migration has run, `pilotbin-dev` companies still store follow-up timing in hours and may have a phone or address. The new code reads those through the shared tolerant read, so steps 1 to 3 never refuse an existing company.
+
+1. **Deploy the functions and the web app together.** Functions:
+   ```bash
+   pnpm exec firebase deploy --project dev --only functions
+   ```
+   - Rules and indexes are unchanged.
+   - Answer **No** to any function deletion, and tell me what it lists.
+   - **The web app:** use the same tree for your cloud-dev build (`pnpm dev:web:cloud`, or however you serve it). An old page against the new functions would only get `INVALID_INPUT` when saving hours, phone or address.
+2. **Check the old shape still works** before migrating. Open the settings page of an existing company:
+   - it loads;
+   - the follow-up fields show days (for example 24 hours shows as 1);
+   - no phone, address or Units section appears.
+
+   Save the stock switch once; it should say "Saved."
+3. **Give new companies the eight default units.** Dry run, then apply:
+   ```bash
+   node scripts/seed-config.mjs --project pilotbin-dev --set defaultUnits
+   node scripts/seed-config.mjs --project pilotbin-dev --set defaultUnits --apply
+   ```
+   - The dry run shows `defaultUnits` changing to each, pair, box, pack, case, roll (0), kg (3), litre (2).
+   - Existing companies are not touched: they keep their lists.
+   - Create a test company afterwards if you want to see the new list.
+4. **Migrate the companies.** Dry run first:
+   ```bash
+   pnpm operator migrate-company-settings --project pilotbin-dev
+   ```
+   - It prints only counts and field names: `Companies to migrate: N`, then `followUp: x, phone: y, address: z`.
+   - A `Left alone` line means a company that would still be invalid after conversion. Tell me the count; nothing is changed for it.
+
+   Then apply, in an interactive terminal, typing the number it shows:
+   ```bash
+   pnpm operator migrate-company-settings --project pilotbin-dev --apply
+   ```
+   - Expect `Done: migrated N, already migrated 0, left alone 0, failed 0.`
+   - Each migrated company gets an `operatorAuditLog` entry, plus a company entry its managers see in Activity as "Pilotbin moved follow-up timing to days, …", with field names only.
+5. **Confirm:**
+   - Run the dry run once more: it should say `Nothing to migrate.`
+   - In the console, open one migrated company: `settings.followUp` has `minDaysBeforeFirst`, `minDaysBetween` and `maxPerRequest`; there is no `phone` or `address`; `version` went up by one.
+   - Open that company's Activity page and find the migration entry.
+6. **Tell me:**
+   - the counts from the dry run and from `--apply`;
+   - any `Left alone` or `failed` count;
+   - any prompt you answered No to.
+
+   Then I remove the tolerant read and the migration command in a small follow-up commit (pre-launch checklist).

@@ -1,80 +1,31 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  companyAddressSchema,
-  companyPhoneSchema,
-  updateCompanyInputSchema,
-} from './company-profile';
+import { updateCompanyInputSchema } from './company-profile';
 import { platformConfigDocSchema } from './documents';
 import { validDocs } from './test-fixtures';
 
 const ID = '0123456789abcdef0123456789abcdef';
-const ADDRESS = {
-  line1: '12 Main St',
-  city: 'Toronto',
-  region: 'ON',
-  postalCode: 'M5V 2T6',
-  country: 'ca',
-};
-
-describe('companyPhoneSchema', () => {
-  it.each([
-    '+1 416-555-0100',
-    '(416) 555 0100',
-    '416.555.0100',
-    '+1 416 555 0100 ext. 12',
-    '555 0100 x7',
-  ])('accepts %s', (phone) => {
-    expect(companyPhoneSchema.safeParse(phone).success).toBe(true);
-  });
-
-  it('trims and collapses whitespace', () => {
-    expect(companyPhoneSchema.parse('  +1  416 555 0100 ')).toBe('+1 416 555 0100');
-  });
-
-  it.each([
-    ['letters', 'call me'],
-    ['too short', '12'],
-    ['too long', '1'.repeat(31)],
-    ['a control character', '416\u0000555'],
-    ['markup', '<b>416</b>'],
-  ])('rejects %s', (_label, phone) => {
-    expect(companyPhoneSchema.safeParse(phone).success).toBe(false);
-  });
-});
-
-describe('companyAddressSchema', () => {
-  it('trims every field and upper-cases the country', () => {
-    expect(
-      companyAddressSchema.parse({ ...ADDRESS, line1: '  12   Main St ', city: ' Toronto ' }),
-    ).toEqual({ ...ADDRESS, country: 'CA' });
-  });
-
-  it.each([
-    ['an unknown key', { ...ADDRESS, geo: '1,2' }],
-    ['a missing city', { ...ADDRESS, city: '   ' }],
-    ['a long line', { ...ADDRESS, line1: 'x'.repeat(101) }],
-    ['a bad country', { ...ADDRESS, country: 'Canada' }],
-    ['a bad postal code', { ...ADDRESS, postalCode: 'M5V/2T6' }],
-    ['a zero-width character', { ...ADDRESS, city: 'Tor​onto' }],
-  ])('rejects %s', (_label, address) => {
-    expect(companyAddressSchema.safeParse(address).success).toBe(false);
-  });
-});
-
 describe('updateCompanyInputSchema (D-058)', () => {
   const valid = { companyId: ID, expectedVersion: 1, changes: { name: 'Maple Hardware' } };
 
-  it('accepts the editable fields and null to clear phone or address', () => {
+  it('accepts name and time zone (D-070)', () => {
     expect(
       updateCompanyInputSchema.safeParse({
         ...valid,
-        changes: { name: 'X Co', timezone: 'UTC', phone: null, address: null },
+        changes: { name: 'X Co', timezone: 'UTC' },
       }).success,
     ).toBe(true);
+  });
+
+  it.each([
+    ['a phone number', { phone: '+1 416 555 0100' }],
+    ['a cleared phone', { phone: null }],
+    ['an address', { address: { line1: '12 Main St', city: 'Toronto', country: 'CA' } }],
+    ['a cleared address', { address: null }],
+  ])('refuses %s: phone and address were removed (D-070)', (_label, extra) => {
     expect(
-      updateCompanyInputSchema.safeParse({ ...valid, changes: { address: ADDRESS } }).success,
-    ).toBe(true);
+      updateCompanyInputSchema.safeParse({ ...valid, changes: { name: 'X Co', ...extra } }).success,
+    ).toBe(false);
   });
 
   it.each([

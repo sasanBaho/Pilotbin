@@ -1,8 +1,6 @@
 import type {
-  CompanyAddress,
   CompanyDoc,
   FollowUpSettings,
-  Unit,
   UpdateCompanyInput,
   UpdateCompanyResult,
   UpdateCompanySettingsInput,
@@ -11,20 +9,18 @@ import type {
 import { callableErrorCode } from '../../lib/errors/callable-error';
 
 /**
- * The settings page's four sections (D-068 §5) and how a save meets a concurrent edit. Both
+ * The settings page's three sections (D-068 §5, simplified by D-070: no units, no phone or
+ * address, follow-up in days) and how a save meets a concurrent edit. Both
  * callables check one shared company `version`; each section remembers the version and values it
  * started from (its base) and sends only its own fields.
  */
 export interface ProfileValues {
   name: string;
   timezone: string;
-  phone: string | null;
-  address: CompanyAddress | null;
 }
 
 export interface SectionValues {
   profile: ProfileValues;
-  units: Unit[];
   stock: boolean;
   followUp: FollowUpSettings;
 }
@@ -37,21 +33,15 @@ export interface Versioned<V> {
 }
 
 export function sectionValues(company: CompanyDoc): SectionValues {
-  const { minHoursBeforeFirst, minHoursBetween, maxPerRequest } = company.settings.followUp;
+  const { minDaysBeforeFirst, minDaysBetween, maxPerRequest } = company.settings.followUp;
   return {
-    profile: {
-      name: company.name,
-      timezone: company.timezone,
-      phone: company.phone ?? null,
-      address: company.address ?? null,
-    },
-    units: company.settings.units.map(({ label, precision }) => ({ label, precision })),
+    profile: { name: company.name, timezone: company.timezone },
     stock: company.settings.allowNegativeStock,
-    followUp: { minHoursBeforeFirst, minHoursBetween, maxPerRequest },
+    followUp: { minDaysBeforeFirst, minDaysBetween, maxPerRequest },
   };
 }
 
-/** Key order and absent optional fields don't matter; array order does (units are a list). */
+/** Key order and absent optional fields don't matter; array order does. */
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
   if (value !== null && typeof value === 'object') {
@@ -72,18 +62,13 @@ export function sameValues(a: unknown, b: unknown): boolean {
 type ProfileChanges = UpdateCompanyInput['changes'];
 type SettingsChanges = UpdateCompanySettingsInput['changes'];
 
-/** Only the profile fields that differ; null clears phone or address. */
+/** Only the profile fields that differ. */
 export function profileChanges(from: ProfileValues, to: ProfileValues): ProfileChanges | null {
   const changes: ProfileChanges = {};
   if (from.name !== to.name) changes.name = to.name;
   if (from.timezone !== to.timezone) changes.timezone = to.timezone;
-  if (from.phone !== to.phone) changes.phone = to.phone;
-  if (!sameValues(from.address, to.address)) changes.address = to.address;
   return Object.keys(changes).length === 0 ? null : changes;
 }
-
-export const unitsChanges = (from: Unit[], to: Unit[]): SettingsChanges | null =>
-  sameValues(from, to) ? null : { units: to };
 
 export const stockChanges = (from: boolean, to: boolean): SettingsChanges | null =>
   from === to ? null : { allowNegativeStock: to };

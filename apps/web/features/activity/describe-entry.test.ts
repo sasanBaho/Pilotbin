@@ -52,11 +52,45 @@ describe('one sentence per action, from allowlisted fields only', () => {
         timezoneFrom: 'America/Toronto',
         timezoneTo: 'America/St_Johns',
       }),
-      'Alice Manager | renamed the company from “Acme” to “Maple”, changed the time zone from America/Toronto to America/St Johns, changed the phone number and changed the address',
+      'Alice Manager | renamed the company from “Acme” to “Maple” and changed the time zone from America/Toronto to America/St Johns',
     ],
+    // Phone and address were removed (D-070): old entries naming only them say this.
     [
       entry('company.updated', { changedFields: 'phone' }),
-      'Alice Manager | changed the phone number',
+      'Alice Manager | updated the company details',
+    ],
+    [
+      entry('company.updated', { changedFields: 'phone,address' }),
+      'Alice Manager | updated the company details',
+    ],
+    [
+      entry('company.updated', { changedFields: 'name,phone', nameFrom: 'A Co', nameTo: 'B Co' }),
+      'Alice Manager | renamed the company from “A Co” to “B Co”',
+    ],
+    // Follow-up timing in whole days (D-070), and old entries in hours, which are permanent.
+    [
+      entry('company.settings_updated', {
+        changedFields: 'followUp',
+        followUpFrom: '1d/1d/5',
+        followUpTo: '2d/1d/3',
+      }),
+      'Alice Manager | changed follow-up timing (1d/1d/5 → 2d/1d/3)',
+    ],
+    [
+      entry(
+        'operator.settings_migrated',
+        { changedFields: 'followUp,phone,address' },
+        { actorType: 'operator', actorUid: undefined },
+      ),
+      'Pilotbin | moved follow-up timing to days, removed the phone number and removed the address',
+    ],
+    [
+      entry(
+        'operator.settings_migrated',
+        { changedFields: 'phone' },
+        { actorType: 'operator', actorUid: undefined },
+      ),
+      'Pilotbin | removed the phone number',
     ],
     [
       entry('company.settings_updated', {
