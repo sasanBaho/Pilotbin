@@ -198,6 +198,18 @@ Stress variants (nightly): 500–1,000 operations across 50 items; record retry 
 - **Banners:** trial ending in 3 days; trial over (settings and invites off, role changes off, revoke and remove still work); suspended (the settings page shows the suspended screen, members stays reachable).
 - **Also:** no sideways scroll at 360 px; the employee in the invite part opens `/c/settings/` and gets only the managers-only notice. Checks: axe on every state.
 
+**Implemented (2026-10-21):** journey 2, Activity part, in `tests/e2e/journey-2-activity.e2e.test.ts` (D-069 task 6):
+- **Own actions:** a manager renames the company, allows negative stock, invites and revokes. The Activity page then shows exactly those sentences, newest first, with the invitee's email, ending with "created the company (30-day free trial)".
+- **Paging:** 30 seeded entries, 12 of them sharing one timestamp across the 25-entry page boundary. **Load older entries** brings the rest with no repeats or gaps, and **Refresh** returns to the newest 25.
+- **Employee:** no Activity link; opening `/c/activity/` shows only the notice.
+- **Also:** no sideways scroll at 360 px; axe on every state.
+- **The query itself on the emulator** (`tests/integration/activity-paging.test.ts`):
+  - order and document-ID tie-break, with no repeats or gaps;
+  - a page of exactly 25, followed by an empty page;
+  - malformed entries counted, never returned;
+  - the same `permission-denied` for an employee, a manager of another company, an outsider, a removed manager, forged claims, and a company that doesn't exist;
+  - invite emails readable only by managers.
+
 Critical journeys (each runs on mobile and desktop viewports):
 1. Sign up → verify (emulator) → create company → see trial banner/dashboard.
 2. Invite employee → accept in second browser context → employee sees inventory, cannot see manager screens/actions.

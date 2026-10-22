@@ -1,0 +1,198 @@
+import type { AuditEntryDoc } from '@pilotbin/shared';
+
+import { formatShortDate } from '../../lib/format/dates';
+
+/**
+ * One audit entry as a sentence for the Activity page (D-069 task 6). Built only from the fields
+ * allowlisted per action below. Never shown: requestId, actorUid, targetId, invite IDs, or any
+ * metadata not named here. An action this page doesn't know shows only its server-written
+ * summary.
+ */
+export interface Described {
+  /** Who did it, shown first and bold; absent for sentences that stand alone. */
+  actor?: string;
+  text: string;
+  /** For a standalone summary: who did it, shown after the text. */
+  by?: string;
+}
+
+export interface DescribeContext {
+  /** The invited email for an invite ID, when that invite can still be read. */
+  inviteEmail: (inviteId: string) => string | undefined;
+  timeZone: string | null;
+}
+
+const PILOTBIN = 'Pilotbin';
+const ROLE = { manager: 'a manager', employee: 'an employee' } as const;
+const ALREADY_MEMBER = 'Used an invitation (already a member)';
+
+const str = (value: unknown): string | undefined =>
+  typeof value === 'string' && value !== '' ? value : undefined;
+const num = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+const role = (value: unknown): string | undefined =>
+  value === 'manager' || value === 'employee' ? ROLE[value] : undefined;
+
+/** "a", "a and b", "a, b and c". */
+function list(parts: string[]): string {
+  if (parts.length <= 1) return parts.join('');
+  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1) ?? ''}`;
+}
+
+/** "24h/24h/5" (as the server writes follow-up timing) or nothing. */
+const followUp = (value: unknown) =>
+  typeof value === 'string' && /^\d{1,3}h\/\d{1,3}h\/\d{1,2}$/.test(value) ? value : undefined;
+
+function actorOf(entry: AuditEntryDoc): string {
+  if (entry.actorType !== 'user') return PILOTBIN;
+  return entry.actorName ?? 'Someone';
+}
+
+export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): Described {
+  const m = entry.metadata;
+  const actor = actorOf(entry);
+  const invited = (fallback: string, known: (email: string) => string) => {
+    const id = str(m['inviteId']);
+    const email = id === undefined ? undefined : context.inviteEmail(id);
+    return email === undefined ? fallback : known(email);
+  };
+
+  switch (entry.action) {
+    case 'company.created': {
+      const days = num(m['trialDays']);
+      return {
+        actor,
+        text:
+          days !== undefined && days > 0
+            ? `created the company (${String(days)}-day free trial)`
+            : 'created the company',
+      };
+    }
+    case 'company.updated': {
+      const fields = (str(m['changedFields']) ?? '').split(',');
+      const parts: string[] = [];
+      const nameFrom = str(m['nameFrom']);
+      const nameTo = str(m['nameTo']);
+      if (fields.includes('name')) {
+        parts.push(
+          nameFrom !== undefined && nameTo !== undefined
+            ? `renamed the company from “${nameFrom}” to “${nameTo}”`
+            : 'renamed the company',
+        );
+      }
+      const zoneFrom = str(m['timezoneFrom']);
+      const zoneTo = str(m['timezoneTo']);
+      if (fields.includes('timezone')) {
+        parts.push(
+          zoneFrom !== undefined && zoneTo !== undefined
+            ? `changed the time zone from ${zoneFrom.replaceAll('_', ' ')} to ${zoneTo.replaceAll('_', ' ')}`
+            : 'changed the time zone',
+        );
+      }
+      // Phone and address values are never in the audit log (D-058): field names only.
+      if (fields.includes('phone')) parts.push('changed the phone number');
+      if (fields.includes('address')) parts.push('changed the address');
+      return { actor, text: parts.length > 0 ? list(parts) : 'updated the company details' };
+    }
+    case 'company.settings_updated': {
+      const fields = (str(m['changedFields']) ?? '').split(',');
+      const parts: string[] = [];
+      if (fields.includes('units')) {
+        const from = num(m['unitCountFrom']);
+        const to = num(m['unitCountTo']);
+        parts.push(
+          from !== undefined && to !== undefined
+            ? `changed the units (${String(from)} → ${String(to)})`
+            : 'changed the units',
+        );
+      }
+      if (fields.includes('allowNegativeStock')) {
+        const to = m['allowNegativeStockTo'];
+        parts.push(
+          to === true
+            ? 'allowed stock to go below zero'
+            : to === false
+              ? 'stopped stock from going below zero'
+              : 'changed whether stock can go below zero',
+        );
+      }
+      if (fields.includes('followUp')) {
+        const from = followUp(m['followUpFrom']);
+        const to = followUp(m['followUpTo']);
+        parts.push(
+          from !== undefined && to !== undefined
+            ? `changed follow-up timing (${from} → ${to})`
+            : 'changed follow-up timing',
+        );
+      }
+      return { actor, text: parts.length > 0 ? list(parts) : 'updated the company settings' };
+    }
+    case 'invite.created': {
+      const as = role(m['role']);
+      const suffix = as === undefined ? '' : ` as ${as}`;
+      return {
+        actor,
+        text: invited(`invited someone${suffix}`, (email) => `invited ${email}${suffix}`),
+      };
+    }
+    case 'invite.replaced':
+      return {
+        actor,
+        text: invited(
+          'replaced an invite with a new link',
+          (email) => `replaced the invite for ${email} with a new link`,
+        ),
+      };
+    case 'invite.revoked':
+      return {
+        actor,
+        text: invited('revoked an invite', (email) => `revoked the invite for ${email}`),
+      };
+    case 'invite.accepted': {
+      if (entry.summary === ALREADY_MEMBER)
+        return { actor, text: 'used an invite (already a member)' };
+      const as = role(m['role']);
+      return { actor, text: as === undefined ? 'joined the company' : `joined as ${as}` };
+    }
+    case 'member.role_changed': {
+      const to = role(m['to']);
+      const self = entry.actorUid !== undefined && entry.actorUid === entry.targetId;
+      const target = self ? 'themselves' : (str(m['targetName']) ?? 'a member');
+      return {
+        actor,
+        text: to === undefined ? `changed the role of ${target}` : `made ${target} ${to}`,
+      };
+    }
+    case 'member.removed':
+      return { actor, text: `removed ${str(m['targetName']) ?? 'a member'}` };
+    case 'member.left':
+      return { actor, text: 'left the company' };
+    case 'billing.trial_expired':
+      return { text: 'The free trial ended' };
+    case 'operator.trial_extended': {
+      const to = num(m['trialEndsAtTo']);
+      return {
+        actor: PILOTBIN,
+        text:
+          to === undefined
+            ? 'extended the free trial'
+            : `extended the free trial to ${formatShortDate(to, context.timeZone)}`,
+      };
+    }
+    case 'operator.suspended':
+      return { actor: PILOTBIN, text: 'suspended access to the company' };
+    case 'operator.unsuspended':
+      return { actor: PILOTBIN, text: 'restored access to the company' };
+    default:
+      // Unknown to this page: the server-written summary only, never the metadata.
+      return { text: entry.summary, by: actor };
+  }
+}
+
+/** Invite IDs whose email a page of entries needs (created, replaced, revoked). */
+export function inviteIdsToLookUp(entries: readonly AuditEntryDoc[]): string[] {
+  return entries
+    .filter((e) => ['invite.created', 'invite.replaced', 'invite.revoked'].includes(e.action))
+    .map((e) => str(e.metadata['inviteId']))
+    .filter((id): id is string => id !== undefined && /^[A-Za-z0-9]{1,128}$/.test(id));
+}

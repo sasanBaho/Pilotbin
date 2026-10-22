@@ -11,6 +11,7 @@ const COMPANY_PAGES = {
   dashboard: '/c/dashboard/',
   members: '/c/members/',
   settings: '/c/settings/',
+  activity: '/c/activity/',
 } as const;
 
 export type CompanyPage = keyof typeof COMPANY_PAGES;

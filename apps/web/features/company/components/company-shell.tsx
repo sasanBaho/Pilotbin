@@ -14,11 +14,15 @@ import { AccountActions } from './account-actions';
 import { BlockedScreen } from './blocked-screen';
 import { TrialBanner } from './trial-banner';
 
-/** Settings is offered to managers only (D-068 decision 11); the page and server check again. */
+/**
+ * Settings and Activity are offered to managers only (D-068 decision 11, D-069 decision 10); the
+ * pages and the server (callables, rules) check again.
+ */
 const NAV: Array<{ page: CompanyPage; label: string; managersOnly?: true }> = [
   { page: 'dashboard', label: 'Dashboard' },
   { page: 'members', label: 'Members' },
   { page: 'settings', label: 'Settings', managersOnly: true },
+  { page: 'activity', label: 'Activity', managersOnly: true },
 ];
 
 /**

@@ -100,7 +100,7 @@ describe('company navigation (D-068 decision 11)', () => {
     await screen.findByText('entitlement: ready');
     await expectNoAxeViolations(container);
   });
-  it('Settings is linked for managers only, and marked current on the settings page', async () => {
+  it('Settings and Activity are linked for managers only; Settings is current on its page', async () => {
     state.pathname = '/c/settings/';
     const manager = renderShell('manager');
     const settings = within(screen.getByRole('navigation', { name: 'Company' })).getByRole('link', {
@@ -108,6 +108,15 @@ describe('company navigation (D-068 decision 11)', () => {
     });
     expect(settings.getAttribute('href')).toBe(`/c/settings/?company=${C}`);
     expect(settings.getAttribute('aria-current')).toBe('page');
+    const managerNav = screen.getByRole('navigation', { name: 'Company' });
+    expect(
+      within(managerNav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Dashboard', 'Members', 'Settings', 'Activity']);
+    expect(within(managerNav).getByRole('link', { name: 'Activity' }).getAttribute('href')).toBe(
+      `/c/activity/?company=${C}`,
+    );
     await screen.findByText('entitlement: ready');
     manager.unmount();
 

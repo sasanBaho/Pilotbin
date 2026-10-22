@@ -1,0 +1,224 @@
+'use client';
+
+import type { CompanyId } from '@pilotbin/shared';
+import type { QueryDocumentSnapshot } from 'firebase/firestore';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { Button } from '../../../components/ui/button';
+import { FormAlert } from '../../../components/ui/form-alert';
+import { formatDateTime } from '../../../lib/format/dates';
+import { useActiveCompany } from '../../company/company-context';
+import { useCompanyHeader } from '../../company/queries/use-company-name';
+import { loadActivityPage, loadInviteEmails } from '../api/activity-client';
+import type { ActivityEntry } from '../api/audit-page';
+import { describeEntry, inviteIdsToLookUp } from '../describe-entry';
+
+export const ACTIVITY_MESSAGES = {
+  managersOnly: 'Only managers can see the activity log.',
+  denied: 'You no longer have permission to see this.',
+  failed: "We couldn't load the activity. Check your connection and try again.",
+  empty: 'No activity yet.',
+  end: "That's everything.",
+} as const;
+
+/**
+ * /c/activity/ (D-069 task 6): the company's audit log for its managers, newest first, 25 at a
+ * time with "Load older entries" and a Refresh button; one-time reads, no filters. An employee
+ * gets a notice and nothing is read. Security Rules are the real gate: only active managers of
+ * the company can read its audit log.
+ */
+export function ActivityView() {
+  const { companyId, role } = useActiveCompany();
+  return (
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      {role === 'manager' ? (
+        <Activity companyId={companyId} />
+      ) : (
+        <>
+          <h1 className="text-2xl leading-tight font-bold text-fg sm:text-3xl">Activity</h1>
+          <FormAlert tone="info">{ACTIVITY_MESSAGES.managersOnly}</FormAlert>
+        </>
+      )}
+    </main>
+  );
+}
+
+type Status = 'loading' | 'ready' | 'denied' | 'failed';
+
+const isDenied = (error: unknown) =>
+  (error as { code?: unknown } | null)?.code === 'permission-denied';
+
+function Activity({ companyId }: { companyId: CompanyId }) {
+  const { timeZone } = useCompanyHeader(companyId);
+  const [status, setStatus] = useState<Status>('loading');
+  const [entries, setEntries] = useState<ActivityEntry[]>([]);
+  const [emails, setEmails] = useState<ReadonlyMap<string, string>>(new Map());
+  const [malformed, setMalformed] = useState(0);
+  const [cursor, setCursor] = useState<QueryDocumentSnapshot | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreFailed, setMoreFailed] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  /** Bumped by Refresh, so a slower answer from before it is ignored. */
+  const generation = useRef(0);
+  const focusId = useRef<string | null>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+
+  /** Looks up the invite emails a page needs and adds them to what is known. */
+  const withEmails = useCallback(
+    async (page: ActivityEntry[]) => {
+      const ids = inviteIdsToLookUp(page.map((e) => e.entry));
+      if (ids.length === 0) return new Map<string, string>();
+      return loadInviteEmails(companyId, ids);
+    },
+    [companyId],
+  );
+
+  const loadFirst = useCallback(async () => {
+    generation.current += 1;
+    const mine = generation.current;
+    setStatus('loading');
+    setMoreFailed(null);
+    try {
+      const page = await loadActivityPage(companyId, null);
+      const found = await withEmails(page.entries);
+      if (mine !== generation.current) return;
+      setEntries(page.entries);
+      setEmails(found);
+      setMalformed(page.malformed);
+      setCursor(page.cursor);
+      setStatus('ready');
+      setAnnouncement(
+        page.entries.length === 0
+          ? ACTIVITY_MESSAGES.empty
+          : `Showing the latest ${String(page.entries.length)} entries.`,
+      );
+    } catch (error) {
+      if (mine !== generation.current) return;
+      setStatus(isDenied(error) ? 'denied' : 'failed');
+    }
+  }, [companyId, withEmails]);
+
+  useEffect(() => {
+    void loadFirst();
+  }, [loadFirst]);
+
+  async function loadOlder() {
+    if (cursor === null || loadingMore) return;
+    const mine = generation.current;
+    setLoadingMore(true);
+    setMoreFailed(null);
+    try {
+      const page = await loadActivityPage(companyId, cursor);
+      const found = await withEmails(page.entries);
+      if (mine !== generation.current) return;
+      setEntries((current) => [...current, ...page.entries]);
+      setEmails((current) => new Map([...current, ...found]));
+      setMalformed((n) => n + page.malformed);
+      setCursor(page.cursor);
+      focusId.current = page.entries[0]?.id ?? null;
+      setAnnouncement(
+        page.entries.length === 0
+          ? ACTIVITY_MESSAGES.end
+          : `Loaded ${String(page.entries.length)} older entries.`,
+      );
+    } catch (error) {
+      if (mine !== generation.current) return;
+      setMoreFailed(isDenied(error) ? ACTIVITY_MESSAGES.denied : ACTIVITY_MESSAGES.failed);
+    } finally {
+      if (mine === generation.current) setLoadingMore(false);
+    }
+  }
+
+  // After "Load older entries", focus the first entry that arrived.
+  useEffect(() => {
+    if (focusId.current === null) return;
+    const id = focusId.current;
+    [...(listRef.current?.querySelectorAll<HTMLElement>('[data-entry-id]') ?? [])]
+      .find((item) => item.dataset['entryId'] === id)
+      ?.focus();
+    focusId.current = null;
+  }, [entries]);
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl leading-tight font-bold text-fg sm:text-3xl">Activity</h1>
+        <Button
+          variant="secondary"
+          className="sm:w-auto"
+          busy={status === 'loading'}
+          onClick={() => void loadFirst()}
+        >
+          {status === 'loading' ? 'Refreshing…' : 'Refresh'}
+        </Button>
+      </div>
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
+
+      {status === 'loading' && entries.length === 0 ? (
+        <p className="text-fg-muted">Loading activity…</p>
+      ) : null}
+      {status === 'denied' ? <FormAlert tone="error">{ACTIVITY_MESSAGES.denied}</FormAlert> : null}
+      {status === 'failed' ? <FormAlert tone="error">{ACTIVITY_MESSAGES.failed}</FormAlert> : null}
+      {status === 'ready' && entries.length === 0 ? (
+        <p className="text-fg-muted">{ACTIVITY_MESSAGES.empty}</p>
+      ) : null}
+
+      {(status === 'ready' || status === 'loading') && entries.length > 0 ? (
+        <>
+          <ol ref={listRef} aria-label="Activity, newest first" className="flex flex-col gap-2">
+            {entries.map(({ id, entry }) => {
+              const described = describeEntry(entry, {
+                inviteEmail: (inviteId) => emails.get(inviteId),
+                timeZone,
+              });
+              const at = entry.createdAt.toMillis();
+              return (
+                <li
+                  key={id}
+                  data-entry-id={id}
+                  tabIndex={-1}
+                  className="flex flex-col gap-1 rounded-control border border-border bg-surface p-4"
+                >
+                  <p className="break-words text-fg">
+                    {described.actor === undefined ? null : (
+                      <strong className="font-semibold">{described.actor} </strong>
+                    )}
+                    {described.text}
+                    {described.by === undefined ? null : (
+                      <span className="text-fg-muted"> · by {described.by}</span>
+                    )}
+                  </p>
+                  <time dateTime={new Date(at).toISOString()} className="text-sm text-fg-muted">
+                    {formatDateTime(at, timeZone)}
+                  </time>
+                </li>
+              );
+            })}
+          </ol>
+          {malformed > 0 ? (
+            <p className="text-sm text-fg-muted">
+              {malformed === 1
+                ? "1 entry couldn't be shown."
+                : `${String(malformed)} entries couldn't be shown.`}
+            </p>
+          ) : null}
+          {moreFailed !== null ? <FormAlert tone="error">{moreFailed}</FormAlert> : null}
+          {cursor !== null ? (
+            <Button
+              variant="secondary"
+              className="sm:w-auto sm:self-start"
+              busy={loadingMore}
+              onClick={() => void loadOlder()}
+            >
+              {loadingMore ? 'Loading…' : 'Load older entries'}
+            </Button>
+          ) : (
+            <p className="text-sm text-fg-muted">{ACTIVITY_MESSAGES.end}</p>
+          )}
+        </>
+      ) : null}
+    </>
+  );
+}

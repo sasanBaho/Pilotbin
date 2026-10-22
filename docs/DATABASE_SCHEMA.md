@@ -386,6 +386,7 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 | Recent activity | `stockMovements` order by `createdAt desc` limit 20 | |
 | Manager request queue | `purchaseRequests` where `status=='pending'` order by `createdAt desc` | |
 | My reports | `purchaseRequests` where `requestedBy==uid` order by `createdAt desc` | any member may also list all requests |
+| Activity page (managers) | `auditLog` order by `createdAt desc`, `__name__ desc` limit 25, `startAfter(last document)` | automatic single-field index on `createdAt`; ties never repeat or skip (D-069) |
 | Inbox | `notifications` where `recipientUid==uid` order by `createdAt desc` limit 30 | unread count via `count()` with `isRead==false` |
 | Trial sweep (server) | collection group `billing` where `status=='trialing'` and `trialEndsAt<=now` | batched, paged |
 | Export (server) | paged reads by `__name__` per collection | uses Admin SDK; off-peak |

@@ -1,0 +1,243 @@
+import type { AuditEntryDoc } from '@pilotbin/shared';
+import { describe, expect, it } from 'vitest';
+
+import { describeEntry, inviteIdsToLookUp, type DescribeContext } from './describe-entry';
+
+const ts = (ms: number) => ({ toMillis: () => ms, seconds: Math.floor(ms / 1000), nanoseconds: 0 });
+const REQUEST_ID = '8f14e45f-ceea-467a-9575-0a0a0a0a0a0a';
+const UID = 'aliceUid0000000000000001';
+const TARGET = 'erinUid00000000000000002';
+
+function entry(action: string, metadata: AuditEntryDoc['metadata'] = {}, extra: object = {}) {
+  return {
+    action,
+    actorType: 'user',
+    actorUid: UID,
+    actorName: 'Alice Manager',
+    targetType: 'member',
+    targetId: TARGET,
+    summary: 'Server summary',
+    metadata,
+    requestId: REQUEST_ID,
+    createdAt: ts(Date.UTC(2026, 9, 21, 18, 5)),
+    ...extra,
+  } as unknown as AuditEntryDoc;
+}
+
+const EMAILS = new Map([['inviteAAAAAAAAAAAAAAA1', 'pat@example.com']]);
+const context: DescribeContext = {
+  inviteEmail: (id) => EMAILS.get(id),
+  timeZone: 'America/Toronto',
+};
+const say = (e: AuditEntryDoc) => {
+  const d = describeEntry(e, context);
+  return [d.actor, d.text, d.by].filter(Boolean).join(' | ');
+};
+
+describe('one sentence per action, from allowlisted fields only', () => {
+  it.each([
+    [
+      entry('company.created', { trialDays: 30, trial: 'first', planId: 'trial' }),
+      'Alice Manager | created the company (30-day free trial)',
+    ],
+    [
+      entry('company.created', { trialDays: 0, trial: 'repeat', planId: 'trial' }),
+      'Alice Manager | created the company',
+    ],
+    [
+      entry('company.updated', {
+        changedFields: 'name,timezone,phone,address',
+        nameFrom: 'Acme',
+        nameTo: 'Maple',
+        timezoneFrom: 'America/Toronto',
+        timezoneTo: 'America/St_Johns',
+      }),
+      'Alice Manager | renamed the company from “Acme” to “Maple”, changed the time zone from America/Toronto to America/St Johns, changed the phone number and changed the address',
+    ],
+    [
+      entry('company.updated', { changedFields: 'phone' }),
+      'Alice Manager | changed the phone number',
+    ],
+    [
+      entry('company.settings_updated', {
+        changedFields: 'units,allowNegativeStock,followUp',
+        unitCountFrom: 52,
+        unitCountTo: 53,
+        allowNegativeStockFrom: false,
+        allowNegativeStockTo: true,
+        followUpFrom: '24h/24h/5',
+        followUpTo: '48h/24h/5',
+      }),
+      'Alice Manager | changed the units (52 → 53), allowed stock to go below zero and changed follow-up timing (24h/24h/5 → 48h/24h/5)',
+    ],
+    [
+      entry('company.settings_updated', {
+        changedFields: 'allowNegativeStock',
+        allowNegativeStockTo: false,
+      }),
+      'Alice Manager | stopped stock from going below zero',
+    ],
+    [
+      entry('invite.created', { inviteId: 'inviteAAAAAAAAAAAAAAA1', role: 'employee' }),
+      'Alice Manager | invited pat@example.com as an employee',
+    ],
+    [
+      entry('invite.replaced', { inviteId: 'inviteAAAAAAAAAAAAAAA1', role: 'manager' }),
+      'Alice Manager | replaced the invite for pat@example.com with a new link',
+    ],
+    [
+      entry('invite.revoked', { inviteId: 'inviteAAAAAAAAAAAAAAA1', role: 'employee' }),
+      'Alice Manager | revoked the invite for pat@example.com',
+    ],
+    [
+      entry(
+        'invite.accepted',
+        { inviteId: 'inviteAAAAAAAAAAAAAAA1', role: 'manager' },
+        { actorName: 'Erin Employee' },
+      ),
+      'Erin Employee | joined as a manager',
+    ],
+    [
+      entry(
+        'invite.accepted',
+        { inviteId: 'x', role: 'employee' },
+        { actorName: 'Erin Employee', summary: 'Used an invitation (already a member)' },
+      ),
+      'Erin Employee | used an invite (already a member)',
+    ],
+    [
+      entry('member.role_changed', {
+        from: 'employee',
+        to: 'manager',
+        targetName: 'Erin Employee',
+      }),
+      'Alice Manager | made Erin Employee a manager',
+    ],
+    [
+      entry(
+        'member.role_changed',
+        { from: 'manager', to: 'employee', targetName: 'Alice Manager' },
+        { targetId: UID },
+      ),
+      'Alice Manager | made themselves an employee',
+    ],
+    [
+      entry('member.removed', { role: 'employee', targetName: 'Erin Employee' }),
+      'Alice Manager | removed Erin Employee',
+    ],
+    [
+      entry('member.left', { role: 'employee' }, { actorName: 'Erin Employee' }),
+      'Erin Employee | left the company',
+    ],
+    [
+      entry(
+        'billing.trial_expired',
+        { trialEndsAt: 1 },
+        { actorType: 'system', actorUid: undefined, actorName: 'Pilotbin' },
+      ),
+      'The free trial ended',
+    ],
+    [
+      entry(
+        'operator.trial_extended',
+        {
+          statusFrom: 'trial_expired',
+          trialEndsAtFrom: 1,
+          trialEndsAtTo: Date.UTC(2026, 11, 1, 4, 59),
+        },
+        { actorType: 'operator', actorUid: undefined, actorName: 'Pilotbin' },
+      ),
+      'Pilotbin | extended the free trial to Mon 30 Nov',
+    ],
+    [
+      entry(
+        'operator.suspended',
+        { statusFrom: 'trialing' },
+        { actorType: 'operator', actorUid: undefined },
+      ),
+      'Pilotbin | suspended access to the company',
+    ],
+    [
+      entry(
+        'operator.unsuspended',
+        { statusTo: 'trialing' },
+        { actorType: 'operator', actorUid: undefined },
+      ),
+      'Pilotbin | restored access to the company',
+    ],
+  ])('%#', (e, sentence) => {
+    expect(say(e)).toBe(sentence);
+  });
+});
+
+describe('invites that are gone', () => {
+  it.each([
+    ['invite.created', 'Alice Manager | invited someone as an employee'],
+    ['invite.replaced', 'Alice Manager | replaced an invite with a new link'],
+    ['invite.revoked', 'Alice Manager | revoked an invite'],
+  ])('%s falls back to wording without the email', (action, sentence) => {
+    expect(say(entry(action, { inviteId: 'goneBBBBBBBBBBBBBBBB2', role: 'employee' }))).toBe(
+      sentence,
+    );
+  });
+});
+
+describe('never shown', () => {
+  const sentinels = { requestId: REQUEST_ID, actorUid: UID, targetId: TARGET };
+  it.each([
+    'company.created',
+    'company.updated',
+    'company.settings_updated',
+    'invite.created',
+    'invite.revoked',
+    'invite.accepted',
+    'member.role_changed',
+    'member.removed',
+    'member.left',
+    'billing.trial_expired',
+    'operator.trial_extended',
+    'some.future_action',
+  ])('%s: no request ID, uid, target ID, invite ID or unlisted metadata', (action) => {
+    const text = say(
+      entry(action, {
+        inviteId: 'inviteAAAAAAAAAAAAAAA1',
+        role: 'employee',
+        secretKey: 'SECRET-VALUE',
+        targetName: 'Erin Employee',
+        changedFields: 'name',
+      }),
+    );
+    for (const value of [...Object.values(sentinels), 'inviteAAAAAAAAAAAAAAA1', 'SECRET-VALUE']) {
+      expect(text).not.toContain(value);
+    }
+  });
+
+  it('an unknown action shows only its server summary, with who', () => {
+    expect(describeEntry(entry('some.future_action', { detail: 'hidden' }), context)).toEqual({
+      text: 'Server summary',
+      by: 'Alice Manager',
+    });
+  });
+
+  it('a user entry without a name says "Someone"', () => {
+    expect(say(entry('member.left', {}, { actorName: undefined }))).toBe(
+      'Someone | left the company',
+    );
+  });
+});
+
+describe('inviteIdsToLookUp', () => {
+  it('only the invites whose sentence names the email, with well-formed IDs', () => {
+    expect(
+      inviteIdsToLookUp([
+        entry('invite.created', { inviteId: 'a1' }),
+        entry('invite.replaced', { inviteId: 'b2' }),
+        entry('invite.revoked', { inviteId: 'c3' }),
+        entry('invite.accepted', { inviteId: 'd4' }),
+        entry('member.removed', { inviteId: 'e5' }),
+        entry('invite.created', { inviteId: '../x' }),
+        entry('invite.created', {}),
+      ]),
+    ).toEqual(['a1', 'b2', 'c3']);
+  });
+});

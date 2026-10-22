@@ -841,6 +841,12 @@ The design note for Phase 2 tasks 7 and 6 was approved with these answers. Task 
     - PASS needs a later line with expired 0 and failed 0, and the company unchanged.
     - Log reads happen at most every 10 seconds; 429 and 5xx back off (doubling, up to 60 s) and are never a verdict.
     - A deadline reached while throttled reports `logs-throttled`; no qualifying line reports `no-ending-run-log` or `no-quiet-run-log`.
+- **Activity page (task 6, built 2026-10-21):**
+  - **Where and who:** `/c/activity/`, labelled "Activity" in the company navigation for managers only. An employee who opens it gets "Only managers can see the activity log." and nothing is read. The rules (active managers only) are the real gate: an employee, a removed manager, a manager of another company, and anyone asking about a company that doesn't exist all get the same `permission-denied`.
+  - **Paging:** 25 entries at a time, ordered by `createdAt` descending then document ID descending. **Load older entries** starts after the last *document* of the previous page, so entries with equal timestamps never repeat or vanish (a cursor on the timestamp alone would skip them; tested and mutation-checked). **Refresh** reads the first page again; an older page that answers after a Refresh is ignored. One-time reads, no filters. The automatic single-field index on `createdAt` serves it.
+  - **Sentences:** one per action, from fields allowlisted per action. Never shown: `requestId`, `actorUid`, `targetId`, invite IDs, or unlisted metadata. Phone and address changes are named without values. An unknown action shows its server-written summary and who. Jobs and operators appear as "Pilotbin".
+  - **Invitee emails:** looked up from the invites, which managers may read, for the created, replaced and revoked sentences. If an invite can't be read, the sentence says "invited someone", "revoked an invite" and so on.
+  - **Malformed entries:** skipped and counted ("1 entry couldn't be shown").
 - **Emulator:** the Functions emulator doesn't fire schedules ("function ignored because the pubsub emulator does not exist"). The emulator suite drives the real service through the test-only `probeSweepTrials`.
 
 ## 2. Stack review: where the required stack needs care (not rejected)
@@ -897,6 +903,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-21 — D-069 updated:** task 6 built (the Activity page).
 - **2026-10-21 — D-069 added:** design for Phase 2 tasks 7 and 6 with the owner's answers; task 7 built (`sweepTrials`, operator scripts, trials cloud check).
 - **2026-10-21 — D-068 updated:** slice 4b built (settings page, versions and silent rebase, journey 2 settings part).
 - **2026-10-21 — D-068 added:** task 5 UI design with the owner's answers; slice 4a (`/c` shell, members page, invite page, journey 2 invite part) built.

@@ -9,6 +9,7 @@ describe('companyHref', () => {
     expect(companyHref(ID, 'dashboard')).toBe(`/c/dashboard/?${COMPANY_QUERY_PARAM}=${ID}`);
     expect(companyHref(ID, 'members')).toBe(`/c/members/?${COMPANY_QUERY_PARAM}=${ID}`);
     expect(companyHref(ID, 'settings')).toBe(`/c/settings/?${COMPANY_QUERY_PARAM}=${ID}`);
+    expect(companyHref(ID, 'activity')).toBe(`/c/activity/?${COMPANY_QUERY_PARAM}=${ID}`);
   });
 
   it('isCompanyPage matches the page with or without the trailing slash', () => {
