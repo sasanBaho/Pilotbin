@@ -312,7 +312,7 @@ Class = entitlement class (§7.3). Role = minimum company role.
 | `createItem` / `updateItem` / `archiveItem` / `restoreItem` | write | manager | SKU uniqueness, plan limits |
 | `createUploadIntent` | write | manager (item photos, imports) | pre-authorizes one bounded upload (SECURITY §6.2) |
 | `attachItemPhoto` | write | manager | validates staged file |
-| `createCategory` … `Supplier` … `Location` (+update/archive) | write | manager | name uniqueness |
+| `createReferenceEntry` / `updateReferenceEntry` / `archiveReferenceEntry` / `restoreReferenceEntry` | write | manager | one set for categories, suppliers and locations (`kind`); name uniqueness via guards; idempotent create; at most 500 per kind (D-072, D-073) |
 | `defineCustomField` / `updateCustomField` | write | manager | |
 | `adjustStock` | write | any member | delta or set; no reason field (D-025) |
 | `correctMovement` | write | manager | creates compensating movement |

@@ -204,6 +204,53 @@ describe('one sentence per action, from allowlisted fields only', () => {
   });
 });
 
+describe('categories, suppliers and locations (D-073)', () => {
+  it.each([
+    [entry('category.created', { name: 'Paint' }), 'Alice Manager | added the category “Paint”'],
+    [
+      entry('supplier.created', { name: 'Acme', changedFields: 'email,phone' }),
+      'Alice Manager | added the supplier “Acme”',
+    ],
+    [
+      entry('location.updated', { name: 'Van 2', nameFrom: 'Van', changedFields: 'name' }),
+      'Alice Manager | renamed the location “Van” to “Van 2”',
+    ],
+    [
+      entry('supplier.updated', { name: 'Acme', changedFields: 'contactName,email,phone' }),
+      'Alice Manager | updated the supplier “Acme”: contact name, email and phone',
+    ],
+    [
+      entry('supplier.updated', {
+        name: 'Acme Paints',
+        nameFrom: 'Acme',
+        changedFields: 'name,notes',
+      }),
+      'Alice Manager | renamed the supplier “Acme” to “Acme Paints” and updated notes',
+    ],
+    [entry('location.archived', { name: 'Van' }), 'Alice Manager | archived the location “Van”'],
+    [
+      entry('category.restored', { name: 'Paint' }),
+      'Alice Manager | restored the category “Paint”',
+    ],
+    [entry('category.archived'), 'Alice Manager | archived a category'],
+    [entry('supplier.updated', { changedFields: 'secret' }), 'Alice Manager | updated a supplier'],
+  ])('%#', (e, sentence) => {
+    expect(say(e)).toBe(sentence);
+  });
+
+  it('shows field names, never a value even if an entry somehow held one', () => {
+    const text = say(
+      entry('supplier.updated', {
+        name: 'Acme',
+        changedFields: 'email',
+        email: 'pat.private@example.com',
+        phone: '416 555 0100',
+      }),
+    );
+    expect(text).toBe('Alice Manager | updated the supplier “Acme”: email');
+  });
+});
+
 describe('invites that are gone', () => {
   it.each([
     ['invite.created', 'Alice Manager | invited someone as an employee'],

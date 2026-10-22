@@ -1,6 +1,6 @@
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { uniqGuardDocSchema } from '@pilotbin/shared';
-import { collection, doc, getDocs, updateDoc } from 'firebase/firestore';
+import { collection, getDocs } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -8,6 +8,7 @@ import {
   COMPANY_A,
   COMPANY_B,
   createActors,
+  seedSubscription,
   seedTenants,
   type Actors,
 } from '../support/actors';
@@ -17,8 +18,8 @@ import { seedConfig } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
 
 /**
- * Uniqueness guards (D-072) on the emulator, through the test-only probeNameClaim, which creates
- * or renames a category with the real reserveUnique inside a real transaction.
+ * Uniqueness guards (D-072) on the emulator, through the reference-data callables (D-073), which
+ * reserve names with the real reserveUnique inside their transactions.
  */
 let env: RulesTestEnvironment;
 let actors: Actors;
@@ -41,16 +42,25 @@ beforeEach(async () => {
   await env.clearFirestore();
   await seedConfig(env);
   await seedTenants(env, actors);
+  await seedSubscription(env, COMPANY_A);
+  await seedSubscription(env, COMPANY_B);
 });
 
-const claim = (name: string, extra: Record<string, unknown> = {}, companyId = COMPANY_A) =>
+const token = (companyId: string) =>
+  (companyId === COMPANY_A ? actors.alice : actors.carol).idToken;
+const create = (name: string, companyId = COMPANY_A) =>
   call(
-    'probeNameClaim',
-    { companyId, name, ...extra },
-    (companyId === COMPANY_A ? actors.alice : actors.carol).idToken,
+    'createReferenceEntry',
+    { companyId, requestId: crypto.randomUUID(), entry: { kind: 'category', name } },
+    token(companyId),
   );
-const idOf = (res: Awaited<ReturnType<typeof claim>>) =>
-  (res.body.result as { categoryId: string }).categoryId;
+const rename = (id: string, name: string, expectedVersion: number) =>
+  call(
+    'updateReferenceEntry',
+    { companyId: COMPANY_A, kind: 'category', id, expectedVersion, changes: { name } },
+    token(COMPANY_A),
+  );
+const idOf = (res: Awaited<ReturnType<typeof create>>) => (res.body.result as { id: string }).id;
 
 async function list(path: string) {
   let docs: Array<{ id: string; data: Record<string, unknown> }> = [];
@@ -61,7 +71,7 @@ async function list(path: string) {
 }
 
 describe('uniqueness guards over the wire', () => {
-  it('ten parallel claims of one name (any case or spacing): exactly one wins', async () => {
+  it('ten parallel creates of one name (any case or spacing): exactly one wins', async () => {
     const names = [
       'Paint',
       'paint',
@@ -74,7 +84,7 @@ describe('uniqueness guards over the wire', () => {
       'Paint',
       '  paint',
     ];
-    const results = await Promise.all(names.map((name) => claim(name)));
+    const results = await Promise.all(names.map((name) => create(name)));
     const won = results.filter((r) => r.status === 200);
     expect(won).toHaveLength(1);
     for (const lost of results.filter((r) => r.status !== 200)) {
@@ -94,31 +104,39 @@ describe('uniqueness guards over the wire', () => {
   });
 
   it('an archived entry still reserves its name: NAME_TAKEN_ARCHIVED (D-072)', async () => {
-    const first = await claim('Brushes');
-    await asAdmin(env, (db) =>
-      updateDoc(doc(db, `companies/${COMPANY_A}/categories/${idOf(first)}`), {
-        status: 'archived',
-      }),
+    const first = await create('Brushes');
+    const archived = await call(
+      'archiveReferenceEntry',
+      { companyId: COMPANY_A, kind: 'category', id: idOf(first) },
+      token(COMPANY_A),
     );
-    expect((await claim('brushes')).body.error?.message).toBe('NAME_TAKEN_ARCHIVED');
+    expect(archived.body.result).toEqual({ changed: true });
+    expect((await create('brushes')).body.error?.message).toBe('NAME_TAKEN_ARCHIVED');
   });
 
-  it('a rename frees the old name and takes the new one; a case-only rename is no change', async () => {
-    const first = await claim('Rollers');
-    const id = idOf(first);
-    expect((await claim('Rollers & trays', { categoryId: id })).status).toBe(200);
-    expect((await claim('Rollers')).status).toBe(200);
-    expect((await claim('ROLLERS & TRAYS', { categoryId: id })).status).toBe(200);
+  it('a rename frees the old name and takes the new one; a case-only rename keeps the guard', async () => {
+    const id = idOf(await create('Rollers'));
+    expect((await rename(id, 'Rollers & trays', 1)).status).toBe(200);
+    expect((await create('Rollers')).status).toBe(200);
+    expect((await rename(id, 'ROLLERS & TRAYS', 2)).status).toBe(200);
+    expect(await list(`companies/${COMPANY_A}/uniq`)).toHaveLength(2);
+  });
+
+  it('two parallel renames onto one free name: exactly one wins', async () => {
+    const a = idOf(await create('Left'));
+    const b = idOf(await create('Right'));
+    const results = await Promise.all([rename(a, 'Middle', 1), rename(b, 'middle', 1)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
     expect(await list(`companies/${COMPANY_A}/uniq`)).toHaveLength(2);
   });
 
   it('two companies may use the same name', async () => {
-    expect((await claim('Paint')).status).toBe(200);
-    expect((await claim('Paint', {}, COMPANY_B)).status).toBe(200);
+    expect((await create('Paint')).status).toBe(200);
+    expect((await create('Paint', COMPANY_B)).status).toBe(200);
   });
 
   it('nobody reads a guard, not even a manager of the company', async () => {
-    await claim('Paint');
+    await create('Paint');
     const alice = env.authenticatedContext(actors.alice.uid, { email_verified: true }).firestore();
     await expect(getDocs(collection(alice, `companies/${COMPANY_A}/uniq`))).rejects.toMatchObject({
       code: 'permission-denied',

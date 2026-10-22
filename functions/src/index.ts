@@ -11,3 +11,7 @@ export { updateMemberRole } from './features/members/handlers/update-member-role
 export { removeMember } from './features/members/handlers/remove-member';
 export { leaveCompany } from './features/members/handlers/leave-company';
 export { sweepTrials } from './features/trials/handlers/sweep-trials';
+export { createReferenceEntry } from './features/catalog/handlers/create-reference-entry';
+export { updateReferenceEntry } from './features/catalog/handlers/update-reference-entry';
+export { archiveReferenceEntry } from './features/catalog/handlers/archive-reference-entry';
+export { restoreReferenceEntry } from './features/catalog/handlers/restore-reference-entry';

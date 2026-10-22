@@ -53,16 +53,6 @@ export const PROBE_MANIFEST = {
    * signed-in user; the probe never exists outside the emulator.
    */
   probeSweepTrials: { operationClass: 'account', auth: 'required' },
-  /**
-   * Manager only. Creates a category, or renames one, through the real uniqueness guards
-   * (D-072), so the emulator suite can race them over the wire before the Phase 3 callables
-   * exist. No audit entry, no entitlement step (probe tenants have no subscription).
-   */
-  probeNameClaim: {
-    operationClass: 'write',
-    auth: 'required',
-    company: { capability: 'manage_catalog' },
-  },
 } as const satisfies OperationManifest;
 
 /** Appears in every probe response and so in the probe bundle; the exclusion test looks for it. */

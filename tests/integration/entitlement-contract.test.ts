@@ -51,6 +51,28 @@ const INPUTS: Record<string, () => unknown> = {
   removeMember: () => ({ companyId: COMPANY_A, uid: actors.bob.uid }),
   leaveCompany: () => ({ companyId: COMPANY_A }),
   getEntitlement: () => ({ companyId: COMPANY_A }),
+  createReferenceEntry: () => ({
+    companyId: COMPANY_A,
+    requestId: crypto.randomUUID(),
+    entry: { kind: 'category', name: 'Contract category' },
+  }),
+  updateReferenceEntry: () => ({
+    companyId: COMPANY_A,
+    kind: 'supplier',
+    id: 'contractEntry0000001',
+    expectedVersion: 1,
+    changes: { name: 'Contract supplier' },
+  }),
+  archiveReferenceEntry: () => ({
+    companyId: COMPANY_A,
+    kind: 'location',
+    id: 'contractEntry0000001',
+  }),
+  restoreReferenceEntry: () => ({
+    companyId: COMPANY_A,
+    kind: 'category',
+    id: 'contractEntry0000001',
+  }),
 };
 
 /** How each mode is reached: the subscription, as billing or an operator would leave it. */
@@ -102,7 +124,12 @@ async function snapshot() {
     );
     const invites = (await getDocs(collection(db, `companies/${COMPANY_A}/invites`))).size;
     const audit = (await getDocs(collection(db, `companies/${COMPANY_A}/auditLog`))).size;
-    state = JSON.stringify({ company, members, invites, audit });
+    const reference = await Promise.all(
+      ['categories', 'suppliers', 'locations', 'uniq'].map(
+        async (name) => (await getDocs(collection(db, `companies/${COMPANY_A}/${name}`))).size,
+      ),
+    );
+    state = JSON.stringify({ company, members, invites, audit, reference });
   });
   return state;
 }

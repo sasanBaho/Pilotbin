@@ -896,7 +896,19 @@ The Phase 3 slice plan was approved in this order, with the UI split into list a
   - **Keys and precision:** name and SKU keys (NFKC, whitespace collapsed, lower case), and the first version of the quantity precision helpers.
   - **Rules v3:** active members read the five collections; guards (`uniq`) are server-only; no client writes.
   - **Uniqueness guards:** `companies/{cid}/uniq/{kind}_{sha256(key)}` → `{ kind, refId, createdAt }`, reserved and released inside the caller's transaction. A guard is never released on archive.
-  - **Emulator proof:** a test-only probe.
+  - **Emulator proof:** a test-only probe, removed in slice 2 now that real callables use the guards.
+
+### D-073 — Reference data: callables, limits and the Catalog page (Phase 3 slice 2, 2026-10-22)
+Defaults chosen for slice 2 (FR-REF-01..04), building on D-072. None changes a documented decision.
+- **Four callables, one per action, for all three kinds:** `createReferenceEntry`, `updateReferenceEntry`, `archiveReferenceEntry`, `restoreReferenceEntry`. Each takes a `kind` (category, supplier, location). All are class `write`, company-scoped with `manage_catalog` (managers only), and in the operation manifest.
+  - **Why not twelve:** one callable per action keeps the manifest, the test batteries and cold starts small; each kind accepts only its own fields.
+- **Create is idempotent:** the client sends a `requestId` (kept across retries of one submission). The entry ID is 20 letters and digits from SHA-256(company|uid|kind|requestId), so a retry returns the first entry (`created: false`) instead of `NAME_TAKEN`. The raw requestId is never the ID.
+- **Edit:** renames, and edits supplier contact details and notes, and location notes; `null` clears an optional field. Same versioning as `updateCompany` (D-058): `expectedVersion` must match unless nothing changes. A rename moves the guard in the same transaction; a case-only rename keeps it. Archived entries may be edited too (their name stays reserved either way).
+- **Archive and restore** (FR-REF-04, no delete): items keep their references to an archived entry, and its name stays reserved (D-072). Restoring re-checks the entry's own guard and recreates it if it was lost. Repeating either is a no-op with no audit entry.
+- **At most 500 entries of one kind per company,** archived ones included (`MAX_REFERENCE_ENTRIES`, `ENTRY_LIMIT_REACHED`). It keeps the lists and their listeners bounded. It's checked with a `count()` aggregation inside the create transaction (one read per 1,000 entries); it isn't a plan limit.
+- **New error codes:** `ENTRY_NOT_FOUND` (an ID not in the company, or of another kind) and `ENTRY_LIMIT_REACHED`.
+- **Audit (D-072 item 5):** actions `{kind}.created|updated|archived|restored`. Metadata holds only `name`, `nameFrom` (on a rename) and `changedFields` (field names). Supplier contact name, email, phone and notes, and location notes, never appear as values, in metadata or in the summary. Unit and emulator tests fail if any value appears, in any case or phone formatting.
+- **The Catalog page** (`/c/catalog/`, managers only in the navigation; an employee who opens it gets a notice): one tab each for categories, suppliers and locations. Add and edit happen in a dialog, archive asks first, and archived entries sit under a folded "Archived (n)". In a read-only company the lists show with every action off.
 
 ## 2. Stack review: where the required stack needs care (not rejected)
 
@@ -952,6 +964,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-22 — D-073 added:** Phase 3 slice 2 (reference-data callables, the 500-entry cap, idempotent create, audit metadata by field name only, the Catalog page); the slice 1 name-claim probe removed.
 - **2026-10-22 — D-072 added:** Phase 3 decisions (uniqueness reserved by archived entries, active-only `maxItems`, custom-field semantics, photos last without a new dependency, supplier details never in audit metadata); slice 1 built.
 - **2026-10-22 — D-071 added:** Phase 2 closeout decisions ("Other" unit matching and the cap, prefix-only search, placeholder plan limits, "employee policy" dropped); D-048, D-049, D-065 and U-009 resolved.
 - **2026-10-22 — D-070 updated:** rolled out on `pilotbin-dev` (11 companies migrated); the tolerant read and the migration command removed.

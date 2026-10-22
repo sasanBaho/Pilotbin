@@ -86,6 +86,18 @@ export const contactPhoneSchema = boundedTextSchema(3, 30).pipe(
     .refine((value) => /[0-9].*[0-9].*[0-9]/.test(value), { error: 'Enter a phone number.' }),
 );
 
+/** A supplier contact name: single-line, 1–80 characters. */
+export const contactNameSchema = boundedTextSchema(1, REFERENCE_NAME_MAX);
+
+/** A supplier contact email, trimmed and lower-cased. */
+export const supplierEmailSchema = z
+  .string()
+  .transform((value) => value.trim().toLowerCase())
+  .pipe(z.email().max(254));
+
+/** Supplier and location notes: up to 500 characters, line breaks kept. */
+export const referenceNotesSchema = multilineTextSchema(500);
+
 /**
  * companies/{cid}/suppliers/{id} — §3.8, FR-REF-02. Contact details are personal data for a sole
  * trader: they never go into audit metadata, only their field names (D-072).
@@ -94,14 +106,10 @@ export const supplierDocSchema = z
   .strictObject({
     name: referenceNameSchema,
     nameLower: z.string(),
-    contactName: boundedTextSchema(1, REFERENCE_NAME_MAX).optional(),
-    email: z
-      .string()
-      .transform((value) => value.trim().toLowerCase())
-      .pipe(z.email().max(254))
-      .optional(),
+    contactName: contactNameSchema.optional(),
+    email: supplierEmailSchema.optional(),
     phone: contactPhoneSchema.optional(),
-    notes: multilineTextSchema(500).optional(),
+    notes: referenceNotesSchema.optional(),
     status: entryStatusSchema,
     ...audited,
   })
@@ -113,7 +121,7 @@ export const locationDocSchema = z
   .strictObject({
     name: referenceNameSchema,
     nameLower: z.string(),
-    notes: multilineTextSchema(500).optional(),
+    notes: referenceNotesSchema.optional(),
     status: entryStatusSchema,
     ...audited,
   })

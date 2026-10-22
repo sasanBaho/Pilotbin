@@ -54,6 +54,43 @@ const MIGRATED_PHRASES: Record<string, string> = {
   address: 'removed the address',
 };
 
+/** Categories, suppliers and locations (D-073): `{kind}.{created|updated|archived|restored}`. */
+const REFERENCE_ACTION = /^(category|supplier|location)\.(created|updated|archived|restored)$/;
+
+/** The fields an update names. Their values are never in the entry (D-072). */
+const REFERENCE_FIELD_LABELS: Record<string, string> = {
+  contactName: 'contact name',
+  email: 'email',
+  phone: 'phone',
+  notes: 'notes',
+};
+
+/**
+ * "added the category “Paint”", "renamed the supplier “Acme” to “Acme Paints”", "updated the
+ * supplier “Acme”: email and phone", "archived the location “Van”". Built only from `name`,
+ * `nameFrom` and `changedFields`.
+ */
+function describeReference(kind: string, verb: string, m: AuditEntryDoc['metadata']): string {
+  const name = str(m['name']);
+  const the = name === undefined ? `a ${kind}` : `the ${kind} “${name}”`;
+  if (verb === 'created') return `added ${the}`;
+  if (verb === 'archived') return `archived ${the}`;
+  if (verb === 'restored') return `restored ${the}`;
+  const fields = (str(m['changedFields']) ?? '').split(',');
+  const from = str(m['nameFrom']);
+  const others = fields
+    .map((field) => REFERENCE_FIELD_LABELS[field])
+    .filter((label): label is string => label !== undefined);
+  const renamed =
+    fields.includes('name') && from !== undefined && name !== undefined
+      ? `renamed the ${kind} “${from}” to “${name}”`
+      : undefined;
+  if (renamed !== undefined && others.length > 0) return `${renamed} and updated ${list(others)}`;
+  if (renamed !== undefined) return renamed;
+  if (others.length > 0) return `updated ${the}: ${list(others)}`;
+  return `updated ${the}`;
+}
+
 function actorOf(entry: AuditEntryDoc): string {
   if (entry.actorType !== 'user') return PILOTBIN;
   return entry.actorName ?? 'Someone';
@@ -67,6 +104,11 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
     const email = id === undefined ? undefined : context.inviteEmail(id);
     return email === undefined ? fallback : known(email);
   };
+
+  const reference = REFERENCE_ACTION.exec(entry.action);
+  if (reference !== null) {
+    return { actor, text: describeReference(reference[1] ?? '', reference[2] ?? '', m) };
+  }
 
   switch (entry.action) {
     case 'company.created': {

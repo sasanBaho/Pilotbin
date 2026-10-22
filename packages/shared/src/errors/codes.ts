@@ -41,6 +41,10 @@ export const ERROR_CODES = [
   'SKU_TAKEN',
   /** ...by an archived item, which still reserves it (D-072). */
   'SKU_TAKEN_ARCHIVED',
+  /** A category, supplier or location ID that is not in the company (D-073). */
+  'ENTRY_NOT_FOUND',
+  /** A company already has the most categories, suppliers or locations of one kind (D-073). */
+  'ENTRY_LIMIT_REACHED',
   'INTERNAL',
 ] as const;
 

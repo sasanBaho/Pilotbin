@@ -21,6 +21,8 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   SKU_TAKEN: 'already-exists',
   SKU_TAKEN_ARCHIVED: 'already-exists',
   MEMBER_NOT_FOUND: 'not-found',
+  ENTRY_NOT_FOUND: 'not-found',
+  ENTRY_LIMIT_REACHED: 'failed-precondition',
   LAST_MANAGER: 'failed-precondition',
   RECENT_SIGN_IN_REQUIRED: 'failed-precondition',
   INTERNAL: 'internal',

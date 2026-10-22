@@ -100,7 +100,7 @@ describe('company navigation (D-068 decision 11)', () => {
     await screen.findByText('entitlement: ready');
     await expectNoAxeViolations(container);
   });
-  it('Settings and Activity are linked for managers only; Settings is current on its page', async () => {
+  it('Catalog, Settings and Activity are linked for managers only; Settings is current on its page', async () => {
     state.pathname = '/c/settings/';
     const manager = renderShell('manager');
     const settings = within(screen.getByRole('navigation', { name: 'Company' })).getByRole('link', {
@@ -113,7 +113,10 @@ describe('company navigation (D-068 decision 11)', () => {
       within(managerNav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Dashboard', 'Members', 'Settings', 'Activity']);
+    ).toEqual(['Dashboard', 'Members', 'Catalog', 'Settings', 'Activity']);
+    expect(within(managerNav).getByRole('link', { name: 'Catalog' }).getAttribute('href')).toBe(
+      `/c/catalog/?company=${C}`,
+    );
     expect(within(managerNav).getByRole('link', { name: 'Activity' }).getAttribute('href')).toBe(
       `/c/activity/?company=${C}`,
     );

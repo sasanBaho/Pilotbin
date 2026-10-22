@@ -296,6 +296,7 @@ Strict CSP; `Referrer-Policy: strict-origin-when-cross-origin`; `Permissions-Pol
 ## 13. Logging, privacy, and data protection
 - Structured logs with `requestId`, `companyId`, `uid`; **no** payload bodies, emails, tokens, or file contents.
 - Minimize personal data (display name, email). Treat inventory data as confidential business data.
+- Audit entries never hold supplier contact details (contact name, email, phone) or free-text notes, only the names of the fields that changed (D-072, D-073); tests fail if a value appears.
 - Privacy/legal review (PIPEDA, Quebec Law 25), data-processing terms with subprocessors (Firebase/Google, Vercel, Stripe, email/SMS providers), breach-notification process → U-005, before public launch.
 - Right-to-erasure and export procedures: DATABASE_SCHEMA §10.
 

@@ -1,12 +1,12 @@
 /**
  * An in-memory Firestore for service unit tests (test-only; never imported by production code).
- * Documents by path, equality and range filters, limit, `tx.get`/`getAll`, and transactions whose
- * writes are buffered and applied only on commit. `beforeCommit` runs between an attempt and its
+ * Documents by path, equality and range filters, limit, `count()`, `tx.get`/`getAll`, and
+ * transactions whose writes are buffered and applied only on commit. `beforeCommit` runs between an attempt and its
  * commit and may change the store and throw an ABORTED error, as a concurrent transaction would:
  * the attempt's writes are discarded and `fn` runs again (up to five attempts, like the SDK).
  */
 
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 
 type Data = Record<string, unknown>;
 type Filter = { field: string; op: '==' | '<='; value: unknown };
@@ -53,6 +53,18 @@ function applyUpdate(current: Data, changes: Data): Data {
   return next;
 }
 
+/** FieldValue.serverTimestamp() at the top level becomes the time of the commit, as in Firestore. */
+function resolveServerTimestamps(data: Data): Data {
+  return Object.fromEntries(
+    Object.entries(data).map(([key, value]) => [
+      key,
+      value instanceof FieldValue && value.isEqual(FieldValue.serverTimestamp())
+        ? Timestamp.now()
+        : value,
+    ]),
+  );
+}
+
 export function fakeAdmin(store: FakeStore) {
   interface Snapshot {
     id: string;
@@ -73,7 +85,11 @@ export function fakeAdmin(store: FakeStore) {
     max: number | undefined;
     where(field: string, op: '==' | '<=', value: unknown): Query;
     limit(n: number): Query;
+    count(): Aggregate;
     get(): Promise<{ docs: Snapshot[]; size: number }>;
+  }
+  interface Aggregate {
+    countOf: Query;
   }
   interface Collection extends Query {
     doc(id?: string): Ref;
@@ -114,6 +130,7 @@ export function fakeAdmin(store: FakeStore) {
     max,
     where: (field, op, value) => query(colPath, [...filters, { field, op, value }], max),
     limit: (n) => query(colPath, filters, n),
+    count: () => ({ countOf: query(colPath, filters, max) }),
     get: () => Promise.resolve(runQuery(query(colPath, filters, max))),
   });
 
@@ -134,7 +151,8 @@ export function fakeAdmin(store: FakeStore) {
     };
   }
 
-  const apply = (op: string, path: string, data?: Data) => {
+  const apply = (op: string, path: string, written?: Data) => {
+    const data = written === undefined ? undefined : resolveServerTimestamps(written);
     if (op === 'create') {
       if (store.docs.has(path)) throw Object.assign(new Error('ALREADY_EXISTS'), { code: 6 });
       store.docs.set(path, { ...data });
@@ -155,8 +173,13 @@ export function fakeAdmin(store: FakeStore) {
         store.attempts = attempt;
         const buffered: Array<[string, string, Data | undefined]> = [];
         const tx = {
-          get: (target: Ref | Query) =>
-            Promise.resolve('filters' in target ? runQuery(target) : snapshot(target.path)),
+          get: (target: Ref | Query | Aggregate) => {
+            if ('countOf' in target) {
+              const { size } = runQuery(target.countOf);
+              return Promise.resolve({ data: () => ({ count: size }) });
+            }
+            return Promise.resolve('filters' in target ? runQuery(target) : snapshot(target.path));
+          },
           getAll: (...refs: Ref[]) => {
             store.reads.push(refs.map((r) => r.path));
             return Promise.resolve(refs.map((r) => snapshot(r.path)));

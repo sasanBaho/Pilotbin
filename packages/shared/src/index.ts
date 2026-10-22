@@ -20,5 +20,6 @@ export * from './schemas/jobs';
 export * from './schemas/members';
 export * from './schemas/ping';
 export * from './schemas/profile';
+export * from './schemas/reference-data';
 export * from './schemas/registry';
 export * from './health/ping';

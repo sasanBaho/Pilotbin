@@ -86,13 +86,6 @@ const OPERATIONS: Operation[] = [
       },
     }),
   },
-  {
-    // D-072. Manager-only; claims a fresh category name through the uniqueness guards.
-    name: 'probeNameClaim',
-    managerOnly: true,
-    payload: (companyId) => ({ companyId, name: `Probe ${crypto.randomUUID()}` }),
-    ok: probeOk,
-  },
 ];
 
 const result = (body: unknown) => ({ status: 200, body: { result: body } });
@@ -164,6 +157,46 @@ const MEMBER_OPERATIONS: Operation[] = [
   },
 ];
 OPERATIONS.push(...MEMBER_OPERATIONS);
+
+/** D-073. A fresh name and requestId every call; the others name an entry that doesn't exist. */
+const UNKNOWN_ENTRY = 'A'.repeat(20);
+const REFERENCE_OPERATIONS: Operation[] = [
+  {
+    name: 'createReferenceEntry',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      requestId: crypto.randomUUID(),
+      entry: { kind: 'category', name: `Probe ${crypto.randomUUID()}` },
+    }),
+    ok: () => result({ id: expect.any(String) as unknown, created: true }),
+  },
+  {
+    name: 'updateReferenceEntry',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      kind: 'supplier',
+      id: UNKNOWN_ENTRY,
+      expectedVersion: 1,
+      changes: { name: 'Renamed' },
+    }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'archiveReferenceEntry',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, kind: 'location', id: UNKNOWN_ENTRY }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'restoreReferenceEntry',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, kind: 'category', id: UNKNOWN_ENTRY }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+];
+OPERATIONS.push(...REFERENCE_OPERATIONS);
 
 const DENIED: CallResult = {
   status: 403,

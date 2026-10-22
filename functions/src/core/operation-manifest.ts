@@ -75,6 +75,30 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'view_inventory' },
   },
+  /** Adds a category, supplier or location; idempotent per requestId (D-072, D-073). */
+  createReferenceEntry: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_catalog' },
+  },
+  /** Renames, or edits supplier contact details and notes (D-073). */
+  updateReferenceEntry: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_catalog' },
+  },
+  /** Archives (there is no delete, FR-REF-04); the name stays reserved (D-072). */
+  archiveReferenceEntry: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_catalog' },
+  },
+  /** Brings an archived entry back (D-072, D-073). */
+  restoreReferenceEntry: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_catalog' },
+  },
 } as const satisfies OperationManifest;
 
 export type OperationName = keyof typeof OPERATION_MANIFEST;

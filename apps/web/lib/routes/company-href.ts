@@ -10,6 +10,7 @@ export const COMPANY_QUERY_PARAM = 'company';
 const COMPANY_PAGES = {
   dashboard: '/c/dashboard/',
   members: '/c/members/',
+  catalog: '/c/catalog/',
   settings: '/c/settings/',
   activity: '/c/activity/',
 } as const;

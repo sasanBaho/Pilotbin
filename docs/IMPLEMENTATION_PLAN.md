@@ -145,7 +145,7 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 **Goal:** managers can model their inventory; everyone can browse and search it.
 
-**Status (2026-10-22):** Slice 1 of the approved order (D-072) implemented and verified locally: task 1 (schemas for categories, suppliers, locations, custom fields and items; quantity precision helpers; the name key), task 2 (uniqueness guards with `reserveUnique`, exercised through the test-only `probeNameClaim` until the Phase 3 callables use it), and rules v3 (members read the five new collections; `uniq` is server-only; no client writes). Not deployed.
+**Status (2026-10-22):** Slice 1 of the approved order (D-072) implemented and verified locally: task 1 (schemas for categories, suppliers, locations, custom fields and items; quantity precision helpers; the name key), task 2 (uniqueness guards with `reserveUnique`, exercised through the test-only `probeNameClaim` until the Phase 3 callables use it), and rules v3 (members read the five new collections; `uniq` is server-only; no client writes). **Slice 2 (2026-10-22, D-073):** task 3 for categories, suppliers and locations (`createReferenceEntry`, `updateReferenceEntry`, `archiveReferenceEntry`, `restoreReferenceEntry`; idempotent create, 500 per kind, audit by field name only), and the reference-data part of task 6 (the Catalog page, managers only); the slice 1 probe is removed. Not deployed.
 
 **Tasks**
 1. Shared schemas: item, category, supplier, location, custom field; quantity precision helpers (first version); normalization (`nameLower`, `skuLower`).
