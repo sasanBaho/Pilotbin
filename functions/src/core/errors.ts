@@ -29,6 +29,8 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   UNIT_CHANGE_NEEDS_CONFIRMATION: 'failed-precondition',
   ITEM_ARCHIVED: 'failed-precondition',
   STOCK_LEVELS_MANAGERS_ONLY: 'permission-denied',
+  NEGATIVE_STOCK_NOT_ALLOWED: 'failed-precondition',
+  QUANTITY_CHANGED: 'aborted',
   LAST_MANAGER: 'failed-precondition',
   RECENT_SIGN_IN_REQUIRED: 'failed-precondition',
   INTERNAL: 'internal',

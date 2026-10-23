@@ -23,3 +23,4 @@ export { createItem } from './features/items/handlers/create-item';
 export { updateItem } from './features/items/handlers/update-item';
 export { archiveItem } from './features/items/handlers/archive-item';
 export { restoreItem } from './features/items/handlers/restore-item';
+export { adjustStock } from './features/items/handlers/adjust-stock';

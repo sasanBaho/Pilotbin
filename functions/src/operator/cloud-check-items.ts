@@ -8,7 +8,8 @@
 // who joins by invite, and an outsider with a company of their own) and two companies, then
 // checks the items callables, the item list queries under the real composite indexes and rules
 // (over the Firestore REST API, as the app's members would read), the initial stock movement,
-// the item limit under a race, and refusals for an outsider and for forged ID tokens. It deletes
+// the item limit under a race, refusals for an outsider and for forged ID tokens, and adjustStock
+// from two users at once (D-083). It deletes
 // everything it made, even when a check fails.
 //
 // Input:
@@ -56,6 +57,10 @@ const FUNCTIONS = `https://${FUNCTIONS_REGION}-${PROJECT}.cloudfunctions.net`;
 const IDENTITY = 'https://identitytoolkit.googleapis.com/v1';
 const FIRESTORE = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
 const RACE_ROUNDS = 3;
+/** The stock race: from 20, two users each use 1 six times, crossing the minimum of 10. */
+const STOCK_START = 20;
+const STOCK_MIN = 10;
+const STOCK_USES = 6;
 
 /** The checks, in the order they run; each prints exactly one PASS or FAIL line. */
 export const CHECKS = {
@@ -71,6 +76,8 @@ export const CHECKS = {
   count: 'itemCount equals the active items',
   outsider: 'a member of another company reads no item, list or movement',
   forged: 'forged ID tokens (rewritten claims, or unsigned) read nothing',
+  stock:
+    'adjustStock from two users at once: the exact quantity, one unbroken movement chain, one low-stock event at the crossing',
 } as const;
 
 interface User {
@@ -512,6 +519,78 @@ async function main(): Promise<void> {
         if (entitlement.status !== 401) return responseDetail(entitlement);
       }
       return true;
+    });
+
+    // D-083: the manager and the employee each use 1, six times, at the same time (each user's
+    // calls in sequence: one user's parallel calls would race the rate limiter, D-066).
+    await check(CHECKS.stock, async () => {
+      if (!createdOk) return notRun;
+      // The item-limit rounds left the company at its limit; lift the test override.
+      const subRef = companyA().collection('billing').doc('subscription');
+      const sub = (await subRef.get()).data() ?? {};
+      await subRef.update({
+        limitOverrides: {},
+        updatedAt: Timestamp.now(),
+        version: (sub['version'] as number) + 1,
+      });
+      const made = await created(users.manager, 'Stock race', {
+        quantity: STOCK_START,
+        minQuantity: STOCK_MIN,
+      });
+      if (made !== true) return made;
+      const itemId = ids['Stock race'] ?? '';
+      const useOne = async (user: User) => {
+        for (let i = 0; i < STOCK_USES; i += 1) {
+          const res = await call('adjustStock', user, {
+            companyId: companies.a,
+            itemId,
+            requestId: randomUUID(),
+            mode: 'delta',
+            delta: -1,
+          });
+          if (res.status !== 200) return responseDetail(res);
+        }
+        return true;
+      };
+      const results = await Promise.all([useOne(users.manager), useOne(users.employee)]);
+      const refused = results.find((r) => r !== true);
+      if (refused !== undefined) return refused;
+
+      const end = STOCK_START - 2 * STOCK_USES;
+      const quantity: unknown = (await companyA().collection('items').doc(itemId).get()).get(
+        'quantity',
+      );
+      if (quantity !== end) return countDetail('quantity', Number(quantity));
+      const manual = (
+        await jobCompanyCollection(companies.a as CompanyId, 'stockMovements')
+          .where('itemId', '==', itemId)
+          .get()
+      ).docs
+        .map((d) => d.data())
+        .filter((m) => (m['source'] as { type?: string } | undefined)?.type === 'manual');
+      if (manual.length !== 2 * STOCK_USES) return countDetail('movements', manual.length);
+      const byStart = new Map(manual.map((m) => [m['previousQuantity'], m['newQuantity']]));
+      let at: unknown = STOCK_START;
+      for (let i = 0; i < manual.length && byStart.has(at); i += 1) at = byStart.get(at);
+      if (byStart.size !== manual.length || at !== end) return fixedDetail('chain-broken');
+
+      const events = (
+        await jobCompanyCollection(companies.a as CompanyId, 'events')
+          .where('type', '==', 'item.low_stock')
+          .get()
+      ).docs.filter((d) => (d.get('payload') as { itemId?: string }).itemId === itemId);
+      if (events.length !== 1) return countDetail('events', events.length);
+      const movementId = (events[0]?.get('payload') as { movementId?: string }).movementId ?? '';
+      const crossing = (
+        await jobCompanyCollection(companies.a as CompanyId, 'stockMovements')
+          .doc(movementId)
+          .get()
+      ).data();
+      return (
+        (crossing?.['previousQuantity'] === STOCK_MIN + 1 &&
+          crossing['newQuantity'] === STOCK_MIN) ||
+        fixedDetail('wrong-event')
+      );
     });
   } finally {
     let cleaned = true;

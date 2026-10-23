@@ -1092,6 +1092,64 @@ The owner approved the slice 6 design note, its three confirmations, and four ad
   - **A typical catalogue** of tens of entries costs tens of reads per refresh.
 - **Archived entries leave Filter by,** as they already had in the item form's pickers. An archived entry stays only while it is the current choice (an old address), marked "(archived)". Renamed entries show their new name on every item screen.
 
+### D-083 — Phase 4: stock adjustments, the low-stock event, History (owner-approved design, 2026-10-22)
+The owner approved the Phase 4 design note, answered all nine questions as recommended, and added four requirements (marked ★). 4a, the server side, is built. 4b (the item page) and 4c (History) follow after review; 4d (`correctMovement` and the integrity check) waits for its own design note.
+
+- **When an item is low or out of stock (★ 2):**
+  - **Low:** a minimum is set, and the quantity is at or below it (`isLowStock`, FR-LOW-01).
+  - **Out of stock:** the quantity is 0 or below, whether or not a minimum is set (`isOutOfStock`).
+  - **No minimum:** the item is never low, so it never has a low-stock event, not even at 0 or below.
+- **`adjustStock`** (class `write`, `adjust_stock`: every member, FR-STK-06). One transaction:
+  1. re-checks the membership and the access mode;
+  2. reads the item, then its own movement (a retry finds it), then the company's negative-stock setting;
+  3. applies the change at the item's precision through scaled integers (`applyAdjustment`, D-007);
+  4. writes `quantity`, `lowStock`, `updatedAt` and `updatedBy`. `version` is not bumped, so an open edit form stays valid (answer 6);
+  5. creates the movement;
+  6. creates the event when there is a transition.
+
+  **Modes:**
+  - **A change** (`mode: 'delta'`, never 0) applies to the quantity inside the transaction, so parallel changes never lose one.
+  - **A count** (`mode: 'set'`, ≥ 0) replaces the quantity. A count equal to the quantity records a movement with delta 0 (answer 8).
+
+  **Other rules:**
+  - **Movement ID:** `mv_` plus 20 letters and digits from (company, user, requestId). The same person's retry returns that movement with `applied: false` and writes nothing. The same requestId on another item is `INVALID_INPUT`.
+  - **The movement:** the D-075 shape with `source: { type: 'manual' }` and `mode`. No new fields, and no audit entry: the movement is the record.
+  - **Busy items:** the transaction may try 10 times (Firestore's default is 5). With 50 people on one item at once and other suites running, 5 attempts failed some calls with the emulator's lock timeout in both runs; 10 attempts passed both.
+    - **The emulator suite races 25 users, not 50.** The emulator runs one item's transactions one after another, so 50 at once took 18–65 s, and in the clean-clone run one call passed the function's 60 s timeout. Production Firestore doesn't queue them like this.
+    - **So no test pins the 10 any more:** at 25, 5 attempts would most likely pass too. The figure rests on the 50-user runs above.
+- **Counts that race a change (answer 1):** a count may send `expectedQuantity`, the quantity shown when counting began. If the quantity changed, the count is refused with `QUANTITY_CHANGED` (new code, HTTP `aborted`). Sent again without it ("Save anyway"), it goes through.
+- **Negative stock (FR-STK-05):**
+  - **Off:** a result below 0 that is also lower than before is `NEGATIVE_STOCK_NOT_ALLOWED` (new code). Raising a quantity that is still negative is allowed.
+  - **Always:** a count is never negative.
+  - **On:** a change may go below 0.
+- **The one low-stock event (answers 2, 3, 9):**
+  - **Where:** written in the adjustment's own transaction, not by an `onMovementCreated` trigger (plan task 3 updated).
+  - **When:** only when that change takes the item from not low to low. Staying low writes nothing; going back above and down again is a new transition.
+  - **ID:** `lowstock_{itemId}_{movementId}`, so a retry can't write two.
+  - **Type:** `item.low_stock` is the only stock event; `item.out_of_stock` is dropped. Its payload holds the quantity, so the dispatcher can say "out of stock" at 0 or below. The payload is `{ itemId, itemName, unit, quantity, minQuantity, movementId }`, and the dedupe key is a hash.
+  - **Edits don't emit:** neither do item creation or a changed minimum. Only stock changes do.
+- **★ 1 Rate limit, checked against a stocktake:**
+  - **What counts:** the per-user budget is 60 calls a minute, shared by all callables (D-066). One adjustment is one call. The entitlement is read once when the company opens.
+  - **The test:** a unit test runs 100 adjustments plus that entitlement read through the real limiter, against the production limit and a moving clock, at several start times within the minute. At one adjustment every 1.5 seconds, faster than anyone counts stock, none is refused; at 1.1 seconds still none. Only a sustained rate above one a second (0.5 seconds in the test) is limited.
+  - **So the budget is not raised.**
+  - **The over-limit message:** `RATE_LIMITED` carries `retryAfterSeconds`, and the item screens show "Too many attempts. Try again in N seconds." An emulator test checks that `adjustStock`'s refusal carries the seconds.
+- **History (4c), as designed:**
+  - **Who sees what:** managers see the item's audit entries and its movements; employees see movements only, and `auditLog` stays managers-only. The initial movement is left out of managers' History (answer 5).
+  - **Paging:** 25 a page and "Load more", capped at 8 pages (answer 4).
+  - **Read cost:** at most 50 reads a page for managers and 25 for employees, so at most 400 and 200 per visit.
+  - **Indexes (deployed with 4a):** `stockMovements (itemId ↑, createdAt ↓)` and `auditLog (targetType ↑, targetId ↑, createdAt ↓)`. Audit metadata needs no change: every item entry already has `targetType: 'item'` and `targetId`.
+- **`correctMovement` (4d) is for managers only (answer 7).**
+- **★ 3 Cloud check:** `cloud-check-items` adds a real-cloud race. The manager and the employee each "use 1" six times at once, from 20 with a minimum of 10. It checks the exact final quantity (8), one unbroken chain of 12 movements, and one low-stock event, for the movement from 11 to 10.
+- **★ 4 Wording:** the item page's Details say "No category", "No supplier" and "No location" instead of "None".
+- **Tests:**
+  - **Shared:** the rules and the input.
+  - **Service (in-memory):** every field, refusal and event case.
+  - **Emulator:**
+    - over the wire;
+    - the TEST_STRATEGY §6 races: 25 users on one item, the negative-stock race, the crossing race, a count racing a change, and a double tap;
+    - the rate-limit refusal's seconds;
+    - tenant isolation and the entitlement contract.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -1146,6 +1204,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-22 — D-083 added:** Phase 4 design (owner's nine answers and four additions); 4a built: `adjustStock`, the low-stock event in the transaction, the History indexes, the stocktake rate-limit check, the cloud-check stock race, "No category".
 - **2026-10-22 — D-082 added:** Catalog changes update the item screens' names copy at once; the copy refreshes when two minutes old; archived entries leave Filter by (bug fix).
 - **2026-10-22 — D-081 added:** the Phase 3 cloud rollout order (indexes until all 36 are READY, then rules, functions, the local web app) and the items cloud check.
 - **2026-10-22 — D-080 added:** items UI part 6b (add and edit forms, New category, Other units, unit-change confirmation, dialogs in a portal, no-black gap closed).

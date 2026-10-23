@@ -153,6 +153,15 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'manage_catalog' },
   },
+  /**
+   * Used, Add stock, Set counted quantity: quantity + movement (+ the low-stock event), one
+   * transaction; every member (FR-STK-06, D-083).
+   */
+  adjustStock: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'adjust_stock' },
+  },
 } as const satisfies OperationManifest;
 
 export type OperationName = keyof typeof OPERATION_MANIFEST;

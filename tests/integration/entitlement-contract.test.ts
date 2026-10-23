@@ -109,6 +109,13 @@ const INPUTS: Record<string, () => unknown> = {
   }),
   archiveItem: () => ({ companyId: COMPANY_A, id: 'contractEntry0000001' }),
   restoreItem: () => ({ companyId: COMPANY_A, id: 'contractEntry0000001' }),
+  adjustStock: () => ({
+    companyId: COMPANY_A,
+    itemId: 'contractEntry0000001',
+    requestId: crypto.randomUUID(),
+    mode: 'delta',
+    delta: -1,
+  }),
 };
 
 /** How each mode is reached: the subscription, as billing or an operator would leave it. */
@@ -169,6 +176,7 @@ async function snapshot() {
         'customFields',
         'items',
         'stockMovements',
+        'events',
         'meta',
       ].map(async (name) => (await getDocs(collection(db, `companies/${COMPANY_A}/${name}`))).size),
     );

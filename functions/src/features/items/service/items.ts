@@ -5,6 +5,7 @@ import {
   customValuesProblems,
   hasCapability,
   initialMovementId,
+  isLowStock,
   itemDocSchema,
   keepArchivedValues,
   locationDocSchema,
@@ -173,8 +174,8 @@ function auditUnitAdded(
   });
 }
 
-const lowStockOf = (quantity: number, minQuantity: number | null) =>
-  minQuantity !== null && quantity <= minQuantity;
+/** FR-LOW-01, D-083: the shared rule, so the item and the stock service never disagree. */
+const lowStockOf = isLowStock;
 
 // Create ----------------------------------------------------------------------------------------
 

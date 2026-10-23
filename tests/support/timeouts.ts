@@ -5,3 +5,9 @@
  * uniqueness guards); locally they take 3–13 s. The bursts keep their size: the race is the test.
  */
 export const RACE_TIMEOUT_MS = 120_000;
+
+/**
+ * The 25-user stock race (TEST_STRATEGY §6, D-083): 25 transactions queue on one item document,
+ * each a separate emulator worker; the 2-core CI runner is several times slower than a laptop.
+ */
+export const BIG_RACE_TIMEOUT_MS = 300_000;

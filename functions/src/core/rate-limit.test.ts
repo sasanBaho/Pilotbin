@@ -206,3 +206,48 @@ describe('classifyLimiterFailure', () => {
     expect(classifyLimiterFailure({ code })).toBe(expected);
   });
 });
+
+/**
+ * A stocktake against the production limit (D-083): 60 calls per user per minute, shared by
+ * every callable. One adjustment is one adjustStock call; the company's entitlement is read once
+ * when it opens. The window is a fixed minute, so the worst case is the most calls that fit in
+ * one clock minute, whatever the start time.
+ */
+describe('a stocktake of 100 quick adjustments (D-083)', () => {
+  const PRODUCTION_LIMIT = 60;
+
+  async function stocktake(intervalMs: number, startMs: number) {
+    for (const path of [...fake.docs.keys()]) {
+      if (path.startsWith('rateLimits/')) fake.docs.delete(path);
+    }
+    fake.docs.set('platformConfig/global', config(PRODUCTION_LIMIT));
+    let now = startMs;
+    const limiterAt = createUserRateLimiter({ clock: { now: () => new Date(now) }, cacheMs: 0 });
+    let refused = 0;
+    const call = async (operation: string) => {
+      fake.writes.length = 0;
+      const result = await outcome(limiterAt.check({ operation, uid: 'ada', requestId: 'r' }));
+      if (result.code === 'RATE_LIMITED') refused += 1;
+      // The fake records writes; apply them so the next call sees the count.
+      for (const write of fake.writes) fake.docs.set(write.path, write.data);
+    };
+    await call('getEntitlement');
+    for (let i = 0; i < 100; i += 1) {
+      await call('adjustStock');
+      now += intervalMs;
+    }
+    return refused;
+  }
+
+  it('at one adjustment every 1.5 seconds (faster than anyone can count), none is refused', async () => {
+    for (const offset of [0, 1, 500, 59_000, 59_999]) {
+      expect(await stocktake(1500, NOW.getTime() - (NOW.getTime() % 60_000) + offset)).toBe(0);
+    }
+  });
+
+  it('only a rate above one per second sustained over a minute is limited', async () => {
+    const start = NOW.getTime() - (NOW.getTime() % 60_000);
+    expect(await stocktake(1100, start)).toBe(0);
+    expect(await stocktake(500, start)).toBeGreaterThan(0);
+  });
+});

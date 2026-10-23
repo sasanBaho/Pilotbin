@@ -252,7 +252,7 @@ Receiving is recorded by a stock movement (`source.type='delivery'`, `refId=requ
 `{ scope: ['items','movements','requests','orders','suppliers','categories','locations'], format: 'csv'|'xlsx', status: 'queued'|'building'|'ready'|'failed'|'expired', requestedBy, requestedByName, createdAt, completedAt?, storagePath?, sizeBytes?, expiresAt, rowCounts? }` — **R(manager)**, **W server**. Files in `companies/{cid}/exports/{jobId}/…`, downloadable only via short-lived signed URL.
 
 ### 3.19 `events/{eventId}`
-`{ type: 'item.low_stock'|'item.out_of_stock'|'request.created'|'request.follow_up'|'request.ordered'|'request.eta_changed'|'request.received'|'request.rejected'|'order.overdue'|'import.completed'|'trial.ending'|'trial.expired'|…, dedupeKey, payload (bounded, no PII beyond ids/names), createdAt, processedAt?, processing: 'pending'|'done'|'failed' }`. Deterministic IDs, e.g. `lowstock_{itemId}_{movementId}`. **No client access.** Written from Phase 2 by `sweepTrials`: `trial.expired` at `trial_expired_{trialEndsAtMs}`, payload `{ companyId, trialEndsAt }` (D-069). The future dispatcher must skip events older than 24 hours (`EVENT_MAX_AGE_HOURS`).
+`{ type: 'item.low_stock'|'request.created'|'request.follow_up'|'request.ordered'|'request.eta_changed'|'request.received'|'request.rejected'|'order.overdue'|'import.completed'|'trial.ending'|'trial.expired'|…, dedupeKey, payload (bounded, no PII beyond ids/names), createdAt, processedAt?, processing: 'pending'|'done'|'failed' }`. Deterministic IDs, e.g. `lowstock_{itemId}_{movementId}`. **No client access.** Written from Phase 2 by `sweepTrials`: `trial.expired` at `trial_expired_{trialEndsAtMs}`, payload `{ companyId, trialEndsAt }` (D-069). The future dispatcher must skip events older than 24 hours (`EVENT_MAX_AGE_HOURS`). **`item.low_stock` (D-083):** written by `adjustStock` in its own transaction when a change takes the item from not low to low, at `lowstock_{itemId}_{movementId}`, with payload `{ itemId, itemName, unit, quantity, minQuantity, movementId }`. There is no `item.out_of_stock`: the quantity in the payload says it.
 
 ### 3.20 `notifications/{notificationId}`
 `{ recipientUid, type, title, body, link? (in-app route), eventId, isRead: boolean, readAt?, createdAt, expiresAt? }`. **R(self: `recipientUid == auth.uid` and active member)**. **W(self-limited)**: update only `isRead` and `readAt` (or via callable). Retention: auto-delete after 90 days.
@@ -322,7 +322,7 @@ Defined in `firebase/firestore.indexes.json`. All collection-scoped unless noted
 | Collection | Fields | Supports |
 |---|---|---|
 | `items` | **32 indexes, derived from the 48 list shapes (D-076):** `status ↑` [, one of `categoryId` / `supplierId` / `locationId` ↑] [, `lowStock ↑`], then `nameLower ↑`, `skuLower ↑`, `quantity ↑` or `updatedAt ↓` | the item list, its facets, low-stock filter, sorts and prefix search; checked both ways against the shapes by `packages/shared/src/inventory/item-list.test.ts` |
-| `stockMovements` | `itemId ↑, createdAt ↓` | item history |
+| `stockMovements` | `itemId ↑, createdAt ↓` | item History (deployed with Phase 4a, D-083) |
 | `stockMovements` | `createdAt ↓` (single-field, auto) | recent activity |
 | `stockMovements` | `source.refId ↑, createdAt ↓` | movements of an import or delivery (request) |
 | `stockMovements` | `performedBy ↑, createdAt ↓` | "my activity" |
@@ -335,6 +335,7 @@ Defined in `firebase/firestore.indexes.json`. All collection-scoped unless noted
 | `invites` | `status ↑, expiresAt ↑` | overdue pending invites (lazy expiry, D-067) |
 | `notifications` | `recipientUid ↑, createdAt ↓`; `recipientUid ↑, isRead ↑, createdAt ↓` | inbox, unread count |
 | `auditLog` | `createdAt ↓`; `action ↑, createdAt ↓`; `actorUid ↑, createdAt ↓` | audit views |
+| `auditLog` | `targetType ↑, targetId ↑, createdAt ↓` | an item's History for managers (D-083) |
 | `importJobs` / `exportJobs` | `createdAt ↓` | history |
 | **Collection group** `billing` | `status ↑, trialEndsAt ↑` | `sweepTrials`: expired trials (server only; in `firestore.indexes.json` since D-069) |
 | **Collection group** `billing` | `status ↑, graceEndsAt ↑`; `status ↑, currentPeriodEnd ↑` | scheduler: grace/period sweeps |

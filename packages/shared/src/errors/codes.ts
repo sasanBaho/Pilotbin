@@ -57,6 +57,10 @@ export const ERROR_CODES = [
   'ITEM_ARCHIVED',
   /** createItem with a minimum or reorder level by someone without configure_stock_levels (D-077). */
   'STOCK_LEVELS_MANAGERS_ONLY',
+  /** adjustStock would take the quantity below 0 while negative stock is off (FR-STK-05, D-083). */
+  'NEGATIVE_STOCK_NOT_ALLOWED',
+  /** A count whose expected quantity no longer matches: someone changed it meanwhile (D-083). */
+  'QUANTITY_CHANGED',
   'INTERNAL',
 ] as const;
 

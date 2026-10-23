@@ -172,10 +172,12 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 **Goal:** trustworthy quantities with full history and correct low-stock detection.
 
+**Status (2026-10-22):** design approved (D-083). **4a built:** the shared stock rules, `adjustStock`, the low-stock event, the History indexes, and the concurrency suite. Not deployed. **Next:** 4b (the item page's Used, Add stock and Set counted quantity) and 4c (History) after review; 4d (`correctMovement`, `integrityCheck`) after its own design note.
+
 **Tasks**
 1. Shared: final quantity math (integer-scaled), low-stock rule.
 2. `adjustStock` (delta/set modes, idempotency, negative-stock rule; the role matrix applies, and there is no separate "employee policy", D-071), `correctMovement`.
-3. Triggers: `onMovementCreated` → `item.low_stock`/`item.out_of_stock` events (deterministic IDs, transition-only).
+3. The low-stock event: `item.low_stock` only, written in the `adjustStock` transaction itself, on the step from not low to low (deterministic ID per movement). No trigger, and no separate `item.out_of_stock` (D-083).
 4. `integrityCheck` job (quantity vs last movement, chain continuity; reports drift to logs/alerts).
 5. UI: quick adjust (sheet/dialog optimized for phones), set-count flow, item history tab with pagination, low-stock badges/filter.
 6. Rules/indexes for `stockMovements`, `events` (server-only).

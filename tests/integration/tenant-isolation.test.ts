@@ -275,6 +275,19 @@ const REFERENCE_OPERATIONS: Operation[] = [
     payload: (companyId) => ({ companyId, id: UNKNOWN_ENTRY }),
     ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
   },
+  // D-083: every member adjusts stock; here on a missing item.
+  {
+    name: 'adjustStock',
+    managerOnly: false,
+    payload: (companyId) => ({
+      companyId,
+      itemId: UNKNOWN_ENTRY,
+      requestId: crypto.randomUUID(),
+      mode: 'delta',
+      delta: -1,
+    }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
 ];
 OPERATIONS.push(...REFERENCE_OPERATIONS);
 

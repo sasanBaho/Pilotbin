@@ -628,13 +628,13 @@ Run in this order, from the repo root, after the commits are pushed. Credentials
 - **Afterwards:** the tolerant read and `pnpm operator migrate-company-settings` were removed (D-070). The commands in steps 4 and 5 no longer exist. A company in the old shape would now be refused.
 - **Not reported separately:** the dry run's per-field counts, any `Left alone` or `failed` count, and the steps 2 and 5 checks.
 
-## 13. Phase 3 rollout: indexes, rules, functions, web (D-072–D-081, 2026-10-22)
+## 13. Phase 3 and 4a rollout: indexes, rules, functions, web (D-072–D-083, 2026-10-22)
 
-Phase 3 so far goes out together: reference data, custom fields, items and the item list (D-072–D-076), employees creating items (D-077), and the item screens (D-078–D-080). Photos (slice 7) come after this rollout.
+Phase 3 so far goes out together: reference data, custom fields, items and the item list (D-072–D-076), employees creating items (D-077), the item screens (D-078–D-080), the names fix (D-082), and Phase 4a: `adjustStock` and the History indexes (D-083). Photos (slice 7) come after this rollout.
 
 **Order matters:**
 - Until an index is built, every item list that needs it fails with `FAILED_PRECONDITION`.
-- So indexes go first, and nothing else goes out until all 36 are built.
+- So indexes go first, and nothing else goes out until all 38 are built.
 - Then rules, then functions, then the web app.
 
 Run from the repo root, after the commits are pushed. Credentials are as in §11 step 1 (`gcloud auth application-default login`, quota project `pilotbin-dev`).
@@ -644,16 +644,16 @@ Run from the repo root, after the commits are pushed. Credentials are as in §11
 ```bash
 pnpm exec firebase deploy --project dev --only firestore:indexes
 ```
-- **What it adds:** the 32 `items` composite indexes (D-076). The members, invites and billing indexes (4) and the 5 `rateLimits` field exemptions are unchanged. That makes 36 composite indexes in all.
+- **What it adds:** the 32 `items` composite indexes (D-076), and two for an item's History (D-083): `stockMovements (itemId, createdAt ↓)` and `auditLog (targetType, targetId, createdAt ↓)`. The members, invites and billing indexes (4) and the 5 `rateLimits` field exemptions are unchanged. That makes 38 composite indexes in all.
 - **Deletion prompt:** if the CLI offers to delete indexes that aren't in `firebase/firestore.indexes.json`, answer **No**, and tell me what it lists.
 
-**Confirm they're built.** Run this until it prints exactly one line, `36 READY`:
+**Confirm they're built.** Run this until it prints exactly one line, `38 READY`:
 ```bash
 gcloud firestore indexes composite list --project pilotbin-dev --format="value(state)" | sort | uniq -c
 ```
-- **While building:** you'll see a second line, e.g. `   9 CREATING` next to `  27 READY`. Wait a minute and run it again. On an almost empty database this usually takes a few minutes, and can take up to about 20.
+- **While building:** you'll see a second line, e.g. `   9 CREATING` next to `  29 READY`. Wait a minute and run it again. On an almost empty database this usually takes a few minutes, and can take up to about 20.
 - **`NEEDS_REPAIR`:** stop, and tell me.
-- **A total other than 36:** stop, and tell me the lines.
+- **A total other than 38:** stop, and tell me the lines.
 - **In the console instead:** Firestore → **Indexes** → **Composite**. Every row must show **Enabled**, not **Building…**.
 
 **What "still building" looks like** if something queries too early:
@@ -678,10 +678,11 @@ pnpm exec firebase deploy --project dev --only firestore:rules
 ```bash
 pnpm exec firebase deploy --project dev --only functions
 ```
-- **New callables (12):**
+- **New callables (13):**
   - `createReferenceEntry`, `updateReferenceEntry`, `archiveReferenceEntry`, `restoreReferenceEntry`;
   - `createCustomField`, `updateCustomField`, `archiveCustomField`, `restoreCustomField`;
-  - `createItem`, `updateItem`, `archiveItem`, `restoreItem`.
+  - `createItem`, `updateItem`, `archiveItem`, `restoreItem`;
+  - `adjustStock` (D-083: used, added or counted stock; no screen uses it until 4b).
 - **Updated:** the existing 12 callables and `sweepTrials`.
 - **Who may do what (D-077):** employees may create items without stock levels (otherwise `STOCK_LEVELS_MANAGERS_ONLY`) and categories. Editing, archiving and restoring items stay with managers.
 - **Deletion prompt:** answer **No** to any function deletion, and tell me what it lists.
@@ -689,7 +690,7 @@ pnpm exec firebase deploy --project dev --only functions
   ```bash
   pnpm exec firebase functions:list --project dev
   ```
-  It should list 25 functions, all in `northamerica-northeast2`: the 24 callables and `sweepTrials`.
+  It should list 26 functions, all in `northamerica-northeast2`: the 25 callables and `sweepTrials`.
 
 ### 13.4 The web app (local, against `pilotbin-dev`)
 
@@ -709,7 +710,8 @@ pnpm dev:web:cloud
     - the item list queries under the real indexes and rules, read over the Firestore REST API as the employee would read them;
     - the initial stock movement;
     - the item limit under parallel creates;
-    - refusals for the outsider and for forged ID tokens.
+    - refusals for the outsider and for forged ID tokens;
+    - `adjustStock` from two users at once (D-083).
   - **Cleanup:** deletes everything it made, even when a check fails.
 - **How long:** about one to two minutes.
 - **Refuses:**
@@ -731,7 +733,7 @@ pnpm dev:web:cloud
    node scripts/operator/dist/cloud-check-items.mjs --project pilotbin-dev
    ```
    It asks twice, without echoing, for a password for the three throwaway accounts (at least 10 characters). Use a new one; it is never stored.
-3. **Read the result:** one `PASS` or `FAIL` line per check, eleven in all.
+3. **Read the result:** one `PASS` or `FAIL` line per check, twelve in all.
    1. **Setup:** App Check token, three accounts, two companies, an employee by invite.
    2. **Create:** a manager and an employee create items. Stock levels from an employee are refused with `STOCK_LEVELS_MANAGERS_ONLY`, and nothing is written.
    3. **SKU clash:** a live SKU is `SKU_TAKEN`, and an archived one `SKU_TAKEN_ARCHIVED`, in any case.
@@ -753,10 +755,17 @@ pnpm dev:web:cloud
    8. **`itemCount`:** it equals the active items, and there is one movement per item ever created.
    9. **Another company's member:** the outsider reads no item, list or movement of company A (403), but does read their own company.
    10. **Forged ID tokens:** the outsider's token rewritten to claim the manager's uid, and the same claims unsigned. Neither reads an item, a list or a movement, and `getEntitlement` refuses them (401).
-   11. **Cleanup:** both test companies and the three accounts are deleted.
+   11. **`adjustStock` from two users at once:**
+       - the manager and the employee each use 1, six times, at the same time, on an item at 20 with a minimum of 10;
+       - exactly 8 must be left;
+       - the 12 movements must form one unbroken chain from 20 to 8;
+       - there must be exactly one `item.low_stock` event, for the movement from 11 to 10.
+
+       Before this, the check lifts its own item-limit override from line 7.
+   12. **Cleanup:** both test companies and the three accounts are deleted.
 
    - Exit code 0 only if every line is `PASS`.
-   - A `FAIL` detail comes from the closed allowlist (`scripts/lib/check-detail.mjs`), e.g. `(index-building)`, `(wrong-results)`, `(wins=2)`, `(httpStatus=403)`, `(PLAN_LIMIT_EXCEEDED)`.
+   - A `FAIL` detail comes from the closed allowlist (`scripts/lib/check-detail.mjs`), e.g. `(index-building)`, `(wrong-results)`, `(wins=2)`, `(quantity=9)`, `(chain-broken)`, `(httpStatus=403)`, `(PLAN_LIMIT_EXCEEDED)`.
    - **`(index-building)`:** go back to 13.1 and wait. **Anything else:** tell me the line.
 4. **Delete the debug token** afterwards (§9 step 5.A.5).
 5. **If cleanup printed `FAIL`:** delete what is left by hand:

@@ -134,6 +134,14 @@ beforeEach(() => {
 });
 
 describe('what an item is', () => {
+  it('an item without a category, supplier or location says so in words (D-083)', async () => {
+    state.item = itemDoc({ categoryId: null });
+    await renderView();
+    expect(row('Category')).toBe('No category');
+    expect(row('Supplier')).toBe('No supplier');
+    expect(row('Location')).toBe('No location');
+  });
+
   it('quantity, status, details and custom values; an archived option or category says so', async () => {
     const { container } = await renderView();
     expect(screen.getByRole('heading', { level: 1, name: 'Black ink 700 ml' })).toBeTruthy();
@@ -141,7 +149,8 @@ describe('what an item is', () => {
     expect(stock.textContent).toContain('3 each');
     expect(within(stock).getByText('Low stock')).toBeTruthy();
     expect(row('Category')).toBe('Ink (archived)');
-    expect(row('Supplier')).toBe('None');
+    expect(row('Supplier')).toBe('No supplier');
+    expect(row('Location')).toBe('No location');
     expect(row('Minimum')).toBe('4 each');
     expect(row('Reorder up to')).toBe('12 each');
     expect(row('Finish')).toBe('Gloss (archived)');

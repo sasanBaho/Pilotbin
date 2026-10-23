@@ -143,6 +143,15 @@ Run against the emulator with parallel callable invocations:
 
 Stress variants (nightly): 500–1,000 operations across 50 items; record retry counts and p95 latency (informational, not a hard gate in the emulator).
 
+**Implemented (2026-10-22, D-083), in `tests/integration/stock.test.ts`:**
+- **1:** 25 distinct users at once, from 100 to 75, in one unbroken chain. Distinct, because one user's parallel calls would race the per-user rate limiter (D-066). 25, not 50: the emulator runs one item's transactions one after another, and 50 at once took up to 65 s, so on a slower run one call passed the function's 60 s timeout.
+- **2:** a count with `expectedQuantity` racing a change: either the count lands first and the change applies on top, or the count is refused with `QUANTITY_CHANGED`. The chain is unbroken either way.
+- **3:** the same requestId twice at once from one user. The quantity changes once, with one movement. The second answer is either the retry result or `RATE_LIMITED` (the limiter's contention rule, D-066), so "identical responses" doesn't hold.
+- **4:** two "used 3" at 4: one wins, one gets `NEGATIVE_STOCK_NOT_ALLOWED`, and 1 is left.
+- **Added:** six parallel decrements crossing a minimum write exactly one `item.low_stock` event, for the crossing movement.
+- **In the real cloud:** the same crossing race from two users, in `cloud-check-items` (runbook §13).
+- **5–7, 9–12** come with their features.
+
 ---
 
 ## 7. Import tests

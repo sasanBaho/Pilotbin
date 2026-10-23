@@ -77,7 +77,7 @@ flowchart LR
 | **`apps/web` (Next.js)** | UI, routing, forms, client-side validation (shared Zod), Firestore read hooks, callable client wrappers. | Authenticated area is client-rendered and static-export compatible (D-010). Marketing/pricing may be SSG. No Admin SDK. |
 | **Firebase Auth** | Identities (email/password, Google), ID tokens, email verification, password reset. | No custom claims for roles or admin (D-004, D-024); tenant roles live in membership docs. |
 | **Firestore** | System of record. Company-scoped subcollections (D-005). | Rules deny business writes. |
-| **Cloud Functions (`functions/`)** | Trusted operations (callables), Firestore triggers (low-stock events, notification fan-out), scheduler (trial expiry sweeps, reminders, export cleanup, integrity checks), Cloud Tasks handlers (import commit, export build), HTTPS webhooks (Stripe, later). | Node 22 runtime; TypeScript bundled with shared package (D-001). Single codebase, grouped by feature. |
+| **Cloud Functions (`functions/`)** | Trusted operations (callables; the low-stock event is written in the stock transaction, D-083), Firestore triggers (notification fan-out), scheduler (trial expiry sweeps, reminders, export cleanup, integrity checks), Cloud Tasks handlers (import commit, export build), HTTPS webhooks (Stripe, later). | Node 22 runtime; TypeScript bundled with shared package (D-001). Single codebase, grouped by feature. |
 | **Cloud Storage** | Item photos, import source files, error reports, exports. | All private; signed URLs / authorized reads only. Lifecycle rules delete staging/expired files. |
 | **Secret Manager** | Stripe keys, webhook secrets, email/SMS provider keys. | Bound to specific functions only. |
 | **Cloud Tasks** | Reliable, rate-limited, retryable chunk processing (import commit, exports). | Avoids the 9-minute event-function limit and enables checkpointed retries. |
@@ -117,7 +117,6 @@ sequenceDiagram
   participant F as adjustStock callable
   participant E as Entitlement resolver
   participant D as Firestore (transaction)
-  participant T as onMovementCreated trigger
   U->>F: {companyId, itemId, mode, value, requestId}
   F->>F: verify ID token, App Check, rate limit, Zod validate
   F->>D: read members/{uid}
@@ -126,12 +125,12 @@ sequenceDiagram
   F->>D: begin transaction
   D-->>F: item (qty, precision, min, version)
   F->>F: compute newQty, negative-stock check, lowStock
-  F->>D: write item(quantity, lowStock, version+1)
-  F->>D: create stockMovements/{requestId-derived id}
-  D-->>F: commit (or "already exists" → return prior result)
-  F-->>U: {movementId, newQuantity, lowStock}
-  D->>T: movement created
-  T->>D: if lowStock flipped false→true: append event + notifications
+  F->>D: read stockMovements/{(uid, requestId)-derived id}: exists → return it, write nothing
+  F->>D: write item(quantity, lowStock, updatedAt; version unchanged, D-083)
+  F->>D: create the movement
+  F->>D: if lowStock flipped false→true: create events/lowstock_{itemId}_{movementId}
+  D-->>F: commit
+  F-->>U: {movementId, applied, newQuantity, quantity, lowStock}
 ```
 
 Concurrency: Firestore transactions re-run on contention; item and movement commit atomically; `requestId` makes retries safe; `set` mode computes the delta *inside* the transaction and optionally compares `expectedQuantity` for stale-screen warnings.
@@ -332,7 +331,7 @@ Class = entitlement class (§7.3). Role = minimum company role.
 | `requestCompanyDeletion` / `cancelCompanyDeletion` | account | manager (re-auth + typed confirmation) | deletes all company data and the account after a cancellable grace (default 7 days) |
 | `createCheckoutSession` / `createPortalSession` *(later)* | billing | manager | Stripe |
 | **Operator tasks (scripts, not callables):** `extend-trial`, `suspend-company` / `unsuspend-company`, `update-plan`, `seed-config` | — | owner via Google Cloud IAM | dry-run by default on prod; writes `operatorAuditLog` + company `auditLog`; no inventory reads (SECURITY §11) |
-| **Triggers/jobs:** `onMovementCreated`, `onEventCreated` (dispatcher), `sweepTrials`, `trialReminders`, `notifyOverdueOrders`, `cleanupStaging`, `cleanupExports`, `integrityCheck`, `processImportChunk` (task), `buildExport` (task) | — | system | |
+| **Triggers/jobs:** `onEventCreated` (dispatcher), `sweepTrials`, `trialReminders`, `notifyOverdueOrders`, `cleanupStaging`, `cleanupExports`, `integrityCheck`, `processImportChunk` (task), `buildExport` (task) | — | system | |
 
 ## 13. Proposed directory tree
 

@@ -36,6 +36,8 @@ export const ERROR_CODES = Object.freeze([
   'UNIT_CHANGE_NEEDS_CONFIRMATION',
   'ITEM_ARCHIVED',
   'STOCK_LEVELS_MANAGERS_ONLY',
+  'NEGATIVE_STOCK_NOT_ALLOWED',
+  'QUANTITY_CHANGED',
   'INTERNAL',
 ]);
 
@@ -54,6 +56,8 @@ export const COUNT_NAMES = Object.freeze([
   'items',
   'itemCount',
   'movements',
+  // Stock race (D-083).
+  'quantity',
 ]);
 
 /** Fixed labels for failures that are neither a code nor a count. */
@@ -102,6 +106,8 @@ export const FIXED_LABELS = Object.freeze([
   'no-movement',
   'movement-changed',
   'reads-allowed',
+  // Stock race (D-083).
+  'chain-broken',
 ]);
 
 /** What a value outside the allowlist turns into. */

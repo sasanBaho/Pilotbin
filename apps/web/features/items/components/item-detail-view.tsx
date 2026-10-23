@@ -240,10 +240,13 @@ function statusMessage(error: unknown): string {
   }
 }
 
-const KIND_FIELD: Array<[ReferenceKind, 'categoryId' | 'supplierId' | 'locationId', string]> = [
-  ['category', 'categoryId', 'Category'],
-  ['supplier', 'supplierId', 'Supplier'],
-  ['location', 'locationId', 'Location'],
+/** Kind, field, row label, and what the row says when the item has none (D-083). */
+const KIND_FIELD: Array<
+  [ReferenceKind, 'categoryId' | 'supplierId' | 'locationId', string, string]
+> = [
+  ['category', 'categoryId', 'Category', 'No category'],
+  ['supplier', 'supplierId', 'Supplier', 'No supplier'],
+  ['location', 'locationId', 'Location', 'No location'],
 ];
 
 function ItemDetail({
@@ -299,13 +302,13 @@ function ItemDetail({
           Details
         </h2>
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
-          {KIND_FIELD.map(([kind, field, label]) => {
+          {KIND_FIELD.map(([kind, field, label, none]) => {
             const ref = item[field];
             const entry = ref === null ? undefined : names?.[kind][ref];
             return (
               <Row key={kind} label={label}>
                 {ref === null
-                  ? 'None'
+                  ? none
                   : entry === undefined
                     ? '…'
                     : `${entry.name}${entry.status === 'archived' ? ' (archived)' : ''}`}

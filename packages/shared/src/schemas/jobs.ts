@@ -12,7 +12,9 @@ import { companyIdSchema } from './ids';
 
 // Events ---------------------------------------------------------------------------------------
 
-export const EVENT_TYPES = ['trial.expired'] as const;
+/** `item.low_stock` is the only stock event: it carries the quantity, so "out of stock" is a
+ * dispatcher wording, not a second event (D-083). */
+export const EVENT_TYPES = ['trial.expired', 'item.low_stock'] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
 /**
@@ -35,6 +37,14 @@ export type EventDoc = z.infer<typeof eventDocSchema>;
 /** One event per trial end: a second sweep of the same expiry finds it and writes nothing. */
 export function trialExpiredEventId(trialEndsAtMs: number): string {
   return `trial_expired_${String(trialEndsAtMs)}`;
+}
+
+/**
+ * One event per stock change that makes an item low (D-083): written in the change's own
+ * transaction, keyed by its movement, so a retried change can't write a second.
+ */
+export function lowStockEventId(itemId: string, movementId: string): string {
+  return `lowstock_${itemId}_${movementId}`;
 }
 
 // Operator audit log ---------------------------------------------------------------------------

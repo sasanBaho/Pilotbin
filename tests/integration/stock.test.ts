@@ -1,0 +1,328 @@
+import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import {
+  adjustStockResultSchema,
+  eventDocSchema,
+  itemDocSchema,
+  lowStockEventId,
+  stockMovementDocSchema,
+  type StockMovementDoc,
+} from '@pilotbin/shared';
+import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  asAdmin,
+  COMPANY_A,
+  createActors,
+  createRaceUsers,
+  seedRaceManagers,
+  seedSubscription,
+  seedTenants,
+  type Actors,
+} from '../support/actors';
+import { clearAuth, type TestUser } from '../support/auth-emulator';
+import { call, type CallResult } from '../support/callables';
+import { seedConfig, TEST_RATE_LIMITS } from '../support/config';
+import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
+import { BIG_RACE_TIMEOUT_MS, RACE_TIMEOUT_MS } from '../support/timeouts';
+
+/**
+ * Stock adjustments over the wire (FR-STK-01..07, FR-LOW-04, D-083), and the concurrency suite of
+ * TEST_STRATEGY §6. Parallel callers are distinct users: one user's parallel calls race the
+ * per-user rate-limit counter instead (D-066).
+ */
+let env: RulesTestEnvironment;
+let actors: Actors;
+let racers: TestUser[];
+/**
+ * TEST_STRATEGY §6 asks for 50. The emulator runs one item's transactions one after another, so
+ * 50 at once took 18–65 s and, on a slower run, one call passed the function's 60 s timeout. 25
+ * keeps the race (all at once, on one item) inside it (D-083).
+ */
+const RACERS = 25;
+
+beforeAll(async () => {
+  assertProjectIsDemo();
+  env = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: { ...emulators.firestore, rules: readRepoFile('firebase/firestore.rules') },
+  });
+  await clearAuth();
+  actors = await createActors();
+  racers = await createRaceUsers(RACERS, 'stock-racer');
+});
+
+afterAll(async () => {
+  await env.cleanup();
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await seedConfig(env);
+  await seedTenants(env, actors);
+  await seedSubscription(env, COMPANY_A);
+});
+
+const A = `companies/${COMPANY_A}`;
+const codeOf = (res: CallResult) => res.body.error?.message;
+
+async function newItem(quantity: number, minQuantity: number | null): Promise<string> {
+  const res = await call(
+    'createItem',
+    {
+      companyId: COMPANY_A,
+      requestId: crypto.randomUUID(),
+      item: {
+        name: 'Tiramisu',
+        categoryId: null,
+        supplierId: null,
+        locationId: null,
+        unit: { label: 'each' },
+        precision: 0,
+        quantity,
+        minQuantity,
+        custom: {},
+      },
+    },
+    actors.alice.idToken,
+  );
+  expect(res.status).toBe(200);
+  return (res.body.result as { id: string }).id;
+}
+
+const adjust = (
+  itemId: string,
+  change: Record<string, unknown>,
+  token: string,
+  requestId: string = crypto.randomUUID(),
+) => call('adjustStock', { companyId: COMPANY_A, itemId, requestId, ...change }, token);
+
+async function adminRead(path: string) {
+  let data: Record<string, unknown> | undefined;
+  await asAdmin(env, async (db) => {
+    data = (await getDoc(doc(db, path))).data();
+  });
+  return data;
+}
+async function adminList(path: string) {
+  let docs: Array<{ id: string; data: Record<string, unknown> }> = [];
+  await asAdmin(env, async (db) => {
+    docs = (await getDocs(collection(db, path))).docs.map((d) => ({ id: d.id, data: d.data() }));
+  });
+  return docs;
+}
+const item = async (id: string) => itemDocSchema.parse(await adminRead(`${A}/items/${id}`));
+/** The item's manual movements (the initial one left out). */
+const manual = async (id: string): Promise<StockMovementDoc[]> =>
+  (await adminList(`${A}/stockMovements`))
+    .map((m) => stockMovementDocSchema.parse(m.data))
+    .filter((m) => m.itemId === id && m.source.type === 'manual');
+
+/** Each movement starts where another ended: sorted from `from`, no gaps and no overlaps. */
+function chainFrom(movements: StockMovementDoc[], from: number): number[] {
+  const byStart = new Map(movements.map((m) => [m.previousQuantity, m]));
+  expect(byStart.size).toBe(movements.length);
+  const path = [from];
+  let at = from;
+  for (let i = 0; i < movements.length; i += 1) {
+    const next = byStart.get(at);
+    if (next === undefined) throw new Error(`chain broken at ${String(at)}`);
+    at = next.newQuantity;
+    path.push(at);
+  }
+  return path;
+}
+
+describe('adjustStock over the wire', () => {
+  it('an employee uses, a manager adds and counts: quantity, movements, no version bump, no audit', async () => {
+    const id = await newItem(10, 4);
+    const used = await adjust(id, { mode: 'delta', delta: -2 }, actors.bob.idToken);
+    expect(used.status).toBe(200);
+    expect(adjustStockResultSchema.parse(used.body.result)).toMatchObject({
+      applied: true,
+      previousQuantity: 10,
+      newQuantity: 8,
+      quantity: 8,
+      lowStock: false,
+    });
+    await adjust(id, { mode: 'delta', delta: 5 }, actors.alice.idToken);
+    const counted = await adjust(
+      id,
+      { mode: 'set', quantity: 14, expectedQuantity: 13 },
+      actors.alice.idToken,
+    );
+    expect(counted.body.result).toMatchObject({ previousQuantity: 13, newQuantity: 14, delta: 1 });
+    expect(await item(id)).toMatchObject({ quantity: 14, version: 1, updatedBy: actors.alice.uid });
+    expect(chainFrom(await manual(id), 10)).toEqual([10, 8, 13, 14]);
+    const audit = (await adminList(`${A}/auditLog`)).map((e) => e.data['action']);
+    expect(audit).toEqual(['item.created']);
+  });
+
+  it('members read movements; nobody reads events', async () => {
+    const id = await newItem(5, 4);
+    await adjust(id, { mode: 'delta', delta: -1 }, actors.bob.idToken);
+    const bob = env.authenticatedContext(actors.bob.uid, { email_verified: true }).firestore();
+    expect((await getDocs(collection(bob, `${A}/stockMovements`))).size).toBe(2);
+    await expect(getDocs(collection(bob, `${A}/events`))).rejects.toMatchObject({
+      code: 'permission-denied',
+    });
+    const alice = env.authenticatedContext(actors.alice.uid, { email_verified: true }).firestore();
+    await expect(getDocs(collection(alice, `${A}/events`))).rejects.toMatchObject({
+      code: 'permission-denied',
+    });
+  });
+
+  it('refusals reach the client by code and write nothing', async () => {
+    const id = await newItem(3, null);
+    expect(codeOf(await adjust(id, { mode: 'delta', delta: -4 }, actors.bob.idToken))).toBe(
+      'NEGATIVE_STOCK_NOT_ALLOWED',
+    );
+    expect(
+      codeOf(
+        await adjust(id, { mode: 'set', quantity: 1, expectedQuantity: 2 }, actors.bob.idToken),
+      ),
+    ).toBe('QUANTITY_CHANGED');
+    expect(codeOf(await adjust(id, { mode: 'delta', delta: 0.5 }, actors.bob.idToken))).toBe(
+      'INVALID_INPUT',
+    );
+    expect(codeOf(await adjust(id, { mode: 'delta', delta: -1 }, actors.carol.idToken))).toBe(
+      'PERMISSION_DENIED',
+    );
+    expect(await manual(id)).toEqual([]);
+    expect((await item(id)).quantity).toBe(3);
+  });
+
+  it('a retry with the same requestId changes nothing and reports the first movement', async () => {
+    const id = await newItem(10, null);
+    const requestId = crypto.randomUUID();
+    const first = await adjust(id, { mode: 'delta', delta: -3 }, actors.bob.idToken, requestId);
+    const again = await adjust(id, { mode: 'delta', delta: -3 }, actors.bob.idToken, requestId);
+    expect(again.body.result).toEqual({
+      ...(first.body.result as object),
+      applied: false,
+    });
+    expect((await item(id)).quantity).toBe(7);
+    expect(await manual(id)).toHaveLength(1);
+  });
+
+  it('over the per-user limit: RATE_LIMITED says how long to wait', async () => {
+    await seedConfig(env, {
+      config: { rateLimits: { ...TEST_RATE_LIMITS, writesPerMinutePerUser: 3 } },
+    });
+    const id = await newItem(10, null); // Alice's call; Bob has his own budget
+    const results: CallResult[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      results.push(await adjust(id, { mode: 'delta', delta: -1 }, actors.bob.idToken));
+    }
+    const refused = results.at(-1);
+    expect(refused?.body.error?.message).toBe('RATE_LIMITED');
+    const seconds = (refused?.body.error?.details as { retryAfterSeconds: number })
+      .retryAfterSeconds;
+    expect(seconds).toBeGreaterThanOrEqual(1);
+    expect(seconds).toBeLessThanOrEqual(60);
+  });
+});
+
+describe('concurrency (TEST_STRATEGY §6, D-083)', () => {
+  it(
+    `${String(RACERS)} parallel "used 1" on 100: exactly ${String(100 - RACERS)} left, ${String(RACERS)} movements in one unbroken chain`,
+    async () => {
+      const id = await newItem(100, null);
+      await seedRaceManagers(env, COMPANY_A, racers);
+      const results = await Promise.all(
+        racers.map((user) => adjust(id, { mode: 'delta', delta: -1 }, user.idToken)),
+      );
+      expect(results.map((r) => r.status)).toEqual(results.map(() => 200));
+      expect((await item(id)).quantity).toBe(100 - RACERS);
+      const movements = await manual(id);
+      expect(movements).toHaveLength(RACERS);
+      expect(chainFrom(movements, 100)).toEqual(
+        Array.from({ length: RACERS + 1 }, (_, i) => 100 - i),
+      );
+    },
+    BIG_RACE_TIMEOUT_MS,
+  );
+
+  it(
+    'two "used 3" at 4 with negative stock off: one wins, one is refused, 1 is left',
+    async () => {
+      const id = await newItem(4, null);
+      await seedRaceManagers(env, COMPANY_A, racers.slice(0, 2));
+      const results = await Promise.all(
+        racers.slice(0, 2).map((u) => adjust(id, { mode: 'delta', delta: -3 }, u.idToken)),
+      );
+      expect(results.filter((r) => r.status === 200)).toHaveLength(1);
+      expect(results.map(codeOf).filter(Boolean)).toEqual(['NEGATIVE_STOCK_NOT_ALLOWED']);
+      expect((await item(id)).quantity).toBe(1);
+      expect(await manual(id)).toHaveLength(1);
+    },
+    RACE_TIMEOUT_MS,
+  );
+
+  it(
+    'six parallel "used 1" from 12 crossing a minimum of 10: exactly one event, for the crossing movement',
+    async () => {
+      const id = await newItem(12, 10);
+      const users = racers.slice(0, 6);
+      await seedRaceManagers(env, COMPANY_A, users);
+      await Promise.all(users.map((u) => adjust(id, { mode: 'delta', delta: -1 }, u.idToken)));
+      expect(await item(id)).toMatchObject({ quantity: 6, lowStock: true });
+      const events = await adminList(`${A}/events`);
+      expect(events).toHaveLength(1);
+      const crossing = (await manual(id)).find((m) => m.previousQuantity === 11);
+      const event = eventDocSchema.parse(events[0]?.data);
+      expect(event.type).toBe('item.low_stock');
+      const movementId = event.payload['movementId'] as string;
+      expect(events[0]?.id).toBe(lowStockEventId(id, movementId));
+      const movement = stockMovementDocSchema.parse(
+        await adminRead(`${A}/stockMovements/${movementId}`),
+      );
+      expect(movement).toEqual(crossing);
+      expect(event.payload).toMatchObject({ quantity: 10, minQuantity: 10 });
+    },
+    RACE_TIMEOUT_MS,
+  );
+
+  it(
+    'a count racing a change: either the count lands first and the change applies on top, or the count is refused',
+    async () => {
+      const id = await newItem(20, null);
+      const [counter, user] = racers;
+      await seedRaceManagers(env, COMPANY_A, racers.slice(0, 2));
+      const [count, used] = await Promise.all([
+        adjust(id, { mode: 'set', quantity: 14, expectedQuantity: 20 }, counter?.idToken ?? ''),
+        adjust(id, { mode: 'delta', delta: -1 }, user?.idToken ?? ''),
+      ]);
+      expect(used.status).toBe(200);
+      const quantity = (await item(id)).quantity;
+      if (count.status === 200) {
+        expect(quantity).toBe(13);
+      } else {
+        expect(codeOf(count)).toBe('QUANTITY_CHANGED');
+        expect(quantity).toBe(19);
+      }
+      expect(chainFrom(await manual(id), 20).at(-1)).toBe(quantity);
+    },
+    RACE_TIMEOUT_MS,
+  );
+
+  it(
+    'a double tap (the same requestId twice at once) changes the quantity once',
+    async () => {
+      const id = await newItem(10, null);
+      const requestId = crypto.randomUUID();
+      const results = await Promise.all([
+        adjust(id, { mode: 'delta', delta: -2 }, actors.bob.idToken, requestId),
+        adjust(id, { mode: 'delta', delta: -2 }, actors.bob.idToken, requestId),
+      ]);
+      // The second is either the retry answer or refused by the per-user limiter (D-066).
+      for (const res of results) {
+        if (res.status !== 200) expect(codeOf(res)).toBe('RATE_LIMITED');
+      }
+      expect(results.some((r) => r.status === 200)).toBe(true);
+      expect((await item(id)).quantity).toBe(8);
+      expect(await manual(id)).toHaveLength(1);
+    },
+    RACE_TIMEOUT_MS,
+  );
+});

@@ -40,3 +40,16 @@ export async function readItemMovements(
     return parsed.data;
   });
 }
+
+/** One movement by ID, parsed, or null if there is none: a retried adjustment finds its own. */
+export async function readMovement(
+  tx: Transaction,
+  context: CompanyContext,
+  id: string,
+): Promise<StockMovementDoc | null> {
+  const snapshot = await tx.get(companyCollection(context, 'stockMovements').doc(id));
+  if (!snapshot.exists) return null;
+  const parsed = stockMovementDocSchema.safeParse(snapshot.data());
+  if (!parsed.success) throw new AppError('INTERNAL', 'movement_unreadable');
+  return parsed.data;
+}
