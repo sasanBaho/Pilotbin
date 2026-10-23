@@ -1285,6 +1285,31 @@ The owner accepted the seven recommendations, except that the correction note is
   - **The sentence:** "corrected Bob Employee's change from Fri 23 Oct, 10:15: used 5 box → used 3 box (+2 box, 7 → 9)"; for the start, "corrected the starting quantity of “Tiramisu”: 12 box → 10 box (−2 box, 7 → 5)". When the original isn't loaded: "corrected an earlier change to “Tiramisu” (+2 box, 7 → 9)".
 - **Rollout:** a functions deploy. No new index, and the rules are unchanged.
 
+### D-092 — Phase 4d part 2: the integrity check (owner-approved design, 2026-10-23)
+The owner approved the four decisions of the revised note and added four requirements (marked ★).
+- **What it compares:** each item's `quantity` with the server-side sum of its movements' `delta` (one aggregation query per item, `stockMovements where itemId == X`, `sum(delta)`). They match within half a step at the item's precision (`|q − sum| < 0.5 × 10^−precision`): every delta fits the precision, so a real difference is at least one step.
+  - **New index:** `stockMovements (itemId ↑, delta ↑)`, for the sum. That makes 39 composite indexes.
+  - ★ **No movements but a non-zero quantity** is a mismatch (the sum is 0). No movements and 0 is not.
+  - This replaces the plan's "quantity vs last movement, chain continuity": the sum needs no ordering, and a broken chain shows up as a wrong sum.
+- **The second look:** mismatches from the first pass are read again (item and sum) about a minute later, in the same run. Only those still mismatched are reported, so a change committed between the item read and the sum read isn't. An item deleted meanwhile is skipped.
+- **What is checked each day,** with no new field:
+  - items with `updatedAt` in the last **25 hours** (an hour's overlap with yesterday's run);
+  - plus a rotating seventh of all items by document ID: seven ranges of the first character (`0-9A-Za-z`, byte order), day number mod 7. Every item is checked at least once a week.
+  - ★ **Archived items are included in both sets.**
+  - ★ **The seven ranges cover every possible first character,** including IDs from other creation paths (Firestore auto-IDs, `uuid`s, anything below `0` or above `z`): the first range is open below and the last open above. A test walks every UTF-16 first character.
+- **Report-only:** nothing is repaired. A confirmed mismatch writes one ERROR line, `integrityCheck mismatch`, with `job`, `companyId` and `itemId` only: never a name, a quantity or a note.
+  - **Per run:** one INFO line, `integrityCheck`, with counts only (`companies`, `itemsChecked`, `mismatchesFound`, `mismatchesConfirmed`, `rotation`, `failed`).
+  - **A company that fails** logs the usual `integrityCheck failed for one company` WARN and is counted in `failed`; the others still run.
+- **Alerts (production checklist, runbook §10):** one log-based alert on the ERROR line; ★ a missed-run alert when no `integrityCheck` INFO line has been written in 36 hours.
+- **The job:** `integrityCheck`, daily at **03:15 UTC** in `northamerica-northeast2`; no retries, one instance, one run at a time, 540 s timeout, 256 MiB. Its reads go through `jobCompanyDoc`/`jobCompanyCollection` (the job-only helpers, lint-allowlisted); the store has no write call, and a test scans it for one.
+- **Tests:**
+  - **unit (fake store):** both sets, deduplicated, the 25-hour edge; drift reported after the second look and not repaired; a transient mismatch suppressed; the orphan rule; no wait when nothing is suspect; one company failing; the tolerance;
+  - **rotation:** every first character in exactly one range, IDs from every creation path, seven days cover all seven ranges;
+  - **logger:** IDs and counts only;
+  - **emulator (through the test-only probe, real reads):** drift in changed and rotated items, archived ones included, an orphan item, an old drifted item outside today's range skipped, quantities unchanged afterwards; items changed through the callables match.
+- **Mutation-checked:** the drift not reported; the store repairing it (unit and emulator); no second look; archived items left out of the changed set (emulator); the rotated set ignored; a rotation range skipped; a quantity in the ERROR line; the orphan rule dropped; no tolerance; a 24- or 26-hour window. All caught.
+- **Rollout:** indexes first (wait for 39 READY), then functions (`correctMovement` and `integrityCheck` are new). Rules are unchanged.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -1339,6 +1364,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-23 — D-092 added:** the daily integrity check (quantity vs the sum of movements; report-only).
 - **2026-10-23 — D-091 added:** correcting a stock change (managers, note required), with History's Correct action.
 - **2026-10-23 — D-090 added:** contended item and catalog creates try 10 times.
 - **2026-10-23 — D-089 added:** the members demotion race runs 5 rounds (mutation-checked).

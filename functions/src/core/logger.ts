@@ -152,3 +152,23 @@ export function logJobFailure(job: string, companyId: string | null, error: unkn
     ...errorFields(error),
   });
 }
+
+/** integrityCheck's one line per run (D-092): counts only. The missed-run alert looks for it. */
+export function logIntegrityRun(fields: {
+  companies: number;
+  itemsChecked: number;
+  mismatchesFound: number;
+  mismatchesConfirmed: number;
+  rotation: number;
+  failed: number;
+}): void {
+  logger.info('integrityCheck', { job: 'integrityCheck', ...fields });
+}
+
+/**
+ * A quantity that still doesn't match its movements after the second look (D-092): the company
+ * and item IDs only, never a name, a quantity or a note. The log-based alert fires on it.
+ */
+export function logIntegrityMismatch(companyId: string, itemId: string): void {
+  logger.error('integrityCheck mismatch', { job: 'integrityCheck', companyId, itemId });
+}

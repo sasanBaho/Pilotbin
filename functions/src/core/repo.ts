@@ -1,4 +1,4 @@
-import type { COLLECTION_REGISTRY, CompanyId } from '@pilotbin/shared';
+import { isCompanyId, type COLLECTION_REGISTRY, type CompanyId } from '@pilotbin/shared';
 import type { CollectionReference, DocumentReference } from 'firebase-admin/firestore';
 
 import { db } from './admin';
@@ -43,4 +43,13 @@ export function jobCompanyCollection(
   name: CompanySubcollection,
 ): CollectionReference {
   return jobCompanyDoc(companyId).collection(name);
+}
+
+/**
+ * Every company's ID, for a job that visits them all (integrityCheck, D-092). Reads the IDs
+ * only (an empty field mask); IDs that aren't company IDs are left out.
+ */
+export async function jobCompanyIds(): Promise<CompanyId[]> {
+  const snapshot = await db().collection('companies').select().get();
+  return snapshot.docs.map((d) => d.id).filter((id): id is CompanyId => isCompanyId(id));
 }

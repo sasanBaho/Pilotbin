@@ -130,6 +130,7 @@ export default tseslint.config(
       'functions/src/core/repo.ts',
       'functions/src/core/audit.ts',
       'functions/src/features/trials/**',
+      'functions/src/features/integrity/**',
       'functions/src/operator/**',
       'functions/src/**/*.test.ts',
     ],
@@ -146,7 +147,8 @@ export default tseslint.config(
         },
         {
           selector: 'ImportSpecifier[imported.name=/^jobCompany/]',
-          message: 'Job-only helpers: only features/trials and operator may use them (D-069).',
+          message:
+            'Job-only helpers: only features/trials, features/integrity and operator may use them (D-069, D-092).',
         },
         {
           selector: "Literal[value='stockMovements']",
@@ -173,7 +175,8 @@ export default tseslint.config(
         },
         {
           selector: 'ImportSpecifier[imported.name=/^jobCompany/]',
-          message: 'Job-only helpers: only features/trials and operator may use them (D-069).',
+          message:
+            'Job-only helpers: only features/trials, features/integrity and operator may use them (D-069, D-092).',
         },
       ],
     },

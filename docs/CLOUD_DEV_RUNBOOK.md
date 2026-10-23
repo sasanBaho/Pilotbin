@@ -479,6 +479,18 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
 - **`ensureProfile` returned HTTP 500 on the fresh project, and the first logs did not capture the cause:** `logUnexpected` logged only the error type. `logUnexpected` must log a safe error name and code, so cloud-only failures can be diagnosed.
   - This is now done (D-054): the name, code and a scrubbed message are logged.
   - With that logging the cause showed as `app/no-app`, and it was fixed in D-055. The cause was not the fresh database.
+- **`integrityCheck` alerts (D-092):** Cloud Logging → Log-based alerts, in every project that runs the job (production at least; `pilotbin-dev` optional). Both notify the operator's email channel.
+  - **Drift:** a log-based alert on
+    ```
+    resource.type="cloud_run_revision" AND resource.labels.service_name="integritycheck" AND jsonPayload.job="integrityCheck" AND severity=ERROR
+    ```
+    The line holds the company and item IDs only. Look the item up in Firestore, compare its History, and correct it from History (D-091) if a person confirms it; the job never repairs anything.
+  - **A missed run:** an alert when no line matching
+    ```
+    resource.type="cloud_run_revision" AND resource.labels.service_name="integritycheck" AND jsonPayload.job="integrityCheck" AND severity=INFO
+    ```
+    has been written in **36 hours**. The filter is the one the trials check reads for `sweepTrials` (§11), with this job's names; the run line is the only INFO line the job writes (a log-based metric on that filter, with a metric-absence condition of 36 h). The job runs daily at 03:15 UTC, so one missed run fires it. Check the scheduler job (`firebase-schedule-integrityCheck-northamerica-northeast2`) and the function's logs.
+  - **Failures:** the INFO line's `failed` counts companies that couldn't be checked (each also logs a WARN `integrityCheck failed for one company`). A run where `failed` > 0 still counts as a run for the missed-run alert.
 
 ## 11. Phase 2 task 7: `sweepTrials` and the operator scripts (D-069, 2026-10-21)
 

@@ -53,6 +53,12 @@ export const PROBE_MANIFEST = {
    * signed-in user; the probe never exists outside the emulator.
    */
   probeSweepTrials: { operationClass: 'account', auth: 'required' },
+  /**
+   * Runs the real integrityCheck service once (D-092) with the real Firestore reads and no wait
+   * before the second look, and returns the confirmed mismatches, so the emulator suite can test
+   * the queries (the Functions emulator does not fire schedules). Any signed-in user.
+   */
+  probeIntegrityCheck: { operationClass: 'account', auth: 'required' },
 } as const satisfies OperationManifest;
 
 /** Appears in every probe response and so in the probe bundle; the exclusion test looks for it. */

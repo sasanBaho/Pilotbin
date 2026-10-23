@@ -15,6 +15,8 @@ import { assertWithinLimit, readPlanLimitsInTransaction } from '../core/plan-lim
 import { consumeCounter, readCounter, readRateLimitsInTransaction } from '../core/rate-limit';
 import { TRIAL_CLAIM_HMAC_KEY, trialClaimKey } from '../core/secrets';
 import { createCompany } from '../features/company/service/create-company';
+import { firestoreIntegrityStore } from '../features/integrity/repo/integrity-store';
+import { runIntegrityCheck } from '../features/integrity/service/integrity-check';
 import { findOverdue, sweepTrials } from '../features/trials/service/sweep-trials';
 import { PROBE_MANIFEST, PROBE_MARKER } from './probe-manifest';
 
@@ -147,4 +149,21 @@ export const probeSweepTrials = defineProbe({
       { clock: systemClock, firestore: db, findOverdue, onFailure: () => undefined },
     )),
   }),
+});
+
+export const probeIntegrityCheck = defineProbe({
+  name: 'probeIntegrityCheck',
+  input: z.strictObject({}),
+  handler: async () => {
+    const mismatches: Array<{ companyId: string; itemId: string }> = [];
+    const result = await runIntegrityCheck({
+      store: firestoreIntegrityStore,
+      now: () => new Date(),
+      sleep: () => Promise.resolve(),
+      onMismatch: (companyId, itemId) => mismatches.push({ companyId, itemId }),
+      onFailure: () => undefined,
+      recheckDelayMs: 0,
+    });
+    return { probe: PROBE_MARKER, ...result, mismatches };
+  },
 });

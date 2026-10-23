@@ -4,7 +4,14 @@ vi.mock('firebase-functions/logger', () => ({ info: vi.fn(), error: vi.fn() }));
 
 import * as logger from 'firebase-functions/logger';
 
-import { errorFields, logUnexpected, MAX_ERROR_MESSAGE, scrubMessage } from './logger';
+import {
+  errorFields,
+  logIntegrityMismatch,
+  logIntegrityRun,
+  logUnexpected,
+  MAX_ERROR_MESSAGE,
+  scrubMessage,
+} from './logger';
 
 // Realistic shapes: a 28-char Firebase uid, a 32-hex company ID, a signed-looking ID token.
 const UID = 'Xq3vR9pLmT2wKs8NcY4bHd7FjA1e';
@@ -168,5 +175,34 @@ describe('scrubMessage', () => {
       'profile for <id> not found',
     );
     expect(scrubMessage('malice aforethought', ['alice'])).toBe('malice aforethought');
+  });
+});
+
+describe('integrityCheck lines (D-092)', () => {
+  it('a mismatch: ERROR with the job, company ID and item ID, and nothing else', () => {
+    vi.mocked(logger.error).mockClear();
+    logIntegrityMismatch(COMPANY, 'itemAAAAAAAAAAAAAAA1');
+    expect(vi.mocked(logger.error).mock.calls).toEqual([
+      [
+        'integrityCheck mismatch',
+        { job: 'integrityCheck', companyId: COMPANY, itemId: 'itemAAAAAAAAAAAAAAA1' },
+      ],
+    ]);
+  });
+
+  it('the run: INFO with counts only, the line the missed-run alert waits for', () => {
+    vi.mocked(logger.info).mockClear();
+    const counts = {
+      companies: 3,
+      itemsChecked: 120,
+      mismatchesFound: 1,
+      mismatchesConfirmed: 0,
+      rotation: 4,
+      failed: 0,
+    };
+    logIntegrityRun(counts);
+    expect(vi.mocked(logger.info).mock.calls).toEqual([
+      ['integrityCheck', { job: 'integrityCheck', ...counts }],
+    ]);
   });
 });

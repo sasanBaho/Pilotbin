@@ -138,7 +138,7 @@ Run against the emulator with parallel callable invocations:
 6. **Import vs live edits:** import commit with items changed after preview ⇒ those rows become `conflict`, not overwritten.
 7. **Plan-limit race:** parallel item creates at `maxItems - 1` ⇒ exactly one succeeds.
 8. **Invite acceptance race:** two accepts of the same invite ⇒ one membership.
-9. **Integrity checker:** after the above, `integrityCheck` job confirms `item.quantity == last movement.newQuantity` and chain continuity for all items.
+9. **Integrity checker (D-092):** `integrityCheck`'s comparison (quantity vs the sum of its movements' deltas) finds no mismatch on items changed through the callables, and finds seeded drift, archived items and orphan items included, without repairing anything (`tests/integration/integrity-check.test.ts`, through the test-only probe).
 10. **One open request per item:** parallel `reportLowStock` for the same item ⇒ exactly one request is created.
 11. **Double order:** parallel `markOrdered` on the same request ⇒ one succeeds, the other fails cleanly; item `procurement` matches the request.
 12. **Follow-up burst:** parallel `sendFollowUp` calls ⇒ at most one is accepted per waiting period; counter never exceeds the cap.

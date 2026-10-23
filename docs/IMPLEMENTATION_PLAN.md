@@ -172,13 +172,13 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 **Goal:** trustworthy quantities with full history and correct low-stock detection.
 
-**Status (2026-10-22):** design approved (D-083). **4a built:** the shared stock rules, `adjustStock`, the low-stock event, the History indexes, and the concurrency suite. **4b built (D-084):** the item page's Used, Add stock and Set counted quantity. **4c built (D-085):** an item's History. Not deployed. **The owner's two changes (D-086, D-087):** one Update button, and a note on movements. **Rolled out to `pilotbin-dev` (2026-10-23, owner):** 38 indexes READY, 26 functions, the items cloud check 12 of 12, before and again after the Update/note/History functions were deployed (between the two, the old `adjustStock` refused the check's note: `INVALID_INPUT` on the stock line); the Update dialog, the note and History checked by hand. **4d part 1 built (D-091):** `correctMovement` and History's Correct action. **Next:** the integrity check, after its revised design note is approved; then the "please confirm quantity" spec; then photos.
+**Status (2026-10-22):** design approved (D-083). **4a built:** the shared stock rules, `adjustStock`, the low-stock event, the History indexes, and the concurrency suite. **4b built (D-084):** the item page's Used, Add stock and Set counted quantity. **4c built (D-085):** an item's History. Not deployed. **The owner's two changes (D-086, D-087):** one Update button, and a note on movements. **Rolled out to `pilotbin-dev` (2026-10-23, owner):** 38 indexes READY, 26 functions, the items cloud check 12 of 12, before and again after the Update/note/History functions were deployed (between the two, the old `adjustStock` refused the check's note: `INVALID_INPUT` on the stock line); the Update dialog, the note and History checked by hand. **4d part 1 built (D-091):** `correctMovement` and History's Correct action. **4d part 2 built (D-092):** the daily `integrityCheck` job. Neither is deployed. **Next:** the "please confirm quantity" spec; then photos.
 
 **Tasks**
 1. Shared: final quantity math (integer-scaled), low-stock rule.
 2. `adjustStock` (delta/set modes, idempotency, negative-stock rule; the role matrix applies, and there is no separate "employee policy", D-071), `correctMovement`.
 3. The low-stock event: `item.low_stock` only, written in the `adjustStock` transaction itself, on the step from not low to low (deterministic ID per movement). No trigger, and no separate `item.out_of_stock` (D-083).
-4. `integrityCheck` job (quantity vs last movement, chain continuity; reports drift to logs/alerts).
+4. `integrityCheck` job (D-092: quantity vs the sum of its movements, with a second look; reports drift to logs/alerts, repairs nothing).
 5. UI: quick adjust (sheet/dialog optimized for phones), set-count flow, item history tab with pagination, low-stock badges/filter.
 6. Rules/indexes for `stockMovements`, `events` (server-only).
 

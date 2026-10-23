@@ -5,6 +5,7 @@
  */
 export {
   probeCreateCompanyFault,
+  probeIntegrityCheck,
   probeManagerWrite,
   probeMemberRead,
   probeCompanyQuota,

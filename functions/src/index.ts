@@ -25,3 +25,4 @@ export { archiveItem } from './features/items/handlers/archive-item';
 export { restoreItem } from './features/items/handlers/restore-item';
 export { adjustStock } from './features/items/handlers/adjust-stock';
 export { correctMovement } from './features/items/handlers/correct-movement';
+export { integrityCheck } from './features/integrity/handlers/integrity-check';
