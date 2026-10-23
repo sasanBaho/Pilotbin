@@ -113,7 +113,10 @@ describe('useRecentSignIn (D-064, D-067 amendment e, D-068)', () => {
     });
     expect(state.log).toEqual(['action#1', 'reauth', 'refresh', 'action#2']);
     expect(state.reauthPassword).toHaveBeenCalledWith(user, 'correct horse battery');
-    expect(screen.queryByRole('dialog')).toBeNull();
+    // The outcome can land a render before the dialog closes: wait for it to go.
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
   });
 
   it('a second RECENT_SIGN_IN_REQUIRED after the retry reaches the caller; no third call', async () => {
