@@ -485,12 +485,14 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
     resource.type="cloud_run_revision" AND resource.labels.service_name="integritycheck" AND jsonPayload.job="integrityCheck" AND severity=ERROR
     ```
     The line holds the company and item IDs only. Look the item up in Firestore, compare its History, and correct it from History (D-091) if a person confirms it; the job never repairs anything.
-  - **A missed run:** an alert when no line matching
+  - **A missed run (owner, 2026-10-23: only a clean run counts):** an alert when no **healthy** run line has been written in **36 hours**. A healthy run line is the job's INFO line with `failed` equal to 0:
     ```
-    resource.type="cloud_run_revision" AND resource.labels.service_name="integritycheck" AND jsonPayload.job="integrityCheck" AND severity=INFO
+    resource.type="cloud_run_revision" AND resource.labels.service_name="integritycheck" AND jsonPayload.job="integrityCheck" AND severity=INFO AND jsonPayload.failed=0
     ```
-    has been written in **36 hours**. The filter is the one the trials check reads for `sweepTrials` (§11), with this job's names; the run line is the only INFO line the job writes (a log-based metric on that filter, with a metric-absence condition of 36 h). The job runs daily at 03:15 UTC, so one missed run fires it. Check the scheduler job (`firebase-schedule-integrityCheck-northamerica-northeast2`) and the function's logs.
-  - **Failures:** the INFO line's `failed` counts companies that couldn't be checked (each also logs a WARN `integrityCheck failed for one company`). A run where `failed` > 0 still counts as a run for the missed-run alert.
+    - **How the filter is written:** it is the filter the trials check reads for `sweepTrials` (§11), with this job's names, plus two terms. `severity=INFO` keeps only the run line, the one INFO line the job writes (mismatches are ERROR, per-company failures WARNING). `jsonPayload.failed=0` keeps only runs in which every company was checked. `failed` is logged as a number, and Cloud Logging compares `jsonPayload` numbers numerically, so `=0` matches it; don't quote the 0.
+    - **How to set it up:** a log-based metric (counter) on that filter, and an alerting policy on the metric with a **metric-absence** condition of 36 h, notifying the operator's email channel.
+    - **What fires it:** the job didn't run, it ran and crashed before its run line, or it ran and at least one company couldn't be checked (for example, the `stockMovements (itemId, delta)` index is missing or still building). Since the job runs daily at 03:15 UTC, one such day fires it.
+    - **When it fires:** check the scheduler job (`firebase-schedule-integrityCheck-northamerica-northeast2`), then the function's logs. A run line with `failed` > 0 comes with one WARN `integrityCheck failed for one company` per company, giving its company ID and error code.
 
 ## 11. Phase 2 task 7: `sweepTrials` and the operator scripts (D-069, 2026-10-21)
 

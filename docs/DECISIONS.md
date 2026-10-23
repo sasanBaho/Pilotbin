@@ -1300,7 +1300,7 @@ The owner approved the four decisions of the revised note and added four require
 - **Report-only:** nothing is repaired. A confirmed mismatch writes one ERROR line, `integrityCheck mismatch`, with `job`, `companyId` and `itemId` only: never a name, a quantity or a note.
   - **Per run:** one INFO line, `integrityCheck`, with counts only (`companies`, `itemsChecked`, `mismatchesFound`, `mismatchesConfirmed`, `rotation`, `failed`).
   - **A company that fails** logs the usual `integrityCheck failed for one company` WARN and is counted in `failed`; the others still run.
-- **Alerts (production checklist, runbook §10):** one log-based alert on the ERROR line; ★ a missed-run alert when no `integrityCheck` INFO line has been written in 36 hours.
+- **Alerts (production checklist, runbook §10):** one log-based alert on the ERROR line; ★ a missed-run alert when no healthy run line, the INFO line with `failed` = 0, has been written in 36 hours. A run in which a company couldn't be checked counts as missed (owner, 2026-10-23).
 - **The job:** `integrityCheck`, daily at **03:15 UTC** in `northamerica-northeast2`; no retries, one instance, one run at a time, 540 s timeout, 256 MiB. Its reads go through `jobCompanyDoc`/`jobCompanyCollection` (the job-only helpers, lint-allowlisted); the store has no write call, and a test scans it for one.
 - **Tests:**
   - **unit (fake store):** both sets, deduplicated, the 25-hour edge; drift reported after the second look and not repaired; a transient mismatch suppressed; the orphan rule; no wait when nothing is suspect; one company failing; the tolerance;
