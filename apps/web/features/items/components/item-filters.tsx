@@ -58,7 +58,8 @@ function Toggle({
 }
 
 /**
- * Show (all, low stock, archived for managers), one "Filter by" choice, and the sort. While a
+ * Show (all, low stock, archived for managers), one "Filter by" choice (active categories,
+ * suppliers and locations), and the sort. While a
  * search is active the sort is off, with a note: a prefix search runs in name order (D-076).
  */
 export function ItemFilters({
@@ -113,9 +114,16 @@ export function ItemFilters({
             <option value="">Any category, supplier or location</option>
             {names.state === 'ready'
               ? FACET_GROUPS.map((group) => {
-                  const entries = Object.entries(names.names[group.kind]).sort(([, a], [, b]) =>
-                    a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
-                  );
+                  // Active entries only, as in the item form's pickers; an archived one stays
+                  // while it is the current choice (an old address), marked (D-082).
+                  const entries = Object.entries(names.names[group.kind])
+                    .filter(
+                      ([id, entry]) =>
+                        entry.status === 'active' || facetValue === `${group.field}:${id}`,
+                    )
+                    .sort(([, a], [, b]) =>
+                      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+                    );
                   return entries.length === 0 ? null : (
                     <optgroup key={group.kind} label={group.label}>
                       {entries.map(([id, entry]) => (

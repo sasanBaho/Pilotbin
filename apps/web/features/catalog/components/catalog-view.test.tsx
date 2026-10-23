@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   entries: new Map<string, unknown>(),
   hookCalls: [] as string[],
   refresh: vi.fn(),
+  remember: vi.fn(),
   api: {
     createReferenceEntry: vi.fn(),
     updateReferenceEntry: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock('../queries/use-reference-entries', () => ({
   },
 }));
 vi.mock('../api/catalog-client', () => state.api);
+vi.mock('../../items/queries/reference-names', () => ({ rememberReferenceName: state.remember }));
 vi.mock('../queries/use-custom-fields', () => ({
   useCustomFields: () => ({ state: 'ready', active: [], archived: [] }),
 }));
@@ -90,6 +92,7 @@ beforeEach(() => {
   state.entries.clear();
   state.hookCalls = [];
   state.refresh.mockReset();
+  state.remember.mockReset();
   for (const fn of Object.values(state.api)) fn.mockReset();
   for (const spy of consoleSpies) spy.mockClear();
   set(
@@ -346,5 +349,77 @@ describe('archive and restore', () => {
       fireEvent.click(within(dialog()).getByRole('button', { name: 'Archive' }));
     });
     expect(state.refresh).toHaveBeenCalled();
+  });
+});
+
+describe('the item screens follow at once (D-082)', () => {
+  it('add, rename, archive and restore each update the names copy; no read, nothing on failure', async () => {
+    state.api.createReferenceEntry.mockResolvedValue({ id: 'locationNEWAAAAAAAA1', created: true });
+    state.api.updateReferenceEntry.mockResolvedValue({ version: 2, changed: true });
+    state.api.archiveReferenceEntry.mockResolvedValue({ changed: true });
+    state.api.restoreReferenceEntry
+      .mockRejectedValueOnce(failure('NAME_TAKEN'))
+      .mockResolvedValueOnce({ changed: true });
+    renderView();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Paint' }));
+    type(/^Name/, 'Paints');
+    await settle(() => {
+      fireEvent.submit(within(dialog()).getByRole('button', { name: 'Save' }));
+    });
+    expect(state.remember).toHaveBeenLastCalledWith(C, 'category', entry('Paint').id, {
+      name: 'Paints',
+      status: 'active',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Archive Brushes' }));
+    await settle(() => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Archive' }));
+    });
+    expect(state.remember).toHaveBeenLastCalledWith(C, 'category', entry('Brushes').id, {
+      name: 'Brushes',
+      status: 'archived',
+    });
+
+    const calls = state.remember.mock.calls.length;
+    await settle(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Restore Old stock' }));
+    });
+    expect(state.remember).toHaveBeenCalledTimes(calls);
+    await settle(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Restore Old stock' }));
+    });
+    expect(state.remember).toHaveBeenLastCalledWith(C, 'category', entry('Old stock').id, {
+      name: 'Old stock',
+      status: 'active',
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Locations' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add location' }));
+    type(/^Name/, 'Back room');
+    await settle(() => {
+      fireEvent.submit(within(dialog()).getByRole('button', { name: 'Add location' }));
+    });
+    expect(state.remember).toHaveBeenLastCalledWith(C, 'location', 'locationNEWAAAAAAAA1', {
+      name: 'Back room',
+      status: 'active',
+    });
+    expect(state.remember).toHaveBeenCalledTimes(4);
+  });
+
+  it('a refused add or an unchanged save leaves the copy alone', async () => {
+    state.api.createReferenceEntry.mockRejectedValue(failure('NAME_TAKEN'));
+    renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'Add category' }));
+    type(/^Name/, 'Paint');
+    await settle(() => {
+      fireEvent.submit(within(dialog()).getByRole('button', { name: 'Add category' }));
+    });
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Paint' }));
+    await settle(() => {
+      fireEvent.submit(within(dialog()).getByRole('button', { name: 'Save' }));
+    });
+    expect(state.remember).not.toHaveBeenCalled();
   });
 });

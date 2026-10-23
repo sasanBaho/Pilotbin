@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
+import { rememberReferenceName } from '../../items/queries/reference-names';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
 import { archiveReferenceEntry, restoreReferenceEntry } from '../api/catalog-client';
@@ -54,10 +55,17 @@ export function ReferenceList({
     if (notice?.tone === 'error') noticeRef.current?.focus();
   }, [notice]);
 
-  async function act(entry: ReferenceEntry, action: () => Promise<unknown>, done: string) {
+  async function act(
+    entry: ReferenceEntry,
+    action: () => Promise<unknown>,
+    status: 'active' | 'archived',
+    done: string,
+  ) {
     setNotice(null);
     try {
       await action();
+      // The item screens' copy of the names follows at once, with no read (D-082).
+      rememberReferenceName(companyId, kind, entry.id, { name: entry.name, status });
       setNotice({ tone: 'success', text: done });
     } catch (error) {
       if (changesEntitlement(error)) onEntitlementChange();
@@ -75,13 +83,19 @@ export function ReferenceList({
         act(
           entry,
           () => archiveReferenceEntry(companyId, kind, entry.id),
+          'archived',
           `Archived “${entry.name}”.`,
         ),
     });
   }
 
   const restore = (entry: ReferenceEntry) =>
-    act(entry, () => restoreReferenceEntry(companyId, kind, entry.id), `Restored “${entry.name}”.`);
+    act(
+      entry,
+      () => restoreReferenceEntry(companyId, kind, entry.id),
+      'active',
+      `Restored “${entry.name}”.`,
+    );
 
   return (
     <div className="flex flex-col gap-4">

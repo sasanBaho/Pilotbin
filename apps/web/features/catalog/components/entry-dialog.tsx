@@ -9,6 +9,7 @@ import { FormAlert } from '../../../components/ui/form-alert';
 import { TextArea } from '../../../components/ui/text-area';
 import { TextField } from '../../../components/ui/text-field';
 import { changesEntitlement } from '../../members/member-errors';
+import { rememberReferenceName } from '../../items/queries/reference-names';
 import { createReferenceEntry, updateReferenceEntry } from '../api/catalog-client';
 import { catalogActionMessage, NOUNS } from '../catalog-errors';
 import {
@@ -118,12 +119,19 @@ function EntryForm({
     setFailure(null);
     try {
       if (editing === undefined) {
-        await createReferenceEntry(companyId, requestId, toNewEntry(kind, parsed.values));
+        const { id } = await createReferenceEntry(
+          companyId,
+          requestId,
+          toNewEntry(kind, parsed.values),
+        );
+        // The item screens' copy of the names takes it at once, with no read (D-082).
+        rememberReferenceName(companyId, kind, id, { name, status: 'active' });
         onDone(`Added “${name}”.`);
       } else {
         const changes = toChanges(kind, editing, parsed.values);
         if (changes !== null) {
           await updateReferenceEntry(companyId, kind, editing.id, editing.version, changes);
+          rememberReferenceName(companyId, kind, editing.id, { name, status: editing.status });
         }
         onDone(changes === null ? 'No changes to save.' : `Saved “${name}”.`);
       }

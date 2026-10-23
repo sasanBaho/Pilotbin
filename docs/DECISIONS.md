@@ -1035,7 +1035,7 @@ The owner approved the slice 6 design note, its three confirmations, and four ad
   - ★ Managers see "No minimum set. Low stock isn't tracked for this item."; employees see "Not set".
   - **Managers** archive (confirmed first) and restore. A refusal is explained: the item limit, a SKU taken meanwhile, a missing item. **Edit comes with the form in 6b.**
   - "Add item" points to `/c/items/new/`, a placeholder until 6b.
-- ★ **Names once per session:** category, supplier and location names are read once per session per company, three one-time reads of at most 500 each. They're kept in memory and `sessionStorage`, shared by the list and the item page, refreshed after a failed read, and cleared on sign-out. 6b's "New category" will add to the cache without a read.
+- ★ **Names once per session:** category, supplier and location names are read once per session per company, three one-time reads of at most 500 each. They're kept in memory and `sessionStorage`, shared by the list and the item page, refreshed after a failed read, and cleared on sign-out. 6b's "New category" will add to the cache without a read. **Amended by D-082:** Catalog changes update the copy too, and it is read again when two minutes old.
 - **Reads:**
   - list pages as D-076 (at most 25, or 50 for a search);
   - the names once per session;
@@ -1077,6 +1077,20 @@ The owner approved the slice 6 design note, its three confirmations, and four ad
 - **The item-limit race uses two different users** (the manager and the employee), as the emulator races do: same-user parallel calls contend on the D-066 counter and would test the rate limiter instead.
 - **Shared code:** the guard, the hidden prompt and the JSON POST moved from the trials check into `cloud-check-common.ts`. The guard tests run against both bundles.
 - **Source-discipline tests:** output only through `say`, no raw strings returned as details, and every label in the allowlist.
+
+### D-082 — The names copy follows Catalog changes, and refreshes after two minutes (bug fix, 2026-10-22)
+- **The bug:** the item screens read category, supplier and location names once per session (D-079). Entries added, renamed, archived or restored on the Catalog page didn't reach Add item's pickers or the list's Filter by until the next session.
+- **This device's changes:**
+  - every Catalog create, rename, archive and restore, for all three kinds, updates the copy at once, with no read, as "New category…" already did;
+  - this includes the copy kept in `sessionStorage` when nothing is in memory (after a reload);
+  - with no copy at all, nothing is stored, and the next item screen reads.
+- **Other members' changes:** the copy carries its read time. An item screen that opens with a copy two minutes old or more (or with a read time in the future) reads it again. A local change doesn't reset the read time. Screens opening together share one read, and a failed read is retried by the next screen.
+- **Worst-case read cost:**
+  - **One refresh** is three one-time queries of at most 500 entries each (D-073): at most 1,500 document reads. Each query bills at least one read, so an empty catalogue costs 3.
+  - **How often:** at most one refresh per company every two minutes, per browser tab (the copy lives in that tab's memory and `sessionStorage`), and only when an item screen opens. Catalog actions cost no reads.
+  - **So the worst case** is 1,500 reads per tab per two minutes of switching between item screens, about 45,000 an hour, for a company at the 500-per-kind cap.
+  - **A typical catalogue** of tens of entries costs tens of reads per refresh.
+- **Archived entries leave Filter by,** as they already had in the item form's pickers. An archived entry stays only while it is the current choice (an old address), marked "(archived)". Renamed entries show their new name on every item screen.
 
 ## 2. Stack review: where the required stack needs care (not rejected)
 
@@ -1132,6 +1146,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-22 — D-082 added:** Catalog changes update the item screens' names copy at once; the copy refreshes when two minutes old; archived entries leave Filter by (bug fix).
 - **2026-10-22 — D-081 added:** the Phase 3 cloud rollout order (indexes until all 36 are READY, then rules, functions, the local web app) and the items cloud check.
 - **2026-10-22 — D-080 added:** items UI part 6b (add and edit forms, New category, Other units, unit-change confirmation, dialogs in a portal, no-black gap closed).
 - **2026-10-22 — D-079 added:** items UI part 6a (Items as the landing page and first nav entry, the list with search, show, filter and sort, one-tap lowest stock, the item page, names once per session, Load more announced, the phone add button clear of the list).

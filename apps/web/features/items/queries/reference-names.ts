@@ -29,29 +29,44 @@ const SCHEMAS = {
 } as const;
 
 const STORAGE_PREFIX = 'pilotbin.referenceNames.';
-const memory = new Map<CompanyId, Promise<ReferenceNames>>();
 
-function fromStorage(companyId: CompanyId): ReferenceNames | null {
+/**
+ * How old the copy may be when an item screen opens (D-082). Changes made on this device update
+ * it at once; this only bounds how long another member's change takes to appear.
+ */
+export const NAMES_MAX_AGE_MS = 2 * 60 * 1000;
+
+/** The names, and when they were read (ms since the epoch, this device's clock). */
+interface NamesCopy {
+  readAt: number;
+  names: ReferenceNames;
+}
+
+const memory = new Map<CompanyId, Promise<NamesCopy>>();
+
+function fromStorage(companyId: CompanyId): NamesCopy | null {
   try {
     const raw = sessionStorage.getItem(STORAGE_PREFIX + companyId);
     if (raw === null) return null;
-    const value = JSON.parse(raw) as unknown;
+    const value = JSON.parse(raw) as { readAt?: unknown; names?: unknown } | null;
+    const names = value?.names;
     const ok =
-      typeof value === 'object' &&
-      value !== null &&
+      typeof value?.readAt === 'number' &&
+      typeof names === 'object' &&
+      names !== null &&
       REFERENCE_KINDS.every((kind) => {
-        const entries = (value as Record<string, unknown>)[kind];
+        const entries = (names as Record<string, unknown>)[kind];
         return typeof entries === 'object' && entries !== null;
       });
-    return ok ? (value as ReferenceNames) : null;
+    return ok ? (value as NamesCopy) : null;
   } catch {
     return null;
   }
 }
 
-function toStorage(companyId: CompanyId, names: ReferenceNames) {
+function toStorage(companyId: CompanyId, copy: NamesCopy) {
   try {
-    sessionStorage.setItem(STORAGE_PREFIX + companyId, JSON.stringify(names));
+    sessionStorage.setItem(STORAGE_PREFIX + companyId, JSON.stringify(copy));
   } catch {
     // Storage full or blocked: the in-memory copy still serves this page.
   }
@@ -79,48 +94,80 @@ async function readAll(db: Firestore, companyId: CompanyId): Promise<ReferenceNa
   return Object.fromEntries(kinds) as ReferenceNames;
 }
 
-/**
- * Category, supplier and location names, read once per session per company (D-079): one
- * one-time read of each collection (at most 500 entries each, D-073), kept in memory and in
- * sessionStorage, and shared by the item list and the item detail. A failed read is forgotten,
- * so the next screen tries again.
- */
-export function loadReferenceNames(
-  companyId: CompanyId,
-  db: Firestore = getDb(),
-): Promise<ReferenceNames> {
-  const cached = memory.get(companyId);
-  if (cached !== undefined) return cached;
-  const stored = fromStorage(companyId);
-  const promise =
-    stored !== null
-      ? Promise.resolve(stored)
-      : readAll(db, companyId).then((names) => {
-          toStorage(companyId, names);
-          return names;
-        });
+/** Keeps `promise` as the company's copy, and forgets it if it fails (the next screen retries). */
+function keep(companyId: CompanyId, promise: Promise<NamesCopy>) {
   memory.set(companyId, promise);
   promise.catch(() => {
-    memory.delete(companyId);
+    if (memory.get(companyId) === promise) memory.delete(companyId);
   });
-  return promise;
 }
 
-/** Adds one entry the person just created (6b's "New category"), so the cache stays current. */
+const isFresh = (copy: NamesCopy, now: number) =>
+  copy.readAt <= now && now - copy.readAt < NAMES_MAX_AGE_MS;
+
+/**
+ * Category, supplier and location names (D-079, D-082): three one-time reads of at most 500
+ * entries each (D-073), kept in memory and in sessionStorage and shared by the item screens.
+ * A copy older than NAMES_MAX_AGE_MS is read again when a screen asks, so another member's
+ * changes appear within two minutes; this device's own Catalog and "New category" changes go
+ * in at once through rememberReferenceName. Parallel callers share one read.
+ */
+export async function loadReferenceNames(
+  companyId: CompanyId,
+  db: Firestore = getDb(),
+  now: () => number = Date.now,
+): Promise<ReferenceNames> {
+  const cached = memory.get(companyId);
+  if (cached !== undefined) {
+    const copy = await cached.catch(() => null);
+    if (copy !== null && isFresh(copy, now())) return copy.names;
+    // Someone else replaced the copy meanwhile (a read or a change): use theirs.
+    const current = memory.get(companyId);
+    if (current !== undefined && current !== cached) return loadReferenceNames(companyId, db, now);
+  } else {
+    const stored = fromStorage(companyId);
+    if (stored !== null && isFresh(stored, now())) {
+      keep(companyId, Promise.resolve(stored));
+      return stored.names;
+    }
+  }
+  const readAt = now();
+  const promise = readAll(db, companyId).then((names) => {
+    const copy = { readAt, names };
+    toStorage(companyId, copy);
+    return copy;
+  });
+  keep(companyId, promise);
+  return (await promise).names;
+}
+
+/**
+ * Puts one entry into the copy as this device just wrote it, with no read (D-082): a new
+ * category from the item form, and every Catalog create, rename, archive and restore. The
+ * copy keeps its read time. With no copy at all there is nothing to correct: the next screen
+ * reads.
+ */
 export function rememberReferenceName(
   companyId: CompanyId,
   kind: ReferenceKind,
   id: string,
   entry: NamedEntry,
 ) {
-  const current = memory.get(companyId);
-  if (current === undefined) return;
-  const next = current.then((names) => {
-    const updated = { ...names, [kind]: { ...names[kind], [id]: entry } };
+  const apply = (copy: NamesCopy): NamesCopy => {
+    const updated = {
+      readAt: copy.readAt,
+      names: { ...copy.names, [kind]: { ...copy.names[kind], [id]: entry } },
+    };
     toStorage(companyId, updated);
     return updated;
-  });
-  memory.set(companyId, next);
+  };
+  const current = memory.get(companyId);
+  if (current !== undefined) {
+    keep(companyId, current.then(apply));
+    return;
+  }
+  const stored = fromStorage(companyId);
+  if (stored !== null) keep(companyId, Promise.resolve(apply(stored)));
 }
 
 /** Forgets every company's names: on sign-out, so the next person starts clean. */

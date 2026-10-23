@@ -11,14 +11,22 @@ import type { ItemListState } from '../queries/use-item-list';
 const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const CAT = 'categoryAAAAAAAAAAA1';
 
-const state = vi.hoisted(() => ({
-  search: new URLSearchParams(),
-  replace: vi.fn(),
-  list: { status: 'loading' },
-  loadMore: vi.fn(),
-  retry: vi.fn(),
-  requests: [] as unknown[],
-}));
+const state = vi.hoisted(() => {
+  const names: Record<string, Record<string, { name: string; status: string }>> = {
+    category: { categoryAAAAAAAAAAA1: { name: 'Ink', status: 'active' } },
+    supplier: {},
+    location: {},
+  };
+  return {
+    search: new URLSearchParams(),
+    replace: vi.fn(),
+    list: { status: 'loading' },
+    loadMore: vi.fn(),
+    retry: vi.fn(),
+    requests: [] as unknown[],
+    names,
+  };
+});
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => state.search,
@@ -32,14 +40,7 @@ vi.mock('../queries/use-item-list', () => ({
   },
 }));
 vi.mock('../queries/reference-names', () => ({
-  useReferenceNames: () => ({
-    state: 'ready',
-    names: {
-      category: { [CAT]: { name: 'Ink', status: 'active' } },
-      supplier: {},
-      location: {},
-    },
-  }),
+  useReferenceNames: () => ({ state: 'ready', names: state.names }),
 }));
 
 import { SEARCH_SORT_NOTE } from './item-filters';
@@ -120,6 +121,11 @@ const lastUrl = () => String(state.replace.mock.calls.at(-1)?.[0]);
 
 beforeEach(() => {
   state.search = new URLSearchParams({ company: C });
+  state.names = {
+    category: { [CAT]: { name: 'Ink', status: 'active' } },
+    supplier: {},
+    location: {},
+  };
   state.replace.mockReset();
   state.loadMore.mockReset();
   state.retry.mockReset();
@@ -216,6 +222,36 @@ describe('search and sort (D-076, D-079)', () => {
       target: { value: `categoryId:${CAT}` },
     });
     expect(lastUrl()).toBe(`/c/items/?facet=categoryId%3A${CAT}&company=${C}`);
+  });
+});
+
+describe('Filter by follows the names copy (D-082)', () => {
+  const OLD = 'categoryOLDAAAAAAAA1';
+  const options = () =>
+    Array.from(screen.getByLabelText<HTMLSelectElement>('Filter by').options).map(
+      (o) => o.textContent,
+    );
+
+  it('lists active entries only; an archived one only while it is the current choice', () => {
+    state.names = {
+      category: {
+        [CAT]: { name: 'Ink', status: 'active' },
+        [OLD]: { name: 'Old ink', status: 'archived' },
+      },
+      supplier: { supplierAAAAAAAAAAA1: { name: 'Acme', status: 'active' } },
+      location: {},
+    };
+    const first = renderView();
+    expect(options()).toEqual(['Any category, supplier or location', 'Ink', 'Acme']);
+    first.unmount();
+    state.search = new URLSearchParams({ company: C, facet: `categoryId:${OLD}` });
+    renderView();
+    expect(options()).toEqual([
+      'Any category, supplier or location',
+      'Ink',
+      'Old ink (archived)',
+      'Acme',
+    ]);
   });
 });
 

@@ -246,6 +246,11 @@ Stress variants (nightly): 500–1,000 operations across 50 items; record retry 
 - **Component tests** cover every state of both forms, every server message, the dialogs, and that a dialog inside a form stays out of it.
 - **Mutation-checked:** 12 of 12, including a quoted black colour in a component.
 
+**Implemented (2026-10-22):** journey 3, the names copy, in `tests/e2e/journey-3-names.e2e.test.ts` (D-082):
+- **Catalog to the item screens:** a manager who has already opened Items adds a category, a supplier and a location on the Catalog page, archives a second category and renames the location. Add item's pickers and the list's Filter by then show the three new entries and the new name, and not the archived category or the old name.
+- **Another member's change:** an employee adds a category through the callable. Within two minutes, the manager's Add item doesn't show it (the copy is used as it is). After the page clock moves forward two minutes, it does.
+- **Unit and component tests:** the copy's age and refresh, shared reads, a failed refresh, updates with no copy in memory, every Catalog action, and Filter by.
+
 Critical journeys (each runs on mobile and desktop viewports):
 1. Sign up → verify (emulator) → create company → see trial banner/dashboard.
 2. Invite employee → accept in second browser context → employee sees inventory, cannot see manager screens/actions.
