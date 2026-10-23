@@ -24,7 +24,7 @@ import { clearAuth, type TestUser } from '../support/auth-emulator';
 import { call, type CallResult } from '../support/callables';
 import { seedConfig, TEST_RATE_LIMITS } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
-import { BIG_RACE_TIMEOUT_MS, RACE_TIMEOUT_MS } from '../support/timeouts';
+import { RACE_TIMEOUT_MS } from '../support/timeouts';
 
 /**
  * Stock adjustments over the wire (FR-STK-01..07, FR-LOW-04, D-083), and the concurrency suite of
@@ -35,11 +35,12 @@ let env: RulesTestEnvironment;
 let actors: Actors;
 let racers: TestUser[];
 /**
- * TEST_STRATEGY §6 asks for 50. The emulator runs one item's transactions one after another, so
- * 50 at once took 18–65 s and, on a slower run, one call passed the function's 60 s timeout. 25
- * keeps the race (all at once, on one item) inside it (D-083).
+ * Users racing over the real callable: 10, the size the other race suites use. TEST_STRATEGY §6
+ * asks for 50, but the emulator runs one item's transactions one after another, with lock waits
+ * and retry backoff: 50 at once took up to a minute even from a single function call, and 25
+ * separate calls failed to start their workers on the 2-core CI runner (D-083).
  */
-const RACERS = 25;
+const RACERS = 10;
 
 beforeAll(async () => {
   assertProjectIsDemo();
@@ -240,7 +241,7 @@ describe('concurrency (TEST_STRATEGY §6, D-083)', () => {
         Array.from({ length: RACERS + 1 }, (_, i) => 100 - i),
       );
     },
-    BIG_RACE_TIMEOUT_MS,
+    RACE_TIMEOUT_MS,
   );
 
   it(

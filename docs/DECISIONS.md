@@ -1115,8 +1115,11 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
   - **Movement ID:** `mv_` plus 20 letters and digits from (company, user, requestId). The same person's retry returns that movement with `applied: false` and writes nothing. The same requestId on another item is `INVALID_INPUT`.
   - **The movement:** the D-075 shape with `source: { type: 'manual' }` and `mode`. No new fields, and no audit entry: the movement is the record.
   - **Busy items:** the transaction may try 10 times (Firestore's default is 5). With 50 people on one item at once and other suites running, 5 attempts failed some calls with the emulator's lock timeout in both runs; 10 attempts passed both.
-    - **The emulator suite races 25 users, not 50.** The emulator runs one item's transactions one after another, so 50 at once took 18–65 s, and in the clean-clone run one call passed the function's 60 s timeout. Production Firestore doesn't queue them like this.
-    - **So no test pins the 10 any more:** at 25, 5 attempts would most likely pass too. The figure rests on the 50-user runs above.
+    - **The emulator suite races 10 users over the wire, not 50.** The emulator runs one item's transactions one after another, with lock waits and backoff.
+      - 50 at once took 18–65 s, and up to a minute even from inside one function call (a test-only probe, tried and dropped).
+      - With 25, GitHub's 2-core runner couldn't start the 25 function workers. They failed to load and the emulator job hit its 20-minute limit (2026-10-23).
+      - 10 matches the other race suites.
+    - **The 10 attempts are pinned** by a unit test against the in-memory Firestore (D-084).
 - **Counts that race a change (answer 1):** a count may send `expectedQuantity`, the quantity shown when counting began. If the quantity changed, the count is refused with `QUANTITY_CHANGED` (new code, HTTP `aborted`). Sent again without it ("Save anyway"), it goes through.
 - **Negative stock (FR-STK-05):**
   - **Off:** a result below 0 that is also lower than before is `NEGATIVE_STOCK_NOT_ALLOWED` (new code). Raising a quantity that is still negative is allowed.
@@ -1146,7 +1149,7 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
   - **Service (in-memory):** every field, refusal and event case.
   - **Emulator:**
     - over the wire;
-    - the TEST_STRATEGY §6 races: 25 users on one item, the negative-stock race, the crossing race, a count racing a change, and a double tap;
+    - the TEST_STRATEGY §6 races: 10 users on one item, the negative-stock race, the crossing race, a count racing a change, and a double tap;
     - the rate-limit refusal's seconds;
     - tenant isolation and the entitlement contract.
 
