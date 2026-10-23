@@ -22,9 +22,10 @@ import { axeViolations, pageWidths, PASSWORD } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
- * E2E journey 4, stock part 4b (TEST_STRATEGY §9, D-084): on an item's page an employee records
- * stock used and a manager adds stock; a count that conflicts with someone else's change offers
- * "Count again" and "Save anyway"; a double tap on Save makes one movement. Real browser, real
+ * E2E journey 4, stock part (TEST_STRATEGY §9, D-084, D-085): on an item's page an employee
+ * records stock used and a manager adds stock; a count that conflicts with someone else's change
+ * offers "Count again" and "Save anyway"; a double tap on Save makes one movement; History shows
+ * managers the audit entries and movements, employees the movements only. Real browser, real
  * static export, test emulators only.
  */
 let env: RulesTestEnvironment;
@@ -277,6 +278,55 @@ describe.each(Object.entries(VIEWPORTS))('journey 4 (stock, 4b) on %s', (name, v
     expect((await adminItem(s))['quantity']).toBe(12);
     const counts = (await manualMovements(s)).filter((m) => m.mode === 'set');
     expect(counts.map((m) => m.newQuantity).sort()).toEqual([12, 13]);
+    for (const list of blocked) expect(list).toEqual([]);
+  });
+
+  it('History: newest first; managers also see the audit entries, employees only movements', async () => {
+    const s = await setup(name);
+    await call(
+      'updateItem',
+      {
+        companyId: s.companyId,
+        id: s.itemId,
+        expectedVersion: 1,
+        changes: { description: 'Coffee-soaked layers' },
+      },
+      s.manager.idToken,
+    );
+    const page = await newPage();
+    await login(page, s.employeeEmail);
+    await openItem(page, s);
+    const history = (p: Page) => p.getByRole('list', { name: 'History, newest first' });
+    const lines = async (p: Page) =>
+      (await history(p).getByRole('listitem').locator('p').allTextContents()).map((t) =>
+        t.replace(/\s+/g, ' ').trim(),
+      );
+    await history(page).waitFor();
+    expect(await lines(page)).toEqual(['Morgan Manager added the item “Tiramisu” (12 box)']);
+    await page.getByRole('button', { name: 'Used' }).click();
+    await dialog(page).getByRole('button', { name: 'Save' }).click();
+    await notice(page, 'Used 1 box. Now 11 box.');
+    // At the top at once, from the result (no read), and read back after a reload.
+    expect((await lines(page))[0]).toBe('Bob Employee used 1 box of “Tiramisu” (12 → 11)');
+    await page.reload();
+    await history(page).waitFor();
+    expect(await lines(page)).toEqual([
+      'Bob Employee used 1 box of “Tiramisu” (12 → 11)',
+      'Morgan Manager added the item “Tiramisu” (12 box)',
+    ]);
+    expect(await axeViolations(page)).toEqual([]);
+
+    const managerPage = await newPage();
+    await login(managerPage, s.managerEmail);
+    await openItem(managerPage, s);
+    await history(managerPage).waitFor();
+    expect(await lines(managerPage)).toEqual([
+      'Bob Employee used 1 box of “Tiramisu” (12 → 11)',
+      'Morgan Manager updated the item “Tiramisu”: description',
+      'Morgan Manager added the item “Tiramisu” (12 box)',
+    ]);
+    // Each entry carries its date and time.
+    expect(await history(managerPage).locator('time').count()).toBe(3);
     for (const list of blocked) expect(list).toEqual([]);
   });
 

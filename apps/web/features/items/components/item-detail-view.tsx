@@ -7,13 +7,14 @@ import {
   itemStatus,
   MAX_CUSTOM_FIELDS,
   shownCustomValues,
+  type AdjustStockResult,
   type CompanyId,
   type FieldWithId,
   type ItemDoc,
   type ReferenceKind,
   type ShownCustomValue,
 } from '@pilotbin/shared';
-import { collection, doc, getDoc, getDocs, limit, query } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, limit, query, Timestamp } from 'firebase/firestore';
 import { ChevronLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -35,6 +36,9 @@ import { changesEntitlement, MEMBER_MESSAGES } from '../../members/member-errors
 import { archiveItem, restoreItem } from '../api/items-client';
 import { useReferenceNames, type ReferenceNames } from '../queries/reference-names';
 import { STOCK_MESSAGES } from '../stock-adjust';
+import { useAuth } from '../../auth/auth-provider';
+import type { HistoryItem } from '../history/history-sources';
+import { ItemHistory } from './item-history';
 import { LIST_QUERY_KEY } from './items-view';
 import { StockActions } from './stock-actions';
 
@@ -130,6 +134,12 @@ export function ItemDetailView() {
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
   const isManager = role === 'manager';
+  const auth = useAuth();
+  const uid = auth.status === 'signed_in' ? auth.user.uid : '';
+  const myName =
+    auth.status === 'signed_in' ? (auth.user.displayName ?? auth.user.email ?? '') : '';
+  /** Movements made on this page: shown at the top of History without a read. */
+  const [added, setAdded] = useState<HistoryItem[]>([]);
   const [back, setBack] = useState(() => companyHref(companyId, 'items'));
   useEffect(() => {
     setBack(listHref(companyId));
@@ -193,9 +203,15 @@ export function ItemDetailView() {
                   precision: loaded.item.precision,
                   quantity: loaded.item.quantity,
                 }}
-                onResult={(result) => {
+                onResult={(result, mode) => {
                   setNotice(null);
                   patch({ quantity: result.quantity, lowStock: result.lowStock });
+                  if (result.applied) {
+                    setAdded((list) => [
+                      justMade(result, mode, loaded.item, id ?? '', uid, myName),
+                      ...list,
+                    ]);
+                  }
                 }}
                 onRefresh={async () => (await refetch()).quantity}
                 onEntitlementChange={refresh}
@@ -249,6 +265,15 @@ export function ItemDetailView() {
           }
         />
       ) : null}
+      {loaded.state === 'ready' && id !== null ? (
+        <ItemHistory
+          companyId={companyId}
+          itemId={id}
+          isManager={isManager}
+          timeZone={header.timeZone}
+          added={added}
+        />
+      ) : null}
       <ConfirmDialog
         request={confirm}
         onClose={() => {
@@ -257,6 +282,41 @@ export function ItemDetailView() {
       />
     </main>
   );
+}
+
+/**
+ * A movement this page just made, for History, from the callable's result: what the server
+ * wrote, with this device's clock standing in for the server time until the next visit.
+ */
+function justMade(
+  result: AdjustStockResult,
+  mode: 'delta' | 'set',
+  item: ItemDoc,
+  itemId: string,
+  uid: string,
+  name: string,
+): HistoryItem {
+  const at = Date.now();
+  return {
+    key: `movement:${result.movementId}`,
+    kind: 'movement',
+    id: result.movementId,
+    at,
+    movement: {
+      itemId,
+      itemName: item.name,
+      unit: item.unit,
+      previousQuantity: result.previousQuantity,
+      newQuantity: result.newQuantity,
+      delta: result.delta,
+      source: { type: 'manual' },
+      mode,
+      performedBy: uid,
+      performedByName: name.slice(0, 80),
+      requestId: '',
+      createdAt: Timestamp.fromMillis(at),
+    },
+  };
 }
 
 /** Messages for a refused archive or restore. */

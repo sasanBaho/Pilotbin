@@ -27,6 +27,7 @@ const state = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ useSearchParams: () => state.search }));
 vi.mock('../../../lib/firebase/client', () => ({ getDb: () => ({}) }));
 vi.mock('firebase/firestore', () => ({
+  Timestamp: { fromMillis: (ms: number) => ({ toMillis: () => ms }) },
   collection: () => ({}),
   doc: () => ({}),
   limit: () => ({}),
@@ -46,6 +47,19 @@ vi.mock('../queries/reference-names', () => ({
 }));
 vi.mock('../../company/queries/use-company-name', () => ({
   useCompanyHeader: () => ({ name: 'Harbor', timeZone: 'America/Toronto' }),
+}));
+// History has its own tests (item-history.test.tsx); here it shows what the page hands it.
+vi.mock('./item-history', () => ({
+  ItemHistory: (props: { isManager: boolean; added: Array<{ key: string }> }) => (
+    <section aria-label="History (stub)">
+      <span data-testid="history-manager">{String(props.isManager)}</span>
+      <ul>
+        {props.added.map((a) => (
+          <li key={a.key}>{a.key}</li>
+        ))}
+      </ul>
+    </section>
+  ),
 }));
 vi.mock('../api/items-client', () => ({
   archiveItem: state.archive,
@@ -314,6 +328,9 @@ describe('stock (D-084)', () => {
     expect(within(inStock()).getAllByText('In stock')).toHaveLength(2);
     expect(screen.getByText('Added 5 each. Now 8 each.')).toBeTruthy();
     expect(state.reads).toBe(reads);
+    // History gets the new movement from the result, at the top, without a read.
+    const history = screen.getByRole('region', { name: 'History (stub)' });
+    expect(within(history).getByText(`movement:mv_${'A'.repeat(20)}`)).toBeTruthy();
   });
 
   it('"Count again" reads the item once, quietly, and the page follows', async () => {
@@ -335,5 +352,15 @@ describe('stock (D-084)', () => {
     expect(inStock().textContent).toContain('1 each');
     expect(screen.queryByText('Loading the item…')).toBeNull();
     expect(within(screen.getByRole('dialog')).getByText(/· 1 each in stock/)).toBeTruthy();
+  });
+});
+
+describe('History (D-085)', () => {
+  it('is at the bottom, told who is looking', async () => {
+    const manager = await renderView('manager');
+    expect(screen.getByTestId('history-manager').textContent).toBe('true');
+    manager.unmount();
+    await renderView('employee');
+    expect(screen.getByTestId('history-manager').textContent).toBe('false');
   });
 });

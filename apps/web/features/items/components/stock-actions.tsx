@@ -53,7 +53,8 @@ export function StockActions({
 }: {
   companyId: CompanyId;
   item: StockItem;
-  onResult: (result: AdjustStockResult) => void;
+  /** The result, and how it was entered (a change or a count). */
+  onResult: (result: AdjustStockResult, mode: 'delta' | 'set') => void;
   /** Re-reads the item (one read) for "Count again"; resolves to its quantity. */
   onRefresh: () => Promise<number>;
   onEntitlementChange: () => void;
@@ -104,7 +105,7 @@ export function StockActions({
             onDone={(result) => {
               setOpen(null);
               setNotice(resultNotice(open, result, item.precision, item.unit));
-              onResult(result);
+              onResult(result, open === 'count' ? 'set' : 'delta');
             }}
             onRefresh={onRefresh}
             onEntitlementChange={onEntitlementChange}

@@ -1178,6 +1178,26 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
   - archived meanwhile, missing, permission, read-only and blocked (these two also re-read the access mode), and a generic retry.
 - **Attempts pinned:** the in-memory Firestore now honours `maxAttempts`. A unit test pins `adjustStock` at 10: nine conflicts still land once, and ten give up. Reverting to 5, or not passing the option, is caught.
 
+### D-085 — Phase 4c: an item's History (as designed in D-083, 2026-10-23)
+- **Where:** at the bottom of the item page. One timeline, newest first, with the date and time (company time zone) under each entry.
+- **Who sees what:**
+  - **Managers:** the item's audit entries (`targetType: 'item'`, `targetId`) and its stock movements, the initial movement left out ("added the item" says it).
+  - **Employees:** movements only. The page never queries the audit log for them, and the rules would refuse it.
+- **Sentences:**
+  - **Audit entries:** Activity's `describeEntry`, unchanged.
+  - **Movements:** `describeMovement`, built from the movement's own name and unit snapshots, in the same style:
+    - "used 2 box of “Tiramisu” (12 → 10)";
+    - "added 5 box to “Tiramisu” (10 → 15)";
+    - "counted “Tiramisu”: 14 box (was 15)", or ", no change";
+    - "added the item “Tiramisu” (12 box)" for the initial movement.
+- **Paging:** `createHistoryPager` merges the two sources with a cursor and a buffer each. A source is read again only when its buffer is empty and it has more, and an empty source is always read before anything is taken.
+  - **Ties:** newest first; at the same moment an audit entry before a movement; then the document ID, descending.
+  - **Size:** 25 a page, "Load more" (the count announced, focus on the first new entry), 8 pages at most, then "Showing the latest 200 entries."
+- **Read cost:** at most 25 per source per page, so 50 for managers and 25 for employees. One more read is possible on a manager's last movements page, where the skipped initial movement leaves a short page. An empty source bills 1 read.
+- **Changes made on the page:** a saved stock change goes to the top of History straight from the callable's result, with no read. It shows this device's time until the next visit, and is never shown twice once read back.
+- **States:** loading (three placeholder rows hidden from screen readers, and "Loading history…"), a failed read with "Try again", "No history yet.", and the cap note.
+- **Indexes:** the two deployed with 4a. The emulator doesn't enforce indexes, so the cloud check's list queries are the real-index proof for items; History's queries are first proven on `pilotbin-dev` at rollout.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -1232,6 +1252,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-23 — D-085 added:** Phase 4c, an item's History (merged audit entries and movements, paging, sentences).
 - **2026-10-22 — D-084 added:** Phase 4b, the item page's stock buttons (Used, Add stock, Set counted quantity), their dialogs and messages; the adjustStock attempts pinned by a unit test.
 - **2026-10-22 — D-083 added:** Phase 4 design (owner's nine answers and four additions); 4a built: `adjustStock`, the low-stock event in the transaction, the History indexes, the stocktake rate-limit check, the cloud-check stock race, "No category".
 - **2026-10-22 — D-082 added:** Catalog changes update the item screens' names copy at once; the copy refreshes when two minutes old; archived entries leave Filter by (bug fix).

@@ -271,6 +271,10 @@ Stress variants (nightly): 500–1,000 operations across 50 items; record retry 
 - **A double tap on Save** sends one request and makes one movement.
 - **Also:** axe on the open dialogs and the conflict step; no sideways scroll at 360 px.
 - **Component tests** cover every dialog state and refusal, with axe. The item page updates from the result with no read; "Count again" makes exactly one quiet read.
+- **History (D-085):**
+  - An employee sees only movements; their own change appears at once and again after a reload.
+  - A manager also sees the audit entries, in one timeline with the time under each.
+  - Pager unit tests cover order, ties, reads per page and the cap. Component tests cover every state, "Load more" focus and announcement, and the employee never querying the audit log.
 
 Critical journeys (each runs on mobile and desktop viewports):
 1. Sign up → verify (emulator) → create company → see trial banner/dashboard.

@@ -139,7 +139,7 @@ describe('saving', () => {
       mode: 'delta',
       delta: -2,
     });
-    expect(onResult).toHaveBeenCalledWith(result(12, 10));
+    expect(onResult).toHaveBeenCalledWith(result(12, 10), 'delta');
     expect(screen.queryByRole('dialog')).toBeNull();
     const status = screen.getByRole('status');
     expect(status.getAttribute('aria-live')).toBe('polite');
@@ -159,6 +159,7 @@ describe('saving', () => {
       expectedQuantity: 12,
     });
     expect(screen.getByRole('status').textContent).toBe('Counted 14 box (was 12 box). Now 14 box.');
+    expect(onResult).toHaveBeenCalledWith(result(12, 14), 'set');
   });
 
   it('a double tap sends once; a retry after a failure keeps the same request ID', async () => {
