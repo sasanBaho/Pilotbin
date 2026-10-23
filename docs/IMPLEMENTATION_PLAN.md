@@ -172,7 +172,7 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 **Goal:** trustworthy quantities with full history and correct low-stock detection.
 
-**Status (2026-10-22):** design approved (D-083). **4a built:** the shared stock rules, `adjustStock`, the low-stock event, the History indexes, and the concurrency suite. **4b built (D-084):** the item page's Used, Add stock and Set counted quantity. **4c built (D-085):** an item's History. Not deployed. **The owner's two changes (D-086, D-087):** one Update button, and a note on movements. **Next:** 4d (`correctMovement`, `integrityCheck`) after its own design note.
+**Status (2026-10-22):** design approved (D-083). **4a built:** the shared stock rules, `adjustStock`, the low-stock event, the History indexes, and the concurrency suite. **4b built (D-084):** the item page's Used, Add stock and Set counted quantity. **4c built (D-085):** an item's History. Not deployed. **The owner's two changes (D-086, D-087):** one Update button, and a note on movements. **Rolled out to `pilotbin-dev` (2026-10-23, owner):** 38 indexes READY, 26 functions, the items cloud check 12 of 12 before the Update/note/History deploy (the rerun after it still to be confirmed); the Update dialog, the note and History checked by hand. **Next:** 4d (`correctMovement`, `integrityCheck`) after its own design note.
 
 **Tasks**
 1. Shared: final quantity math (integer-scaled), low-stock rule.

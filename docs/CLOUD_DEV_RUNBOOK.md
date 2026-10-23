@@ -805,21 +805,45 @@ Use the cloud-dev app (13.4) with two accounts you control: a **manager** (a com
    - adding an item with the archived item's SKU gets the "An archived item already uses the SKU" message;
    - restore it.
 9. **Activity:** the new category, the new unit, and the item's creation, edits, unit change, archive and restore are all there.
-10. **Catalog:**
+10. **Stock: the Update dialog** (D-087), on an item at, say, 12:
+    - **Decrease with a note:**
+      - **Update** opens with Quantity 12 and the line "Confirm quantity 12 box";
+      - set it to 10: the line reads "Used 2 box: 12 → 10 box";
+      - type a note (the counter counts up to 200), then **Save**;
+      - the notice reads "Used 2 box. Now 10 box.", and the stock and status update at once.
+    - **Increase:** set it to 13, with no note: "Added 3 box: 10 → 13 box", then **Save**.
+    - **Confirm with no change:** open **Update** and save as it is. The button says **Confirm**, and the notice reads "Confirmed 13 box."
+    - **A conflict from a second tab:**
+      - open the same item in a second tab, open **Update** in the first tab, and leave it open;
+      - change the stock in the second tab;
+      - back in the first tab, save a new quantity;
+      - the dialog says the stock changed to the new number and offers **Apply my change to the new quantity** and **Keep my total**, each with its result shown first.
+
+      Try **Apply my change** once and **Keep my total** once (open the conflict twice). Each saves what its line said.
+11. **History** (D-085), at the bottom of that item's page:
+    - newest first, with the date and time under each entry;
+    - as a manager, it shows the item's creation, edits, archive, restore, unit change and every stock change;
+    - the note appears under its entry, as plain text;
+    - "Load more" appears only after 25 entries.
+12. **Catalog:**
     - **Categories, suppliers, locations:** add, rename, archive and restore one of each, the supplier with an email and phone. No supplier email or phone appears in Activity.
     - **Custom fields:** add a choice-list field and archive one option. It shows on **Add item**, without the archived option.
 
 **As the employee:**
 
-11. **Items:**
+13. **Items:**
     - lands on Items and sees the list;
     - **Show** has no Archived option;
-    - an item's page has no **Edit**, **Archive** or **Restore**.
-12. **Add item:**
+    - an item's page has no **Edit**, **Archive** or **Restore**, but does have **Update**.
+14. **Add item:**
     - no Minimum or Reorder fields;
     - **New category…** works;
     - the item saves and opens on its page.
-13. **Catalog:** only the managers-only notice.
+15. **Update and History:**
+    - **Update** works as for the manager;
+    - History shows **stock changes only**: no edits, archives, restores or unit changes, and no "added the item" audit entry. It does show the item's first stock entry, "added the item (12 box)", from the initial movement;
+    - notes show under their entries.
+16. **Catalog:** only the managers-only notice.
 
 **Then tell me:**
 - the gcloud index count line, and how many functions `functions:list` showed;
@@ -828,3 +852,10 @@ Use the cloud-dev app (13.4) with two accounts you control: a **manager** (a com
 - anything in the by-hand list that didn't match.
 
 **Afterwards:** the read-cost budget (D-076) is one page at most 25 reads. To see it, open Items on a company with more than 25 items, then compare Firestore → **Usage** → reads before and after (the console lags by a few minutes). It's a sanity check, not a gate.
+
+### Result — 2026-10-23 (owner, against `pilotbin-dev`)
+- **Indexes (13.1):** `38 READY`.
+- **Functions (13.3):** 26 listed.
+- **Items cloud check (13.5):** 12 of 12 `PASS`, earlier on 2026-10-23, before the Update dialog, the note and History were deployed.
+- **The rerun after those functions were deployed:** not yet confirmed (owner to say). It adds the note check to line 11.
+- **By hand:** the Update dialog, the note and History work as expected in `pilotbin-dev` (owner). The other 13.6 items were not reported line by line.
