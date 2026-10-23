@@ -1256,6 +1256,11 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
   - **So 20 rounds caught nothing that 5 doesn't.** 5 rather than 3 leaves margin for the timing-dependent mutant.
 - **The production proof** stays the members cloud check's five real-cloud rounds (D-067, runbook §9).
 
+### D-090 — Contended creates try 10 times, like adjustStock (owner, 2026-10-23)
+- **Why:** in a clean-clone run, the items race "ten parallel creates of one SKU" failed once. The emulator's "Transaction lock timeout" used up one call's 5 attempts (Firestore's default), and the caller got `INTERNAL` instead of `SKU_TAKEN`. That's the same failure `adjustStock` met in 4a (D-083).
+- **Now:** `createItem`, `createReferenceEntry` and `createCustomField` run through `runContendedTransaction` (`core/transactions.ts`), with `CONTENDED_MAX_ATTEMPTS = 10`. `adjustStock`'s figure is the same constant.
+- **Pinned:** each create's service test makes nine attempts conflict, and the tenth still writes once. With ten conflicts it gives up and writes nothing. Setting the figure back to 5, or taking the helper out of any one of the three, is caught.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -1310,6 +1315,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-23 — D-090 added:** contended item and catalog creates try 10 times.
 - **2026-10-23 — D-089 added:** the members demotion race runs 5 rounds (mutation-checked).
 - **2026-10-23 — D-088 added:** the emulator suite runs in groups with fresh emulators, after GitHub's runner ran out of memory.
 - **2026-10-23 — D-086 and D-087 added; D-025 superseded, D-084 partly replaced:** a note on stock movements (stored on the movement only), and one "Update" button with a single Quantity field.

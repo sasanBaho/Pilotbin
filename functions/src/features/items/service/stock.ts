@@ -21,6 +21,7 @@ import { reverifyInTransaction, type CompanyContext } from '../../../core/compan
 import { deriveRequestDocId } from '../../../core/derived-id';
 import { reverifyEntitlementInTransaction } from '../../../core/entitlement';
 import { AppError } from '../../../core/errors';
+import { CONTENDED_MAX_ATTEMPTS } from '../../../core/transactions';
 import { createEvent } from '../repo/event-repo';
 import { companyRef, itemRef } from '../repo/item-repo';
 import { createMovement, readMovement } from '../repo/movement-repo';
@@ -33,11 +34,8 @@ export interface StockDeps {
 
 const defaultDeps: StockDeps = { clock: systemClock };
 
-/**
- * Attempts for one adjustment's transaction (Firestore's default is 5). A busy item, many people
- * adjusting it in the same moment, retries rather than fail (D-083).
- */
-export const ADJUST_MAX_ATTEMPTS = 10;
+/** adjustStock's attempts: the shared figure for contended transactions (D-083, D-090). */
+export const ADJUST_MAX_ATTEMPTS = CONTENDED_MAX_ATTEMPTS;
 
 /** `mv_` + 20 letters and digits from (company, user, requestId): a retry finds its movement. */
 export function movementIdFor(context: CompanyContext, requestId: string): string {

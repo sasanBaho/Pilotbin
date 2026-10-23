@@ -286,3 +286,27 @@ describe('archive and restore', () => {
     expect(await code(setStatus('active'))).toBe('FIELD_LIMIT_REACHED');
   });
 });
+
+describe('createCustomField under contention (D-090)', () => {
+  it('tries 10 times: nine conflicts still create once, ten give up and write nothing', async () => {
+    const { aborted } = await import('../../../core/fake-firestore.testkit');
+    store.beforeCommit = (attempt) => {
+      if (attempt < 10) throw aborted();
+    };
+    await create({ label: 'Width', type: 'number', required: false });
+    expect(store.attempts).toBe(10);
+    const written = store.committed.length;
+    expect(written).toBeGreaterThan(0);
+
+    store.beforeCommit = () => {
+      throw aborted();
+    };
+    store.committed.length = 0;
+    await expect(create({ label: 'Depth', type: 'number', required: false })).rejects.toMatchObject(
+      { code: 10 },
+    );
+    expect(store.attempts).toBe(10);
+    expect(store.committed).toEqual([]);
+    store.beforeCommit = undefined;
+  });
+});

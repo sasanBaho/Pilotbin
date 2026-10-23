@@ -18,6 +18,7 @@ import { Timestamp, type Transaction } from 'firebase-admin/firestore';
 import type { z } from 'zod';
 
 import { db } from '../../../core/admin';
+import { runContendedTransaction } from '../../../core/transactions';
 import { writeAudit } from '../../../core/audit';
 import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
 import { deriveRequestDocId } from '../../../core/derived-id';
@@ -84,7 +85,7 @@ export async function createCustomField(
 ): Promise<CreateCustomFieldResult> {
   const id = deriveRequestDocId(context, 'customField', input.requestId);
   const { label, type, required, options } = input.field;
-  return db().runTransaction(async (tx) => {
+  return runContendedTransaction(async (tx) => {
     await reverify(tx, context, deps);
     const ref = customFieldRef(context, id);
     if ((await tx.get(ref)).exists) return { id, created: false };

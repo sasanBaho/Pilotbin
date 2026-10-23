@@ -21,6 +21,7 @@ import { Timestamp, type Transaction } from 'firebase-admin/firestore';
 import type { z } from 'zod';
 
 import { db } from '../../../core/admin';
+import { runContendedTransaction } from '../../../core/transactions';
 import { writeAudit } from '../../../core/audit';
 import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
 import { deriveRequestDocId } from '../../../core/derived-id';
@@ -118,7 +119,7 @@ export async function createReferenceEntry(
   if (kind !== 'category' && !hasCapability(context.role, 'manage_catalog')) {
     throw new AppError('PERMISSION_DENIED', 'kind_needs_manage_catalog');
   }
-  return db().runTransaction(async (tx) => {
+  return runContendedTransaction(async (tx) => {
     await reverify(tx, context, deps);
     const ref = referenceEntryRef(context, kind, id);
     if ((await tx.get(ref)).exists) return { id, created: false };

@@ -599,3 +599,25 @@ describe('employees create items (D-077)', () => {
     );
   });
 });
+
+describe('createItem under contention (D-090)', () => {
+  it('tries 10 times: nine conflicts still create once, ten give up and write nothing', async () => {
+    const { aborted } = await import('../../../core/fake-firestore.testkit');
+    store.beforeCommit = (attempt) => {
+      if (attempt < 10) throw aborted();
+    };
+    await create();
+    expect(store.attempts).toBe(10);
+    const written = store.committed.length;
+    expect(written).toBeGreaterThan(0);
+
+    store.beforeCommit = () => {
+      throw aborted();
+    };
+    store.committed.length = 0;
+    await expect(create()).rejects.toMatchObject({ code: 10 });
+    expect(store.attempts).toBe(10);
+    expect(store.committed).toEqual([]);
+    store.beforeCommit = undefined;
+  });
+});

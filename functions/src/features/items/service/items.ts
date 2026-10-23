@@ -33,6 +33,7 @@ import { FieldValue, Timestamp, type Transaction } from 'firebase-admin/firestor
 import type { z } from 'zod';
 
 import { db } from '../../../core/admin';
+import { runContendedTransaction } from '../../../core/transactions';
 import { writeAudit } from '../../../core/audit';
 import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
 import { deriveRequestDocId } from '../../../core/derived-id';
@@ -203,7 +204,7 @@ export async function createItem(
   ) {
     throw new AppError('STOCK_LEVELS_MANAGERS_ONLY');
   }
-  return db().runTransaction(async (tx) => {
+  return runContendedTransaction(async (tx) => {
     await reverify(tx, context, deps);
     if ((await tx.get(itemRef(context, id))).exists) return { id, created: false };
     const limits = await readPlanLimitsInTransaction(tx, context);

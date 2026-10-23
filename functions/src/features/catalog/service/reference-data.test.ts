@@ -409,3 +409,25 @@ describe('employees add categories only (D-077)', () => {
     expect(store.committed).toEqual([]);
   });
 });
+
+describe('createReferenceEntry under contention (D-090)', () => {
+  it('tries 10 times: nine conflicts still create once, ten give up and write nothing', async () => {
+    const { aborted } = await import('../../../core/fake-firestore.testkit');
+    store.beforeCommit = (attempt) => {
+      if (attempt < 10) throw aborted();
+    };
+    await create({ kind: 'category', name: 'Primers' });
+    expect(store.attempts).toBe(10);
+    const written = store.committed.length;
+    expect(written).toBeGreaterThan(0);
+
+    store.beforeCommit = () => {
+      throw aborted();
+    };
+    store.committed.length = 0;
+    await expect(create({ kind: 'category', name: 'Brushes' })).rejects.toMatchObject({ code: 10 });
+    expect(store.attempts).toBe(10);
+    expect(store.committed).toEqual([]);
+    store.beforeCommit = undefined;
+  });
+});
