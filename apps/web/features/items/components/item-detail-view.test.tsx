@@ -19,6 +19,9 @@ const state = vi.hoisted(() => ({
   fail: false,
   archive: vi.fn(),
   restore: vi.fn(),
+  adjust: vi.fn(),
+  /** Item document reads (getDoc). */
+  reads: 0,
 }));
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => state.search }));
@@ -29,7 +32,7 @@ vi.mock('firebase/firestore', () => ({
   limit: () => ({}),
   query: () => ({}),
   getDoc: () =>
-    state.fail
+    (state.reads += 1) && state.fail
       ? Promise.reject(new Error('offline'))
       : Promise.resolve({ exists: () => state.item !== undefined, data: () => state.item }),
   getDocs: () =>
@@ -44,9 +47,14 @@ vi.mock('../queries/reference-names', () => ({
 vi.mock('../../company/queries/use-company-name', () => ({
   useCompanyHeader: () => ({ name: 'Harbor', timeZone: 'America/Toronto' }),
 }));
-vi.mock('../api/items-client', () => ({ archiveItem: state.archive, restoreItem: state.restore }));
+vi.mock('../api/items-client', () => ({
+  archiveItem: state.archive,
+  restoreItem: state.restore,
+  adjustStock: state.adjust,
+}));
 
 import { LIST_QUERY_KEY } from './items-view';
+import { STOCK_MESSAGES } from '../stock-adjust';
 import { DETAIL_MESSAGES, ItemDetailView } from './item-detail-view';
 
 function itemDoc(extra: Record<string, unknown> = {}) {
@@ -129,6 +137,8 @@ beforeEach(() => {
   ];
   state.fail = false;
   state.archive.mockReset();
+  state.adjust.mockReset();
+  state.reads = 0;
   state.restore.mockReset();
   sessionStorage.clear();
 });
@@ -247,5 +257,83 @@ describe('archive and restore (managers)', () => {
       await Promise.resolve();
     });
     expect(screen.getByRole('alert').textContent).toBe(message);
+  });
+});
+
+describe('stock (D-084)', () => {
+  const stockButtons = () =>
+    screen.queryAllByRole('button', { name: /^(Used|Add stock|Set counted quantity)$/ });
+  const inStock = () => screen.getByRole('region', { name: 'Stock' });
+
+  it('every member of a company with full access gets the three buttons', async () => {
+    const employee = await renderView('employee');
+    expect(stockButtons()).toHaveLength(3);
+    await expectNoAxeViolations(employee.container);
+    employee.unmount();
+    await renderView('manager');
+    expect(stockButtons()).toHaveLength(3);
+  });
+
+  it('archived items and read-only companies get the notice instead', async () => {
+    state.item = itemDoc({ status: 'archived' });
+    const archived = await renderView('employee');
+    expect(stockButtons()).toEqual([]);
+    expect(screen.getByText(DETAIL_MESSAGES.archived)).toBeTruthy();
+    archived.unmount();
+    state.item = itemDoc();
+    const readOnly = await renderView('employee', entitlement('read_only'));
+    expect(stockButtons()).toEqual([]);
+    expect(screen.getByRole('alert').textContent).toBe(STOCK_MESSAGES.readOnly);
+    await expectNoAxeViolations(readOnly.container);
+  });
+
+  it('a saved change updates the quantity and the status pill from the result, with no read', async () => {
+    state.adjust.mockResolvedValue({
+      movementId: `mv_${'A'.repeat(20)}`,
+      applied: true,
+      previousQuantity: 3,
+      newQuantity: 8,
+      delta: 5,
+      quantity: 8,
+      lowStock: false,
+    });
+    await renderView('employee');
+    expect(inStock().textContent).toContain('3 each');
+    expect(within(inStock()).getByText('Low stock')).toBeTruthy();
+    const reads = state.reads;
+    fireEvent.click(screen.getByRole('button', { name: 'Add stock' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: '5' } });
+    await act(async () => {
+      fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+      await Promise.resolve();
+    });
+    expect(inStock().textContent).toContain('8 each');
+    // The pill: "Low stock" is gone, and "In stock" now appears twice (the caption and the pill).
+    expect(within(inStock()).queryByText('Low stock')).toBeNull();
+    expect(within(inStock()).getAllByText('In stock')).toHaveLength(2);
+    expect(screen.getByText('Added 5 each. Now 8 each.')).toBeTruthy();
+    expect(state.reads).toBe(reads);
+  });
+
+  it('"Count again" reads the item once, quietly, and the page follows', async () => {
+    state.adjust.mockRejectedValueOnce(new Error('QUANTITY_CHANGED [409]'));
+    await renderView('employee');
+    fireEvent.click(screen.getByRole('button', { name: 'Set counted quantity' }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
+      await Promise.resolve();
+    });
+    const reads = state.reads;
+    state.item = itemDoc({ quantity: 1 });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Count again' }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(state.reads).toBe(reads + 1);
+    expect(inStock().textContent).toContain('1 each');
+    expect(screen.queryByText('Loading the item…')).toBeNull();
+    expect(within(screen.getByRole('dialog')).getByText(/· 1 each in stock/)).toBeTruthy();
   });
 });

@@ -172,7 +172,7 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 **Goal:** trustworthy quantities with full history and correct low-stock detection.
 
-**Status (2026-10-22):** design approved (D-083). **4a built:** the shared stock rules, `adjustStock`, the low-stock event, the History indexes, and the concurrency suite. Not deployed. **Next:** 4b (the item page's Used, Add stock and Set counted quantity) and 4c (History) after review; 4d (`correctMovement`, `integrityCheck`) after its own design note.
+**Status (2026-10-22):** design approved (D-083). **4a built:** the shared stock rules, `adjustStock`, the low-stock event, the History indexes, and the concurrency suite. **4b built (D-084):** the item page's Used, Add stock and Set counted quantity. Not deployed. **Next:** 4c (History) after review; 4d (`correctMovement`, `integrityCheck`) after its own design note.
 
 **Tasks**
 1. Shared: final quantity math (integer-scaled), low-stock rule.

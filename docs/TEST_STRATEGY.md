@@ -260,6 +260,14 @@ Stress variants (nightly): 500–1,000 operations across 50 items; record retry 
 - **Another member's change:** an employee adds a category through the callable. Within two minutes, the manager's Add item doesn't show it (the copy is used as it is). After the page clock moves forward two minutes, it does.
 - **Unit and component tests:** the copy's age and refresh, shared reads, a failed refresh, updates with no copy in memory, every Catalog action, and Filter by.
 
+**Implemented (2026-10-22):** journey 4, stock part 4b, in `tests/e2e/journey-4-stock.e2e.test.ts` (D-084):
+- **An employee** records "Used 2" on an item's page: the three buttons sit in one row, each at least 48 px tall; the field has a decimal keypad; the live line reads "12 box → 10 box"; the notice is announced; and Firestore holds the quantity and one movement by the employee.
+- **A manager** adds 5.
+- **A count that conflicts** (someone uses stock meanwhile): "Count again" starts from the new quantity; a second conflict is saved with "Save anyway".
+- **A double tap on Save** sends one request and makes one movement.
+- **Also:** axe on the open dialogs and the conflict step; no sideways scroll at 360 px.
+- **Component tests** cover every dialog state and refusal, with axe. The item page updates from the result with no read; "Count again" makes exactly one quiet read.
+
 Critical journeys (each runs on mobile and desktop viewports):
 1. Sign up → verify (emulator) → create company → see trial banner/dashboard.
 2. Invite employee → accept in second browser context → employee sees inventory, cannot see manager screens/actions.

@@ -168,8 +168,12 @@ export function fakeAdmin(store: FakeStore) {
   const db = {
     doc: ref,
     collection,
-    runTransaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
-      for (let attempt = 1; attempt <= 5; attempt += 1) {
+    // Like Firestore: `maxAttempts` tries (default 5), then ABORTED.
+    runTransaction: async <T>(
+      fn: (tx: unknown) => Promise<T>,
+      options: { maxAttempts?: number } = {},
+    ): Promise<T> => {
+      for (let attempt = 1; attempt <= (options.maxAttempts ?? 5); attempt += 1) {
         store.attempts = attempt;
         const buffered: Array<[string, string, Data | undefined]> = [];
         const tx = {

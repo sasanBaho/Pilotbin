@@ -11,16 +11,25 @@ import { createPortal } from 'react-dom';
  * It renders into document.body (a portal), so a dialog opened from inside a form (the item
  * form's "New category" and "Other" unit, D-080) never nests a form in a form, and a submit
  * inside it stops there instead of also submitting the outer form.
+ *
+ * `placement="sheet"` (D-084): a bottom sheet below 640 px (full width, on the bottom edge,
+ * clear of the home indicator), the same centred dialog from 640 px.
  */
+/** Below sm: pinned to the bottom edge, full width, square bottom corners, safe-area padding. */
+const SHEET =
+  'max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]';
+
 export function Dialog({
   open,
   title,
   onCancel,
+  placement = 'center',
   children,
 }: {
   open: boolean;
   title: string;
   onCancel: () => void;
+  placement?: 'center' | 'sheet';
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -56,7 +65,7 @@ export function Dialog({
         // React bubbles events through portals to their owners: keep a submit in here.
         event.stopPropagation();
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-[440px] rounded-card border border-border bg-surface p-6 text-fg shadow-lg backdrop:bg-backdrop"
+      className={`m-auto w-[calc(100%-2rem)] max-w-[440px] rounded-card border border-border bg-surface p-6 text-fg shadow-lg backdrop:bg-backdrop ${placement === 'sheet' ? SHEET : ''}`}
     >
       {open ? (
         <div className="flex flex-col gap-4">

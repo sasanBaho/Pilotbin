@@ -1,10 +1,13 @@
 import {
+  adjustStockInputSchema,
+  adjustStockResultSchema,
   createItemInputSchema,
   createItemResultSchema,
   itemStatusResultSchema,
   itemTargetSchema,
   updateItemInputSchema,
   updateItemResultSchema,
+  type AdjustStockInput,
   type CompanyId,
   type CreateItemInput,
   type UpdateItemInput,
@@ -43,4 +46,18 @@ export const updateItem = (
     expectedVersion,
     changes,
     ...(confirmUnitChange ? { confirmUnitChange: true as const } : {}),
+  });
+
+/** One requestId per dialog (kept across "Save anyway" and retries): one movement at most. */
+export const adjustStock = (
+  companyId: CompanyId,
+  itemId: string,
+  requestId: string,
+  change: Pick<AdjustStockInput, 'mode' | 'delta' | 'quantity' | 'expectedQuantity'>,
+) =>
+  invoke('adjustStock', adjustStockInputSchema, adjustStockResultSchema, {
+    companyId,
+    itemId,
+    requestId,
+    ...change,
   });

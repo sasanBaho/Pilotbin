@@ -210,7 +210,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
     expect(await axeViolations(page)).toEqual([]);
     await dialog(page).getByRole('button', { name: 'Change the unit' }).click();
     await page.getByRole('heading', { level: 1, name: 'Matte vinyl, 54 in' }).waitFor();
-    await page.getByRole('region', { name: 'Stock' }).getByText('sheet').waitFor();
+    await page.getByRole('region', { name: 'Stock', exact: true }).getByText('sheet').waitFor();
     const [item] = await adminList(`companies/${companyId}/items`);
     expect(item).toMatchObject({ name: 'Matte vinyl, 54 in', unit: 'sheet', quantity: 3 });
     const audit = await adminList(`companies/${companyId}/auditLog`);

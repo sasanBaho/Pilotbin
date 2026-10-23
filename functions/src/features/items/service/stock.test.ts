@@ -20,7 +20,8 @@ import { Timestamp } from 'firebase-admin/firestore';
 
 import type { CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
-import { adjustStock, movementIdFor } from './stock';
+import { aborted } from '../../../core/fake-firestore.testkit';
+import { ADJUST_MAX_ATTEMPTS, adjustStock, movementIdFor } from './stock';
 
 const CID = '0123456789abcdef0123456789abcdef';
 const NOW = new Date('2026-10-22T12:00:00Z');
@@ -331,5 +332,25 @@ describe('the one low-stock event (FR-LOW-04, D-083)', () => {
     await delta(-3);
     expect(item()['lowStock']).toBe(false);
     expect(events()).toEqual([]);
+  });
+});
+
+describe('a busy item (D-083)', () => {
+  it('tries the transaction 10 times: nine conflicts still land once, ten give up', async () => {
+    expect(ADJUST_MAX_ATTEMPTS).toBe(10);
+    store.beforeCommit = (attempt) => {
+      if (attempt < 10) throw aborted();
+    };
+    expect((await delta(-1)).quantity).toBe(9);
+    expect(store.attempts).toBe(10);
+    expect(under('stockMovements')).toHaveLength(1);
+
+    seed();
+    store.beforeCommit = () => {
+      throw aborted();
+    };
+    await expect(delta(-1)).rejects.toMatchObject({ code: 10 });
+    expect(store.attempts).toBe(10);
+    expect(store.committed).toEqual([]);
   });
 });

@@ -1150,6 +1150,31 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
     - the rate-limit refusal's seconds;
     - tenant isolation and the entitlement contract.
 
+### D-084 — Phase 4b: the item page's stock buttons (owner's spec, 2026-10-22)
+- **Who and where:**
+  - **Who:** every member, on an active item, in a company with full access.
+  - **Archived items:** keep their existing archived notice and get no buttons.
+  - **Read-only companies:** get "Your trial has ended, so stock changes are turned off. You can still view the item." in place of the buttons, under the shell's trial banner.
+- **Three buttons:** "Used", "Add stock" and "Set counted quantity", in one row of three on phones, each at least 48 px tall.
+  - **Layout:** each opens the shared `Dialog` with `placement="sheet"`, a bottom sheet below 640 px (full width, with safe-area padding) and the centred dialog above it.
+- **The dialog:**
+  - **The context:** the item and its stock ("Tiramisu · 12 box in stock").
+  - **The field:** one number field with the unit inside it, − and + steppers (48 px, one step of 1, never below 1 for a change or 0 for a count), `inputmode="decimal"`, and a decimal comma read as a point.
+  - **The live line:** "12 box → 10 box", tied to the field so a screen reader reads it there.
+  - **Errors:** amount errors (empty, not a number, 0, too many decimals) show under the field, with focus on it.
+  - **Starting values:** a change starts at 1; a count starts at the current quantity.
+- **One request ID per dialog,** kept across a failed save, a retry and "Save anyway". Taps while saving are ignored: an in-flight guard, and the busy, disabled Save button.
+- **After a save:**
+  - the dialog closes;
+  - the page's quantity and status pill change from the callable's result, with no read;
+  - a status region that is always present announces "Used 2 box. Now 10 box.", "Added 5 box. Now 15 box.", "Counted 14 box (was 12 box). Now 14 box." or "Counted 14 box. No change.".
+- **A count that conflicts** (`QUANTITY_CHANGED`): the dialog explains it. "Count again" re-reads only the item (one read, no loading screen) and restarts the count from the new quantity. "Save anyway" sends the count without `expectedQuantity`, with the same request ID.
+- **Other refusals,** in plain words in the dialog, with focus:
+  - **Negative stock:** "There isn't that much “Tiramisu” in stock: this would take it below 0. Check the amount, or set the counted quantity instead."
+  - **The rate limit:** "Too many attempts. Try again in N seconds."
+  - archived meanwhile, missing, permission, read-only and blocked (these two also re-read the access mode), and a generic retry.
+- **Attempts pinned:** the in-memory Firestore now honours `maxAttempts`. A unit test pins `adjustStock` at 10: nine conflicts still land once, and ten give up. Reverting to 5, or not passing the option, is caught.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -1204,6 +1229,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-22 — D-084 added:** Phase 4b, the item page's stock buttons (Used, Add stock, Set counted quantity), their dialogs and messages; the adjustStock attempts pinned by a unit test.
 - **2026-10-22 — D-083 added:** Phase 4 design (owner's nine answers and four additions); 4a built: `adjustStock`, the low-stock event in the transaction, the History indexes, the stocktake rate-limit check, the cloud-check stock race, "No category".
 - **2026-10-22 — D-082 added:** Catalog changes update the item screens' names copy at once; the copy refreshes when two minutes old; archived entries leave Filter by (bug fix).
 - **2026-10-22 — D-081 added:** the Phase 3 cloud rollout order (indexes until all 36 are READY, then rules, functions, the local web app) and the items cloud check.

@@ -34,7 +34,9 @@ import { ConfirmDialog, type ConfirmRequest } from '../../members/components/con
 import { changesEntitlement, MEMBER_MESSAGES } from '../../members/member-errors';
 import { archiveItem, restoreItem } from '../api/items-client';
 import { useReferenceNames, type ReferenceNames } from '../queries/reference-names';
+import { STOCK_MESSAGES } from '../stock-adjust';
 import { LIST_QUERY_KEY } from './items-view';
+import { StockActions } from './stock-actions';
 
 type Loaded =
   | { state: 'loading' }
@@ -83,7 +85,21 @@ function useItem(companyId: CompanyId, id: string | null) {
     );
   }, [companyId, id]);
   useEffect(load, [load]);
-  return { loaded, reload: load };
+  /** Applies a stock result to the shown item: no read (D-084). */
+  const patch = useCallback((change: Partial<ItemDoc>) => {
+    setLoaded((current) =>
+      current.state === 'ready' ? { ...current, item: { ...current.item, ...change } } : current,
+    );
+  }, []);
+  /** Re-reads only the item document (one read), without the loading state. */
+  const refetch = useCallback(async (): Promise<ItemDoc> => {
+    if (id === null) throw new Error('No item');
+    const snapshot = await getDoc(doc(getDb(), 'companies', companyId, 'items', id));
+    const item = itemDocSchema.parse(snapshot.data());
+    patch(item);
+    return item;
+  }, [companyId, id, patch]);
+  return { loaded, reload: load, patch, refetch };
 }
 
 function listHref(companyId: CompanyId): string {
@@ -100,13 +116,14 @@ function listHref(companyId: CompanyId): string {
 }
 
 /**
- * /c/items/item/?item=… (D-079): what an item is, for every member. Managers also archive and
- * restore it, open it for editing (D-080), and see when no minimum is set.
+ * /c/items/item/?item=… (D-079): what an item is, for every member. Every member records stock
+ * used, added or counted (D-084). Managers also archive and restore it, open it for editing
+ * (D-080), and see when no minimum is set.
  */
 export function ItemDetailView() {
   const { companyId, role } = useActiveCompany();
   const id = useSearchParams().get('item');
-  const { loaded, reload } = useItem(companyId, id);
+  const { loaded, reload, patch, refetch } = useItem(companyId, id);
   const names = useReferenceNames(companyId);
   const header = useCompanyHeader(companyId);
   const { entitlement, refresh } = useCompanyEntitlement();
@@ -163,6 +180,28 @@ export function ItemDetailView() {
           isManager={isManager}
           timeZone={header.timeZone}
           notice={notice}
+          stock={
+            loaded.item.status !== 'active' ? null : !writesAllowed(entitlement) ? (
+              <FormAlert tone="warning">{STOCK_MESSAGES.readOnly}</FormAlert>
+            ) : (
+              <StockActions
+                companyId={companyId}
+                item={{
+                  id: id ?? '',
+                  name: loaded.item.name,
+                  unit: loaded.item.unit,
+                  precision: loaded.item.precision,
+                  quantity: loaded.item.quantity,
+                }}
+                onResult={(result) => {
+                  setNotice(null);
+                  patch({ quantity: result.quantity, lowStock: result.lowStock });
+                }}
+                onRefresh={async () => (await refetch()).quantity}
+                onEntitlementChange={refresh}
+              />
+            )
+          }
           actions={
             isManager && writesAllowed(entitlement) ? (
               loaded.item.status === 'active' ? (
@@ -256,6 +295,7 @@ function ItemDetail({
   isManager,
   timeZone,
   notice,
+  stock,
   actions,
 }: {
   item: ItemDoc;
@@ -264,6 +304,7 @@ function ItemDetail({
   isManager: boolean;
   timeZone: string | null;
   notice: { tone: 'error' | 'success'; text: string } | null;
+  stock: ReactNode;
   actions: ReactNode;
 }) {
   const status = itemStatus(item);
@@ -293,6 +334,7 @@ function ItemDetail({
         </div>
         <StatusPill status={status} />
       </section>
+      {stock}
       {actions !== null ? <div className="flex flex-col gap-2 sm:flex-row">{actions}</div> : null}
       <section
         aria-labelledby="details-heading"
