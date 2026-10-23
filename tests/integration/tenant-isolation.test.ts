@@ -288,6 +288,19 @@ const REFERENCE_OPERATIONS: Operation[] = [
     }),
     ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
   },
+  // D-091: managers correct a movement; here a missing one.
+  {
+    name: 'correctMovement',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      movementId: `mv_${UNKNOWN_ENTRY}`,
+      requestId: crypto.randomUUID(),
+      intendedDelta: 0,
+      note: 'Isolation',
+    }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
 ];
 OPERATIONS.push(...REFERENCE_OPERATIONS);
 

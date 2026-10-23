@@ -1,6 +1,8 @@
 import {
   adjustStockInputSchema,
   adjustStockResultSchema,
+  correctMovementInputSchema,
+  correctMovementResultSchema,
   createItemInputSchema,
   createItemResultSchema,
   itemStatusResultSchema,
@@ -60,4 +62,20 @@ export const adjustStock = (
     itemId,
     requestId,
     ...change,
+  });
+
+/** Managers only (D-091). One requestId per dialog; a retry returns the first correction. */
+export const correctMovement = (
+  companyId: CompanyId,
+  movementId: string,
+  requestId: string,
+  intendedDelta: number,
+  note: string,
+) =>
+  invoke('correctMovement', correctMovementInputSchema, correctMovementResultSchema, {
+    companyId,
+    movementId,
+    requestId,
+    intendedDelta,
+    note: note.trim(),
   });

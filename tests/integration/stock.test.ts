@@ -264,6 +264,54 @@ describe('the note (D-086)', () => {
   });
 });
 
+describe('correctMovement (D-091)', () => {
+  const correct = (movementId: string, intendedDelta: number, token: string, note?: string) =>
+    call(
+      'correctMovement',
+      {
+        companyId: COMPANY_A,
+        movementId,
+        requestId: crypto.randomUUID(),
+        intendedDelta,
+        ...(note === undefined ? {} : { note }),
+      },
+      token,
+    );
+
+  it("a manager corrects an employee's change; the employee reads the correction; one per movement", async () => {
+    const id = await newItem(12, null);
+    const used = await adjust(id, { mode: 'delta', delta: -5 }, actors.bob.idToken);
+    const movementId = (used.body.result as { movementId: string }).movementId;
+    // Employees can't correct, not even their own change.
+    expect(codeOf(await correct(movementId, -3, actors.bob.idToken, 'Mine'))).toBe(
+      'PERMISSION_DENIED',
+    );
+    // The note is required.
+    expect(codeOf(await correct(movementId, -3, actors.alice.idToken))).toBe('INVALID_INPUT');
+    const res = await correct(movementId, -3, actors.alice.idToken, 'Recounted the shelf');
+    expect(res.status).toBe(200);
+    expect(res.body.result).toMatchObject({ newQuantity: 9, delta: 2, applied: true });
+    expect(codeOf(await correct(movementId, -4, actors.alice.idToken, 'Again'))).toBe(
+      'ALREADY_CORRECTED',
+    );
+    expect((await item(id)).quantity).toBe(9);
+
+    const bob = env.authenticatedContext(actors.bob.uid, { email_verified: true }).firestore();
+    const movements = (await getDocs(collection(bob, `${A}/stockMovements`))).docs.map((d) =>
+      stockMovementDocSchema.parse(d.data()),
+    );
+    expect(movements.find((m) => m.source.type === 'correction')).toMatchObject({
+      correctsMovementId: movementId,
+      note: 'Recounted the shelf',
+      performedBy: actors.alice.uid,
+    });
+    // A correction appears in no audit entry.
+    expect((await adminList(`${A}/auditLog`)).map((e) => e.data['action'])).toEqual([
+      'item.created',
+    ]);
+  });
+});
+
 describe('concurrency (TEST_STRATEGY §6, D-083)', () => {
   it(
     `${String(RACERS)} parallel "used 1" on 100: exactly ${String(100 - RACERS)} left, ${String(RACERS)} movements in one unbroken chain`,

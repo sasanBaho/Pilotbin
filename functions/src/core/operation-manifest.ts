@@ -162,6 +162,12 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'adjust_stock' },
   },
+  /** A compensating movement for a recorded change; the note is required (D-091). */
+  correctMovement: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'correct_movements' },
+  },
 } as const satisfies OperationManifest;
 
 export type OperationName = keyof typeof OPERATION_MANIFEST;

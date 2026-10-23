@@ -31,6 +31,8 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   STOCK_LEVELS_MANAGERS_ONLY: 'permission-denied',
   NEGATIVE_STOCK_NOT_ALLOWED: 'failed-precondition',
   QUANTITY_CHANGED: 'aborted',
+  MOVEMENT_NOT_CORRECTABLE: 'failed-precondition',
+  ALREADY_CORRECTED: 'already-exists',
   LAST_MANAGER: 'failed-precondition',
   RECENT_SIGN_IN_REQUIRED: 'failed-precondition',
   INTERNAL: 'internal',

@@ -116,6 +116,13 @@ const INPUTS: Record<string, () => unknown> = {
     mode: 'delta',
     delta: -1,
   }),
+  correctMovement: () => ({
+    companyId: COMPANY_A,
+    movementId: `mv_${'C'.repeat(20)}`,
+    requestId: crypto.randomUUID(),
+    intendedDelta: 0,
+    note: 'Contract',
+  }),
 };
 
 /** How each mode is reached: the subscription, as billing or an operator would leave it. */

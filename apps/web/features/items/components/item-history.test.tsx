@@ -54,7 +54,10 @@ const state = vi.hoisted(() => ({
   movements: [] as unknown[],
   fail: false,
   calls: [] as string[],
+  correct: vi.fn(),
+  onCorrected: vi.fn(),
 }));
+vi.mock('../api/items-client', () => ({ correctMovement: state.correct }));
 vi.mock('../../../lib/firebase/client', () => ({ getDb: () => ({}) }));
 vi.mock('../history/history-sources', () => {
   const fake = (name: 'audit' | 'movements', label: string) => (after: number | null) => {
@@ -221,5 +224,171 @@ describe('the note (D-086)', () => {
     expect(first?.querySelector('b, img')).toBeNull();
     expect(second?.textContent).not.toContain('Note:');
     await expectNoAxeViolations(container);
+  });
+});
+
+describe('Correct (D-091)', () => {
+  const ITEM = { name: 'Tiramisu', unit: 'box', precision: 0, quantity: 10 };
+  async function renderCorrectable(canCorrect: boolean) {
+    const result = render(
+      <ItemHistory
+        companyId="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        itemId="itemAAAAAAAAAAAAAAA1"
+        isManager
+        timeZone="America/Toronto"
+        added={[]}
+        canCorrect={canCorrect}
+        item={ITEM}
+        onCorrected={state.onCorrected}
+        onEntitlementChange={vi.fn()}
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    return result;
+  }
+  const created = (): HistoryItem => ({
+    key: 'audit:created',
+    kind: 'audit',
+    id: 'created',
+    at: T - 100 * 60_000,
+    entry: {
+      action: 'item.created',
+      actorType: 'user',
+      actorUid: 'sasanUid',
+      actorName: 'Sasan Baho',
+      targetType: 'item',
+      targetId: 'itemAAAAAAAAAAAAAAA1',
+      summary: 'Added an item',
+      metadata: { name: 'Tiramisu', unit: 'box', quantity: 12 },
+      requestId: '00000000-0000-4000-8000-000000000003',
+      createdAt: ts(T - 100 * 60_000),
+    },
+  });
+  const dialog = () => within(screen.getByRole('dialog'));
+  const correctButtons = () => screen.queryAllByRole('button', { name: /^Correct:/ });
+
+  beforeEach(() => {
+    state.correct.mockReset();
+    state.onCorrected.mockReset();
+  });
+
+  it('managers who can write get Correct on stock changes and on "added the item"; others don’t', async () => {
+    state.audit = [created()];
+    state.movements = [movementItem(1)];
+    const manager = await renderCorrectable(true);
+    expect(correctButtons().map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Correct: Bob Employee used 2 box of “Tiramisu” (12 → 10)',
+      'Correct: Sasan Baho added the item “Tiramisu” (12 box)',
+    ]);
+    await expectNoAxeViolations(manager.container);
+    manager.unmount();
+    await renderCorrectable(false);
+    expect(correctButtons()).toEqual([]);
+  });
+
+  it('a corrected change is tagged "Corrected" and offers no second correction; corrections offer none', async () => {
+    state.movements = [
+      movementItem(1, {
+        source: { type: 'correction', refId: 'm002' },
+        correctsMovementId: 'm002',
+        mode: undefined,
+        performedByName: 'Sasan Baho',
+        previousQuantity: 10,
+        newQuantity: 11,
+        delta: 1,
+        note: 'Recounted',
+      }),
+      movementItem(2),
+    ];
+    await renderCorrectable(true);
+    const [fix, original] = screen.getAllByRole('listitem');
+    expect(fix?.querySelector('p')?.textContent).toBe(
+      'Sasan Baho corrected Bob Employee’s change from Thu 22 Oct, 11:28: used 2 box → used 1 box (+1 box, 10 → 11)',
+    );
+    expect(within(original as HTMLElement).getByText('Corrected')).toBeTruthy();
+    expect(correctButtons()).toEqual([]);
+  });
+
+  it('the dialog: the original, what it should have been, the live line, the note required', async () => {
+    state.movements = [movementItem(1)]; // used 2, 12 → 10
+    state.correct.mockResolvedValue({
+      movementId: 'corr_m001',
+      applied: true,
+      previousQuantity: 10,
+      newQuantity: 11,
+      delta: 1,
+      quantity: 11,
+      lowStock: false,
+    });
+    await renderCorrectable(true);
+    fireEvent.click(correctButtons()[0] as HTMLElement);
+    expect(dialog().getByRole('heading', { name: 'Correct a change' })).toBeTruthy();
+    expect(dialog().getByText('used 2 box of “Tiramisu” (12 → 10)')).toBeTruthy();
+    expect(dialog().getByLabelText<HTMLSelectElement>('Used or added').value).toBe('used');
+    expect(dialog().getByLabelText<HTMLInputElement>('Amount').value).toBe('2');
+    expect(dialog().getByText('That’s what was recorded: nothing to correct.')).toBeTruthy();
+    fireEvent.change(dialog().getByLabelText('Amount'), { target: { value: '1' } });
+    expect(dialog().getByText('Correction: +1 box, 10 → 11 box')).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(dialog().getByRole('button', { name: 'Save correction' }));
+      await Promise.resolve();
+    });
+    expect(dialog().getByText('Say why you’re correcting it.')).toBeTruthy();
+    expect(state.correct).not.toHaveBeenCalled();
+    expect(dialog().getByText('Visible to your team in History')).toBeTruthy();
+    await expectNoAxeViolations(document.body);
+    fireEvent.change(dialog().getByLabelText('Why (required)'), {
+      target: { value: ' Recounted the shelf ' },
+    });
+    await act(async () => {
+      fireEvent.click(dialog().getByRole('button', { name: 'Save correction' }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(state.correct).toHaveBeenCalledWith(
+      'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      'm001',
+      expect.any(String),
+      -1,
+      ' Recounted the shelf ',
+    );
+    expect(state.onCorrected).toHaveBeenCalledWith(
+      expect.objectContaining({ quantity: 11 }),
+      expect.objectContaining({ id: 'm001' }),
+      'Recounted the shelf',
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // Seen once on screen, and heard through the one status line.
+    expect(screen.getAllByText('Correction saved. Now 11 box.')).toHaveLength(2);
+    expect(screen.getByRole('status').textContent).toBe('Correction saved. Now 11 box.');
+  });
+
+  it('the starting quantity, from "added the item", targets the initial movement', async () => {
+    state.audit = [created()];
+    state.correct.mockRejectedValue(new Error('ALREADY_CORRECTED [409]'));
+    await renderCorrectable(true);
+    fireEvent.click(correctButtons()[0] as HTMLElement);
+    expect(dialog().getByText('The starting quantity should have been')).toBeTruthy();
+    expect(dialog().queryByLabelText('Used or added')).toBeNull();
+    expect(dialog().getByLabelText<HTMLInputElement>('Amount').value).toBe('12');
+    fireEvent.change(dialog().getByLabelText('Amount'), { target: { value: '10' } });
+    expect(dialog().getByText('Correction: −2 box, 10 → 8 box')).toBeTruthy();
+    fireEvent.change(dialog().getByLabelText('Why (required)'), { target: { value: 'Miscount' } });
+    await act(async () => {
+      fireEvent.click(dialog().getByRole('button', { name: 'Save correction' }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(state.correct.mock.calls[0]?.slice(1, 2)).toEqual(['init_itemAAAAAAAAAAAAAAA1']);
+    expect(state.correct.mock.calls[0]?.[3]).toBe(10);
+    const alert = dialog().getByRole('alert');
+    expect(alert.textContent).toBe(
+      'This change has already been corrected. Reload the page to see the correction.',
+    );
+    expect(document.activeElement).toBe(alert);
+    await expectNoAxeViolations(document.body);
   });
 });

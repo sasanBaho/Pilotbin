@@ -62,6 +62,13 @@ export const stockMovementDocSchema = z
   })
   .refine(
     (m) =>
+      m.source.type === 'correction'
+        ? m.correctsMovementId !== undefined && m.source.refId === m.correctsMovementId
+        : m.correctsMovementId === undefined,
+    { error: 'A correction names the movement it corrects, in both places (D-091).' },
+  )
+  .refine(
+    (m) =>
       m.source.type !== 'initial' ||
       (m.previousQuantity === 0 && m.source.refId === undefined && m.mode === undefined),
     { error: 'An initial movement starts from 0 and has no reference or mode.' },
@@ -70,3 +77,6 @@ export type StockMovementDoc = z.infer<typeof stockMovementDocSchema>;
 
 /** The one initial movement of an item: a deterministic ID, so a retried create can't add two. */
 export const initialMovementId = (itemId: string) => `init_${itemId}`;
+
+/** The one correction a movement can have (D-091): its ID is derived from the movement's. */
+export const correctionMovementId = (movementId: string) => `corr_${movementId}`;

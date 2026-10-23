@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { adjustStockInputSchema } from '../schemas/stock';
+import { stockMovementDocSchema } from '../schemas/movements';
+import { adjustStockInputSchema, correctMovementInputSchema } from '../schemas/stock';
 import { applyAdjustment, becomesLow, isLowStock, isOutOfStock } from './stock';
 
 /** Stock rules (D-083): low, out, the one event, and the adjustment arithmetic. */
@@ -180,5 +181,57 @@ describe('the note (D-086)', () => {
     expect(parse('<b>bold</b> <script>alert(1)</script>').data?.note).toBe(
       '<b>bold</b> <script>alert(1)</script>',
     );
+  });
+});
+
+describe('correctMovement input (D-091)', () => {
+  const base = {
+    companyId: 'a'.repeat(32),
+    movementId: `mv_${'A'.repeat(20)}`,
+    requestId: '00000000-0000-4000-8000-000000000001',
+    intendedDelta: -3,
+    note: 'Recounted the shelf',
+  };
+  const ok = (value: unknown) => correctMovementInputSchema.safeParse(value).success;
+
+  it('needs a note: 1–200 characters of plain text', () => {
+    expect(ok(base)).toBe(true);
+    expect(ok({ ...base, note: undefined })).toBe(false);
+    expect(ok({ ...base, note: '   ' })).toBe(false);
+    expect(ok({ ...base, note: 'a'.repeat(201) })).toBe(false);
+  });
+
+  it('names a manual or initial movement; 0 is a valid intended change (an undo)', () => {
+    expect(ok({ ...base, movementId: `init_${'B'.repeat(20)}` })).toBe(true);
+    expect(ok({ ...base, movementId: `corr_mv_${'A'.repeat(20)}` })).toBe(false);
+    expect(ok({ ...base, movementId: 'mv_short' })).toBe(false);
+    expect(ok({ ...base, intendedDelta: 0 })).toBe(true);
+  });
+});
+
+describe('a correction movement (D-091)', () => {
+  const ts = { toMillis: () => 0, seconds: 0, nanoseconds: 0 };
+  const correction = {
+    itemId: 'itemAAAAAAAAAAAAAAA1',
+    itemName: 'Tiramisu',
+    unit: 'box',
+    previousQuantity: 8,
+    newQuantity: 10,
+    delta: 2,
+    source: { type: 'correction', refId: `mv_${'A'.repeat(20)}` },
+    correctsMovementId: `mv_${'A'.repeat(20)}`,
+    performedBy: 'alice',
+    performedByName: 'Alice',
+    requestId: '00000000-0000-4000-8000-000000000001',
+    note: 'Recounted',
+    createdAt: ts,
+  };
+  const ok = (value: unknown) => stockMovementDocSchema.safeParse(value).success;
+
+  it('names the movement it corrects in both places, and only corrections name one', () => {
+    expect(ok(correction)).toBe(true);
+    expect(ok({ ...correction, correctsMovementId: `mv_${'B'.repeat(20)}` })).toBe(false);
+    expect(ok({ ...correction, correctsMovementId: undefined })).toBe(false);
+    expect(ok({ ...correction, source: { type: 'manual' } })).toBe(false);
   });
 });

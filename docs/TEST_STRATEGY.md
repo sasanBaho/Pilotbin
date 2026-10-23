@@ -282,6 +282,7 @@ The 4b description below is kept for its history.
 - **A double tap on Save** sends one request and makes one movement.
 - **Also:** axe on the open dialogs and the conflict step; no sideways scroll at 360 px.
 - **Component tests** cover every dialog state and refusal, with axe. The item page updates from the result with no read; "Count again" makes exactly one quiet read.
+- **Correcting (D-091):** a manager corrects an employee's "used 2" to "used 1" with a required note. History shows the correction sentence, the note and the "Corrected" tag, with no second Correct. The employee sees the correction and has no Correct action.
 - **History (D-085):**
   - An employee sees only movements; their own change appears at once and again after a reload.
   - A manager also sees the audit entries, in one timeline with the time under each.

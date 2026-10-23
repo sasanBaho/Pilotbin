@@ -43,7 +43,7 @@ export function movementIdFor(context: CompanyContext, requestId: string): strin
 }
 
 /** The event's dedupe key, lower case as the schema requires (item IDs are mixed case). */
-function lowStockDedupeKey(itemId: string, movementId: string): string {
+export function lowStockDedupeKey(itemId: string, movementId: string): string {
   const hex = createHash('sha256').update(`${itemId}|${movementId}`).digest('hex');
   return `low_stock_${hex.slice(0, 40)}`;
 }

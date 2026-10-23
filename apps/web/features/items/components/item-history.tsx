@@ -1,6 +1,11 @@
 'use client';
 
-import type { CompanyId } from '@pilotbin/shared';
+import {
+  formatQuantity,
+  initialMovementId,
+  type CompanyId,
+  type CorrectMovementResult,
+} from '@pilotbin/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../../components/ui/button';
@@ -8,6 +13,7 @@ import { FormAlert } from '../../../components/ui/form-alert';
 import { getDb } from '../../../lib/firebase/client';
 import { formatDateTime } from '../../../lib/format/dates';
 import { describeEntry, type Described } from '../../activity/describe-entry';
+import { CORRECT_MESSAGES, isCorrectable } from '../correct-movement';
 import { describeMovement } from '../history/describe-movement';
 import {
   createHistoryPager,
@@ -16,6 +22,7 @@ import {
   type HistoryPager,
 } from '../history/history-pager';
 import { auditSource, movementSource, type HistoryItem } from '../history/history-sources';
+import { CorrectDialog, type CorrectTarget } from './correct-dialog';
 
 export const HISTORY_MESSAGES = {
   loading: 'Loading history…',
@@ -28,9 +35,60 @@ export const HISTORY_MESSAGES = {
 type Status = 'loading' | 'ready' | 'failed';
 
 /** The sentence for one entry: the person in bold, then what happened. */
-function sentence(item: HistoryItem, timeZone: string | null): Described {
-  if (item.kind === 'movement') return describeMovement(item.movement);
+function sentence(
+  item: HistoryItem,
+  timeZone: string | null,
+  targets: ReadonlyMap<string, CorrectTarget>,
+): Described {
+  if (item.kind === 'movement') {
+    const ref = item.movement.correctsMovementId;
+    return describeMovement(item.movement, {
+      original: ref === undefined ? undefined : targets.get(ref),
+      timeZone,
+    });
+  }
   return describeEntry(item.entry, { inviteEmail: () => undefined, timeZone });
+}
+
+/**
+ * What each entry would correct (D-091): a movement, itself; a manager's "added the item" entry,
+ * the item's initial movement (managers see the audit entry in its place), rebuilt from the
+ * entry's recorded starting quantity.
+ */
+function correctionTargets(shown: readonly HistoryItem[], itemId: string) {
+  const targets = new Map<string, CorrectTarget>();
+  const entryTarget = new Map<string, string>();
+  for (const e of shown) {
+    if (e.kind === 'movement') {
+      targets.set(e.id, { id: e.id, at: e.at, movement: e.movement });
+      entryTarget.set(e.key, e.id);
+      continue;
+    }
+    const quantity = e.entry.metadata['quantity'];
+    const unit = e.entry.metadata['unit'];
+    const name = e.entry.metadata['name'];
+    if (e.entry.action !== 'item.created' || typeof quantity !== 'number') continue;
+    const id = initialMovementId(itemId);
+    targets.set(id, {
+      id,
+      at: e.at,
+      movement: {
+        itemId,
+        itemName: typeof name === 'string' ? name : '',
+        unit: typeof unit === 'string' ? unit : '',
+        previousQuantity: 0,
+        newQuantity: quantity,
+        delta: quantity,
+        source: { type: 'initial' },
+        performedBy: e.entry.actorUid ?? '',
+        performedByName: e.entry.actorName ?? '',
+        requestId: e.entry.requestId,
+        createdAt: e.entry.createdAt,
+      },
+    });
+    entryTarget.set(e.key, id);
+  }
+  return { targets, entryTarget };
 }
 
 /**
@@ -47,13 +105,24 @@ export function ItemHistory({
   isManager,
   timeZone,
   added,
+  canCorrect = false,
+  item,
+  onCorrected,
+  onEntitlementChange,
 }: {
   companyId: CompanyId;
   itemId: string;
   isManager: boolean;
   timeZone: string | null;
   added: readonly HistoryItem[];
+  /** A manager in a company with full access, on an active item (D-091). */
+  canCorrect?: boolean;
+  item?: { name: string; unit: string; precision: number; quantity: number };
+  onCorrected?: (result: CorrectMovementResult, target: CorrectTarget, note: string) => void;
+  onEntitlementChange?: () => void;
 }) {
+  const [correcting, setCorrecting] = useState<CorrectTarget | null>(null);
+  const [correctNotice, setCorrectNotice] = useState('');
   const [status, setStatus] = useState<Status>('loading');
   const [entries, setEntries] = useState<HistoryItem[]>([]);
   const [more, setMore] = useState(false);
@@ -129,6 +198,14 @@ export function ItemHistory({
 
   const known = new Set(entries.map((e) => e.key));
   const shown = [...added.filter((a) => !known.has(a.key)), ...entries];
+  const { targets, entryTarget } = correctionTargets(shown, itemId);
+  const corrected = new Set(
+    shown.flatMap((e) =>
+      e.kind === 'movement' && e.movement.correctsMovementId !== undefined
+        ? [e.movement.correctsMovementId]
+        : [],
+    ),
+  );
 
   return (
     <section
@@ -141,6 +218,12 @@ export function ItemHistory({
       <p role="status" className="sr-only">
         {status === 'loading' ? HISTORY_MESSAGES.loading : announcement}
       </p>
+      {correctNotice !== '' ? (
+        // Seen here, heard through the status line above (one live region).
+        <p className="rounded-control border-l-4 border-current bg-success-bg px-4 py-3 text-base text-success-fg">
+          {correctNotice}
+        </p>
+      ) : null}
       {status === 'loading' ? (
         <ul aria-hidden="true" className="flex flex-col gap-3">
           {[0, 1, 2].map((i) => (
@@ -168,12 +251,17 @@ export function ItemHistory({
       ) : null}
       {status === 'ready' && shown.length > 0 ? (
         <ol ref={listRef} aria-label="History, newest first" className="flex flex-col">
-          {shown.map((item) => {
-            const described = sentence(item, timeZone);
+          {shown.map((entry) => {
+            const described = sentence(entry, timeZone, targets);
+            const targetId = entryTarget.get(entry.key);
+            const target = targetId === undefined ? undefined : targets.get(targetId);
+            const isCorrected = targetId !== undefined && corrected.has(targetId);
+            const offerCorrect =
+              canCorrect && target !== undefined && isCorrectable(target.movement) && !isCorrected;
             return (
               <li
-                key={item.key}
-                data-entry-key={item.key}
+                key={entry.key}
+                data-entry-key={entry.key}
                 tabIndex={-1}
                 className="flex flex-col gap-1 border-b border-border py-3 first:pt-0 last:border-b-0 last:pb-0"
               >
@@ -186,15 +274,38 @@ export function ItemHistory({
                     <span className="text-fg-muted"> · by {described.by}</span>
                   )}
                 </p>
-                {item.kind === 'movement' && item.movement.note !== undefined ? (
+                {entry.kind === 'movement' && entry.movement.note !== undefined ? (
                   // A text node: whatever it contains is shown, never interpreted (D-086).
                   <p className="break-words text-fg-muted">
-                    <span className="font-medium">Note:</span> {item.movement.note}
+                    <span className="font-medium">Note:</span> {entry.movement.note}
                   </p>
                 ) : null}
-                <time dateTime={new Date(item.at).toISOString()} className="text-sm text-fg-muted">
-                  {formatDateTime(item.at, timeZone)}
-                </time>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <time
+                    dateTime={new Date(entry.at).toISOString()}
+                    className="text-sm text-fg-muted"
+                  >
+                    {formatDateTime(entry.at, timeZone)}
+                  </time>
+                  {isCorrected ? (
+                    <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-sm font-medium text-fg">
+                      Corrected
+                    </span>
+                  ) : null}
+                  {offerCorrect ? (
+                    <button
+                      type="button"
+                      className="min-h-11 text-sm font-medium text-link underline underline-offset-2"
+                      aria-label={`Correct: ${described.actor ?? ''} ${described.text}`.trim()}
+                      onClick={() => {
+                        setCorrectNotice('');
+                        setCorrecting(target);
+                      }}
+                    >
+                      Correct
+                    </button>
+                  ) : null}
+                </div>
               </li>
             );
           })}
@@ -213,6 +324,27 @@ export function ItemHistory({
       ) : null}
       {status === 'ready' && capped ? (
         <p className="text-sm text-fg-muted">{HISTORY_MESSAGES.capped}</p>
+      ) : null}
+      {item !== undefined && onCorrected !== undefined ? (
+        <CorrectDialog
+          companyId={companyId}
+          target={correcting}
+          item={item}
+          timeZone={timeZone}
+          onClose={() => {
+            setCorrecting(null);
+          }}
+          onDone={(result, target, note) => {
+            setCorrecting(null);
+            const text = CORRECT_MESSAGES.saved(
+              `${formatQuantity(result.quantity, item.precision)} ${item.unit}`,
+            );
+            setCorrectNotice(text);
+            setAnnouncement(text);
+            onCorrected(result, target, note);
+          }}
+          onEntitlementChange={onEntitlementChange ?? (() => undefined)}
+        />
       ) : null}
     </section>
   );

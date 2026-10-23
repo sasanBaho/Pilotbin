@@ -1261,6 +1261,30 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
 - **Now:** `createItem`, `createReferenceEntry` and `createCustomField` run through `runContendedTransaction` (`core/transactions.ts`), with `CONTENDED_MAX_ATTEMPTS = 10`. `adjustStock`'s figure is the same constant.
 - **Pinned:** each create's service test makes nine attempts conflict, and the tenth still writes once. With ten conflicts it gives up and writes nothing. Setting the figure back to 5, or taking the helper out of any one of the three, is caught.
 
+### D-091 — Phase 4d part 1: correcting a stock change (owner-approved design, 2026-10-23)
+The owner accepted the seven recommendations, except that the correction note is **required**. The integrity check gets a revised design first.
+- **What a correction is:** a new movement that makes up the difference. History is never rewritten (FR-STK-07, D-008).
+  - **The model:** the manager says what the change should have been (`intendedDelta`: "used 3" is −3, 0 undoes it; for the initial movement, the starting quantity it should have had).
+  - **The correction's delta:** intended minus recorded, applied to the quantity **now**.
+- **What can be corrected:** manual changes, counts and the initial movement. Not deliveries, imports or corrections (`MOVEMENT_NOT_CORRECTABLE`, new).
+- **One correction per movement:** its ID is `corr_{movementId}`. Another correction is `ALREADY_CORRECTED` (new); the same submission retried returns the first, `applied: false`. If a correction was wrong, the next step is a normal Update.
+- **Who:** managers only (`correct_movements`, a new capability in PRODUCT_SPEC §2). Everyone who reads movements sees corrections, employees included.
+- **The note is required:** 1–200 characters of plain text, stored on the correction only (D-086).
+- **No time limit, and no audit entry:** the movement is the record.
+- **`correctMovement`,** class `write`, runs one contended transaction (10 attempts, D-090):
+  - re-checks the membership and the access mode;
+  - reads the original, the item and any earlier correction;
+  - applies the negative-stock rule; writes `quantity`, `lowStock`, `updatedAt` and `updatedBy` (never `version`);
+  - creates the movement (`source: { type: 'correction', refId }` and `correctsMovementId`, both required to agree by the schema);
+  - writes the one `item.low_stock` event if the correction makes the item low.
+- **History (managers who can write, on an active item):**
+  - **The action:** a **Correct** action on each correctable entry. For the starting quantity it sits on the "added the item" entry (managers see that audit entry in place of the initial movement) and targets `init_{itemId}`.
+  - **The dialog:** the original line; "It should have been: Used/Added [n] box", or "The starting quantity should have been [n] box"; the live line ("Correction: +2 box, 7 → 9 box", or "That's what was recorded: nothing to correct."); "Why (required)" with the hint "Visible to your team in History" and a counter; and plain-word refusals.
+  - **After saving:** the page updates from the result with no read, and the correction appears at the top. "Correction saved. Now 11 box." is shown and announced.
+  - **The tag:** a corrected entry gets the "Corrected" tag and no second Correct action.
+  - **The sentence:** "corrected Bob Employee's change from Fri 23 Oct, 10:15: used 5 box → used 3 box (+2 box, 7 → 9)"; for the start, "corrected the starting quantity of “Tiramisu”: 12 box → 10 box (−2 box, 7 → 5)". When the original isn't loaded: "corrected an earlier change to “Tiramisu” (+2 box, 7 → 9)".
+- **Rollout:** a functions deploy. No new index, and the rules are unchanged.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -1315,6 +1339,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-23 — D-091 added:** correcting a stock change (managers, note required), with History's Correct action.
 - **2026-10-23 — D-090 added:** contended item and catalog creates try 10 times.
 - **2026-10-23 — D-089 added:** the members demotion race runs 5 rounds (mutation-checked).
 - **2026-10-23 — D-088 added:** the emulator suite runs in groups with fresh emulators, after GitHub's runner ran out of memory.

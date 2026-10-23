@@ -50,9 +50,35 @@ vi.mock('../../company/queries/use-company-name', () => ({
 }));
 // History has its own tests (item-history.test.tsx); here it shows what the page hands it.
 vi.mock('./item-history', () => ({
-  ItemHistory: (props: { isManager: boolean; added: Array<{ key: string }> }) => (
+  ItemHistory: (props: {
+    isManager: boolean;
+    canCorrect?: boolean;
+    added: Array<{ key: string }>;
+    onCorrected?: (result: unknown, target: { id: string }, note: string) => void;
+  }) => (
     <section aria-label="History (stub)">
       <span data-testid="history-manager">{String(props.isManager)}</span>
+      <span data-testid="history-can-correct">{String(props.canCorrect)}</span>
+      <button
+        type="button"
+        onClick={() =>
+          props.onCorrected?.(
+            {
+              movementId: 'corr_mvAAAAAAAAAAAAAAAAAAAA',
+              applied: true,
+              previousQuantity: 3,
+              newQuantity: 5,
+              delta: 2,
+              quantity: 5,
+              lowStock: false,
+            },
+            { id: 'mvAAAAAAAAAAAAAAAAAAAA' },
+            'Recounted',
+          )
+        }
+      >
+        Simulate a correction
+      </button>
       <ul>
         {props.added.map((a) => (
           <li key={a.key}>{a.key}</li>
@@ -359,5 +385,25 @@ describe('History (D-085)', () => {
     manager.unmount();
     await renderView('employee');
     expect(screen.getByTestId('history-manager').textContent).toBe('false');
+  });
+});
+
+describe('a correction from History (D-091)', () => {
+  it('managers who can write may correct; the page follows the result, and History gets it at once', async () => {
+    const employee = await renderView('employee');
+    expect(screen.getByTestId('history-can-correct').textContent).toBe('false');
+    employee.unmount();
+    const readOnly = await renderView('manager', entitlement('read_only'));
+    expect(screen.getByTestId('history-can-correct').textContent).toBe('false');
+    readOnly.unmount();
+    await renderView('manager');
+    expect(screen.getByTestId('history-can-correct').textContent).toBe('true');
+    const reads = state.reads;
+    fireEvent.click(screen.getByRole('button', { name: 'Simulate a correction' }));
+    const stock = screen.getByRole('region', { name: 'Stock' });
+    expect(stock.textContent).toContain('5 each');
+    const history = screen.getByRole('region', { name: 'History (stub)' });
+    expect(within(history).getByText('movement:corr_mvAAAAAAAAAAAAAAAAAAAA')).toBeTruthy();
+    expect(state.reads).toBe(reads);
   });
 });

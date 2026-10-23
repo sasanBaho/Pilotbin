@@ -53,3 +53,23 @@ export const adjustStockResultSchema = z.strictObject({
   lowStock: z.boolean(),
 });
 export type AdjustStockResult = z.infer<typeof adjustStockResultSchema>;
+
+/**
+ * correctMovement (D-091): managers only. `intendedDelta` is the change that should have been
+ * recorded ("used 3" is −3; 0 undoes the movement; for the initial movement, the starting
+ * quantity it should have had). The correction applies the difference to the quantity now. The
+ * note is required: a correction changes someone else's record.
+ */
+export const correctMovementInputSchema = z.strictObject({
+  companyId: companyIdSchema,
+  movementId: z.string().regex(/^(mv_|init_)[A-Za-z0-9]{20}$/),
+  requestId: requestIdSchema,
+  intendedDelta: quantityInput,
+  note: movementNoteSchema,
+});
+export type CorrectMovementInput = z.input<typeof correctMovementInputSchema>;
+
+export const correctMovementResultSchema = adjustStockResultSchema.extend({
+  movementId: z.string().regex(/^corr_(mv_|init_)[A-Za-z0-9]{20}$/),
+});
+export type CorrectMovementResult = z.infer<typeof correctMovementResultSchema>;

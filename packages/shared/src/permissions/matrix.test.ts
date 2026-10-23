@@ -11,6 +11,7 @@ const SPEC: Record<Capability, { employee: boolean; manager: boolean }> = {
   view_inventory: { employee: true, manager: true },
   view_stock_history: { employee: true, manager: true },
   adjust_stock: { employee: true, manager: true },
+  correct_movements: { employee: false, manager: true },
   report_low_stock: { employee: true, manager: true },
   view_procurement_status: { employee: true, manager: true },
   send_follow_up: { employee: true, manager: true },

@@ -59,3 +59,56 @@ describe('describeMovement', () => {
     expect(describeMovement(movement({ performedByName: '' })).actor).toBe('Someone');
   });
 });
+
+describe('corrections (D-091)', () => {
+  const original = movement({ previousQuantity: 12, newQuantity: 7, delta: -5 });
+  const correction = movement({
+    source: { type: 'correction', refId: 'mv_orig' },
+    correctsMovementId: 'mv_orig',
+    mode: undefined,
+    performedBy: 'sasan',
+    performedByName: 'Sasan Baho',
+    previousQuantity: 7,
+    newQuantity: 9,
+    delta: 2,
+  });
+  const at = Date.UTC(2026, 9, 23, 14, 15);
+
+  it('says what the change was and what it should have been, when the original is loaded', () => {
+    expect(
+      describeMovement(correction, {
+        original: { movement: original, at },
+        timeZone: 'America/Toronto',
+      }),
+    ).toEqual({
+      actor: 'Sasan Baho',
+      text: 'corrected Bob Employee’s change from Fri 23 Oct, 10:15: used 5 box → used 3 box (+2 box, 7 → 9)',
+    });
+  });
+
+  it('an undo reads "no change"; the starting quantity has its own sentence', () => {
+    const undo = { ...correction, delta: 5, newQuantity: 12 };
+    expect(
+      describeMovement(undo, { original: { movement: original, at }, timeZone: 'UTC' }).text,
+    ).toBe(
+      'corrected Bob Employee’s change from Fri 23 Oct, 14:15: used 5 box → no change (+5 box, 7 → 12)',
+    );
+    const start = movement({
+      source: { type: 'initial' },
+      mode: undefined,
+      previousQuantity: 0,
+      newQuantity: 12,
+      delta: 12,
+    });
+    const fix = { ...correction, delta: -2, previousQuantity: 7, newQuantity: 5 };
+    expect(describeMovement(fix, { original: { movement: start, at } }).text).toBe(
+      'corrected the starting quantity of “Tiramisu”: 12 box → 10 box (−2 box, 7 → 5)',
+    );
+  });
+
+  it('without the original loaded, it still says what it did', () => {
+    expect(describeMovement(correction).text).toBe(
+      'corrected an earlier change to “Tiramisu” (+2 box, 7 → 9)',
+    );
+  });
+});

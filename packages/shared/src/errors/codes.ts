@@ -61,6 +61,10 @@ export const ERROR_CODES = [
   'NEGATIVE_STOCK_NOT_ALLOWED',
   /** A count whose expected quantity no longer matches: someone changed it meanwhile (D-083). */
   'QUANTITY_CHANGED',
+  /** correctMovement on a delivery, an import or a correction (D-091). */
+  'MOVEMENT_NOT_CORRECTABLE',
+  /** correctMovement on a movement that already has its one correction (D-091). */
+  'ALREADY_CORRECTED',
   'INTERNAL',
 ] as const;
 

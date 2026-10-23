@@ -8,6 +8,7 @@ import {
   MAX_CUSTOM_FIELDS,
   shownCustomValues,
   type AdjustStockResult,
+  type CorrectMovementResult,
   type CompanyId,
   type FieldWithId,
   type ItemDoc,
@@ -272,6 +273,24 @@ export function ItemDetailView() {
           isManager={isManager}
           timeZone={header.timeZone}
           added={added}
+          canCorrect={isManager && writesAllowed(entitlement) && loaded.item.status === 'active'}
+          item={{
+            name: loaded.item.name,
+            unit: loaded.item.unit,
+            precision: loaded.item.precision,
+            quantity: loaded.item.quantity,
+          }}
+          onCorrected={(result, target, note) => {
+            setNotice(null);
+            patch({ quantity: result.quantity, lowStock: result.lowStock });
+            if (result.applied) {
+              setAdded((list) => [
+                madeCorrection(result, target.id, note, loaded.item, id, uid, myName),
+                ...list,
+              ]);
+            }
+          }}
+          onEntitlementChange={refresh}
         />
       ) : null}
       <ConfirmDialog
@@ -316,6 +335,40 @@ function justMade(
       performedByName: name.slice(0, 80),
       requestId: '',
       ...(note === undefined ? {} : { note }),
+      createdAt: Timestamp.fromMillis(at),
+    },
+  };
+}
+
+/** A correction this page just made (D-091), for History: from the result, no read. */
+function madeCorrection(
+  result: CorrectMovementResult,
+  correctsMovementId: string,
+  note: string,
+  item: ItemDoc,
+  itemId: string,
+  uid: string,
+  name: string,
+): HistoryItem {
+  const at = Date.now();
+  return {
+    key: `movement:${result.movementId}`,
+    kind: 'movement',
+    id: result.movementId,
+    at,
+    movement: {
+      itemId,
+      itemName: item.name,
+      unit: item.unit,
+      previousQuantity: result.previousQuantity,
+      newQuantity: result.newQuantity,
+      delta: result.delta,
+      source: { type: 'correction', refId: correctsMovementId },
+      correctsMovementId,
+      performedBy: uid,
+      performedByName: name.slice(0, 80),
+      requestId: '',
+      note,
       createdAt: Timestamp.fromMillis(at),
     },
   };

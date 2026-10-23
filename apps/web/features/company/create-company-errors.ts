@@ -41,7 +41,7 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
       return { kind: 'message', text: rateLimitedMessage(error) };
     // Not returned by createCompany (company-scoped write codes, D-058/D-059, the member and
     // invite codes, D-067, the name and SKU codes, D-072, the reference-data, custom-field and
-    // item codes, D-073–D-075, and the stock codes, D-083);
+    // item codes, D-073–D-075, and the stock codes, D-083, D-091);
     // generic if seen.
     case 'ENTITLEMENT_READ_ONLY':
     case 'ENTITLEMENT_BLOCKED':
@@ -67,6 +67,8 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'STOCK_LEVELS_MANAGERS_ONLY':
     case 'NEGATIVE_STOCK_NOT_ALLOWED':
     case 'QUANTITY_CHANGED':
+    case 'MOVEMENT_NOT_CORRECTABLE':
+    case 'ALREADY_CORRECTED':
     case 'PERMISSION_DENIED':
     case 'INTERNAL':
     case null:

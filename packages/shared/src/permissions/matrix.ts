@@ -9,6 +9,8 @@ export const PERMISSION_MATRIX = {
   view_inventory: ['employee', 'manager'],
   view_stock_history: ['employee', 'manager'],
   adjust_stock: ['employee', 'manager'],
+  /** Correct a recorded stock change with a compensating movement (D-091). */
+  correct_movements: ['manager'],
   report_low_stock: ['employee', 'manager'],
   view_procurement_status: ['employee', 'manager'],
   /** Reporter only, while pending (service checks ownership and timing). */

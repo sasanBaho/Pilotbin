@@ -353,6 +353,59 @@ describe.each(Object.entries(VIEWPORTS))(
       for (const list of blocked) expect(list).toEqual([]);
     });
 
+    it("a manager corrects an employee's change: the correction, its note and the Corrected tag in History", async () => {
+      const s = await setup(name);
+      // Bob records "used 2" (12 → 10); it was 1.
+      await call(
+        'adjustStock',
+        {
+          companyId: s.companyId,
+          itemId: s.itemId,
+          requestId: crypto.randomUUID(),
+          mode: 'delta',
+          delta: -2,
+        },
+        s.employee.idToken,
+      );
+      const page = await newPage();
+      await login(page, s.managerEmail);
+      await openItem(page, s);
+      await historyList(page).waitFor();
+      await page
+        .getByRole('button', { name: 'Correct: Bob Employee used 2 box of “Tiramisu” (12 → 10)' })
+        .click();
+      await dialog(page).getByText('That’s what was recorded: nothing to correct.').waitFor();
+      await dialog(page).getByLabel('Amount').fill('1');
+      await dialog(page).getByText('Correction: +1 box, 10 → 11 box').waitFor();
+      await dialog(page).getByRole('button', { name: 'Save correction' }).click();
+      await dialog(page).getByText('Say why you’re correcting it.').waitFor();
+      expect(await axeViolations(page)).toEqual([]);
+      await dialog(page).getByLabel('Why (required)').fill('Bob used one, not two');
+      await dialog(page).getByRole('button', { name: 'Save correction' }).click();
+      await page.getByText('Correction saved. Now 11 box.').first().waitFor();
+      await expect.poll(() => stock(page).innerText()).toMatch(/11\s*box/);
+      // Read back from Firestore after a reload.
+      await page.reload();
+      const lines = await historyLines(page);
+      expect(lines[0]?.[0]).toMatch(
+        /^Morgan Manager corrected Bob Employee’s change from .+: used 2 box → used 1 box \(\+1 box, 10 → 11\)$/,
+      );
+      expect(lines[0]?.[1]).toBe('Note: Bob used one, not two');
+      expect(lines[1]?.[0]).toBe('Bob Employee used 2 box of “Tiramisu” (12 → 10)');
+      await historyList(page).getByRole('listitem').nth(1).getByText('Corrected').waitFor();
+      expect(
+        await page.getByRole('button', { name: /^Correct: Bob Employee used 2 box/ }).count(),
+      ).toBe(0);
+
+      // The employee sees the correction, and has no Correct action.
+      const employeePage = await newPage();
+      await login(employeePage, s.employeeEmail);
+      await openItem(employeePage, s);
+      expect((await historyLines(employeePage))[0]?.[1]).toBe('Note: Bob used one, not two');
+      expect(await employeePage.getByRole('button', { name: /^Correct:/ }).count()).toBe(0);
+      for (const list of blocked) expect(list).toEqual([]);
+    });
+
     it('a double tap on Save makes one movement', async () => {
       const s = await setup(name);
       const page = await newPage();
