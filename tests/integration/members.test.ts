@@ -151,6 +151,8 @@ describe('role changes (D-067)', () => {
   });
 });
 
+const DEMOTION_ROUNDS = 5;
+
 describe('the last manager (PRODUCT_SPEC §2, D-067)', () => {
   it('cannot be demoted, cannot leave, and cannot remove themselves', async () => {
     expect(await setRole(actors.alice, actors.alice.uid, 'employee')).toEqual(LAST);
@@ -168,9 +170,16 @@ describe('the last manager (PRODUCT_SPEC §2, D-067)', () => {
     expect(await remove(frank, actors.alice.uid)).toEqual(DENIED); // Frank is no longer a member
   });
 
-  it('two managers demoting each other at once never leave the company without one (20 rounds)', async () => {
+  /**
+   * Five rounds, two distinct managers each round (D-089). Mutation runs: a role change with
+   * neither guard, or with the last-manager check read outside the transaction, fails in the
+   * first round; one guard alone holds the race at any count (the other guard's tests catch its
+   * removal). 20 rounds took 77–92 s and once stalled in the emulator; the cloud check's five
+   * real-cloud rounds remain the production proof.
+   */
+  it('two managers demoting each other at once never leave the company without one (5 rounds)', async () => {
     await addFrank();
-    for (let round = 0; round < 20; round += 1) {
+    for (let round = 0; round < DEMOTION_ROUNDS; round += 1) {
       const [byAlice, byFrank] = await Promise.all([
         setRole(actors.alice, frank.uid, 'employee'),
         setRole(frank, actors.alice.uid, 'employee'),

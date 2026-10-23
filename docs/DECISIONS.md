@@ -700,7 +700,7 @@ Phase 2 slice 3 (tasks 3, 4 and 8). Backend and rules only; the `/invite/` page 
 - **Last-manager rule:**
   - Demoting, removing, or a manager leaving reads the active managers (`status == active && role == manager`, limit 2) inside the transaction. Fewer than two is `LAST_MANAGER`.
   - It's a query, not a counter, so it can't drift.
-  - The transaction locks what it read, so concurrent demotions retry and see the result. In the emulator, 20 rounds of two managers demoting each other at once always left exactly one.
+  - The transaction locks what it read, so concurrent demotions retry and see the result. In the emulator, 20 rounds of two managers demoting each other at once always left exactly one. (Cut to 5 rounds by D-089.)
   - Managers can't remove themselves (`INVALID_INPUT`); they leave instead.
 - **`maxMembers`:**
   - `meta/usage` holds `activeMemberCount` and `pendingInviteCount`, written in the same transaction as the change.
@@ -1247,6 +1247,15 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
 - **The cost:** the local run went from 288 s to 464 s, because each group starts its own emulators. The CI emulator job's limit goes from 20 to 30 minutes.
 - **Not changed:** the tests themselves, and how many calls each race makes.
 
+### D-089 — The demotion race runs 5 rounds (owner, 2026-10-23)
+- **Why:** the members race "two managers demoting each other at once" ran 20 rounds, taking 77–92 s locally against a 120 s limit. It stalled once in the emulator (two calls held each other past the 60 s function limit), and the members tests after it then failed on stale sign-ins.
+- **Now:** 5 rounds, still two distinct managers each round. It takes 9.6–21.6 s locally (three runs).
+- **Mutation runs:**
+  - **The real hole:** a role change with neither guard (the caller's in-transaction re-check and the last-manager check), or with the last-manager check read outside the transaction and no re-check, fails in the race's **first** round, at 3, 5 or 20 rounds.
+  - **One guard removed:** removing either guard alone survives the race at every count, 20 included, because the other guard holds. Its own tests catch it instead: the last-manager check by the other members emulator tests, the caller re-check by the service unit test "a caller demoted since the wrapper check gets PERMISSION_DENIED".
+  - **So 20 rounds caught nothing that 5 doesn't.** 5 rather than 3 leaves margin for the timing-dependent mutant.
+- **The production proof** stays the members cloud check's five real-cloud rounds (D-067, runbook §9).
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -1301,6 +1310,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-23 — D-089 added:** the members demotion race runs 5 rounds (mutation-checked).
 - **2026-10-23 — D-088 added:** the emulator suite runs in groups with fresh emulators, after GitHub's runner ran out of memory.
 - **2026-10-23 — D-086 and D-087 added; D-025 superseded, D-084 partly replaced:** a note on stock movements (stored on the movement only), and one "Update" button with a single Quantity field.
 - **2026-10-23 — D-085 added:** Phase 4c, an item's History (merged audit entries and movements, paging, sentences).
