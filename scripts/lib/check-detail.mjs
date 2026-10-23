@@ -1,8 +1,9 @@
-// FAIL details for the cloud checks (members, D-067; trials, D-069): a closed allowlist. A detail is a
-// callable error code, a named count, or a fixed label; anything else (message text, tokens,
-// IDs, emails, links) becomes `unlisted`. The script builds details only with these functions,
-// and failLine() checks again at print time. tests/integration/cloud-check-guards.test.ts keeps
-// ERROR_CODES equal to packages/shared/src/errors/codes.ts.
+// FAIL details for the cloud checks (members, D-067; trials, D-069; items, D-081): a closed
+// allowlist. A detail is a callable error code, a named count, or a fixed label; anything else
+// (message text, tokens, IDs, emails, links) becomes `unlisted`. The script builds details only
+// with these functions, and failLine() checks again at print time.
+// tests/integration/cloud-check-guards.test.ts keeps ERROR_CODES equal to
+// packages/shared/src/errors/codes.ts.
 
 /** The callables' machine codes (the `message` of a callable error). */
 export const ERROR_CODES = Object.freeze([
@@ -49,6 +50,10 @@ export const COUNT_NAMES = Object.freeze([
   'logEntries',
   'events',
   'operatorEntries',
+  // Items check (D-081).
+  'items',
+  'itemCount',
+  'movements',
 ]);
 
 /** Fixed labels for failures that are neither a code nor a count. */
@@ -88,6 +93,15 @@ export const FIXED_LABELS = Object.freeze([
   'not-restored',
   'operator-entry',
   'reason-leaked',
+  // Items check (D-081).
+  'no-item-id',
+  'wrong-item',
+  'wrong-results',
+  'index-building',
+  'index-missing',
+  'no-movement',
+  'movement-changed',
+  'reads-allowed',
 ]);
 
 /** What a value outside the allowlist turns into. */

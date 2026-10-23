@@ -3,16 +3,20 @@ import { promisify } from 'node:util';
 
 import { describe, expect, it } from 'vitest';
 
-import { REPO_ROOT } from '../support/emulators';
+import { COUNT_NAMES, FIXED_LABELS } from '../../scripts/lib/check-detail.mjs';
+import { readRepoFile, REPO_ROOT } from '../support/emulators';
 
 /**
- * The two operator bundles (D-069) as the owner runs them, with a preload that kills the process
+ * The operator bundles (D-069, D-081) as the owner runs them, with a preload that kills the process
  * on any network use (exit 99): every refusal below happens before a single request, and prints
  * none of the secrets it was given. `pnpm test:emulators` builds the bundles first.
  */
 const run = promisify(execFile);
 const OPERATOR = 'scripts/operator/dist/operator.mjs';
-const CHECK = 'scripts/operator/dist/cloud-check-trials.mjs';
+const CHECKS = [
+  'scripts/operator/dist/cloud-check-trials.mjs',
+  'scripts/operator/dist/cloud-check-items.mjs',
+] as const;
 const CID = '0123456789abcdef0123456789abcdef';
 
 // Sentinels shaped like the real values, so the format guards accept them.
@@ -130,7 +134,7 @@ describe('scripts/operator/dist/operator.mjs refuses before any network use (D-0
 
 const DEV = ['--project', 'pilotbin-dev'];
 
-describe('scripts/operator/dist/cloud-check-trials.mjs refuses before any network use (D-069)', () => {
+describe.each(CHECKS)('%s refuses before any network use (D-069, D-081)', (CHECK) => {
   it.each([
     ['no arguments', []],
     ['an extra argument', [...DEV, '--apply']],
@@ -139,7 +143,7 @@ describe('scripts/operator/dist/cloud-check-trials.mjs refuses before any networ
     await expectRefusal(
       CHECK,
       args,
-      /Usage: node scripts\/operator\/dist\/cloud-check-trials\.mjs/,
+      new RegExp(`Usage: node ${CHECK.replace(/[/.]/g, '\\$&')} --project pilotbin-dev`),
       VALID,
     );
   });
@@ -193,3 +197,48 @@ describe('scripts/operator/dist/cloud-check-trials.mjs refuses before any networ
     await expectRefusal(CHECK, DEV, /interactive terminal/, VALID);
   });
 });
+
+describe.each(['cloud-check-trials', 'cloud-check-items'])(
+  'functions/src/operator/%s.ts output discipline',
+  (name) => {
+    const source = readRepoFile(`functions/src/operator/${name}.ts`);
+
+    it('prints only PASS lines, allowlisted FAIL lines and refusals', () => {
+      expect(source).not.toMatch(/console\.\w+\(|stdout\.write\(/);
+      expect((source.match(/\bsay\([\s\S]*?\);/g) ?? []).sort()).toEqual(
+        [
+          "say(error instanceof Refusal ? error.message : failLine('setup', fixedDetail('exception')));",
+          'say(ok ? `PASS ${name}` : failLine(name, detail));',
+          ...(name === 'cloud-check-trials'
+            ? [
+                "say('… forcing a second run and waiting for it to log');",
+                "say('… waiting for sweepTrials');",
+                "say('… waiting for the ending run to log');",
+              ]
+            : []),
+        ].sort(),
+      );
+    });
+
+    it('never prints an error message, and checks return details only from the helpers', () => {
+      expect(source).toMatch(/} catch \{\n\s+result = fixedDetail\('exception'\);\n\s+}/);
+      expect(source).not.toMatch(/return [\w.?]+\.(body|message|error)[\w.?]*\s*;/);
+      expect(source).not.toMatch(/return\s+['`"]/);
+      expect(source).not.toMatch(/\|\|[ \t]*['`"]/);
+    });
+
+    it('every label and count name it uses is in the allowlist (else it would print `unlisted`)', () => {
+      const labels = [...source.matchAll(/fixedDetail\('([^']+)'\)/g)].map((m) => m[1]);
+      const counts = [...source.matchAll(/countDetail\('([^']+)'/g)].map((m) => m[1]);
+      expect(labels.length).toBeGreaterThan(0);
+      for (const label of labels) expect(FIXED_LABELS, label).toContain(label);
+      for (const count of counts) expect(COUNT_NAMES, count).toContain(count);
+      if (name === 'cloud-check-items') {
+        // The REST outcomes it passes through fixedDetail(outcome.kind).
+        for (const kind of ['index-building', 'index-missing']) {
+          expect(FIXED_LABELS).toContain(kind);
+        }
+      }
+    });
+  },
+);

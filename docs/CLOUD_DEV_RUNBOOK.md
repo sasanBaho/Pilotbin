@@ -628,32 +628,193 @@ Run in this order, from the repo root, after the commits are pushed. Credentials
 - **Afterwards:** the tolerant read and `pnpm operator migrate-company-settings` were removed (D-070). The commands in steps 4 and 5 no longer exist. A company in the old shape would now be refused.
 - **Not reported separately:** the dry run's per-field counts, any `Left alone` or `failed` count, and the steps 2 and 5 checks.
 
-## 13. Phase 3 rollout: indexes, rules, functions, web (D-072–D-076, 2026-10-22)
+## 13. Phase 3 rollout: indexes, rules, functions, web (D-072–D-081, 2026-10-22)
 
-Phase 3 slices 1–5 go out together. **Order matters:** an index that isn't built yet makes the item list fail with `failed-precondition` ("The query requires an index"). Rules and functions must not go out before the indexes are ready. Run from the repo root after the commits are pushed; credentials as in §11 step 1.
+Phase 3 so far goes out together: reference data, custom fields, items and the item list (D-072–D-076), employees creating items (D-077), and the item screens (D-078–D-080). Photos (slice 7) come after this rollout.
 
-1. **Indexes first, and wait until they're built:**
-   ```bash
-   pnpm exec firebase deploy --project dev --only firestore:indexes
-   ```
-   - This adds the 32 `items` indexes (D-076). The members, invites and billing indexes are unchanged.
-   - If it offers to delete indexes that aren't in the file, answer **No**, and tell me what it lists.
-   - Wait until every index shows **Enabled** (Console → Firestore → Indexes → Composite), not "Building". With few items this takes minutes, but don't go on until all 36 are enabled.
-2. **Rules:**
-   ```bash
-   pnpm exec firebase deploy --project dev --only firestore:rules
-   ```
-   This is rules v3 plus stock movements: members read categories, suppliers, locations, custom fields, items and stock movements; nobody writes them from a client; `uniq` stays closed.
-3. **Functions:**
-   ```bash
-   pnpm exec firebase deploy --project dev --only functions
-   ```
-   - It adds 12 callables: the four reference-data ones, the four custom-field ones and the four item ones.
-   - Answer **No** to any function deletion, and tell me what it lists.
-4. **Web:** build or serve the cloud-dev web app from the same tree (`pnpm dev:web:cloud`, or however you serve it).
-5. **Smoke check** on a test company:
-   - Catalog: add, rename, archive and restore a category, a supplier (with an email and phone) and a location. Add a choice-list custom field, archive one option, then archive and restore the field.
-   - The Activity page shows those actions, and no supplier email or phone appears there.
-   - As an employee, the Catalog page shows only the managers-only notice.
+**Order matters:**
+- Until an index is built, every item list that needs it fails with `FAILED_PRECONDITION`.
+- So indexes go first, and nothing else goes out until all 36 are built.
+- Then rules, then functions, then the web app.
 
-Item screens come in slice 6; until then, items are created only through the callables. The read-cost budget (D-076) is checked on `pilotbin-dev` once the item list exists: one page should bill at most 25 reads.
+Run from the repo root, after the commits are pushed. Credentials are as in §11 step 1 (`gcloud auth application-default login`, quota project `pilotbin-dev`).
+
+### 13.1 Indexes, and wait until every one is built
+
+```bash
+pnpm exec firebase deploy --project dev --only firestore:indexes
+```
+- **What it adds:** the 32 `items` composite indexes (D-076). The members, invites and billing indexes (4) and the 5 `rateLimits` field exemptions are unchanged. That makes 36 composite indexes in all.
+- **Deletion prompt:** if the CLI offers to delete indexes that aren't in `firebase/firestore.indexes.json`, answer **No**, and tell me what it lists.
+
+**Confirm they're built.** Run this until it prints exactly one line, `36 READY`:
+```bash
+gcloud firestore indexes composite list --project pilotbin-dev --format="value(state)" | sort | uniq -c
+```
+- **While building:** you'll see a second line, e.g. `   9 CREATING` next to `  27 READY`. Wait a minute and run it again. On an almost empty database this usually takes a few minutes, and can take up to about 20.
+- **`NEEDS_REPAIR`:** stop, and tell me.
+- **A total other than 36:** stop, and tell me the lines.
+- **In the console instead:** Firestore → **Indexes** → **Composite**. Every row must show **Enabled**, not **Building…**.
+
+**What "still building" looks like** if something queries too early:
+- **In the app:** the item list shows "We couldn't load the items. Check your connection and try again." Retrying won't help until the index is built.
+- **In a direct query** (or the items check below, which prints `FAIL … (index-building)`): `FAILED_PRECONDITION` with the text:
+  ```
+  The query requires an index. That index is currently building and cannot be used yet. See its status here: https://console.firebase.google.com/v1/r/project/pilotbin-dev/firestore/indexes?create_composite=…
+  ```
+- **A missing index looks different:** "The query requires an index. You can create it here: …" (the check prints `(index-missing)`). Don't create it from that link. Tell me: the index belongs in `firestore.indexes.json`, and the guard test should have caught it.
+
+### 13.2 Rules
+
+```bash
+pnpm exec firebase deploy --project dev --only firestore:rules
+```
+- **Members read:** categories, suppliers, locations, custom fields, items and stock movements.
+- **Writes:** no client writes any of them, and stock movements are never updated or deleted.
+- **Unchanged:** `uniq` and `events` stay closed.
+
+### 13.3 Functions
+
+```bash
+pnpm exec firebase deploy --project dev --only functions
+```
+- **New callables (12):**
+  - `createReferenceEntry`, `updateReferenceEntry`, `archiveReferenceEntry`, `restoreReferenceEntry`;
+  - `createCustomField`, `updateCustomField`, `archiveCustomField`, `restoreCustomField`;
+  - `createItem`, `updateItem`, `archiveItem`, `restoreItem`.
+- **Updated:** the existing 12 callables and `sweepTrials`.
+- **Who may do what (D-077):** employees may create items without stock levels (otherwise `STOCK_LEVELS_MANAGERS_ONLY`) and categories. Editing, archiving and restoring items stay with managers.
+- **Deletion prompt:** answer **No** to any function deletion, and tell me what it lists.
+- **List the deployed functions:**
+  ```bash
+  pnpm exec firebase functions:list --project dev
+  ```
+  It should list 25 functions, all in `northamerica-northeast2`: the 24 callables and `sweepTrials`.
+
+### 13.4 The web app (local, against `pilotbin-dev`)
+
+```bash
+pnpm dev:web:cloud
+```
+- Use the same tree you deployed from.
+- Open <http://localhost:3000>. A signed-in member now lands on **Items**.
+- Hosting comes later; nothing is deployed for the web app.
+
+### 13.5 The items check: `cloud-check-items`
+
+- **What it does:**
+  - **Setup:** creates three throwaway accounts (`cloud-check-<random>-manager`, `-employee` and `-outsider@example.com`) and two companies. The employee joins company A through a real invite; the outsider owns company B.
+  - **Checks:**
+    - the item callables;
+    - the item list queries under the real indexes and rules, read over the Firestore REST API as the employee would read them;
+    - the initial stock movement;
+    - the item limit under parallel creates;
+    - refusals for the outsider and for forged ID tokens.
+  - **Cleanup:** deletes everything it made, even when a check fails.
+- **How long:** about one to two minutes.
+- **Refuses:**
+  - any project but `pilotbin-dev`;
+  - emulator variables;
+  - a key file in `GOOGLE_APPLICATION_CREDENTIALS`;
+  - malformed inputs;
+  - a non-interactive terminal.
+
+  It never prints a token, a password, an ID or an email.
+- **Left behind on purpose:** the accounts' trial claims (keyed hashes, D-057) and their rate-limit counters (removed by the TTL policy), as with the members check.
+
+1. **Create an App Check debug token**, as in §9 step 5.A.2.
+2. **Run it** in an interactive terminal:
+   ```bash
+   pnpm --filter @pilotbin/functions build:operator
+   read -rs APP_CHECK_DEBUG_TOKEN && export APP_CHECK_DEBUG_TOKEN
+   set -a; source apps/web/.env.cloud.local; set +a
+   node scripts/operator/dist/cloud-check-items.mjs --project pilotbin-dev
+   ```
+   It asks twice, without echoing, for a password for the three throwaway accounts (at least 10 characters). Use a new one; it is never stored.
+3. **Read the result:** one `PASS` or `FAIL` line per check, eleven in all.
+   1. **Setup:** App Check token, three accounts, two companies, an employee by invite.
+   2. **Create:** a manager and an employee create items. Stock levels from an employee are refused with `STOCK_LEVELS_MANAGERS_ONLY`, and nothing is written.
+   3. **SKU clash:** a live SKU is `SKU_TAKEN`, and an archived one `SKU_TAKEN_ARCHIVED`, in any case.
+   4. **List queries, as the employee:**
+      - name, lowest-quantity and recently-updated sorts;
+      - a category facet;
+      - low stock;
+      - archived;
+      - the search "pr", whose name branch and SKU branch each find their own item.
+
+      Each must return exactly the expected items, in order.
+   5. **Every list shape:** all 48 list shapes the app can ask for (60 queries) run under the real indexes.
+   6. **The initial movement:**
+      - it exists;
+      - the employee and the manager read it;
+      - neither can update, delete or create a movement (every attempt 403);
+      - the movement is unchanged afterwards.
+   7. **The item limit, three rounds:** the limit is set to one more than the current count (`limitOverrides.maxItems` on the test company only). The manager and the employee then create at the same moment. Each round, exactly one wins and the other gets `PLAN_LIMIT_EXCEEDED`.
+   8. **`itemCount`:** it equals the active items, and there is one movement per item ever created.
+   9. **Another company's member:** the outsider reads no item, list or movement of company A (403), but does read their own company.
+   10. **Forged ID tokens:** the outsider's token rewritten to claim the manager's uid, and the same claims unsigned. Neither reads an item, a list or a movement, and `getEntitlement` refuses them (401).
+   11. **Cleanup:** both test companies and the three accounts are deleted.
+
+   - Exit code 0 only if every line is `PASS`.
+   - A `FAIL` detail comes from the closed allowlist (`scripts/lib/check-detail.mjs`), e.g. `(index-building)`, `(wrong-results)`, `(wins=2)`, `(httpStatus=403)`, `(PLAN_LIMIT_EXCEEDED)`.
+   - **`(index-building)`:** go back to 13.1 and wait. **Anything else:** tell me the line.
+4. **Delete the debug token** afterwards (§9 step 5.A.5).
+5. **If cleanup printed `FAIL`:** delete what is left by hand:
+   - Authentication → users `cloud-check-…@example.com`;
+   - Firestore → the companies named `Cloud check <id> a` and `… b`, with their subcollections.
+
+### 13.6 By hand in the app, after the rollout
+
+Use the cloud-dev app (13.4) with two accounts you control: a **manager** (a company with no items yet) and an **employee** (invite them from **Members**, and accept in another browser profile).
+
+**As the manager:**
+1. **Items (empty):** the landing page after sign-in, with the empty state and **Add item**. On a phone width, the add button doesn't cover the list.
+2. **Add item:**
+   - **Errors:** save with no name and a starting quantity of `2.5` on a whole-number unit. Each field shows its error, and focus goes to the first.
+   - **Then fill it in:**
+     - a name and a SKU;
+     - **Category → New category…**: name it, and it's selected;
+     - **Unit → Other…**: a new unit and its decimals;
+     - a starting quantity;
+     - a minimum.
+   - **Save:** the item's page opens.
+3. **Add three or four more**, with different quantities, at least one below its minimum, and one in the same category.
+4. **The list:**
+   - **Search:** a name prefix, then a SKU prefix. Search sorts by name, and the screen says so.
+   - **Show:** Low stock.
+   - **Filter by:** the category.
+   - **Sort:** Lowest stock first, then Recently updated.
+   - No "We couldn't load the items" anywhere. If it appears, see 13.1.
+5. **Item page:** the details, the stock section with its unit, and the custom fields if you added any.
+6. **Edit:**
+   - rename the item and change its SKU;
+   - change the unit of an item with stock: the confirmation dialog says quantities won't be converted, then the save goes through.
+7. **SKU clash:** add an item with another item's SKU in different case. It's refused, with its own message.
+8. **Archive and restore:**
+   - archive an item from its page; it leaves the list and appears under **Show → Archived**;
+   - adding an item with the archived item's SKU gets the "An archived item already uses the SKU" message;
+   - restore it.
+9. **Activity:** the new category, the new unit, and the item's creation, edits, unit change, archive and restore are all there.
+10. **Catalog:**
+    - **Categories, suppliers, locations:** add, rename, archive and restore one of each, the supplier with an email and phone. No supplier email or phone appears in Activity.
+    - **Custom fields:** add a choice-list field and archive one option. It shows on **Add item**, without the archived option.
+
+**As the employee:**
+
+11. **Items:**
+    - lands on Items and sees the list;
+    - **Show** has no Archived option;
+    - an item's page has no **Edit**, **Archive** or **Restore**.
+12. **Add item:**
+    - no Minimum or Reorder fields;
+    - **New category…** works;
+    - the item saves and opens on its page.
+13. **Catalog:** only the managers-only notice.
+
+**Then tell me:**
+- the gcloud index count line, and how many functions `functions:list` showed;
+- any prompt you answered No to;
+- the items check output, all lines;
+- anything in the by-hand list that didn't match.
+
+**Afterwards:** the read-cost budget (D-076) is one page at most 25 reads. To see it, open Items on a company with more than 25 items, then compare Firestore → **Usage** → reads before and after (the console lags by a few minutes). It's a sanity check, not a gate.

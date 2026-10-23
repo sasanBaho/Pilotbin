@@ -1059,6 +1059,25 @@ The owner approved the slice 6 design note, its three confirmations, and four ad
 - **Custom dates** are calendar dates stored as UTC midnight, so the item page shows them in UTC: in Toronto 2 January no longer reads 1 January.
 - **No-black rule, gap closed (owner):** in code, a string that is just the word (`'black'`, `"black"`), a declaration (`"color: black"`) or a shorthand (`"1px solid black"`) now fails, while product text such as "Black ink 700 ml" passes. A string that is exactly "Black" is treated as a colour; a colour option named that would need another wording in code.
 
+### D-081 — Phase 3 cloud rollout: the order, and the items cloud check (2026-10-22)
+- **Rollout order (runbook §13):**
+  1. indexes;
+  2. wait until `gcloud firestore indexes composite list` shows all 36 `READY`;
+  3. rules;
+  4. functions;
+  5. the web app, run locally against `pilotbin-dev`.
+
+  The runbook gives the "still building" (`index-building`) and "missing index" (`index-missing`) errors apart; a missing index is never created from the console link.
+- **Items cloud check:** `scripts/operator/dist/cloud-check-items.mjs`, bundled with the operator scripts so that it runs the app's own query shapes (`itemQuerySpecs`, all 48 of `allItemListShapes`).
+  - **Guards, before any network call:** `pilotbin-dev` only; emulator variables, a key file or a malformed input refused; an interactive terminal required.
+  - **Inputs:** the App Check debug token from the environment, and the password at a hidden prompt.
+  - **Output:** only PASS or FAIL, with details from the shared allowlist.
+  - **Cleanup:** it deletes what it made in a `finally`.
+- **Reads go through the Firestore REST API with the members' own ID tokens and App Check,** so the real rules and indexes decide. No client SDK dependency is added.
+- **The item-limit race uses two different users** (the manager and the employee), as the emulator races do: same-user parallel calls contend on the D-066 counter and would test the rate limiter instead.
+- **Shared code:** the guard, the hidden prompt and the JSON POST moved from the trials check into `cloud-check-common.ts`. The guard tests run against both bundles.
+- **Source-discipline tests:** output only through `say`, no raw strings returned as details, and every label in the allowlist.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -1113,6 +1132,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-22 — D-081 added:** the Phase 3 cloud rollout order (indexes until all 36 are READY, then rules, functions, the local web app) and the items cloud check.
 - **2026-10-22 — D-080 added:** items UI part 6b (add and edit forms, New category, Other units, unit-change confirmation, dialogs in a portal, no-black gap closed).
 - **2026-10-22 — D-079 added:** items UI part 6a (Items as the landing page and first nav entry, the list with search, show, filter and sort, one-tap lowest stock, the item page, names once per session, Load more announced, the phone add button clear of the list).
 - **2026-10-22 — D-077 added:** employees create items (without stock levels, `STOCK_LEVELS_MANAGERS_ONLY`) and categories; editing, archiving and restoring stay with managers; `unit.added` audit entries.

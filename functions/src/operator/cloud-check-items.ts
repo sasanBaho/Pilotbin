@@ -1,0 +1,548 @@
+#!/usr/bin/env node
+// Cloud check for the Phase 3 rollout (D-081): CLOUD_DEV_RUNBOOK §13, automated.
+//
+//   node scripts/operator/dist/cloud-check-items.mjs --project pilotbin-dev
+//
+// Runs only against pilotbin-dev, with the owner's Application Default Credentials, real ID
+// tokens and a real App Check token. It creates three throwaway accounts (a manager, an employee
+// who joins by invite, and an outsider with a company of their own) and two companies, then
+// checks the items callables, the item list queries under the real composite indexes and rules
+// (over the Firestore REST API, as the app's members would read), the initial stock movement,
+// the item limit under a race, and refusals for an outsider and for forged ID tokens. It deletes
+// everything it made, even when a check fails.
+//
+// Input:
+// - APP_CHECK_DEBUG_TOKEN: an App Check debug token registered for the web app (runbook §9).
+// - NEXT_PUBLIC_FIREBASE_API_KEY, NEXT_PUBLIC_FIREBASE_APP_ID: the public web config, as in
+//   apps/web/.env.cloud.local (source that file).
+// - The password for the throwaway accounts, typed at a hidden prompt (twice).
+//
+// Output: one `PASS <check>` or `FAIL <check> (<detail>)` line per check, and nothing else.
+// Details come only from scripts/lib/check-detail.mjs. Exit 0 only when every check passed.
+import { randomUUID } from 'node:crypto';
+
+import {
+  allItemListShapes,
+  FUNCTIONS_REGION,
+  itemListRequestSchema,
+  itemQuerySpecs,
+  mergeSearchPage,
+  type CompanyId,
+} from '@pilotbin/shared';
+import { applicationDefault, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+
+import {
+  countDetail,
+  failLine,
+  fixedDetail,
+  responseDetail,
+} from '../../../scripts/lib/check-detail.mjs';
+import { jobCompanyCollection, jobCompanyDoc } from '../core/repo';
+import {
+  askPassword,
+  CHECK_PROJECT,
+  guard,
+  postJson,
+  say,
+  type Response,
+} from './cloud-check-common';
+import { forgedTokens, readQueryResponse, runQueryBody, stringField } from './firestore-rest';
+import { Refusal } from './guards';
+
+const PROJECT = CHECK_PROJECT;
+const FUNCTIONS = `https://${FUNCTIONS_REGION}-${PROJECT}.cloudfunctions.net`;
+const IDENTITY = 'https://identitytoolkit.googleapis.com/v1';
+const FIRESTORE = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
+const RACE_ROUNDS = 3;
+
+/** The checks, in the order they run; each prints exactly one PASS or FAIL line. */
+export const CHECKS = {
+  setup: 'setup: App Check token, three accounts, two companies, an employee by invite',
+  create: 'a manager and an employee create items; stock levels from an employee are refused',
+  sku: 'SKU clash: a live SKU is SKU_TAKEN, an archived one SKU_TAKEN_ARCHIVED, in any case',
+  lists:
+    'list queries as the employee: name, quantity and updated sorts, a facet, low stock, archived, a search with both branches',
+  shapes: 'every list shape the app can ask for runs under the real indexes',
+  movement:
+    'the initial movement exists; members read it; no client creates, updates or deletes one',
+  race: 'two parallel creates at the item limit, three rounds: exactly one wins each round',
+  count: 'itemCount equals the active items',
+  outsider: 'a member of another company reads no item, list or movement',
+  forged: 'forged ID tokens (rewritten claims, or unsigned) read nothing',
+} as const;
+
+interface User {
+  email: string;
+  uid?: string;
+  idToken?: string;
+}
+
+async function main(): Promise<void> {
+  const cfg = guard(
+    'cloud-check-items',
+    process.argv.slice(2),
+    process.env,
+    process.stdin.isTTY && process.stdout.isTTY,
+  );
+  const password = await askPassword('Password for the three throwaway accounts');
+
+  initializeApp({ projectId: PROJECT, credential: applicationDefault() });
+  const auth = getAuth();
+  const db = getFirestore();
+  const runId = randomUUID().slice(0, 8);
+  const users: Record<'manager' | 'employee' | 'outsider', User> = {
+    manager: { email: `cloud-check-${runId}-manager@example.com` },
+    employee: { email: `cloud-check-${runId}-employee@example.com` },
+    outsider: { email: `cloud-check-${runId}-outsider@example.com` },
+  };
+  const companies: { a?: CompanyId; b?: CompanyId } = {};
+  /** Item IDs by name, as created. */
+  const ids: Record<string, string> = {};
+  let categoryId = '';
+  let appCheck = '';
+  const outcomes: boolean[] = [];
+
+  const report = (name: string, ok: boolean, detail: string) => {
+    outcomes.push(ok);
+    say(ok ? `PASS ${name}` : failLine(name, detail));
+  };
+  const check = async (name: string, run: () => Promise<true | string>): Promise<boolean> => {
+    let result: true | string;
+    try {
+      result = await run();
+    } catch {
+      result = fixedDetail('exception');
+    }
+    report(name, result === true, typeof result === 'string' ? result : '');
+    return result === true;
+  };
+  const notRun = fixedDetail('not-run');
+
+  const call = (name: string, user: User, data: unknown) =>
+    postJson(
+      `${FUNCTIONS}/${name}`,
+      { data },
+      { Authorization: `Bearer ${user.idToken ?? ''}`, 'X-Firebase-AppCheck': appCheck },
+    );
+  /** A Firestore REST request as a client: the rules and App Check decide. */
+  const rest = async (
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    path: string,
+    token: string,
+    body?: unknown,
+  ): Promise<Response> => {
+    const res = await fetch(`${FIRESTORE}/${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'X-Firebase-AppCheck': appCheck,
+        'Content-Type': 'application/json',
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return { status: res.status, body: (await res.json().catch(() => ({}))) as Response['body'] };
+  };
+  /** `companies/<id>`, from the job-only repo helper (tenant paths are built only there). */
+  const companyPath = (id: CompanyId | undefined) =>
+    id === undefined ? '' : jobCompanyDoc(id).path;
+  const runQuery = async (token: string, spec: Parameters<typeof runQueryBody>[0]) => {
+    const res = await fetch(`${FIRESTORE}/${companyPath(companies.a)}:runQuery`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'X-Firebase-AppCheck': appCheck,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(runQueryBody(spec)),
+    });
+    return readQueryResponse(res.status, await res.json().catch(() => ({})));
+  };
+  const item = (name: string, extra: Record<string, unknown> = {}) => ({
+    name,
+    categoryId: null,
+    supplierId: null,
+    locationId: null,
+    unit: { label: 'each' },
+    precision: 0,
+    quantity: 0,
+    minQuantity: null,
+    custom: {},
+    ...extra,
+  });
+  const createItem = (user: User, name: string, extra: Record<string, unknown> = {}) =>
+    call('createItem', user, {
+      companyId: companies.a,
+      requestId: randomUUID(),
+      item: item(name, extra),
+    });
+  /** Creates an item and remembers its ID; anything but a new item is the failure detail. */
+  const created = async (user: User, name: string, extra: Record<string, unknown> = {}) => {
+    const res = await createItem(user, name, extra);
+    if (res.status !== 200) return responseDetail(res);
+    const id = res.body.result?.['id'];
+    if (typeof id !== 'string' || !/^[A-Za-z0-9]{20}$/.test(id)) return fixedDetail('no-item-id');
+    ids[name] = id;
+    return true;
+  };
+  const companyA = () => jobCompanyDoc(companies.a as CompanyId);
+  const itemCount = async () =>
+    (await companyA().collection('meta').doc('usage').get()).get('itemCount') as unknown;
+  const countWhere = async (status: 'active' | 'archived') =>
+    (
+      await jobCompanyCollection(companies.a as CompanyId, 'items')
+        .where('status', '==', status)
+        .count()
+        .get()
+    ).data().count;
+  const movementCount = async () =>
+    (
+      await jobCompanyCollection(companies.a as CompanyId, 'stockMovements')
+        .count()
+        .get()
+    ).data().count;
+
+  try {
+    const setupOk = await check(CHECKS.setup, async () => {
+      const exchanged = await postJson(
+        `https://firebaseappcheck.googleapis.com/v1/projects/${cfg.projectNumber}/apps/${cfg.appId}:exchangeDebugToken?key=${cfg.apiKey}`,
+        { debugToken: cfg.debugToken },
+      );
+      if (exchanged.status !== 200 || typeof exchanged.body['token'] !== 'string') {
+        return countDetail('httpStatus', exchanged.status);
+      }
+      appCheck = exchanged.body['token'];
+      for (const [role, user] of Object.entries(users)) {
+        const made = await auth.createUser({
+          email: user.email,
+          password,
+          emailVerified: true,
+          displayName: `Cloud Check ${role}`,
+        });
+        user.uid = made.uid;
+        const signedIn = await postJson(
+          `${IDENTITY}/accounts:signInWithPassword?key=${cfg.apiKey}`,
+          { email: user.email, password, returnSecureToken: true },
+        );
+        if (signedIn.status !== 200 || typeof signedIn.body['idToken'] !== 'string') {
+          return countDetail('httpStatus', signedIn.status);
+        }
+        user.idToken = signedIn.body['idToken'];
+      }
+      for (const [key, user] of [
+        ['a', users.manager],
+        ['b', users.outsider],
+      ] as const) {
+        const res = await call('createCompany', user, {
+          name: `Cloud check ${runId} ${key}`,
+          timezone: 'America/Toronto',
+          requestId: randomUUID(),
+        });
+        if (res.status !== 200) return responseDetail(res);
+        const id = res.body.result?.['companyId'];
+        if (typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id)) {
+          return fixedDetail('no-company-id');
+        }
+        companies[key] = id;
+      }
+      const invited = await call('inviteMember', users.manager, {
+        companyId: companies.a,
+        email: users.employee.email,
+        role: 'employee',
+      });
+      if (invited.status !== 200) return responseDetail(invited);
+      const joined = await call('acceptInvite', users.employee, {
+        companyId: companies.a,
+        inviteId: invited.body.result?.['inviteId'],
+        token: invited.body.result?.['token'],
+      });
+      if (joined.status !== 200) return responseDetail(joined);
+      if (joined.body.result?.['role'] !== 'employee') return fixedDetail('wrong-role');
+      const category = await call('createReferenceEntry', users.manager, {
+        companyId: companies.a,
+        requestId: randomUUID(),
+        entry: { kind: 'category', name: 'Paint' },
+      });
+      if (category.status !== 200) return responseDetail(category);
+      const id = category.body.result?.['id'];
+      if (typeof id !== 'string') return fixedDetail('no-item-id');
+      categoryId = id;
+      return true;
+    });
+    if (!setupOk) {
+      for (const [key, name] of Object.entries(CHECKS))
+        if (key !== 'setup') report(name, false, notRun);
+      return;
+    }
+
+    // Created in this order, so "updated" (newest first) is the reverse.
+    const createdOk = await check(CHECKS.create, async () => {
+      for (const [name, extra] of [
+        ['Alpha primer', { sku: 'AP-1', quantity: 8, minQuantity: 2, categoryId }],
+        ['Beta brush', { sku: 'PRM-7', quantity: 1, minQuantity: 5 }],
+        ['Primer gray', { sku: 'GR-2', quantity: 3, categoryId }],
+      ] as const) {
+        const result = await created(users.manager, name, extra);
+        if (result !== true) return result;
+      }
+      const refused = await createItem(users.employee, 'Cleaning swabs', {
+        quantity: 5,
+        minQuantity: 1,
+      });
+      if (refused.body.error?.message !== 'STOCK_LEVELS_MANAGERS_ONLY') {
+        return refused.status === 200 ? fixedDetail('writes-allowed') : responseDetail(refused);
+      }
+      const result = await created(users.employee, 'Cleaning swabs', { quantity: 5 });
+      if (result !== true) return result;
+      const docs = (await jobCompanyCollection(companies.a as CompanyId, 'items').get()).docs;
+      if (docs.length !== 4) return countDetail('items', docs.length);
+      const byName = new Map(docs.map((d) => [d.get('name') as string, d]));
+      const swabs = byName.get('Cleaning swabs');
+      const ok =
+        swabs !== undefined &&
+        swabs.get('createdBy') === users.employee.uid &&
+        swabs.get('minQuantity') === null &&
+        swabs.get('reorderTarget') === undefined &&
+        byName.get('Alpha primer')?.get('createdBy') === users.manager.uid &&
+        byName.get('Alpha primer')?.get('lowStock') === false &&
+        byName.get('Beta brush')?.get('lowStock') === true;
+      return ok || fixedDetail('wrong-item');
+    });
+
+    const skuOk = await check(CHECKS.sku, async () => {
+      if (!createdOk) return notRun;
+      const first = await created(users.manager, 'Delta tape', { sku: 'DT-9' });
+      if (first !== true) return first;
+      const live = await createItem(users.manager, 'Echo tape', { sku: 'dt-9' });
+      if (live.body.error?.message !== 'SKU_TAKEN') return responseDetail(live);
+      const archived = await call('archiveItem', users.manager, {
+        companyId: companies.a,
+        id: ids['Delta tape'],
+      });
+      if (archived.status !== 200) return responseDetail(archived);
+      const reserved = await createItem(users.employee, 'Echo tape', { sku: 'DT-9' });
+      return reserved.body.error?.message === 'SKU_TAKEN_ARCHIVED' || responseDetail(reserved);
+    });
+
+    await check(CHECKS.lists, async () => {
+      if (!skuOk) return notRun;
+      const token = users.employee.idToken ?? '';
+      const cases: Array<[Record<string, unknown>, string[]]> = [
+        [{ sort: 'name' }, ['Alpha primer', 'Beta brush', 'Cleaning swabs', 'Primer gray']],
+        [{ sort: 'quantity' }, ['Beta brush', 'Primer gray', 'Cleaning swabs', 'Alpha primer']],
+        [{ sort: 'updated' }, ['Cleaning swabs', 'Primer gray', 'Beta brush', 'Alpha primer']],
+        [{ facet: { field: 'categoryId', id: categoryId } }, ['Alpha primer', 'Primer gray']],
+        [{ lowStockOnly: true }, ['Beta brush']],
+        [{ status: 'archived' }, ['Delta tape']],
+      ];
+      for (const [request, expected] of cases) {
+        const [spec] = itemQuerySpecs(itemListRequestSchema.parse(request));
+        if (spec === undefined) return fixedDetail('wrong-results');
+        const outcome = await runQuery(token, spec);
+        if (outcome.kind === 'refused') return countDetail('httpStatus', outcome.status);
+        if (outcome.kind !== 'ok') return fixedDetail(outcome.kind);
+        const names = outcome.docs.map((d) => d.name);
+        if (JSON.stringify(names) !== JSON.stringify(expected)) return fixedDetail('wrong-results');
+      }
+      // "pr": the name branch finds "Primer gray", the SKU branch "Beta brush" (PRM-7).
+      const branches = itemQuerySpecs(itemListRequestSchema.parse({ search: 'pr' }));
+      const found: Array<Array<{ id: string; name: string }>> = [];
+      for (const spec of branches) {
+        const outcome = await runQuery(token, spec);
+        if (outcome.kind === 'refused') return countDetail('httpStatus', outcome.status);
+        if (outcome.kind !== 'ok') return fixedDetail(outcome.kind);
+        found.push(outcome.docs);
+      }
+      const [byName = [], bySku = []] = found;
+      const merged = mergeSearchPage(byName, bySku, new Set()).items.map((d) => d.name);
+      return (
+        (branches.map((s) => s.branch).join() === 'name,sku' &&
+          byName.length === 1 &&
+          bySku.length === 1 &&
+          JSON.stringify(merged) === JSON.stringify(['Primer gray', 'Beta brush'])) ||
+        fixedDetail('wrong-results')
+      );
+    });
+
+    await check(CHECKS.shapes, async () => {
+      const token = users.manager.idToken ?? '';
+      for (const shape of allItemListShapes()) {
+        for (const spec of itemQuerySpecs(shape)) {
+          const outcome = await runQuery(token, spec);
+          if (outcome.kind === 'refused') return countDetail('httpStatus', outcome.status);
+          if (outcome.kind !== 'ok') return fixedDetail(outcome.kind);
+        }
+      }
+      return true;
+    });
+
+    await check(CHECKS.movement, async () => {
+      if (!createdOk) return notRun;
+      const id = ids['Alpha primer'] ?? '';
+      const path = `${companyPath(companies.a)}/stockMovements/init_${id}`;
+      const ref = jobCompanyCollection(companies.a as CompanyId, 'stockMovements').doc(
+        `init_${id}`,
+      );
+      const before = await ref.get();
+      if (!before.exists || before.get('newQuantity') !== 8) return fixedDetail('no-movement');
+      for (const user of [users.employee, users.manager]) {
+        const read = await rest('GET', path, user.idToken ?? '');
+        if (read.status !== 200) return countDetail('httpStatus', read.status);
+        const fields = read.body['fields'] as Record<string, unknown> | undefined;
+        const source = (
+          fields?.['source'] as { mapValue?: { fields?: Record<string, unknown> } } | undefined
+        )?.mapValue?.fields;
+        if (stringField(fields, 'itemId') !== id || stringField(source, 'type') !== 'initial') {
+          return fixedDetail('no-movement');
+        }
+      }
+      const forgedId = `cloudcheck${runId}`;
+      for (const user of [users.employee, users.manager]) {
+        const token = user.idToken ?? '';
+        for (const res of [
+          await rest('PATCH', `${path}?updateMask.fieldPaths=newQuantity`, token, {
+            fields: { newQuantity: { integerValue: '99' } },
+          }),
+          await rest('DELETE', path, token),
+          await rest(
+            'POST',
+            `${companyPath(companies.a)}/stockMovements?documentId=${forgedId}`,
+            token,
+            { fields: { delta: { integerValue: '1' } } },
+          ),
+        ]) {
+          if (res.status >= 200 && res.status < 300) return fixedDetail('writes-allowed');
+          if (res.status !== 403) return countDetail('httpStatus', res.status);
+        }
+      }
+      const after = await ref.get();
+      const unchanged =
+        after.exists &&
+        after.updateTime?.isEqual(before.updateTime ?? Timestamp.now()) === true &&
+        !(
+          await jobCompanyCollection(companies.a as CompanyId, 'stockMovements')
+            .doc(forgedId)
+            .get()
+        ).exists;
+      if (!unchanged) return fixedDetail('movement-changed');
+      const movements = await movementCount();
+      return movements === 5 || countDetail('movements', movements);
+    });
+
+    await check(CHECKS.race, async () => {
+      if (!createdOk) return notRun;
+      const subRef = companyA().collection('billing').doc('subscription');
+      for (let round = 1; round <= RACE_ROUNDS; round += 1) {
+        const current = await itemCount();
+        if (typeof current !== 'number') return fixedDetail('unexpected-result');
+        const sub = (await subRef.get()).data() ?? {};
+        await subRef.update({
+          limitOverrides: { maxItems: current + 1 },
+          updatedAt: Timestamp.now(),
+          version: (sub['version'] as number) + 1,
+        });
+        const results = await Promise.all([
+          createItem(users.manager, `Race ${String(round)} manager`),
+          createItem(users.employee, `Race ${String(round)} employee`),
+        ]);
+        const wins = results.filter((r) => r.status === 200).length;
+        if (wins !== 1) return countDetail('wins', wins);
+        const loser = results.find((r) => r.status !== 200);
+        if (loser?.body.error?.message !== 'PLAN_LIMIT_EXCEEDED') return responseDetail(loser);
+        const after = await itemCount();
+        if (after !== current + 1) return countDetail('itemCount', Number(after));
+      }
+      return true;
+    });
+
+    await check(CHECKS.count, async () => {
+      const count = await itemCount();
+      const active = await countWhere('active');
+      if (count !== active) return countDetail('itemCount', Number(count));
+      const archived = await countWhere('archived');
+      if (archived !== 1) return countDetail('items', archived);
+      const movements = await movementCount();
+      return movements === active + archived || countDetail('movements', movements);
+    });
+
+    /** Every read must be refused; `allowed` is the status a refusal may have. */
+    const refusedReads = async (token: string, allowed: number[]) => {
+      const id = ids['Alpha primer'] ?? '';
+      const [spec] = itemQuerySpecs(itemListRequestSchema.parse({}));
+      const reads = [
+        await rest('GET', `${companyPath(companies.a)}/items/${id}`, token),
+        await rest('GET', `${companyPath(companies.a)}/stockMovements/init_${id}`, token),
+      ];
+      for (const res of reads) {
+        if (res.status === 200) return fixedDetail('reads-allowed');
+        if (!allowed.includes(res.status)) return countDetail('httpStatus', res.status);
+      }
+      if (spec === undefined) return fixedDetail('unexpected-result');
+      const listed = await runQuery(token, spec);
+      if (listed.kind === 'ok') return fixedDetail('reads-allowed');
+      if (listed.kind !== 'refused') return fixedDetail(listed.kind);
+      return allowed.includes(listed.status) || countDetail('httpStatus', listed.status);
+    };
+
+    await check(CHECKS.outsider, async () => {
+      if (!createdOk) return notRun;
+      const token = users.outsider.idToken ?? '';
+      // Control: the token works for the outsider's own company.
+      const own = await rest('GET', companyPath(companies.b), token);
+      if (own.status !== 200) return countDetail('httpStatus', own.status);
+      return refusedReads(token, [403]);
+    });
+
+    await check(CHECKS.forged, async () => {
+      if (!createdOk) return notRun;
+      const { resigned, unsigned } = forgedTokens(
+        users.outsider.idToken ?? '',
+        users.manager.uid ?? '',
+      );
+      for (const token of [resigned, unsigned]) {
+        const result = await refusedReads(token, [401, 403]);
+        if (result !== true) return result;
+        const entitlement = await call(
+          'getEntitlement',
+          { email: '', idToken: token },
+          { companyId: companies.a },
+        );
+        if (entitlement.status === 200) return fixedDetail('reads-allowed');
+        if (entitlement.status !== 401) return responseDetail(entitlement);
+      }
+      return true;
+    });
+  } finally {
+    let cleaned = true;
+    for (const id of [companies.a, companies.b]) {
+      if (id === undefined) continue;
+      try {
+        await db.recursiveDelete(jobCompanyDoc(id));
+      } catch {
+        cleaned = false;
+      }
+    }
+    for (const user of Object.values(users)) {
+      if (user.uid === undefined) continue;
+      try {
+        await db.recursiveDelete(db.collection('users').doc(user.uid));
+        await auth.deleteUser(user.uid);
+      } catch {
+        cleaned = false;
+      }
+    }
+    report(
+      'cleanup: both test companies and the three accounts deleted',
+      cleaned,
+      fixedDetail('exception'),
+    );
+    process.exitCode = outcomes.every(Boolean) ? 0 : 1;
+  }
+}
+
+main().catch((error: unknown) => {
+  // A refusal explains itself; anything else is reported without its message.
+  say(error instanceof Refusal ? error.message : failLine('setup', fixedDetail('exception')));
+  process.exitCode = 1;
+});
