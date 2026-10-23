@@ -809,7 +809,7 @@ Use the cloud-dev app (13.4) with two accounts you control: a **manager** (a com
     - **Decrease with a note:**
       - **Update** opens with Quantity 12 and the line "Confirm quantity 12 box";
       - set it to 10: the line reads "Used 2 box: 12 → 10 box";
-      - type a note (the counter counts up to 200), then **Save**;
+      - type a note: under the field it says "Visible to your team in History", and the counter counts up to 200. Then **Save**;
       - the notice reads "Used 2 box. Now 10 box.", and the stock and status update at once.
     - **Increase:** set it to 13, with no note: "Added 3 box: 10 → 13 box", then **Save**.
     - **Confirm with no change:** open **Update** and save as it is. The button says **Confirm**, and the notice reads "Confirmed 13 box."
@@ -856,6 +856,8 @@ Use the cloud-dev app (13.4) with two accounts you control: a **manager** (a com
 ### Result — 2026-10-23 (owner, against `pilotbin-dev`)
 - **Indexes (13.1):** `38 READY`.
 - **Functions (13.3):** 26 listed.
-- **Items cloud check (13.5):** 12 of 12 `PASS`, earlier on 2026-10-23, before the Update dialog, the note and History were deployed.
-- **The rerun after those functions were deployed:** not yet confirmed (owner to say). It adds the note check to line 11.
+- **Items cloud check (13.5), three runs:**
+  1. **12 of 12 `PASS`,** earlier on 2026-10-23, before the Update dialog, the note and History were deployed.
+  2. **After the note commit, before the functions were redeployed:** every line passed except line 11 (the stock race), which failed with `INVALID_INPUT`. The check sends a note, and the cloud still ran the old `adjustStock`, whose strict input refused the new field. This was expected, not a fault.
+  3. **After the functions were redeployed:** 12 of 12 `PASS`, the note check included.
 - **By hand:** the Update dialog, the note and History work as expected in `pilotbin-dev` (owner). The other 13.6 items were not reported line by line.

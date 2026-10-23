@@ -17,6 +17,7 @@ import {
   adjustMessage,
   changeLine,
   difference,
+  NOTE_HINT,
   NOTE_MAX,
   noteCounter,
   quantityError,
@@ -321,15 +322,18 @@ function UpdateForm({
           maxLength={NOTE_MAX}
           autoComplete="off"
           value={note}
-          aria-describedby={`${id}-count`}
+          aria-describedby={`${id}-hint ${id}-count`}
           className="min-h-12 w-full min-w-0 rounded-control border border-control-border bg-surface p-3 text-base text-fg"
           onChange={(event) => {
             setNote(event.target.value);
           }}
         />
-        <p id={`${id}-count`} className="self-end text-sm text-fg-muted">
-          {noteCounter(note)}
-        </p>
+        <div className="flex items-start justify-between gap-3 text-sm text-fg-muted">
+          <p id={`${id}-hint`}>{NOTE_HINT}</p>
+          <p id={`${id}-count`} className="shrink-0">
+            {noteCounter(note)}
+          </p>
+        </div>
       </div>
       {failure !== null ? (
         <FormAlert ref={alertRef} tone="error">

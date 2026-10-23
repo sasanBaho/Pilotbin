@@ -109,6 +109,8 @@ export function resultNotice(result: AdjustStockResult, precision: number, unit:
 }
 
 export const NOTE_MAX = MOVEMENT_NOTE_MAX;
+/** Under the note field: who will read it (D-086). */
+export const NOTE_HINT = 'Visible to your team in History';
 export const noteCounter = (note: string) => `${String(note.length)}/${String(NOTE_MAX)}`;
 
 export const STOCK_MESSAGES = {

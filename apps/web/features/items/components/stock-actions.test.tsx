@@ -115,15 +115,18 @@ describe('the button and the dialog', () => {
 });
 
 describe('the note (D-086)', () => {
-  it('optional, at most 200 characters, with a visible counter tied to the field', async () => {
+  it('optional, at most 200 characters, with the hint and a visible counter tied to the field', async () => {
     renderActions();
     open();
     expect(note().maxLength).toBe(200);
     expect(dialog().getByText('0/200')).toBeTruthy();
     type(note(), 'Spilled two');
     expect(dialog().getByText('11/200')).toBeTruthy();
-    const counterId = note().getAttribute('aria-describedby') ?? '';
-    expect(document.getElementById(counterId)?.textContent).toBe('11/200');
+    // The hint and the counter both describe the field.
+    const described = (note().getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((describedBy) => document.getElementById(describedBy)?.textContent);
+    expect(described).toEqual(['Visible to your team in History', '11/200']);
     await expectNoAxeViolations(document.body);
   });
 
