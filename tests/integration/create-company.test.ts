@@ -28,6 +28,7 @@ import { clearAuth, createUser, markEmailVerified, type TestUser } from '../supp
 import { call, type CallResult } from '../support/callables';
 import { seedConfig, seededConfig } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
+import { RACE_TIMEOUT_MS } from '../support/timeouts';
 
 let env: RulesTestEnvironment;
 
@@ -256,25 +257,29 @@ describe('createCompany — idempotency and the deterministic ID', () => {
     expect(await companiesCreatedBy(ada.uid)).toEqual([companyId]);
   });
 
-  it('ten parallel calls with the same requestId create exactly one company', async () => {
-    const ada = await verifiedUser();
-    const data = input();
-    const results = await Promise.all(Array.from({ length: 10 }, () => create(ada, data)));
-    const companyId = expectedId(ada.uid, data.requestId);
-    for (const res of results) {
-      expect(res.status, JSON.stringify(res.body)).toBe(200);
-      expect(companyIdOf(res)).toBe(companyId);
-    }
-    const created = results.map((r) => (r.body.result as { created: boolean }).created);
-    expect(created.filter(Boolean)).toHaveLength(1);
+  it(
+    'ten parallel calls with the same requestId create exactly one company',
+    async () => {
+      const ada = await verifiedUser();
+      const data = input();
+      const results = await Promise.all(Array.from({ length: 10 }, () => create(ada, data)));
+      const companyId = expectedId(ada.uid, data.requestId);
+      for (const res of results) {
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        expect(companyIdOf(res)).toBe(companyId);
+      }
+      const created = results.map((r) => (r.body.result as { created: boolean }).created);
+      expect(created.filter(Boolean)).toHaveLength(1);
 
-    const f = await footprint(ada.uid, companyId);
-    expect(await companiesCreatedBy(ada.uid)).toEqual([companyId]);
-    expect(f.members).toHaveLength(1);
-    expect(f.billing).toHaveLength(1);
-    expect(f.audit).toHaveLength(1);
-    expect(f.user?.['companiesCreatedCount']).toBe(1);
-  });
+      const f = await footprint(ada.uid, companyId);
+      expect(await companiesCreatedBy(ada.uid)).toEqual([companyId]);
+      expect(f.members).toHaveLength(1);
+      expect(f.billing).toHaveLength(1);
+      expect(f.audit).toHaveLength(1);
+      expect(f.user?.['companiesCreatedCount']).toBe(1);
+    },
+    RACE_TIMEOUT_MS,
+  );
 
   it('the same requestId from two users gives two different companies', async () => {
     const ada = await verifiedUser('ada');
@@ -322,14 +327,18 @@ describe('createCompany — per-user cap from platformConfig.maxCompaniesPerUser
     expect((await read(`users/${ada.uid}`))?.['companiesCreatedCount']).toBe(cap);
   }, 60_000);
 
-  it('a retry of an already-created company still succeeds at the cap', async () => {
-    await seedConfig(env, { config: { maxCompaniesPerUser: 1 } });
-    const ada = await verifiedUser();
-    const data = input();
-    const companyId = companyIdOf(await create(ada, data));
-    expect(await create(ada, input())).toEqual(LIMIT);
-    expect((await create(ada, data)).body.result).toEqual({ companyId, created: false });
-  });
+  it(
+    'a retry of an already-created company still succeeds at the cap',
+    async () => {
+      await seedConfig(env, { config: { maxCompaniesPerUser: 1 } });
+      const ada = await verifiedUser();
+      const data = input();
+      const companyId = companyIdOf(await create(ada, data));
+      expect(await create(ada, input())).toEqual(LIMIT);
+      expect((await create(ada, data)).body.result).toEqual({ companyId, created: false });
+    },
+    RACE_TIMEOUT_MS,
+  );
 });
 
 describe('createCompany — rejected input and callers', () => {

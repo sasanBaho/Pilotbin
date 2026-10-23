@@ -22,15 +22,18 @@ import {
   asAdmin,
   COMPANY_A,
   createActors,
+  createRaceUsers,
+  seedRaceManagers,
   seedSubscription,
   seedTenants,
   updateMembership,
   type Actors,
 } from '../support/actors';
-import { clearAuth } from '../support/auth-emulator';
+import { clearAuth, type TestUser } from '../support/auth-emulator';
 import { call } from '../support/callables';
 import { seedConfig } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
+import { RACE_TIMEOUT_MS } from '../support/timeouts';
 
 /**
  * Items over the wire (FR-INV-01..04, FR-INV-09, D-072, D-075): the transaction that writes the
@@ -39,6 +42,7 @@ import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../sup
  */
 let env: RulesTestEnvironment;
 let actors: Actors;
+let racers: TestUser[];
 
 beforeAll(async () => {
   assertProjectIsDemo();
@@ -48,6 +52,7 @@ beforeAll(async () => {
   });
   await clearAuth();
   actors = await createActors();
+  racers = await createRaceUsers(10, 'item-racer');
 });
 
 afterAll(async () => {
@@ -152,83 +157,119 @@ describe('create', () => {
 });
 
 describe('races', () => {
-  it('five parallel creates with one place left under maxItems: exactly one wins', async () => {
-    await setMaxItems(3);
-    for (let i = 0; i < 2; i += 1) expect((await create()).status).toBe(200);
-    const results = await Promise.all(Array.from({ length: 5 }, () => create()));
-    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
-    for (const lost of results.filter((r) => r.status !== 200)) {
-      expect(codeOf(lost)).toBe('PLAN_LIMIT_EXCEEDED');
-    }
-    expect(await list(`${A}/items`)).toHaveLength(3);
-    expect(await list(`${A}/stockMovements`)).toHaveLength(3);
-    expect((await usage()).itemCount).toBe(3);
-  });
+  it(
+    'five parallel creates with one place left under maxItems: exactly one wins',
+    async () => {
+      await setMaxItems(3);
+      for (let i = 0; i < 2; i += 1) expect((await create()).status).toBe(200);
+      await seedRaceManagers(env, COMPANY_A, racers);
+      const results = await Promise.all(
+        Array.from({ length: 5 }, (_, i) => create({}, crypto.randomUUID(), racers[i]?.idToken)),
+      );
+      expect(results.filter((r) => r.status === 200)).toHaveLength(1);
+      for (const lost of results.filter((r) => r.status !== 200)) {
+        expect(codeOf(lost)).toBe('PLAN_LIMIT_EXCEEDED');
+      }
+      expect(await list(`${A}/items`)).toHaveLength(3);
+      expect(await list(`${A}/stockMovements`)).toHaveLength(3);
+      expect((await usage()).itemCount).toBe(3);
+    },
+    RACE_TIMEOUT_MS,
+  );
 
-  it('ten parallel creates of one SKU in any case and spacing: exactly one wins', async () => {
-    const skus = [
-      'PR-1',
-      'pr-1',
-      ' PR-1 ',
-      'Pr-1',
-      'PR-1',
-      'pR-1',
-      'pr-1 ',
-      'PR-1',
-      'pr-1',
-      'Pr-1',
-    ];
-    const results = await Promise.all(skus.map((sku) => create({ sku })));
-    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
-    for (const lost of results.filter((r) => r.status !== 200)) {
-      expect(codeOf(lost)).toBe('SKU_TAKEN');
-    }
-    expect(await list(`${A}/items`)).toHaveLength(1);
-    expect((await usage()).itemCount).toBe(1);
-    expect((await list(`${A}/uniq`)).filter((g) => g.id.startsWith('sku_'))).toHaveLength(1);
-  });
+  it(
+    'ten parallel creates of one SKU in any case and spacing: exactly one wins',
+    async () => {
+      const skus = [
+        'PR-1',
+        'pr-1',
+        ' PR-1 ',
+        'Pr-1',
+        'PR-1',
+        'pR-1',
+        'pr-1 ',
+        'PR-1',
+        'pr-1',
+        'Pr-1',
+      ];
+      await seedRaceManagers(env, COMPANY_A, racers);
+      const results = await Promise.all(
+        skus.map((sku, i) => create({ sku }, crypto.randomUUID(), racers[i]?.idToken)),
+      );
+      expect(results.filter((r) => r.status === 200)).toHaveLength(1);
+      for (const lost of results.filter((r) => r.status !== 200)) {
+        expect(codeOf(lost)).toBe('SKU_TAKEN');
+      }
+      expect(await list(`${A}/items`)).toHaveLength(1);
+      expect((await usage()).itemCount).toBe(1);
+      expect((await list(`${A}/uniq`)).filter((g) => g.id.startsWith('sku_'))).toHaveLength(1);
+    },
+    RACE_TIMEOUT_MS,
+  );
 
-  it('six parallel creates with the same new "Other" unit: all succeed, the unit is added once', async () => {
-    const labels = ['crate', 'Crate', ' CRATE', 'crate', 'CRATE ', 'Crate'];
-    const results = await Promise.all(
-      labels.map((label) => create({ unit: { other: { label, precision: 0 } } })),
-    );
-    expect(results.every((r) => r.status === 200)).toBe(true);
-    const units = (await company()).settings.units;
-    expect(units.filter((u) => u.label.toLowerCase() === 'crate')).toHaveLength(1);
-    const stored = new Set((await list(`${A}/items`)).map((i) => itemDocSchema.parse(i.data).unit));
-    expect(stored.size).toBe(1);
-  });
+  it(
+    'six parallel creates with the same new "Other" unit: all succeed, the unit is added once',
+    async () => {
+      const labels = ['crate', 'Crate', ' CRATE', 'crate', 'CRATE ', 'Crate'];
+      await seedRaceManagers(env, COMPANY_A, racers);
+      const results = await Promise.all(
+        labels.map((label, i) =>
+          create(
+            { unit: { other: { label, precision: 0 } } },
+            crypto.randomUUID(),
+            racers[i]?.idToken,
+          ),
+        ),
+      );
+      expect(results.every((r) => r.status === 200)).toBe(true);
+      const units = (await company()).settings.units;
+      expect(units.filter((u) => u.label.toLowerCase() === 'crate')).toHaveLength(1);
+      const stored = new Set(
+        (await list(`${A}/items`)).map((i) => itemDocSchema.parse(i.data).unit),
+      );
+      expect(stored.size).toBe(1);
+    },
+    RACE_TIMEOUT_MS,
+  );
 
-  it('settings saves racing "Other" adds never lose either change', async () => {
-    for (let round = 0; round < 4; round += 1) {
-      const { version } = await company();
-      const allow = round % 2 === 0;
-      const [created, saved] = await Promise.all([
-        create({ unit: { other: { label: `unit ${String(round)}`, precision: 1 } }, precision: 1 }),
-        asAlice('updateCompanySettings', {
-          expectedVersion: version,
-          changes: { allowNegativeStock: allow },
-        }),
+  it(
+    'settings saves racing "Other" adds never lose either change',
+    async () => {
+      await seedRaceManagers(env, COMPANY_A, racers.slice(0, 1));
+      for (let round = 0; round < 4; round += 1) {
+        const { version } = await company();
+        const allow = round % 2 === 0;
+        const [created, saved] = await Promise.all([
+          create(
+            { unit: { other: { label: `unit ${String(round)}`, precision: 1 } }, precision: 1 },
+            crypto.randomUUID(),
+            racers[0]?.idToken,
+          ),
+          asAlice('updateCompanySettings', {
+            expectedVersion: version,
+            changes: { allowNegativeStock: allow },
+          }),
+        ]);
+        expect(created.status).toBe(200);
+        expect(saved.status).toBe(200);
+        const after = await company();
+        expect(after.settings.allowNegativeStock).toBe(allow);
+        expect(after.settings.units.map((u) => u.label)).toContain(`unit ${String(round)}`);
+      }
+      const final = await company();
+      expect(final.settings.units.map((u) => u.label)).toEqual([
+        'each',
+        'kg',
+        'unit 0',
+        'unit 1',
+        'unit 2',
+        'unit 3',
       ]);
-      expect(created.status).toBe(200);
-      expect(saved.status).toBe(200);
-      const after = await company();
-      expect(after.settings.allowNegativeStock).toBe(allow);
-      expect(after.settings.units.map((u) => u.label)).toContain(`unit ${String(round)}`);
-    }
-    const final = await company();
-    expect(final.settings.units.map((u) => u.label)).toEqual([
-      'each',
-      'kg',
-      'unit 0',
-      'unit 1',
-      'unit 2',
-      'unit 3',
-    ]);
-    // "Other" never bumps the company version; only the four settings saves did.
-    expect(final.version).toBe(5);
-  });
+      // "Other" never bumps the company version; only the four settings saves did.
+      expect(final.version).toBe(5);
+    },
+    RACE_TIMEOUT_MS,
+  );
 });
 
 describe('update, archive, restore', () => {

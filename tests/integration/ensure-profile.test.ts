@@ -7,6 +7,7 @@ import { clearAuth, createUser, markEmailVerified, type TestUser } from '../supp
 import { call } from '../support/callables';
 import { seedConfig } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
+import { RACE_TIMEOUT_MS } from '../support/timeouts';
 
 let env: RulesTestEnvironment;
 
@@ -151,12 +152,18 @@ describe('ensureProfile — behavior', () => {
     expect(userDocSchema.safeParse(after).success).toBe(true);
   });
 
-  it('creates exactly one profile under concurrent first calls', async () => {
-    const ada = await createUser('ada@example.com', 'Ada');
-    const results = await Promise.all(Array.from({ length: 10 }, () => ensure(ada)));
-    const statuses = results.map((r) => (r.body.result as { status: string } | undefined)?.status);
-    expect(statuses.filter((s) => s === 'created')).toHaveLength(1);
-    expect(statuses.filter((s) => s === 'unchanged')).toHaveLength(9);
-    expect((await profile(ada.uid))?.['companiesCreatedCount']).toBe(0);
-  });
+  it(
+    'creates exactly one profile under concurrent first calls',
+    async () => {
+      const ada = await createUser('ada@example.com', 'Ada');
+      const results = await Promise.all(Array.from({ length: 10 }, () => ensure(ada)));
+      const statuses = results.map(
+        (r) => (r.body.result as { status: string } | undefined)?.status,
+      );
+      expect(statuses.filter((s) => s === 'created')).toHaveLength(1);
+      expect(statuses.filter((s) => s === 'unchanged')).toHaveLength(9);
+      expect((await profile(ada.uid))?.['companiesCreatedCount']).toBe(0);
+    },
+    RACE_TIMEOUT_MS,
+  );
 });

@@ -223,3 +223,32 @@ export async function seedSubscription(
     );
   });
 }
+
+/**
+ * Users for business races (D-075, D-072): several managers acting at once, each with their own
+ * per-user rate-limit counter. Ten parallel calls from one user would also race that counter, and
+ * contention there is refused as RATE_LIMITED by design (D-066), which is not the race under
+ * test. Create them once per file; seed them into the company in each test.
+ */
+export async function createRaceUsers(count: number, prefix: string): Promise<TestUser[]> {
+  return Promise.all(
+    Array.from({ length: count }, async (_, i) =>
+      markEmailVerified(
+        await createUser(`${prefix}-${String(i)}@example.com`, `Racer ${String(i)}`),
+      ),
+    ),
+  );
+}
+
+/** Makes each user an active manager of the company (member doc and membership mirror). */
+export async function seedRaceManagers(
+  env: RulesTestEnvironment,
+  companyId: string,
+  users: readonly TestUser[],
+): Promise<void> {
+  await asAdmin(env, async (db) => {
+    for (const [i, user] of users.entries()) {
+      await seedMember(db, companyId, user, `Racer ${String(i)}`, 'manager');
+    }
+  });
+}

@@ -8,14 +8,17 @@ import {
   COMPANY_A,
   COMPANY_B,
   createActors,
+  createRaceUsers,
+  seedRaceManagers,
   seedSubscription,
   seedTenants,
   type Actors,
 } from '../support/actors';
-import { clearAuth } from '../support/auth-emulator';
+import { clearAuth, type TestUser } from '../support/auth-emulator';
 import { call } from '../support/callables';
 import { seedConfig } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
+import { RACE_TIMEOUT_MS } from '../support/timeouts';
 
 /**
  * Uniqueness guards (D-072) on the emulator, through the reference-data callables (D-073), which
@@ -23,6 +26,7 @@ import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../sup
  */
 let env: RulesTestEnvironment;
 let actors: Actors;
+let racers: TestUser[];
 
 beforeAll(async () => {
   assertProjectIsDemo();
@@ -32,6 +36,7 @@ beforeAll(async () => {
   });
   await clearAuth();
   actors = await createActors();
+  racers = await createRaceUsers(10, 'uniq-racer');
 });
 
 afterAll(async () => {
@@ -48,11 +53,11 @@ beforeEach(async () => {
 
 const token = (companyId: string) =>
   (companyId === COMPANY_A ? actors.alice : actors.carol).idToken;
-const create = (name: string, companyId = COMPANY_A) =>
+const create = (name: string, companyId = COMPANY_A, idToken = token(companyId)) =>
   call(
     'createReferenceEntry',
     { companyId, requestId: crypto.randomUUID(), entry: { kind: 'category', name } },
-    token(companyId),
+    idToken,
   );
 const rename = (id: string, name: string, expectedVersion: number) =>
   call(
@@ -71,37 +76,45 @@ async function list(path: string) {
 }
 
 describe('uniqueness guards over the wire', () => {
-  it('ten parallel creates of one name (any case or spacing): exactly one wins', async () => {
-    const names = [
-      'Paint',
-      'paint',
-      'PAINT',
-      ' Paint ',
-      'Paint',
-      'pAint',
-      'PAINT ',
-      'paint',
-      'Paint',
-      '  paint',
-    ];
-    const results = await Promise.all(names.map((name) => create(name)));
-    const won = results.filter((r) => r.status === 200);
-    expect(won).toHaveLength(1);
-    for (const lost of results.filter((r) => r.status !== 200)) {
-      expect(lost.body.error?.message).toBe('NAME_TAKEN');
-    }
-    expect(await list(`companies/${COMPANY_A}/categories`)).toHaveLength(1);
-    const guards = await list(`companies/${COMPANY_A}/uniq`);
-    expect(guards).toHaveLength(1);
-    // The guard holds only its kind and entry; the name is not in it or in its ID.
-    const [guard] = guards;
-    expect(uniqGuardDocSchema.parse(guard?.data)).toMatchObject({
-      kind: 'category',
-      refId: idOf(won[0] as never),
-    });
-    expect(guard?.id).toMatch(/^category_[0-9a-f]{64}$/);
-    expect(JSON.stringify(guard)).not.toMatch(/paint/i);
-  });
+  it(
+    'ten parallel creates of one name (any case or spacing): exactly one wins',
+    async () => {
+      const names = [
+        'Paint',
+        'paint',
+        'PAINT',
+        ' Paint ',
+        'Paint',
+        'pAint',
+        'PAINT ',
+        'paint',
+        'Paint',
+        '  paint',
+      ];
+      // Ten managers at once, so the race is on the name guard, not one user's rate counter.
+      await seedRaceManagers(env, COMPANY_A, racers);
+      const results = await Promise.all(
+        names.map((name, i) => create(name, COMPANY_A, racers[i]?.idToken)),
+      );
+      const won = results.filter((r) => r.status === 200);
+      expect(won).toHaveLength(1);
+      for (const lost of results.filter((r) => r.status !== 200)) {
+        expect(lost.body.error?.message).toBe('NAME_TAKEN');
+      }
+      expect(await list(`companies/${COMPANY_A}/categories`)).toHaveLength(1);
+      const guards = await list(`companies/${COMPANY_A}/uniq`);
+      expect(guards).toHaveLength(1);
+      // The guard holds only its kind and entry; the name is not in it or in its ID.
+      const [guard] = guards;
+      expect(uniqGuardDocSchema.parse(guard?.data)).toMatchObject({
+        kind: 'category',
+        refId: idOf(won[0] as never),
+      });
+      expect(guard?.id).toMatch(/^category_[0-9a-f]{64}$/);
+      expect(JSON.stringify(guard)).not.toMatch(/paint/i);
+    },
+    RACE_TIMEOUT_MS,
+  );
 
   it('an archived entry still reserves its name: NAME_TAKEN_ARCHIVED (D-072)', async () => {
     const first = await create('Brushes');
