@@ -1309,6 +1309,7 @@ The owner approved the four decisions of the revised note and added four require
   - **emulator (through the test-only probe, real reads):** drift in changed and rotated items, archived ones included, an orphan item, an old drifted item outside today's range skipped, quantities unchanged afterwards; items changed through the callables match.
 - **Mutation-checked:** the drift not reported; the store repairing it (unit and emulator); no second look; archived items left out of the changed set (emulator); the rotated set ignored; a rotation range skipped; a quantity in the ERROR line; the orphan rule dropped; no tolerance; a 24- or 26-hour window. All caught.
 - **Rollout:** indexes first (wait for 39 READY), then functions (`correctMovement` and `integrityCheck` are new). Rules are unchanged.
+- **Cloud check:** the items check forces the job once on `pilotbin-dev` against a drift it seeds in its own company. It must report that item, nothing else there, and no failed company (runbook §13.5 line 13, §14). Line 12 checks corrections (D-091).
 
 ## 2. Stack review: where the required stack needs care (not rejected)
 

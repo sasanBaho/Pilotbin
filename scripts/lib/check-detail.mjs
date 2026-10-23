@@ -60,6 +60,8 @@ export const COUNT_NAMES = Object.freeze([
   'movements',
   // Stock race (D-083).
   'quantity',
+  // The integrity run (D-092).
+  'failed',
 ]);
 
 /** Fixed labels for failures that are neither a code nor a count. */
@@ -113,6 +115,12 @@ export const FIXED_LABELS = Object.freeze([
   // The movement note (D-086).
   'note-missing',
   'note-leaked',
+  // Corrections (D-091).
+  'wrong-correction',
+  // The integrity run (D-092).
+  'false-mismatch',
+  'drift-not-reported',
+  'no-integrity-run-log',
 ]);
 
 /** What a value outside the allowlist turns into. */

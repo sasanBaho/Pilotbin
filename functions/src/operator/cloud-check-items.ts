@@ -8,9 +8,10 @@
 // who joins by invite, and an outsider with a company of their own) and two companies, then
 // checks the items callables, the item list queries under the real composite indexes and rules
 // (over the Firestore REST API, as the app's members would read), the initial stock movement,
-// the item limit under a race, refusals for an outsider and for forged ID tokens, and adjustStock
-// from two users at once (D-083). It deletes
-// everything it made, even when a check fails.
+// the item limit under a race, refusals for an outsider and for forged ID tokens, adjustStock
+// from two users at once (D-083), a manager correcting an employee's change (D-091), and one
+// forced integrityCheck run that must report a drift seeded in its own company and nothing else
+// there (D-092; the job only reads). It deletes everything it made, even when a check fails.
 //
 // Input:
 // - APP_CHECK_DEBUG_TOKEN: an App Check debug token registered for the web app (runbook §9).
@@ -47,10 +48,13 @@ import {
   guard,
   postJson,
   say,
+  sleep,
   type Response,
 } from './cloud-check-common';
 import { forgedTokens, readQueryResponse, runQueryBody, stringField } from './firestore-rest';
 import { Refusal } from './guards';
+import { integrityVerdict, parseIntegrityLogs, type IntegrityVerdict } from './integrity-runs';
+import { isTransient, MAX_POLL_MS, MIN_POLL_MS } from './sweep-runs';
 
 const PROJECT = CHECK_PROJECT;
 const FUNCTIONS = `https://${FUNCTIONS_REGION}-${PROJECT}.cloudfunctions.net`;
@@ -61,6 +65,9 @@ const RACE_ROUNDS = 3;
 const STOCK_START = 20;
 const STOCK_MIN = 10;
 const STOCK_USES = 6;
+const INTEGRITY_JOB = `projects/${PROJECT}/locations/${FUNCTIONS_REGION}/jobs/firebase-schedule-integrityCheck-${FUNCTIONS_REGION}`;
+/** The forced run waits a minute for its second look; log lines can take another minute or more. */
+const INTEGRITY_WAIT_MS = 8 * 60 * 1000;
 
 /** The checks, in the order they run; each prints exactly one PASS or FAIL line. */
 export const CHECKS = {
@@ -78,6 +85,10 @@ export const CHECKS = {
   forged: 'forged ID tokens (rewritten claims, or unsigned) read nothing',
   stock:
     'adjustStock from two users at once: the exact quantity, one unbroken movement chain, one low-stock event at the crossing, a note on its movement only',
+  correct:
+    'correctMovement: an employee is refused; a manager corrects an employee change once, a retry changes nothing, a second correction is ALREADY_CORRECTED; the quantity matches',
+  integrity:
+    'integrityCheck, forced once: reports the drift seeded in this company, nothing else here, and no company failed',
 } as const;
 
 interface User {
@@ -203,6 +214,11 @@ async function main(): Promise<void> {
         .count()
         .get()
     ).data().count;
+  /** A Google API call with the owner's Application Default Credentials. */
+  const google = async (url: string, body: unknown) => {
+    const { access_token: token } = await applicationDefault().getAccessToken();
+    return postJson(url, body, { Authorization: `Bearer ${token}` });
+  };
   const movementCount = async () =>
     (
       await jobCompanyCollection(companies.a as CompanyId, 'stockMovements')
@@ -606,6 +622,141 @@ async function main(): Promise<void> {
         ),
       ]);
       return !elsewhere.includes(note) || fixedDetail('note-leaked');
+    });
+
+    // D-091: the employee's "used 5" should have been "used 3"; the correction adds 2, once.
+    await check(CHECKS.correct, async () => {
+      if (!createdOk) return notRun;
+      const made = await created(users.manager, 'Correction target', { quantity: 10 });
+      if (made !== true) return made;
+      const itemId = ids['Correction target'] ?? '';
+      const used = await call('adjustStock', users.employee, {
+        companyId: companies.a,
+        itemId,
+        requestId: randomUUID(),
+        mode: 'delta',
+        delta: -5,
+      });
+      if (used.status !== 200) return responseDetail(used);
+      const movementId = used.body.result?.['movementId'];
+      if (typeof movementId !== 'string') return fixedDetail('no-movement');
+      const note = `cloud check correction ${runId}`;
+      const correct = (user: User, requestId: string, intendedDelta: number) =>
+        call('correctMovement', user, {
+          companyId: companies.a,
+          movementId,
+          requestId,
+          intendedDelta,
+          note,
+        });
+
+      const byEmployee = await correct(users.employee, randomUUID(), -3);
+      if (byEmployee.status === 200) return fixedDetail('writes-allowed');
+      if (byEmployee.body.error?.message !== 'PERMISSION_DENIED') return responseDetail(byEmployee);
+
+      const requestId = randomUUID();
+      const first = await correct(users.manager, requestId, -3);
+      if (first.status !== 200) return responseDetail(first);
+      const firstResult = first.body.result;
+      if (firstResult?.['applied'] !== true || firstResult['quantity'] !== 7) {
+        return fixedDetail('wrong-correction');
+      }
+      const retry = await correct(users.manager, requestId, -3);
+      if (retry.status !== 200) return responseDetail(retry);
+      if (
+        retry.body.result?.['applied'] !== false ||
+        retry.body.result['movementId'] !== firstResult['movementId']
+      ) {
+        return fixedDetail('not-noop');
+      }
+      const second = await correct(users.manager, randomUUID(), -4);
+      if (second.status === 200) return fixedDetail('writes-allowed');
+      if (second.body.error?.message !== 'ALREADY_CORRECTED') return responseDetail(second);
+
+      const quantity: unknown = (await companyA().collection('items').doc(itemId).get()).get(
+        'quantity',
+      );
+      if (quantity !== 7) return countDetail('quantity', Number(quantity));
+      const movements = (
+        await jobCompanyCollection(companies.a as CompanyId, 'stockMovements')
+          .where('itemId', '==', itemId)
+          .get()
+      ).docs;
+      if (movements.length !== 3) return countDetail('movements', movements.length);
+      const correction = movements.find((d) => d.id === `corr_${movementId}`)?.data();
+      return (
+        (correction?.['delta'] === 2 &&
+          correction['correctsMovementId'] === movementId &&
+          correction['performedBy'] === users.manager.uid &&
+          correction['note'] === note) ||
+        fixedDetail('wrong-correction')
+      );
+    });
+
+    // D-092: drift one item of this company on purpose, force the job once, and read its lines.
+    // The job only reads; every other item here was changed through the callables and must match.
+    await check(CHECKS.integrity, async () => {
+      if (!createdOk) return notRun;
+      const made = await created(users.manager, 'Drift probe', { quantity: 4 });
+      if (made !== true) return made;
+      const driftId = ids['Drift probe'] ?? '';
+      const { writeTime } = await companyA()
+        .collection('items')
+        .doc(driftId)
+        .update({ quantity: 5 });
+      const sinceMs = writeTime.toMillis();
+
+      // Forced once; a quota or transient error is retried with backoff, as in the trials check.
+      let forced = false;
+      for (let attempt = 0, wait = MIN_POLL_MS; attempt < 4 && !forced; attempt += 1, wait *= 2) {
+        const res = await google(
+          `https://cloudscheduler.googleapis.com/v1/${INTEGRITY_JOB}:run`,
+          {},
+        );
+        if (res.status === 200) forced = true;
+        else if (!isTransient(res.status)) return countDetail('httpStatus', res.status);
+        else await sleep(wait);
+      }
+      if (!forced) return fixedDetail('scheduler-run');
+      say('… waiting for integrityCheck (a minute or more)');
+
+      const deadline = Date.now() + INTEGRITY_WAIT_MS;
+      let verdict: IntegrityVerdict = { kind: 'wait' };
+      let sawRun = false;
+      let throttled: boolean;
+      for (let wait = MIN_POLL_MS; ;) {
+        await sleep(wait);
+        const res = await google('https://logging.googleapis.com/v2/entries:list', {
+          resourceNames: [`projects/${PROJECT}`],
+          filter: `resource.type="cloud_run_revision" AND resource.labels.service_name="integritycheck" AND jsonPayload.job="integrityCheck" AND timestamp>="${new Date(sinceMs).toISOString()}"`,
+          orderBy: 'timestamp asc',
+          pageSize: 200,
+        });
+        throttled = isTransient(res.status);
+        if (res.status === 200) {
+          wait = MIN_POLL_MS;
+          const logs = parseIntegrityLogs(res.body['entries']);
+          sawRun = logs.runs.length > 0;
+          verdict = integrityVerdict(logs, sinceMs, companies.a ?? '', driftId);
+          if (verdict.kind !== 'wait') break;
+        } else if (throttled) {
+          wait = Math.min(wait * 2, MAX_POLL_MS);
+        } else {
+          return countDetail('httpStatus', res.status);
+        }
+        if (Date.now() + wait > deadline) break;
+      }
+      switch (verdict.kind) {
+        case 'pass':
+          return true;
+        case 'failed':
+          return countDetail('failed', verdict.failed);
+        case 'false-mismatch':
+          return fixedDetail('false-mismatch');
+        default:
+          if (throttled) return fixedDetail('logs-throttled');
+          return sawRun ? fixedDetail('drift-not-reported') : fixedDetail('no-integrity-run-log');
+      }
     });
   } finally {
     let cleaned = true;

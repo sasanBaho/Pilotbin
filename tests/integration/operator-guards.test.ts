@@ -215,7 +215,7 @@ describe.each(['cloud-check-trials', 'cloud-check-items'])(
                 "say('… waiting for sweepTrials');",
                 "say('… waiting for the ending run to log');",
               ]
-            : []),
+            : ["say('… waiting for integrityCheck (a minute or more)');"]),
         ].sort(),
       );
     });

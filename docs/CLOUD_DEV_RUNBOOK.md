@@ -723,9 +723,11 @@ pnpm dev:web:cloud
     - the initial stock movement;
     - the item limit under parallel creates;
     - refusals for the outsider and for forged ID tokens;
-    - `adjustStock` from two users at once (D-083).
+    - `adjustStock` from two users at once (D-083);
+    - a manager correcting an employee's change (D-091);
+    - one forced `integrityCheck` run (D-092), from §14 on.
   - **Cleanup:** deletes everything it made, even when a check fails.
-- **How long:** about one to two minutes.
+- **How long:** about one to two minutes; from §14 on, about three to ten, because it waits for the integrity run.
 - **Refuses:**
   - any project but `pilotbin-dev`;
   - emulator variables;
@@ -745,7 +747,7 @@ pnpm dev:web:cloud
    node scripts/operator/dist/cloud-check-items.mjs --project pilotbin-dev
    ```
    It asks twice, without echoing, for a password for the three throwaway accounts (at least 10 characters). Use a new one; it is never stored.
-3. **Read the result:** one `PASS` or `FAIL` line per check, twelve in all.
+3. **Read the result:** one `PASS` or `FAIL` line per check, fourteen in all (twelve before §14: lines 12 and 13 are new).
    1. **Setup:** App Check token, three accounts, two companies, an employee by invite.
    2. **Create:** a manager and an employee create items. Stock levels from an employee are refused with `STOCK_LEVELS_MANAGERS_ONLY`, and nothing is written.
    3. **SKU clash:** a live SKU is `SKU_TAKEN`, and an archived one `SKU_TAKEN_ARCHIVED`, in any case.
@@ -775,10 +777,24 @@ pnpm dev:web:cloud
        - one of the changes carries a note (D-086): it must be on exactly that movement, and in no event or audit entry.
 
        Before this, the check lifts its own item-limit override from line 7.
-   12. **Cleanup:** both test companies and the three accounts are deleted.
+   12. **Correcting a change (D-091):**
+       - the employee uses 5 of a new item at 10;
+       - the employee's own `correctMovement` on it is refused with `PERMISSION_DENIED`;
+       - the manager corrects it to "used 3": applied once, the quantity is 7;
+       - the same submission sent again returns `applied: false` and the same correction;
+       - a second correction (to "used 4") is refused with `ALREADY_CORRECTED`;
+       - the quantity is still 7, the item has exactly three movements, and the correction is `+2`, by the manager, pointing at the employee's change, with its note.
+   13. **The integrity job, forced once (D-092):**
+       - the check creates one more item at 4, then sets its quantity to 5 with the Admin SDK: drift on purpose, in its own company only;
+       - it forces the job (`gcloud scheduler jobs run`, through the API) and reads the job's log lines from that moment;
+       - **PASS** when a run reports that item (one ERROR line), reports no other item of the test company, and failed no company. Every other item there was changed only through the callables, so this also proves they match their movements under the real index.
+       - The job only reads: forcing it is one extra run over `pilotbin-dev`. Drift in someone else's company on `pilotbin-dev` doesn't fail the check (the job's ERROR lines for it are still worth reading).
+       - If the drift alert (§10) is set up on `pilotbin-dev`, it fires once for this run. That's expected.
+   14. **Cleanup:** both test companies and the three accounts are deleted.
 
    - Exit code 0 only if every line is `PASS`.
    - A `FAIL` detail comes from the closed allowlist (`scripts/lib/check-detail.mjs`), e.g. `(index-building)`, `(wrong-results)`, `(wins=2)`, `(quantity=9)`, `(chain-broken)`, `(note-leaked)`, `(httpStatus=403)`, `(PLAN_LIMIT_EXCEEDED)`.
+   - **Line 13's details:** `(failed=N)` (a company couldn't be checked: usually the `stockMovements (itemId, delta)` index isn't built, see §14.1), `(false-mismatch)`, `(drift-not-reported)`, `(no-integrity-run-log)` (no run line in 8 minutes: check the scheduler job), `(logs-throttled)`, `(scheduler-run)` or `(httpStatus=404)` (the job doesn't exist yet: the functions aren't deployed).
    - **`(index-building)`:** go back to 13.1 and wait. **Anything else:** tell me the line.
 4. **Delete the debug token** afterwards (§9 step 5.A.5).
 5. **If cleanup printed `FAIL`:** delete what is left by hand:
@@ -873,3 +889,50 @@ Use the cloud-dev app (13.4) with two accounts you control: a **manager** (a com
   2. **After the note commit, before the functions were redeployed:** every line passed except line 11 (the stock race), which failed with `INVALID_INPUT`. The check sends a note, and the cloud still ran the old `adjustStock`, whose strict input refused the new field. This was expected, not a fault.
   3. **After the functions were redeployed:** 12 of 12 `PASS`, the note check included.
 - **By hand:** the Update dialog, the note and History work as expected in `pilotbin-dev` (owner). The other 13.6 items were not reported line by line.
+
+## 14. Phase 4d rollout: corrections and the integrity check (D-091, D-092, 2026-10-23)
+
+Two things go out: `correctMovement` with History's Correct action (D-091), and the daily `integrityCheck` job (D-092). **Order:** the index, then the functions, then the check. The rules are unchanged. Run from the repo root, after the commits are pushed; credentials as in §11 step 1. The Cloud Scheduler API is already enabled (§11 step 2).
+
+### 14.1 The index, and wait until it's built
+
+```bash
+pnpm exec firebase deploy --project dev --only firestore:indexes
+```
+- **What it adds:** one composite index, `stockMovements (itemId ↑, delta ↑)`, for the movement sum. That makes **39**.
+- **Deletion prompt:** answer **No**, and tell me what it lists.
+
+Run this until it prints exactly one line, `39 READY`:
+```bash
+gcloud firestore indexes composite list --project pilotbin-dev --format="value(state)" | sort | uniq -c
+```
+- **Until it's built,** each company the job reads fails its sum query (`failed` > 0 in the run line, and a WARN per company); nothing is written or harmed. That's why the index goes first.
+
+### 14.2 Functions
+
+```bash
+pnpm exec firebase deploy --project dev --only functions
+```
+- **New:** the callable `correctMovement`, and the scheduled `integrityCheck`.
+- **Updated:** the existing 25 callables and `sweepTrials`.
+- **App Engine or deletion prompts:** answer **No**, and tell me (as in §11 step 4).
+- **List them:**
+  ```bash
+  pnpm exec firebase functions:list --project dev
+  gcloud scheduler jobs list --location northamerica-northeast2 --project pilotbin-dev
+  ```
+  Expect **28 functions** (26 callables, `sweepTrials`, `integrityCheck`) and two jobs: the existing `firebase-schedule-sweepTrials-northamerica-northeast2`, and `firebase-schedule-integrityCheck-northamerica-northeast2` with schedule `15 3 * * *`, time zone `UTC`, state `ENABLED`.
+
+### 14.3 The items check
+
+Run §13.5 as before; it now prints **fourteen** lines (12: corrections; 13: the integrity job, forced once).
+
+### 14.4 By hand
+
+As a manager, in the cloud-dev app (§13.4): on an item's History, **Correct** an employee's change, with a note. The correction appears at the top with the note, the original gets the "Corrected" tag, and there's no second **Correct** on it. As the employee: History shows the correction, and there's no **Correct** anywhere.
+
+### 14.5 Alerts (optional on `pilotbin-dev`)
+
+The two `integrityCheck` alerts of §10. Required in production, optional here; if you set them up on `pilotbin-dev`, the drift alert fires once for line 13 of the check.
+
+**Then tell me:** the index count line; the function count and the two scheduler lines; any prompt you answered No to; the items check output, all lines; anything by hand that didn't match.
