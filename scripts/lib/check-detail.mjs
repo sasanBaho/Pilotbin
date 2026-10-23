@@ -108,6 +108,9 @@ export const FIXED_LABELS = Object.freeze([
   'reads-allowed',
   // Stock race (D-083).
   'chain-broken',
+  // The movement note (D-086).
+  'note-missing',
+  'note-leaked',
 ]);
 
 /** What a value outside the allowlist turns into. */

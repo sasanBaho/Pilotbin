@@ -186,6 +186,12 @@ export function ItemHistory({
                     <span className="text-fg-muted"> · by {described.by}</span>
                   )}
                 </p>
+                {item.kind === 'movement' && item.movement.note !== undefined ? (
+                  // A text node: whatever it contains is shown, never interpreted (D-086).
+                  <p className="break-words text-fg-muted">
+                    <span className="font-medium">Note:</span> {item.movement.note}
+                  </p>
+                ) : null}
                 <time dateTime={new Date(item.at).toISOString()} className="text-sm text-fg-muted">
                   {formatDateTime(item.at, timeZone)}
                 </time>

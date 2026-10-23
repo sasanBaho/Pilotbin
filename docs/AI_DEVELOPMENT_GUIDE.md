@@ -72,7 +72,7 @@ Related: [PRODUCT_SPEC](PRODUCT_SPEC.md) · [ARCHITECTURE](ARCHITECTURE.md) · [
 14. Bounded arrays only; unbounded collections → subcollections. Respect 500 writes/transaction and 1 MiB doc limits.
 15. Don't delete customer data because of subscription state.
 15a. **Roles are only `employee` and `manager`.** Do not introduce admin roles, custom claims, admin callables, or admin UI (D-024); operator tasks are IAM-authenticated scripts.
-15b. **No "reason" on stock movements** (D-025): do not add reason/note fields or UI to adjustments.
+15b. **Movement notes** (D-086, replacing D-025): a stock movement may carry one optional `note` (plain single-line text, at most 200 characters). It is stored on the movement only: never copy it into audit entries, Activity, events or logs, and always render it as text. Add no other free-text field to movements.
 15c. **Procurement state** (`items.procurement`, request status, `uniq/openreq_*`, history, delivery movement) changes only inside the request transactions (`reportLowStock`, `markOrdered`, `receiveItem`, …); never write `items.procurement` elsewhere. Any member may receive and adjust stock; only managers order, reject, or edit arrival estimates.
 
 ### Firestore discipline

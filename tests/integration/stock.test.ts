@@ -224,6 +224,46 @@ describe('adjustStock over the wire', () => {
   });
 });
 
+describe('the note (D-086)', () => {
+  it('is stored as written on the movement, markup included, and appears in no audit entry or event', async () => {
+    const id = await newItem(10, 4);
+    const note = 'Spilled <b>two</b> <script>alert(1)</script> & more';
+    const requestId = crypto.randomUUID();
+    const res = await adjust(id, { mode: 'delta', delta: -6, note }, actors.bob.idToken, requestId);
+    expect(res.status).toBe(200);
+    // A retry with another note changes nothing.
+    await adjust(
+      id,
+      { mode: 'delta', delta: -6, note: 'Changed my mind' },
+      actors.bob.idToken,
+      requestId,
+    );
+    const [movement] = await manual(id);
+    expect(movement?.note).toBe(note);
+    // Members read it back as it is.
+    const bob = env.authenticatedContext(actors.bob.uid, { email_verified: true }).firestore();
+    const read = await getDocs(collection(bob, `${A}/stockMovements`));
+    expect(read.docs.map((d) => d.get('note') as unknown)).toContain(note);
+    // The change crossed the minimum: an event was written, and like every audit entry it
+    // holds no part of the note.
+    const events = await adminList(`${A}/events`);
+    expect(events).toHaveLength(1);
+    const elsewhere = JSON.stringify([events, await adminList(`${A}/auditLog`)]);
+    expect(elsewhere).not.toContain('Spilled');
+    expect(elsewhere).not.toContain('Changed my mind');
+  });
+
+  it('a note over 200 characters, or with control characters, is refused and nothing is written', async () => {
+    const id = await newItem(10, null);
+    for (const note of ['a'.repeat(201), 'bell\u0007']) {
+      expect(codeOf(await adjust(id, { mode: 'delta', delta: -1, note }, actors.bob.idToken))).toBe(
+        'INVALID_INPUT',
+      );
+    }
+    expect(await manual(id)).toEqual([]);
+  });
+});
+
 describe('concurrency (TEST_STRATEGY §6, D-083)', () => {
   it(
     `${String(RACERS)} parallel "used 1" on 100: exactly ${String(100 - RACERS)} left, ${String(RACERS)} movements in one unbroken chain`,

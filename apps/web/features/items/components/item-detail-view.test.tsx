@@ -274,34 +274,33 @@ describe('archive and restore (managers)', () => {
   });
 });
 
-describe('stock (D-084)', () => {
-  const stockButtons = () =>
-    screen.queryAllByRole('button', { name: /^(Used|Add stock|Set counted quantity)$/ });
+describe('stock (D-084, D-087)', () => {
+  const update = () => screen.queryByRole('button', { name: 'Update' });
   const inStock = () => screen.getByRole('region', { name: 'Stock' });
 
-  it('every member of a company with full access gets the three buttons', async () => {
+  it('every member of a company with full access gets the Update button', async () => {
     const employee = await renderView('employee');
-    expect(stockButtons()).toHaveLength(3);
+    expect(update()).not.toBeNull();
     await expectNoAxeViolations(employee.container);
     employee.unmount();
     await renderView('manager');
-    expect(stockButtons()).toHaveLength(3);
+    expect(update()).not.toBeNull();
   });
 
   it('archived items and read-only companies get the notice instead', async () => {
     state.item = itemDoc({ status: 'archived' });
     const archived = await renderView('employee');
-    expect(stockButtons()).toEqual([]);
+    expect(update()).toBeNull();
     expect(screen.getByText(DETAIL_MESSAGES.archived)).toBeTruthy();
     archived.unmount();
     state.item = itemDoc();
     const readOnly = await renderView('employee', entitlement('read_only'));
-    expect(stockButtons()).toEqual([]);
+    expect(update()).toBeNull();
     expect(screen.getByRole('alert').textContent).toBe(STOCK_MESSAGES.readOnly);
     await expectNoAxeViolations(readOnly.container);
   });
 
-  it('a saved change updates the quantity and the status pill from the result, with no read', async () => {
+  it('a save updates the quantity, the status pill and History from the result, with no read', async () => {
     state.adjust.mockResolvedValue({
       movementId: `mv_${'A'.repeat(20)}`,
       applied: true,
@@ -315,9 +314,9 @@ describe('stock (D-084)', () => {
     expect(inStock().textContent).toContain('3 each');
     expect(within(inStock()).getByText('Low stock')).toBeTruthy();
     const reads = state.reads;
-    fireEvent.click(screen.getByRole('button', { name: 'Add stock' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
     const dialog = within(screen.getByRole('dialog'));
-    fireEvent.change(dialog.getByRole('textbox'), { target: { value: '5' } });
+    fireEvent.change(dialog.getByLabelText('Quantity'), { target: { value: '8' } });
     await act(async () => {
       fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
       await Promise.resolve();
@@ -328,30 +327,28 @@ describe('stock (D-084)', () => {
     expect(within(inStock()).getAllByText('In stock')).toHaveLength(2);
     expect(screen.getByText('Added 5 each. Now 8 each.')).toBeTruthy();
     expect(state.reads).toBe(reads);
-    // History gets the new movement from the result, at the top, without a read.
     const history = screen.getByRole('region', { name: 'History (stub)' });
     expect(within(history).getByText(`movement:mv_${'A'.repeat(20)}`)).toBeTruthy();
   });
 
-  it('"Count again" reads the item once, quietly, and the page follows', async () => {
+  it('a conflict reads the item once, quietly, and the page follows', async () => {
     state.adjust.mockRejectedValueOnce(new Error('QUANTITY_CHANGED [409]'));
     await renderView('employee');
-    fireEvent.click(screen.getByRole('button', { name: 'Set counted quantity' }));
-    await act(async () => {
-      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
-      await Promise.resolve();
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Quantity'), { target: { value: '2' } });
     const reads = state.reads;
     state.item = itemDoc({ quantity: 1 });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Count again' }));
+      fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+      await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
     });
     expect(state.reads).toBe(reads + 1);
     expect(inStock().textContent).toContain('1 each');
     expect(screen.queryByText('Loading the item…')).toBeNull();
-    expect(within(screen.getByRole('dialog')).getByText(/· 1 each in stock/)).toBeTruthy();
+    expect(dialog.getByText(/changed to 1 each/)).toBeTruthy();
   });
 });
 

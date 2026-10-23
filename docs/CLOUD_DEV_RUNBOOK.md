@@ -759,13 +759,14 @@ pnpm dev:web:cloud
        - the manager and the employee each use 1, six times, at the same time, on an item at 20 with a minimum of 10;
        - exactly 8 must be left;
        - the 12 movements must form one unbroken chain from 20 to 8;
-       - there must be exactly one `item.low_stock` event, for the movement from 11 to 10.
+       - there must be exactly one `item.low_stock` event, for the movement from 11 to 10;
+       - one of the changes carries a note (D-086): it must be on exactly that movement, and in no event or audit entry.
 
        Before this, the check lifts its own item-limit override from line 7.
    12. **Cleanup:** both test companies and the three accounts are deleted.
 
    - Exit code 0 only if every line is `PASS`.
-   - A `FAIL` detail comes from the closed allowlist (`scripts/lib/check-detail.mjs`), e.g. `(index-building)`, `(wrong-results)`, `(wins=2)`, `(quantity=9)`, `(chain-broken)`, `(httpStatus=403)`, `(PLAN_LIMIT_EXCEEDED)`.
+   - A `FAIL` detail comes from the closed allowlist (`scripts/lib/check-detail.mjs`), e.g. `(index-building)`, `(wrong-results)`, `(wins=2)`, `(quantity=9)`, `(chain-broken)`, `(note-leaked)`, `(httpStatus=403)`, `(PLAN_LIMIT_EXCEEDED)`.
    - **`(index-building)`:** go back to 13.1 and wait. **Anything else:** tell me the line.
 4. **Delete the debug token** afterwards (§9 step 5.A.5).
 5. **If cleanup printed `FAIL`:** delete what is left by hand:

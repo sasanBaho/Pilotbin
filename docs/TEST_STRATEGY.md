@@ -264,6 +264,15 @@ Stress variants (nightly): 500–1,000 operations across 50 items; record retry 
 - **Another member's change:** an employee adds a category through the callable. Within two minutes, the manager's Add item doesn't show it (the copy is used as it is). After the page clock moves forward two minutes, it does.
 - **Unit and component tests:** the copy's age and refresh, shared reads, a failed refresh, updates with no copy in memory, every Catalog action, and Filter by.
 
+**Implemented (2026-10-23):** journey 4 now uses the single Update dialog (D-087) and the note (D-086), at both widths:
+- **An employee** sets 12 to 10 with a note.
+- **A manager** adds 3 without one, then confirms.
+- **History** shows all three, the note under its entry.
+- **A save that meets someone else's change** is resolved once with "Apply my change to the new quantity" and once with "Keep my total".
+- **A double tap** sends one request.
+
+The 4b description below is kept for its history.
+
 **Implemented (2026-10-22):** journey 4, stock part 4b, in `tests/e2e/journey-4-stock.e2e.test.ts` (D-084):
 - **An employee** records "Used 2" on an item's page: the three buttons sit in one row, each at least 48 px tall; the field has a decimal keypad; the live line reads "12 box → 10 box"; the notice is announced; and Firestore holds the quantity and one movement by the employee.
 - **A manager** adds 5.

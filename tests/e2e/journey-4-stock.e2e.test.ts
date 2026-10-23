@@ -22,10 +22,11 @@ import { axeViolations, pageWidths, PASSWORD } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
- * E2E journey 4, stock part (TEST_STRATEGY §9, D-084, D-085): on an item's page an employee
- * records stock used and a manager adds stock; a count that conflicts with someone else's change
- * offers "Count again" and "Save anyway"; a double tap on Save makes one movement; History shows
- * managers the audit entries and movements, employees the movements only. Real browser, real
+ * E2E journey 4, stock part (TEST_STRATEGY §9, D-085, D-086, D-087): on an item's page the one
+ * Update dialog records stock used (with a note), added and confirmed; a save that meets someone
+ * else's change offers "Apply my change to the new quantity" and "Keep my total"; a double tap on
+ * Save makes one movement; History shows managers the audit entries and movements, employees the
+ * movements only, each note under its entry. Real browser, real
  * static export, test emulators only.
  */
 let env: RulesTestEnvironment;
@@ -124,7 +125,31 @@ async function setup(name: string): Promise<Setup> {
 async function openItem(page: Page, s: Setup) {
   await page.goto(`${site.url}/c/items/item/?item=${s.itemId}&company=${s.companyId}`);
   await page.getByRole('heading', { level: 1, name: 'Tiramisu' }).waitFor();
-  await page.getByRole('button', { name: 'Used' }).waitFor();
+  await page.getByRole('button', { name: 'Update' }).waitFor();
+}
+
+/** Opens Update, types the quantity (and a note), and saves with the button's own label. */
+async function update(page: Page, quantity: string, note?: string) {
+  await page.getByRole('button', { name: 'Update' }).click();
+  await dialog(page).getByLabel('Quantity').fill(quantity);
+  if (note !== undefined) await dialog(page).getByLabel('Note (optional)').fill(note);
+  await dialog(page)
+    .getByRole('button', { name: /^(Save|Confirm)$/ })
+    .click();
+}
+
+const historyList = (p: Page) => p.getByRole('list', { name: 'History, newest first' });
+/** Each History entry's lines: the sentence, and the note when there is one. */
+async function historyLines(p: Page): Promise<string[][]> {
+  await historyList(p).waitFor();
+  const items = historyList(p).getByRole('listitem');
+  const out: string[][] = [];
+  for (let i = 0; i < (await items.count()); i += 1) {
+    out.push(
+      (await items.nth(i).locator('p').allTextContents()).map((t) => t.replace(/\s+/g, ' ').trim()),
+    );
+  }
+  return out;
 }
 
 async function adminItem(s: Setup) {
@@ -147,208 +172,208 @@ const stock = (page: Page) => page.getByRole('region', { name: 'Stock', exact: t
 const notice = (page: Page, text: string) =>
   page.getByRole('status').filter({ hasText: text }).waitFor();
 
-describe.each(Object.entries(VIEWPORTS))('journey 4 (stock, 4b) on %s', (name, viewport) => {
-  const contexts: BrowserContext[] = [];
-  const pages: Page[] = [];
-  let blocked: string[][] = [];
+describe.each(Object.entries(VIEWPORTS))(
+  'journey 4 (stock: Update, note, History) on %s',
+  (name, viewport) => {
+    const contexts: BrowserContext[] = [];
+    const pages: Page[] = [];
+    let blocked: string[][] = [];
 
-  async function newPage(): Promise<Page> {
-    const context = await browser.newContext({ viewport });
-    blocked.push(await guardNetwork(context));
-    contexts.push(context);
-    const page = await context.newPage();
-    pages.push(page);
-    return page;
-  }
-
-  beforeEach(async () => {
-    await env.clearFirestore();
-    await clearAuth();
-    await seedConfig(env);
-    blocked = [];
-  });
-
-  afterEach(async (testContext) => {
-    if (testContext.task.result?.state === 'fail') {
-      mkdirSync(`${REPO_ROOT}coverage/e2e`, { recursive: true });
-      for (const [i, page] of pages.entries()) {
-        await page.screenshot({
-          path: `${REPO_ROOT}coverage/e2e/${name}-${testContext.task.name.replace(/\W+/g, '-')}-${String(i)}.png`,
-          fullPage: true,
-        });
-      }
+    async function newPage(): Promise<Page> {
+      const context = await browser.newContext({ viewport });
+      blocked.push(await guardNetwork(context));
+      contexts.push(context);
+      const page = await context.newPage();
+      pages.push(page);
+      return page;
     }
-    for (const context of contexts.splice(0)) await context.close();
-    pages.length = 0;
-  });
 
-  it('an employee records stock used; a manager adds stock', async () => {
-    const s = await setup(name);
-    const page = await newPage();
-    await login(page, s.employeeEmail);
-    await openItem(page, s);
-    // One row of three, each at least 48 px tall.
-    const boxes = await Promise.all(
-      ['Used', 'Add stock', 'Set counted quantity'].map((label) =>
-        page.getByRole('button', { name: label }).boundingBox(),
-      ),
-    );
-    const tops = new Set(boxes.map((b) => Math.round(b?.y ?? -1)));
-    expect(tops.size).toBe(1);
-    for (const box of boxes) expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
-
-    await page.getByRole('button', { name: 'Used' }).click();
-    const field = dialog(page).getByLabel('How many box were used?');
-    expect(await field.getAttribute('inputmode')).toBe('decimal');
-    await dialog(page).getByRole('button', { name: 'One more' }).click();
-    await dialog(page).getByText('12 box → 10 box').waitFor();
-    expect(await axeViolations(page)).toEqual([]);
-    const [scrollWidth, clientWidth] = await pageWidths(page);
-    expect(scrollWidth).toBe(clientWidth);
-    await dialog(page).getByRole('button', { name: 'Save' }).click();
-    await notice(page, 'Used 2 box. Now 10 box.');
-    await expect.poll(() => stock(page).innerText()).toMatch(/10\s*box/);
-    expect(await adminItem(s)).toMatchObject({ quantity: 10, lowStock: false });
-    const [used] = await manualMovements(s);
-    expect(used).toMatchObject({ delta: -2, mode: 'delta', performedBy: s.employee.uid });
-
-    const managerPage = await newPage();
-    await login(managerPage, s.managerEmail);
-    await openItem(managerPage, s);
-    await managerPage.getByRole('button', { name: 'Add stock' }).click();
-    await dialog(managerPage).getByLabel('How many box to add?').fill('5');
-    await dialog(managerPage).getByText('10 box → 15 box').waitFor();
-    await dialog(managerPage).getByRole('button', { name: 'Save' }).click();
-    await notice(managerPage, 'Added 5 box. Now 15 box.');
-    expect((await adminItem(s))['quantity']).toBe(15);
-    expect(await manualMovements(s)).toHaveLength(2);
-    for (const list of blocked) expect(list).toEqual([]);
-  });
-
-  it('a count that conflicts: "Count again" starts from the new quantity; "Save anyway" saves', async () => {
-    const s = await setup(name);
-    const page = await newPage();
-    await login(page, s.managerEmail);
-    await openItem(page, s);
-
-    // Someone else uses 1 while the manager counts.
-    await page.getByRole('button', { name: 'Set counted quantity' }).click();
-    await call(
-      'adjustStock',
-      {
-        companyId: s.companyId,
-        itemId: s.itemId,
-        requestId: crypto.randomUUID(),
-        mode: 'delta',
-        delta: -1,
-      },
-      s.employee.idToken,
-    );
-    await dialog(page).getByLabel('How many box did you count?').fill('14');
-    await dialog(page).getByRole('button', { name: 'Save' }).click();
-    await dialog(page)
-      .getByText(
-        'The stock of “Tiramisu” changed while you were counting. Count again from the new quantity, or save 14 box anyway.',
-      )
-      .waitFor();
-    expect(await axeViolations(page)).toEqual([]);
-    await dialog(page).getByRole('button', { name: 'Count again' }).click();
-    await dialog(page).getByText('Tiramisu · 11 box in stock').waitFor();
-    await dialog(page).getByLabel('How many box did you count?').fill('13');
-    await dialog(page).getByRole('button', { name: 'Save' }).click();
-    await notice(page, 'Counted 13 box (was 11 box). Now 13 box.');
-
-    // Again, and this time "Save anyway".
-    await page.getByRole('button', { name: 'Set counted quantity' }).click();
-    await call(
-      'adjustStock',
-      {
-        companyId: s.companyId,
-        itemId: s.itemId,
-        requestId: crypto.randomUUID(),
-        mode: 'delta',
-        delta: 2,
-      },
-      s.employee.idToken,
-    );
-    await dialog(page).getByLabel('How many box did you count?').fill('12');
-    await dialog(page).getByRole('button', { name: 'Save' }).click();
-    await dialog(page).getByRole('button', { name: 'Save anyway' }).click();
-    await notice(page, 'Counted 12 box (was 15 box). Now 12 box.');
-    expect((await adminItem(s))['quantity']).toBe(12);
-    const counts = (await manualMovements(s)).filter((m) => m.mode === 'set');
-    expect(counts.map((m) => m.newQuantity).sort()).toEqual([12, 13]);
-    for (const list of blocked) expect(list).toEqual([]);
-  });
-
-  it('History: newest first; managers also see the audit entries, employees only movements', async () => {
-    const s = await setup(name);
-    await call(
-      'updateItem',
-      {
-        companyId: s.companyId,
-        id: s.itemId,
-        expectedVersion: 1,
-        changes: { description: 'Coffee-soaked layers' },
-      },
-      s.manager.idToken,
-    );
-    const page = await newPage();
-    await login(page, s.employeeEmail);
-    await openItem(page, s);
-    const history = (p: Page) => p.getByRole('list', { name: 'History, newest first' });
-    const lines = async (p: Page) =>
-      (await history(p).getByRole('listitem').locator('p').allTextContents()).map((t) =>
-        t.replace(/\s+/g, ' ').trim(),
-      );
-    await history(page).waitFor();
-    expect(await lines(page)).toEqual(['Morgan Manager added the item “Tiramisu” (12 box)']);
-    await page.getByRole('button', { name: 'Used' }).click();
-    await dialog(page).getByRole('button', { name: 'Save' }).click();
-    await notice(page, 'Used 1 box. Now 11 box.');
-    // At the top at once, from the result (no read), and read back after a reload.
-    expect((await lines(page))[0]).toBe('Bob Employee used 1 box of “Tiramisu” (12 → 11)');
-    await page.reload();
-    await history(page).waitFor();
-    expect(await lines(page)).toEqual([
-      'Bob Employee used 1 box of “Tiramisu” (12 → 11)',
-      'Morgan Manager added the item “Tiramisu” (12 box)',
-    ]);
-    expect(await axeViolations(page)).toEqual([]);
-
-    const managerPage = await newPage();
-    await login(managerPage, s.managerEmail);
-    await openItem(managerPage, s);
-    await history(managerPage).waitFor();
-    expect(await lines(managerPage)).toEqual([
-      'Bob Employee used 1 box of “Tiramisu” (12 → 11)',
-      'Morgan Manager updated the item “Tiramisu”: description',
-      'Morgan Manager added the item “Tiramisu” (12 box)',
-    ]);
-    // Each entry carries its date and time.
-    expect(await history(managerPage).locator('time').count()).toBe(3);
-    for (const list of blocked) expect(list).toEqual([]);
-  });
-
-  it('a double tap on Save makes one movement', async () => {
-    const s = await setup(name);
-    const page = await newPage();
-    await login(page, s.employeeEmail);
-    await openItem(page, s);
-    // Every adjustStock request the page sends, and whether each has finished.
-    const sent: Array<Promise<unknown>> = [];
-    page.on('request', (request) => {
-      if (request.url().includes('/adjustStock')) {
-        sent.push(request.response().catch(() => null));
-      }
+    beforeEach(async () => {
+      await env.clearFirestore();
+      await clearAuth();
+      await seedConfig(env);
+      blocked = [];
     });
-    await page.getByRole('button', { name: 'Used' }).click();
-    await dialog(page).getByRole('button', { name: 'Save' }).dblclick();
-    await notice(page, 'Used 1 box. Now 11 box.');
-    await Promise.all(sent);
-    expect(sent).toHaveLength(1);
-    expect(await manualMovements(s)).toHaveLength(1);
-    expect((await adminItem(s))['quantity']).toBe(11);
-    for (const list of blocked) expect(list).toEqual([]);
-  });
-});
+
+    afterEach(async (testContext) => {
+      if (testContext.task.result?.state === 'fail') {
+        mkdirSync(`${REPO_ROOT}coverage/e2e`, { recursive: true });
+        for (const [i, page] of pages.entries()) {
+          await page.screenshot({
+            path: `${REPO_ROOT}coverage/e2e/${name}-${testContext.task.name.replace(/\W+/g, '-')}-${String(i)}.png`,
+            fullPage: true,
+          });
+        }
+      }
+      for (const context of contexts.splice(0)) await context.close();
+      pages.length = 0;
+    });
+
+    it('an employee uses stock with a note, a manager adds stock without one, then confirms; all in History', async () => {
+      const s = await setup(name);
+      const page = await newPage();
+      await login(page, s.employeeEmail);
+      await openItem(page, s);
+      const box = await page.getByRole('button', { name: 'Update' }).boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
+
+      await page.getByRole('button', { name: 'Update' }).click();
+      const quantity = dialog(page).getByLabel('Quantity');
+      expect(await quantity.inputValue()).toBe('12');
+      expect(await quantity.getAttribute('inputmode')).toBe('decimal');
+      await dialog(page).getByText('Confirm quantity 12 box').waitFor();
+      await dialog(page).getByRole('button', { name: 'One less' }).click();
+      await dialog(page).getByRole('button', { name: 'One less' }).click();
+      await dialog(page).getByText('Used 2 box: 12 → 10 box').waitFor();
+      await dialog(page).getByLabel('Note (optional)').fill('Spilled two');
+      await dialog(page).getByText('11/200').waitFor();
+      expect(await axeViolations(page)).toEqual([]);
+      const [scrollWidth, clientWidth] = await pageWidths(page);
+      expect(scrollWidth).toBe(clientWidth);
+      await dialog(page).getByRole('button', { name: 'Save' }).click();
+      await notice(page, 'Used 2 box. Now 10 box.');
+      await expect.poll(() => stock(page).innerText()).toMatch(/10\s*box/);
+      const [used] = await manualMovements(s);
+      expect(used).toMatchObject({
+        mode: 'set',
+        delta: -2,
+        note: 'Spilled two',
+        performedBy: s.employee.uid,
+      });
+
+      const managerPage = await newPage();
+      await login(managerPage, s.managerEmail);
+      await openItem(managerPage, s);
+      await update(managerPage, '13');
+      await notice(managerPage, 'Added 3 box. Now 13 box.');
+      await update(managerPage, '13');
+      await notice(managerPage, 'Confirmed 13 box.');
+      await managerPage.reload();
+      expect((await historyLines(managerPage)).slice(0, 3)).toEqual([
+        ['Morgan Manager confirmed “Tiramisu”: 13 box'],
+        ['Morgan Manager added 3 box to “Tiramisu” (10 → 13)'],
+        ['Bob Employee used 2 box of “Tiramisu” (12 → 10)', 'Note: Spilled two'],
+      ]);
+      const all = await manualMovements(s);
+      expect(all.filter((m) => m.note !== undefined)).toHaveLength(1);
+      expect(all.find((m) => m.delta === 0)).toMatchObject({ mode: 'set', newQuantity: 13 });
+      for (const list of blocked) expect(list).toEqual([]);
+    });
+
+    it('someone changed it meanwhile: "Apply my change to the new quantity", then "Keep my total"', async () => {
+      const s = await setup(name);
+      const page = await newPage();
+      await login(page, s.managerEmail);
+      await openItem(page, s);
+      const useOne = () =>
+        call(
+          'adjustStock',
+          {
+            companyId: s.companyId,
+            itemId: s.itemId,
+            requestId: crypto.randomUUID(),
+            mode: 'delta',
+            delta: -1,
+          },
+          s.employee.idToken,
+        );
+
+      // Opened at 12; the employee takes it to 11; the manager meant +2.
+      await page.getByRole('button', { name: 'Update' }).click();
+      await useOne();
+      await dialog(page).getByLabel('Quantity').fill('14');
+      await dialog(page).getByRole('button', { name: 'Save' }).click();
+      await dialog(page)
+        .getByText('The stock of “Tiramisu” changed to 11 box while you were updating it.')
+        .waitFor();
+      await dialog(page).getByText('Added 2 box: 11 → 13 box').waitFor();
+      await dialog(page).getByText('Added 3 box: 11 → 14 box').waitFor();
+      expect(await axeViolations(page)).toEqual([]);
+      await dialog(page)
+        .getByRole('button', { name: 'Apply my change to the new quantity' })
+        .click();
+      await notice(page, 'Added 2 box. Now 13 box.');
+
+      // Opened at 13; taken to 12 meanwhile; the manager keeps the total 10.
+      await page.getByRole('button', { name: 'Update' }).click();
+      await useOne();
+      await dialog(page).getByLabel('Quantity').fill('10');
+      await dialog(page).getByRole('button', { name: 'Save' }).click();
+      await dialog(page).getByRole('button', { name: 'Keep my total' }).click();
+      await notice(page, 'Used 2 box. Now 10 box.');
+      expect((await adminItem(s))['quantity']).toBe(10);
+      const mine = (await manualMovements(s)).filter((m) => m.performedBy === s.manager.uid);
+      expect(mine.map((m) => [m.mode, m.delta]).sort()).toEqual([
+        ['delta', 2],
+        ['set', -2],
+      ]);
+      for (const list of blocked) expect(list).toEqual([]);
+    });
+
+    it('History: newest first; managers also see the audit entries, employees only movements', async () => {
+      const s = await setup(name);
+      await call(
+        'updateItem',
+        {
+          companyId: s.companyId,
+          id: s.itemId,
+          expectedVersion: 1,
+          changes: { description: 'Coffee-soaked layers' },
+        },
+        s.manager.idToken,
+      );
+      const page = await newPage();
+      await login(page, s.employeeEmail);
+      await openItem(page, s);
+      expect(await historyLines(page)).toEqual([
+        ['Morgan Manager added the item “Tiramisu” (12 box)'],
+      ]);
+      await update(page, '11');
+      await notice(page, 'Used 1 box. Now 11 box.');
+      // At the top at once, from the result (no read), and read back after a reload.
+      expect((await historyLines(page))[0]).toEqual([
+        'Bob Employee used 1 box of “Tiramisu” (12 → 11)',
+      ]);
+      await page.reload();
+      expect(await historyLines(page)).toEqual([
+        ['Bob Employee used 1 box of “Tiramisu” (12 → 11)'],
+        ['Morgan Manager added the item “Tiramisu” (12 box)'],
+      ]);
+      expect(await axeViolations(page)).toEqual([]);
+
+      const managerPage = await newPage();
+      await login(managerPage, s.managerEmail);
+      await openItem(managerPage, s);
+      expect(await historyLines(managerPage)).toEqual([
+        ['Bob Employee used 1 box of “Tiramisu” (12 → 11)'],
+        ['Morgan Manager updated the item “Tiramisu”: description'],
+        ['Morgan Manager added the item “Tiramisu” (12 box)'],
+      ]);
+      expect(await historyList(managerPage).locator('time').count()).toBe(3);
+      for (const list of blocked) expect(list).toEqual([]);
+    });
+
+    it('a double tap on Save makes one movement', async () => {
+      const s = await setup(name);
+      const page = await newPage();
+      await login(page, s.employeeEmail);
+      await openItem(page, s);
+      // Every adjustStock request the page sends, and whether each has finished.
+      const sent: Array<Promise<unknown>> = [];
+      page.on('request', (request) => {
+        if (request.url().includes('/adjustStock')) {
+          sent.push(request.response().catch(() => null));
+        }
+      });
+      await page.getByRole('button', { name: 'Update' }).click();
+      await dialog(page).getByLabel('Quantity').fill('11');
+      await dialog(page).getByRole('button', { name: 'Save' }).dblclick();
+      await notice(page, 'Used 1 box. Now 11 box.');
+      await Promise.all(sent);
+      expect(sent).toHaveLength(1);
+      expect(await manualMovements(s)).toHaveLength(1);
+      expect((await adminItem(s))['quantity']).toBe(11);
+      for (const list of blocked) expect(list).toEqual([]);
+    });
+  },
+);

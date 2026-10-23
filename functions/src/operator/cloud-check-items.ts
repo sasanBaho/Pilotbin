@@ -77,7 +77,7 @@ export const CHECKS = {
   outsider: 'a member of another company reads no item, list or movement',
   forged: 'forged ID tokens (rewritten claims, or unsigned) read nothing',
   stock:
-    'adjustStock from two users at once: the exact quantity, one unbroken movement chain, one low-stock event at the crossing',
+    'adjustStock from two users at once: the exact quantity, one unbroken movement chain, one low-stock event at the crossing, a note on its movement only',
 } as const;
 
 interface User {
@@ -539,6 +539,7 @@ async function main(): Promise<void> {
       });
       if (made !== true) return made;
       const itemId = ids['Stock race'] ?? '';
+      const note = `cloud check note ${runId}`;
       const useOne = async (user: User) => {
         for (let i = 0; i < STOCK_USES; i += 1) {
           const res = await call('adjustStock', user, {
@@ -547,6 +548,8 @@ async function main(): Promise<void> {
             requestId: randomUUID(),
             mode: 'delta',
             delta: -1,
+            // D-086: one change carries a note, which must stay on its movement.
+            ...(user === users.manager && i === 0 ? { note } : {}),
           });
           if (res.status !== 200) return responseDetail(res);
         }
@@ -586,11 +589,23 @@ async function main(): Promise<void> {
           .doc(movementId)
           .get()
       ).data();
-      return (
-        (crossing?.['previousQuantity'] === STOCK_MIN + 1 &&
-          crossing['newQuantity'] === STOCK_MIN) ||
-        fixedDetail('wrong-event')
-      );
+      if (
+        crossing?.['previousQuantity'] !== STOCK_MIN + 1 ||
+        crossing['newQuantity'] !== STOCK_MIN
+      ) {
+        return fixedDetail('wrong-event');
+      }
+      // The note is on exactly one movement, and in no event or audit entry (D-086).
+      if (manual.filter((m) => m['note'] === note).length !== 1) return fixedDetail('note-missing');
+      const elsewhere = JSON.stringify([
+        (await jobCompanyCollection(companies.a as CompanyId, 'events').get()).docs.map((d) =>
+          d.data(),
+        ),
+        (await jobCompanyCollection(companies.a as CompanyId, 'auditLog').get()).docs.map((d) =>
+          d.data(),
+        ),
+      ]);
+      return !elsewhere.includes(note) || fixedDetail('note-leaked');
     });
   } finally {
     let cleaned = true;

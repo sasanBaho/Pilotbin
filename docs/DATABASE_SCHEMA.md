@@ -187,7 +187,8 @@ Access: **R(member)**, **W server**. `quantity`/`lowStock` change **only** insid
 | `itemId` | string | |
 | `itemName`, `unit` | string | snapshots at time of movement |
 | `previousQuantity`, `newQuantity`, `delta` | number | `newQuantity = previousQuantity + delta` (after rounding) |
-| `source` | `{ type: 'manual'\|'delivery'\|'import'\|'initial'\|'correction', refId?: string }` | `refId` = purchase request ID (delivery) / import job ID / corrected movement ID. **There is no `reason` field (D-025).** |
+| `source` | `{ type: 'manual'\|'delivery'\|'import'\|'initial'\|'correction', refId?: string }` | `refId` = purchase request ID (delivery) / import job ID / corrected movement ID. |
+| `note?` | string | what the person wrote (D-086): plain single-line text, 1–200 characters. Only here: never in audit entries, Activity, events or logs. Replaces D-025's "no reason field". |
 | `mode?` | `'delta'\|'set'` | how the user entered it (manual) |
 | `performedBy`, `performedByName` | string | |
 | `requestId` | string | idempotency key (movement ID derived deterministically from `(uid, requestId)`) |

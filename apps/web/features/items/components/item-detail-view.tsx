@@ -203,12 +203,12 @@ export function ItemDetailView() {
                   precision: loaded.item.precision,
                   quantity: loaded.item.quantity,
                 }}
-                onResult={(result, mode) => {
+                onSaved={({ result, mode, note }) => {
                   setNotice(null);
                   patch({ quantity: result.quantity, lowStock: result.lowStock });
                   if (result.applied) {
                     setAdded((list) => [
-                      justMade(result, mode, loaded.item, id ?? '', uid, myName),
+                      justMade(result, mode, note, loaded.item, id ?? '', uid, myName),
                       ...list,
                     ]);
                   }
@@ -291,6 +291,7 @@ export function ItemDetailView() {
 function justMade(
   result: AdjustStockResult,
   mode: 'delta' | 'set',
+  note: string | undefined,
   item: ItemDoc,
   itemId: string,
   uid: string,
@@ -314,6 +315,7 @@ function justMade(
       performedBy: uid,
       performedByName: name.slice(0, 80),
       requestId: '',
+      ...(note === undefined ? {} : { note }),
       createdAt: Timestamp.fromMillis(at),
     },
   };

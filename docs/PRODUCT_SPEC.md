@@ -192,7 +192,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 | ID | Requirement | Pri |
 |---|---|---|
 | FR-STK-01 | Two adjustment modes: **delta** ("−2") and **set** ("counted 14"). | M |
-| FR-STK-02 | Every change creates an immutable movement: company, item, previous quantity, new quantity, delta, user, server timestamp, and source (manual, delivery, import, initial, correction) with source reference. **No "reason" field exists** (D-025). | M |
+| FR-STK-02 | Every change creates an immutable movement: company, item, previous quantity, new quantity, delta, user, server timestamp, and source (manual, delivery, import, initial, correction) with source reference, and an optional note (plain text, at most 200 characters) stored on the movement only (D-086, replacing D-025's "no reason field"). | M |
 | FR-STK-03 | Adjustments are atomic server-side transactions; the item quantity and movement are written together or not at all. | M |
 | FR-STK-04 | Idempotency key per client submission so retries/double taps don't double-apply. | M |
 | FR-STK-05 | Quantity may not go negative unless the company enables "allow negative stock" (default off). | M |

@@ -62,6 +62,8 @@ async function readAllowNegative(tx: Transaction, context: CompanyContext): Prom
  * change at the item's precision, writes `quantity`, `lowStock`, `updatedAt` and `updatedBy`
  * (never `version`: an open edit form stays valid), creates the movement, and, when the change
  * makes the item low, the one `item.low_stock` event. No audit entry: the movement is the record.
+ * An optional note goes on the movement only (D-086): never into an event, an audit entry or a
+ * log line.
  *
  * - A retry (same person, same requestId) returns the movement it made and writes nothing.
  * - A change applies to the quantity inside the transaction, so parallel changes never lose
@@ -145,6 +147,7 @@ export async function adjustStock(
         performedBy: context.uid,
         performedByName: (context.displayName ?? '').slice(0, 80),
         requestId: input.requestId,
+        ...(input.note === undefined ? {} : { note: input.note }),
         createdAt: now,
       });
       if (becomesLow(item.quantity, outcome.newQuantity, item.minQuantity)) {

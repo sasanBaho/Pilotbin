@@ -26,12 +26,16 @@ describe('describeMovement', () => {
     [{}, 'used 2 box of “Tiramisu” (12 → 10)'],
     [{ previousQuantity: 10, newQuantity: 15, delta: 5 }, 'added 5 box to “Tiramisu” (10 → 15)'],
     [
-      { mode: 'set' as const, previousQuantity: 15, newQuantity: 14, delta: -1 },
-      'counted “Tiramisu”: 14 box (was 15)',
+      { mode: 'set' as const, previousQuantity: 12, newQuantity: 11, delta: -1 },
+      'used 1 box of “Tiramisu” (12 → 11)',
     ],
     [
-      { mode: 'set' as const, previousQuantity: 15, newQuantity: 15, delta: 0 },
-      'counted “Tiramisu”: 15 box, no change',
+      { mode: 'set' as const, previousQuantity: 12, newQuantity: 15, delta: 3 },
+      'added 3 box to “Tiramisu” (12 → 15)',
+    ],
+    [
+      { mode: 'set' as const, previousQuantity: 12, newQuantity: 12, delta: 0 },
+      'confirmed “Tiramisu”: 12 box',
     ],
     [
       {

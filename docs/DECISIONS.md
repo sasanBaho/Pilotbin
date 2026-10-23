@@ -131,7 +131,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Alternatives:** Keep a claim-gated platform role with callables (larger attack surface, in-product privilege to defend).
 - **Trade-offs:** Smaller trust boundary and less code; operator actions need a trusted workstation/CI job and are less convenient. A future admin UI can be added deliberately if volume demands it.
 
-### D-025 — No "reason" on stock movements
+### D-025 — No "reason" on stock movements (superseded by D-086, 2026-10-23)
 - **Decision:** `stockMovements` have no `reason` (or note) field. Each movement records company, item, previous quantity, new quantity, delta, user, server timestamp, and `source` (`manual`, `delivery`, `import`, `initial`, `correction`) with a source reference. This supersedes the original reason requirement in the brief (owner instruction).
 - **Trade-offs:** Faster entry on the shop floor; less context when auditing. Mitigated by source/reference (e.g. the delivery's request) and attributed immutable history.
 
@@ -1153,7 +1153,7 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
     - the rate-limit refusal's seconds;
     - tenant isolation and the entitlement contract.
 
-### D-084 — Phase 4b: the item page's stock buttons (owner's spec, 2026-10-22)
+### D-084 — Phase 4b: the item page's stock buttons (owner's spec, 2026-10-22; the three buttons and the count-conflict flow replaced by D-087)
 - **Who and where:**
   - **Who:** every member, on an active item, in a company with full access.
   - **Archived items:** keep their existing archived notice and get no buttons.
@@ -1197,6 +1197,42 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
 - **Changes made on the page:** a saved stock change goes to the top of History straight from the callable's result, with no read. It shows this device's time until the next visit, and is never shown twice once read back.
 - **States:** loading (three placeholder rows hidden from screen readers, and "Loading history…"), a failed read with "Try again", "No history yet.", and the cap note.
 - **Indexes:** the two deployed with 4a. The emulator doesn't enforce indexes, so the cloud check's list queries are the real-index proof for items; History's queries are first proven on `pilotbin-dev` at rollout.
+
+### D-086 — A note on a stock movement (owner, 2026-10-23; replaces D-025)
+- **The field:** a movement may carry one optional `note`: plain single-line text, 1–200 characters. Whitespace is tidied and control and formatting characters are refused (the shared `boundedTextSchema`). It is a new optional field in `stockMovementDocSchema` and in `adjustStock`'s input. The dialog shows a visible counter ("11/200") and leaves a blank note out.
+- **Where it lives:** on the movement only. It is never copied into an audit entry (adjustments write none), Activity, an event (the `item.low_stock` payload is unchanged), or a log line (the callable wrapper logs no request data).
+- **Who sees it:** everyone who can read movements: every member. History shows it under its entry ("Note: …"), as a text node, so markup is shown and never interpreted.
+- **Retries:** a retry with the same request ID returns the first movement and keeps its note.
+- **Tests:**
+  - **Shared:** the limits and characters, and markup kept as written.
+  - **Service:** stored on the movement only; a retry keeps the first note.
+  - **The callable over the in-memory database,** with every logger and console call captured, through a save, a refusal, invalid input and an unexpected failure. The note appears in no log line.
+  - **Emulator:** a note full of markup is stored and read back as written. It appears in no audit entry or event, even when the change writes an event.
+  - **Component:** the note in History is plain text.
+  - **Cloud check:** one change in the stock race carries a note. It must be on that movement only (`note-missing`, `note-leaked`).
+- **The AI guide's rule 15b,** PRODUCT_SPEC FR-STK-02, DATABASE_SCHEMA and ARCHITECTURE are updated.
+
+### D-087 — One "Update" button on the item page (owner, 2026-10-23; replaces D-084's three buttons)
+- **The button:** one "Update" button replaces "Used", "Add stock" and "Set counted quantity".
+- **The dialog:** the same bottom sheet on phones and dialog from 640 px, with:
+  - one **Quantity** field prefilled with the quantity now;
+  - − and + steppers (never below 0) and a decimal keypad;
+  - the live line, named by the direction: "Used 1 box: 12 → 11 box", "Added 3 box: 12 → 15 box", or "Confirm quantity 12 box", with Save labelled **Confirm** in that case;
+  - the optional note (D-086).
+- **What is sent:** always a count with `expectedQuantity` (the quantity the dialog opened at). One request ID per dialog. Taps while saving are ignored.
+- **When someone changed it meanwhile** (`QUANTITY_CHANGED`): the dialog reads the item once and says what it changed to. Two choices follow, each with its result shown first:
+  - **"Apply my change to the new quantity":** the same difference applied to the quantity now, sent as a change (`mode: 'delta'`).
+  - **"Keep my total":** the count, sent without `expectedQuantity`.
+
+  A confirmation (no difference) offers only "Keep my total". If the quantity now can't be read, the dialog says so and still offers "Keep my total". Both choices keep the request ID and the note.
+- **The recorded mode,** so the later "please confirm" requests can tell a confirmation from a change:
+  - an Update save is `mode: 'set'`. A `set` movement with `delta` 0 is a confirmation; any other delta is a change made by entering the quantity;
+  - "Apply my change" is `mode: 'delta'`.
+
+  No new field is needed.
+- **The notice,** from the server's delta: "Used 2 box. Now 10 box.", "Added 3 box. Now 13 box.", "Confirmed 13 box.".
+- **History sentences** come from the recorded movement, whatever its mode: a lower quantity reads "used 1 box of “Tiramisu” (12 → 11)", a higher one "added 3 box to …", and an unchanged count "confirmed “Tiramisu”: 12 box". The note, if any, is under the entry.
+- **Unchanged on the server:** `adjustStock`'s change mode, and its tests.
 
 ## 2. Stack review: where the required stack needs care (not rejected)
 
@@ -1252,6 +1288,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-23 — D-086 and D-087 added; D-025 superseded, D-084 partly replaced:** a note on stock movements (stored on the movement only), and one "Update" button with a single Quantity field.
 - **2026-10-23 — D-085 added:** Phase 4c, an item's History (merged audit entries and movements, paging, sentences).
 - **2026-10-22 — D-084 added:** Phase 4b, the item page's stock buttons (Used, Add stock, Set counted quantity), their dialogs and messages; the adjustStock attempts pinned by a unit test.
 - **2026-10-22 — D-083 added:** Phase 4 design (owner's nine answers and four additions); 4a built: `adjustStock`, the low-stock event in the transaction, the History indexes, the stocktake rate-limit check, the cloud-check stock race, "No category".

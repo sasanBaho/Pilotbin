@@ -4,6 +4,7 @@ import { MAX_QUANTITY } from '../quantity/precision';
 import { requestIdSchema } from './common';
 import { companyIdSchema } from './ids';
 import { autoIdSchema } from './inventory';
+import { movementNoteSchema } from './movements';
 
 const quantityInput = z.number().min(-MAX_QUANTITY).max(MAX_QUANTITY);
 
@@ -26,6 +27,8 @@ export const adjustStockInputSchema = z
     delta: quantityInput.optional(),
     quantity: z.number().min(0).max(MAX_QUANTITY).optional(),
     expectedQuantity: quantityInput.optional(),
+    /** Optional, stored only on the movement (D-086). The dialog leaves a blank note out. */
+    note: movementNoteSchema.optional(),
   })
   .refine(
     (input) =>

@@ -9,7 +9,7 @@ vi.mock('../api/items-client', () => ({ adjustStock: state.adjust }));
 
 import { StockActions, type StockItem } from './stock-actions';
 
-/** The item page's stock buttons and dialogs (D-084), every state, with axe. */
+/** The item page's Update dialog (D-086, D-087), every state, with axe. */
 const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const ITEM: StockItem = {
   id: 'itemAAAAAAAAAAAAAAA1',
@@ -30,7 +30,7 @@ const result = (previousQuantity: number, newQuantity: number): AdjustStockResul
 const failure = (code: string, details?: object) =>
   Object.assign(new Error(`${code} [400]`), details === undefined ? {} : { details });
 
-const onResult = vi.fn();
+const onSaved = vi.fn();
 const onRefresh = vi.fn();
 const onEntitlementChange = vi.fn();
 
@@ -39,127 +39,149 @@ function renderActions(item: StockItem = ITEM) {
     <StockActions
       companyId={C}
       item={item}
-      onResult={onResult}
+      onSaved={onSaved}
       onRefresh={onRefresh}
       onEntitlementChange={onEntitlementChange}
     />,
   );
 }
-const open = (name: string) => {
-  fireEvent.click(screen.getByRole('button', { name }));
-  return within(screen.getByRole('dialog'));
+const dialog = () => within(screen.getByRole('dialog'));
+const open = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+  return dialog();
 };
-const field = () => screen.getByRole('textbox');
-const type = (value: string) => {
-  fireEvent.change(field(), { target: { value } });
+const quantity = () => dialog().getByLabelText<HTMLInputElement>('Quantity');
+const note = () => dialog().getByLabelText<HTMLInputElement>('Note (optional)');
+const type = (input: HTMLInputElement, value: string) => {
+  fireEvent.change(input, { target: { value } });
 };
-const save = async (label = 'Save') => {
+const press = async (name: string | RegExp) => {
   await act(async () => {
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: label }));
+    fireEvent.click(dialog().getByRole('button', { name }));
+    await Promise.resolve();
     await Promise.resolve();
   });
 };
 
 beforeEach(() => {
   state.adjust.mockReset();
-  onResult.mockReset();
+  onSaved.mockReset();
   onRefresh.mockReset();
   onEntitlementChange.mockReset();
 });
 
-describe('the buttons', () => {
-  it('three 48 px buttons in one row of three on phones', async () => {
+describe('the button and the dialog', () => {
+  it('one 48 px "Update" button; a bottom sheet on phones with the quantity prefilled', async () => {
     const { container } = renderActions();
-    const buttons = within(screen.getByRole('region', { name: 'Change the stock' })).getAllByRole(
-      'button',
-    );
-    expect(buttons.map((b) => b.textContent)).toEqual([
-      'Used',
-      'Add stock',
-      'Set counted quantity',
-    ]);
-    for (const button of buttons) expect(button.className).toContain('min-h-12');
-    expect(buttons[0]?.parentElement?.className).toContain('grid-cols-3');
+    const update = screen.getByRole('button', { name: 'Update' });
+    expect(update.className).toContain('min-h-12');
+    expect(screen.queryByRole('button', { name: 'Used' })).toBeNull();
     await expectNoAxeViolations(container);
-  });
-});
-
-describe('a dialog', () => {
-  it('"Used": the unit, a decimal keypad, steppers and the live line; a bottom sheet on phones', async () => {
-    renderActions();
-    const dialog = open('Used');
+    open();
     expect(screen.getByRole('dialog').className).toContain('max-sm:mt-auto');
-    expect(dialog.getByRole('heading', { name: 'Used' })).toBeTruthy();
-    expect(dialog.getByText('Tiramisu · 12 box in stock')).toBeTruthy();
-    const input = dialog.getByLabelText('How many box were used?');
-    expect(input.getAttribute('inputmode')).toBe('decimal');
-    expect((input as HTMLInputElement).value).toBe('1');
-    expect(dialog.getByText('12 box → 11 box')).toBeTruthy();
-    fireEvent.click(dialog.getByRole('button', { name: 'One more' }));
-    expect(dialog.getByText('12 box → 10 box')).toBeTruthy();
-    expect(input.getAttribute('aria-describedby')).toContain('preview');
-    fireEvent.click(dialog.getByRole('button', { name: 'One less' }));
-    fireEvent.click(dialog.getByRole('button', { name: 'One less' }));
-    expect((input as HTMLInputElement).value).toBe('1');
+    expect(dialog().getByRole('heading', { name: 'Update stock' })).toBeTruthy();
+    expect(dialog().getByText('Tiramisu · 12 box in stock')).toBeTruthy();
+    expect(quantity().value).toBe('12');
+    expect(quantity().getAttribute('inputmode')).toBe('decimal');
+    expect(dialog().getByText('Confirm quantity 12 box')).toBeTruthy();
+    expect(dialog().getByRole('button', { name: 'Confirm' })).toBeTruthy();
     await expectNoAxeViolations(document.body);
   });
 
-  it('"Add stock" and "Set counted quantity" start where they should', () => {
+  it('the live line names the change: "Used" lower, "Added" higher, "Confirm" unchanged', () => {
     renderActions();
-    let dialog = open('Add stock');
-    expect(dialog.getByLabelText('How many box to add?')).toBeTruthy();
-    expect(dialog.getByText('12 box → 13 box')).toBeTruthy();
-    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
-    dialog = open('Set counted quantity');
-    expect(dialog.getByLabelText<HTMLInputElement>('How many box did you count?').value).toBe('12');
-    expect(dialog.getByText('12 box → 12 box')).toBeTruthy();
+    open();
+    fireEvent.click(dialog().getByRole('button', { name: 'One less' }));
+    expect(dialog().getByText('Used 1 box: 12 → 11 box')).toBeTruthy();
+    expect(dialog().getByRole('button', { name: 'Save' })).toBeTruthy();
+    type(quantity(), '15');
+    expect(dialog().getByText('Added 3 box: 12 → 15 box')).toBeTruthy();
+    expect(quantity().getAttribute('aria-describedby')).toContain('line');
+    type(quantity(), '12');
+    expect(dialog().getByRole('button', { name: 'Confirm' })).toBeTruthy();
   });
 
-  it('a wrong amount is explained under the field, with focus; nothing is sent', async () => {
+  it('a wrong quantity is explained under the field, with focus; nothing is sent', async () => {
     renderActions();
-    open('Used');
-    type('1.5');
-    await save();
-    expect(screen.getByText('Use a whole number (this item has no decimals).')).toBeTruthy();
-    expect(field().getAttribute('aria-invalid')).toBe('true');
-    expect(document.activeElement).toBe(field());
+    open();
+    type(quantity(), '1.5');
+    await press('Save');
+    expect(dialog().getByText('Use a whole number (this item has no decimals).')).toBeTruthy();
+    expect(quantity().getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(quantity());
     expect(state.adjust).not.toHaveBeenCalled();
     await expectNoAxeViolations(document.body);
   });
 });
 
-describe('saving', () => {
-  it('"Used 2": sent as −2; the result goes to the page and the notice is announced', async () => {
-    state.adjust.mockResolvedValue(result(12, 10));
+describe('the note (D-086)', () => {
+  it('optional, at most 200 characters, with a visible counter tied to the field', async () => {
     renderActions();
-    open('Used');
-    type('2');
-    await save();
-    expect(state.adjust).toHaveBeenCalledWith(C, ITEM.id, expect.any(String), {
-      mode: 'delta',
-      delta: -2,
-    });
-    expect(onResult).toHaveBeenCalledWith(result(12, 10), 'delta');
-    expect(screen.queryByRole('dialog')).toBeNull();
-    const status = screen.getByRole('status');
-    expect(status.getAttribute('aria-live')).toBe('polite');
-    expect(status.textContent).toBe('Used 2 box. Now 10 box.');
+    open();
+    expect(note().maxLength).toBe(200);
+    expect(dialog().getByText('0/200')).toBeTruthy();
+    type(note(), 'Spilled two');
+    expect(dialog().getByText('11/200')).toBeTruthy();
+    const counterId = note().getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(counterId)?.textContent).toBe('11/200');
     await expectNoAxeViolations(document.body);
   });
 
-  it('a count sends the quantity the dialog opened at', async () => {
-    state.adjust.mockResolvedValue(result(12, 14));
+  it('is sent with the count, trimmed; a blank note is not sent', async () => {
+    state.adjust.mockResolvedValue(result(12, 10));
     renderActions();
-    open('Set counted quantity');
-    type('14');
-    await save();
+    open();
+    type(quantity(), '10');
+    type(note(), '  Spilled two ');
+    await press('Save');
     expect(state.adjust).toHaveBeenCalledWith(C, ITEM.id, expect.any(String), {
       mode: 'set',
-      quantity: 14,
+      quantity: 10,
+      expectedQuantity: 12,
+      note: 'Spilled two',
+    });
+    expect(onSaved).toHaveBeenCalledWith({
+      result: result(12, 10),
+      mode: 'set',
+      note: 'Spilled two',
+    });
+    open();
+    type(note(), '   ');
+    await press('Confirm');
+    expect(state.adjust.mock.calls[1]?.[3]).not.toHaveProperty('note');
+  });
+});
+
+describe('saving', () => {
+  it('always a count; the result goes to the page and the notice is announced', async () => {
+    state.adjust.mockResolvedValue(result(12, 13));
+    renderActions();
+    open();
+    type(quantity(), '13');
+    await press('Save');
+    expect(state.adjust).toHaveBeenCalledWith(C, ITEM.id, expect.any(String), {
+      mode: 'set',
+      quantity: 13,
       expectedQuantity: 12,
     });
-    expect(screen.getByRole('status').textContent).toBe('Counted 14 box (was 12 box). Now 14 box.');
-    expect(onResult).toHaveBeenCalledWith(result(12, 14), 'set');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const status = screen.getByRole('status');
+    expect(status.getAttribute('aria-live')).toBe('polite');
+    expect(status.textContent).toBe('Added 1 box. Now 13 box.');
+    await expectNoAxeViolations(document.body);
+  });
+
+  it('"Confirm" records the unchanged quantity and says so', async () => {
+    state.adjust.mockResolvedValue(result(12, 12));
+    renderActions();
+    open();
+    await press('Confirm');
+    expect(state.adjust.mock.calls[0]?.[3]).toEqual({
+      mode: 'set',
+      quantity: 12,
+      expectedQuantity: 12,
+    });
+    expect(screen.getByRole('status').textContent).toBe('Confirmed 12 box.');
   });
 
   it('a double tap sends once; a retry after a failure keeps the same request ID', async () => {
@@ -171,132 +193,118 @@ describe('saving', () => {
         }),
     );
     renderActions();
-    open('Add stock');
-    await save();
-    expect(screen.getByRole('alert').textContent).toBe(
+    open();
+    type(quantity(), '11');
+    await press('Save');
+    expect(dialog().getByRole('alert').textContent).toBe(
       "That didn't work. Check your connection and try again.",
     );
-    const dialog = within(screen.getByRole('dialog'));
     await act(async () => {
-      fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
-      fireEvent.click(dialog.getByRole('button', { name: /Sav/ }));
+      fireEvent.click(dialog().getByRole('button', { name: 'Save' }));
+      fireEvent.click(dialog().getByRole('button', { name: /Sav/ }));
       await Promise.resolve();
     });
     expect(state.adjust).toHaveBeenCalledTimes(2);
-    expect(dialog.getByRole('button', { name: 'Saving…' }).hasAttribute('disabled')).toBe(true);
-    const [first, second] = state.adjust.mock.calls;
-    expect(first?.[2]).toBe(second?.[2]);
+    expect(state.adjust.mock.calls[0]?.[2]).toBe(state.adjust.mock.calls[1]?.[2]);
     await act(async () => {
-      finish(result(12, 13));
+      finish(result(12, 11));
       await Promise.resolve();
     });
-    expect(screen.getByRole('status').textContent).toBe('Added 1 box. Now 13 box.');
+    expect(screen.getByRole('status').textContent).toBe('Used 1 box. Now 11 box.');
   });
 
-  it('a new dialog gets a new request ID', async () => {
-    state.adjust.mockResolvedValue(result(12, 11));
-    renderActions();
-    open('Used');
-    await save();
-    open('Used');
-    await save();
-    const [first, second] = state.adjust.mock.calls;
-    expect(first?.[2]).not.toBe(second?.[2]);
-  });
-});
-
-describe('refusals', () => {
   it('negative stock and the rate limit in plain words, focused, the dialog kept', async () => {
     state.adjust
       .mockRejectedValueOnce(failure('NEGATIVE_STOCK_NOT_ALLOWED'))
       .mockRejectedValueOnce(failure('RATE_LIMITED', { retryAfterSeconds: 42 }));
     renderActions();
-    open('Used');
-    type('20');
-    await save();
-    const alert = screen.getByRole('alert');
-    expect(alert.textContent).toBe(
-      "There isn't that much “Tiramisu” in stock: this would take it below 0. Check the amount, or set the counted quantity instead.",
-    );
+    open();
+    type(quantity(), '0');
+    await press('Save');
+    const alert = dialog().getByRole('alert');
+    expect(alert.textContent).toContain('this would take it below 0');
     expect(document.activeElement).toBe(alert);
     await expectNoAxeViolations(document.body);
-    await save();
-    expect(screen.getByRole('alert').textContent).toBe(
+    await press('Save');
+    expect(dialog().getByRole('alert').textContent).toBe(
       'Too many attempts. Try again in 42 seconds.',
     );
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    expect(onResult).not.toHaveBeenCalled();
-  });
-
-  it('a read-only refusal re-reads the access mode', async () => {
-    state.adjust.mockRejectedValue(failure('ENTITLEMENT_READ_ONLY'));
-    renderActions();
-    open('Used');
-    await save();
-    expect(onEntitlementChange).toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
   });
 });
 
-describe('a count that conflicts (QUANTITY_CHANGED)', () => {
-  it('"Save anyway" sends the count again without the expected quantity, same request ID', async () => {
-    state.adjust
-      .mockRejectedValueOnce(failure('QUANTITY_CHANGED'))
-      .mockResolvedValueOnce(result(9, 14));
+describe('when someone else changed it meanwhile (QUANTITY_CHANGED)', () => {
+  async function conflictAt(now: number, typed: string) {
+    state.adjust.mockRejectedValueOnce(failure('QUANTITY_CHANGED'));
+    onRefresh.mockResolvedValue(now);
     renderActions();
-    open('Set counted quantity');
-    type('14');
-    await save();
-    const dialog = within(screen.getByRole('dialog'));
-    expect(dialog.getByRole('alert').textContent).toBe(
-      'The stock of “Tiramisu” changed while you were counting. Count again from the new quantity, or save 14 box anyway.',
+    open();
+    type(quantity(), typed);
+    type(note(), 'Shelf count');
+    await press(/Save|Confirm/);
+  }
+
+  it('reads the quantity now and offers my change first, then my total', async () => {
+    await conflictAt(10, '11'); // I used 1 from 12; someone took it to 10
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(dialog().getByRole('alert').textContent).toBe(
+      'The stock of “Tiramisu” changed to 10 box while you were updating it.',
     );
-    expect(dialog.getByRole('button', { name: 'Count again' })).toBeTruthy();
+    const lines = dialog()
+      .getAllByText(/: 10 → /)
+      .map((p) => p.textContent);
+    expect(lines).toEqual(['Used 1 box: 10 → 9 box', 'Added 1 box: 10 → 11 box']);
+    const buttons = dialog()
+      .getAllByRole('button')
+      .map((b) => b.textContent);
+    expect(buttons.slice(0, 2)).toEqual(['Apply my change to the new quantity', 'Keep my total']);
     await expectNoAxeViolations(document.body);
-    await save('Save anyway');
-    const [first, second] = state.adjust.mock.calls;
-    expect(second?.[3]).toEqual({ mode: 'set', quantity: 14 });
-    expect(second?.[2]).toBe(first?.[2]);
-    expect(screen.getByRole('status').textContent).toBe('Counted 14 box (was 9 box). Now 14 box.');
   });
 
-  it('"Count again" reads the latest quantity and starts the count from it', async () => {
-    state.adjust.mockRejectedValueOnce(failure('QUANTITY_CHANGED'));
-    onRefresh.mockResolvedValue(9);
-    renderActions();
-    open('Set counted quantity');
-    type('14');
-    await save();
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Count again' }));
-      await Promise.resolve();
+  it('"Apply my change" sends the same difference as a change, same request ID, note kept', async () => {
+    await conflictAt(10, '11');
+    state.adjust.mockResolvedValueOnce(result(10, 9));
+    await press('Apply my change to the new quantity');
+    const [first, second] = state.adjust.mock.calls;
+    expect(second?.[3]).toEqual({ mode: 'delta', delta: -1, note: 'Shelf count' });
+    expect(second?.[2]).toBe(first?.[2]);
+    expect(onSaved).toHaveBeenCalledWith({
+      result: result(10, 9),
+      mode: 'delta',
+      note: 'Shelf count',
     });
-    const dialog = within(screen.getByRole('dialog'));
-    expect(dialog.getByText('Tiramisu · 9 box in stock')).toBeTruthy();
-    expect((field() as HTMLInputElement).value).toBe('9');
-    state.adjust.mockResolvedValueOnce(result(9, 8));
-    type('8');
-    await save();
+    expect(screen.getByRole('status').textContent).toBe('Used 1 box. Now 9 box.');
+  });
+
+  it('"Keep my total" sends my quantity without the expected one', async () => {
+    await conflictAt(10, '11');
+    state.adjust.mockResolvedValueOnce(result(10, 11));
+    await press('Keep my total');
     expect(state.adjust.mock.calls[1]?.[3]).toEqual({
       mode: 'set',
-      quantity: 8,
-      expectedQuantity: 9,
+      quantity: 11,
+      note: 'Shelf count',
     });
   });
 
-  it('"Count again" that cannot read says so', async () => {
+  it('a confirmation that conflicts offers only "Keep my total"', async () => {
+    await conflictAt(10, '12');
+    expect(dialog().queryByRole('button', { name: /Apply my change/ })).toBeNull();
+    expect(dialog().getByText('Added 2 box: 10 → 12 box')).toBeTruthy();
+    expect(dialog().getByRole('button', { name: 'Keep my total' })).toBeTruthy();
+  });
+
+  it('when the quantity now can’t be read, it says so and still offers "Keep my total"', async () => {
     state.adjust.mockRejectedValueOnce(failure('QUANTITY_CHANGED'));
     onRefresh.mockRejectedValue(new Error('offline'));
     renderActions();
-    open('Set counted quantity');
-    await save();
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Count again' }));
-      await Promise.resolve();
-    });
-    expect(
-      within(screen.getByRole('dialog'))
-        .getAllByRole('alert')
-        .map((a) => a.textContent),
-    ).toContain("We couldn't load the latest quantity. Check your connection and try again.");
+    open();
+    type(quantity(), '11');
+    await press('Save');
+    expect(dialog().getByRole('alert').textContent).toBe(
+      "We couldn't load the latest quantity. Check your connection and try again.",
+    );
+    expect(dialog().queryByRole('button', { name: /Apply my change/ })).toBeNull();
+    expect(dialog().getByRole('button', { name: 'Keep my total' })).toBeTruthy();
   });
 });

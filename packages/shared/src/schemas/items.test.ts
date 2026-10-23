@@ -130,7 +130,7 @@ describe('stock movements (D-075)', () => {
     ).toBe(true);
   });
 
-  it('there is no reason field (D-025), and nothing else unknown', () => {
+  it('no reason field and nothing else unknown; the only free text is the optional note (D-086)', () => {
     expect(ok(stockMovementDocSchema, { ...movement, reason: 'damaged' })).toBe(false);
   });
 });

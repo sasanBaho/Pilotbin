@@ -15,16 +15,21 @@ import { changesEntitlement } from '../../members/member-errors';
 import { adjustStock } from '../api/items-client';
 import {
   adjustMessage,
-  amountError,
-  amountLabel,
-  previewLine,
-  previewQuantity,
+  changeLine,
+  difference,
+  NOTE_MAX,
+  noteCounter,
+  quantityError,
   resultNotice,
+  saveLabel,
+  shifted,
   STOCK_MESSAGES,
-  STOCK_TITLES,
-  stepAmount,
-  toChange,
-  type StockAction,
+  stepQuantity,
+  toApplyChange,
+  toCount,
+  toKeepTotal,
+  typedQuantity,
+  type Change,
 } from '../stock-adjust';
 
 export interface StockItem {
@@ -35,49 +40,46 @@ export interface StockItem {
   quantity: number;
 }
 
-const ACTIONS: StockAction[] = ['used', 'add', 'count'];
+/** What a save did, for the page: the result, how it was sent, and the note. */
+export interface StockSaved {
+  result: AdjustStockResult;
+  mode: 'delta' | 'set';
+  note?: string;
+}
 
 /**
- * "Used", "Add stock" and "Set counted quantity" on an item's page (D-083, D-084): every
- * member, on an active item in a company with full access (the page decides). One row of three
- * 48 px buttons; each opens a bottom sheet on phones and a dialog from 640 px. The result updates
- * the page from the callable's answer (`onResult`, no read) and is announced in a status region
- * that is always present, so screen readers hear every change.
+ * The item page's "Update" button (D-087): every member, on an active item in a company with
+ * full access (the page decides). It opens a bottom sheet on phones and a dialog from 640 px
+ * with one Quantity field. The result updates the page from the callable's answer (`onSaved`,
+ * no read) and is announced in a status region that is always present.
  */
 export function StockActions({
   companyId,
   item,
-  onResult,
+  onSaved,
   onRefresh,
   onEntitlementChange,
 }: {
   companyId: CompanyId;
   item: StockItem;
-  /** The result, and how it was entered (a change or a count). */
-  onResult: (result: AdjustStockResult, mode: 'delta' | 'set') => void;
-  /** Re-reads the item (one read) for "Count again"; resolves to its quantity. */
+  onSaved: (saved: StockSaved) => void;
+  /** Re-reads the item (one read) after a conflict; resolves to its quantity. */
   onRefresh: () => Promise<number>;
   onEntitlementChange: () => void;
 }) {
-  const [open, setOpen] = useState<StockAction | null>(null);
+  const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState('');
   return (
     <section aria-label="Change the stock" className="flex flex-col gap-3">
-      <div className="grid grid-cols-3 gap-2 sm:flex sm:gap-3">
-        {ACTIONS.map((action) => (
-          <Button
-            key={action}
-            variant={action === 'used' ? 'primary' : 'secondary'}
-            className="px-2 text-sm leading-tight sm:w-auto sm:px-5 sm:text-base"
-            onClick={() => {
-              setNotice('');
-              setOpen(action);
-            }}
-          >
-            {STOCK_TITLES[action]}
-          </Button>
-        ))}
-      </div>
+      <Button
+        className="sm:w-auto sm:self-start sm:px-8"
+        onClick={() => {
+          setNotice('');
+          setOpen(true);
+        }}
+      >
+        Update
+      </Button>
       <div role="status" aria-live="polite">
         {notice !== '' ? (
           <p className="rounded-control border-l-4 border-current bg-success-bg px-4 py-3 text-base text-success-fg">
@@ -86,26 +88,24 @@ export function StockActions({
         ) : null}
       </div>
       <Dialog
-        open={open !== null}
-        title={open === null ? '' : STOCK_TITLES[open]}
+        open={open}
+        title="Update stock"
         placement="sheet"
         onCancel={() => {
-          setOpen(null);
+          setOpen(false);
         }}
       >
-        {open !== null ? (
-          <StockForm
-            key={open}
-            action={open}
+        {open ? (
+          <UpdateForm
             companyId={companyId}
             item={item}
             onCancel={() => {
-              setOpen(null);
+              setOpen(false);
             }}
-            onDone={(result) => {
-              setOpen(null);
-              setNotice(resultNotice(open, result, item.precision, item.unit));
-              onResult(result, open === 'count' ? 'set' : 'delta');
+            onDone={(saved) => {
+              setOpen(false);
+              setNotice(resultNotice(saved.result, item.precision, item.unit));
+              onSaved(saved);
             }}
             onRefresh={onRefresh}
             onEntitlementChange={onEntitlementChange}
@@ -116,8 +116,10 @@ export function StockActions({
   );
 }
 
-function StockForm({
-  action,
+const stepperClass =
+  'inline-flex min-h-12 min-w-12 items-center justify-center rounded-control border border-border-strong bg-surface text-fg hover:bg-surface-sunken';
+
+function UpdateForm({
   companyId,
   item,
   onCancel,
@@ -125,24 +127,25 @@ function StockForm({
   onRefresh,
   onEntitlementChange,
 }: {
-  action: StockAction;
   companyId: CompanyId;
   item: StockItem;
   onCancel: () => void;
-  onDone: (result: AdjustStockResult) => void;
+  onDone: (saved: StockSaved) => void;
   onRefresh: () => Promise<number>;
   onEntitlementChange: () => void;
 }) {
   const { unit, precision } = item;
-  const startText = action === 'count' ? String(item.quantity < 0 ? 0 : item.quantity) : '1';
-  const [text, setText] = useState(startText);
+  /** The quantity the dialog opened at: sent as expectedQuantity. */
+  const [openedAt] = useState(item.quantity);
+  const [text, setText] = useState(String(Math.max(0, item.quantity)));
+  const [note, setNote] = useState('');
   const [showError, setShowError] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  /** The quantity a count was opened at (sent as expectedQuantity); null after "Save anyway". */
-  const [current, setCurrent] = useState(item.quantity);
-  const [changed, setChanged] = useState(false);
+  /** After QUANTITY_CHANGED: the quantity now, once read (null while it couldn't be). */
+  const [conflict, setConflict] = useState<{ now: number | null } | null>(null);
   const [busy, setBusy] = useState(false);
-  // One request ID for this dialog: a double tap, a retry and "Save anyway" make one movement.
+  // One request ID for this dialog: a double tap, a retry and either conflict choice make one
+  // movement at most.
   const [requestId] = useState(() => crypto.randomUUID());
   const saving = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -156,32 +159,30 @@ function StockForm({
     if (failure !== null) alertRef.current?.focus();
   }, [failure]);
 
-  const error = amountError(action, text, precision);
-  const next = previewQuantity(action, current, text, precision);
-  const amountText = `${formatQuantity(Number(text.replace(',', '.')), precision)} ${unit}`;
+  const error = quantityError(text, precision);
+  const typed = typedQuantity(text, precision);
 
-  async function save(expected: number | null) {
+  async function send(change: Change) {
     if (saving.current) return; // taps while saving are ignored
-    if (error !== undefined) {
-      setShowError(true);
-      inputRef.current?.focus();
-      return;
-    }
     saving.current = true;
     setBusy(true);
     setFailure(null);
     try {
-      onDone(
-        await adjustStock(
-          companyId,
-          item.id,
-          requestId,
-          toChange(action, text, action === 'count' ? expected : null),
-        ),
-      );
+      const result = await adjustStock(companyId, item.id, requestId, change);
+      onDone({
+        result,
+        mode: change.mode,
+        ...(change.note === undefined ? {} : { note: change.note }),
+      });
     } catch (caught) {
       if (callableErrorCode(caught) === 'QUANTITY_CHANGED') {
-        setChanged(true);
+        let now: number | null = null;
+        try {
+          now = await onRefresh();
+        } catch {
+          setFailure(STOCK_MESSAGES.refreshFailed);
+        }
+        setConflict({ now });
       } else {
         if (changesEntitlement(caught)) onEntitlementChange();
         setFailure(adjustMessage(caught, item.name));
@@ -192,42 +193,46 @@ function StockForm({
     }
   }
 
-  async function countAgain() {
-    setFailure(null);
-    try {
-      const latest = await onRefresh();
-      setCurrent(latest);
-      setText(String(latest < 0 ? 0 : latest));
-      setChanged(false);
-      setTimeout(() => inputRef.current?.select());
-    } catch {
-      setFailure(STOCK_MESSAGES.refreshFailed);
-    }
-  }
-
-  if (changed) {
+  if (conflict !== null && typed !== null) {
+    const mine = difference(openedAt, typed, precision);
+    const now = conflict.now;
     return (
       <div className="flex flex-col gap-4">
-        <FormAlert tone="warning">{STOCK_MESSAGES.changed(item.name, amountText)}</FormAlert>
+        {now !== null ? (
+          <FormAlert tone="warning">
+            {STOCK_MESSAGES.changed(item.name, `${formatQuantity(now, precision)} ${unit}`)}
+          </FormAlert>
+        ) : null}
         {failure !== null ? (
           <FormAlert ref={alertRef} tone="error">
             {failure}
           </FormAlert>
         ) : null}
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button variant="secondary" className="sm:w-auto" onClick={() => void countAgain()}>
-            Count again
-          </Button>
+        {now !== null && mine !== 0 ? (
+          <div className="flex flex-col gap-2 rounded-control border border-border p-3">
+            <p className="font-semibold text-fg">
+              {changeLine(now, shifted(now, mine, precision), precision, unit)}
+            </p>
+            <Button busy={busy} onClick={() => void send(toApplyChange(mine, note))}>
+              Apply my change to the new quantity
+            </Button>
+          </div>
+        ) : null}
+        <div className="flex flex-col gap-2 rounded-control border border-border p-3">
+          {now !== null ? (
+            <p className="font-semibold text-fg">{changeLine(now, typed, precision, unit)}</p>
+          ) : null}
           <Button
-            className="sm:w-auto"
+            variant={now !== null && mine !== 0 ? 'secondary' : 'primary'}
             busy={busy}
-            onClick={() => {
-              void save(null);
-            }}
+            onClick={() => void send(toKeepTotal(typed, note))}
           >
-            {busy ? 'Saving…' : 'Save anyway'}
+            Keep my total
           </Button>
         </div>
+        <Button variant="link" className="sm:w-auto sm:self-end" onClick={onCancel}>
+          Cancel
+        </Button>
       </div>
     );
   }
@@ -239,23 +244,28 @@ function StockForm({
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        void save(current);
+        if (typed === null) {
+          setShowError(true);
+          inputRef.current?.focus();
+          return;
+        }
+        void send(toCount(typed, openedAt, note));
       }}
     >
       <p className="text-fg-muted">
-        {item.name} · {formatQuantity(current, precision)} {unit} in stock
+        {item.name} · {formatQuantity(openedAt, precision)} {unit} in stock
       </p>
       <div className="flex flex-col gap-1">
         <label htmlFor={id} className="text-sm font-semibold text-fg">
-          {amountLabel(action, unit)}
+          Quantity
         </label>
         <div className="flex items-stretch gap-2">
           <button
             type="button"
             aria-label="One less"
-            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-control border border-border-strong bg-surface text-fg hover:bg-surface-sunken"
+            className={stepperClass}
             onClick={() => {
-              setText(stepAmount(action, text, -1, precision));
+              setText(stepQuantity(text, -1, precision));
             }}
           >
             <Icon icon={Minus} />
@@ -270,7 +280,7 @@ function StockForm({
               autoComplete="off"
               value={text}
               aria-invalid={fieldError !== undefined ? true : undefined}
-              aria-describedby={`${id}-preview${fieldError !== undefined ? ` ${id}-error` : ''}`}
+              aria-describedby={`${id}-line${fieldError !== undefined ? ` ${id}-error` : ''}`}
               className="min-h-12 w-full min-w-0 rounded-control bg-transparent p-3 text-lg text-fg outline-offset-2"
               onChange={(event) => {
                 setText(event.target.value);
@@ -283,9 +293,9 @@ function StockForm({
           <button
             type="button"
             aria-label="One more"
-            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-control border border-border-strong bg-surface text-fg hover:bg-surface-sunken"
+            className={stepperClass}
             onClick={() => {
-              setText(stepAmount(action, text, 1, precision));
+              setText(stepQuantity(text, 1, precision));
             }}
           >
             <Icon icon={Plus} />
@@ -298,9 +308,29 @@ function StockForm({
           </p>
         ) : null}
       </div>
-      <p id={`${id}-preview`} className="text-lg font-semibold text-fg">
-        {next === null ? ' ' : previewLine(current, next, precision, unit)}
+      <p id={`${id}-line`} className="text-lg font-semibold text-fg">
+        {typed === null ? ' ' : changeLine(openedAt, typed, precision, unit)}
       </p>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${id}-note`} className="text-sm font-semibold text-fg">
+          Note (optional)
+        </label>
+        <input
+          id={`${id}-note`}
+          type="text"
+          maxLength={NOTE_MAX}
+          autoComplete="off"
+          value={note}
+          aria-describedby={`${id}-count`}
+          className="min-h-12 w-full min-w-0 rounded-control border border-control-border bg-surface p-3 text-base text-fg"
+          onChange={(event) => {
+            setNote(event.target.value);
+          }}
+        />
+        <p id={`${id}-count`} className="self-end text-sm text-fg-muted">
+          {noteCounter(note)}
+        </p>
+      </div>
       {failure !== null ? (
         <FormAlert ref={alertRef} tone="error">
           {failure}
@@ -311,7 +341,7 @@ function StockForm({
           Cancel
         </Button>
         <Button type="submit" className="sm:w-auto" busy={busy}>
-          {busy ? 'Saving…' : 'Save'}
+          {busy ? 'Saving…' : saveLabel(openedAt, typed)}
         </Button>
       </div>
     </form>

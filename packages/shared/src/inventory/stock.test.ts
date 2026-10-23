@@ -154,3 +154,31 @@ describe('adjustStock input', () => {
     expect(ok({ ...base, mode: 'correct', delta: 1 })).toBe(false);
   });
 });
+
+describe('the note (D-086)', () => {
+  const base = {
+    companyId: 'a'.repeat(32),
+    itemId: 'itemAAAAAAAAAAAAAAA1',
+    requestId: '00000000-0000-4000-8000-000000000001',
+    mode: 'delta',
+    delta: -1,
+  };
+  const parse = (note: unknown) => adjustStockInputSchema.safeParse({ ...base, note });
+
+  it('optional, plain single-line text, at most 200 characters, whitespace tidied', () => {
+    expect(adjustStockInputSchema.safeParse(base).success).toBe(true);
+    expect(parse('  Spilled   two ').data?.note).toBe('Spilled two');
+    expect(parse('a'.repeat(200)).success).toBe(true);
+    expect(parse('a'.repeat(201)).success).toBe(false);
+    expect(parse('').success).toBe(false);
+    expect(parse('bad\u0000byte').success).toBe(false);
+    expect(parse('right-to-left \u202e override').success).toBe(false);
+    expect(parse(42).success).toBe(false);
+  });
+
+  it('markup is just text: stored as written, never interpreted', () => {
+    expect(parse('<b>bold</b> <script>alert(1)</script>').data?.note).toBe(
+      '<b>bold</b> <script>alert(1)</script>',
+    );
+  });
+});

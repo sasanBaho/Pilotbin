@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { MAX_QUANTITY } from '../quantity/precision';
 import { requestIdSchema, timestampSchema, uidSchema, unitLabelSchema } from './common';
+import { boundedTextSchema } from './company-profile';
 import { autoIdSchema } from './inventory';
 
 /**
@@ -25,6 +26,10 @@ const movementQuantity = z
     error: 'Expected a quantity.',
   });
 
+/** A note on a stock change (D-086): plain single-line text, at most 200 characters. */
+export const MOVEMENT_NOTE_MAX = 200;
+export const movementNoteSchema = boundedTextSchema(1, MOVEMENT_NOTE_MAX);
+
 export const stockMovementDocSchema = z
   .strictObject({
     itemId: autoIdSchema,
@@ -45,6 +50,11 @@ export const stockMovementDocSchema = z
     performedByName: z.string().max(80),
     requestId: requestIdSchema,
     correctsMovementId: z.string().min(1).max(128).optional(),
+    /**
+     * What the person wrote (D-086). Stored only here: never in audit entries, Activity, events
+     * or logs. Shown as plain text in History to everyone who can read movements.
+     */
+    note: movementNoteSchema.optional(),
     createdAt: timestampSchema,
   })
   .refine((m) => Math.abs(m.previousQuantity + m.delta - m.newQuantity) < 1e-6, {

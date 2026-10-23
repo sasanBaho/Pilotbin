@@ -354,3 +354,48 @@ describe('a busy item (D-083)', () => {
     expect(store.committed).toEqual([]);
   });
 });
+
+describe('the note (D-086)', () => {
+  const withNote = (note: string, requestId = nextReq(), d = -1) =>
+    adjustStock(
+      alice,
+      { companyId: CID, itemId: ITEM, requestId, mode: 'delta', delta: d, note },
+      deps,
+    );
+
+  it('is stored on the movement, and only there: no event, no audit entry carries it', async () => {
+    const result = await withNote('Spilled behind the counter', REQ, -6); // crosses the minimum
+    expect(under('stockMovements').map(([, m]) => m['note'])).toEqual([
+      'Spilled behind the counter',
+    ]);
+    expect(result.lowStock).toBe(true);
+    const elsewhere = JSON.stringify([under('events'), under('auditLog'), item()]);
+    expect(elsewhere).not.toContain('Spilled');
+  });
+
+  it('a retry with the same request ID keeps the first note', async () => {
+    await withNote('First words', REQ);
+    const again = await withNote('Second thoughts', REQ);
+    expect(again.applied).toBe(false);
+    const notes = under('stockMovements').map(([, m]) => m['note']);
+    expect(notes).toEqual(['First words']);
+  });
+
+  it('a count can carry one too; without one the field is absent', async () => {
+    await adjustStock(
+      alice,
+      {
+        companyId: CID,
+        itemId: ITEM,
+        requestId: nextReq(),
+        mode: 'set',
+        quantity: 9,
+        note: 'Shelf count',
+      },
+      deps,
+    );
+    await delta(-1);
+    const notes = under('stockMovements').map(([, m]) => m['note']);
+    expect(notes.sort()).toEqual(['Shelf count', undefined]);
+  });
+});

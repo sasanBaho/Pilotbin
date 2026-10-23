@@ -209,3 +209,17 @@ describe('changes made on this page', () => {
     ]);
   });
 });
+
+describe('the note (D-086)', () => {
+  it('appears under its entry as plain text: markup is shown, never interpreted', async () => {
+    const markup = '<b>bold</b> <img src=x onerror="alert(1)"> & “quotes”';
+    state.movements = [movementItem(1, { note: markup }), movementItem(2)];
+    const { container } = await renderHistory(false);
+    const [first, second] = screen.getAllByRole('listitem');
+    const noteLine = first?.querySelectorAll('p')[1];
+    expect(noteLine?.textContent).toBe(`Note: ${markup}`);
+    expect(first?.querySelector('b, img')).toBeNull();
+    expect(second?.textContent).not.toContain('Note:');
+    await expectNoAxeViolations(container);
+  });
+});

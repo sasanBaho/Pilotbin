@@ -313,7 +313,7 @@ Class = entitlement class (§7.3). Role = minimum company role.
 | `attachItemPhoto` | write | manager | validates staged file |
 | `createReferenceEntry` / `updateReferenceEntry` / `archiveReferenceEntry` / `restoreReferenceEntry` | write | any member for a new category (D-077); manager otherwise | one set for categories, suppliers and locations (`kind`); name uniqueness via guards; idempotent create; at most 500 per kind (D-072, D-073) |
 | `createCustomField` / `updateCustomField` / `archiveCustomField` / `restoreCustomField` | write | manager | type fixed; options archived, never removed; 25 active, 100 in all; never writes items (D-072, D-074) |
-| `adjustStock` | write | any member | delta or set; no reason field (D-025) |
+| `adjustStock` | write | any member | delta or set; optional note on the movement only (D-086) |
 | `correctMovement` | write | manager | creates compensating movement |
 | `reportLowStock` | write | any member | creates request; item `procurement=reported`; one open request per item |
 | `sendFollowUp` | write | reporter | pending only; throttled (FR-LOW-03); notifies all managers |
