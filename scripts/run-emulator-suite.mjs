@@ -1,0 +1,80 @@
+#!/usr/bin/env node
+// The emulator suite (TEST_STRATEGY §4–6) in groups, each in its own `firebase emulators:exec`
+// against the TEST emulators (firebase.test.json, a demo- project), run one after another.
+//
+//   node scripts/run-emulator-suite.mjs            (pnpm test:emulators runs it after the builds)
+//
+// Why groups (D-088): the Functions emulator starts a Node worker, loading the whole bundle,
+// for every concurrent call it can't serve with an idle worker, and never stops idle workers.
+// Over the full suite a run grew to about 100 workers and ~15 GB, and on GitHub's runner the
+// kernel killed the Firestore emulator (SIGKILL). A fresh emulator per group frees them.
+//
+// Every test file under tests/integration and tests/rules is in exactly one group (the list is
+// read from disk and sorted). The suites that call every function (tenant isolation, the
+// entitlement contract) each get a fresh emulator of their own: they start a worker per
+// function. The rest go in groups of six. The rules files run last, together: their coverage
+// gate reads what the rules tests evaluated (D-052).
+import { spawnSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+const REPO = new URL('../', import.meta.url).pathname;
+const TESTS = join(REPO, 'tests');
+const GROUP_SIZE = 6;
+/** Each calls every company-scoped function: a worker per function. */
+const ALONE = ['integration/tenant-isolation.test.ts', 'integration/entitlement-contract.test.ts'];
+
+const list = (dir) =>
+  readdirSync(join(TESTS, dir))
+    .filter((name) => name.endsWith('.test.ts'))
+    .sort()
+    .map((name) => `${dir}/${name}`);
+
+// The groups cover the top level of each folder; a test file further down would be skipped.
+for (const dir of ['integration', 'rules']) {
+  const nested = readdirSync(join(TESTS, dir), { recursive: true }).filter(
+    (name) => String(name).includes('/') && String(name).endsWith('.test.ts'),
+  );
+  if (nested.length > 0) {
+    console.error(
+      `run-emulator-suite: test files in subfolders of tests/${dir}: ${nested.join(', ')}`,
+    );
+    process.exit(1);
+  }
+}
+
+const integration = list('integration');
+const rules = list('rules');
+const rest = integration.filter((file) => !ALONE.includes(file));
+const groups = ALONE.filter((file) => integration.includes(file)).map((file) => [file]);
+for (let i = 0; i < rest.length; i += GROUP_SIZE) groups.push(rest.slice(i, i + GROUP_SIZE));
+groups.push(rules);
+
+const failed = [];
+for (const [i, files] of groups.entries()) {
+  const label = `group ${String(i + 1)}/${String(groups.length)}`;
+  console.log(`\nrun-emulator-suite: ${label}: ${files.join(' ')}`);
+  const result = spawnSync(
+    'pnpm',
+    [
+      'exec',
+      'firebase',
+      'emulators:exec',
+      '--config',
+      'firebase.test.json',
+      '--project',
+      'emulator-tests',
+      '--only',
+      'auth,firestore,functions,storage',
+      `pnpm --filter @pilotbin/tests exec vitest run ${files.join(' ')}`,
+    ],
+    { cwd: REPO, stdio: 'inherit' },
+  );
+  if (result.status !== 0) failed.push(label);
+}
+
+if (failed.length > 0) {
+  console.error(`\nrun-emulator-suite: failed: ${failed.join(', ')}`);
+  process.exit(1);
+}
+console.log(`\nrun-emulator-suite: all ${String(groups.length)} groups passed`);

@@ -1234,6 +1234,19 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
 - **History sentences** come from the recorded movement, whatever its mode: a lower quantity reads "used 1 box of “Tiramisu” (12 → 11)", a higher one "added 3 box to …", and an unchanged count "confirmed “Tiramisu”: 12 box". The note, if any, is under the entry.
 - **Unchanged on the server:** `adjustStock`'s change mode, and its tests.
 
+### D-088 — The emulator suite runs in groups, each with fresh emulators (CI fix, 2026-10-23)
+- **The failure:** on GitHub (runs #39 and #40), the kernel killed the Firestore emulator (`SIGKILL`) and the emulator job died. Before that, functions failed to start ("Failed to load function").
+- **The cause, measured locally:**
+  - The Functions emulator starts a Node worker, each loading the whole functions bundle, for every concurrent call that no idle worker can take, and never stops idle workers.
+  - Over the full suite that grew to **104 workers, about 15 GB** (about 200 MB each), plus about 1 GB for the Firestore emulator.
+  - Phase 4's functions and races pushed it past what the runner has.
+- **The fix:**
+  - `pnpm test:emulators` now runs `scripts/run-emulator-suite.mjs` after the builds. Each group of test files gets its own `firebase emulators:exec` against the test emulators.
+  - **Groups:** the two suites that call every function (tenant isolation, the entitlement contract) run alone, the rest six files at a time, and the rules files last, together, so their coverage gate (D-052) reads what they evaluated. The list is read from disk, and the runner refuses a test file in a subfolder it would skip.
+  - **Measured:** the peak fell to 37 workers (about 7.3 GB). All eight groups passed.
+- **The cost:** the local run went from 288 s to 464 s, because each group starts its own emulators. The CI emulator job's limit goes from 20 to 30 minutes.
+- **Not changed:** the tests themselves, and how many calls each race makes.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -1288,6 +1301,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-23 — D-088 added:** the emulator suite runs in groups with fresh emulators, after GitHub's runner ran out of memory.
 - **2026-10-23 — D-086 and D-087 added; D-025 superseded, D-084 partly replaced:** a note on stock movements (stored on the movement only), and one "Update" button with a single Quantity field.
 - **2026-10-23 — D-085 added:** Phase 4c, an item's History (merged audit entries and movements, paging, sentences).
 - **2026-10-22 — D-084 added:** Phase 4b, the item page's stock buttons (Used, Add stock, Set counted quantity), their dialogs and messages; the adjustStock attempts pinned by a unit test.

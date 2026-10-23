@@ -124,6 +124,8 @@ Feature-specific suites:
 
 ---
 
+**How the emulator suite runs (D-088):** in groups, each with fresh emulators (`scripts/run-emulator-suite.mjs`). The Functions emulator keeps a worker for every concurrent call it has served, and one long session ran a GitHub runner out of memory. Tenant isolation and the entitlement contract run alone; the rules files run last, together.
+
 ## 6. Concurrency tests (stock integrity)
 
 Run against the emulator with parallel callable invocations:

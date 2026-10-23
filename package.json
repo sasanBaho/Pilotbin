@@ -20,7 +20,7 @@
     "dev:functions": "pnpm --filter @pilotbin/functions dev",
     "test:e2e": "node scripts/run-e2e.mjs",
     "operator": "pnpm --silent --filter @pilotbin/functions build:operator >/dev/null && node scripts/operator/dist/operator.mjs",
-    "test:emulators": "node scripts/check-emulator-isolation.mjs && node scripts/write-emulator-secrets.mjs && pnpm build:functions && pnpm --filter @pilotbin/functions build:probe && pnpm --filter @pilotbin/functions build:operator && firebase emulators:exec --config firebase.test.json --project emulator-tests --only auth,firestore,functions,storage \"pnpm --filter @pilotbin/tests test:emulators\""
+    "test:emulators": "node scripts/check-emulator-isolation.mjs && node scripts/write-emulator-secrets.mjs && pnpm build:functions && pnpm --filter @pilotbin/functions build:probe && pnpm --filter @pilotbin/functions build:operator && node scripts/run-emulator-suite.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
