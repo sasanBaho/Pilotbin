@@ -9,6 +9,7 @@ import {
   COUNT_NAMES,
   countDetail,
   ERROR_CODES,
+  AUTH_SERVER_REASONS,
   errorKind,
   EXCEPTION_KINDS,
   EXCEPTION_STEPS,
@@ -470,6 +471,42 @@ describe('exception details: where and what kind, never the message (scripts/lib
       expect(isAllowedDetail(detail), detail).toBe(false);
       expect(failLine('setup', detail)).toBe('FAIL setup (unlisted)');
     }
+  });
+
+  it('auth/internal-error: Firebase Auth’s reason, if listed; nothing else from the text', () => {
+    // As the Admin SDK reports a password the project's policy refuses.
+    const policy = Object.assign(
+      new Error(
+        `An internal error has occurred. Raw server response: "{"error":{"code":400,"message":"PASSWORD_DOES_NOT_MEET_REQUIREMENTS : Missing password requirements: [Password must contain a numeric character]"}}" ${EMAIL} ${TOKEN}`,
+      ),
+      { code: 'auth/internal-error', name: 'FirebaseAuthError' },
+    );
+    expect(exceptionDetail('create-accounts', policy)).toBe(
+      'exception:create-accounts:PASSWORD_DOES_NOT_MEET_REQUIREMENTS',
+    );
+    for (const reason of AUTH_SERVER_REASONS) {
+      const error = Object.assign(new Error(`Raw server response: ${reason}`), {
+        code: 'auth/internal-error',
+      });
+      expect(errorKind(error)).toBe(reason);
+    }
+    // No listed reason in the text: the generic code, never a token from the text.
+    const unknown = Object.assign(new Error(`SOME_NEW_REASON ${TOKEN.toUpperCase()} AAAA_BBBB`), {
+      code: 'auth/internal-error',
+    });
+    expect(errorKind(unknown)).toBe('auth/internal-error');
+    // Only for auth/internal-error: another error's text is never read.
+    const other = Object.assign(new TypeError('QUOTA_EXCEEDED'), { code: 'ECONNRESET' });
+    expect(errorKind(other)).toBe('ECONNRESET');
+    expect(errorKind(new RangeError('PASSWORD_DOES_NOT_MEET_REQUIREMENTS'))).toBe('RangeError');
+    expect(
+      errorKind(Object.assign(new Error('EMAIL_EXISTS'), { code: 'auth/invalid-password' })),
+    ).toBe('auth/invalid-password');
+  });
+
+  it('the reason list holds only uppercase Firebase reason codes', () => {
+    for (const reason of AUTH_SERVER_REASONS) expect(reason).toMatch(/^[A-Z][A-Z_]{3,39}$/);
+    for (const reason of AUTH_SERVER_REASONS) expect(EXCEPTION_KINDS).toContain(reason);
   });
 
   it('steps come from CHECKS keys in kebab case', () => {

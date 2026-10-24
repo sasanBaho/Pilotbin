@@ -204,6 +204,31 @@ export const EXCEPTION_STEPS = Object.freeze([
 
 const HTTP_STATUSES = [400, 401, 403, 404, 408, 409, 412, 429, 500, 502, 503, 504];
 
+/**
+ * Firebase Auth's own reason codes (Identity Toolkit), for the case the Admin SDK has no name for
+ * and reports as `auth/internal-error`: the reason is then read from the error's text, but only a
+ * code from this list is ever printed (owner, 2026-10-24).
+ */
+export const AUTH_SERVER_REASONS = Object.freeze([
+  'PASSWORD_DOES_NOT_MEET_REQUIREMENTS',
+  'WEAK_PASSWORD',
+  'MISSING_PASSWORD',
+  'EMAIL_EXISTS',
+  'INVALID_EMAIL',
+  'QUOTA_EXCEEDED',
+  'TOO_MANY_ATTEMPTS_TRY_LATER',
+  'CONFIGURATION_NOT_FOUND',
+  'OPERATION_NOT_ALLOWED',
+  'ADMIN_ONLY_OPERATION',
+  'BLOCKING_FUNCTION_ERROR_RESPONSE',
+  'PROJECT_NOT_FOUND',
+  'INVALID_PROJECT_ID',
+  'INSUFFICIENT_PERMISSION',
+  'PERMISSION_DENIED',
+  'USER_DISABLED',
+  'INTERNAL_ERROR',
+]);
+
 /** What type of error it was: a code from these libraries, or an error class name. */
 export const EXCEPTION_KINDS = Object.freeze([
   // Firebase Admin (auth/…, app/…).
@@ -248,6 +273,8 @@ export const EXCEPTION_KINDS = Object.freeze([
   // gRPC status codes (Firestore), 1–16, and HTTP statuses (Storage, Google APIs).
   ...Array.from({ length: 16 }, (_, i) => `grpc-${String(i + 1)}`),
   ...HTTP_STATUSES.map((status) => `http-${String(status)}`),
+  // Firebase Auth's reasons behind `auth/internal-error`.
+  ...AUTH_SERVER_REASONS,
   // Error classes.
   'Error',
   'TypeError',
@@ -274,10 +301,18 @@ const listedKind = (value) => (EXCEPTION_KINDS.includes(value) ? value : undefin
 
 /**
  * The error's type, from the allowlist only: its own code, its cause's code (fetch wraps network
- * errors), a gRPC or HTTP status, then its class name. Never its message.
+ * errors), a gRPC or HTTP status, then its class name. The message is read in one case only,
+ * `auth/internal-error`, and then only a listed Firebase Auth reason code can come out of it.
  */
 export function errorKind(error) {
   const e = error !== null && typeof error === 'object' ? error : {};
+  // The Admin SDK's catch-all: Firebase Auth's reason, if it is one of the listed codes.
+  if (e.code === 'auth/internal-error' && typeof e.message === 'string') {
+    const reason = (e.message.match(/[A-Z][A-Z_]{3,}/g) ?? []).find((token) =>
+      AUTH_SERVER_REASONS.includes(token),
+    );
+    if (reason !== undefined) return reason;
+  }
   for (const code of [e.code, e.cause?.code]) {
     if (typeof code === 'string' && listedKind(code)) return code;
   }
