@@ -25,6 +25,16 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
+/** An identifier that names a property rather than referring to a variable. */
+function isPropertyName(node: ts.Identifier): boolean {
+  const parent = node.parent;
+  return (
+    ((ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent)) &&
+      parent.name === node) ||
+    ((ts.isPropertySignature(parent) || ts.isMethodDeclaration(parent)) && parent.name === node)
+  );
+}
+
 /** Every movement write in one file's source, as its call text (first line). */
 export function movementWrites(fileName: string, source: string): string[] {
   const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
@@ -36,7 +46,9 @@ export function movementWrites(fileName: string, source: string): string[] {
     ) {
       return true;
     }
-    if (ts.isIdentifier(node) && tainted.has(node.text)) return true;
+    // A variable reference, not a property name: `{ correct: … }` and `x.correct` don't refer to
+    // a variable called `correct` (`{ correct }` does, and stays a reference).
+    if (ts.isIdentifier(node) && tainted.has(node.text) && !isPropertyName(node)) return true;
     return ts.forEachChild(node, (child) => (mentions(child) ? true : undefined)) === true;
   };
 
@@ -121,6 +133,15 @@ describe('stock movements are written only by movement-repo.ts’s tx.create (D-
     ["const items = jobCompanyCollection(c, 'items');\nawait items.doc(id).update({});", 0],
     ["const snap = await tx.get(companyCollection(c, 'stockMovements').doc(id));", 0],
     ["store.set('stockMovements', 1); // a Map keyed by the name is still flagged", 1],
+    // A property named like a tainted variable is not that variable (found 2026-10-24).
+    [
+      "const correct = jobCompanyCollection(c, 'stockMovements');\nconst CHECKS = { correct: 'x' };\nconst id = CHECKS.correct;\nawait db.recursiveDelete(jobCompanyDoc(id));",
+      0,
+    ],
+    [
+      "const correct = jobCompanyCollection(c, 'stockMovements');\nconst o = { correct };\nawait o.correct.doc(id).delete();",
+      1,
+    ],
   ])('%s → %i', (source, count) => {
     expect(movementWrites('sample.ts', source)).toHaveLength(count);
   });
