@@ -130,7 +130,7 @@ Feature-specific suites:
 
 Run against the emulator with parallel callable invocations:
 
-1. **Lost-update test:** 50 concurrent `adjustStock` deltas of −1 on an item with quantity 100 ⇒ final 50; exactly 50 movements; each movement's `previous→new` chain is consistent (sorted by commit order, no gaps/overlaps).
+1. **Lost-update test:** 10 concurrent `adjustStock` deltas of −1, from 10 different users, on an item with quantity 100 ⇒ final 90; exactly 10 movements (10 racers, not 50: the emulator runs one item's transactions one after another, D-083); each movement's `previous→new` chain is consistent (sorted by commit order, no gaps/overlaps).
 2. **Mixed modes:** concurrent `set` and `delta` operations preserve a consistent chain; `set` with stale `expectedQuantity` returns a conflict instead of silently overwriting.
 3. **Idempotency:** the same `requestId` sent 10× in parallel ⇒ one movement, identical responses.
 4. **Negative stock:** concurrent decrements beyond available quantity ⇒ never below 0 when disallowed.
@@ -142,6 +142,9 @@ Run against the emulator with parallel callable invocations:
 10. **One open request per item:** parallel `reportLowStock` for the same item ⇒ exactly one request is created.
 11. **Double order:** parallel `markOrdered` on the same request ⇒ one succeeds, the other fails cleanly; item `procurement` matches the request.
 12. **Follow-up burst:** parallel `sendFollowUp` calls ⇒ at most one is accepted per waiting period; counter never exceeds the cap.
+13. **Two corrections of one movement (D-091):** two managers correct the same movement at once ⇒ exactly one correction is written and applied; the other gets `ALREADY_CORRECTED`.
+
+**Immutability scan (D-008):** `movement-writes.test.ts` parses every source file under `functions/src` (tests excepted, which seed the fake store) and fails on any set, update, delete, create or recursive delete that reaches `stockMovements`, through variables, query results or callbacks, except `movement-repo.ts`'s one `tx.create`.
 
 Stress variants (nightly): 500–1,000 operations across 50 items; record retry counts and p95 latency (informational, not a hard gate in the emulator).
 

@@ -310,6 +310,37 @@ describe('correctMovement (D-091)', () => {
       'item.created',
     ]);
   });
+
+  it('two managers correct the same movement at once: exactly one wins, the other gets ALREADY_CORRECTED', async () => {
+    const id = await newItem(12, null);
+    const used = await adjust(id, { mode: 'delta', delta: -5 }, actors.bob.idToken);
+    const movementId = (used.body.result as { movementId: string }).movementId;
+    const managers = racers.slice(0, 2);
+    await seedRaceManagers(env, COMPANY_A, managers);
+    // "Used 5" should have been "used 3" (+2, 7 → 9), or "used 1" (+4, 7 → 11).
+    const results = await Promise.all([
+      correct(movementId, -3, managers[0]?.idToken ?? '', 'Recounted: 3'),
+      correct(movementId, -1, managers[1]?.idToken ?? '', 'Recounted: 1'),
+    ]);
+    const wins = results.filter((r) => r.status === 200);
+    expect(wins).toHaveLength(1);
+    expect(results.filter((r) => r.status !== 200).map(codeOf)).toEqual(['ALREADY_CORRECTED']);
+    const won = wins[0]?.body.result as { newQuantity: number; applied: boolean };
+    expect(won.applied).toBe(true);
+    expect([9, 11]).toContain(won.newQuantity);
+    expect((await item(id)).quantity).toBe(won.newQuantity);
+
+    const corrections = (await adminList(`${A}/stockMovements`))
+      .map((m) => stockMovementDocSchema.parse(m.data))
+      .filter((m) => m.source.type === 'correction');
+    expect(corrections).toHaveLength(1);
+    const winner = managers[results.findIndex((r) => r.status === 200)];
+    expect(corrections[0]).toMatchObject({
+      correctsMovementId: movementId,
+      performedBy: winner?.uid,
+      newQuantity: won.newQuantity,
+    });
+  });
 });
 
 describe('concurrency (TEST_STRATEGY §6, D-083)', () => {
