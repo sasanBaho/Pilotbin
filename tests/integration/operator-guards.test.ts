@@ -3,7 +3,12 @@ import { promisify } from 'node:util';
 
 import { describe, expect, it } from 'vitest';
 
-import { COUNT_NAMES, FIXED_LABELS } from '../../scripts/lib/check-detail.mjs';
+import {
+  COUNT_NAMES,
+  EXCEPTION_STEPS,
+  FIXED_LABELS,
+  stepOf,
+} from '../../scripts/lib/check-detail.mjs';
 import { readRepoFile, REPO_ROOT } from '../support/emulators';
 
 /**
@@ -210,7 +215,7 @@ describe.each(['cloud-check-trials', 'cloud-check-items', 'cloud-check-photos'])
       expect(source).not.toMatch(/console\.\w+\(|stdout\.write\(/);
       expect((source.match(/\bsay\([\s\S]*?\);/g) ?? []).sort()).toEqual(
         [
-          "say(error instanceof Refusal ? error.message : failLine('setup', fixedDetail('exception')));",
+          "say(error instanceof Refusal ? error.message : failLine('setup', exceptionDetail(step, error)));",
           'say(ok ? `PASS ${name}` : failLine(name, detail));',
           ...(name === 'cloud-check-trials'
             ? [
@@ -226,10 +231,21 @@ describe.each(['cloud-check-trials', 'cloud-check-items', 'cloud-check-photos'])
     });
 
     it('never prints an error message, and checks return details only from the helpers', () => {
-      expect(source).toMatch(/} catch \{\n\s+result = fixedDetail\('exception'\);\n\s+}/);
+      expect(source).toMatch(
+        /} catch \(error\) \{\n\s+result = exceptionDetail\(step, error\);\n\s+}/,
+      );
+      expect(source).not.toContain("fixedDetail('exception')");
       expect(source).not.toMatch(/return [\w.?]+\.(body|message|error)[\w.?]*\s*;/);
       expect(source).not.toMatch(/return\s+['`"]/);
       expect(source).not.toMatch(/\|\|[ \t]*['`"]/);
+    });
+
+    it('every step it can report is in the step allowlist (its CHECKS keys and its sub-steps)', () => {
+      const block = /export const CHECKS = \{([\s\S]*?)\} as const;/.exec(source)?.[1] ?? '';
+      const keys = [...block.matchAll(/^ {2}([A-Za-z]+):/gm)].map((m) => stepOf(m[1]));
+      const subSteps = [...source.matchAll(/step = '([^']+)';/g)].map((m) => m[1]);
+      expect(keys.length).toBeGreaterThan(3);
+      for (const step of [...keys, ...subSteps]) expect(EXCEPTION_STEPS, step).toContain(step);
     });
 
     it('every label and count name it uses is in the allowlist (else it would print `unlisted`)', () => {
@@ -277,5 +293,24 @@ describe('scripts/operator/dist/cloud-check-photos.mjs: the bucket (D-094)', () 
         NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: bucket,
       },
     );
+  });
+});
+
+describe('cloud-check-photos setup names each sub-step (owner: which one threw)', () => {
+  it('token exchange, create accounts, sign-in, create company, invite, accept invite, create item, in order', () => {
+    const source = readRepoFile('functions/src/operator/cloud-check-photos.ts');
+    const setup = source.slice(
+      source.indexOf('check(CHECKS.setup'),
+      source.indexOf('check(CHECKS.uploadAppCheck'),
+    );
+    expect([...setup.matchAll(/step = '([^']+)';/g)].map((m) => m[1])).toEqual([
+      'token-exchange',
+      'create-accounts',
+      'sign-in',
+      'create-company',
+      'invite',
+      'accept-invite',
+      'create-item',
+    ]);
   });
 });

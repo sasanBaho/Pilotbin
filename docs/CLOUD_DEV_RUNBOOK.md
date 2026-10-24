@@ -400,7 +400,8 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
       - A `FAIL` line ends with one short detail in brackets, from a closed allowlist (`scripts/lib/check-detail.mjs`):
         - **A callable error code,** e.g. `FAIL invite, then accept (RECENT_SIGN_IN_REQUIRED)`.
         - **A named count,** e.g. `(managers=0)`, `(wins=2)`, `(httpStatus=403)`.
-        - **A fixed label,** e.g. `(token-in-logs)`, `(not-run)`, `(exception)`.
+        - **A fixed label,** e.g. `(token-in-logs)`, `(not-run)`.
+        - **An exception, as `(exception:<step>:<kind>)`** (all cloud checks, 2026-10-24). `<step>` is where it happened: the check line, or a setup sub-step such as `token-exchange`, `create-accounts`, `sign-in`, `create-company`, `invite`, `accept-invite`, `create-item`, `cleanup` or `main`. `<kind>` is the error's code or class: e.g. `auth/invalid-password`, `ECONNRESET`, `grpc-7`, `http-403`, `GaxiosError`, `TypeError`. Both come from closed lists in `scripts/lib/check-detail.mjs`; anything else prints `unlisted`. The message is never printed, so no token, password, ID, email or URL can appear.
 
         Anything else prints as `(unlisted)`: never message text, tokens, IDs, emails or links. Tell me the line, and run that check by hand (5.3–5.5) if the detail isn't enough.
    5. **Afterwards, delete the debug token:**
@@ -1081,6 +1082,7 @@ pnpm exec firebase functions:list --project dev
    - Exit code 0 only if every line is `PASS`.
    - A `FAIL` detail comes from the closed allowlist (`scripts/lib/check-detail.mjs`), e.g. `(appcheck-not-enforced)`, `(control-refused)`, `(exif-kept)`, `(old-url-served)`, `(orphan-files)`, `(staging-left)`, `(race-state)`, `(storage-left)`, `(httpStatus=403)`, `(PERMISSION_DENIED)`.
    - **`(control-refused)` on line 2:** usually the cross-service grant (15.2) or the rules deploy is missing.
+   - **`(exception:<step>:<kind>)`** says which step threw and what type of error it was (§9, the FAIL details). For example, `(exception:create-accounts:auth/invalid-password)` means the Admin SDK refused the throwaway password (the project's password policy), and `(exception:token-exchange:ECONNRESET)` means the network dropped the App Check exchange. Send me the line as printed.
 4. **Delete the debug token** afterwards (§9).
 5. **If cleanup printed `FAIL`:** delete what is left by hand:
    - Authentication: users `cloud-check-…-photos-…@example.com`;

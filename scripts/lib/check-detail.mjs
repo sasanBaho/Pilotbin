@@ -140,6 +140,172 @@ export const FIXED_LABELS = Object.freeze([
 /** What a value outside the allowlist turns into. */
 export const UNLISTED = Object.freeze(['unlisted-code', 'unlisted-count', 'unlisted']);
 
+// Exceptions -------------------------------------------------------------------------------------
+//
+// An exception in a check prints `exception:<step>:<kind>`: where it happened and what type of
+// error it was, both from the closed lists below. Never its message, which can hold a token, an
+// ID, an email or a URL; anything not listed prints as `unlisted`.
+
+/**
+ * Where an exception happened: each check line (its CHECKS key, in kebab case), the setup
+ * sub-steps, the cleanup, and `main` (outside any check).
+ */
+export const EXCEPTION_STEPS = Object.freeze([
+  'main',
+  'cleanup',
+  // Setup sub-steps (all checks).
+  'token-exchange',
+  'create-accounts',
+  'sign-in',
+  'create-company',
+  'invite',
+  'accept-invite',
+  'create-item',
+  'create-category',
+  'end-trial',
+  // Check lines: trials (D-069).
+  'setup',
+  'read-only',
+  'sweep',
+  'again',
+  'extend',
+  'extend-again',
+  'suspend',
+  'audit',
+  // Members (D-067).
+  'usage',
+  'accept',
+  'repeat',
+  'demotions',
+  'recent',
+  'token',
+  // Items (D-081).
+  'create',
+  'sku',
+  'lists',
+  'shapes',
+  'movement',
+  'race',
+  'count',
+  'outsider',
+  'forged',
+  'stock',
+  'correct',
+  'integrity',
+  // Photos (D-094).
+  'upload-app-check',
+  'read-app-check',
+  'token-url',
+  'manager',
+  'employee',
+  'refusals',
+  'archived',
+]);
+
+const HTTP_STATUSES = [400, 401, 403, 404, 408, 409, 412, 429, 500, 502, 503, 504];
+
+/** What type of error it was: a code from these libraries, or an error class name. */
+export const EXCEPTION_KINDS = Object.freeze([
+  // Firebase Admin (auth/…, app/…).
+  'auth/email-already-exists',
+  'auth/uid-already-exists',
+  'auth/invalid-password',
+  'auth/invalid-email',
+  'auth/invalid-credential',
+  'auth/insufficient-permission',
+  'auth/internal-error',
+  'auth/project-not-found',
+  'auth/configuration-not-found',
+  'auth/operation-not-allowed',
+  'auth/too-many-requests',
+  'auth/user-not-found',
+  'app/invalid-credential',
+  'app/network-error',
+  'app/network-timeout',
+  'app/no-app',
+  'app/duplicate-app',
+  // Google credentials (Application Default Credentials).
+  'invalid_grant',
+  'invalid_rapt',
+  'invalid_scope',
+  // Node networking and TLS.
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'ETIMEDOUT',
+  'EAI_AGAIN',
+  'EPIPE',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_SOCKET',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_BODY_TIMEOUT',
+  'CERT_HAS_EXPIRED',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'ERR_INVALID_URL',
+  'ERR_INVALID_ARG_TYPE',
+  'ABORT_ERR',
+  // gRPC status codes (Firestore), 1–16, and HTTP statuses (Storage, Google APIs).
+  ...Array.from({ length: 16 }, (_, i) => `grpc-${String(i + 1)}`),
+  ...HTTP_STATUSES.map((status) => `http-${String(status)}`),
+  // Error classes.
+  'Error',
+  'TypeError',
+  'RangeError',
+  'SyntaxError',
+  'ReferenceError',
+  'AbortError',
+  'TimeoutError',
+  'FirebaseAuthError',
+  'FirebaseAppError',
+  'FirebaseError',
+  'FirebaseFirestoreError',
+  'GaxiosError',
+  'ApiError',
+  'ZodError',
+]);
+
+/** A CHECKS key (`uploadAppCheck`) as a step (`upload-app-check`). */
+export function stepOf(key) {
+  return typeof key === 'string' ? key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`) : '';
+}
+
+const listedKind = (value) => (EXCEPTION_KINDS.includes(value) ? value : undefined);
+
+/**
+ * The error's type, from the allowlist only: its own code, its cause's code (fetch wraps network
+ * errors), a gRPC or HTTP status, then its class name. Never its message.
+ */
+export function errorKind(error) {
+  const e = error !== null && typeof error === 'object' ? error : {};
+  for (const code of [e.code, e.cause?.code]) {
+    if (typeof code === 'string' && listedKind(code)) return code;
+  }
+  for (const value of [e.code, e.status, e.response?.status]) {
+    if (!Number.isInteger(value)) continue;
+    const kind =
+      value >= 1 && value <= 16
+        ? listedKind(`grpc-${String(value)}`)
+        : listedKind(`http-${String(value)}`);
+    if (kind) return kind;
+  }
+  // The class: its constructor's name first, since a subclass inherits `name = 'Error'`. An
+  // unlisted subclass stays unlisted rather than passing as a plain Error.
+  const ctor = e.constructor?.name;
+  if (typeof ctor === 'string' && listedKind(ctor)) return ctor;
+  const inherited = typeof ctor === 'string' && ctor !== 'Object' && ctor !== 'Error';
+  if (typeof e.name === 'string' && listedKind(e.name) && !(inherited && e.name === 'Error')) {
+    return e.name;
+  }
+  return 'unlisted';
+}
+
+/** `exception:<step>:<kind>`, each part from its allowlist or `unlisted`. */
+export function exceptionDetail(step, error) {
+  const where = typeof step === 'string' && EXCEPTION_STEPS.includes(step) ? step : 'unlisted';
+  return `exception:${where}:${errorKind(error)}`;
+}
+
 const MAX_COUNT = 9999;
 
 export function codeDetail(code) {
@@ -170,7 +336,13 @@ export function isAllowedDetail(detail) {
     return true;
   }
   const count = /^([A-Za-z]+)=(0|[1-9][0-9]{0,3})$/.exec(detail);
-  return count !== null && COUNT_NAMES.includes(count[1]);
+  if (count !== null) return COUNT_NAMES.includes(count[1]);
+  const exception = /^exception:([a-z-]+):([A-Za-z0-9_/-]+)$/.exec(detail);
+  return (
+    exception !== null &&
+    (EXCEPTION_STEPS.includes(exception[1]) || exception[1] === 'unlisted') &&
+    (EXCEPTION_KINDS.includes(exception[2]) || exception[2] === 'unlisted')
+  );
 }
 
 /** `FAIL <check> (<detail>)`; a detail outside the allowlist prints as `unlisted`. */

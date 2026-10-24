@@ -27,7 +27,14 @@ import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 
-import { countDetail, failLine, fixedDetail, responseDetail } from './lib/check-detail.mjs';
+import {
+  countDetail,
+  exceptionDetail,
+  failLine,
+  fixedDetail,
+  responseDetail,
+  stepOf,
+} from './lib/check-detail.mjs';
 
 const PROJECT = 'pilotbin-dev';
 const REGION = 'northamerica-northeast2';
@@ -143,6 +150,9 @@ async function postJson(url, body, headers = {}) {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 
+/** Where the run is, for an exception's detail (`exception:<step>:<kind>`). */
+let step = 'main';
+
 async function main() {
   const cfg = guard(
     process.argv.slice(2),
@@ -182,10 +192,11 @@ async function main() {
    */
   const check = async (name, run) => {
     let result;
+    step = stepOf(Object.keys(CHECKS).find((key) => CHECKS[key] === name));
     try {
       result = await run();
-    } catch {
-      result = fixedDetail('exception');
+    } catch (error) {
+      result = exceptionDetail(step, error);
     }
     const ok = result === true;
     report(name, ok, typeof result === 'string' ? result : fixedDetail('unexpected-result'));
@@ -215,6 +226,7 @@ async function main() {
 
   try {
     const setupOk = await check(CHECKS.setup, async () => {
+      step = 'token-exchange';
       const exchanged = await postJson(
         `https://firebaseappcheck.googleapis.com/v1/projects/${cfg.projectNumber}/apps/${cfg.appId}:exchangeDebugToken?key=${cfg.apiKey}`,
         { debugToken: cfg.debugToken },
@@ -224,6 +236,7 @@ async function main() {
       }
       appCheck = exchanged.body.token;
       for (const [key, user] of Object.entries(users)) {
+        step = 'create-accounts';
         const created = await auth.createUser({
           email: user.email,
           password,
@@ -231,6 +244,7 @@ async function main() {
           displayName: `Cloud Check ${key.toUpperCase()}`,
         });
         user.uid = created.uid;
+        step = 'sign-in';
         await signIn(user);
       }
       return true;
@@ -400,27 +414,34 @@ async function main() {
     });
   } finally {
     let cleaned = true;
+    let cleanupFailure;
     try {
       if (companyId !== undefined) await db.recursiveDelete(db.doc(`companies/${companyId}`));
-    } catch {
+    } catch (error) {
       cleaned = false;
+      cleanupFailure ??= exceptionDetail('cleanup', error);
     }
     for (const user of Object.values(users)) {
       if (user.uid === undefined) continue;
       try {
         await db.recursiveDelete(db.doc(`users/${user.uid}`));
         await auth.deleteUser(user.uid);
-      } catch {
+      } catch (error) {
         cleaned = false;
+        cleanupFailure ??= exceptionDetail('cleanup', error);
       }
     }
-    report('cleanup: test company and both accounts deleted', cleaned, fixedDetail('exception'));
+    report(
+      'cleanup: test company and both accounts deleted',
+      cleaned,
+      cleanupFailure ?? fixedDetail('unexpected-result'),
+    );
     process.exitCode = outcomes.every(Boolean) ? 0 : 1;
   }
 }
 
 main().catch((error) => {
   // A refusal explains itself; anything else is reported without its message.
-  say(error instanceof Refusal ? error.message : failLine('setup', fixedDetail('exception')));
+  say(error instanceof Refusal ? error.message : failLine('setup', exceptionDetail(step, error)));
   process.exitCode = 1;
 });

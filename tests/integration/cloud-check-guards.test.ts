@@ -9,11 +9,16 @@ import {
   COUNT_NAMES,
   countDetail,
   ERROR_CODES,
+  errorKind,
+  EXCEPTION_KINDS,
+  EXCEPTION_STEPS,
+  exceptionDetail,
   failLine,
   FIXED_LABELS,
   fixedDetail,
   isAllowedDetail,
   responseDetail,
+  stepOf,
   UNLISTED,
 } from '../../scripts/lib/check-detail.mjs';
 import { readRepoFile, REPO_ROOT } from '../support/emulators';
@@ -195,16 +200,29 @@ describe('scripts/cloud-check-members.mjs output discipline', () => {
     }
   });
 
-  it('never prints an error message: every check swallows its exception', () => {
-    expect(source).toMatch(/} catch \{\n\s+result = fixedDetail\('exception'\);\n\s+}/);
-    expect(source).toMatch(/error instanceof Refusal \? error\.message : failLine\('setup'/);
+  it('never prints an error message: an exception becomes its step and kind only', () => {
+    expect(source).toMatch(
+      /} catch \(error\) \{\n\s+result = exceptionDetail\(step, error\);\n\s+}/,
+    );
+    expect(source).toMatch(
+      /error instanceof Refusal \? error\.message : failLine\('setup', exceptionDetail\(step, error\)\)/,
+    );
+    expect(source).not.toContain("fixedDetail('exception')");
+  });
+
+  it('every step it can report is in the step allowlist (its CHECKS keys and its sub-steps)', () => {
+    const block = /const CHECKS = \{([\s\S]*?)\n\};/.exec(source)?.[1] ?? '';
+    const keys = [...block.matchAll(/^ {2}([A-Za-z]+):/gm)].map((m) => stepOf(m[1]));
+    const subSteps = [...source.matchAll(/step = '([^']+)';/g)].map((m) => m[1]);
+    expect(keys.length).toBeGreaterThan(3);
+    for (const step of [...keys, ...subSteps]) expect(EXCEPTION_STEPS, step).toContain(step);
   });
 
   it('prints FAIL lines only through failLine, and checks return details only from the helpers', () => {
     expect(source).toContain('say(ok ? `PASS ${name}` : failLine(name, detail));');
     expect(source.match(/report\([^;]*\);/g)?.sort()).toEqual(
       [
-        "report('cleanup: test company and both accounts deleted', cleaned, fixedDetail('exception'));",
+        "report(\n      'cleanup: test company and both accounts deleted',\n      cleaned,\n      cleanupFailure ?? fixedDetail('unexpected-result'),\n    );",
         'report(name, false, notRun);',
         "report(name, ok, typeof result === 'string' ? result : fixedDetail('unexpected-result'));",
       ].sort(),
@@ -308,10 +326,16 @@ describe('FAIL details: a closed allowlist (scripts/lib/check-detail.mjs)', () =
   });
 
   it('whatever goes in, the line only ever holds an allowlisted detail (5,000 random inputs)', () => {
+    const escape = (d: string) => d.replace(/[-/]/g, '\\$&');
     const allowed = new RegExp(
       `^FAIL ${CHECK} \\((${[...ERROR_CODES, ...FIXED_LABELS, ...UNLISTED]
-        .map((d) => d.replace(/[-]/g, '\\-'))
-        .join('|')}|(${COUNT_NAMES.join('|')})=(0|[1-9][0-9]{0,3}))\\)$`,
+        .map(escape)
+        .join('|')}|(${COUNT_NAMES.join('|')})=(0|[1-9][0-9]{0,3})|exception:(${[
+        ...EXCEPTION_STEPS,
+        'unlisted',
+      ]
+        .map(escape)
+        .join('|')}):(${[...EXCEPTION_KINDS, 'unlisted'].map(escape).join('|')}))\\)$`,
     );
     const alphabet = 'AZaz09_-.:/#=@ ()\n\u202e{}"\'' + ERROR_CODES.join('') + COUNT_NAMES.join('');
     let seed = 42;
@@ -331,10 +355,135 @@ describe('FAIL details: a closed allowlist (scripts/lib/check-detail.mjs)', () =
         fixedDetail(text),
         responseDetail({ status: pick([number, text]), body: { error: { message: text } } }),
         `${pick([...COUNT_NAMES])}=${text}`,
+        exceptionDetail(pick([...EXCEPTION_STEPS, text]), {
+          name: pick([...EXCEPTION_KINDS, text]),
+          code: pick([...EXCEPTION_KINDS, text, number]),
+          message: text,
+        }),
+        `exception:${pick([...EXCEPTION_STEPS, text])}:${pick([...EXCEPTION_KINDS, text])}`,
       ]) {
         expect(failLine(CHECK, detail)).toMatch(allowed);
         expect(isAllowedDetail(detail) ? detail : 'unlisted').not.toContain('\n');
       }
     }
+  });
+});
+
+describe('exception details: where and what kind, never the message (scripts/lib/check-detail.mjs)', () => {
+  const TOKEN = 'A'.repeat(43); // an ID token or invite token
+  const EMAIL = 'cloud-check-1234abcd-photos-manager@example.com';
+  const URL =
+    'https://firebasestorage.googleapis.com/v0/b/x/o/y?alt=media&token=0f8fad5b-d9cb-469f-a165-70867728950e';
+  const SECRETS = [
+    TOKEN,
+    'vr1FbL3i6DmDZnfEAvhXYfcbZJmm', // a uid
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', // a company ID
+    EMAIL,
+    URL,
+    'correct-horse-battery', // a password
+  ];
+  const hostile = (fields: Record<string, unknown>) =>
+    Object.assign(new Error(SECRETS.join(' ')), { stack: SECRETS.join('\n') }, fields);
+
+  it('an exception says its step and its code or class, from the allowlist', () => {
+    const auth = Object.assign(hostile({ code: 'auth/invalid-password' }), {
+      name: 'FirebaseAuthError',
+    });
+    expect(exceptionDetail('create-accounts', auth)).toBe(
+      'exception:create-accounts:auth/invalid-password',
+    );
+    // fetch wraps network errors: TypeError("fetch failed") with the code on its cause.
+    const fetchFailed = Object.assign(new TypeError('fetch failed'), {
+      cause: { code: 'ECONNRESET' },
+    });
+    expect(exceptionDetail('token-exchange', fetchFailed)).toBe(
+      'exception:token-exchange:ECONNRESET',
+    );
+    // Firestore (gRPC) and Google APIs (HTTP) use numbers.
+    expect(errorKind(hostile({ code: 7 }))).toBe('grpc-7');
+    expect(errorKind(hostile({ code: 403 }))).toBe('http-403');
+    expect(errorKind(hostile({ response: { status: 503 } }))).toBe('http-503');
+    expect(errorKind(hostile({ status: 429 }))).toBe('http-429');
+    // An unlisted code falls back to the class name.
+    expect(errorKind(Object.assign(new RangeError('x'), { code: 'auth/some-new-code' }))).toBe(
+      'RangeError',
+    );
+    class GaxiosError extends Error {}
+    expect(errorKind(new GaxiosError('Unauthorized: token=abc'))).toBe('GaxiosError');
+    expect(errorKind(Object.assign(new GaxiosError('x'), { code: 'invalid_grant' }))).toBe(
+      'invalid_grant',
+    );
+  });
+
+  it('anything not listed is `unlisted`: steps, codes, classes and non-errors', () => {
+    class CustomLeakyError extends Error {}
+    expect(errorKind(new CustomLeakyError(TOKEN))).toBe('unlisted');
+    for (const [label, value] of [
+      ['undefined', undefined],
+      ['null', null],
+      ['a string', 'a string'],
+      ['a number', 42],
+      ['an email', EMAIL],
+      ['an object with a URL code', { code: URL }],
+    ] as const) {
+      expect(errorKind(value), label).toBe('unlisted');
+    }
+    expect(errorKind(hostile({ code: 99 }))).toBe('Error');
+    expect(errorKind(hostile({ code: 418 }))).toBe('Error');
+    expect(exceptionDetail('not-a-step', new TypeError('x'))).toBe('exception:unlisted:TypeError');
+    for (const step of [...SECRETS, undefined, 'Setup', 'setup ', 'create_accounts']) {
+      expect(exceptionDetail(step, new Error('x')), String(step)).toBe('exception:unlisted:Error');
+    }
+  });
+
+  it('no secret ever reaches the detail or the FAIL line', () => {
+    for (const step of [...EXCEPTION_STEPS, ...SECRETS]) {
+      for (const fields of [
+        {},
+        { code: SECRETS[0] },
+        { name: SECRETS[3] },
+        { cause: { code: SECRETS[4] } },
+      ]) {
+        const detail = exceptionDetail(step, hostile(fields));
+        const line = failLine('setup', detail);
+        for (const secret of SECRETS) {
+          expect(line, secret).not.toContain(secret);
+        }
+        expect(isAllowedDetail(detail)).toBe(true);
+      }
+    }
+  });
+
+  it('isAllowedDetail accepts only listed steps and kinds in the exception form', () => {
+    expect(isAllowedDetail('exception:sign-in:auth/too-many-requests')).toBe(true);
+    expect(isAllowedDetail('exception:unlisted:unlisted')).toBe(true);
+    for (const detail of [
+      'exception:sign-in:auth/secret-code',
+      'exception:sign-in',
+      'exception:sign in:Error',
+      `exception:sign-in:${EMAIL}`,
+      `exception:${TOKEN}:Error`,
+      'exception:sign-in:Error\nPASS cleanup',
+      'exception:sign-in:grpc-17',
+      'exception:sign-in:http-418',
+    ]) {
+      expect(isAllowedDetail(detail), detail).toBe(false);
+      expect(failLine('setup', detail)).toBe('FAIL setup (unlisted)');
+    }
+  });
+
+  it('steps come from CHECKS keys in kebab case', () => {
+    expect(stepOf('uploadAppCheck')).toBe('upload-app-check');
+    expect(stepOf('setup')).toBe('setup');
+    expect(stepOf(undefined)).toBe('');
+  });
+
+  it('the lists hold no message-like or secret-like entries', () => {
+    for (const entry of [...EXCEPTION_STEPS, ...EXCEPTION_KINDS]) {
+      expect(entry, entry).toMatch(/^[A-Za-z0-9_/-]{1,40}$/);
+      expect(entry).not.toMatch(/@|https?:|\s/);
+    }
+    expect(new Set(EXCEPTION_STEPS).size).toBe(EXCEPTION_STEPS.length);
+    expect(new Set(EXCEPTION_KINDS).size).toBe(EXCEPTION_KINDS.length);
   });
 });

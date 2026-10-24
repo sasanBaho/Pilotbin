@@ -37,9 +37,11 @@ import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 
 import {
   countDetail,
+  exceptionDetail,
   failLine,
   fixedDetail,
   responseDetail,
+  stepOf,
 } from '../../../scripts/lib/check-detail.mjs';
 import { jobCompanyCollection, jobCompanyDoc } from '../core/repo';
 import {
@@ -97,6 +99,9 @@ interface User {
   idToken?: string;
 }
 
+/** Where the run is, for an exception's detail (`exception:<step>:<kind>`). */
+let step = 'main';
+
 async function main(): Promise<void> {
   const cfg = guard(
     'cloud-check-items',
@@ -128,10 +133,11 @@ async function main(): Promise<void> {
   };
   const check = async (name: string, run: () => Promise<true | string>): Promise<boolean> => {
     let result: true | string;
+    step = stepOf(Object.keys(CHECKS).find((key) => CHECKS[key as keyof typeof CHECKS] === name));
     try {
       result = await run();
-    } catch {
-      result = fixedDetail('exception');
+    } catch (error) {
+      result = exceptionDetail(step, error);
     }
     report(name, result === true, typeof result === 'string' ? result : '');
     return result === true;
@@ -228,6 +234,7 @@ async function main(): Promise<void> {
 
   try {
     const setupOk = await check(CHECKS.setup, async () => {
+      step = 'token-exchange';
       const exchanged = await postJson(
         `https://firebaseappcheck.googleapis.com/v1/projects/${cfg.projectNumber}/apps/${cfg.appId}:exchangeDebugToken?key=${cfg.apiKey}`,
         { debugToken: cfg.debugToken },
@@ -237,6 +244,7 @@ async function main(): Promise<void> {
       }
       appCheck = exchanged.body['token'];
       for (const [role, user] of Object.entries(users)) {
+        step = 'create-accounts';
         const made = await auth.createUser({
           email: user.email,
           password,
@@ -244,6 +252,7 @@ async function main(): Promise<void> {
           displayName: `Cloud Check ${role}`,
         });
         user.uid = made.uid;
+        step = 'sign-in';
         const signedIn = await postJson(
           `${IDENTITY}/accounts:signInWithPassword?key=${cfg.apiKey}`,
           { email: user.email, password, returnSecureToken: true },
@@ -257,6 +266,7 @@ async function main(): Promise<void> {
         ['a', users.manager],
         ['b', users.outsider],
       ] as const) {
+        step = 'create-company';
         const res = await call('createCompany', user, {
           name: `Cloud check ${runId} ${key}`,
           timezone: 'America/Toronto',
@@ -269,12 +279,14 @@ async function main(): Promise<void> {
         }
         companies[key] = id;
       }
+      step = 'invite';
       const invited = await call('inviteMember', users.manager, {
         companyId: companies.a,
         email: users.employee.email,
         role: 'employee',
       });
       if (invited.status !== 200) return responseDetail(invited);
+      step = 'accept-invite';
       const joined = await call('acceptInvite', users.employee, {
         companyId: companies.a,
         inviteId: invited.body.result?.['inviteId'],
@@ -282,6 +294,7 @@ async function main(): Promise<void> {
       });
       if (joined.status !== 200) return responseDetail(joined);
       if (joined.body.result?.['role'] !== 'employee') return fixedDetail('wrong-role');
+      step = 'create-category';
       const category = await call('createReferenceEntry', users.manager, {
         companyId: companies.a,
         requestId: randomUUID(),
@@ -760,12 +773,14 @@ async function main(): Promise<void> {
     });
   } finally {
     let cleaned = true;
+    let cleanupFailure: string | undefined;
     for (const id of [companies.a, companies.b]) {
       if (id === undefined) continue;
       try {
         await db.recursiveDelete(jobCompanyDoc(id));
-      } catch {
+      } catch (error) {
         cleaned = false;
+        cleanupFailure ??= exceptionDetail('cleanup', error);
       }
     }
     for (const user of Object.values(users)) {
@@ -773,14 +788,15 @@ async function main(): Promise<void> {
       try {
         await db.recursiveDelete(db.collection('users').doc(user.uid));
         await auth.deleteUser(user.uid);
-      } catch {
+      } catch (error) {
         cleaned = false;
+        cleanupFailure ??= exceptionDetail('cleanup', error);
       }
     }
     report(
       'cleanup: both test companies and the three accounts deleted',
       cleaned,
-      fixedDetail('exception'),
+      cleanupFailure ?? fixedDetail('unexpected-result'),
     );
     process.exitCode = outcomes.every(Boolean) ? 0 : 1;
   }
@@ -788,6 +804,6 @@ async function main(): Promise<void> {
 
 main().catch((error: unknown) => {
   // A refusal explains itself; anything else is reported without its message.
-  say(error instanceof Refusal ? error.message : failLine('setup', fixedDetail('exception')));
+  say(error instanceof Refusal ? error.message : failLine('setup', exceptionDetail(step, error)));
   process.exitCode = 1;
 });

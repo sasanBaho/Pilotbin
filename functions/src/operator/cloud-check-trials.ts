@@ -33,9 +33,11 @@ import { getFirestore, Timestamp, type Firestore } from 'firebase-admin/firestor
 
 import {
   countDetail,
+  exceptionDetail,
   failLine,
   fixedDetail,
   responseDetail,
+  stepOf,
 } from '../../../scripts/lib/check-detail.mjs';
 import { jobCompanyDoc } from '../core/repo';
 import { runOperator } from './cli';
@@ -75,6 +77,9 @@ export const CHECKS = {
     'operatorAuditLog holds who and why; the company audit log and subscription never hold the reason',
 } as const;
 
+/** Where the run is, for an exception's detail (`exception:<step>:<kind>`). */
+let step = 'main';
+
 async function main(): Promise<void> {
   const cfg = guard(
     'cloud-check-trials',
@@ -104,10 +109,11 @@ async function main(): Promise<void> {
   };
   const check = async (name: string, run: () => Promise<true | string>): Promise<boolean> => {
     let result: true | string;
+    step = stepOf(Object.keys(CHECKS).find((key) => CHECKS[key as keyof typeof CHECKS] === name));
     try {
       result = await run();
-    } catch {
-      result = fixedDetail('exception');
+    } catch (error) {
+      result = exceptionDetail(step, error);
     }
     report(name, result === true, typeof result === 'string' ? result : '');
     return result === true;
@@ -183,6 +189,7 @@ async function main(): Promise<void> {
 
   try {
     const setupOk = await check(CHECKS.setup, async () => {
+      step = 'token-exchange';
       const exchanged = await postJson(
         `https://firebaseappcheck.googleapis.com/v1/projects/${cfg.projectNumber}/apps/${cfg.appId}:exchangeDebugToken?key=${cfg.apiKey}`,
         { debugToken: cfg.debugToken },
@@ -191,6 +198,7 @@ async function main(): Promise<void> {
         return countDetail('httpStatus', exchanged.status);
       }
       appCheck = exchanged.body['token'];
+      step = 'create-accounts';
       const created = await auth.createUser({
         email: user.email,
         password,
@@ -198,6 +206,7 @@ async function main(): Promise<void> {
         displayName: 'Cloud Check Trials',
       });
       user.uid = created.uid;
+      step = 'sign-in';
       const signedIn = await postJson(`${IDENTITY}/accounts:signInWithPassword?key=${cfg.apiKey}`, {
         email: user.email,
         password,
@@ -207,6 +216,7 @@ async function main(): Promise<void> {
         return countDetail('httpStatus', signedIn.status);
       }
       user.idToken = signedIn.body['idToken'];
+      step = 'create-company';
       const res = await call('createCompany', {
         name: `Cloud check ${runId}`,
         timezone: 'America/Toronto',
@@ -224,6 +234,7 @@ async function main(): Promise<void> {
       return;
     }
 
+    step = 'end-trial';
     // End this company's trial two minutes ago, as time passing would.
     const endedAt = Date.now() - 2 * 60 * 1000;
     const sub = (await subRef().get()).data() ?? {};
@@ -393,26 +404,29 @@ async function main(): Promise<void> {
     });
   } finally {
     let cleaned = true;
+    let cleanupFailure: string | undefined;
     try {
       if (companyId !== undefined) {
         for (const doc of await operatorEntries()) await doc.ref.delete();
         await db.recursiveDelete(companyRef());
       }
-    } catch {
+    } catch (error) {
       cleaned = false;
+      cleanupFailure ??= exceptionDetail('cleanup', error);
     }
     if (user.uid !== undefined) {
       try {
         await db.recursiveDelete(db.collection('users').doc(user.uid));
         await auth.deleteUser(user.uid);
-      } catch {
+      } catch (error) {
         cleaned = false;
+        cleanupFailure ??= exceptionDetail('cleanup', error);
       }
     }
     report(
       'cleanup: test company, its operator entries and the account deleted',
       cleaned,
-      fixedDetail('exception'),
+      cleanupFailure ?? fixedDetail('unexpected-result'),
     );
     process.exitCode = outcomes.every(Boolean) ? 0 : 1;
   }
@@ -420,6 +434,6 @@ async function main(): Promise<void> {
 
 main().catch((error: unknown) => {
   // A refusal explains itself; anything else is reported without its message.
-  say(error instanceof Refusal ? error.message : failLine('setup', fixedDetail('exception')));
+  say(error instanceof Refusal ? error.message : failLine('setup', exceptionDetail(step, error)));
   process.exitCode = 1;
 });
