@@ -1372,7 +1372,7 @@ A manager asks the team to check the stock of chosen items, for example: "It's b
   - deploy order for the strict item schema.
 
 ### D-094 — Item photos (Phase 3 slice 7; the owner's answers, 2026-10-24)
-The owner's answers to the photos design note, in one message replacing the earlier ones. They build on D-023 (upload intents) and D-072 (client re-encode, no new dependency). 7a (back end) is built; 7b (the UI) and 7c (the photos cloud check and the rollout) follow.
+The owner's answers to the photos design note, in one message replacing the earlier ones. They build on D-023 (upload intents) and D-072 (client re-encode, no new dependency). 7a (back end) and 7b (the UI) are built; 7c (the photos cloud check and the rollout) follows.
 - **Who:** every active member, employees included (`manage_item_photos`), may add, replace and remove an item's photo, on active items, in companies with full access (class `write`). Outsiders and removed members are refused.
 - **What changes:**
   - **The item:** `updatedAt` and `updatedBy` change; `version` doesn't, so an open edit form stays valid.
@@ -1460,9 +1460,43 @@ The owner's answers to the photos design note, in one message replacing the earl
   - the cross-service IAM grant at the first Storage rules deploy;
   - the config's `rateLimits.photoUploadsPerHourPerUser` (`seed-config --set rateLimits`, since `--add-missing` adds only top-level keys).
 - **Phase 8:** company deletion must delete the company's photo files (`companies/{cid}/items/…` and `staging/{cid}/…` in Storage), not only its documents.
+- **7b, the photo UI (built 2026-10-24):**
+  - **Item page:**
+    - the full photo, with the item's name as its alt text, in a box sized from its own width and height so the page doesn't jump; or a neutral "No photo yet" placeholder;
+    - **Add photo** or **Replace photo**, and **Remove photo** after a confirmation, for every member on an active item in a company with full access;
+    - nothing to change on an archived item or without write access, though the photo still shows.
+  - **List:** a 44 × 44 thumbnail (40 on desktop rows), lazily loaded and decorative (the name is beside it), or a neutral placeholder icon. It replaces the status-coloured tile on phone cards; the status pill still says the status.
+  - **The picker:** `accept="image/*"` and no `capture`, so a phone offers both the camera and the library.
+  - **Re-encoding:** the orientation fallback as decided above.
+    - **Learned once per page:** a tiny embedded JPEG tagged Orientation 6 is drawn through `createImageBitmap(…, { imageOrientation: 'from-image' })`, then through an `<img>`, and its pixels say which one came out upright; if neither did, the tag is read from the file and the canvas is turned by hand.
+    - **Limits:** originals over 50 MB or 60 million pixels, or a canvas the browser can't make, are "too large to process"; the JPEG quality steps down (0.85, 0.72, 0.6) until each file fits in 2 MB.
+  - **Messages:** plain words for an unsupported file, HEIC outside Safari, too large to process, an upload that failed, a photo the server refused, an upload that took too long, and rate limiting with the seconds to wait.
+  - **Progress and focus:** stages ("Preparing", "Uploading… n %" with a progress bar, "Saving") and the result ("Photo added/replaced/removed.") are announced in a live region. A refusal is an alert that takes focus. After a remove, focus moves to **Add photo**.
+  - **Double taps:** one photo action at a time; a second tap or pick meanwhile is ignored.
+  - **Add item:**
+    - **Photo (optional)** is prepared as soon as it's picked (a bad picture says why at once) and sent after the item is saved;
+    - **a failed send:** "Item saved, photo failed, try again." with the reason, **Try again** (the same photo, the same item, no second item) and **Open the item without a photo**.
+  - **Upload retries:** the Storage SDK retries a failing upload for up to 10 minutes by default. The client caps it at 30 seconds, so a bad connection gets "didn't upload, try again" quickly.
+  - **Local development and E2E:** a new public variable `NEXT_PUBLIC_EMULATOR_STORAGE_PORT` (default 9199, the dev emulators), and the E2E runner now starts the Storage emulator too.
+  - **Hosting (ENVIRONMENT_SETUP §6):**
+    - **Today:** there is no Content-Security-Policy yet (`vercel.json` doesn't exist; Phase 0 task 8 / Phase 10), so nothing blocks the images now.
+    - **When it is added:** `img-src` must allow `https://firebasestorage.googleapis.com` (photos and thumbnails) and `blob:` (the Add item preview). `connect-src` must allow `https://firebasestorage.googleapis.com` (the uploads), next to the existing Firebase endpoints.
+    - **No camera permission is needed:** the file picker doesn't use `getUserMedia`, so a `Permissions-Policy` of `camera=()` is fine.
+- **7b tests:**
+  - **Component tests, with axe in every state:**
+    - `orientation.test.ts`: the tag in both byte orders, and every transform against the Exif definitions;
+    - `encode-photo.test.ts`: the three orientation paths each end upright, plus sizes and refusals;
+    - `item-photo.test.tsx`, `item-create-photo.test.tsx`, `photo-thumb.test.tsx`, `photo-messages.test.ts`;
+    - the item page's photo controls (employees included, none when read-only or archived).
+  - **E2E journey 5** at both widths on the Storage emulator, with real encoding in Chrome:
+    - a manager adds, replaces (a portrait photo tagged Orientation 6 is stored 32 × 64 with red on top) and removes;
+    - the list thumbnail;
+    - an employee does the same, and a text file and a HEIC are refused in plain words;
+    - Add item with a failed upload, retried;
+    - an archived item with no controls.
+- **7b mutation-checked (all caught):** a wrong orientation-6 transform; the manual path ignoring the tag; detection always "manual"; a forced `capture`; the alt text; the photo's size attributes; a thumbnail not lazy or not fixed size; double taps uploading twice; remove without confirmation; the alert not focused; no live region; controls without write access (caught after a test was added); Add item navigating despite a failed photo; the retry pointing elsewhere; HEIC not recognised by name; no 2 MB check; rate-limit seconds dropped; upload failures shown as generic.
 - **Not in 7a:**
   - the usage counter `meta/usage.storageBytes` is not maintained, since storage is bounded by `maxItems` × about 2.5 MB;
-  - the UI (7b);
   - the cloud check (7c).
 
 ## 2. Stack review: where the required stack needs care (not rejected)

@@ -407,3 +407,46 @@ describe('a correction from History (D-091)', () => {
     expect(state.reads).toBe(reads);
   });
 });
+
+describe('the photo (D-094)', () => {
+  const PHOTO = {
+    intentId: 'intentAAAAAAAAAAAAA1',
+    url: 'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/p?alt=media&token=0f8fad5b-d9cb-469f-a165-70867728950e',
+    thumbUrl:
+      'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/t?alt=media&token=0f8fad5b-d9cb-469f-a165-70867728950e',
+    width: 1600,
+    height: 1200,
+    sizeBytes: 1000,
+    thumbSizeBytes: 100,
+    uploadedBy: 'aliceUid01',
+    uploadedAt: ts(),
+  };
+  const controls = () =>
+    ['Add photo', 'Replace photo', 'Remove photo'].filter(
+      (name) => screen.queryByRole('button', { name }) !== null,
+    );
+
+  it('every member who can write gets the controls, employees included', async () => {
+    const employee = await renderView('employee');
+    expect(controls()).toEqual(['Add photo']);
+    employee.unmount();
+    state.item = itemDoc({ photo: PHOTO });
+    await renderView('manager');
+    expect(screen.getByRole('img', { name: 'Black ink 700 ml' }).getAttribute('src')).toBe(
+      PHOTO.url,
+    );
+    expect(controls()).toEqual(['Replace photo', 'Remove photo']);
+  });
+
+  it('read-only, or an archived item: the photo shows, without controls', async () => {
+    state.item = itemDoc({ photo: PHOTO });
+    const readOnly = await renderView('manager', entitlement('read_only'));
+    expect(screen.getByRole('img', { name: 'Black ink 700 ml' })).toBeTruthy();
+    expect(controls()).toEqual([]);
+    readOnly.unmount();
+    state.item = itemDoc({ photo: PHOTO, status: 'archived' });
+    await renderView('employee');
+    expect(screen.getByRole('img', { name: 'Black ink 700 ml' })).toBeTruthy();
+    expect(controls()).toEqual([]);
+  });
+});

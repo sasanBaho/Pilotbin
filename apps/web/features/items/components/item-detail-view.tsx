@@ -40,6 +40,7 @@ import { STOCK_MESSAGES } from '../stock-adjust';
 import { useAuth } from '../../auth/auth-provider';
 import type { HistoryItem } from '../history/history-sources';
 import { ItemHistory } from './item-history';
+import { ItemPhoto } from './item-photo';
 import { LIST_QUERY_KEY } from './items-view';
 import { StockActions } from './stock-actions';
 
@@ -122,7 +123,7 @@ function listHref(companyId: CompanyId): string {
 
 /**
  * /c/items/item/?item=… (D-079): what an item is, for every member. Every member records stock
- * used, added or counted (D-084). Managers also archive and restore it, open it for editing
+ * used, added or counted (D-084), and adds, replaces or removes its photo (D-094). Managers also archive and restore it, open it for editing
  * (D-080), and see when no minimum is set.
  */
 export function ItemDetailView() {
@@ -191,6 +192,17 @@ export function ItemDetailView() {
           isManager={isManager}
           timeZone={header.timeZone}
           notice={notice}
+          photo={
+            <ItemPhoto
+              key={id ?? ''}
+              companyId={companyId}
+              itemId={id ?? ''}
+              itemName={loaded.item.name}
+              photo={loaded.item.photo}
+              canChange={loaded.item.status === 'active' && writesAllowed(entitlement)}
+              onEntitlementChange={refresh}
+            />
+          }
           stock={
             loaded.item.status !== 'active' ? null : !writesAllowed(entitlement) ? (
               <FormAlert tone="warning">{STOCK_MESSAGES.readOnly}</FormAlert>
@@ -410,6 +422,7 @@ function ItemDetail({
   isManager,
   timeZone,
   notice,
+  photo,
   stock,
   actions,
 }: {
@@ -419,6 +432,7 @@ function ItemDetail({
   isManager: boolean;
   timeZone: string | null;
   notice: { tone: 'error' | 'success'; text: string } | null;
+  photo: ReactNode;
   stock: ReactNode;
   actions: ReactNode;
 }) {
@@ -432,6 +446,7 @@ function ItemDetail({
         </h1>
         <p className="text-fg-muted">{item.sku ?? 'No SKU'}</p>
       </div>
+      {photo}
       {notice !== null ? <FormAlert tone={notice.tone}>{notice.text}</FormAlert> : null}
       {item.status === 'archived' ? (
         <FormAlert tone="info">{DETAIL_MESSAGES.archived}</FormAlert>

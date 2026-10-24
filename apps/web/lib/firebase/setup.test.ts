@@ -44,6 +44,7 @@ describe('resolveFirebaseSetup', () => {
       auth: 12345,
       firestore: 23456,
       functions: EMULATOR_PORTS.functions,
+      storage: EMULATOR_PORTS.storage,
     });
   });
 

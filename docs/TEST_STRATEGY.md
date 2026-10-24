@@ -291,6 +291,15 @@ The 4b description below is kept for its history.
   - A manager also sees the audit entries, in one timeline with the time under each.
   - Pager unit tests cover order, ties, reads per page and the cap. Component tests cover every state, "Load more" focus and announcement, and the employee never querying the audit log.
 
+**Implemented (2026-10-24):** journey 5, item photos, in `tests/e2e/journey-5-photos.e2e.test.ts` (D-094), on the Storage emulator, which the E2E runner now starts as well:
+- a manager adds, replaces and removes an item's photo. The replacement is a portrait photo tagged Orientation 6, which must be stored upright (32 × 64, red on top).
+- the list shows the thumbnail at its fixed size, loaded lazily;
+- an employee does the same, and a text file and a HEIC are refused in plain words;
+- Add item with a photo whose upload fails shows "Item saved, photo failed, try again"; the item is saved without a photo, and **Try again** attaches it;
+- an archived item shows its photo with no controls.
+
+Also: axe on every state; no sideways scroll; no request leaves for the network.
+
 Critical journeys (each runs on mobile and desktop viewports):
 1. Sign up → verify (emulator) → create company → see trial banner/dashboard.
 2. Invite employee → accept in second browser context → employee sees inventory, cannot see manager screens/actions.

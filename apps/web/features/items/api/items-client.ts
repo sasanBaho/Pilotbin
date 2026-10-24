@@ -1,4 +1,10 @@
 import {
+  attachItemPhotoInputSchema,
+  attachItemPhotoResultSchema,
+  createUploadIntentInputSchema,
+  createUploadIntentResultSchema,
+  removeItemPhotoInputSchema,
+  removeItemPhotoResultSchema,
   adjustStockInputSchema,
   adjustStockResultSchema,
   correctMovementInputSchema,
@@ -78,4 +84,27 @@ export const correctMovement = (
     requestId,
     intendedDelta,
     note: note.trim(),
+  });
+
+/** Every member (D-094). One requestId per upload: a retry returns the same intent. */
+export const createUploadIntent = (companyId: CompanyId, itemId: string, requestId: string) =>
+  invoke('createUploadIntent', createUploadIntentInputSchema, createUploadIntentResultSchema, {
+    companyId,
+    itemId,
+    kind: 'item_photo',
+    requestId,
+  });
+
+export const attachItemPhoto = (companyId: CompanyId, intentId: string, requestId: string) =>
+  invoke('attachItemPhoto', attachItemPhotoInputSchema, attachItemPhotoResultSchema, {
+    companyId,
+    intentId,
+    requestId,
+  });
+
+export const removeItemPhoto = (companyId: CompanyId, itemId: string, requestId: string) =>
+  invoke('removeItemPhoto', removeItemPhotoInputSchema, removeItemPhotoResultSchema, {
+    companyId,
+    itemId,
+    requestId,
   });

@@ -31,6 +31,7 @@ const publicEnvSchema = z.strictObject({
     auth: optional(portOverride),
     firestore: optional(portOverride),
     functions: optional(portOverride),
+    storage: optional(portOverride),
   }),
   appCheckSiteKey: optional(z.string().min(1)),
   /**
@@ -81,6 +82,7 @@ export function readPublicEnv(): PublicEnv {
       auth: process.env.NEXT_PUBLIC_EMULATOR_AUTH_PORT,
       firestore: process.env.NEXT_PUBLIC_EMULATOR_FIRESTORE_PORT,
       functions: process.env.NEXT_PUBLIC_EMULATOR_FUNCTIONS_PORT,
+      storage: process.env.NEXT_PUBLIC_EMULATOR_STORAGE_PORT,
     },
     appCheckSiteKey: process.env.NEXT_PUBLIC_APP_CHECK_SITE_KEY,
     appUrl: process.env.NEXT_PUBLIC_APP_URL,

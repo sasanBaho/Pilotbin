@@ -12,6 +12,7 @@ export const EMULATOR_PORTS = {
   auth: 9099,
   firestore: 8080,
   functions: 5001,
+  storage: 9199,
 } as const;
 
 export type EmulatorPorts = Record<keyof typeof EMULATOR_PORTS, number>;
@@ -58,6 +59,7 @@ export function resolveFirebaseSetup(env: PublicEnv): FirebaseSetup {
           auth: overrides.auth ?? EMULATOR_PORTS.auth,
           firestore: overrides.firestore ?? EMULATOR_PORTS.firestore,
           functions: overrides.functions ?? EMULATOR_PORTS.functions,
+          storage: overrides.storage ?? EMULATOR_PORTS.storage,
         },
       },
       appCheck: null,

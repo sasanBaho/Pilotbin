@@ -15,7 +15,7 @@ import { CategoryPicker } from './category-picker';
 import { CustomFieldInput } from './custom-field-input';
 import { UnitPicker } from './unit-picker';
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
+export function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <fieldset className="flex flex-col gap-4 rounded-card border border-border bg-surface p-5">
       <legend className="float-left mb-1 text-xl font-bold text-fg">{title}</legend>
@@ -43,6 +43,7 @@ export function ItemForm({
   failure,
   submitLabel,
   cancelHref,
+  photo,
   onEdit,
   onSubmit,
 }: {
@@ -59,6 +60,8 @@ export function ItemForm({
   failure: string | null;
   submitLabel: string;
   cancelHref: string;
+  /** Add item only: the optional photo, attached after the item is saved (D-094). */
+  photo?: ReactNode;
   onEdit: (patch: Partial<ItemDraft>) => void;
   onSubmit: () => void;
 }) {
@@ -209,6 +212,7 @@ export function ItemForm({
           ))}
         </Card>
       ) : null}
+      {photo}
       <div className="flex flex-col gap-2 sm:flex-row-reverse sm:justify-start">
         <Button
           type="submit"

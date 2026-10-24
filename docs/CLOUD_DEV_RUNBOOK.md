@@ -950,3 +950,93 @@ The two `integrityCheck` alerts of §10. Required in production, optional here; 
 - **Items check (14.3):** 14 of 14 `PASS`, including line 12 (corrections) and line 13 (the forced integrity run: the seeded drift reported, nothing else in the test company, no failed company).
 - **By hand (14.4):** not reported yet.
 - **Alerts (14.5):** not reported; required before production (§10).
+
+## 15. Phase 3 slice 7 rollout: item photos (D-094; steps for 7c, not run yet)
+
+7a (back end) and 7b (UI) are built; 7c adds `cloud-check-photos` and this rollout. **Order:** config, then rules (Firestore and Storage), then functions, then the lifecycle rule, then the checks. No new index. Run from the repo root after the commits are pushed; credentials as in §11 step 1.
+
+### 15.1 Config: the photo rate limit
+
+```bash
+node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
+```
+- This dry run prints `would set platformConfig/global.rateLimits: {current} → {seed}`.
+- **Compare before applying.** `--set` replaces the whole map with the seed's values: `writesPerMinutePerUser` 60, `companyCreationsPerHourPerUser` 5, `invitesPerDayPerCompany` 20, plus the new `photoUploadsPerHourPerUser` 60. If a current value differs on purpose, tell me first.
+- **Then apply:**
+  ```bash
+  node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits --apply
+  ```
+- **Why `--set`:** `--add-missing` adds only top-level keys, and `rateLimits` already exists. Until this is done, `createUploadIntent` refuses with `INTERNAL`; nothing else is affected (the key is optional in the schema).
+
+### 15.2 Rules: Firestore and Storage
+
+```bash
+pnpm exec firebase deploy --project dev --only firestore:rules,storage
+```
+- **Firestore:** one new server-only path, `companies/{cid}/uploadIntents`. Clients are denied it.
+- **Storage rules v1** replace deny-all. They allow exactly two things:
+  - an upload into `staging/{cid}/{intentId}/` for that intent's own user;
+  - members reading `companies/{cid}/items/{itemId}/photos/…`.
+- **The cross-service prompt:** the CLI asks to grant Storage's rules service account access to Firestore. Answer **yes**; without it, every upload is refused. Tell me the exact prompt.
+
+### 15.3 Functions
+
+```bash
+pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase functions:list --project dev
+```
+- **New:** `createUploadIntent`, `attachItemPhoto` and `removeItemPhoto`.
+- **Expect 31 functions:** 29 callables, `sweepTrials` and `integrityCheck`.
+- **Deletion or App Engine prompts:** answer **No**, and tell me.
+
+### 15.4 The staging lifecycle rule (once per project)
+
+1. **Look at what the bucket has now** (setting a lifecycle replaces all its rules):
+   ```bash
+   gcloud storage buckets describe gs://pilotbin-dev.firebasestorage.app --format="json(lifecycle_config)"
+   ```
+   If it lists any rule, stop and tell me.
+2. **Set the rule:**
+   ```bash
+   printf '%s' '{"rule":[{"action":{"type":"Delete"},"condition":{"age":1,"matchesPrefix":["staging/"]}}]}' > /tmp/pilotbin-lifecycle.json
+   gcloud storage buckets update gs://pilotbin-dev.firebasestorage.app --lifecycle-file=/tmp/pilotbin-lifecycle.json
+   gcloud storage buckets describe gs://pilotbin-dev.firebasestorage.app --format="json(lifecycle_config)"
+   ```
+   The last command must show exactly that one rule.
+
+### 15.5 The photos check: `cloud-check-photos` (built in 7c)
+
+It proves on `pilotbin-dev`:
+- **the whole flow:** intent, upload with App Check, attach, and the URL serves;
+- **App Check refuses an upload without its token,** with a control upload that has it;
+- **App Check refuses a direct authenticated read without its token,** with a control read that has it;
+- **what a tokened URL is served without** (SECURITY §6.4);
+- **old URLs stop working** after a replace and after a remove;
+- **refusals** for an outsider, a removed member and forged tokens;
+- **cleanup.**
+
+How to run it follows in 7c.
+
+### 15.6 By hand on a real iPhone and an Android phone
+
+Use the cloud-dev app (§13.4) from the phone, using your computer's network address: `DEV_ALLOWED_ORIGINS`, ENVIRONMENT_SETUP §5. Test as an **employee**, then repeat the first two steps as a **manager**.
+1. **Take a portrait photo with the camera** from **Add photo**. The picker offers the camera and the library. After upload the photo is upright on the item page and in the list.
+2. **The same in landscape.** It must be upright too.
+3. **A photo from the library.**
+4. **iPhone only, an HEIC photo** (the iPhone's default "High Efficiency" format). In Safari it uploads.
+5. **Android, an HEIC file** (if you have one): "This browser can't open HEIC photos…".
+6. **A large original** (12 MP or more, or a panorama): it uploads, or says "too large to process on this device". It must never freeze the page.
+7. **Replace, then Remove** (confirm). The list shows the placeholder afterwards.
+8. **Airplane mode mid-upload:** within about 30 seconds, "The photo didn't upload. Check your connection and try again." Turn it off and try again.
+9. **Add item with a photo**, then airplane mode during the photo upload: "Item saved, photo failed, try again." **Try again** after reconnecting adds it, and there is only one item.
+10. **Screen reader:** VoiceOver (iPhone) and TalkBack (Android) announce "Uploading the photo… n %" and "Photo added."; the photo is read as the item's name.
+11. **Accessibility:** both themes (the phone's dark mode) and large text (no clipped buttons).
+
+### 15.7 Then tell me
+
+- the config dry-run line;
+- the rules deploy prompts;
+- the function count;
+- the lifecycle `describe` output;
+- the photos check output (7c);
+- anything by hand that didn't match, and on which phone and OS version.

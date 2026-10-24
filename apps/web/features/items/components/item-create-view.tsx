@@ -1,8 +1,11 @@
 'use client';
 
-import { hasCapability } from '@pilotbin/shared';
+import { hasCapability, type CompanyId } from '@pilotbin/shared';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+
+import { Button } from '../../../components/ui/button';
 
 import { FormAlert } from '../../../components/ui/form-alert';
 import { PageHeader } from '../../../components/ui/page-header';
@@ -23,7 +26,11 @@ import {
 } from '../item-form';
 import { useItemFormData } from '../queries/use-item-form-data';
 import { useReferenceNames } from '../queries/reference-names';
+import type { EncodedPhoto } from '../photos/encode-photo';
+import { photoMessage, PHOTO_MESSAGES } from '../photos/photo-messages';
+import { phaseText, usePhotoUpload } from '../photos/use-photo-upload';
 import { ItemForm } from './item-form';
+import { PhotoChooser, type ChosenPhoto } from './photo-chooser';
 
 export const CREATE_MESSAGES = {
   readOnly: 'Your trial has ended, so adding items is turned off.',
@@ -34,6 +41,10 @@ export const CREATE_MESSAGES = {
  * /c/items/new/ (D-080), every member (D-077). One requestId per form: a double tap or a retry
  * after a lost reply finds the item the first save made (D-075). Managers also set the minimum
  * and reorder level. A saved item opens on its own page.
+ *
+ * An optional photo (D-094) is prepared when it is picked and sent after the item is saved. If
+ * sending it fails, the item stays saved: "Item saved, photo failed, try again", with the same
+ * photo kept for the retry, and a way to the item without it.
  */
 export function ItemCreateView() {
   const { companyId, role } = useActiveCompany();
@@ -48,7 +59,34 @@ export function ItemCreateView() {
   const [busy, setBusy] = useState(false);
   const [requestId] = useState(() => crypto.randomUUID());
   const saving = useRef(false);
+  const [chosen, setChosen] = useState<ChosenPhoto>({ state: 'none' });
+  /** The item was saved but its photo wasn't: the retry screen. */
+  const [photoFailed, setPhotoFailed] = useState<{
+    id: string;
+    name: string;
+    message: string;
+  } | null>(null);
+  const photos = usePhotoUpload(companyId);
 
+  if (photoFailed !== null) {
+    return (
+      <Main>
+        <PhotoFailed
+          companyId={companyId}
+          failed={photoFailed}
+          encoded={chosen.state === 'ready' ? chosen.encoded : null}
+          photos={photos}
+          onDone={(id) => {
+            router.replace(companyHref(companyId, 'item', { item: id }));
+          }}
+          onFailed={(message) => {
+            setPhotoFailed({ ...photoFailed, message });
+          }}
+          onEntitlementChange={refresh}
+        />
+      </Main>
+    );
+  }
   if (!writesAllowed(entitlement)) {
     return (
       <Main>
@@ -75,8 +113,19 @@ export function ItemCreateView() {
   const current = draft ?? emptyDraft(data.units[0]);
   const options = { fields: data.fields, canSetLevels };
 
+  async function pickPhoto(file: File) {
+    await photos.exclusive(async () => {
+      setChosen({ state: 'preparing' });
+      try {
+        setChosen({ state: 'ready', encoded: await photos.encode(file) });
+      } catch (error) {
+        setChosen({ state: 'error', message: photoMessage(error) });
+      }
+    });
+  }
+
   async function submit() {
-    if (saving.current) return;
+    if (saving.current || chosen.state === 'preparing') return;
     const found = checkDraft(current, options);
     setErrors(found);
     if (hasErrors(found)) {
@@ -90,6 +139,20 @@ export function ItemCreateView() {
     setFailure(null);
     try {
       const { id } = await createItem(companyId, requestId, toCreateItem(current, options));
+      if (chosen.state === 'ready') {
+        const encoded = chosen.encoded;
+        const sent = await photos.exclusive(async () => {
+          try {
+            await photos.upload(id, encoded);
+            return true;
+          } catch (error) {
+            if (changesEntitlement(error)) refresh();
+            setPhotoFailed({ id, name: current.name.trim(), message: photoMessage(error) });
+            return false;
+          }
+        });
+        if (sent !== true) return;
+      }
       router.replace(companyHref(companyId, 'item', { item: id }));
     } catch (error) {
       if (changesEntitlement(error)) refresh();
@@ -116,6 +179,17 @@ export function ItemCreateView() {
         failure={failure}
         submitLabel="Add item"
         cancelHref={companyHref(companyId, 'items')}
+        photo={
+          <PhotoChooser
+            chosen={chosen}
+            status={phaseText(photos.phase)}
+            disabled={busy || photos.busy}
+            onPick={(file) => void pickPhoto(file)}
+            onClear={() => {
+              setChosen({ state: 'none' });
+            }}
+          />
+        }
         onEdit={(patch) => {
           const next = { ...current, ...patch };
           setDraft(next);
@@ -133,5 +207,72 @@ function Main({ children }: { children: React.ReactNode }) {
       <PageHeader section="items" title="Add item" />
       {children}
     </main>
+  );
+}
+
+/** After the item was saved and its photo wasn't (owner, D-094). */
+function PhotoFailed({
+  companyId,
+  failed,
+  encoded,
+  photos,
+  onDone,
+  onFailed,
+  onEntitlementChange,
+}: {
+  companyId: CompanyId;
+  failed: { id: string; name: string; message: string };
+  encoded: EncodedPhoto | null;
+  photos: ReturnType<typeof usePhotoUpload>;
+  onDone: (id: string) => void;
+  onFailed: (message: string) => void;
+  onEntitlementChange: () => void;
+}) {
+  const alertRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    alertRef.current?.focus();
+  }, [failed.message]);
+
+  async function retry() {
+    if (encoded === null) return;
+    await photos.exclusive(async () => {
+      try {
+        await photos.upload(failed.id, encoded);
+        onDone(failed.id);
+      } catch (error) {
+        if (changesEntitlement(error)) onEntitlementChange();
+        onFailed(photoMessage(error));
+      }
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <FormAlert ref={alertRef} tone="error" title={PHOTO_MESSAGES.itemSavedPhotoFailed}>
+        {failed.message}
+      </FormAlert>
+      <p className="text-fg">
+        “{failed.name}” is saved. Try the photo again now, or add it later from the item’s page.
+      </p>
+      <p role="status" aria-live="polite" className="text-sm text-fg-muted empty:hidden">
+        {phaseText(photos.phase)}
+      </p>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button
+          className="sm:w-auto"
+          busy={photos.busy}
+          disabled={encoded === null}
+          onClick={() => void retry()}
+        >
+          {photos.busy ? 'Trying again…' : 'Try again'}
+        </Button>
+        <Link
+          href={companyHref(companyId, 'item', { item: failed.id })}
+          className="inline-flex min-h-12 items-center justify-center rounded-control border border-border-strong bg-surface px-4 font-semibold text-fg hover:bg-surface-sunken sm:w-auto"
+        >
+          Open the item without a photo
+        </Link>
+      </div>
+    </div>
   );
 }

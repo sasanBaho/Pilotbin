@@ -44,6 +44,7 @@ const values = {
   NEXT_PUBLIC_EMULATOR_AUTH_PORT: String(emulators.auth.port),
   NEXT_PUBLIC_EMULATOR_FIRESTORE_PORT: String(emulators.firestore.port),
   NEXT_PUBLIC_EMULATOR_FUNCTIONS_PORT: String(emulators.functions.port),
+  NEXT_PUBLIC_EMULATOR_STORAGE_PORT: String(emulators.storage.port),
 };
 for (const name of Object.keys(values)) {
   if (!names.includes(name))
@@ -103,7 +104,7 @@ const result = spawnSync(
     '--project',
     TEST_ALIAS,
     '--only',
-    'auth,firestore,functions',
+    'auth,firestore,functions,storage',
     'pnpm --filter @pilotbin/tests test:e2e',
   ],
   { cwd: REPO, stdio: 'inherit', env: inherited },

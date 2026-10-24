@@ -33,10 +33,12 @@ describe('readPublicEnv: emulator port overrides (D-051)', () => {
     vi.stubEnv('NEXT_PUBLIC_EMULATOR_AUTH_PORT', '12345');
     vi.stubEnv('NEXT_PUBLIC_EMULATOR_FIRESTORE_PORT', '23456');
     vi.stubEnv('NEXT_PUBLIC_EMULATOR_FUNCTIONS_PORT', '34567');
+    vi.stubEnv('NEXT_PUBLIC_EMULATOR_STORAGE_PORT', '45678');
     expect(readPublicEnv().emulatorPorts).toEqual({
       auth: 12345,
       firestore: 23456,
       functions: 34567,
+      storage: 45678,
     });
   });
 

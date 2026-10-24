@@ -3,6 +3,7 @@ import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-ch
 import { connectAuthEmulator, getAuth, type Auth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase/functions';
+import { connectStorageEmulator, getStorage, type FirebaseStorage } from 'firebase/storage';
 
 import { readPublicEnv } from '../env';
 import { resolveFirebaseSetup, type FirebaseSetup } from './setup';
@@ -13,6 +14,7 @@ interface FirebaseClients {
   auth?: Auth;
   firestore?: Firestore;
   functions?: Functions;
+  storage?: FirebaseStorage;
 }
 
 let clients: FirebaseClients | undefined;
@@ -68,4 +70,22 @@ export function getFunctionsClient(): Functions {
     }
   }
   return c.functions;
+}
+
+export const UPLOAD_RETRY_MS = 30_000;
+
+/** Item photo uploads (D-094); App Check tokens are attached by the SDK when App Check is on. */
+export function getStorageClient(): FirebaseStorage {
+  const c = getClients();
+  if (!c.storage) {
+    c.storage = getStorage(c.app);
+    // The SDK retries a failing upload for up to 10 minutes by default; on a phone with a bad
+    // connection, "didn't upload, try again" after 30 seconds is the better answer.
+    c.storage.maxUploadRetryTime = UPLOAD_RETRY_MS;
+    if (c.setup.emulators) {
+      const { host, ports } = c.setup.emulators;
+      connectStorageEmulator(c.storage, host, ports.storage);
+    }
+  }
+  return c.storage;
 }

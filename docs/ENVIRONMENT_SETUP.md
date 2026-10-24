@@ -182,6 +182,11 @@ Use `--import/--export-on-exit` for reproducible seed state if desired (syntheti
 3. Set `NEXT_PUBLIC_*` variables only (§3.1). **No secrets.**
 4. Domains: `app.<domain>` (prod), `staging.<domain>`; add them to Firebase Auth **authorized domains** and to the API key referrer allow-list.
 5. Security headers in `vercel.json` (CSP incl. Firebase endpoints, HSTS, frame-ancestors none, nosniff, referrer policy, permissions policy) — Phase 0 task 8 / Phase 10. `next.config` `headers()` does not apply to a static export (D-042).
+   - **Item photos (D-094) need:**
+     - `img-src`: `'self' https://firebasestorage.googleapis.com blob:`. The photos and thumbnails are Storage download URLs; `blob:` is the Add item preview.
+     - `connect-src`: `https://firebasestorage.googleapis.com`, for the uploads, next to the Firebase Auth, Firestore, Functions and App Check endpoints.
+     - No `camera` permission: the photo picker is a file input, not `getUserMedia`, so `Permissions-Policy: camera=()` is fine.
+     - Locally, the Storage emulator (`http://127.0.0.1:9199`) is only used in emulator mode; no CSP applies to `next dev`.
 6. Branch protections: only `main` deploys to Production; PR previews are protected from indexing (`noindex`) and use staging data only.
 7. There is one build profile: `next build` always produces a static export in `apps/web/out` (D-042). Vercel serves it as static output (set the output directory to `out`); Capacitor packages the same files.
 

@@ -1,7 +1,7 @@
 'use client';
 
-import { formatQuantity, itemStatus, type CompanyId, type ItemStatus } from '@pilotbin/shared';
-import { ChevronRight, Package } from 'lucide-react';
+import { formatQuantity, itemStatus, type CompanyId } from '@pilotbin/shared';
+import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import type { Ref } from 'react';
 
@@ -10,13 +10,7 @@ import { StatusPill } from '../../../components/ui/status-pill';
 import { companyHref } from '../../../lib/routes/company-href';
 import type { ListedItem } from '../queries/item-pages';
 import type { ReferenceNames } from '../queries/reference-names';
-
-const TILE: Record<ItemStatus, string> = {
-  ok: 'bg-tile-catalog text-tile-catalog-fg',
-  low: 'bg-low-bg text-low-icon',
-  out: 'bg-attention-tint text-attention-tint-fg',
-  archived: 'bg-disabled-bg text-fg-muted',
-};
+import { PhotoThumb } from './photo-thumb';
 
 /** Shared by the rows and the desktop column header. */
 export const ROW_GRID =
@@ -24,8 +18,10 @@ export const ROW_GRID =
 
 /**
  * One item in the list (D-079): a card on phones (the Dusk phone mock-up), a table row from
- * 1024 px. The whole row is one link to the item. Managers see "No minimum" on an active item
- * without one, since low stock isn't tracked for it.
+ * 1024 px, each led by the item's thumbnail or a neutral placeholder (D-094; it replaces the
+ * status-coloured tile, and the status pill still says the status). The whole row is one link
+ * to the item. Managers see "No minimum" on an active item without one, since low stock isn't
+ * tracked for it.
  */
 export function ItemRow({
   companyId,
@@ -52,21 +48,19 @@ export function ItemRow({
         href={companyHref(companyId, 'item', { item: id })}
         className={`flex items-center gap-3 rounded-card border border-border bg-surface p-3.5 hover:bg-surface-sunken lg:items-center lg:rounded-none lg:border-0 lg:border-t lg:px-5 lg:py-3.5 ${ROW_GRID}`}
       >
-        <span
-          aria-hidden="true"
-          className={`grid size-11 flex-none place-items-center rounded-control lg:hidden ${TILE[status]}`}
-        >
-          <Icon icon={Package} />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="font-semibold break-words text-fg">{item.name}</span>
-          <span className="text-sm text-fg-muted">
-            {item.sku ?? 'No SKU'}
-            {category !== undefined ? <span className="lg:hidden"> · {category}</span> : null}
-          </span>
-          <span className="flex flex-wrap items-center gap-2 lg:hidden">
-            <StatusPill status={status} />
-            {noMinimum ? <NoMinimum /> : null}
+        {/* The thumbnail and the name share the first column on desktop. */}
+        <span className="flex min-w-0 flex-1 items-center gap-3">
+          <PhotoThumb photo={item.photo} />
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="font-semibold break-words text-fg">{item.name}</span>
+            <span className="text-sm text-fg-muted">
+              {item.sku ?? 'No SKU'}
+              {category !== undefined ? <span className="lg:hidden"> · {category}</span> : null}
+            </span>
+            <span className="flex flex-wrap items-center gap-2 lg:hidden">
+              <StatusPill status={status} />
+              {noMinimum ? <NoMinimum /> : null}
+            </span>
           </span>
         </span>
         <span className="hidden lg:block">
