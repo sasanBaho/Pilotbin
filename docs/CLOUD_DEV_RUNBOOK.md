@@ -938,3 +938,10 @@ As a manager, in the cloud-dev app (§13.4): on an item's History, **Correct** a
 The two `integrityCheck` alerts of §10. Required in production, optional here; if you set them up on `pilotbin-dev`, the drift alert fires once for line 13 of the check.
 
 **Then tell me:** the index count line; the function count and the two scheduler lines; any prompt you answered No to; the items check output, all lines; anything by hand that didn't match.
+
+### Result — 2026-10-23 (owner, against `pilotbin-dev`)
+- **Index (14.1):** `39 READY`.
+- **Functions (14.2):** 28 listed. The scheduler job `firebase-schedule-integrityCheck-northamerica-northeast2` is `ENABLED`, `15 3 * * *` (UTC).
+- **Items check (14.3):** 14 of 14 `PASS`, including line 12 (corrections) and line 13 (the forced integrity run: the seeded drift reported, nothing else in the test company, no failed company).
+- **By hand (14.4):** not reported yet.
+- **Alerts (14.5):** not reported; required before production (§10).

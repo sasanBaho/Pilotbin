@@ -172,7 +172,7 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 **Goal:** trustworthy quantities with full history and correct low-stock detection.
 
-**Status (2026-10-22):** design approved (D-083). **4a built:** the shared stock rules, `adjustStock`, the low-stock event, the History indexes, and the concurrency suite. **4b built (D-084):** the item page's Used, Add stock and Set counted quantity. **4c built (D-085):** an item's History. Not deployed. **The owner's two changes (D-086, D-087):** one Update button, and a note on movements. **Rolled out to `pilotbin-dev` (2026-10-23, owner):** 38 indexes READY, 26 functions, the items cloud check 12 of 12, before and again after the Update/note/History functions were deployed (between the two, the old `adjustStock` refused the check's note: `INVALID_INPUT` on the stock line); the Update dialog, the note and History checked by hand. **4d part 1 built (D-091):** `correctMovement` and History's Correct action. **4d part 2 built (D-092):** the daily `integrityCheck` job. Neither is deployed. **Next:** the "please confirm quantity" spec; then photos.
+**Status (2026-10-22):** design approved (D-083). **4a built:** the shared stock rules, `adjustStock`, the low-stock event, the History indexes, and the concurrency suite. **4b built (D-084):** the item page's Used, Add stock and Set counted quantity. **4c built (D-085):** an item's History. Not deployed. **The owner's two changes (D-086, D-087):** one Update button, and a note on movements. **Rolled out to `pilotbin-dev` (2026-10-23, owner):** 38 indexes READY, 26 functions, the items cloud check 12 of 12, before and again after the Update/note/History functions were deployed (between the two, the old `adjustStock` refused the check's note: `INVALID_INPUT` on the stock line); the Update dialog, the note and History checked by hand. **4d part 1 built (D-091):** `correctMovement` and History's Correct action. **4d part 2 built (D-092):** the daily `integrityCheck` job. **4d rolled out to `pilotbin-dev` (2026-10-23, owner, runbook §14):** 39 indexes READY, 28 functions, the `integrityCheck` scheduler job ENABLED (`15 3 * * *` UTC), the items cloud check 14 of 14 (corrections and one forced integrity run included); the by-hand Correct check not reported yet; the integrity alerts not set up (production checklist, runbook §10). **Next:** the Phase 4 closeout and the "please confirm quantity" spec; then photos.
 
 **Tasks**
 1. Shared: final quantity math (integer-scaled), low-stock rule.
@@ -188,6 +188,38 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 - Low-stock events fire once per transition.
 
 **Tests required:** unit (math/properties), integration battery, **concurrency tests**, rules tests, component tests, E2E journey 3 (stock part).
+
+**Closeout (2026-10-23, reviewed by the owner).** Built, rolled out to `pilotbin-dev` and proven there; no real security or correctness hole found. Sizes: XS under an hour, S up to half a day.
+
+| # | Task or criterion | What proves it | Not proven, partial or deferred | Kind and size |
+|---|---|---|---|---|
+| 1 | Quantity math, low-stock rule | `precision.test.ts`; shared `stock.test.ts` (1,000 small changes land exactly; low only on the step to low) | No randomised property tests; the 1,000-step loop stands in | Optional, XS |
+| 2 | `adjustStock` | Unit `stock.test.ts`, `adjust-stock.test.ts`; emulator `stock.test.ts`; items cloud check line 11 | — | — |
+| 2b | `correctMovement` (D-091) | Unit `correction.test.ts`; emulator `stock.test.ts`; `correct-movement.test.ts`, `item-history.test.tsx`; E2E `journey-4-stock`; cloud line 12 | Two managers correcting one movement at once: no test (added after the closeout). By-hand check not reported. | Missing test, XS; by hand, XS |
+| 3 | Low-stock event | Unit (staying low, retries, re-crossing); emulator crossing race; cloud line 11 | No consumer until the Phase 9 dispatcher (skips events older than 24 h, D-069) | Deferred, Phase 9 |
+| 4 | `integrityCheck` (D-092) | Unit, rotation and emulator tests; 11 mutants caught; cloud line 13 (one forced run) | No scheduled 03:15 run checked in the logs; neither alert set up; scale and read cost unmeasured | Unrecorded, XS; alerts, XS; scale, Phase 10 |
+| 5 | UI: Update dialog, History with paging, low-stock badge and filter | `stock-actions.test.tsx`, `item-history.test.tsx`, `history-pager.test.ts`, `describe-movement.test.ts`; E2E `journey-4-stock`; screenshots | §13.6 by hand reported only for Update, the note and History | By hand, XS |
+| 6 | Rules and indexes | Registry-driven `firestore-rules.test.ts` (members read movements, no client writes, `events` denied); coverage gate; index guard test; cloud line 6; 39 READY | — | — |
+| A1 | One movement per change, all fields | Strict schemas; emulator chain checks; cloud lines 8, 11 | — | — |
+| A2 | No update or delete path (rules and code scan) | Rules tests; cloud line 6 | The code scan was missing (added after the closeout) | Missing test, XS |
+| A3 | Concurrency suite (TEST_STRATEGY §6) | Items 1–4 and the double tap, emulator (10 racers, D-083); cloud line 11 | TEST_STRATEGY item 1 said 50 racers (fixed after the closeout). Items 5, 6, 10–12 belong to Phases 6–7; 7 and 8 are proven in Phases 2–3; 9 runs over the race item in cloud line 13. | Stale doc, XS |
+| A4 | Idempotent double submits | Unit and emulator retries; E2E double tap; correction retries (unit, cloud line 12) | — | — |
+| A5 | History for managers and employees | E2E `journey-4-stock`; rules (audit log managers only); by hand on dev | — | — |
+| A6 | E2E journey 3, stock part | `journey-4-stock.e2e.test.ts` | — | — |
+
+**Open after Phase 4:**
+- the integrity alerts (drift; the missed run on `failed=0`, the numeric match unconfirmed in Logs Explorer);
+- the 9-character password refusal, not recorded on dev;
+- Storage App Check, not isolated from the deny-all rules (testable with photos, slice 7);
+- the rules `get()` billed cost (D-060).
+
+**What later phases depend on:**
+- photos: D-071's client-side re-encode with no new dependency;
+- "please confirm quantity": D-087's recorded mode;
+- Phase 6: U-016;
+- Phase 9: the 24-hour event age;
+- Phase 10: alerts, the integrity job's scale, App Check, the password policy;
+- still open: U-005 and U-008.
 
 ---
 
