@@ -1503,6 +1503,7 @@ The owner's answers to the photos design note, in one message replacing the earl
     - attaching a used intent changes nothing;
     - if Storage refuses the files on a retry (the intent is used, because an earlier attach went through and only its reply was lost), the same attach reports that photo;
     - if the intent's upload time has passed, attach is tried first: "already attached" ends there, and only an intent that never became a photo (`UPLOAD_EXPIRED` or `PHOTO_INVALID`) gets a new session.
+    - at most one new session per send: a brand-new intent that came back already expired gives "didn't upload, try again" instead of looping (found while recording which test catches each mutant).
   - **The photo CSP needs are in the production checklist** (runbook §10, plan Phase 10).
 - **7c, `cloud-check-photos` (built 2026-10-24; first run on `pilotbin-dev` with the rollout, runbook §15):**
   - **Lines:** App Check on an upload and on a direct signed-in read, each without the token (refused) and with it (the control, served); the tokened URL recorded against SECURITY §6.4; the full flow for a manager and an employee; refusals (outsider, forged tokens, expired intent, a used intent attached again or by someone else, an old intent after a replace); the two-member race; archived items; cleanup including the Storage files.

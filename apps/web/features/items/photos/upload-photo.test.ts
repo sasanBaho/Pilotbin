@@ -106,8 +106,10 @@ describe('one session per chosen photo', () => {
 
   it('after the intent expired: attach first; already attached is the answer', async () => {
     const session = newUploadSession();
+    const old = session.intentRequestId;
+    // Only the session's own intent has expired; a new one would be fresh.
     state.createIntent.mockImplementation((_c: string, _i: string, requestId: string) =>
-      Promise.resolve(intentFor(requestId, NOW - 1)),
+      Promise.resolve(intentFor(requestId, requestId === old ? NOW - 1 : NOW + 600_000)),
     );
     state.attach.mockResolvedValue({ applied: false, replaced: false, photo: PHOTO });
     expect(await send(session)).toMatchObject({ applied: false });
@@ -136,9 +138,25 @@ describe('one session per chosen photo', () => {
   it('any other refusal after expiry is passed on, without a new session', async () => {
     const session = newUploadSession();
     const old = session.intentRequestId;
-    state.createIntent.mockResolvedValue(intentFor(old, NOW - 1));
+    state.createIntent.mockImplementation((_c: string, _i: string, requestId: string) =>
+      Promise.resolve(intentFor(requestId, requestId === old ? NOW - 1 : NOW + 600_000)),
+    );
     state.attach.mockRejectedValue(code('ITEM_ARCHIVED'));
     await expect(send(session)).rejects.toThrow('ITEM_ARCHIVED');
     expect(session.intentRequestId).toBe(old);
+    expect(state.createIntent).toHaveBeenCalledTimes(1);
+  });
+
+  it('a new intent that is somehow already expired is not renewed again: no loop', async () => {
+    let calls = 0;
+    state.createIntent.mockImplementation((_c: string, _i: string, requestId: string) => {
+      calls += 1;
+      // A loop would come back for a third intent: refuse it, so the test fails, not hangs.
+      if (calls > 2) return Promise.reject(new Error('looped'));
+      return Promise.resolve(intentFor(requestId, NOW - 1));
+    });
+    state.attach.mockRejectedValue(code('UPLOAD_EXPIRED'));
+    await expect(send()).rejects.toBeInstanceOf(PhotoUploadFailed);
+    expect(state.createIntent).toHaveBeenCalledTimes(2);
   });
 });

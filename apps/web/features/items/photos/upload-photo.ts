@@ -70,6 +70,8 @@ export async function uploadItemPhoto(
   session: UploadSession,
   onStage: (stage: UploadStage) => void = () => undefined,
   now: () => number = Date.now,
+  /** Set on the one renewal a send may make, so an expired intent can't loop. */
+  renewed = false,
 ): Promise<AttachItemPhotoResult> {
   session.attempts += 1;
   const retry = session.attempts > 1;
@@ -86,9 +88,11 @@ export async function uploadItemPhoto(
       return await attach();
     } catch (error) {
       if (!NEVER_ATTACHED.includes(callableErrorCode(error) ?? '')) throw error;
+      // A brand-new intent can't have expired already: something is off; say "try again".
+      if (renewed) throw new PhotoUploadFailed();
       // It never became a photo: a new upload for the same chosen picture.
       Object.assign(session, newUploadSession());
-      return uploadItemPhoto(companyId, itemId, encoded, session, onStage, now);
+      return uploadItemPhoto(companyId, itemId, encoded, session, onStage, now, true);
     }
   }
 
