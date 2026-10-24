@@ -1311,6 +1311,65 @@ The owner approved the four decisions of the revised note and added four require
 - **Rollout:** indexes first (wait for 39 READY), then functions (`correctMovement` and `integrityCheck` are new). Rules are unchanged.
 - **Cloud check:** the items check forces the job once on `pilotbin-dev` against a drift it seeds in its own company. It must report that item, nothing else there, and no failed company (runbook §13.5 line 13, §14). Line 12 checks corrections (D-091).
 
+### D-093 — "Please confirm quantity" requests (owner-approved spec, 2026-10-23; not built)
+A manager asks the team to check the stock of chosen items, for example: "It's been a month since we updated the inventory of black inks. Please confirm quantity. Thanks!" The owner answered the spec's seven questions and made two design changes (marked ★). The feature is not started; photos (Phase 3 slice 7) come first.
+- **Who:** managers send and cancel (a new capability, `request_confirmations`). **All active members** receive it, managers included.
+- **The items:** chosen items, or a whole category or location, which is turned into its active items when sent (items added later are not included).
+  - **One open request per item.** Items already in an open request are skipped, and the result reports how many ("3 items are already waiting for confirmation").
+  - **No adding items** to an open request: cancel it and send a new one.
+- **An answer:** any save of the Update dialog on the item after the request was sent: a confirming count (`set`, delta 0, D-087), a changed count, or "Apply my change" (`delta`). These all go through `adjustStock`. A manager's own Update answers too.
+  - **Corrections don't answer,** and neither do imports, deliveries or edits.
+  - **First save wins.** The item is answered once; later saves are ordinary changes, and the item shows who confirmed it and when.
+  - **The dialog says so:** when the item has an open request, it says that saving answers the request.
+  - **The item notice has a one-tap Confirm.** It is an Update save of the quantity shown, with `expectedQuantity`; if the stock changed meanwhile, the Update dialog opens with the conflict choices (D-087).
+- **States:** `open` → `done` (every item answered or archived) or `cancelled` (by a manager).
+  - **Due date:** 7 days by default (the manager may choose 1–30 days; this range is a proposal). After it, the request is shown as **Overdue**. There is no auto-close, so no scheduled job.
+  - **Archiving an item** in an open request marks it `archived` there.
+- **★ Where it shows, and the data:**
+  - **No "Needs confirmation" filter on the Items list:** it would multiply the composite indexes.
+  - **The banner** on Items ("5 items need your confirmation") counts `items where pendingConfirm == true`: one `count()` on a single-field index, with no composite index. Archiving clears the flag, so no status filter is needed.
+  - **The request's own `items` subcollection** lists its items. The banner links to the open requests, each listing its items with their state.
+  - **The item page** shows the message and the one-tap Confirm.
+  - **The answer finds its request through `confirmRequestId` on the item,** next to `pendingConfirm`. Not in the owner's answer, but needed so `adjustStock` reaches the request's item document inside its transaction without a query. It is not queried, so it can be exempted from single-field indexing.
+  - **Managers' Requests view:** open, overdue and done requests, with progress ("12 of 20 confirmed") and who answered each item.
+- **★ Sending and cancelling never change an item's `updatedAt` or `version`:** they set or clear only `pendingConfirm` and `confirmRequestId`. So a request doesn't move items in "Recently updated", doesn't conflict with an open edit form (`expectedVersion`), and doesn't add items to the integrity job's changed set. `updateItem` must keep both fields (to test). An answer is a stock change, so it updates the item as `adjustStock` already does.
+- **The data:**
+  - `companies/{cid}/confirmRequests/{rid}`: the sender, the message, the scope (items, or a category or location ID), `itemCount`, `remaining`, `status`, `dueAt`, `createdAt`;
+  - `…/items/{itemId}`: `{ status: open | answered | archived, movementId?, answeredBy?, answeredAt? }`.
+  - **An answer** (in the `adjustStock` transaction, only when `confirmRequestId` is set): mark that item answered, clear both item fields, lower `remaining`, and set `done` at 0.
+- **Limits:** fixed caps in config, not plan limits:
+  - at most **200 items** per request;
+  - at most **20 open requests** per company;
+  - the message: **1–300 characters of plain text** (the note's rules, D-086);
+  - a per-user rate limit on sending.
+
+  Read-only and blocked companies can neither send nor answer. The banner is hidden in read-only mode.
+- **The transaction write limit:** sending at the cap writes 200 items and 200 request items, plus the request, the audit entry and the event (about 404 writes). Cancelling writes up to 200 items, 200 request items, the request and the audit entry. Both are designed to stay under 500, Firestore's per-transaction write limit as documented. **Tests required:** a send and a cancel of exactly 200 items, on the emulator and in the cloud check, since the emulator may not enforce the limit exactly as production does. A 201st item is refused before anything is written.
+- **Audit and logs:**
+  - **Audit:** `confirm_request.created` and `confirm_request.cancelled`, with the item count and scope, never the message.
+  - **Answers:** the movement is the record, and the request item points to it.
+  - **Logs:** IDs and counts only.
+- **Phase 9:** sending writes a `stock.confirm_requested` event now, which the Phase 9 dispatcher turns into notifications (it skips events older than 24 hours, D-069). Until then the banner is the delivery. There is no email.
+- **Rules and indexes:**
+  - **Rules:** members read `confirmRequests` and their `items`; no client writes. Both are added to the registry and the coverage gate.
+  - **Indexes:** `confirmRequests (status, createdAt ↓)`, and the request items `(status, …)` if their list is filtered. None for `items`.
+- **Read cost:**
+  - **Banner:** one `count()` per Items load.
+  - **Requests and their items:** at most 25 per page.
+  - **Answering:** no extra read, since the item is already read; it adds two writes.
+  - **Sending:** up to 200 item reads.
+- **Slices:**
+  1. Schemas (the optional item fields deployed first), registry, rules and indexes.
+  2. The `sendConfirmRequest` and `cancelConfirmRequest` callables, and the hooks in `adjustStock` and `archiveItem`. Tests: the 200-item send and cancel; two members answering one item; parallel answers on different items; archiving during an open request; `updatedAt` and `version` unchanged; `updateItem` keeping the fields; the concurrency and integrity suites again.
+  3. The manager UI: sending from a selection, a category or a location, and the Requests view.
+  4. The member UI: the banner, the open requests, the item notice with one-tap Confirm, and the dialog line.
+  5. A cloud check line and the rollout (indexes first).
+- **Risks:**
+  - it touches `adjustStock`, the core stock path;
+  - `remaining` is a hot field on one request (parallel answers contend; D-090's 10 attempts cover human-speed answers);
+  - a 400-write send contends with stock changes on its items;
+  - deploy order for the strict item schema.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -1365,6 +1424,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-23 — D-093 added:** the "please confirm quantity" spec with the owner's answers (not built).
 - **2026-10-23 — D-092 added:** the daily integrity check (quantity vs the sum of movements; report-only).
 - **2026-10-23 — D-091 added:** correcting a stock change (managers, note required), with History's Correct action.
 - **2026-10-23 — D-090 added:** contended item and catalog creates try 10 times.
