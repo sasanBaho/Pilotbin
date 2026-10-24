@@ -46,6 +46,7 @@ Pilotbin has **exactly two product user types: Manager and Employee** (D-024). A
 | Record items **received** (adds to quantity, completes the order) | ✅ | ✅ |
 | View in-app notifications relevant to them | ✅ | ✅ |
 | Create items (without a minimum or reorder level) and categories (D-077) | ✅ | ✅ |
+| Add, replace and remove an item's photo, on an active item (D-094) | ✅ | ✅ |
 | Edit, archive and restore items; rename, archive and restore categories; create and manage suppliers, locations and custom fields | ❌ | ✅ |
 | Configure minimum / reorder levels | ❌ | ✅ |
 | Mark an item **Ordered** with an arrival estimate; edit the estimate; reject/cancel requests; consolidate requests | ❌ | ✅ |
@@ -184,7 +185,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 | FR-INV-03a | The item form's unit dropdown ends with an **"Other"** option. Choosing it shows a text box for a custom unit and asks for its precision (default 0). "Other" itself is never stored. The custom label is trimmed, at most 40 characters, contains no control characters, and is unique ignoring case (a label matching an existing unit uses that unit). The server adds it to the company's unit list in the same transaction as the item write, subject to the 100-unit cap (at the cap the write is refused and nothing is saved). Custom labels are sanitized on export (FR-LIFE-05). | M |
 | FR-INV-04 | SKU, when present, is unique per company (case-insensitive). | M |
 | FR-INV-05 | Search by name/SKU prefix; filter by category, supplier, location, low-stock, status; sort by name, quantity, updated. | M |
-| FR-INV-06 | Photo upload (JPEG/PNG/WebP, size-limited) with server-validated attachment. | M |
+| FR-INV-06 | One photo per item, added, replaced or removed by any member (D-094). The browser re-encodes it to JPEG (at most 1600 px, plus a 320 px thumbnail, 2 MB each; any format the browser can decode); the server checks the files and strips their metadata before attaching. | M |
 | FR-INV-07 | Custom fields (text, number, date, select, boolean) defined per company. | M |
 | FR-INV-08 | Archiving never deletes history; hard deletion of items is not offered in MVP. | M |
 | FR-INV-09 | Changing an item's **unit** after movements exist requires an explicit manager confirmation and is audited (quantities are not converted). | M |

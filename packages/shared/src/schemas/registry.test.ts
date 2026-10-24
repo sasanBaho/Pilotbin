@@ -64,6 +64,7 @@ describe('collection registry', () => {
       'companies/{cid}/customFields/{fieldId}': 'member',
       'companies/{cid}/items/{itemId}': 'member',
       'companies/{cid}/stockMovements/{movementId}': 'member',
+      'companies/{cid}/uploadIntents/{intentId}': 'none',
       'companies/{cid}/uniq/{guardId}': 'none',
     });
   });

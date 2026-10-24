@@ -1,5 +1,6 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 
 /** firebase-admin's name for the default app. */
 const DEFAULT_APP = '[DEFAULT]';
@@ -12,7 +13,17 @@ const DEFAULT_APP = '[DEFAULT]';
  * verifies callable tokens with its own named app (`__FIREBASE_FUNCTIONS_SDK__`), so another app
  * already exists by the time a handler runs (D-055). The emulator skips that verification.
  */
-export function db(): Firestore {
+function ensureApp(): void {
   if (!getApps().some((app) => app.name === DEFAULT_APP)) initializeApp();
+}
+
+export function db(): Firestore {
+  ensureApp();
   return getFirestore();
+}
+
+/** The project's default Storage bucket (item photos, D-094). Same rules as db(). */
+export function storageBucket(): ReturnType<ReturnType<typeof getStorage>['bucket']> {
+  ensureApp();
+  return getStorage().bucket();
 }

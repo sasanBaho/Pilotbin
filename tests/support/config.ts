@@ -25,6 +25,7 @@ export const TEST_RATE_LIMITS = {
   writesPerMinutePerUser: 10_000,
   companyCreationsPerHourPerUser: 100,
   invitesPerDayPerCompany: 1_000,
+  photoUploadsPerHourPerUser: 1_000,
 };
 
 /** Seeds platformConfig/global and plans/trial, with optional overrides for one test. */

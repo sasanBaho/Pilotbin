@@ -123,6 +123,22 @@ const INPUTS: Record<string, () => unknown> = {
     intendedDelta: 0,
     note: 'Contract',
   }),
+  createUploadIntent: () => ({
+    companyId: COMPANY_A,
+    itemId: 'contractEntry0000001',
+    kind: 'item_photo',
+    requestId: crypto.randomUUID(),
+  }),
+  attachItemPhoto: () => ({
+    companyId: COMPANY_A,
+    intentId: 'contractEntry0000001',
+    requestId: crypto.randomUUID(),
+  }),
+  removeItemPhoto: () => ({
+    companyId: COMPANY_A,
+    itemId: 'contractEntry0000001',
+    requestId: crypto.randomUUID(),
+  }),
 };
 
 /** How each mode is reached: the subscription, as billing or an operator would leave it. */

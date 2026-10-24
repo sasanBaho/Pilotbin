@@ -23,6 +23,8 @@ export const PERMISSION_MATRIX = {
   create_items: ['employee', 'manager'],
   /** Create a category; renaming, archiving and restoring stay with manage_catalog (D-077). */
   create_categories: ['employee', 'manager'],
+  /** Add, replace and remove an item's photo, on an active item (D-094). */
+  manage_item_photos: ['employee', 'manager'],
   manage_catalog: ['manager'],
   configure_stock_levels: ['manager'],
   /** Mark Ordered, edit arrival estimates, reject/cancel any request, consolidate. */

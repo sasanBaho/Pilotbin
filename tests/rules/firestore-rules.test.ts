@@ -271,6 +271,11 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
     { cid: COMPANY_A, itemId: 'entry1' },
     { cid: COMPANY_B, itemId: 'entry1' },
   ],
+  // Server-only (D-094): Storage rules read intents; clients never do.
+  'companies/{cid}/uploadIntents/{intentId}': [
+    { cid: COMPANY_A, intentId: 'intentAAAAAAAAAAAAA1' },
+    { cid: COMPANY_B, intentId: 'intentAAAAAAAAAAAAA1' },
+  ],
   'companies/{cid}/uniq/{guardId}': [
     { cid: COMPANY_A, guardId: `category_${'a'.repeat(64)}` },
     { cid: COMPANY_B, guardId: `category_${'a'.repeat(64)}` },
@@ -600,6 +605,7 @@ describe('list and collection-group queries cannot cross companies', () => {
     'suppliers',
     'uniq',
     'stockMovements',
+    'uploadIntents',
     'invites',
     'users',
   ])(

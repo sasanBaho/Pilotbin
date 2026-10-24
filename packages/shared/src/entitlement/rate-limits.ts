@@ -14,6 +14,8 @@ export const RATE_LIMITS = {
   companyCreationsPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
   /** Invitations actually created for a company (counted after the membership check). */
   invitesPerDayPerCompany: { windowMs: 86_400_000, subject: 'company' },
+  /** Photo uploads a user starts (createUploadIntent; retries of the same requestId don't count, D-094). */
+  photoUploadsPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
 } as const satisfies Record<string, { windowMs: number; subject: 'user' | 'company' }>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

@@ -25,6 +25,7 @@ import {
   uniqGuardDocSchema,
 } from './inventory';
 import { eventDocSchema, operatorAuditEntryDocSchema } from './jobs';
+import { uploadIntentDocSchema } from './photos';
 
 /** Who may read via Security Rules (DATABASE_SCHEMA §8). Every client read also needs a verified email (D-050). */
 export type ReadAccess =
@@ -200,6 +201,13 @@ export const COLLECTION_REGISTRY = [
     schema: stockMovementDocSchema,
     read: 'member',
     clientWrite: 'none', // immutable, server create-only (D-008, D-075)
+    phase: 3,
+  },
+  {
+    path: 'companies/{cid}/uploadIntents/{intentId}',
+    schema: uploadIntentDocSchema,
+    read: 'none', // server-only; Storage rules read it for the upload (D-023, D-094)
+    clientWrite: 'none',
     phase: 3,
   },
   {

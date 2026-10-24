@@ -163,8 +163,9 @@ Covered in TEST_STRATEGY §4: per-path positive/negative tests, role matrix, cro
 
 ### 6.1 Storage layout (all private)
 ```
-companies/{cid}/items/{itemId}/photo              # validated, re-encoded item photo
-companies/{cid}/staging/{intentId}/{file}         # raw uploads awaiting validation (lifecycle: 1 day)
+companies/{cid}/items/{itemId}/photos/{intentId}/photo.jpg   # checked, stripped photo (≤ 1600 px, D-094)
+companies/{cid}/items/{itemId}/photos/{intentId}/thumb.jpg   # its 320 px thumbnail
+staging/{cid}/{intentId}/{photo,thumb}.jpg                    # raw uploads awaiting the check (lifecycle: 1 day; top level so one prefix rule covers every company)
 companies/{cid}/imports/{jobId}/source            # uploaded spreadsheet (lifecycle: 30 days)
 companies/{cid}/imports/{jobId}/errors.csv        # generated
 companies/{cid}/exports/{jobId}/…                 # generated (lifecycle: 7 days)
@@ -172,23 +173,37 @@ companies/{cid}/exports/{jobId}/…                 # generated (lifecycle: 7 da
 
 ### 6.2 Pre-authorized upload intents
 Uploads must be **authorized by the server before bytes are accepted**:
-1. Client calls `createUploadIntent({companyId, kind, filename, declaredSize, declaredType})`.
-2. Server runs the standard pipeline (membership/role/entitlement/plan limits), then writes `companies/{cid}/uploadIntents/{intentId}` with `{ kind, path, maxBytes, allowedTypes, createdBy, expiresAt (≈10 min), used:false }` and returns `path`.
-3. **Storage Rules** allow `create` only if the intent exists (cross-service Firestore read), belongs to `request.auth.uid`, has not expired, the path matches, and `request.resource.size <= maxBytes` and content type is in `allowedTypes`. `update`/`delete` denied; `read` limited as below.
-4. Server finalizes (`attachItemPhoto`, `startParse`) and marks the intent used.
+1. Client calls `createUploadIntent({companyId, itemId, kind: 'item_photo', requestId})` (D-094; imports add their own kind in Phase 7).
+2. Server runs the standard pipeline (membership/role/entitlement, the per-user hourly limit), then writes `companies/{cid}/uploadIntents/{intentId}` with `{ kind, itemId, createdBy, expiresAt (10 min), maxBytes (2 MB per file), contentType: 'image/jpeg', photoToken, thumbToken, used: false }` and returns the two staging paths.
+3. **Storage Rules** allow `create` only of `staging/{cid}/{intentId}/photo.jpg` or `thumb.jpg`, only for an active member (re-read), only if the intent was made for `request.auth.uid`, is unused and unexpired, and `request.resource.size <= maxBytes` and the content type matches. That is two cross-service Firestore reads, the most a Storage rules evaluation may make; they don't go through the Firestore rules. Everything else is denied (`update`, `delete`, reads of staging, lists). An upload over the intent's own staged file also counts as a create; that is harmless, because the server checks what it reads (§6.3).
+4. Server finalizes (`attachItemPhoto`; `startParse` for imports later) and marks the intent used, after which Storage refuses further uploads to it.
 
 Effect: expired-trial or limit-exceeded companies cannot consume storage; arbitrary paths are impossible; sizes are bounded at the edge.
 
 ### 6.3 Validation after upload (server)
 - **Verify magic bytes**, not extension or declared `Content-Type`.
-- **Images:** allow JPEG/PNG/WebP only; decode and **re-encode** (strips EXIF/GPS and polyglot payloads); cap dimensions/pixels (decompression-bomb guard); cap bytes (default 5 MB); store re-encoded copy at the final path; delete the staged original.
+- **Images (amended, D-094): the client re-encodes; the server checks and strips metadata.**
+  - **The browser:** decodes the photo, draws it upright on a canvas and encodes two JPEGs (≤ 1600 px and a 320 px thumbnail). That drops all metadata.
+  - **The server never decodes** (no image library, D-072). It walks the JPEG's segments and refuses:
+    - anything that isn't a JPEG by its bytes;
+    - anything before its start marker or after its end marker (polyglots: an archive or a page appended or prepended);
+    - truncated or malformed segments;
+    - lossless, arithmetic-coded and hierarchical JPEGs;
+    - over 2 MB, or over the side limit (a decompression-bomb guard).
+  - **It strips** every metadata segment (Exif with GPS, XMP, ICC, comments) and stores its own copy at the item's path, with a new download token; then it deletes the staged original.
+  - **Tested** with GPS-bearing, corrupt, oversized, polyglot and wrong-type fixtures.
 - **Spreadsheets:** ≤ 5 MB; `.xlsx` (OOXML zip) and `.csv` only; reject `.xls` (OLE), `.xlsm`, `.xlsb`, files containing `vbaProject.bin`, external relationships/links, or DDE-style content; **inspect the ZIP central directory before inflating**: max entries (e.g. 200), max total uncompressed size (e.g. 100 MB), max compression ratio, no path traversal entries; parse with a streaming/limited reader under time and memory budgets; **never evaluate formulas** (use cached values; treat formulas as text/values); strip control characters; cap cell length; cap sheets/rows/columns.
 - **CSV:** UTF-8 (BOM stripped) with delimiter detection; cap rows/columns/line length; reject binary content.
 - **Malware scanning:** MVP relies on strict format validation and not serving files back to other users; add a scanning step (e.g., a scanning service/Cloud Run job) before enabling any user-to-user file sharing. Record as a hardening item.
 - **Failure handling:** parse errors mark the job `failed` with a safe error code; the source file remains private until lifecycle deletion.
 
 ### 6.4 Reads
-- Item photos: members may read their company's photo paths via Storage Rules. **Caveat:** Firebase `getDownloadURL()` tokens are bearer secrets; photos are low-sensitivity, so accepted, with the ability to rotate tokens. If photos become sensitive, serve via short-lived signed URLs generated by a function.
+- **Item photos (D-094):** active members may read their company's photo paths through Storage Rules (a direct authenticated read). The app doesn't use that path: it shows the **download URL stored on the item** (`photo.url`, `photo.thumbUrl`), which carries the file's download token.
+- **What a tokened URL allows:** it is a **bearer credential**. Anyone who has the URL can fetch that one file, with no sign-in and no membership: the Storage Rules aren't consulted (seen on the emulator). It is assumed to be served **without App Check** as well: a browser's image request can't carry the App Check header, and Firebase's documentation doesn't say otherwise. `cloud-check-photos` measures this on `pilotbin-dev`, next to proof that App Check does refuse a direct authenticated read and an upload without its token.
+  - **How long it works:** a saved, copied or forwarded URL keeps working until the photo is **replaced or removed**. Either deletes the files, and replacing gives the new files new tokens. There is no expiry.
+  - **Removed members:** a member removed from the company who kept a URL can still open that photo until then.
+  - **Discovery:** tokens are random UUIDs, never reused across files. The URLs live only in item documents, which only members can read.
+  - **Accepted for item photos,** which are low-sensitivity. If photos become sensitive, serve them through short-lived signed URLs from a function, and rotate tokens on member removal.
 - **Imports, error reports, exports: never use download tokens.** Server issues **V4 signed URLs** (default 10 minutes) after authorization; downloads are audited. Rules deny direct client reads of these paths.
 
 ### 6.5 Output safety
@@ -269,7 +284,7 @@ Practices: separate secrets per environment; rotate on suspicion or staff change
 | T-5 | Lost update / double-apply | Concurrent edits, retries, double taps | Transactions, `version`, idempotency keys, deterministic IDs, concurrency tests |
 | T-6 | Entitlement bypass | Client flag, stale state, scheduler lag, replayed webhook, forged webhook | Server resolver by timestamps; wrapper on all writes; signature verification; idempotent events; ordering |
 | T-7 | Malicious spreadsheet (zip bomb, XXE, formulas/macros, huge rows, path traversal) | Import upload | §6.3 controls; no formula evaluation; limits; isolated, time-boxed parsing; no XML external entities (parser configured accordingly; verify library behavior in Phase 7) |
-| T-8 | Malicious image/polyglot, EXIF privacy leak | Photo upload | Magic-byte check, decode + re-encode, size/pixel caps |
+| T-8 | Malicious image/polyglot, EXIF privacy leak | Photo upload | Client re-encodes to JPEG; server checks the JPEG structure (signature, segments, nothing before or after it), size and side caps, and strips all metadata segments (§6.3, D-094) |
 | T-9 | CSV/Excel formula injection to staff | Item names exported then opened in Excel | Output neutralization (§6.5) |
 | T-10 | Invite abuse / account takeover via invite | Guessable/leaked links, wrong-email acceptance, replay, enumeration | 256-bit tokens in the URL fragment, hashed storage, constant-time comparison, email binding, expiry, single use, uniform `INVITE_INVALID`, per-user and per-company rate limits (D-066, D-067) |
 | T-11 | Credential stuffing / signup abuse | Auth endpoints | Firebase protections, App Check, enumeration protection, rate limits, MFA for privileged users |

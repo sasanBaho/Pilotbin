@@ -163,6 +163,10 @@ function describeItem(verb: string, m: AuditEntryDoc['metadata']): string {
   const the = name === undefined ? 'an item' : `the item “${name}”`;
   if (verb === 'archived') return `archived ${the}`;
   if (verb === 'restored') return `restored ${the}`;
+  // Photos (D-094): the entry names the item only, never a file or a URL.
+  if (verb === 'photo_added') return `added a photo to ${the}`;
+  if (verb === 'photo_replaced') return `replaced the photo of ${the}`;
+  if (verb === 'photo_removed') return `removed the photo of ${the}`;
   if (verb === 'created') {
     const quantity = num(m['quantity']);
     const unit = str(m['unit']);
@@ -199,7 +203,8 @@ function describeItem(verb: string, m: AuditEntryDoc['metadata']): string {
   return list(parts);
 }
 
-const ITEM_ACTION = /^item\.(created|updated|archived|restored)$/;
+const ITEM_ACTION =
+  /^item\.(created|updated|archived|restored|photo_added|photo_replaced|photo_removed)$/;
 
 const CUSTOM_FIELD_ACTION = /^custom_field\.(created|updated|archived|restored)$/;
 

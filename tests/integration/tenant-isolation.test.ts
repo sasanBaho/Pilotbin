@@ -301,6 +301,35 @@ const REFERENCE_OPERATIONS: Operation[] = [
     }),
     ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
   },
+  // D-094: every member adds, replaces and removes item photos; here on a missing item or
+  // upload. Outsiders, removed members and forged claims are denied like everywhere else.
+  {
+    name: 'createUploadIntent',
+    managerOnly: false,
+    payload: (companyId) => ({
+      companyId,
+      itemId: UNKNOWN_ENTRY,
+      kind: 'item_photo',
+      requestId: crypto.randomUUID(),
+    }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'attachItemPhoto',
+    managerOnly: false,
+    payload: (companyId) => ({
+      companyId,
+      intentId: UNKNOWN_ENTRY,
+      requestId: crypto.randomUUID(),
+    }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'removeItemPhoto',
+    managerOnly: false,
+    payload: (companyId) => ({ companyId, itemId: UNKNOWN_ENTRY, requestId: crypto.randomUUID() }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
 ];
 OPERATIONS.push(...REFERENCE_OPERATIONS);
 

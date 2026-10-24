@@ -309,8 +309,9 @@ Class = entitlement class (§7.3). Role = minimum company role.
 | `updateMemberRole` / `removeMember` / `leaveCompany` | write / account (D-067) / account | manager / manager / self | last-manager rule; recent sign-in for role changes and removal (D-064) |
 | `updateCompanySettings` | write | manager | audited |
 | `createItem` / `updateItem` / `archiveItem` / `restoreItem` | write | any member creates (no stock levels, D-077); manager edits, archives, restores | SKU uniqueness, plan limits (`itemCount`, active only); initial movement; "Other" units; unit change confirmed after recorded stock (D-075) |
-| `createUploadIntent` | write | manager (item photos, imports) | pre-authorizes one bounded upload (SECURITY §6.2) |
-| `attachItemPhoto` | write | manager | validates staged file |
+| `createUploadIntent` | write | any member, item photos (D-094); manager, imports (later) | pre-authorizes one bounded upload of two files, photo and thumbnail (SECURITY §6.2); per-user hourly limit |
+| `attachItemPhoto` | write | any member, their own upload (D-094) | checks and strips the staged JPEGs, stores them with download tokens, sets the item's photo (no `version` bump); deletes replaced files after the commit |
+| `removeItemPhoto` | write | any member (D-094) | clears the item's photo and deletes both files |
 | `createReferenceEntry` / `updateReferenceEntry` / `archiveReferenceEntry` / `restoreReferenceEntry` | write | any member for a new category (D-077); manager otherwise | one set for categories, suppliers and locations (`kind`); name uniqueness via guards; idempotent create; at most 500 per kind (D-072, D-073) |
 | `createCustomField` / `updateCustomField` / `archiveCustomField` / `restoreCustomField` | write | manager | type fixed; options archived, never removed; 25 active, 100 in all; never writes items (D-072, D-074) |
 | `adjustStock` | write | any member | delta or set; optional note on the movement only (D-086) |

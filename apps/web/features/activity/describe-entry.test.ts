@@ -348,6 +348,18 @@ describe('items (D-075)', () => {
     ],
     [entry('item.archived', { name: 'Primer' }), 'Alice Manager | archived the item “Primer”'],
     [entry('item.restored', { name: 'Primer' }), 'Alice Manager | restored the item “Primer”'],
+    [
+      entry('item.photo_added', { name: 'Primer' }),
+      'Alice Manager | added a photo to the item “Primer”',
+    ],
+    [
+      entry('item.photo_replaced', { name: 'Primer' }),
+      'Alice Manager | replaced the photo of the item “Primer”',
+    ],
+    [
+      entry('item.photo_removed', { name: 'Primer' }),
+      'Alice Manager | removed the photo of the item “Primer”',
+    ],
   ])('%#', (e, sentence) => {
     expect(say(e)).toBe(sentence);
   });

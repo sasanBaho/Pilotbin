@@ -123,6 +123,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Decision:** A callable verifies role/entitlement/limits and writes an expiring `uploadIntents` doc; Storage Rules allow a single upload only to the intent's path/size/type. Server validates and re-encodes/parses afterwards.
 - **Alternatives:** Rules checking only membership (lets expired/over-limit companies fill storage); proxying uploads through Functions (size limits, cost).
 - **Trade-offs:** One extra callable round trip per upload; relies on cross-service rules reads (verify in Phase 3 with emulators).
+- **Amended (D-094):** for photos the browser re-encodes; the server checks the JPEG and strips its metadata, without decoding it.
 
 
 ### D-024 — Exactly two product roles (Manager, Employee); operator tasks are IAM-authenticated scripts, not a product role
@@ -1370,6 +1371,100 @@ A manager asks the team to check the stock of chosen items, for example: "It's b
   - a 400-write send contends with stock changes on its items;
   - deploy order for the strict item schema.
 
+### D-094 — Item photos (Phase 3 slice 7; the owner's answers, 2026-10-24)
+The owner's answers to the photos design note, in one message replacing the earlier ones. They build on D-023 (upload intents) and D-072 (client re-encode, no new dependency). 7a (back end) is built; 7b (the UI) and 7c (the photos cloud check and the rollout) follow.
+- **Who:** every active member, employees included (`manage_item_photos`), may add, replace and remove an item's photo, on active items, in companies with full access (class `write`). Outsiders and removed members are refused.
+- **What changes:**
+  - **The item:** `updatedAt` and `updatedBy` change; `version` doesn't, so an open edit form stays valid.
+  - **Audit:** `item.photo_added`, `item.photo_replaced` or `item.photo_removed`, with the actor and the item (`targetId`, and the item name in `metadata`). Never a file name, a path, a URL or a token (tested).
+  - **Replacing** deletes the old files, and the new files have new download tokens. **Removing** deletes both files.
+- **The UI (7b):** the photo is added after the item is saved. A failed upload shows "Item saved, photo failed, try again".
+- **Files:**
+  - **always JPEG;**
+  - **the photo:** at most 1600 px on its long side;
+  - **the thumbnail:** at most 320 px;
+  - **each file:** at most 2 MB.
+- **In the browser (7b):** it decodes the picture, draws it on a canvas and encodes both JPEGs. That also drops all metadata.
+  - **Orientation:** `createImageBitmap(file, { imageOrientation: 'from-image' })` may not apply the camera's orientation in every Safari.
+  - **The fallback:** decode through an `<img>` element (`decode()`), which current browsers draw with the photo's orientation applied, and check at start-up with a tiny embedded JPEG tagged "rotate 90°" whether this browser does that. If it doesn't, read the Exif Orientation tag from the file's bytes and rotate or flip the canvas by hand. Either way the drawn picture is upright before encoding.
+  - **Inputs:** HEIC from an iPhone works where the browser can decode it (Safari). Elsewhere it is refused with a plain message.
+- **On the server:** checked, never decoded (no image library). The checker (`features/photos/service/jpeg.ts`):
+  - walks the JPEG's segments and reads the size from the frame header;
+  - **refuses:** anything before the start marker or after the end marker (polyglots), truncated or malformed segments, no frame or two, lossless, arithmetic-coded or hierarchical JPEGs, and anything over the size or side limits;
+  - **strips:** APP1–APP13, APP15 and comments, which include Exif with GPS, XMP, ICC and Photoshop data;
+  - **keeps:** only what decoding needs.
+- **Server-side metadata stripping: yes,** tested with a fixture that carries GPS coordinates.
+  - **The fixture is real:** Apple's ImageIO reads its location (43.653 N, 79.382 W). After stripping, ImageIO finds no GPS and the file still decodes (checked by hand once, 2026-10-24).
+  - **In the tests:** the stripped output has no Exif, no GPS tag and no coordinates, and is byte for byte the same as the stripped clean file.
+- **The download URL is stored on the item** (`photo.url`, `photo.thumbUrl`), so lists and item pages need no extra read. See SECURITY §6.4 for what the URL allows.
+- **SECURITY §6.3 amended:** "client re-encodes; server checks and strips metadata".
+- **The flow:**
+  1. **`createUploadIntent`** `{ companyId, itemId, kind: 'item_photo', requestId }` writes `uploadIntents/{id}` (server-only), and returns the two staging paths and the expiry. Details:
+     - **Limits:** 2 MB per file, `image/jpeg`, 10 minutes.
+     - **Tokens:** the two download tokens the stored files will get, chosen now.
+     - **Retries:** the intent ID is derived from the requestId, so a retry returns the same intent.
+     - **Rate limit:** counted against `photoUploadsPerHourPerUser` (60). The key is optional in the config schema, so older configs keep working, and `createUploadIntent` alone fails closed without it.
+  2. **The browser uploads** `staging/{cid}/{intentId}/photo.jpg` and `thumb.jpg`. Staging is top level so that one bucket lifecycle rule (`matchesPrefix: staging/`) covers every company.
+  3. **`attachItemPhoto`** `{ companyId, intentId, requestId }`:
+     - only the intent's own user, within 30 minutes of its creation;
+     - checks and strips both files, and stores them at `items/{itemId}/photos/{intentId}/` with the intent's tokens;
+     - in one transaction, sets the item's photo, marks the intent used and writes the audit entry;
+     - afterwards, deletes the staged files and the files of the photo it replaced.
+
+     Any refusal is `PHOTO_INVALID` (a bad or missing file) or `UPLOAD_EXPIRED` (too late, or used for another photo). The reason is logged with the IDs, never returned.
+  4. **`removeItemPhoto`** `{ companyId, itemId, requestId }`.
+- **The race guard (as proposed):**
+  - every upload has its own folder (its intent ID), so no two uploads write the same file;
+  - the transaction sets the photo, and reads the `photo.intentId` it replaces;
+  - after the commit, the replaced or removed files are deleted;
+  - a failed attach deletes the files it stored, unless a parallel retry of the same intent made them the photo.
+  - **A double tap is safe:** every attach of one intent writes identical files with the intent's tokens.
+  - **Tested on the emulator:** two members replacing at once (3 rounds); two removing at once; a replace racing a remove (3 rounds); a double tap. Each ends in one final state, with the item's photo and exactly its two files (or none), no staged files, and URLs that serve.
+  - **Staged exactly in unit tests,** because the emulator doesn't produce these interleavings on demand: one user's calls are serialized by the per-user rate-limit counter, and a remove's short transaction usually wins. Using the fake store's commit hook:
+    - a parallel retry of the same upload commits first;
+    - a replace commits while a remove runs;
+    - an attach fails after a parallel retry of the same upload made its files the photo.
+- **Mutation-checked (all caught):**
+  - **The checker:** trailing data accepted; Exif kept; no side limit; no byte limit; no JPEG signature check.
+  - **The service:** attach bumps `version`; a URL in the audit entry; replaced files kept; removed files kept; someone else's intent attachable; new random tokens per attach; archived items accepted (attach and remove); staged originals kept; no rate limit; employees without the capability.
+  - **The Storage rules:** any member uploads to an intent; no membership check; expired intents accepted; any verified user reads photos.
+  - **The race guard:** a used intent attached again; a remove deleting what it read before its transaction; a failed attach deleting a retry's committed files. These three survived the emulator races and are caught by the staged unit tests above.
+- **Storage rules v1:**
+  - **create in staging:** only the two file names; an active member (re-read); the intent's own user; unused and unexpired; the size and content type the intent allows;
+  - **get of a checked photo:** active members of the company;
+  - **everything else is denied.**
+  - **Firestore reads:** exactly two per request (the membership and the intent), the limit for Storage rules. Those reads don't go through the Firestore rules, which deny clients the intents (shown on the emulator).
+- **Found on the emulator:**
+  - **Overwrites:** an upload over an existing staged file counts as a create, and `resource == null` (to forbid it) failed once any object existed in the bucket. So the rules don't rely on it. Replacing one's own staged file before attaching is harmless, because attach checks what it reads and stores its own copy.
+  - **Deleted files:** the URL of a deleted file answers 403 there; production is expected to answer 404.
+- **Before 7a, what a tokened URL does under App Check:** Firebase's documentation doesn't say. The App Check pages list Cloud Storage among the enforced products, but don't mention download URLs. The only explicit claim found that a tokened URL bypasses the rules is a developer report (firebase-js-sdk issue #5342, 2021).
+  - **On the emulator:** a URL with its token is served with no sign-in at all, so the rules aren't consulted.
+  - **App Check can't be tested locally.** The Storage emulator has no App Check. A browser's `<img>` request also can't carry the App Check header, so tokened URLs are expected to be served without App Check too.
+  - **So:** SECURITY §6.4 treats the tokened URL as a bearer credential that bypasses both, and `cloud-check-photos` (7c) proves it on `pilotbin-dev`.
+- **`cloud-check-photos` (7c), the isolation test:** it proves what App Check refuses, each case with a control that rules out the rules.
+  - **A direct authenticated read** (`…/o/<path>?alt=media` with the member's ID token and no download token): without App Check it must be refused; with App Check, 200 (the control).
+  - **An upload** to a valid intent with the member's ID token: without App Check refused; with it, 200 (the control).
+  - **The tokened URL,** with no ID token and no App Check: its status is recorded. 200 is the expected bearer behaviour; anything else fails the line, because SECURITY §6.4 would then be wrong.
+  - **Also:** the old URL refused after a replace and after a remove; an outsider's, a removed member's and forged tokens' direct reads refused; cleanup.
+- **By hand on a real iPhone and an Android phone (7b):**
+  - a photo from the camera, portrait and landscape, upright after upload;
+  - a photo from the library;
+  - an iPhone HEIC;
+  - a large original (12 MP or more) that still re-encodes;
+  - the thumbnail in the list;
+  - a replace and a remove;
+  - a failed upload ("Item saved, photo failed, try again"), using airplane mode during the upload;
+  - an employee's account sees and uses all photo controls.
+- **Production checklist (runbook §10):**
+  - a per-project lifecycle rule deleting `staging/` objects after 1 day;
+  - the cross-service IAM grant at the first Storage rules deploy;
+  - the config's `rateLimits.photoUploadsPerHourPerUser` (`seed-config --set rateLimits`, since `--add-missing` adds only top-level keys).
+- **Phase 8:** company deletion must delete the company's photo files (`companies/{cid}/items/…` and `staging/{cid}/…` in Storage), not only its documents.
+- **Not in 7a:**
+  - the usage counter `meta/usage.storageBytes` is not maintained, since storage is bounded by `maxItems` × about 2.5 MB;
+  - the UI (7b);
+  - the cloud check (7c).
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -1424,6 +1519,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-24 — D-094 added:** item photos (every member; JPEG re-encoded in the browser, checked and stripped on the server; tokened URLs on the item; race guard; 7a built).
 - **2026-10-23 — D-093 added:** the "please confirm quantity" spec with the owner's answers (not built).
 - **2026-10-23 — D-092 added:** the daily integrity check (quantity vs the sum of movements; report-only).
 - **2026-10-23 — D-091 added:** correcting a stock change (managers, note required), with History's Correct action.

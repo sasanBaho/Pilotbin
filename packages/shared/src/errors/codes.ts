@@ -65,6 +65,10 @@ export const ERROR_CODES = [
   'MOVEMENT_NOT_CORRECTABLE',
   /** correctMovement on a movement that already has its one correction (D-091). */
   'ALREADY_CORRECTED',
+  /** A photo upload that isn't a JPEG within the limits, or whose files are missing (D-094). */
+  'PHOTO_INVALID',
+  /** A photo upload past its time, or already used for another photo (D-094). */
+  'UPLOAD_EXPIRED',
   'INTERNAL',
 ] as const;
 

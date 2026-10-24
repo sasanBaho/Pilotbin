@@ -268,6 +268,11 @@ export const platformConfigDocSchema = z
       writesPerMinutePerUser: z.number().int().min(1).max(10_000),
       companyCreationsPerHourPerUser: z.number().int().min(1).max(100),
       invitesPerDayPerCompany: z.number().int().min(1).max(1_000),
+      /**
+       * D-094. Optional until every project's config has it (seed --add-missing), so older
+       * configs keep working; createUploadIntent alone refuses without it.
+       */
+      photoUploadsPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
     }),
     /** Invitation link lifetime (D-063); required from slice 3 (D-067). */
     inviteExpiryDays: z.number().int().min(1).max(30),

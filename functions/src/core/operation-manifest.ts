@@ -168,6 +168,25 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'correct_movements' },
   },
+  /**
+   * Item photos (D-094): every member, on an active item. An intent pre-authorizes one upload of
+   * two files (D-023); attach checks, strips and stores them; remove deletes them.
+   */
+  createUploadIntent: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_item_photos' },
+  },
+  attachItemPhoto: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_item_photos' },
+  },
+  removeItemPhoto: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_item_photos' },
+  },
 } as const satisfies OperationManifest;
 
 export type OperationName = keyof typeof OPERATION_MANIFEST;

@@ -479,6 +479,11 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
 - **`ensureProfile` returned HTTP 500 on the fresh project, and the first logs did not capture the cause:** `logUnexpected` logged only the error type. `logUnexpected` must log a safe error name and code, so cloud-only failures can be diagnosed.
   - This is now done (D-054): the name, code and a scrubbed message are logged.
   - With that logging the cause showed as `app/no-app`, and it was fixed in D-055. The cause was not the fresh database.
+- **Item photos (D-094), in every project (staging, production; `pilotbin-dev` at the 7c rollout):**
+  - **Staging lifecycle rule:** Cloud Storage → the default bucket → **Lifecycle** → add a rule: **Delete object**, conditions **Age: 1 day** and **Object name matches prefix** `staging/` (with `gcloud storage buckets update gs://<bucket> --lifecycle-file=…`: `{"rule":[{"action":{"type":"Delete"},"condition":{"age":1,"matchesPrefix":["staging/"]}}]}`). Staging is top level (`staging/{cid}/…`) so this one prefix covers every company. Code and deploys don't set it. Without it, uploads that were never attached stay forever.
+  - **Cross-service rules:** the first deploy of `storage.rules` asks to grant Storage's rules service account access to Firestore (the upload rule reads the membership and the intent). Answer **yes**; without it every upload is refused.
+  - **Config:** `rateLimits.photoUploadsPerHourPerUser` (seed: 60). Use `node scripts/seed-config.mjs --project <id> --set rateLimits --apply`. `--add-missing` adds only top-level keys, and `rateLimits` already exists. `--set` replaces the whole map with the seed's values, so check the project's current values first. Until it's set, `createUploadIntent` refuses with `INTERNAL`; nothing else is affected.
+  - **App Check on Storage:** enforced, and proven by `cloud-check-photos` (7c), which also records what a tokened download URL is served without (SECURITY §6.4).
 - **`integrityCheck` alerts (D-092):** Cloud Logging → Log-based alerts, in every project that runs the job (production at least; `pilotbin-dev` optional). Both notify the operator's email channel.
   - **Drift:** a log-based alert on
     ```

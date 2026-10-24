@@ -33,6 +33,8 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   QUANTITY_CHANGED: 'aborted',
   MOVEMENT_NOT_CORRECTABLE: 'failed-precondition',
   ALREADY_CORRECTED: 'already-exists',
+  PHOTO_INVALID: 'invalid-argument',
+  UPLOAD_EXPIRED: 'failed-precondition',
   LAST_MANAGER: 'failed-precondition',
   RECENT_SIGN_IN_REQUIRED: 'failed-precondition',
   INTERNAL: 'internal',

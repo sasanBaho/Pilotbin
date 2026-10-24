@@ -1,11 +1,58 @@
 rules_version = '2';
 
-// Deny everything (Phase 1, confirmed in task 7 / D-052). Intent-based uploads arrive in Phase 3
-// (SECURITY §6, D-023); until then no client can read, list, write, or delete any object.
+// Storage rules v1 (D-094, SECURITY §6): item photos only. Every other path is denied, and
+// nothing a client uploads is used until attachItemPhoto has checked it.
+// - Upload: create only (never overwrite or delete), into the staging folder of an upload
+//   intent the server made for this user (createUploadIntent), before it expires, as a JPEG
+//   within its size.
+// - Read: active members get their company's checked photos. The app shows them through the
+//   download URL stored on the item (a bearer token, SECURITY §6.4), not through these rules.
+// A rules evaluation may read at most two Firestore documents; these read exactly two: the
+// caller's membership and the intent. Those reads don't go through the Firestore rules, which
+// deny clients the intents.
 service firebase.storage {
   match /b/{bucket}/o {
-    match /{allPaths=**} {
-      allow read, write: if false;
+
+    // Signed in with a verified email (FR-AUTH-02), as in the Firestore rules.
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function memberPath(cid) {
+      return /databases/(default)/documents/companies/$(cid)/members/$(request.auth.uid);
+    }
+
+    // The Firestore rules' activeMember (D-004): re-read on every request.
+    function activeMember(cid) {
+      return verified()
+        && firestore.exists(memberPath(cid))
+        && firestore.get(memberPath(cid)).data.status == 'active'
+        && firestore.get(memberPath(cid)).data.role in ['employee', 'manager'];
+    }
+
+    function intentAllows(cid, intentId) {
+      let path = /databases/(default)/documents/companies/$(cid)/uploadIntents/$(intentId);
+      let intent = firestore.get(path).data;
+      return intent.kind == 'item_photo'
+        && intent.createdBy == request.auth.uid
+        && intent.used == false
+        && request.time < intent.expiresAt
+        && request.resource.size <= intent.maxBytes
+        && request.resource.contentType == intent.contentType;
+    }
+
+    // An upload over the intent's own file is also a create (seen on the emulator). That is
+    // harmless: only the intent's user can write here, only until it is used, and the server
+    // checks whatever it reads at attach time and stores its own copy. (`resource == null` to
+    // forbid it behaves inconsistently on the emulator, so it isn't relied on.)
+    match /staging/{cid}/{intentId}/{file} {
+      allow create: if file in ['photo.jpg', 'thumb.jpg']
+        && activeMember(cid)
+        && intentAllows(cid, intentId);
+    }
+
+    match /companies/{cid}/items/{itemId}/photos/{intentId}/{file} {
+      allow get: if activeMember(cid);
     }
   }
 }

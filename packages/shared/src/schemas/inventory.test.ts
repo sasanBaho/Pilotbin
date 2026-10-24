@@ -182,23 +182,42 @@ describe('items (FR-INV-01, FR-INV-02, FR-INV-04)', () => {
     ).toBe(true);
   });
 
-  it('photos: JPEG, PNG or WebP, bounded size and dimensions', () => {
+  it('photos (D-094): JPEG files with download URLs, bounded size and dimensions', () => {
+    const url = (file: string) =>
+      `https://firebasestorage.googleapis.com/v0/b/pilotbin-dev.firebasestorage.app/o/companies%2Fc%2Fitems%2Fi%2Fphotos%2Fintent%2F${file}?alt=media&token=0f8fad5b-d9cb-469f-a165-70867728950e`;
     const photo = {
-      path: 'companies/x/items/y/photo',
-      contentType: 'image/webp',
-      sizeBytes: 120_000,
-      width: 1200,
-      height: 900,
+      intentId: 'intentAAAAAAAAAAAAA1',
+      url: url('photo.jpg'),
+      thumbUrl: url('thumb.jpg'),
+      width: 1600,
+      height: 1200,
+      sizeBytes: 320_000,
+      thumbSizeBytes: 24_000,
+      uploadedBy: 'uid-1',
       uploadedAt: item.createdAt,
     };
     expect(ok(itemDocSchema, { ...item, photo })).toBe(true);
-    expect(ok(itemDocSchema, { ...item, photo: { ...photo, contentType: 'image/gif' } })).toBe(
+    // The emulator's host is allowed too; nothing else is.
+    const emulator = url('photo.jpg').replace(
+      'https://firebasestorage.googleapis.com',
+      'http://127.0.0.1:10199',
+    );
+    expect(ok(itemDocSchema, { ...item, photo: { ...photo, url: emulator } })).toBe(true);
+    for (const bad of [
+      url('photo.jpg').replace('firebasestorage.googleapis.com', 'evil.example'),
+      'javascript:alert(1)',
+      url('photo.jpg').replace(/&token=.*/, ''),
+      `${url('photo.jpg')}&x=1`,
+    ]) {
+      expect(ok(itemDocSchema, { ...item, photo: { ...photo, url: bad } }), bad).toBe(false);
+    }
+    expect(
+      ok(itemDocSchema, { ...item, photo: { ...photo, sizeBytes: 2 * 1024 * 1024 + 1 } }),
+    ).toBe(false);
+    expect(ok(itemDocSchema, { ...item, photo: { ...photo, width: 1601 } })).toBe(false);
+    expect(ok(itemDocSchema, { ...item, photo: { ...photo, contentType: 'image/png' } })).toBe(
       false,
     );
-    expect(ok(itemDocSchema, { ...item, photo: { ...photo, sizeBytes: 11 * 1024 * 1024 } })).toBe(
-      false,
-    );
-    expect(ok(itemDocSchema, { ...item, photo: { ...photo, width: 20_000 } })).toBe(false);
   });
 });
 

@@ -127,6 +127,13 @@ service cloud.firestore {
       match /events/{eventId} {
         allow read, write: if false;
       }
+
+      // uploadIntents/{intentId}: pre-authorized photo uploads (D-023, D-094). Server-only:
+      // Storage rules read them (cross-service, firestore.get) to allow one upload; no client
+      // reads or writes them here.
+      match /uploadIntents/{intentId} {
+        allow read, write: if false;
+      }
     }
 
     // plans/{planId} and platformConfig/{docId}: no client access (D-040, D-050). The UI gets

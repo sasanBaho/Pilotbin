@@ -25,4 +25,7 @@ export { archiveItem } from './features/items/handlers/archive-item';
 export { restoreItem } from './features/items/handlers/restore-item';
 export { adjustStock } from './features/items/handlers/adjust-stock';
 export { correctMovement } from './features/items/handlers/correct-movement';
+export { attachItemPhoto } from './features/photos/handlers/attach-item-photo';
+export { createUploadIntent } from './features/photos/handlers/create-upload-intent';
+export { removeItemPhoto } from './features/photos/handlers/remove-item-photo';
 export { integrityCheck } from './features/integrity/handlers/integrity-check';

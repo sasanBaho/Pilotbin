@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { PHOTO_MAX_BYTES, PHOTO_MAX_SIDE } from '../constants/photos';
 import { fitsPrecision, MAX_QUANTITY, type Precision } from '../quantity/precision';
 import { precisionSchema, timestampSchema, uidSchema, unitLabelSchema } from './common';
 import { boundedTextSchema } from './company-profile';
@@ -195,9 +196,6 @@ export const ITEM_NAME_MAX = 120;
 export const SKU_MAX = 64;
 /** Values of archived fields are kept (D-072), so allow more keys than active fields. */
 export const MAX_CUSTOM_VALUES = 100;
-export const PHOTO_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
-export const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
-export const PHOTO_MAX_DIMENSION = 10_000;
 
 const quantitySchema = z
   .number()
@@ -205,14 +203,35 @@ const quantitySchema = z
     error: 'Enter a quantity.',
   });
 
-export const itemPhotoSchema = z.strictObject({
-  path: z.string().max(300),
-  contentType: z.enum(PHOTO_CONTENT_TYPES),
+/**
+ * A Storage download URL with its token (D-094): Firebase's host, or the emulator on this
+ * machine. The token is a bearer secret (SECURITY §6.4); replacing the photo rotates it.
+ */
+export const PHOTO_URL_PATTERN =
+  /^(https:\/\/firebasestorage\.googleapis\.com|http:\/\/(127\.0\.0\.1|localhost):[0-9]{2,5})\/v0\/b\/[a-z0-9._-]{3,222}\/o\/[A-Za-z0-9%._-]{1,400}\?alt=media&token=[0-9a-f-]{36}$/;
+const photoUrlSchema = z.string().max(800).regex(PHOTO_URL_PATTERN);
+
+/** What a page needs to show a photo; also attachItemPhoto's result. */
+export const itemPhotoPublicSchema = z.strictObject({
+  url: photoUrlSchema,
+  thumbUrl: photoUrlSchema,
+  width: z.number().int().min(1).max(PHOTO_MAX_SIDE),
+  height: z.number().int().min(1).max(PHOTO_MAX_SIDE),
+});
+
+/**
+ * items/{id}.photo (D-094): JPEG, the photo at most 1600 px a side and a 320 px thumbnail, each
+ * at most 2 MB. The files live at itemPhotoPath(…, intentId, …); the intent ID tells a later
+ * attach or remove which files it replaced.
+ */
+export const itemPhotoSchema = itemPhotoPublicSchema.extend({
+  intentId: autoIdSchema,
   sizeBytes: z.number().int().min(1).max(PHOTO_MAX_BYTES),
-  width: z.number().int().min(1).max(PHOTO_MAX_DIMENSION),
-  height: z.number().int().min(1).max(PHOTO_MAX_DIMENSION),
+  thumbSizeBytes: z.number().int().min(1).max(PHOTO_MAX_BYTES),
+  uploadedBy: uidSchema,
   uploadedAt: timestampSchema,
 });
+export type ItemPhoto = z.infer<typeof itemPhotoSchema>;
 
 /** Denormalized from the item's single open purchase request (Phase 5; §3.10). */
 export const procurementSchema = z

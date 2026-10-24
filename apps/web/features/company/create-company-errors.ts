@@ -69,6 +69,8 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'QUANTITY_CHANGED':
     case 'MOVEMENT_NOT_CORRECTABLE':
     case 'ALREADY_CORRECTED':
+    case 'PHOTO_INVALID':
+    case 'UPLOAD_EXPIRED':
     case 'PERMISSION_DENIED':
     case 'INTERNAL':
     case null:

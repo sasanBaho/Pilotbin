@@ -20,6 +20,7 @@ const SPEC: Record<Capability, { employee: boolean; manager: boolean }> = {
   view_own_notifications: { employee: true, manager: true },
   create_items: { employee: true, manager: true },
   create_categories: { employee: true, manager: true },
+  manage_item_photos: { employee: true, manager: true },
   manage_catalog: { employee: false, manager: true },
   configure_stock_levels: { employee: false, manager: true },
   manage_purchasing: { employee: false, manager: true },
