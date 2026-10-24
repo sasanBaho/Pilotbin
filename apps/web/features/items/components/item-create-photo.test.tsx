@@ -49,6 +49,10 @@ import { PhotoUploadFailed } from '../photos/upload-photo';
 import { ItemCreateView } from './item-create-view';
 import { CHOOSER_TEXT } from './photo-chooser';
 
+/** Any upload session (its own tests are in upload-photo.test.ts). */
+const SESSION: unknown = expect.objectContaining({
+  intentRequestId: expect.any(String) as unknown,
+});
 const encoded = { photo: new Blob(['p']), thumb: new Blob(['t']), width: 64, height: 48 };
 const PHOTO = {
   url: 'https://firebasestorage.googleapis.com/v0/b/demo.appspot.com/o/a?alt=media&token=0f8fad5b-d9cb-469f-a165-70867728950e',
@@ -123,7 +127,7 @@ describe('the optional photo on Add item', () => {
     await expectNoAxeViolations(container);
     await save();
     expect(state.createItem).toHaveBeenCalledTimes(1);
-    expect(state.upload).toHaveBeenCalledWith(C, NEW_ID, encoded, expect.any(Function));
+    expect(state.upload).toHaveBeenCalledWith(C, NEW_ID, encoded, SESSION, expect.any(Function));
     expect(state.createItem.mock.invocationCallOrder[0]).toBeLessThan(
       state.upload.mock.invocationCallOrder[0] ?? 0,
     );
@@ -180,9 +184,17 @@ describe('the optional photo on Add item', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
       await settle();
     });
-    // The item is not created again; the same photo goes to the same item.
+    // The item is not created again; the same photo goes to the same item, with the same
+    // session (the same intent): a retry never makes a second photo.
+    expect(state.upload.mock.calls[1]?.[3]).toBe(state.upload.mock.calls[0]?.[3]);
     expect(state.createItem).toHaveBeenCalledTimes(1);
-    expect(state.upload).toHaveBeenLastCalledWith(C, NEW_ID, encoded, expect.any(Function));
+    expect(state.upload).toHaveBeenLastCalledWith(
+      C,
+      NEW_ID,
+      encoded,
+      SESSION,
+      expect.any(Function),
+    );
     expect(state.replace).toHaveBeenCalledWith(`/c/items/item/?item=${NEW_ID}&company=${C}`);
   });
 

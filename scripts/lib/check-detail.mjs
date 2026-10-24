@@ -119,6 +119,18 @@ export const FIXED_LABELS = Object.freeze([
   'note-leaked',
   // Corrections (D-091).
   'wrong-correction',
+  // Photos (D-094).
+  'appcheck-not-enforced',
+  'control-refused',
+  'photo-not-set',
+  'exif-kept',
+  'old-url-served',
+  'orphan-files',
+  'staging-left',
+  'second-photo',
+  'race-state',
+  'version-changed',
+  'storage-left',
   // The integrity run (D-092).
   'false-mismatch',
   'drift-not-reported',

@@ -7,13 +7,14 @@ import { Button } from '../../../components/ui/button';
 import { Icon } from '../../../components/ui/icons';
 import { ErrorIcon } from '../../../components/ui/text-field';
 import type { EncodedPhoto } from '../photos/encode-photo';
+import type { UploadSession } from '../photos/upload-photo';
 import { Card } from './item-form';
 
 /** The photo chosen on Add item (D-094): encoded as soon as it is picked, sent after the save. */
 export type ChosenPhoto =
   | { state: 'none' }
   | { state: 'preparing' }
-  | { state: 'ready'; encoded: EncodedPhoto }
+  | { state: 'ready'; encoded: EncodedPhoto; session: UploadSession }
   | { state: 'error'; message: string };
 
 export const CHOOSER_TEXT = {

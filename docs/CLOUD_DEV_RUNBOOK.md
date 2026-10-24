@@ -484,6 +484,11 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
   - **Cross-service rules:** the first deploy of `storage.rules` asks to grant Storage's rules service account access to Firestore (the upload rule reads the membership and the intent). Answer **yes**; without it every upload is refused.
   - **Config:** `rateLimits.photoUploadsPerHourPerUser` (seed: 60). Use `node scripts/seed-config.mjs --project <id> --set rateLimits --apply`. `--add-missing` adds only top-level keys, and `rateLimits` already exists. `--set` replaces the whole map with the seed's values, so check the project's current values first. Until it's set, `createUploadIntent` refuses with `INTERNAL`; nothing else is affected.
   - **App Check on Storage:** enforced, and proven by `cloud-check-photos` (7c), which also records what a tokened download URL is served without (SECURITY §6.4).
+  - **Security headers for photos (owner, D-094), when the production host's headers are written** (`vercel.json`; ENVIRONMENT_SETUP §6 step 5):
+    - `img-src 'self' https://firebasestorage.googleapis.com blob:`. The photos and thumbnails are Storage download URLs; `blob:` is the Add item preview.
+    - `connect-src` must include `https://firebasestorage.googleapis.com` (the uploads), next to the Auth, Firestore, Functions and App Check endpoints.
+    - `Permissions-Policy: camera=()` is fine: the picker is a file input, never `getUserMedia`.
+    - **Check after deploying the headers:** add, replace and remove a photo, see the list thumbnails and the Add item preview, with the browser console showing no CSP violation.
 - **`integrityCheck` alerts (D-092):** Cloud Logging → Log-based alerts, in every project that runs the job (production at least; `pilotbin-dev` optional). Both notify the operator's email channel.
   - **Drift:** a log-based alert on
     ```
@@ -951,22 +956,27 @@ The two `integrityCheck` alerts of §10. Required in production, optional here; 
 - **By hand (14.4):** not reported yet.
 - **Alerts (14.5):** not reported; required before production (§10).
 
-## 15. Phase 3 slice 7 rollout: item photos (D-094; steps for 7c, not run yet)
+## 15. Phase 3 slice 7 rollout: item photos (D-094)
 
-7a (back end) and 7b (UI) are built; 7c adds `cloud-check-photos` and this rollout. **Order:** config, then rules (Firestore and Storage), then functions, then the lifecycle rule, then the checks. No new index. Run from the repo root after the commits are pushed; credentials as in §11 step 1.
+7a (back end), 7b (UI) and 7c (`cloud-check-photos`) are built. Run in this exact order, from the repo root, after the commits are pushed, in an **interactive terminal** (one prompt in step 2 only appears there). Credentials as in §11 step 1 (`gcloud auth application-default login`, quota project `pilotbin-dev`). No new index.
 
-### 15.1 Config: the photo rate limit
+### 15.1 Config: the photo rate limit (dry run first)
 
 ```bash
 node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
 ```
-- This dry run prints `would set platformConfig/global.rateLimits: {current} → {seed}`.
-- **Compare before applying.** `--set` replaces the whole map with the seed's values: `writesPerMinutePerUser` 60, `companyCreationsPerHourPerUser` 5, `invitesPerDayPerCompany` 20, plus the new `photoUploadsPerHourPerUser` 60. If a current value differs on purpose, tell me first.
-- **Then apply:**
+- **The preview should show one line:**
+  ```
+    would set platformConfig/global.rateLimits: {"writesPerMinutePerUser":60,"companyCreationsPerHourPerUser":5,"invitesPerDayPerCompany":20} → {"writesPerMinutePerUser":60,"companyCreationsPerHourPerUser":5,"invitesPerDayPerCompany":20,"photoUploadsPerHourPerUser":60}
+  ```
+  The key order may differ. The left side is what `pilotbin-dev` has now; the right side is the seed.
+- **Apply only if the left side's three values are 60, 5 and 20** (the right side differs from the left only by adding `photoUploadsPerHourPerUser: 60`). If any of the three differs, stop and tell me: `--set` replaces the whole map.
+- **Then:**
   ```bash
   node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits --apply
   ```
-- **Why `--set`:** `--add-missing` adds only top-level keys, and `rateLimits` already exists. Until this is done, `createUploadIntent` refuses with `INTERNAL`; nothing else is affected (the key is optional in the schema).
+  It prints `set    platformConfig/global.rateLimits = {…}`.
+- **Why `--set`:** `--add-missing` adds only top-level keys, and `rateLimits` exists. Until this runs, `createUploadIntent` refuses with `INTERNAL`; nothing else is affected.
 
 ### 15.2 Rules: Firestore and Storage
 
@@ -977,7 +987,18 @@ pnpm exec firebase deploy --project dev --only firestore:rules,storage
 - **Storage rules v1** replace deny-all. They allow exactly two things:
   - an upload into `staging/{cid}/{intentId}/` for that intent's own user;
   - members reading `companies/{cid}/items/{itemId}/photos/…`.
-- **The cross-service prompt:** the CLI asks to grant Storage's rules service account access to Firestore. Answer **yes**; without it, every upload is refused. Tell me the exact prompt.
+- **The one-time cross-service permission.** Because the Storage rules read Firestore (the membership and the intent), this first deploy asks:
+  ```
+  ? Cloud Storage for Firebase needs an IAM Role to use cross-service rules. Grant the new role? (Y/n)
+  ```
+  - **Answer `Y`.** It grants `roles/firebaserules.firestoreServiceAgent` to `service-<project number>@gcp-sa-firebasestorage.iam.gserviceaccount.com`, and prints `updated service account for cross-service rules...`.
+  - **Without it, every upload is refused.** The CLI skips this question when not interactive, so run the deploy in a normal terminal.
+  - **If the CLI asks about deleting anything:** answer **No**, and tell me.
+- **Confirm the grant:**
+  ```bash
+  gcloud projects get-iam-policy pilotbin-dev --flatten=bindings --filter="bindings.role:roles/firebaserules.firestoreServiceAgent" --format="value(bindings.members)"
+  ```
+  It must print `serviceAccount:service-…@gcp-sa-firebasestorage.iam.gserviceaccount.com`.
 
 ### 15.3 Functions
 
@@ -991,52 +1012,101 @@ pnpm exec firebase functions:list --project dev
 
 ### 15.4 The staging lifecycle rule (once per project)
 
-1. **Look at what the bucket has now** (setting a lifecycle replaces all its rules):
+1. **Look first** (setting a lifecycle replaces all of the bucket's rules):
    ```bash
    gcloud storage buckets describe gs://pilotbin-dev.firebasestorage.app --format="json(lifecycle_config)"
    ```
-   If it lists any rule, stop and tell me.
-2. **Set the rule:**
+   Expect `{}` (or `null`). If it lists any rule, stop and tell me.
+2. **Set the one rule:** delete objects under `staging/` older than one day.
    ```bash
    printf '%s' '{"rule":[{"action":{"type":"Delete"},"condition":{"age":1,"matchesPrefix":["staging/"]}}]}' > /tmp/pilotbin-lifecycle.json
    gcloud storage buckets update gs://pilotbin-dev.firebasestorage.app --lifecycle-file=/tmp/pilotbin-lifecycle.json
+   ```
+3. **Confirm:**
+   ```bash
    gcloud storage buckets describe gs://pilotbin-dev.firebasestorage.app --format="json(lifecycle_config)"
    ```
-   The last command must show exactly that one rule.
+   It must show exactly one rule: action `Delete`, condition `age: 1` and `matchesPrefix: ["staging/"]`. In the console: Cloud Storage → the bucket → **Lifecycle** shows "Delete object · 1+ days since object was created · prefix staging/".
 
-### 15.5 The photos check: `cloud-check-photos` (built in 7c)
+### 15.5 The photos check: `cloud-check-photos`
 
-It proves on `pilotbin-dev`:
-- **the whole flow:** intent, upload with App Check, attach, and the URL serves;
-- **App Check refuses an upload without its token,** with a control upload that has it;
-- **App Check refuses a direct authenticated read without its token,** with a control read that has it;
-- **what a tokened URL is served without** (SECURITY §6.4);
-- **old URLs stop working** after a replace and after a remove;
-- **refusals** for an outsider, a removed member and forged tokens;
-- **cleanup.**
+- **What it does:**
+  - **Setup:** three throwaway accounts (`cloud-check-<random>-photos-manager`, `-employee` and `-outsider@example.com`), two companies (the employee joins company A by invite), and five items in company A.
+  - **Proves on the real services:**
+    - App Check refuses a signed-in upload and a signed-in direct read without its token, each next to the same request with the token succeeding;
+    - a tokened URL is served without sign-in or App Check, as SECURITY §6.4 says (the line fails if not);
+    - the add, replace and remove flow for a manager and for an employee;
+    - refusals for an outsider, forged tokens, an expired intent, and a used intent;
+    - two members replacing at once;
+    - an archived item refusing changes.
+  - **Cleanup:** deletes everything it made, the Storage files included, even when a check fails.
+- **How long:** about two to four minutes.
+- **Refuses:**
+  - any project but `pilotbin-dev`;
+  - a bucket other than its default;
+  - emulator variables;
+  - a key file;
+  - malformed inputs;
+  - a non-interactive terminal.
 
-How to run it follows in 7c.
+  It never prints a token, a password, an ID, an email or a URL.
+
+1. **Create an App Check debug token** (§9 step 5.A.2).
+2. **Run it** in an interactive terminal:
+   ```bash
+   pnpm --filter @pilotbin/functions build:operator
+   read -rs APP_CHECK_DEBUG_TOKEN && export APP_CHECK_DEBUG_TOKEN
+   set -a; source apps/web/.env.cloud.local; set +a
+   node scripts/operator/dist/cloud-check-photos.mjs --project pilotbin-dev
+   ```
+   `apps/web/.env.cloud.local` must set `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=pilotbin-dev.firebasestorage.app`. It asks twice, hidden, for a password for the throwaway accounts.
+3. **Read the result:** ten lines, each `PASS` or `FAIL`.
+   1. **Setup.**
+   2. **Upload without App Check:** refused (401/403), and the same upload with it succeeds.
+   3. **Direct signed-in read without App Check:** refused, and the same read with it succeeds.
+   4. **The tokened URL** with no ID token and no App Check: 200, and the served file has no Exif. `(httpStatus=…)` here means SECURITY §6.4 is wrong: tell me.
+   5. **The manager's flow:** add (a GPS-tagged photo; the stored file has no Exif), replace (the old URL stops working, `version` unchanged), and remove (the URL stops working). The item's photo folder holds exactly the current photo's two files at each step, no staging is left, and the audit has exactly added, replaced and removed.
+   6. **The employee's flow:** the same.
+   7. **Refusals:**
+      - an outsider gets `PERMISSION_DENIED` and can't read company A's photo even with App Check;
+      - forged tokens (resigned and unsigned) are refused by the callable (401), a direct read and an upload;
+      - an upload to an intent whose time has passed is refused, and nothing lands in staging;
+      - attaching a used intent again changes nothing and adds no audit entry;
+      - someone else attaching that intent gets `ENTRY_NOT_FOUND`;
+      - once replaced, the old intent is `UPLOAD_EXPIRED`.
+   8. **The race:** the manager and the employee replace at the same moment. Exactly one of their photos is final, its folder holds exactly its two files, no staging is left, and the audit has added and replaced.
+   9. **Archived:** an upload intent, an attach of an intent made before archiving, and a remove are all `ITEM_ARCHIVED`; no photo and no files.
+   10. **Cleanup:** both companies, their Storage files (`companies/<id>/` and `staging/<id>/`, confirmed empty) and the three accounts.
+
+   - Exit code 0 only if every line is `PASS`.
+   - A `FAIL` detail comes from the closed allowlist (`scripts/lib/check-detail.mjs`), e.g. `(appcheck-not-enforced)`, `(control-refused)`, `(exif-kept)`, `(old-url-served)`, `(orphan-files)`, `(staging-left)`, `(race-state)`, `(storage-left)`, `(httpStatus=403)`, `(PERMISSION_DENIED)`.
+   - **`(control-refused)` on line 2:** usually the cross-service grant (15.2) or the rules deploy is missing.
+4. **Delete the debug token** afterwards (§9).
+5. **If cleanup printed `FAIL`:** delete what is left by hand:
+   - Authentication: users `cloud-check-…-photos-…@example.com`;
+   - Firestore: the companies `Cloud check <id> photos a` and `… b`;
+   - Storage: `companies/<their ids>/` and `staging/<their ids>/`.
 
 ### 15.6 By hand on a real iPhone and an Android phone
 
-Use the cloud-dev app (§13.4) from the phone, using your computer's network address: `DEV_ALLOWED_ORIGINS`, ENVIRONMENT_SETUP §5. Test as an **employee**, then repeat the first two steps as a **manager**.
-1. **Take a portrait photo with the camera** from **Add photo**. The picker offers the camera and the library. After upload the photo is upright on the item page and in the list.
-2. **The same in landscape.** It must be upright too.
-3. **A photo from the library.**
-4. **iPhone only, an HEIC photo** (the iPhone's default "High Efficiency" format). In Safari it uploads.
-5. **Android, an HEIC file** (if you have one): "This browser can't open HEIC photos…".
-6. **A large original** (12 MP or more, or a panorama): it uploads, or says "too large to process on this device". It must never freeze the page.
-7. **Replace, then Remove** (confirm). The list shows the placeholder afterwards.
-8. **Airplane mode mid-upload:** within about 30 seconds, "The photo didn't upload. Check your connection and try again." Turn it off and try again.
-9. **Add item with a photo**, then airplane mode during the photo upload: "Item saved, photo failed, try again." **Try again** after reconnecting adds it, and there is only one item.
-10. **Screen reader:** VoiceOver (iPhone) and TalkBack (Android) announce "Uploading the photo… n %" and "Photo added."; the photo is read as the item's name.
-11. **Accessibility:** both themes (the phone's dark mode) and large text (no clipped buttons).
+Use the cloud-dev app (§13.4) from the phone, at your computer's network address (`DEV_ALLOWED_ORIGINS`, ENVIRONMENT_SETUP §5). Test as an **employee**; repeat steps 1–2 as a **manager**.
+1. **Portrait from the camera:** **Add photo** offers the camera and the library. Take a portrait photo; it is upright on the item page and in the list.
+2. **Landscape from the camera:** upright too.
+3. **From the library:** a photo uploads.
+4. **iPhone, HEIC** (the default "High Efficiency" format): in Safari it uploads.
+5. **Android, HEIC** (if you have one): "This browser can't open HEIC photos…".
+6. **A large original** (12 MP or more, or a panorama): it uploads, or says "too large to process on this device". It never freezes the page.
+7. **Replace, then Remove** (with the confirmation): the list shows the placeholder afterwards.
+8. **Airplane mode mid-upload:** within about 30 s, "The photo didn't upload…" and **Try again**. Reconnect and tap **Try again**: the item has one photo, and History or Activity shows one "added a photo".
+9. **Add item with a photo,** airplane mode during the photo: "Item saved, photo failed, try again." Reconnect, then **Try again**: one item, one photo.
+10. **Screen reader:** VoiceOver (iPhone) and TalkBack (Android) announce the upload progress and "Photo added."; the photo is read as the item's name.
+11. **Display:** dark mode, and large text with no clipped buttons.
 
 ### 15.7 Then tell me
 
-- the config dry-run line;
-- the rules deploy prompts;
+- the dry-run line from 15.1;
+- the prompts in 15.2, and the grant check's output;
 - the function count;
-- the lifecycle `describe` output;
-- the photos check output (7c);
-- anything by hand that didn't match, and on which phone and OS version.
+- both lifecycle `describe` outputs;
+- the photos check output, all ten lines;
+- anything by hand that didn't match, with the phone and OS version.

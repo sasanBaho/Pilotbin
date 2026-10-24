@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 
 import { encodePhoto, type EncodedPhoto } from './encode-photo';
 import { PHOTO_MESSAGES } from './photo-messages';
-import { uploadItemPhoto } from './upload-photo';
+import { uploadItemPhoto, type UploadSession } from './upload-photo';
 
 /** Where an upload is, for the progress bar and the live region. */
 export type PhotoPhase =
@@ -54,8 +54,12 @@ export function usePhotoUpload(companyId: CompanyId) {
   }, []);
 
   const upload = useCallback(
-    (itemId: string, encoded: EncodedPhoto): Promise<AttachItemPhotoResult> =>
-      uploadItemPhoto(companyId, itemId, encoded, (stage) => {
+    (
+      itemId: string,
+      encoded: EncodedPhoto,
+      session: UploadSession,
+    ): Promise<AttachItemPhotoResult> =>
+      uploadItemPhoto(companyId, itemId, encoded, session, (stage) => {
         setPhase(
           stage.stage === 'saving'
             ? { kind: 'saving' }

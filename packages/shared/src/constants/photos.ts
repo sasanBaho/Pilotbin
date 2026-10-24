@@ -32,3 +32,16 @@ export function itemPhotoPath(
 ): string {
   return `companies/${companyId}/items/${itemId}/photos/${intentId}/${file}`;
 }
+
+/** An item's photo folder: one sub-folder per upload (`{intentId}/photo.jpg`, `thumb.jpg`). */
+export function itemPhotosFolder(companyId: string, itemId: string): string {
+  return `companies/${companyId}/items/${itemId}/photos/`;
+}
+
+/**
+ * Everything a company has in Storage: its files and its staging uploads. Phase 8 company
+ * deletion deletes both (D-094); the photos cloud check cleans up with them.
+ */
+export function companyStoragePrefixes(companyId: string): [files: string, staging: string] {
+  return [`companies/${companyId}/`, `staging/${companyId}/`];
+}

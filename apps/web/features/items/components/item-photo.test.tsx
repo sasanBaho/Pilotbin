@@ -48,6 +48,10 @@ const encoded = { photo: new Blob(['p']), thumb: new Blob(['t']), width: 1200, h
 const failure = (code: string, details?: object) =>
   Object.assign(new Error(`${code} [400]`), details === undefined ? {} : { details });
 const onEntitlementChange = vi.fn();
+/** Any upload session (its own tests are in upload-photo.test.ts). */
+const SESSION: unknown = expect.objectContaining({
+  intentRequestId: expect.any(String) as unknown,
+});
 
 function renderPhoto(photo?: ItemDoc['photo'], canChange = true) {
   return render(
@@ -126,7 +130,7 @@ describe('adding and replacing', () => {
   it('progress in the live region and a progress bar, then "Photo added." and the photo', async () => {
     let finish: (value: AttachItemPhotoResult) => void = () => undefined;
     state.upload.mockImplementation(
-      (_c: string, _i: string, _e: unknown, onStage: (s: UploadStage) => void) => {
+      (_c: string, _i: string, _e: unknown, _s: unknown, onStage: (s: UploadStage) => void) => {
         onStage({ stage: 'uploading', percent: 40 });
         return new Promise((resolve) => {
           finish = resolve;
@@ -136,7 +140,7 @@ describe('adding and replacing', () => {
     const { container } = renderPhoto();
     await pick(container);
     expect(state.encode).toHaveBeenCalledTimes(1);
-    expect(state.upload).toHaveBeenCalledWith(C, ITEM, encoded, expect.any(Function));
+    expect(state.upload).toHaveBeenCalledWith(C, ITEM, encoded, SESSION, expect.any(Function));
     expect(live().textContent).toBe('Uploading the photo… 40%');
     const bar = screen.getByRole('progressbar', { name: 'Photo upload' });
     expect(bar.getAttribute('value')).toBe('40');
@@ -184,6 +188,37 @@ describe('adding and replacing', () => {
     await pick(container);
     expect(state.upload).toHaveBeenCalledTimes(2);
     expect(live().textContent).toBe(PHOTO_MESSAGES.added);
+  });
+});
+
+describe('Try again after a failed upload (owner, D-094: never a second photo)', () => {
+  it('sends the same photo with the same session; a new pick starts a new session', async () => {
+    state.upload
+      .mockRejectedValueOnce(new PhotoUploadFailed())
+      .mockResolvedValueOnce({ applied: true, replaced: false, photo: NEW })
+      .mockResolvedValueOnce({ applied: true, replaced: true, photo: NEW });
+    const { container } = renderPhoto();
+    await pick(container);
+    expect(screen.getByRole('alert').textContent).toBe(PHOTO_MESSAGES.uploadFailed);
+    await expectNoAxeViolations(container);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      for (let i = 0; i < 6; i += 1) await Promise.resolve();
+    });
+    expect(state.encode).toHaveBeenCalledTimes(1);
+    expect(state.upload.mock.calls[1]?.[2]).toBe(state.upload.mock.calls[0]?.[2]);
+    expect(state.upload.mock.calls[1]?.[3]).toBe(state.upload.mock.calls[0]?.[3]);
+    expect(live().textContent).toBe(PHOTO_MESSAGES.added);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    await pick(container, 'another.jpg');
+    expect(state.upload.mock.calls[2]?.[3]).not.toBe(state.upload.mock.calls[0]?.[3]);
+  });
+
+  it('no Try again when the picture itself could not be used', async () => {
+    state.encode.mockRejectedValue(new PhotoProblem('unsupported'));
+    const { container } = renderPhoto();
+    await pick(container);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 });
 

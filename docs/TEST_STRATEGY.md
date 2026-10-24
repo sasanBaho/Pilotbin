@@ -291,6 +291,8 @@ The 4b description below is kept for its history.
   - A manager also sees the audit entries, in one timeline with the time under each.
   - Pager unit tests cover order, ties, reads per page and the cap. Component tests cover every state, "Load more" focus and announcement, and the employee never querying the audit log.
 
+**Photo retries (D-094):** `upload-photo.test.ts` proves a retry reuses the same intent and never makes a second photo, including a lost attach reply and an expired intent. **The cloud check** `cloud-check-photos` (runbook §15) proves App Check on Storage with control runs, the tokened URL's documented behaviour, the flows, the refusals, the race and cleanup on `pilotbin-dev`. Its rules are unit-tested and its guards are tested on the built bundle.
+
 **Implemented (2026-10-24):** journey 5, item photos, in `tests/e2e/journey-5-photos.e2e.test.ts` (D-094), on the Storage emulator, which the E2E runner now starts as well:
 - a manager adds, replaces and removes an item's photo. The replacement is a portrait photo tagged Orientation 6, which must be stored upright (32 × 64, red on top).
 - the list shows the thumbnail at its fixed size, loaded lazily;

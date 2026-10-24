@@ -1372,7 +1372,7 @@ A manager asks the team to check the stock of chosen items, for example: "It's b
   - deploy order for the strict item schema.
 
 ### D-094 — Item photos (Phase 3 slice 7; the owner's answers, 2026-10-24)
-The owner's answers to the photos design note, in one message replacing the earlier ones. They build on D-023 (upload intents) and D-072 (client re-encode, no new dependency). 7a (back end) and 7b (the UI) are built; 7c (the photos cloud check and the rollout) follows.
+The owner's answers to the photos design note, in one message replacing the earlier ones. They build on D-023 (upload intents) and D-072 (client re-encode, no new dependency). 7a (back end), 7b (the UI) and 7c (the photos cloud check) are built; the rollout is runbook §15.
 - **Who:** every active member, employees included (`manage_item_photos`), may add, replace and remove an item's photo, on active items, in companies with full access (class `write`). Outsiders and removed members are refused.
 - **What changes:**
   - **The item:** `updatedAt` and `updatedBy` change; `version` doesn't, so an open edit form stays valid.
@@ -1495,9 +1495,23 @@ The owner's answers to the photos design note, in one message replacing the earl
     - Add item with a failed upload, retried;
     - an archived item with no controls.
 - **7b mutation-checked (all caught):** a wrong orientation-6 transform; the manual path ignoring the tag; detection always "manual"; a forced `capture`; the alt text; the photo's size attributes; a thumbnail not lazy or not fixed size; double taps uploading twice; remove without confirmation; the alert not focused; no live region; controls without write access (caught after a test was added); Add item navigating despite a failed photo; the retry pointing elsewhere; HEIC not recognised by name; no 2 MB check; rate-limit seconds dropped; upload failures shown as generic.
-- **Not in 7a:**
-  - the usage counter `meta/usage.storageBytes` is not maintained, since storage is bounded by `maxItems` × about 2.5 MB;
-  - the cloud check (7c).
+- **The owner's notes on 7b (2026-10-24), built with 7c:**
+  - **The status chip stays on phone cards,** with its dot and text (pinned by a test).
+  - **A retry never creates a second photo.** Each chosen photo has one upload session (the intent's request ID and the attach's request ID), reused on every retry:
+    - the item page's **Try again** after a failed upload, and Add item's;
+    - the server returns the same intent for the same request ID;
+    - attaching a used intent changes nothing;
+    - if Storage refuses the files on a retry (the intent is used, because an earlier attach went through and only its reply was lost), the same attach reports that photo;
+    - if the intent's upload time has passed, attach is tried first: "already attached" ends there, and only an intent that never became a photo (`UPLOAD_EXPIRED` or `PHOTO_INVALID`) gets a new session.
+  - **The photo CSP needs are in the production checklist** (runbook §10, plan Phase 10).
+- **7c, `cloud-check-photos` (built 2026-10-24; first run on `pilotbin-dev` with the rollout, runbook §15):**
+  - **Lines:** App Check on an upload and on a direct signed-in read, each without the token (refused) and with it (the control, served); the tokened URL recorded against SECURITY §6.4; the full flow for a manager and an employee; refusals (outsider, forged tokens, expired intent, a used intent attached again or by someone else, an old intent after a replace); the two-member race; archived items; cleanup including the Storage files.
+  - **Pure rules** live in `photo-check-rules.ts` and are tested. The check refuses any bucket but `pilotbin-dev`'s default, before anything else.
+  - **What isn't tested offline:** the check's own network sequence can only run against the cloud. Its guards and output discipline are tested on the built bundle, with network use made fatal.
+- **The retry and the check rules, mutation-checked (all caught):**
+  - **Retries:** a retry asking for a new intent; attaching with a new request; no attach after a refused upload (the lost reply); a new session without trying attach first, and on any refusal; a new session on the item page's Try again and on Add item's retry.
+  - **Check rules:** 404 counted as refused; the App Check verdict ignoring the control, or passing when served; the folder check ignoring extra files; the race ignoring staging leftovers or accepting a stranger's photo; Exif never found; the documented status changed.
+- **Not built:** the usage counter `meta/usage.storageBytes` is not maintained, since storage is bounded by `maxItems` × about 2.5 MB.
 
 ## 2. Stack review: where the required stack needs care (not rejected)
 

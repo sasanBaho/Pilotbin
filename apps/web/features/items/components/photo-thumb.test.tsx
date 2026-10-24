@@ -67,6 +67,18 @@ describe('list thumbnails', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('the phone card keeps its status chip, with its dot and its text (owner, D-094)', () => {
+    const { container } = renderRow({
+      url: THUMB,
+      thumbUrl: THUMB,
+      width: 1600,
+      height: 1200,
+    } as NonNullable<ItemDoc['photo']>);
+    const phoneChip = container.querySelector('.lg\\:hidden .rounded-full.inline-flex');
+    expect(phoneChip?.textContent).toBe('In stock');
+    expect(phoneChip?.querySelector('span[aria-hidden="true"].rounded-full')).not.toBeNull();
+  });
+
   it('no photo: a neutral placeholder in the same box', async () => {
     const { container } = renderRow();
     expect(container.querySelector('img')).toBeNull();

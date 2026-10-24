@@ -16,6 +16,7 @@ const OPERATOR = 'scripts/operator/dist/operator.mjs';
 const CHECKS = [
   'scripts/operator/dist/cloud-check-trials.mjs',
   'scripts/operator/dist/cloud-check-items.mjs',
+  'scripts/operator/dist/cloud-check-photos.mjs',
 ] as const;
 const CID = '0123456789abcdef0123456789abcdef';
 
@@ -28,6 +29,8 @@ const VALID = {
   APP_CHECK_DEBUG_TOKEN: DEBUG_TOKEN,
   NEXT_PUBLIC_FIREBASE_API_KEY: API_KEY,
   NEXT_PUBLIC_FIREBASE_APP_ID: APP_ID,
+  // Read by cloud-check-photos only (D-094).
+  NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: 'pilotbin-dev.firebasestorage.app',
 };
 const SECRETS = [DEBUG_TOKEN, API_KEY, APP_ID, KEY_FILE];
 
@@ -198,7 +201,7 @@ describe.each(CHECKS)('%s refuses before any network use (D-069, D-081)', (CHECK
   });
 });
 
-describe.each(['cloud-check-trials', 'cloud-check-items'])(
+describe.each(['cloud-check-trials', 'cloud-check-items', 'cloud-check-photos'])(
   'functions/src/operator/%s.ts output discipline',
   (name) => {
     const source = readRepoFile(`functions/src/operator/${name}.ts`);
@@ -215,7 +218,9 @@ describe.each(['cloud-check-trials', 'cloud-check-items'])(
                 "say('… waiting for sweepTrials');",
                 "say('… waiting for the ending run to log');",
               ]
-            : ["say('… waiting for integrityCheck (a minute or more)');"]),
+            : name === 'cloud-check-items'
+              ? ["say('… waiting for integrityCheck (a minute or more)');"]
+              : []),
         ].sort(),
       );
     });
@@ -233,6 +238,18 @@ describe.each(['cloud-check-trials', 'cloud-check-items'])(
       expect(labels.length).toBeGreaterThan(0);
       for (const label of labels) expect(FIXED_LABELS, label).toContain(label);
       for (const count of counts) expect(COUNT_NAMES, count).toContain(count);
+      if (name === 'cloud-check-photos') {
+        // The verdicts it passes through fixedDetail(verdict) (photo-check-rules.ts).
+        for (const kind of [
+          'appcheck-not-enforced',
+          'control-refused',
+          'race-state',
+          'orphan-files',
+          'staging-left',
+        ]) {
+          expect(FIXED_LABELS).toContain(kind);
+        }
+      }
       if (name === 'cloud-check-items') {
         // The REST outcomes it passes through fixedDetail(outcome.kind).
         for (const kind of ['index-building', 'index-missing']) {
@@ -242,3 +259,23 @@ describe.each(['cloud-check-trials', 'cloud-check-items'])(
     });
   },
 );
+
+describe('scripts/operator/dist/cloud-check-photos.mjs: the bucket (D-094)', () => {
+  const PHOTOS = 'scripts/operator/dist/cloud-check-photos.mjs';
+  it.each([
+    '',
+    'pilotbin-prod.firebasestorage.app',
+    'pilotbin-dev.evil.app',
+    'demo-pilotbin.appspot.com',
+  ])('refuses the bucket %j', async (bucket) => {
+    await expectRefusal(
+      PHOTOS,
+      ['--project', 'pilotbin-dev'],
+      /NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET/,
+      {
+        ...VALID,
+        NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: bucket,
+      },
+    );
+  });
+});

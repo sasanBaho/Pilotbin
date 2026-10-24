@@ -28,6 +28,7 @@ import { useItemFormData } from '../queries/use-item-form-data';
 import { useReferenceNames } from '../queries/reference-names';
 import type { EncodedPhoto } from '../photos/encode-photo';
 import { photoMessage, PHOTO_MESSAGES } from '../photos/photo-messages';
+import { newUploadSession, type UploadSession } from '../photos/upload-photo';
 import { phaseText, usePhotoUpload } from '../photos/use-photo-upload';
 import { ItemForm } from './item-form';
 import { PhotoChooser, type ChosenPhoto } from './photo-chooser';
@@ -74,7 +75,7 @@ export function ItemCreateView() {
         <PhotoFailed
           companyId={companyId}
           failed={photoFailed}
-          encoded={chosen.state === 'ready' ? chosen.encoded : null}
+          prepared={chosen.state === 'ready' ? chosen : null}
           photos={photos}
           onDone={(id) => {
             router.replace(companyHref(companyId, 'item', { item: id }));
@@ -117,7 +118,11 @@ export function ItemCreateView() {
     await photos.exclusive(async () => {
       setChosen({ state: 'preparing' });
       try {
-        setChosen({ state: 'ready', encoded: await photos.encode(file) });
+        setChosen({
+          state: 'ready',
+          encoded: await photos.encode(file),
+          session: newUploadSession(),
+        });
       } catch (error) {
         setChosen({ state: 'error', message: photoMessage(error) });
       }
@@ -140,10 +145,10 @@ export function ItemCreateView() {
     try {
       const { id } = await createItem(companyId, requestId, toCreateItem(current, options));
       if (chosen.state === 'ready') {
-        const encoded = chosen.encoded;
+        const prepared = chosen;
         const sent = await photos.exclusive(async () => {
           try {
-            await photos.upload(id, encoded);
+            await photos.upload(id, prepared.encoded, prepared.session);
             return true;
           } catch (error) {
             if (changesEntitlement(error)) refresh();
@@ -214,7 +219,7 @@ function Main({ children }: { children: React.ReactNode }) {
 function PhotoFailed({
   companyId,
   failed,
-  encoded,
+  prepared,
   photos,
   onDone,
   onFailed,
@@ -222,7 +227,8 @@ function PhotoFailed({
 }: {
   companyId: CompanyId;
   failed: { id: string; name: string; message: string };
-  encoded: EncodedPhoto | null;
+  /** The chosen photo and its session: the retry reuses both (never a second photo). */
+  prepared: { encoded: EncodedPhoto; session: UploadSession } | null;
   photos: ReturnType<typeof usePhotoUpload>;
   onDone: (id: string) => void;
   onFailed: (message: string) => void;
@@ -234,10 +240,10 @@ function PhotoFailed({
   }, [failed.message]);
 
   async function retry() {
-    if (encoded === null) return;
+    if (prepared === null) return;
     await photos.exclusive(async () => {
       try {
-        await photos.upload(failed.id, encoded);
+        await photos.upload(failed.id, prepared.encoded, prepared.session);
         onDone(failed.id);
       } catch (error) {
         if (changesEntitlement(error)) onEntitlementChange();
@@ -261,7 +267,7 @@ function PhotoFailed({
         <Button
           className="sm:w-auto"
           busy={photos.busy}
-          disabled={encoded === null}
+          disabled={prepared === null}
           onClick={() => void retry()}
         >
           {photos.busy ? 'Trying again…' : 'Try again'}
