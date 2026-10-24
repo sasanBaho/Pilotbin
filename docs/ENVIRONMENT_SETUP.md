@@ -133,12 +133,17 @@ pnpm seed:emulator                     # with the emulators running: seed platfo
 pnpm dev:web                           # next dev; needs apps/web/.env.local (copy the web section of .env.example)
 pnpm dev:web:cloud                     # next dev against pilotbin-dev; needs apps/web/.env.cloud.local (.env.example §3, incl. the App Check site key); see docs/CLOUD_DEV_RUNBOOK.md
 pnpm dev:functions                     # tsup --watch for the bundled functions
+DEV_ALLOWED_ORIGINS=<host>[,<host>…] pnpm dev:web   # optional: let a phone on your network load the dev server (below)
 
 # checks
 pnpm -w typecheck && pnpm -w lint && pnpm -w format:check && pnpm -w test
 pnpm test:emulators                    # isolation check, build functions + the test probe, then rules + integration tests under emulators:exec (firebase.test.json, demo-pilotbin-test)
 pnpm test:e2e                          # E2E journeys: builds the site for the TEST emulators, then system Chrome (playwright-core) under emulators:exec; needs Java 21 and Google Chrome (or CHROME_PATH)
 ```
+
+**Opening the dev server from a phone (`DEV_ALLOWED_ORIGINS`):** Next.js blocks other hosts from the dev server's development resources. To open it from a phone on the same network, set `DEV_ALLOWED_ORIGINS` to a comma-separated list of the hosts the phone uses, such as your computer's LAN address or a `*.local` name. Set it in the shell or in `apps/web/.env.local` (gitignored), then restart `pnpm dev:web` (or `dev:web:cloud`). The dev server already listens on your network address; its start-up lines show it as **Network**.
+- **Dev server only:** `apps/web/next.config.ts` passes the hosts to `allowedDevOrigins` only for the dev server, and only when the variable is set. Builds and the static export ignore it (tested in `apps/web/next-config.test.ts`).
+- **Never commit a hostname or address:** keep the value in your shell or your local env file.
 
 `test:emulators` runs `tests/rules` and `tests/integration` together for now, and leaves the Firestore rules coverage report in `coverage/rules/` (open `firestore-rules-coverage.html`; CI archives the folder, D-052); split into `test:rules`/`test:integration` once the suites are large enough to warrant it.
 
