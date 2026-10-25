@@ -206,8 +206,8 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (activity) on %s', (name, vi
     const employee = await newPage();
     await inviteAndAccept(manager, employee, `staff-${name}@example.com`, 'Sam Staff');
     await employee.getByRole('link', { name: /^Open / }).click();
-    await nav(employee).getByRole('link', { name: 'Members' }).waitFor();
-    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual(['Items', 'Members']);
+    await nav(employee).getByRole('link', { name: 'Items' }).waitFor();
+    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual(['Items']);
 
     await employee.goto(`${site.url}/c/activity/?company=${companyId}`);
     await employee.getByText('Only managers can see the activity log.').waitFor();

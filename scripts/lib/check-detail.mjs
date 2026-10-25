@@ -189,6 +189,7 @@ export const EXCEPTION_STEPS = Object.freeze([
   'count',
   'outsider',
   'forged',
+  'members',
   'stock',
   'correct',
   'integrity',

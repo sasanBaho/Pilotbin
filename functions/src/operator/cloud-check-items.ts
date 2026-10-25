@@ -8,7 +8,8 @@
 // who joins by invite, and an outsider with a company of their own) and two companies, then
 // checks the items callables, the item list queries under the real composite indexes and rules
 // (over the Firestore REST API, as the app's members would read), the initial stock movement,
-// the item limit under a race, refusals for an outsider and for forged ID tokens, adjustStock
+// the item limit under a race, refusals for an outsider and for forged ID tokens, an employee's
+// refused read of the member list (D-096), adjustStock
 // from two users at once (D-083), a manager correcting an employee's change (D-091), and one
 // forced integrityCheck run that must report a drift seeded in its own company and nothing else
 // there (D-092; the job only reads). It deletes everything it made, even when a check fails.
@@ -54,6 +55,7 @@ import {
   type Response,
 } from './cloud-check-common';
 import { forgedTokens, readQueryResponse, runQueryBody, stringField } from './firestore-rest';
+import { memberListVerdict } from './member-check-rules';
 import { Refusal } from './guards';
 import { integrityVerdict, parseIntegrityLogs, type IntegrityVerdict } from './integrity-runs';
 import { isTransient, MAX_POLL_MS, MIN_POLL_MS } from './sweep-runs';
@@ -85,6 +87,8 @@ export const CHECKS = {
   count: 'itemCount equals the active items',
   outsider: 'a member of another company reads no item, list or movement',
   forged: 'forged ID tokens (rewritten claims, or unsigned) read nothing',
+  members:
+    "the member list (D-096): an employee reads their own member document, not the manager's, and cannot list; the manager lists",
   stock:
     'adjustStock from two users at once: the exact quantity, one unbroken movement chain, one low-stock event at the crossing, a note on its movement only',
   correct:
@@ -548,6 +552,21 @@ async function main(): Promise<void> {
         if (entitlement.status !== 401) return responseDetail(entitlement);
       }
       return true;
+    });
+
+    await check(CHECKS.members, async () => {
+      const members = `${companyPath(companies.a)}/members`;
+      const employee = users.employee.idToken ?? '';
+      const verdict = memberListVerdict({
+        employeeOwn: (await rest('GET', `${members}/${users.employee.uid ?? ''}`, employee)).status,
+        employeeOther: (await rest('GET', `${members}/${users.manager.uid ?? ''}`, employee))
+          .status,
+        employeeList: (await rest('GET', members, employee)).status,
+        managerList: (await rest('GET', members, users.manager.idToken ?? '')).status,
+      });
+      if (verdict === true) return true;
+      if ('label' in verdict) return fixedDetail(verdict.label);
+      return countDetail('httpStatus', verdict.httpStatus);
     });
 
     // D-083: the manager and the employee each use 1, six times, at the same time (each user's

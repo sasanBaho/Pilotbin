@@ -206,7 +206,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (catalog) on %s', (name, vie
     const employee = await newPage();
     await inviteAndAccept(manager, employee, `catalog-staff-${name}@example.com`, 'Sky Staff');
     await employee.getByRole('link', { name: /^Open / }).click();
-    await nav(employee).getByRole('link', { name: 'Members' }).waitFor();
+    await nav(employee).getByRole('link', { name: 'Items' }).waitFor();
     expect(await nav(employee).getByRole('link', { name: 'Catalog' }).count()).toBe(0);
     await employee.goto(`${site.url}/c/catalog/?company=${companyId}`);
     await employee

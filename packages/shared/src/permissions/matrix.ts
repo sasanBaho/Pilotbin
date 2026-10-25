@@ -31,6 +31,8 @@ export const PERMISSION_MATRIX = {
   manage_purchasing: ['manager'],
   import_data: ['manager'],
   export_data: ['manager'],
+  /** See the member list (names, roles, emails); Security Rules allow only managers (D-096). */
+  view_members: ['manager'],
   manage_members: ['manager'],
   manage_settings: ['manager'],
   view_audit_log: ['manager'],

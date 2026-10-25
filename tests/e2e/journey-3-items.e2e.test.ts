@@ -251,7 +251,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (items 6a) on %s', (name, vi
     const page = await newPage();
     await login(page, email);
     await list(page).waitFor();
-    expect(await nav(page).getByRole('link').allInnerTexts()).toEqual(['Items', 'Members']);
+    expect(await nav(page).getByRole('link').allInnerTexts()).toEqual(['Items']);
     expect(await page.getByRole('button', { name: 'Archived' }).count()).toBe(0);
     expect(await page.getByText('No minimum', { exact: true }).count()).toBe(0);
 

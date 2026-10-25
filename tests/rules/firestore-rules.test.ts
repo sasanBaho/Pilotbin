@@ -214,8 +214,10 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
     { uid: 'carol', cid: COMPANY_B },
   ],
   'companies/{cid}': [{ cid: COMPANY_A }, { cid: COMPANY_B }],
+  // Bob's own document and his manager's (D-096: employees read only their own).
   'companies/{cid}/members/{uid}': [
     { cid: COMPANY_A, uid: 'bob' },
+    { cid: COMPANY_A, uid: 'alice' },
     { cid: COMPANY_B, uid: 'carol' },
   ],
   'companies/{cid}/billing/{docId}': [
@@ -304,6 +306,8 @@ function canRead(entry: CollectionEntry, actor: Actor, params: Record<string, st
       return role !== undefined;
     case 'manager':
       return role === 'manager';
+    case 'managerOrSelf':
+      return role === 'manager' || (role !== undefined && actor.uid === params['uid']);
     case 'none':
       return false;
   }
@@ -314,6 +318,7 @@ const KEYED_BY: Record<ReadAccess, string | null> = {
   self: 'uid',
   member: 'cid',
   manager: 'cid',
+  managerOrSelf: 'cid',
   none: null,
 };
 
@@ -322,6 +327,8 @@ function canList(entry: CollectionEntry, actor: Actor, params: Record<string, st
   if (entry.docIds !== undefined) return false;
   const lastWildcard = /\{(\w+)\}$/.exec(entry.path)?.[1];
   if (lastWildcard !== undefined && lastWildcard === KEYED_BY[entry.read]) return false;
+  // Only managers list: an employee's list could return other members' documents (D-096).
+  if (entry.read === 'managerOrSelf') return canRead({ ...entry, read: 'manager' }, actor, params);
   return canRead(entry, actor, params);
 }
 
@@ -490,10 +497,9 @@ const list = (name: string, path: string) =>
 describe('membership changes apply on the next read', () => {
   it('a removed member loses every company read immediately', async () => {
     await assertSucceeds(read('bob', `companies/${COMPANY_A}`));
-    await assertSucceeds(list('bob', `companies/${COMPANY_A}/members`));
+    await assertSucceeds(read('bob', `companies/${COMPANY_A}/members/bob`));
     await updateMembership(env, COMPANY_A, SEED_ACTORS.bob, { status: 'removed' });
     await assertFails(read('bob', `companies/${COMPANY_A}`));
-    await assertFails(list('bob', `companies/${COMPANY_A}/members`));
     await assertFails(read('bob', `companies/${COMPANY_A}/members/bob`));
   });
 
@@ -526,6 +532,41 @@ describe('employees cannot read manager-only data', () => {
   it.each(['billing/subscription', 'auditLog/entry1'])('Bob cannot read %s', async (sub) => {
     await assertFails(read('bob', `companies/${COMPANY_A}/${sub}`));
     await assertFails(list('bob', `companies/${COMPANY_A}/${sub.split('/')[0] ?? ''}`));
+  });
+});
+
+describe('the member list is managers only (D-096)', () => {
+  const A = `companies/${COMPANY_A}/members`;
+
+  it('an employee reads their own member document, nobody else’s, and cannot list', async () => {
+    await assertSucceeds(read('bob', `${A}/bob`));
+    await assertFails(read('bob', `${A}/alice`));
+    await assertFails(read('bob', `${A}/eve`));
+    await assertFails(list('bob', A));
+    // A query narrowed to his own document is still a list the rules can't prove safe.
+    const db = (ACTORS['bob'] as Actor).context().firestore();
+    await assertFails(getDocs(query(collection(db, A), where('uid', '==', 'bob'))));
+  });
+
+  it('a manager reads and lists every member, removed ones included', async () => {
+    for (const uid of ['alice', 'bob', 'eve']) await assertSucceeds(read('alice', `${A}/${uid}`));
+    await assertSucceeds(list('alice', A));
+  });
+
+  it('across companies: a manager of B reads no member of A, not even by guessing', async () => {
+    await assertFails(read('carol', `${A}/alice`));
+    await assertFails(read('carol', `${A}/carol`));
+    await assertFails(list('carol', A));
+    await assertFails(read('alice', `companies/${COMPANY_B}/members/carol`));
+  });
+
+  it('a role change applies on the next read, both ways', async () => {
+    await updateMembership(env, COMPANY_A, SEED_ACTORS.alice, { role: 'employee' });
+    await assertFails(list('alice', A));
+    await assertFails(read('alice', `${A}/bob`));
+    await assertSucceeds(read('alice', `${A}/alice`));
+    await updateMembership(env, COMPANY_A, SEED_ACTORS.bob, { role: 'manager' });
+    await assertSucceeds(list('bob', A));
   });
 });
 

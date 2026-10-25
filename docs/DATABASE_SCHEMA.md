@@ -118,7 +118,7 @@ Access: **R(active member)**, **W server**. Operator scripts use the Admin SDK u
 | `status` | `'active'\|'removed'` | `removed` kept for history/audit |
 | `joinedAt`, `invitedBy`, `removedAt?`, `removedBy?` | | `invitedBy` is `null` for the founding manager |
 
-Access: **R(active member)** (employees can see the member list; needed for "who did this"; U-010), **W server**. The rules' membership check reads this doc (D-004): `status == 'active'`.
+Access: **R(active manager: all; another active member: their own only)** (D-096, replacing "every member reads the list", U-010), **W server**. The app reads the signed-in user's own document for the role and status; only a manager's Members page lists the collection. "Who did this" never reads members: movements, audit entries and items carry name snapshots (`performedByName`, `actorName`, `createdByName`). The rules' membership check reads this doc (D-004): `status == 'active'`.
 
 ### 3.5 `companies/{cid}/invites/{inviteId}`
 `{ email (trimmed, lowercase), role, status: 'pending'|'accepted'|'revoked'|'expired', tokenHash, expiresAt, createdBy, createdByName?, createdAt, acceptedBy?, acceptedAt?, revokedBy?, revokedAt? }` (D-067).
@@ -406,7 +406,7 @@ Legend: M = active member, Mgr = active manager, S = self, ✖ = denied. Every a
 | `users/{uid}/memberships/*` | S | ✖ |
 | `users/{uid}/devices/*` | ✖ | ✖ |
 | `companies/{cid}` | M | ✖ |
-| `…/members/*` | M | ✖ |
+| `…/members/*` | Mgr; S (own document, active member) (D-096) | ✖ |
 | `…/invites/*` | Mgr (D-067) | ✖ |
 | `…/meta/usage` | Mgr, `get` only (D-067) | ✖ |
 | `…/billing/subscription` | Mgr | ✖ |

@@ -79,7 +79,7 @@ Special cases:
 - **Users in multiple companies:** roles are evaluated per company; `lastCompanyId` is a hint, never trusted.
 - **Removed member:** `members/{uid}.status='removed'` ⇒ immediate denial; their old notifications and tokens are cleaned up.
 - **Invites (D-067):** bound to the invited email (exact, lower-cased) and requiring it verified; single use; 7-day expiry; revocable, and replaced by a re-invite. The 256-bit token is stored only as its SHA-256, compared in constant time, and carried in the link's fragment. Every unusable invite (unknown company or invite, wrong token, revoked, used, expired, blocked or deleted company) gets the same `INVITE_INVALID` after the same reads; only a caller holding a valid token can learn `INVITE_EMAIL_MISMATCH`. Invite audit entries carry the invite ID and role only.
-- **Member emails (accepted beta limitation, D-068):** employees see names and roles only on the members page, but this is **cosmetic**. The rules let every active member read `members/{uid}`, which holds the email snapshot (U-010), so an employee can still read colleagues' emails directly. Making them private needs a data change (moving the email out of `members/{uid}`); accepted for the beta.
+- **Member list and emails (D-096, closing the D-068 beta limitation):** only active managers read the member list. Another active member reads only their own `members/{uid}` (the app needs its role and status), so an employee can no longer read colleagues' names or emails, directly or through the app; listing the collection is refused for them (rules are not filters). Names in History, Activity and "Added by" come from snapshots on those records, not from members.
 - **Invite token in the browser (D-068):** it travels only in the link's fragment, which is removed from the address bar and history on arrival. While the person signs in, it is kept in this tab's `sessionStorage`, re-validated on every read, and cleared on accept, on an invalid invite, on "Not now" and on sign-out. It is never written to `localStorage`, cookies, the URL or any log. The manager sees it once, in component state only.
 - **Last manager (D-067):** demoting, removing or a manager leaving reads the active managers inside the transaction; fewer than two refuses (`LAST_MANAGER`). Concurrent demotions retry and see each other's result.
 
@@ -127,7 +127,7 @@ service cloud.firestore {
       allow read: if isMember(cid);
       allow write: if false;
 
-      match /members/{uid}      { allow read: if isMember(cid); allow write: if false; }
+      match /members/{uid}      { allow read: if isManager(cid) || (isMember(cid) && request.auth.uid == uid); allow write: if false; } // D-096
       match /invites/{id}       { allow read: if isManager(cid); allow write: if false; }
       match /billing/{doc}      { allow read: if isManager(cid); allow write: if false; }
       match /meta/usage         { allow read: if isManager(cid); allow write: if false; }

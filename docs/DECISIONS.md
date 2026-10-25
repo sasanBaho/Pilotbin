@@ -747,7 +747,7 @@ The design note was approved with these answers. Slice 4a (the `/c` shell, membe
 - **Answers:**
   1. The pending invite is kept in `sessionStorage` (this tab only).
   2. Acceptance is explicit (an **Accept invitation** button).
-  3. Employees see names and roles only; hiding emails is cosmetic (SECURITY §3.1, U-010).
+  3. Employees see names and roles only; hiding emails is cosmetic (SECURITY §3.1, U-010). **Superseded by D-096:** employees don't see the member list at all, and the rules let them read only their own member document.
   4. Managers see "Contact us to extend" in the trial banner, driven by `NEXT_PUBLIC_SUPPORT_EMAIL`, only when that is set.
   5. A blocked company keeps **Leave** for everyone, and member removal and revoking for managers.
   6. Invite links use `window.location.origin`, or `NEXT_PUBLIC_APP_URL` when set.
@@ -1531,6 +1531,30 @@ The owner's answers to the photos design note, in one message replacing the earl
   - **caught:** any project allowed; any value accepted; the block running outside the dev server; the token set after `initializeAppCheck`; the guard skipped;
   - **caught by the build check, each with its own message:** the development guard removed, and the token read outside the guard;
   - **equivalent:** removing the emulator refusal, because emulator mode already requires a `demo-` project, which the project check refuses.
+
+### D-096 — The member list is for managers only (owner, 2026-10-25)
+- **Why:** employees saw the whole team (names and roles), and could read every member document directly, emails included (the D-068 beta limitation, SECURITY §4).
+- **Decision:**
+  - **Navigation:** Members is managers-only, in the desktop sidebar and on the phone bar (`managersOnly`, like Catalog, Activity and Settings). An employee's navigation is Items alone.
+  - **The page:** an employee who opens `/c/members/` gets "Only managers can manage members." and nothing else. The team component isn't mounted, so nothing is read and nothing can flash. A manager demoted on the page switches to the notice at once and the listener closes (the role comes from the live member document). The gate is a new capability, `view_members` (managers), in the shared matrix.
+  - **Security Rules:** `companies/{cid}/members/{uid}` is read by an active manager (every document, and the list), or by an active member for their own document only: `activeMember(cid) && (memberUid == request.auth.uid || role == 'manager')`, which looks the caller's member document up once. Listing is managers only (rules are not filters). The registry has a new read intent, `managerOrSelf`.
+  - **Leaving:** the owner chose to drop the employee's Leave from the Members page; an employee leaves only from the suspended-company screen (D-067 decision 1), or is removed by a manager. `leaveCompany` is unchanged on the server. The members page's exception to the suspended screen now applies to managers only, so a suspended company's employee always gets the suspended screen, with its Leave.
+- **Audit of every members read (before the rules change):**
+  - **Web, the user's own document:** `useCompanyAccess` (the company gate: role and status, live). Still allowed.
+  - **Web, the list:** `useMembers`, used only by the Members page. Now mounted for managers only.
+  - **Company switcher and onboarding:** read `users/{uid}/memberships`, not members. Unaffected.
+  - **Accept invite, and every other callable** (`inviteMember`, `updateMemberRole`, `removeMember`, `leaveCompany`, `createCompany`, the company-context check in every callable, the company profile's active-manager query, `backfill-usage`): the Admin SDK, which the rules don't apply to. Unaffected.
+  - **Names:** History (`performedByName` on movements), Activity (`actorName` on audit entries), "Added by" (`createdByName` on items) and the Update dialog's optimistic line (the signed-in user's own name) are stored snapshots or the user's own profile; nothing reads members for a name. The "names cache" (`reference-names`) holds categories, suppliers and locations, not people.
+- **Tests:**
+  - **Rules:** the registry-driven matrix now covers `members` with Bob's own document and his manager's (both companies); explicit cases for an employee (own document only, no list, not even a list narrowed to his own uid), a manager (every member, removed ones too, and the list), across companies (a manager of B reads nothing of A, even by guessing an ID), and a role change applying on the next read both ways. The rules cost test: the manager's list still costs one member lookup whatever its size, and an employee's refused read or list costs one.
+  - **Web:** the shell (no Members link for employees; an employee of a blocked company on the members address gets the suspended screen); the page (the notice only, no member, invite or usage hook runs; a demoted manager switches to it); the matrix.
+  - **E2E (journey 6, both widths):** described in TEST_STRATEGY. Journeys 2 and 3 now expect Items alone in an employee's navigation.
+  - **Cloud:** `cloud-check-items` line 11 (runbook §13.5): over the real services, the employee reads their own member document, is refused the manager's and the list (403), and the manager lists. Its verdict is a pure function (`member-check-rules.ts`) with unit tests.
+- **Mutation-checked:**
+  - **Rules (emulator), all caught:** the old rule (every member reads every member); managers only (no own-document read); the own-document branch without an active membership (removed and unverified users read their own); the uid compared the wrong way; the manager branch reading the target's role instead of the caller's.
+  - **Web, all caught:** Members back in employees' navigation; the blocked-screen exception for employees again; no gate; a gate on a capability employees have; the list hook called before the gate; `view_members` granted to employees.
+  - **The E2E flash watcher:** a page that renders the team for one render, then the notice, **survived twice at first**. The watcher read the page's text when its callback ran (by then React had removed the list) and observed the root element, which doesn't exist yet when an init script runs. It now observes the document and reads each added node's own text; the same mutant is caught ("Team" seen), and the real page passes.
+  - **The cloud check's verdict, all caught:** no control; the other document or the list not checked; any refusal status accepted; an allowed read not failed; the manager's list not required.
 
 ## 2. Stack review: where the required stack needs care (not rejected)
 

@@ -738,6 +738,7 @@ pnpm dev:web:cloud
     - the initial stock movement;
     - the item limit under parallel creates;
     - refusals for the outsider and for forged ID tokens;
+    - the member list for managers only (D-096), from §16 on;
     - `adjustStock` from two users at once (D-083);
     - a manager correcting an employee's change (D-091);
     - one forced `integrityCheck` run (D-092), from §14 on.
@@ -762,7 +763,7 @@ pnpm dev:web:cloud
    node scripts/operator/dist/cloud-check-items.mjs --project pilotbin-dev
    ```
    It asks twice, without echoing, for a password for the three throwaway accounts (at least 10 characters). Use a new one; it is never stored.
-3. **Read the result:** one `PASS` or `FAIL` line per check, fourteen in all (twelve before §14: lines 12 and 13 are new).
+3. **Read the result:** one `PASS` or `FAIL` line per check, fifteen in all (twelve before §14, fourteen before §16: line 11 is new there).
    1. **Setup:** App Check token, three accounts, two companies, an employee by invite.
    2. **Create:** a manager and an employee create items. Stock levels from an employee are refused with `STOCK_LEVELS_MANAGERS_ONLY`, and nothing is written.
    3. **SKU clash:** a live SKU is `SKU_TAKEN`, and an archived one `SKU_TAKEN_ARCHIVED`, in any case.
@@ -784,7 +785,8 @@ pnpm dev:web:cloud
    8. **`itemCount`:** it equals the active items, and there is one movement per item ever created.
    9. **Another company's member:** the outsider reads no item, list or movement of company A (403), but does read their own company.
    10. **Forged ID tokens:** the outsider's token rewritten to claim the manager's uid, and the same claims unsigned. Neither reads an item, a list or a movement, and `getEntitlement` refuses them (401).
-   11. **`adjustStock` from two users at once:**
+   11. **The member list (D-096):** the employee reads their own member document (the control), and is refused (403) the manager's document and the list; the manager lists the members. Details: `(reads-allowed)` (the old rules are still deployed: §16.1), `(control-refused)`, `(httpStatus=N)`.
+   12. **`adjustStock` from two users at once:**
        - the manager and the employee each use 1, six times, at the same time, on an item at 20 with a minimum of 10;
        - exactly 8 must be left;
        - the 12 movements must form one unbroken chain from 20 to 8;
@@ -792,24 +794,24 @@ pnpm dev:web:cloud
        - one of the changes carries a note (D-086): it must be on exactly that movement, and in no event or audit entry.
 
        Before this, the check lifts its own item-limit override from line 7.
-   12. **Correcting a change (D-091):**
+   13. **Correcting a change (D-091):**
        - the employee uses 5 of a new item at 10;
        - the employee's own `correctMovement` on it is refused with `PERMISSION_DENIED`;
        - the manager corrects it to "used 3": applied once, the quantity is 7;
        - the same submission sent again returns `applied: false` and the same correction;
        - a second correction (to "used 4") is refused with `ALREADY_CORRECTED`;
        - the quantity is still 7, the item has exactly three movements, and the correction is `+2`, by the manager, pointing at the employee's change, with its note.
-   13. **The integrity job, forced once (D-092):**
+   14. **The integrity job, forced once (D-092):**
        - the check creates one more item at 4, then sets its quantity to 5 with the Admin SDK: drift on purpose, in its own company only;
        - it forces the job (`gcloud scheduler jobs run`, through the API) and reads the job's log lines from that moment;
        - **PASS** when a run reports that item (one ERROR line), reports no other item of the test company, and failed no company. Every other item there was changed only through the callables, so this also proves they match their movements under the real index.
        - The job only reads: forcing it is one extra run over `pilotbin-dev`. Drift in someone else's company on `pilotbin-dev` doesn't fail the check (the job's ERROR lines for it are still worth reading).
        - If the drift alert (§10) is set up on `pilotbin-dev`, it fires once for this run. That's expected.
-   14. **Cleanup:** both test companies and the three accounts are deleted.
+   15. **Cleanup:** both test companies and the three accounts are deleted.
 
    - Exit code 0 only if every line is `PASS`.
    - A `FAIL` detail comes from the closed allowlist (`scripts/lib/check-detail.mjs`), e.g. `(index-building)`, `(wrong-results)`, `(wins=2)`, `(quantity=9)`, `(chain-broken)`, `(note-leaked)`, `(httpStatus=403)`, `(PLAN_LIMIT_EXCEEDED)`.
-   - **Line 13's details:** `(failed=N)` (a company couldn't be checked: usually the `stockMovements (itemId, delta)` index isn't built, see §14.1), `(false-mismatch)`, `(drift-not-reported)`, `(no-integrity-run-log)` (no run line in 8 minutes: check the scheduler job), `(logs-throttled)`, `(scheduler-run)` or `(httpStatus=404)` (the job doesn't exist yet: the functions aren't deployed).
+   - **Line 14's details:** `(failed=N)` (a company couldn't be checked: usually the `stockMovements (itemId, delta)` index isn't built, see §14.1), `(false-mismatch)`, `(drift-not-reported)`, `(no-integrity-run-log)` (no run line in 8 minutes: check the scheduler job), `(logs-throttled)`, `(scheduler-run)` or `(httpStatus=404)` (the job doesn't exist yet: the functions aren't deployed).
    - **`(index-building)`:** go back to 13.1 and wait. **Anything else:** tell me the line.
 4. **Delete the debug token** afterwards (§9 step 5.A.5).
 5. **If cleanup printed `FAIL`:** delete what is left by hand:
@@ -940,7 +942,7 @@ pnpm exec firebase deploy --project dev --only functions
 
 ### 14.3 The items check
 
-Run §13.5 as before; it now prints **fourteen** lines (12: corrections; 13: the integrity job, forced once).
+Run §13.5 as before; it now prints **fourteen** lines (12: corrections; 13: the integrity job, forced once). From §16 on, fifteen, with the member list as line 11.
 
 ### 14.4 By hand
 
@@ -1155,3 +1157,30 @@ Then run the checks below. Test as an **employee**; repeat steps 1–2 as a **ma
 - **Fourth run, after `e3e90e4`:** **10 of 10 `PASS`.** This also closes check 2's open Storage item (§4, 2026-10-20). App Check enforcement on Storage is now isolated from the rules: the same signed-in upload and direct read are refused without App Check and succeed with it.
 - **Still to do:** the phone checks (15.6).
 
+## 16. Members for managers only (D-096)
+
+One rules change, and the web app. **No functions change**, and no data changes. Run from the repo root after the commit is pushed; credentials as in §11 step 1.
+
+### 16.1 Rules
+
+```bash
+pnpm exec firebase deploy --project dev --only firestore:rules
+```
+- **What changes:** `companies/{cid}/members/{uid}`. An active manager reads every member; any other active member reads only their own document. Listing the collection is managers only.
+- **What keeps working:** the app's role and status check (each user's own document), the company switcher and onboarding (`users/{uid}/memberships`), accepting an invite and every callable (the server isn't subject to the rules), and the names in History, Activity and "Added by" (stored snapshots).
+- **Order:** the rules can go before the web app. Until the new web app is in use, an employee who opens Members in the old app sees "That didn't work. Check your connection and try again." instead of the team; nothing else changes.
+
+### 16.2 The items check
+
+Run §13.5. It prints **fifteen** lines; line 11 is the member list. `(reads-allowed)` there means the old rules are still deployed.
+
+### 16.3 By hand, in the cloud-dev app (`pnpm dev:web:cloud`)
+
+1. **As an employee,** on a phone width and a desktop width: the navigation shows only **Items**. Type `/c/members/?company=<id>` into the address bar: the page shows "Only managers can manage members." and nothing else. Reload it a few times and watch: no names appear, even for a moment.
+2. **As a manager:** Members is in the navigation; the team, emails, invites and role changes work as before.
+3. **History and "Added by",** as the employee: the names are still there on an item's History and on its details.
+4. **Promote the employee** from the manager's Members page while the employee has Items open: the employee's navigation gains Members within a few seconds, without a reload. Demote them again: it goes away.
+
+### 16.4 Then tell me
+
+The items check's fifteen lines, and anything from 16.3 that looked wrong.

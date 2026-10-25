@@ -32,6 +32,8 @@ export type ReadAccess =
   | 'self' // request.auth.uid == {uid}
   | 'member' // active member of {cid}
   | 'manager' // active manager of {cid}
+  /** Active managers of {cid} read all; another active member only their own (`{uid}`), D-096. */
+  | 'managerOrSelf'
   | 'none';
 
 /** What a client may write directly. Business data is always 'none' (D-002). */
@@ -85,7 +87,7 @@ export const COLLECTION_REGISTRY = [
   {
     path: 'companies/{cid}/members/{uid}',
     schema: memberDocSchema,
-    read: 'member',
+    read: 'managerOrSelf', // employees read only their own (role and status), D-096
     clientWrite: 'none',
     phase: 1,
   },

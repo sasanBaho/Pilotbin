@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  hasCapability,
   inviteEmailSchema,
   type CompanyId,
   type MemberDoc,
@@ -48,15 +49,29 @@ function inviteOrigin(): string {
   }
 }
 
+export const MEMBERS_MANAGERS_ONLY = 'Only managers can manage members.';
+
 /**
- * /c/members/ (D-068). Every member sees the team (names and roles; emails only for managers,
- * decision 3) and can leave. Managers also invite, revoke, change roles and remove. What a
- * person may do is decided by the callables; this page only offers it. In a read-only or blocked
- * company, invites and role changes are off; remove, revoke and leave stay on (D-067 decision 1).
+ * /c/members/ (D-068, D-096): managers only. A manager sees the team with emails, invites,
+ * revokes, changes roles, removes, and can leave. Anyone else gets a notice, and the team is
+ * never read: the list below isn't mounted, and Security Rules let an employee read only their
+ * own member document. A manager demoted on this page switches to the notice at once (the role
+ * comes from their live member document). What a person may do is decided by the callables;
+ * this page only offers it. In a read-only or blocked company, invites and role changes are off;
+ * remove, revoke and leave stay on (D-067 decision 1).
  */
 export function MembersView() {
   const auth = useAuth();
+  const { role } = useActiveCompany();
   if (auth.status !== 'signed_in') return null;
+  if (!hasCapability(role, 'view_members')) {
+    return (
+      <main className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+        <PageHeader section="members" title="Members" />
+        <FormAlert tone="info">{MEMBERS_MANAGERS_ONLY}</FormAlert>
+      </main>
+    );
+  }
   return <Members user={auth.user} />;
 }
 

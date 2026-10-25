@@ -52,6 +52,7 @@ Pilotbin has **exactly two product user types: Manager and Employee** (D-024). A
 | Mark an item **Ordered** with an arrival estimate; edit the estimate; reject/cancel requests; consolidate requests | ❌ | ✅ |
 | Import inventory from Excel/CSV | ❌ | ✅ |
 | **Export** data to Excel/CSV | ❌ | ✅ |
+| See the member list (names, roles, emails) and the Members page (D-096) | ❌ | ✅ |
 | Invite/remove members, change roles | ❌ | ✅ |
 | Company settings and notification defaults | ❌ | ✅ |
 | Edit the company profile: name and time zone (D-058, D-070) | ❌ | ✅ |
@@ -163,7 +164,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 ### 5.2 Company workspace & members
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-CO-01 | Member list with role and status (invited, active, removed). | M |
+| FR-CO-01 | Member list with role and status (invited, active, removed), for managers only (D-096): employees have no Members link, the page shows them "Only managers can manage members.", and Security Rules let them read only their own member document. Employees leave a company only from the suspended-company screen, or are removed by a manager. | M |
 | FR-CO-02 | Last-manager protection (see §2). | M |
 | FR-CO-03 | Plan limits (e.g. max members) enforced server-side. | M |
 | FR-CO-04 | Company settings: name, time zone, negative stock, low-stock alert rules, follow-up timing in whole days (FR-LOW-03). The unit list is not edited here (D-070). | M |

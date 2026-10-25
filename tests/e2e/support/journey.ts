@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 import type { Page, Route } from 'playwright-core';
@@ -166,4 +167,14 @@ export async function pageWidths(page: Page): Promise<[number, number]> {
     ).document.documentElement;
     return [root.scrollWidth, root.clientWidth] as [number, number];
   });
+}
+
+/**
+ * Saves a screenshot of a screen the owner reviews (UI slices), only when E2E_SHOTS is set:
+ * `E2E_SHOTS=1 pnpm -w test:e2e` writes them to coverage/e2e/shots/ (git-ignored).
+ */
+export async function reviewShot(page: Page, label: string): Promise<void> {
+  if (process.env['E2E_SHOTS'] === undefined) return;
+  mkdirSync(`${REPO_ROOT}coverage/e2e/shots`, { recursive: true });
+  await page.screenshot({ path: `${REPO_ROOT}coverage/e2e/shots/${label}.png`, fullPage: true });
 }

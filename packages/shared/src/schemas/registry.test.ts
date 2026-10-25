@@ -47,7 +47,7 @@ describe('collection registry', () => {
       'users/{uid}': 'self',
       'users/{uid}/memberships/{cid}': 'self',
       'companies/{cid}': 'member',
-      'companies/{cid}/members/{uid}': 'member',
+      'companies/{cid}/members/{uid}': 'managerOrSelf',
       'companies/{cid}/billing/{docId}': 'manager',
       'companies/{cid}/auditLog/{auditId}': 'manager',
       'plans/{planId}': 'none',

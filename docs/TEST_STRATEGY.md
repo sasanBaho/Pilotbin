@@ -209,7 +209,7 @@ Stress variants (nightly): 500–1,000 operations across 50 items; record retry 
 
 **Implemented (2026-10-21):** journey 2, invite part, in `tests/e2e/journey-2-invite.e2e.test.ts` (D-068):
 - **Main path:** a manager invites and copies the link once; a signed-out person opens it (the fragment leaves the address bar), signs up, verifies and is brought back to the invite, then accepts.
-- **The employee view:** no emails and no manager actions.
+- **The employee view:** only Items in the navigation; the members address shows the notice and no team (D-096).
 - **Promotion:** the manager promotes them through **Confirm it's you**. One request's `auth_time` is rewritten on the emulator to trigger `RECENT_SIGN_IN_REQUIRED`; the forced token refresh and the single retry are checked.
 - **Removal:** takes effect at once.
 - **Failure screens:** a wrong account (mismatch, without the invited address), and tampered, malformed and revoked links (one wording).
@@ -301,6 +301,13 @@ The 4b description below is kept for its history.
 - an archived item shows its photo with no controls.
 
 Also: axe on every state; no sideways scroll; no request leaves for the network.
+
+**Implemented (2026-10-25):** journey 6, the member list for managers only, in `tests/e2e/journey-6-members.e2e.test.ts` (D-096), at both widths:
+- a manager has Members in the navigation and sees the team with emails;
+- an employee's navigation is Items only. Opening the members address shows only "Only managers can manage members." A watcher installed before the page loads records whether a member's name, an email, "Team" or "Invite someone" ever appears (it never does), and no read is refused in the console (none is attempted);
+- the manager promotes the employee: the employee's open page shows the team and the navigation gains Members, so the role still resolves from their own member document.
+
+Also: axe; no sideways scroll; no request leaves for the network. `E2E_SHOTS=1` saves the screens the owner reviews to `coverage/e2e/shots/`.
 
 Critical journeys (each runs on mobile and desktop viewports):
 1. Sign up → verify (emulator) → create company → see trial banner/dashboard.

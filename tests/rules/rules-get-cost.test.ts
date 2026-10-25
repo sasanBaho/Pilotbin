@@ -206,15 +206,15 @@ describe('rules get() cost (R-06)', () => {
 
   it('list queries look it up once per query, whatever the number of results', async () => {
     await seed(3, 1);
-    const small = await measure('list members (employee)', 'allowed', 3, () =>
-      getDocs(collection(as('bob'), `companies/${COMPANY_A}/members`)),
+    const small = await measure('list members (manager)', 'allowed', 3, () =>
+      getDocs(collection(as('alice'), `companies/${COMPANY_A}/members`)),
     );
     const smallAudit = await measure('list auditLog (manager)', 'allowed', 1, () =>
       getDocs(collection(as('alice'), `companies/${COMPANY_A}/auditLog`)),
     );
     await seed(50, 50);
-    const large = await measure('list members (employee)', 'allowed', 50, () =>
-      getDocs(collection(as('bob'), `companies/${COMPANY_A}/members`)),
+    const large = await measure('list members (manager)', 'allowed', 50, () =>
+      getDocs(collection(as('alice'), `companies/${COMPANY_A}/members`)),
     );
     const largeAudit = await measure('list auditLog (manager)', 'allowed', 50, () =>
       getDocs(collection(as('alice'), `companies/${COMPANY_A}/auditLog`)),
@@ -237,6 +237,17 @@ describe('rules get() cost (R-06)', () => {
     expect(
       await measure('get companies/{cid} (cross-tenant manager)', 'denied', 0, () =>
         getDoc(doc(as('carol'), `companies/${COMPANY_A}`)),
+      ),
+    ).toBe(1);
+    // D-096: an employee is refused another member's document and the list, for one lookup.
+    expect(
+      await measure('get members/{uid} (employee, another member)', 'denied', 0, () =>
+        getDoc(doc(as('bob'), `companies/${COMPANY_A}/members/alice`)),
+      ),
+    ).toBe(1);
+    expect(
+      await measure('list members (employee)', 'denied', 0, () =>
+        getDocs(collection(as('bob'), `companies/${COMPANY_A}/members`)),
       ),
     ).toBe(1);
     expect(

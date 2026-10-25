@@ -21,8 +21,8 @@ import { BlockedScreen } from './blocked-screen';
 import { TrialBanner } from './trial-banner';
 
 /**
- * Items first and the landing page (D-079); Catalog, Activity and Settings for managers only
- * (D-068 decision 11, D-069 decision 10, D-073); the pages and the server check again. Five
+ * Items first and the landing page (D-079); Catalog, Activity, Members and Settings for managers
+ * only (D-068 decision 11, D-069 decision 10, D-073, D-096); the pages and the server check again. Five
  * entries at most, for the phone bar. The Dashboard keeps its address but has no link until
  * Phase 5.
  */
@@ -30,7 +30,7 @@ const NAV: Array<{ page: CompanyPage; label: string; section: Section; managersO
   { page: 'items', label: 'Items', section: 'items' },
   { page: 'catalog', label: 'Catalog', section: 'catalog', managersOnly: true },
   { page: 'activity', label: 'Activity', section: 'activity', managersOnly: true },
-  { page: 'members', label: 'Members', section: 'members' },
+  { page: 'members', label: 'Members', section: 'members', managersOnly: true },
   { page: 'settings', label: 'Settings', section: 'settings', managersOnly: true },
 ];
 
@@ -44,8 +44,9 @@ export const HEADER_SLOT_ID = 'company-header-slot';
 /**
  * Every /c page (inside CompanyGate): the company name and switcher, the company navigation,
  * the trial banner, and the company's entitlement for the pages below (D-068). A blocked company
- * shows the suspended screen instead of the page, except the members page, where managers may
- * still remove members and revoke invites and everyone may leave (D-067 decision 1).
+ * shows the suspended screen instead of the page, except a manager's members page, where they
+ * may still remove members, revoke invites and leave (D-067 decision 1); everyone may leave from
+ * the suspended screen itself.
  */
 export function CompanyShell({ children }: { children: ReactNode }) {
   const { companyId, role } = useActiveCompany();
@@ -54,7 +55,8 @@ export function CompanyShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const entitlement = useEntitlementLoader(companyId);
   const blocked = entitlement.entitlement.state === 'blocked';
-  const onMembers = isCompanyPage(pathname, 'members');
+  // Managers keep the members page while blocked; an employee gets the suspended screen there too.
+  const onMembers = role === 'manager' && isCompanyPage(pathname, 'members');
 
   const items = NAV.filter((item) => role === 'manager' || item.managersOnly !== true);
 

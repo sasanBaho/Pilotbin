@@ -182,24 +182,19 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (invite) on %s', (name, view
     await employee.getByRole('link', { name: 'Open Maple Hardware' }).click();
     await employee.waitForURL(COMPANY_URL);
 
-    // The employee view: names and roles, Leave, nothing for managers.
+    // The employee view: Items only; Members is for managers (D-096).
     const nav = employee.getByRole('navigation', { name: 'Company' });
-    await nav.getByRole('link', { name: 'Members' }).waitFor();
-    expect(await nav.getByRole('link').allInnerTexts()).toEqual(['Items', 'Members']);
+    await nav.getByRole('link', { name: 'Items' }).waitFor();
+    expect(await nav.getByRole('link').allInnerTexts()).toEqual(['Items']);
     // No Settings link; opening the page anyway shows the notice and no form.
     await employee.goto(`${site.url}/c/settings/?company=${companyId}`);
     await employee.getByText('Only managers can change company settings.').waitFor();
     expect(await employee.getByLabel('Company name').count()).toBe(0);
     expect(await axeViolations(employee)).toEqual([]);
-    await nav.getByRole('link', { name: 'Members' }).click();
-    await employee.getByRole('heading', { level: 1, name: 'Members' }).waitFor();
-    await employee.getByText('Morgan Manager').waitFor();
-    const main = employee.locator('main');
-    expect(await main.getByRole('heading', { name: 'Invite someone' }).count()).toBe(0);
-    expect(await main.innerText()).not.toMatch(/@example\.com/);
-    expect(await main.getByRole('button', { name: /Make|Remove/ }).count()).toBe(0);
-    expect(await main.getByRole('button', { name: 'Leave company' }).count()).toBe(1);
-    expect(await axeViolations(employee)).toEqual([]);
+    // The members address typed in: the notice, no team (journey 6 covers it in depth).
+    await employee.goto(`${site.url}/c/members/?company=${companyId}`);
+    await employee.getByText('Only managers can manage members.').waitFor();
+    expect(await employee.locator('main').innerText()).not.toMatch(/Morgan|@example\.com/);
 
     // The manager promotes the employee; the server wants a recent sign-in.
     const stale = await staleAuthTimeOnce(manager, 'updateMemberRole', 10);

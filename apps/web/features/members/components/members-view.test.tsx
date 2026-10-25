@@ -28,6 +28,8 @@ interface TestState {
   members: unknown;
   invites: unknown;
   invitesEnabled: boolean[];
+  /** Times the member list hook ran (it must never run for an employee, D-096). */
+  membersReads: number;
   usage: unknown;
   replace: ReturnType<typeof vi.fn>;
   refresh: ReturnType<typeof vi.fn<() => void>>;
@@ -42,6 +44,7 @@ const state: TestState = vi.hoisted(() => ({
   members: { state: 'loading' },
   invites: { state: 'off' },
   invitesEnabled: [],
+  membersReads: 0,
   usage: null,
   replace: vi.fn(),
   refresh: vi.fn(),
@@ -66,7 +69,12 @@ vi.mock('../../auth/auth-provider', () => ({
 vi.mock('../../company/queries/use-company-name', () => ({
   useCompanyHeader: () => ({ name: 'Acme Signs', timeZone: 'America/Toronto' }),
 }));
-vi.mock('../queries/use-members', () => ({ useMembers: () => state.members }));
+vi.mock('../queries/use-members', () => ({
+  useMembers: () => {
+    state.membersReads += 1;
+    return state.members;
+  },
+}));
 vi.mock('../queries/use-invites', () => ({
   useInvites: (_c: string, enabled: boolean) => {
     state.invitesEnabled.push(enabled);
@@ -141,6 +149,7 @@ beforeEach(() => {
     invites: [pendingInvite('pat@example.com', NOW + 6 * 86_400_000)],
   };
   state.invitesEnabled = [];
+  state.membersReads = 0;
   state.usage = usage(2, 1);
   state.appUrl = undefined;
   state.replace.mockReset();
@@ -167,18 +176,32 @@ describe('what each role sees (D-068 §4, decision 3)', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('an employee: names and roles only, Leave on their own row, and no invite data read', async () => {
+  it('an employee: only the notice; no member, invite or usage data is read or shown (D-096)', async () => {
     state.uid = 'bob';
     const { container } = renderView('employee');
-    expect(screen.queryByRole('region', { name: 'Invite someone' })).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Pending invites' })).toBeNull();
-    expect(container.textContent).not.toMatch(/@example\.com/);
-    expect(screen.getByText('Alice Manager')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Make|Remove/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Leave company' })).toBeTruthy();
-    expect(screen.queryByText(/Former members/)).toBeNull();
-    expect(state.invitesEnabled.every((enabled) => !enabled)).toBe(true);
+    expect(screen.getByRole('heading', { level: 1, name: 'Members' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('Only managers can manage members.');
+    expect(container.textContent).not.toMatch(/Alice|Bob|Eve|@example\.com|Team|Invite/);
+    expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(state.membersReads).toBe(0);
+    expect(state.invitesEnabled).toEqual([]);
     await expectNoAxeViolations(container);
+  });
+
+  it('a manager demoted on the page switches to the notice and stops reading', () => {
+    const view = renderView('manager');
+    expect(screen.getByRole('region', { name: 'Team' })).toBeTruthy();
+    const reads = state.membersReads;
+    view.rerender(
+      <CompanyContext value={{ companyId: C, role: 'employee' }}>
+        <EntitlementContext value={{ entitlement: plan('full'), refresh: state.refresh }}>
+          <MembersView />
+        </EntitlementContext>
+      </CompanyContext>,
+    );
+    expect(screen.getByRole('status').textContent).toBe('Only managers can manage members.');
+    expect(screen.queryByRole('region', { name: 'Team' })).toBeNull();
+    expect(state.membersReads).toBe(reads);
   });
 
   it('an expired pending invite reads "Expired" and offers Remove', () => {
@@ -445,10 +468,14 @@ describe('member actions ask first, then report', () => {
     });
   });
 
-  it('an employee leaves and lands on the company list', async () => {
-    state.uid = 'bob';
+  it('a manager (with another manager) leaves and lands on the company list', async () => {
+    state.members = {
+      state: 'ready',
+      active: [alice, member('carl', 'Carl Manager', 'manager'), bob],
+      removed: [],
+    };
     state.api.leaveCompany.mockResolvedValue({ left: true });
-    renderView('employee');
+    renderView('manager');
     fireEvent.click(screen.getByRole('button', { name: 'Leave company' }));
     fireEvent.click(
       within(await screen.findByRole('dialog', { name: 'Leave Acme Signs?' })).getByRole('button', {
