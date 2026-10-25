@@ -42,6 +42,7 @@ const renderRow = (photo?: ItemDoc['photo']) =>
         listed={{ id: 'itemAAAAAAAAAAAAAAA1', item: item(photo) }}
         names={null}
         isManager={false}
+        canDuplicate={false}
       />
     </ul>,
   );

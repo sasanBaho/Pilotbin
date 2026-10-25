@@ -1217,3 +1217,21 @@ Run §13.5. It prints **eighteen** lines; lines 12–14 are the order link.
 ### 17.4 Then tell me
 
 The items check's eighteen lines, and anything from 17.3 that looked wrong.
+
+## 18. Duplicate an item (D-098)
+
+**The web app only.** No functions, rules, index or data change: Duplicate fills in Add item, which saves through the existing `createItem`. It needs §17's functions (the copy carries the order link).
+
+### 18.1 By hand, in the cloud-dev app (`pnpm dev:web:cloud`)
+
+1. **The list,** on a phone and on a desktop: each active row has a "⋯" button at its right end; tapping the row elsewhere still opens the item. Archived rows (managers' Archived filter) have none.
+2. **Keyboard** (desktop): Tab to a row's "⋯", press Enter: the menu opens on **Duplicate**. Escape closes it and focus is back on "⋯". Arrow Down opens it again; Enter on Duplicate opens the form.
+3. **The form:** the name is "… (copy)" with the cursor in it; SKU empty; starting quantity 0; no photo; category, supplier, location, unit, decimals, minimum, reorder level, custom fields and order link as on the original. A notice says it's a copy and nothing is saved until Add item. Go back without saving: no new item in the list.
+4. **Save it,** then Duplicate the original again: the name is now "… (copy 2)".
+5. **As an employee,** duplicate an item that has a minimum: the notice says the minimum and reorder level weren't copied, and the copy saves without them.
+6. **An archived category:** archive the category of an item (Catalog), then Duplicate it: the category is empty and the notice names it.
+7. **With a screen reader** (VoiceOver on the phone): the button reads "More actions for <item>, menu, collapsed"; the menu item reads "Duplicate".
+
+### 18.2 Then tell me
+
+Anything from 18.1 that looked wrong.

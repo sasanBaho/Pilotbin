@@ -1590,6 +1590,27 @@ The owner's answers to the photos design note, in one message replacing the earl
   - Three mutants first didn't apply (Prettier had reformatted the lines) and one was written wrongly (it didn't move the field); all four were redone and caught.
   - **Equivalent, not run:** the `protocol === 'https:'` check after parsing, which the raw `https://` check already guarantees.
 
+### D-098 — Duplicate an item (owner, 2026-10-25)
+- **The menu:** each active row of the item list has a "⋯" button (`components/ui/menu-button.tsx`): 44 px, named "More actions for <item>", outside the row link (a button can't sit inside a link), so tapping the row still opens the item. It follows the WAI-ARIA menu button pattern: Enter, Space or Arrow Down opens on the first item, Arrow Up on the last; arrows wrap, Home and End jump; Escape closes and returns focus; Tab closes and moves on; a tap outside closes. One item: **Duplicate**, a link to `/c/items/new/?from=<id>`. Shown to every member, on active rows, while the company can write. The same component serves the item page's actions (slice D).
+- **The form:** Add item with `from` reads that item once, then pre-fills (`duplicateDraft`): the same category, supplier, location, unit and decimals, minimum, reorder level, custom values, description and order link; the name "Name (copy)", "(copy 2)", "(copy 3)"… (the first free one; a copy of a copy numbers from the same base; cut to 120 characters, the base shortened, never the suffix); no SKU, no photo, starting quantity 0. Focus goes to the name. A notice says it's a copy and that nothing is saved until Add item. The person's own edits are never overwritten.
+- **No new callable:** Add item saves through `createItem`, so the normal rules apply (item limit, active references, SKU uniqueness, D-077's stock levels).
+- **Left out, and listed in the notice:** an archived or deleted category, supplier or location; a unit no longer in the company's list (the first unit is used); an archived choice; values of archived custom fields; and, in an employee's copy, the minimum and reorder level (only managers set them, D-077).
+- **Archived or missing source:** the form is empty, with "Only active items can be duplicated…" or "We couldn't open the item to copy…".
+- **Names aren't unique.** Item names have no uniqueness rule (only SKUs do), so "unique name" in the brief isn't enforced; the copy name only avoids existing copies. It comes from one prefix query, `nameLower` from "base (copy", limit 100, on the automatic single-field index (DATABASE_SCHEMA §7), active and archived alike. Past 100 copies, or if the read fails, the name may repeat one; the person can change it.
+- **Found and fixed while testing:**
+  - the open menu was covered by the next row on desktop: the button's centring transform makes it a stacking context, so the menu's z-index only applied inside it. It now lifts the wrapper while open.
+  - the desktop list clipped overflow (for its rounded corners), so a menu under the last row would be cut off; the header and the last row are rounded instead.
+  - the button first rendered at the row's bottom-left: the menu wrapper's `relative` overrode the row's `absolute`. The caller now sets the positioning, and journey 7 checks the button's place and size.
+- **Tests:** the copy name (taken, case and spacing, gaps, copies of copies, 120 characters); the pre-fill and everything left out; the source hook (active, archived, missing, malformed, unreadable, a bad ID reads nothing); the query (bounds, limit, a failure is empty) and its rules (members only); the menu's keyboard and screen-reader behaviour, outside taps and actions; the rows (who gets the button, archived rows, read-only); the form (values, focus, notice, save payload, an employee's copy, archived and missing sources, edits kept); E2E journey 7 at both widths (TEST_STRATEGY).
+- **Mutation-checked, all 29 caught:**
+  - **the copy name (4):** "(copy 1)", the key not used, a copy's suffix kept, no length cut;
+  - **the pre-fill (6):** SKU or quantity kept; an archived reference, an unlisted unit, an archived choice, an employee's stock levels kept;
+  - **the form and its source (4):** a copy overwriting edits, no focus, no notice, an archived source copied (this one **survived** at first: the form tests mock the source hook; the hook's own test now catches it);
+  - **the rows (3):** the button on archived rows, or when read-only; Duplicate without `from`;
+  - **the menu (7 in unit tests, 2 in the browser):** no first focus, Escape not returning focus, no wrapping, Arrow Up opening on the first, no `aria-expanded`, outside taps ignored, Home/End ignored; in journey 7, the menu not lifted (the next row takes the click) and the button misplaced (the layout check);
+  - **the query (3):** no upper bound, no limit, the base not stripped.
+- **A first mutation run was discarded:** it started before a test file's mock was updated, so its "killed" results could have come from that file failing on its own. Everything above is from the rerun.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:

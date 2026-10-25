@@ -1,0 +1,263 @@
+import type { GetEntitlementResult } from '@pilotbin/shared';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { expectNoAxeViolations } from '../../../test-support/axe';
+import { CompanyContext } from '../../company/company-context';
+import { EntitlementContext, type EntitlementState } from '../../company/entitlement-context';
+
+/** Add item opened from a row's Duplicate (D-098). */
+const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const SOURCE = 'itemSOURCESOURCESOU1';
+const CAT = 'categoryAAAAAAAAAAA1';
+const OLD = 'categoryOLDOLDOLDOLD1';
+const SUP = 'supplierAAAAAAAAAAA1';
+const FIELD = 'widthAAAAAAAAAAAAAA1';
+const ts = { toMillis: () => 0, seconds: 0, nanoseconds: 0 };
+
+const state = vi.hoisted(() => ({
+  search: new URLSearchParams(),
+  source: { state: 'none' },
+  replace: vi.fn(),
+  createItem: vi.fn(),
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: state.replace }),
+  useSearchParams: () => state.search,
+}));
+vi.mock('../queries/use-duplicate-source', () => ({ useDuplicateSource: () => state.source }));
+vi.mock('../queries/use-item-form-data', () => ({
+  useItemFormData: () => ({
+    data: {
+      state: 'ready',
+      units: [
+        { label: 'each', precision: 0 },
+        { label: 'litre', precision: 2 },
+      ],
+      fields: [
+        {
+          id: FIELD,
+          field: {
+            label: 'Width',
+            type: 'number',
+            required: false,
+            order: 0,
+            status: 'active',
+            createdAt: ts,
+            createdBy: 'aliceUid01',
+            updatedAt: ts,
+            version: 1,
+          },
+        },
+      ],
+    },
+    reload: vi.fn(),
+  }),
+}));
+vi.mock('../queries/reference-names', () => ({
+  useReferenceNames: () => ({
+    state: 'ready',
+    names: {
+      category: {
+        [CAT]: { name: 'Ink', status: 'active' },
+        [OLD]: { name: 'Old inks', status: 'archived' },
+      },
+      supplier: { [SUP]: { name: 'Grand & Toy', status: 'active' } },
+      location: {},
+    },
+  }),
+  rememberReferenceName: vi.fn(),
+}));
+vi.mock('../api/items-client', () => ({ createItem: state.createItem }));
+vi.mock('../../catalog/api/catalog-client', () => ({ createReferenceEntry: vi.fn() }));
+
+import { CREATE_MESSAGES, ItemCreateView } from './item-create-view';
+
+const source = (extra: Record<string, unknown> = {}) => ({
+  name: 'Black ink 700 ml',
+  nameLower: 'black ink 700 ml',
+  sku: 'INK-BK',
+  skuLower: 'ink-bk',
+  orderLink: 'https://www.amazon.ca/dp/B0123',
+  categoryId: CAT,
+  supplierId: SUP,
+  locationId: null,
+  photo: { url: 'https://x.example/p.jpg' },
+  custom: { [FIELD]: 54 },
+  unit: 'litre',
+  precision: 1,
+  quantity: 7,
+  minQuantity: 2,
+  reorderTarget: 10,
+  lowStock: false,
+  status: 'active',
+  procurement: { state: 'none' },
+  createdAt: ts,
+  createdBy: 'aliceUid01',
+  createdByName: 'Alice',
+  updatedAt: ts,
+  updatedBy: 'aliceUid01',
+  version: 3,
+  ...extra,
+});
+const ready = (extra: Record<string, unknown> = {}, taken: string[] = []) => ({
+  state: 'ready',
+  item: source(extra),
+  taken: new Set(taken),
+});
+const entitlement: EntitlementState = {
+  state: 'ready',
+  value: {
+    accessMode: 'full',
+    subscriptionStatus: 'trialing',
+    trialEndsAt: Date.now(),
+    showTrialBanner: false,
+  } satisfies GetEntitlementResult,
+};
+const renderView = async (role: 'manager' | 'employee' = 'manager') => {
+  const view = render(
+    <CompanyContext value={{ companyId: C, role }}>
+      <EntitlementContext value={{ entitlement, refresh: vi.fn() }}>
+        <ItemCreateView />
+      </EntitlementContext>
+    </CompanyContext>,
+  );
+  await act(async () => {
+    await Promise.resolve();
+  });
+  return view;
+};
+/** The notice above the form (the photo chooser has a status region of its own). */
+const notice = () =>
+  screen.getAllByRole('status').find((el) => el.textContent.startsWith('A copy of'));
+const value = (label: string | RegExp) => screen.getByLabelText<HTMLInputElement>(label).value;
+const save = async () => {
+  await act(async () => {
+    fireEvent.submit(screen.getByRole('button', { name: 'Add item' }));
+    await Promise.resolve();
+  });
+};
+
+beforeEach(() => {
+  state.search = new URLSearchParams({ company: C, from: SOURCE });
+  state.source = ready();
+  state.replace.mockReset();
+  state.createItem.mockReset();
+});
+
+describe('Duplicate (D-098)', () => {
+  it('pre-fills a copy: "(copy)", no SKU, quantity 0, the rest kept; focus on the name', async () => {
+    const { container } = await renderView();
+    expect(value('Name')).toBe('Black ink 700 ml (copy)');
+    expect(value('SKU (optional)')).toBe('');
+    expect(value('Order link (optional)')).toBe('https://www.amazon.ca/dp/B0123');
+    expect(value('Category (optional)')).toBe(CAT);
+    expect(value('Supplier (optional)')).toBe(SUP);
+    expect(value('Unit')).toBe('litre');
+    expect(value('Decimals')).toBe('1');
+    expect(value('Starting quantity')).toBe('0');
+    expect(value(/^Minimum/)).toBe('2');
+    expect(value(/^Reorder up to/)).toBe('10');
+    expect(value(/^Width/)).toBe('54');
+    expect(screen.getByRole('button', { name: 'Choose a photo' })).toBeTruthy();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText('Name'));
+    });
+    expect(notice()?.textContent).toBe(
+      `A copy of “Black ink 700 ml”, with no SKU, no photo and a starting quantity of 0. ${CREATE_MESSAGES.copyNothingSaved}`,
+    );
+    // Nothing is saved until Add item.
+    expect(state.createItem).not.toHaveBeenCalled();
+    await expectNoAxeViolations(container);
+  });
+
+  it('the next free copy name when "(copy)" is taken', async () => {
+    state.source = ready({}, ['black ink 700 ml (copy)', 'black ink 700 ml (copy 2)']);
+    await renderView();
+    expect(value('Name')).toBe('Black ink 700 ml (copy 3)');
+  });
+
+  it('Add item creates the copy with a new request, through the normal create', async () => {
+    state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
+    await renderView();
+    await save();
+    expect(state.createItem).toHaveBeenCalledWith(C, expect.any(String), {
+      name: 'Black ink 700 ml (copy)',
+      orderLink: 'https://www.amazon.ca/dp/B0123',
+      categoryId: CAT,
+      supplierId: SUP,
+      locationId: null,
+      unit: { label: 'litre' },
+      precision: 1,
+      quantity: 0,
+      minQuantity: 2,
+      reorderTarget: 10,
+      custom: { [FIELD]: 54 },
+    });
+    expect(state.replace).toHaveBeenCalledWith(
+      `/c/items/item/?item=itemNEWNEWNEWNEWNEW1&company=${C}`,
+    );
+  });
+
+  it('an archived category is left out, and the notice says so', async () => {
+    state.source = ready({ categoryId: OLD });
+    await renderView();
+    expect(value('Category (optional)')).toBe('');
+    expect(notice()?.textContent).toContain(
+      'Not copied: the category “Old inks”, which is archived.',
+    );
+  });
+
+  it("an employee's copy has no stock levels, says why, and sends none", async () => {
+    state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
+    await renderView('employee');
+    expect(screen.queryByLabelText(/^Minimum/)).toBeNull();
+    expect(notice()?.textContent).toContain(
+      'Not copied: the minimum and reorder level, which only managers set.',
+    );
+    await save();
+    expect(state.createItem).toHaveBeenCalledWith(
+      C,
+      expect.any(String),
+      expect.objectContaining({ minQuantity: null }),
+    );
+    expect(state.createItem.mock.calls[0]?.[2]).not.toHaveProperty('reorderTarget');
+  });
+
+  it('an edit is never overwritten by the copy', async () => {
+    await renderView();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Black ink, 1 L' } });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(value('Name')).toBe('Black ink, 1 L');
+  });
+
+  it.each([
+    ['archived', CREATE_MESSAGES.copyArchived],
+    ['missing', CREATE_MESSAGES.copyMissing],
+  ] as const)('a %s source: an empty form and a notice', async (kind, message) => {
+    state.source = { state: kind };
+    await renderView();
+    expect(screen.getByText(message).getAttribute('role')).toBe('status');
+    expect(notice()).toBeUndefined();
+    expect(value('Name')).toBe('');
+  });
+
+  it('while the source loads, the form waits', async () => {
+    state.source = { state: 'loading' };
+    await renderView();
+    expect(screen.getByRole('status').textContent).toBe('Loading the form…');
+    expect(screen.queryByLabelText('Name')).toBeNull();
+  });
+
+  it('without from=, Add item is the plain empty form', async () => {
+    state.search = new URLSearchParams({ company: C });
+    state.source = { state: 'none' };
+    await renderView();
+    expect(value('Name')).toBe('');
+    expect(notice()).toBeUndefined();
+    expect(screen.queryByText(CREATE_MESSAGES.copyMissing)).toBeNull();
+  });
+});

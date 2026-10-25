@@ -375,6 +375,7 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 | Item list (D-076) | `items` where `status == active|archived` [and one facet `==`] [and `lowStock == true`] order by `nameLower ↑` / `quantity ↑` / `updatedAt ↓`, `__name__`; limit 25 + `startAfter` | ≤ 25 reads a page, ≤ 8 pages (200 reads) a screen; one-time gets, no listener |
 | Name search | `items` where `status=='active'` and `nameLower >= q` and `nameLower <= q+''` order by `nameLower` | prefix only (D-013) |
 | SKU lookup | `items` where `skuLower == q` (or prefix) | exact first |
+| Copy names (Duplicate, D-098) | `items` where `nameLower >= "base (copy"` and `nameLower <= "base (copy" + U+10FFFF`, limit 100; active and archived | one-time, at most 100 reads per Duplicate; automatic single-field index on `nameLower` |
 | Low-stock list | the item list with `lowStock == true` (active only) | as the item list |
 | Dashboard counts | `count()` aggregation on: active items; `lowStock==true`; `quantity<=0`; pending requests; items `ordered`; items overdue | ~1 read per 1,000 index entries; **no maintained counters on hot docs** |
 | Item history | `stockMovements` where `itemId==X` order by `createdAt desc` limit 25 + cursor | |

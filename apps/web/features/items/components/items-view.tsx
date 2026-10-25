@@ -106,6 +106,7 @@ export function ItemsView() {
         state={state}
         names={names.state === 'ready' ? names.names : null}
         isManager={isManager}
+        canDuplicate={canAdd}
         filtered={filtered}
         onLoadMore={loadMore}
         onRetry={retry}
@@ -134,6 +135,7 @@ function ItemList({
   state,
   names,
   isManager,
+  canDuplicate,
   filtered,
   onLoadMore,
   onRetry,
@@ -143,6 +145,8 @@ function ItemList({
   state: ReturnType<typeof useItemList>['state'];
   names: Parameters<typeof ItemRow>[0]['names'];
   isManager: boolean;
+  /** Every member, while the company can write (D-098). */
+  canDuplicate: boolean;
   filtered: boolean;
   onLoadMore: () => void;
   onRetry: () => void;
@@ -193,10 +197,11 @@ function ItemList({
   }
   return (
     <div className="flex flex-col gap-4">
-      <div className="lg:overflow-hidden lg:rounded-card lg:border lg:border-border lg:bg-surface">
+      {/* Not overflow-hidden: a row's "⋯" menu may open below the last row (D-098). */}
+      <div className="lg:rounded-card lg:border lg:border-border lg:bg-surface">
         <div
           aria-hidden="true"
-          className={`hidden bg-surface-sunken px-5 py-3.5 text-sm font-semibold text-fg-muted ${ROW_GRID}`}
+          className={`hidden bg-surface-sunken px-5 py-3.5 text-sm font-semibold text-fg-muted lg:rounded-t-card ${ROW_GRID}`}
         >
           <span>Item</span>
           <span>Category</span>
@@ -212,6 +217,7 @@ function ItemList({
               listed={listed}
               names={names}
               isManager={isManager}
+              canDuplicate={canDuplicate}
               linkRef={(element) => {
                 links.current[index] = element;
               }}

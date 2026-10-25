@@ -3,6 +3,7 @@ import { allItemListShapes, itemListRequestSchema, itemQuerySpecs } from '@pilot
 import { getDocs, type Firestore } from 'firebase/firestore';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { copyNamesQuery } from '../../apps/web/features/items/queries/copy-names-query';
 import { itemQuery } from '../../apps/web/features/items/queries/item-pages';
 import { COMPANY_A, createActors, seedTenants, type Actors } from '../support/actors';
 import { clearAuth } from '../support/auth-emulator';
@@ -59,6 +60,18 @@ describe('item list queries are company-scoped (D-076)', () => {
       await expect(getDocs(itemQuery(db(outsider), COMPANY_A, spec))).rejects.toMatchObject({
         code: 'permission-denied',
       });
+    }
+  });
+});
+
+describe('the copy-name lookup is company-scoped (D-098)', () => {
+  it('any active member runs it; nobody else', async () => {
+    const found = await getDocs(copyNamesQuery(db(actors.bob.uid), COMPANY_A, 'Primer'));
+    expect(found.size).toBe(0);
+    for (const outsider of [actors.carol.uid, actors.eve.uid, actors.dave.uid, null]) {
+      await expect(
+        getDocs(copyNamesQuery(db(outsider), COMPANY_A, 'Primer')),
+      ).rejects.toMatchObject({ code: 'permission-denied' });
     }
   });
 });

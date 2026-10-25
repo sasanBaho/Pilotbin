@@ -1,0 +1,113 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { expectNoAxeViolations } from '../../test-support/axe';
+import { MenuButton } from './menu-button';
+
+/** The "⋯" menu (D-098): the WAI-ARIA menu button pattern. */
+const ACTIONS = (onArchive = vi.fn()) =>
+  [
+    { label: 'Duplicate', href: '/c/items/new/?from=x' },
+    { label: 'Archive', onSelect: onArchive, tone: 'danger' },
+  ] as const;
+
+function setup(onArchive = vi.fn()) {
+  const view = render(
+    <div>
+      <MenuButton label="More actions for Black ink" actions={ACTIONS(onArchive)} />
+      <button type="button">After</button>
+    </div>,
+  );
+  const button = screen.getByRole('button', { name: 'More actions for Black ink' });
+  return { ...view, button };
+}
+const flush = () =>
+  act(async () => {
+    await Promise.resolve();
+  });
+const items = () => screen.getAllByRole('menuitem');
+
+describe('MenuButton', () => {
+  it('a named, 44 px button that says it opens a menu, closed at first', async () => {
+    const { button, container } = setup();
+    expect(button.getAttribute('aria-haspopup')).toBe('menu');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.className).toContain('size-11');
+    expect(screen.queryByRole('menu')).toBeNull();
+    await expectNoAxeViolations(container);
+  });
+
+  it('a tap opens the menu on its first item; items are links or buttons, by name', async () => {
+    const { button, container } = setup();
+    fireEvent.click(button);
+    await flush();
+    const menu = screen.getByRole('menu', { name: 'More actions for Black ink' });
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(button.getAttribute('aria-controls')).toBe(menu.id);
+    expect(items().map((item) => item.textContent)).toEqual(['Duplicate', 'Archive']);
+    expect(items()[0]?.getAttribute('href')).toMatch(/^\/c\/items\/new\/?\?from=x$/);
+    expect(document.activeElement).toBe(items()[0]);
+    await expectNoAxeViolations(container);
+  });
+
+  it('Arrow keys move and wrap, Home and End jump; Arrow Up on the button opens on the last', async () => {
+    const { button } = setup();
+    fireEvent.keyDown(button, { key: 'ArrowUp' });
+    await flush();
+    expect(document.activeElement).toBe(items()[1]);
+    const menu = screen.getByRole('menu');
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items()[0]);
+    fireEvent.keyDown(menu, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(items()[1]);
+    fireEvent.keyDown(menu, { key: 'Home' });
+    expect(document.activeElement).toBe(items()[0]);
+    fireEvent.keyDown(menu, { key: 'End' });
+    expect(document.activeElement).toBe(items()[1]);
+  });
+
+  it('Arrow Down on the button opens on the first; Escape closes and returns focus', async () => {
+    const { button } = setup();
+    button.focus();
+    fireEvent.keyDown(button, { key: 'ArrowDown' });
+    await flush();
+    expect(document.activeElement).toBe(items()[0]);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('Tab closes without taking focus back', async () => {
+    const { button } = setup();
+    fireEvent.click(button);
+    await flush();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Tab' });
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('choosing an action closes the menu, returns focus, and runs it once', async () => {
+    const onArchive = vi.fn();
+    const { button } = setup(onArchive);
+    fireEvent.click(button);
+    await flush();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
+    expect(onArchive).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('a tap outside closes it; a second tap on the button closes it too', async () => {
+    const { button } = setup();
+    fireEvent.click(button);
+    await flush();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'After' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(button);
+    await flush();
+    fireEvent.pointerDown(screen.getByRole('menuitem', { name: 'Duplicate' }));
+    expect(screen.getByRole('menu')).toBeTruthy();
+    fireEvent.click(button);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+});

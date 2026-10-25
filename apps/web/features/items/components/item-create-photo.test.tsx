@@ -18,7 +18,10 @@ const state = vi.hoisted(() => ({
   encode: vi.fn(),
   upload: vi.fn(),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: state.replace }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: state.replace }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock('../queries/use-item-form-data', () => ({
   useItemFormData: () => ({
     data: { state: 'ready', units: [{ label: 'each', precision: 0 }], fields: [] },

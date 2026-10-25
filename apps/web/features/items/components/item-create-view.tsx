@@ -2,7 +2,7 @@
 
 import { hasCapability, type CompanyId } from '@pilotbin/shared';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../../components/ui/button';
@@ -15,6 +15,7 @@ import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
 import { changesEntitlement } from '../../members/member-errors';
 import { createItem } from '../api/items-client';
+import { duplicateDraft, leftOutText, type LeftOut } from '../duplicate';
 import { itemSaveMessage } from '../item-errors';
 import {
   checkDraft,
@@ -25,6 +26,7 @@ import {
   type ItemDraft,
   type ItemErrors,
 } from '../item-form';
+import { useDuplicateSource } from '../queries/use-duplicate-source';
 import { useItemFormData } from '../queries/use-item-form-data';
 import { useReferenceNames } from '../queries/reference-names';
 import type { EncodedPhoto } from '../photos/encode-photo';
@@ -37,12 +39,30 @@ import { PhotoChooser, type ChosenPhoto } from './photo-chooser';
 export const CREATE_MESSAGES = {
   readOnly: 'Your trial has ended, so adding items is turned off.',
   loadFailed: "We couldn't load the form. Check your connection and reload the page.",
+  copyArchived: 'Only active items can be duplicated, so the form is empty.',
+  copyMissing: "We couldn't open the item to copy, so the form is empty.",
+  copyNothingSaved: 'Nothing is saved until you tap Add item.',
 } as const;
+
+/** The notice above a copy's form (D-098). */
+export function copyNotice(name: string, leftOut: readonly LeftOut[]): string {
+  const parts = leftOut.map(leftOutText);
+  const last = parts.pop();
+  const notCopied =
+    last === undefined
+      ? ''
+      : ` Not copied: ${parts.length === 0 ? last : `${parts.join('; ')}; and ${last}`}.`;
+  return `A copy of “${name}”, with no SKU, no photo and a starting quantity of 0. ${CREATE_MESSAGES.copyNothingSaved}${notCopied}`;
+}
 
 /**
  * /c/items/new/ (D-080), every member (D-077). One requestId per form: a double tap or a retry
  * after a lost reply finds the item the first save made (D-075). Managers also set the minimum
  * and reorder level. A saved item opens on its own page.
+ *
+ * Duplicate (D-098): with `from=<itemId>`, the form opens pre-filled from that active item (see
+ * duplicateDraft), focus on the name, and a notice saying what wasn't copied. Nothing is saved
+ * until Add item, and the normal create rules apply.
  *
  * An optional photo (D-094) is prepared when it is picked and sent after the item is saved. If
  * sending it fails, the item stays saved: "Item saved, photo failed, try again", with the same
@@ -54,6 +74,9 @@ export function ItemCreateView() {
   const { data } = useItemFormData(companyId);
   const names = useReferenceNames(companyId);
   const router = useRouter();
+  const from = useSearchParams().get('from');
+  const source = useDuplicateSource(companyId, from);
+  const [copied, setCopied] = useState<{ name: string; leftOut: LeftOut[] } | null>(null);
   const canSetLevels = hasCapability(role, 'configure_stock_levels');
   const [draft, setDraft] = useState<ItemDraft | null>(null);
   const [errors, setErrors] = useState<ItemErrors>({});
@@ -69,6 +92,25 @@ export function ItemCreateView() {
     message: string;
   } | null>(null);
   const photos = usePhotoUpload(companyId);
+
+  // A copy: fill the form once, when the item, the form data and the names are in.
+  useEffect(() => {
+    if (draft !== null || source.state !== 'ready' || data.state !== 'ready') return;
+    if (names.state === 'loading') return;
+    const copy = duplicateDraft(source.item, {
+      fields: data.fields,
+      units: data.units,
+      names: names.state === 'ready' ? names.names : null,
+      taken: source.taken,
+      canSetLevels,
+    });
+    setDraft(copy.draft);
+    setCopied({ name: source.item.name, leftOut: copy.leftOut });
+    // The form's first field is the name.
+    setTimeout(() => {
+      document.querySelector<HTMLInputElement>('main form input')?.focus();
+    });
+  }, [draft, source, data, names, canSetLevels]);
 
   if (photoFailed !== null) {
     return (
@@ -96,7 +138,7 @@ export function ItemCreateView() {
       </Main>
     );
   }
-  if (data.state === 'loading') {
+  if (data.state === 'loading' || (draft === null && source.state === 'loading')) {
     return (
       <Main>
         <p role="status" className="text-fg-muted">
@@ -172,6 +214,14 @@ export function ItemCreateView() {
 
   return (
     <Main>
+      {copied !== null ? (
+        <FormAlert tone="info">{copyNotice(copied.name, copied.leftOut)}</FormAlert>
+      ) : null}
+      {source.state === 'archived' || source.state === 'missing' ? (
+        <FormAlert tone="info">
+          {source.state === 'archived' ? CREATE_MESSAGES.copyArchived : CREATE_MESSAGES.copyMissing}
+        </FormAlert>
+      ) : null}
       <ItemForm
         companyId={companyId}
         creating

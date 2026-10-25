@@ -182,6 +182,41 @@ describe('the list', () => {
   });
 });
 
+describe('duplicate from a row (D-098)', () => {
+  const moreFor = (name: string) =>
+    screen.queryByRole('button', { name: `More actions for ${name}` });
+
+  it('every member gets a "⋯" button on each active row, outside the row link', async () => {
+    const { container } = renderView('employee');
+    const list = screen.getByRole('list', { name: 'Items' });
+    expect(within(list).getAllByRole('button', { name: /^More actions for / })).toHaveLength(3);
+    const more = moreFor('Item 1');
+    // The row stays one link to the item; the button is a sibling, not inside it.
+    expect(more?.closest('a')).toBeNull();
+    expect(within(list).getAllByRole('link')).toHaveLength(3);
+    fireEvent.click(more as HTMLElement);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const duplicate = screen.getByRole('menuitem', { name: 'Duplicate' });
+    expect(duplicate.getAttribute('href')).toMatch(
+      new RegExp(`^/c/items/new/?\\?from=${listed(1).id}&company=${C}$`),
+    );
+    expect(document.activeElement).toBe(duplicate);
+    await expectNoAxeViolations(container);
+  });
+
+  it('no button on archived rows, or when changes are off', () => {
+    state.list = ready([listed(1), listed(2, { status: 'archived' })]);
+    const manager = renderView('manager');
+    expect(moreFor('Item 1')).toBeTruthy();
+    expect(moreFor('Item 2')).toBeNull();
+    manager.unmount();
+    renderView('manager', entitlement('read_only'));
+    expect(moreFor('Item 1')).toBeNull();
+  });
+});
+
 describe('search and sort (D-076, D-079)', () => {
   it('a search goes into the address once typing pauses', () => {
     vi.useFakeTimers();
