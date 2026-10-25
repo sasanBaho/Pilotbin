@@ -6,8 +6,13 @@
 /** Refused by Storage: 401 (no or bad credentials, a missing App Check token) or 403 (rules). */
 export const isRefused = (status: number): boolean => status === 401 || status === 403;
 
-/** A deleted file's URL no longer serves it: 404 in production (the emulator answers 403). */
-export const isGone = (status: number): boolean => status === 404 || status === 403;
+/**
+ * A deleted file's URL no longer serves it. Measured on pilotbin-dev (2026-10-24): production
+ * answers 401 at once and from then on; the emulator answers 403; 404 is accepted too. Anything
+ * else, 200 above all, means it is still served.
+ */
+export const isGone = (status: number): boolean =>
+  status === 401 || status === 403 || status === 404;
 
 /**
  * What SECURITY §6.4 says a tokened download URL does: it is served to anyone holding it, with

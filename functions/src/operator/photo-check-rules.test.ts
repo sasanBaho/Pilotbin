@@ -14,7 +14,7 @@ import {
 
 /** cloud-check-photos' PASS/FAIL rules (D-094). */
 describe('statuses', () => {
-  it('refused means 401 or 403; gone means 404 or 403', () => {
+  it('refused means 401 or 403; gone means 401, 403 or 404 (production answers 401)', () => {
     expect([200, 201, 401, 403, 404, 500].map(isRefused)).toEqual([
       false,
       false,
@@ -23,7 +23,9 @@ describe('statuses', () => {
       false,
       false,
     ]);
-    expect([200, 401, 403, 404].map(isGone)).toEqual([false, false, true, true]);
+    expect([200, 401, 403, 404].map(isGone)).toEqual([false, true, true, true]);
+    // Still served, or anything unexpected, is not gone.
+    expect([200, 206, 304, 500].map(isGone)).toEqual([false, false, false, false]);
   });
 
   it('SECURITY §6.4: a tokened URL is documented as served (200)', () => {

@@ -1067,7 +1067,7 @@ pnpm exec firebase functions:list --project dev
    2. **Upload without App Check:** refused (401/403), and the same upload with it succeeds.
    3. **Direct signed-in read without App Check:** refused, and the same read with it succeeds.
    4. **The tokened URL** with no ID token and no App Check: 200, and the served file has no Exif. `(httpStatus=…)` here means SECURITY §6.4 is wrong: tell me.
-   5. **The manager's flow:** add (a GPS-tagged photo; the stored file has no Exif), replace (the old URL stops working, `version` unchanged), and remove (the URL stops working). The item's photo folder holds exactly the current photo's two files at each step, no staging is left, and the audit has exactly added, replaced and removed.
+   5. **The manager's flow:** add (a GPS-tagged photo; the stored file has no Exif), replace (the old URL stops working: production answers 401, at once; `version` unchanged), and remove (the URL stops working). The item's photo folder holds exactly the current photo's two files at each step, no staging is left, and the audit has exactly added, replaced and removed.
    6. **The employee's flow:** the same.
    7. **Refusals:**
       - an outsider gets `PERMISSION_DENIED` and can't read company A's photo even with App Check;
@@ -1113,3 +1113,16 @@ Use the cloud-dev app (§13.4) from the phone, at your computer's network addres
 - both lifecycle `describe` outputs;
 - the photos check output, all ten lines;
 - anything by hand that didn't match, with the phone and OS version.
+
+### First runs — 2026-10-24 (owner, against `pilotbin-dev`)
+- **15.1–15.4 had already been rolled out.**
+  - **Config:** the dry run showed `photoUploadsPerHourPerUser: 60` on both sides.
+  - **Rules:** both were "already up to date". The cross-service grant was in place: `serviceAccount:service-585833052930@gcp-sa-firebasestorage.iam.gserviceaccount.com`.
+  - **Functions:** all 31 skipped as unchanged.
+  - **Lifecycle:** exactly the `staging/` rule.
+- **First two check runs:** setup failed at `create-accounts`. The cause was the owner's Application Default Credentials having no quota project, which the Identity Toolkit API needs: the Admin SDK reported `auth/internal-error`, the server 403 with an ADC link.
+  - **Fixed** with `gcloud auth application-default set-quota-project pilotbin-dev` (§11 step 1). A fresh `gcloud auth application-default login` clears it.
+- **Third run:** 8 of 10 `PASS`. App Check on uploads and direct reads, the tokened URL, refusals, the race, archived items and cleanup all passed. Both flow lines failed `(old-url-served)`.
+  - **A measurement showed the old URL was gone:** 200 before the delete, then **401** immediately and for 3 minutes, with no caching. The check had only accepted 404 or 403; it now accepts 401, 403 and 404 (D-094).
+- **By hand (owner):** photo upload, the list thumbnails and remove work in the cloud-dev app.
+
