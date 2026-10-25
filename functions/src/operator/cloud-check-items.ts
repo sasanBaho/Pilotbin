@@ -576,6 +576,22 @@ async function main(): Promise<void> {
       return countDetail('httpStatus', verdict.httpStatus);
     });
 
+    /**
+     * The item-limit rounds (line 7) leave company A at its limit through a test override; lift
+     * it before creating more items. Idempotent: the order-link and stock lines both call it.
+     */
+    const liftItemLimit = async () => {
+      const subRef = companyA().collection('billing').doc('subscription');
+      const sub = (await subRef.get()).data() ?? {};
+      const overrides = sub['limitOverrides'] as Record<string, unknown> | undefined;
+      if (overrides === undefined || Object.keys(overrides).length === 0) return;
+      await subRef.update({
+        limitOverrides: {},
+        updatedAt: Timestamp.now(),
+        version: (sub['version'] as number) + 1,
+      });
+    };
+
     // D-097, after the list checks (their expected results don't include these items).
     const LINK = 'https://www.example.com/ink';
     const linkOf = async (id: string) =>
@@ -585,6 +601,7 @@ async function main(): Promise<void> {
           .get()
       ).get('orderLink') as unknown;
     const linkedOk = await check(CHECKS.orderLinkCreate, async () => {
+      await liftItemLimit();
       const result = await created(users.employee, 'Link ink', {
         orderLink: ' HTTPS://www.Example.com/ink ',
       });
@@ -656,14 +673,7 @@ async function main(): Promise<void> {
     // calls in sequence: one user's parallel calls would race the rate limiter, D-066).
     await check(CHECKS.stock, async () => {
       if (!createdOk) return notRun;
-      // The item-limit rounds left the company at its limit; lift the test override.
-      const subRef = companyA().collection('billing').doc('subscription');
-      const sub = (await subRef.get()).data() ?? {};
-      await subRef.update({
-        limitOverrides: {},
-        updatedAt: Timestamp.now(),
-        version: (sub['version'] as number) + 1,
-      });
+      await liftItemLimit();
       const made = await created(users.manager, 'Stock race', {
         quantity: STOCK_START,
         minQuantity: STOCK_MIN,

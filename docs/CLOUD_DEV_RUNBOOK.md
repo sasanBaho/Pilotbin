@@ -787,7 +787,7 @@ pnpm dev:web:cloud
    9. **Another company's member:** the outsider reads no item, list or movement of company A (403), but does read their own company.
    10. **Forged ID tokens:** the outsider's token rewritten to claim the manager's uid, and the same claims unsigned. Neither reads an item, a list or a movement, and `getEntitlement` refuses them (401).
    11. **The member list (D-096):** the employee reads their own member document (the control), and is refused (403) the manager's document and the list; the manager lists the members. Details: `(reads-allowed)` (the old rules are still deployed: §16.1), `(control-refused)`, `(httpStatus=N)`.
-   12. **Order link, create (D-097):** the employee creates "Link ink" with ` HTTPS://www.Example.com/ink ` (spaces and capitals on purpose). It must be stored as `https://www.example.com/ink`, and the item's one audit entry must say `orderLink: added` and not contain the address. Details: `(link-not-normalised)` (the functions aren't redeployed: §17.1), `(link-in-audit)`.
+   12. **Order link, create (D-097):** first the check lifts its own item-limit override from line 7 (the first run on 2026-10-25 failed here with `(PLAN_LIMIT_EXCEEDED)` because it didn't). Then the employee creates "Link ink" with ` HTTPS://www.Example.com/ink ` (spaces and capitals on purpose). It must be stored as `https://www.example.com/ink`, and the item's one audit entry must say `orderLink: added` and not contain the address. Details: `(link-not-normalised)` (the functions aren't redeployed: §17.1), `(link-in-audit)`.
    13. **Order link, unsafe:** a `javascript:` link is refused with `INVALID_INPUT`, both on a new item (no item is created) and on the manager's edit of "Link ink" (its link is unchanged). `(writes-allowed)` means one went through.
    14. **Order link, employee:** the employee changing "Link ink"'s link, then clearing it, is refused with `PERMISSION_DENIED` each time, and the link is unchanged.
    15. **`adjustStock` from two users at once:**
@@ -797,7 +797,7 @@ pnpm dev:web:cloud
        - there must be exactly one `item.low_stock` event, for the movement from 11 to 10;
        - one of the changes carries a note (D-086): it must be on exactly that movement, and in no event or audit entry.
 
-       Before this, the check lifts its own item-limit override from line 7.
+       Before this, the check lifts its own item-limit override from line 7, if line 12 hasn't already.
    16. **Correcting a change (D-091):**
        - the employee uses 5 of a new item at 10;
        - the employee's own `correctMovement` on it is refused with `PERMISSION_DENIED`;
@@ -1189,6 +1189,10 @@ Run §13.5. It prints **fifteen** lines (eighteen from §17 on); line 11 is the 
 
 The items check's fifteen lines, and anything from 16.3 that looked wrong.
 
+### Result — 2026-10-25 (owner, against `pilotbin-dev`)
+- **Rules deployed;** `cloud-check-items` line 11 (the member list) `PASS` on both runs (see §17's result).
+- **By hand (16.3):** still to do.
+
 ## 17. The order link (D-097)
 
 The functions and the web app. **No rules, index or data change** (an item without an order link is unchanged). Run from the repo root after the commit is pushed; credentials as in §11 step 1.
@@ -1217,6 +1221,12 @@ Run §13.5. It prints **eighteen** lines; lines 12–14 are the order link.
 ### 17.4 Then tell me
 
 The items check's eighteen lines, and anything from 17.3 that looked wrong.
+
+### Result — 2026-10-25 (owner, against `pilotbin-dev`)
+- **Functions deployed.**
+- **First run:** 15 of 18 `PASS`. Line 12 failed `(PLAN_LIMIT_EXCEEDED)`, and lines 13 and 14 were `(not-run)` after it. A fault in the check, not the app: line 7 leaves company A at its item limit through a test override, which the check lifted only at line 15. The check now lifts it before line 12 too (idempotently).
+- **Second run, after the fix:** **18 of 18 `PASS`**, cleanup included.
+- **By hand (17.3):** still to do.
 
 ## 18. Duplicate an item (D-098)
 
