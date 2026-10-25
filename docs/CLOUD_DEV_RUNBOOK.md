@@ -94,7 +94,7 @@ Each check states setup, steps, and the pass condition. Record the date and resu
 | # | Check | Result |
 |---|---|---|
 | 1 | Forged ID token rejected | **Pass.** HTTP 401, callable verification `auth: INVALID`, no data written. |
-| 2 | App Check enforcement | **Firestore: pass.** The same request returned 200 before enforcement and 403 after. **Storage: enforced in the console and a request was refused, but not isolated from the rules.** Storage rules are deny-all, so the refusal may come from the rules rather than App Check. Still open: repeat with a request the rules would allow, or compare the App Check metrics. |
+| 2 | App Check enforcement | **Firestore: pass.** The same request returned 200 before enforcement and 403 after. **Storage: pass (2026-10-24, `cloud-check-photos`, §15).** On 2026-10-20 it was enforced in the console and a request was refused, but the deny-all Storage rules could have caused that refusal. Now an upload and a read that the rules allow are refused without App Check and succeed with it. |
 | 3 | Email enumeration protection | **Pass.** An unknown address and a known address with the wrong password both return `INVALID_LOGIN_CREDENTIALS`. |
 | 4 | Real Google sign-in | **Pass.** Sign-in works and `ensureProfile` creates `users/{uid}`. |
 | 5 | Real email delivery | **Pass.** Verification and password-reset emails arrive. |
@@ -1125,4 +1125,6 @@ Use the cloud-dev app (§13.4) from the phone, at your computer's network addres
 - **Third run:** 8 of 10 `PASS`. App Check on uploads and direct reads, the tokened URL, refusals, the race, archived items and cleanup all passed. Both flow lines failed `(old-url-served)`.
   - **A measurement showed the old URL was gone:** 200 before the delete, then **401** immediately and for 3 minutes, with no caching. The check had only accepted 404 or 403; it now accepts 401, 403 and 404 (D-094).
 - **By hand (owner):** photo upload, the list thumbnails and remove work in the cloud-dev app.
+- **Fourth run, after `e3e90e4`:** **10 of 10 `PASS`.** This also closes check 2's open Storage item (§4, 2026-10-20). App Check enforcement on Storage is now isolated from the rules: the same signed-in upload and direct read are refused without App Check and succeed with it.
+- **Still to do:** the phone checks (15.6).
 
