@@ -255,13 +255,31 @@ describe('the invite link is shown once (D-068 §4)', () => {
     });
     state.api.inviteMember.mockResolvedValue(invitedResult);
     renderView('manager');
-    await createInvite();
+    const heading = await createInvite();
+    // The panel focuses its heading when it appears, in a useEffect that React runs after the
+    // paint. If that is still pending when the copy fails, it lands after the copy's own focus
+    // move and takes focus back to the heading (the flaky failure). So first wait for the
+    // heading to have focus: the precondition, not a time.
+    await waitFor(
+      () => {
+        expect(document.activeElement).toBe(heading);
+      },
+      { timeout: 10_000 },
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
-    expect(await screen.findByText('Press Ctrl+C or ⌘C to copy the selected link.')).toBeTruthy();
-    // Focus moves when the copy attempt fails, which may settle after the message appears.
-    await waitFor(() => {
-      expect(document.activeElement).toBe(screen.getByLabelText('Invite link'));
-    });
+    expect(
+      await screen.findByText('Press Ctrl+C or ⌘C to copy the selected link.', undefined, {
+        timeout: 10_000,
+      }),
+    ).toBeTruthy();
+    // Then focus must end on the selected link field. Nothing can take it back to the heading
+    // now (its focus already happened), so this waits on the outcome, not on a time.
+    await waitFor(
+      () => {
+        expect(document.activeElement).toBe(screen.getByLabelText('Invite link'));
+      },
+      { timeout: 10_000 },
+    );
   });
 
   it('closing without copying asks first', async () => {
