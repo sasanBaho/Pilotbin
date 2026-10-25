@@ -98,6 +98,22 @@ export default tseslint.config(
     },
   },
   {
+    // crypto.randomUUID is missing outside secure contexts (the dev server on a phone over the
+    // LAN): request IDs come from newRequestId() in lib/ids.ts, which falls back without it.
+    files: ['apps/web/**/*.{ts,tsx}'],
+    ignores: ['apps/web/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'crypto',
+          property: 'randomUUID',
+          message: 'Use newRequestId() from lib/ids: randomUUID is missing over plain HTTP.',
+        },
+      ],
+    },
+  },
+  {
     // Tenant paths are built only from a verified CompanyContext (SECURITY §3.2, D-047): the
     // membership lookup in company-context.ts and the repository helpers in repo.ts.
     files: ['functions/src/**/*.ts'],

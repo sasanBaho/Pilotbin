@@ -9,6 +9,7 @@ import { Button } from '../../../components/ui/button';
 
 import { FormAlert } from '../../../components/ui/form-alert';
 import { PageHeader } from '../../../components/ui/page-header';
+import { newRequestId } from '../../../lib/ids';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
@@ -58,7 +59,7 @@ export function ItemCreateView() {
   const [errors, setErrors] = useState<ItemErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useState(() => newRequestId());
   const saving = useRef(false);
   const [chosen, setChosen] = useState<ChosenPhoto>({ state: 'none' });
   /** The item was saved but its photo wasn't: the retry screen. */

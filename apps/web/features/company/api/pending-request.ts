@@ -1,5 +1,7 @@
 import { requestIdSchema } from '@pilotbin/shared';
 
+import { newRequestId } from '../../../lib/ids';
+
 /**
  * The requestId of the company the user is creating (D-034). It is made on the first submit and
  * reused for every retry of the same name until a success, including after a page reload in the
@@ -67,7 +69,7 @@ export function pendingRequestId(uid: string, name: string): string {
     memory.set(key, JSON.stringify(pending));
     return pending.requestId;
   }
-  const fresh = JSON.stringify({ requestId: crypto.randomUUID(), name } satisfies Pending);
+  const fresh = JSON.stringify({ requestId: newRequestId(), name } satisfies Pending);
   memory.set(key, fresh);
   write(key, fresh);
   return (JSON.parse(fresh) as Pending).requestId;

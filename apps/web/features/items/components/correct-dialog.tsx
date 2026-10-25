@@ -8,6 +8,7 @@ import { Dialog } from '../../../components/ui/dialog';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { ErrorIcon } from '../../../components/ui/text-field';
 import { formatDateTime } from '../../../lib/format/dates';
+import { newRequestId } from '../../../lib/ids';
 import { changesEntitlement } from '../../members/member-errors';
 import { correctMovement } from '../api/items-client';
 import {
@@ -97,7 +98,7 @@ function CorrectForm({
   const [showErrors, setShowErrors] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useState(() => newRequestId());
   const saving = useRef(false);
   const alertRef = useRef<HTMLDivElement>(null);
   const id = useId();

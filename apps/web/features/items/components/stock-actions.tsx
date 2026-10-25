@@ -11,6 +11,7 @@ import { FormAlert } from '../../../components/ui/form-alert';
 import { Icon } from '../../../components/ui/icons';
 import { ErrorIcon } from '../../../components/ui/text-field';
 import { callableErrorCode } from '../../../lib/errors/callable-error';
+import { newRequestId } from '../../../lib/ids';
 import { changesEntitlement } from '../../members/member-errors';
 import { adjustStock } from '../api/items-client';
 import {
@@ -147,7 +148,7 @@ function UpdateForm({
   const [busy, setBusy] = useState(false);
   // One request ID for this dialog: a double tap, a retry and either conflict choice make one
   // movement at most.
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useState(() => newRequestId());
   const saving = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);

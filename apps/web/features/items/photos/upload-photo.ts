@@ -3,6 +3,7 @@ import { ref, uploadBytesResumable } from 'firebase/storage';
 
 import { callableErrorCode } from '../../../lib/errors/callable-error';
 import { getStorageClient } from '../../../lib/firebase/client';
+import { newRequestId } from '../../../lib/ids';
 import { attachItemPhoto, createUploadIntent } from '../api/items-client';
 import type { EncodedPhoto } from './encode-photo';
 
@@ -31,8 +32,8 @@ export interface UploadSession {
 }
 
 export const newUploadSession = (): UploadSession => ({
-  intentRequestId: crypto.randomUUID(),
-  attachRequestId: crypto.randomUUID(),
+  intentRequestId: newRequestId(),
+  attachRequestId: newRequestId(),
   attempts: 0,
 });
 

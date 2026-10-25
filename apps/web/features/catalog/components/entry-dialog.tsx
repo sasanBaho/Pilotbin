@@ -8,6 +8,7 @@ import { Dialog } from '../../../components/ui/dialog';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { TextArea } from '../../../components/ui/text-area';
 import { TextField } from '../../../components/ui/text-field';
+import { newRequestId } from '../../../lib/ids';
 import { changesEntitlement } from '../../members/member-errors';
 import { rememberReferenceName } from '../../items/queries/reference-names';
 import { createReferenceEntry, updateReferenceEntry } from '../api/catalog-client';
@@ -95,7 +96,7 @@ function EntryForm({
   const [errors, setErrors] = useState<EntryErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useState(() => newRequestId());
   const formRef = useRef<HTMLFormElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
 

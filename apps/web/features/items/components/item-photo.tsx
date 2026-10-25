@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { Icon } from '../../../components/ui/icons';
+import { newRequestId } from '../../../lib/ids';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
 import { removeItemPhoto } from '../api/items-client';
@@ -120,7 +121,7 @@ export function ItemPhoto({
           setPhase({ kind: 'removing' });
           setStatus(PHOTO_MESSAGES.removing);
           try {
-            await removeItemPhoto(companyId, itemId, crypto.randomUUID());
+            await removeItemPhoto(companyId, itemId, newRequestId());
             setShown(undefined);
             setStatus(PHOTO_MESSAGES.removed);
           } catch (error) {

@@ -8,6 +8,7 @@ import { Dialog } from '../../../components/ui/dialog';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { SelectField } from '../../../components/ui/select-field';
 import { TextField } from '../../../components/ui/text-field';
+import { newRequestId } from '../../../lib/ids';
 import { createReferenceEntry } from '../../catalog/api/catalog-client';
 import { newCategoryMessage } from '../item-errors';
 import { rememberReferenceName, type NamedEntry } from '../queries/reference-names';
@@ -91,7 +92,7 @@ function NewCategoryDialog({
   const [error, setError] = useState<string | undefined>();
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useState(() => newRequestId());
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;

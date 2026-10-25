@@ -9,6 +9,7 @@ import { FormAlert } from '../../../components/ui/form-alert';
 import { SelectField } from '../../../components/ui/select-field';
 import { Switch } from '../../../components/ui/switch';
 import { TextField } from '../../../components/ui/text-field';
+import { newRequestId } from '../../../lib/ids';
 import { changesEntitlement } from '../../members/member-errors';
 import { createCustomField, updateCustomField } from '../api/custom-fields-client';
 import { catalogActionMessage } from '../catalog-errors';
@@ -81,7 +82,7 @@ function FieldForm({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useState(() => newRequestId());
   const formRef = useRef<HTMLFormElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
 
