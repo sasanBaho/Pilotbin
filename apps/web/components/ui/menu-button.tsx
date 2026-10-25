@@ -1,8 +1,8 @@
 'use client';
 
-import { MoreHorizontal } from 'lucide-react';
+import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
 import { Icon } from './icons';
 
@@ -15,20 +15,34 @@ export type MenuAction =
  * Down opens the menu on its first item, Arrow Up on its last; in the menu the arrows, Home and
  * End move, Enter chooses, Escape closes and returns focus to the button, Tab closes and moves on.
  * A tap outside closes it. Items are links (`href`) or actions (`onSelect`).
+ *
+ * With `text`, the button shows that word (a small text button, like the item page's "Photo",
+ * D-099) instead of "⋯"; its accessible name still starts with it. `align` puts the menu under
+ * the button's start or end edge.
  */
 export function MenuButton({
   label,
   actions,
   /** Where it sits; it must position the menu (`relative`, or `absolute …` over a row). */
   className = 'relative',
+  text,
+  align = 'end',
+  disabled = false,
+  buttonRef,
 }: {
   label: string;
   actions: readonly MenuAction[];
   className?: string;
+  text?: string;
+  align?: 'start' | 'end';
+  disabled?: boolean;
+  /** The button, for a caller that moves focus back to it. */
+  buttonRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const [open, setOpen] = useState(false);
   const [first, setFirst] = useState<'first' | 'last'>('first');
-  const button = useRef<HTMLButtonElement>(null);
+  const own = useRef<HTMLButtonElement>(null);
+  const button = buttonRef ?? own;
   const menu = useRef<HTMLDivElement>(null);
   const items = useRef<Array<HTMLElement | null>>([]);
   const menuId = useId();
@@ -95,14 +109,26 @@ export function MenuButton({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
+        disabled={disabled}
         onClick={() => {
           if (open) close(false);
           else openAt('first');
         }}
         onKeyDown={onButtonKey}
-        className="grid size-11 place-items-center rounded-control text-fg-muted hover:bg-surface-sunken hover:text-fg"
+        className={
+          text === undefined
+            ? 'grid size-11 place-items-center rounded-control text-fg-muted hover:bg-surface-sunken hover:text-fg'
+            : 'inline-flex min-h-11 items-center gap-1 rounded-control px-3 text-sm font-semibold text-link hover:bg-surface-sunken disabled:text-disabled-fg'
+        }
       >
-        <Icon icon={MoreHorizontal} className="size-6" />
+        {text === undefined ? (
+          <Icon icon={MoreHorizontal} className="size-6" />
+        ) : (
+          <>
+            {text}
+            <Icon icon={ChevronDown} className="size-4" />
+          </>
+        )}
       </button>
       {open ? (
         <div
@@ -111,7 +137,7 @@ export function MenuButton({
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKey}
-          className="absolute top-full right-0 z-20 mt-1 flex min-w-44 flex-col rounded-control border border-border bg-surface p-1 shadow-lg"
+          className={`absolute top-full ${align === 'end' ? 'right-0' : 'left-0'} z-20 mt-1 flex min-w-44 flex-col rounded-control border border-border bg-surface p-1 shadow-lg`}
         >
           {actions.map((action, index) =>
             'href' in action ? (

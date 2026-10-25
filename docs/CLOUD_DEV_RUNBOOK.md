@@ -1235,3 +1235,22 @@ The items check's eighteen lines, and anything from 17.3 that looked wrong.
 ### 18.2 Then tell me
 
 Anything from 18.1 that looked wrong.
+
+## 19. The item page redesign (D-099)
+
+**The web app only.** No functions, rules, index or data change.
+
+### 19.1 By hand on a real iPhone and an Android phone (`pnpm dev:web:cloud`, §15.6 for the setup)
+
+1. **The top:** the photo is a small square beside the name, SKU and status; a long name wraps under itself, never under the photo. No photo: the placeholder, same size.
+2. **The viewer:** tap the thumbnail: the photo fills the screen width, upright, not cropped. Close returns to the page where you were. With VoiceOver (or TalkBack), the thumbnail reads "View the photo of <item>, button"; inside the viewer, swiping never leaves it until Close.
+3. **The Photo menu** (under the thumbnail): Add photo offers the camera and the library; Replace and Remove appear once there is a photo; Remove asks first. Airplane mode mid-upload: "The photo didn't upload…" and Try again, as before (§15.6 step 8).
+4. **The stock card:** quantity, status and **Update** together; on a phone the button is full width under the quantity. On a Low or Out item with an order link, **Where to order** is in the card.
+5. **Details:** each label and its value on one line; a long supplier name wraps in its own column; empty values say "Not set"; no Decimals row (it's in Edit).
+6. **The end of the page:** scroll to the bottom: History's last entry sits fully above the bottom bar, including with the home indicator (iPhone without a home button).
+7. **Archived item, or an ended trial:** the photo shows and opens, with no Photo menu and no Update.
+8. **Dark mode** (Settings → Display → Dark): readable everywhere, nothing pure black.
+
+### 19.2 Then tell me
+
+Anything from 19.1 that looked wrong, with a screenshot.

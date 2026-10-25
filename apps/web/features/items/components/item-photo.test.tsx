@@ -54,15 +54,19 @@ const SESSION: unknown = expect.objectContaining({
 });
 
 function renderPhoto(photo?: ItemDoc['photo'], canChange = true) {
+  // Inside <main>, as on the item page (axe's region rule).
   return render(
-    <ItemPhoto
-      companyId={C}
-      itemId={ITEM}
-      itemName="Tiramisu"
-      photo={photo}
-      canChange={canChange}
-      onEntitlementChange={onEntitlementChange}
-    />,
+    <main>
+      <ItemPhoto
+        companyId={C}
+        itemId={ITEM}
+        itemName="Tiramisu"
+        photo={photo}
+        canChange={canChange}
+        beside={<h1>Tiramisu</h1>}
+        onEntitlementChange={onEntitlementChange}
+      />
+    </main>,
   );
 }
 const fileInput = (container: HTMLElement) =>
@@ -75,6 +79,18 @@ const pick = async (container: HTMLElement, name = 'cake.jpg') => {
     for (let i = 0; i < 6; i += 1) await Promise.resolve();
   });
 };
+/** The Photo menu (D-099): its button, and choosing one of its items. */
+const menuButton = () => screen.getByRole('button', { name: 'Photo options for Tiramisu' });
+const choose = async (item: string) => {
+  fireEvent.click(menuButton());
+  await act(async () => {
+    await Promise.resolve();
+  });
+  fireEvent.click(screen.getByRole('menuitem', { name: item }));
+};
+/** The thumbnail: a button that opens the viewer; its image is the 320 px thumbnail. */
+const thumb = () => screen.getByRole('button', { name: 'View the photo of Tiramisu' });
+const thumbSrc = () => thumb().querySelector('img')?.getAttribute('src');
 const live = () => screen.getByText((_, el) => el?.getAttribute('aria-live') === 'polite');
 const flush = async () => {
   await act(async () => {
@@ -91,38 +107,86 @@ beforeEach(() => {
 });
 
 describe('showing the photo', () => {
-  it('no photo: a neutral placeholder and "Add photo"; the button opens the picker', async () => {
+  it('no photo: a neutral placeholder; the Photo menu offers only "Add photo", which opens the picker', async () => {
     const { container } = renderPhoto();
     expect(screen.getByText('No photo yet')).toBeTruthy();
     expect(screen.queryByRole('img')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Remove photo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /View the photo/ })).toBeNull();
     const input = fileInput(container);
     expect(input.accept).toBe('image/*');
     // Any picture; no `capture`, so phones offer both the camera and the library.
     expect(input.hasAttribute('capture')).toBe(false);
     const click = vi.spyOn(input, 'click').mockImplementation(() => undefined);
-    fireEvent.click(screen.getByRole('button', { name: 'Add photo' }));
+    expect(menuButton().textContent).toBe('Photo');
+    await choose('Add photo');
     expect(click).toHaveBeenCalledTimes(1);
+    fireEvent.click(menuButton());
+    await flush();
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Add photo']);
     await expectNoAxeViolations(container);
   });
 
-  it('a photo: shown full, named by the item, sized from its own dimensions so nothing jumps', async () => {
+  it('a photo: a fixed-size thumbnail; the menu offers Replace and Remove', async () => {
     const { container } = renderPhoto(PHOTO);
-    const img = screen.getByRole<HTMLImageElement>('img', { name: 'Tiramisu' });
+    expect(thumbSrc()).toBe(PHOTO.thumbUrl);
+    // The thumbnail's box is fixed (88 px, 120 px on desktop): the photo never takes more room.
+    expect(thumb().className).toContain('size-[88px]');
+    expect(thumb().className).toContain('lg:size-[120px]');
+    // The image inside is decorative: the button carries the name.
+    expect(thumb().querySelector('img')?.getAttribute('alt')).toBe('');
+    fireEvent.click(menuButton());
+    await flush();
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Replace photo',
+      'Remove photo',
+    ]);
+    await expectNoAxeViolations(container);
+  });
+
+  it('the thumbnail opens the full photo in a viewer: named by the item, its own size, Close returns focus', async () => {
+    renderPhoto(PHOTO);
+    thumb().focus();
+    fireEvent.click(thumb());
+    const dialog = screen.getByRole('dialog', { name: 'Photo of Tiramisu' });
+    // Wide: up to 960 px, not the 440 px of a form dialog.
+    expect(dialog.className).toContain('max-w-[960px]');
+    const viewer = within(dialog);
+    const img = viewer.getByRole<HTMLImageElement>('img', { name: 'Tiramisu' });
     expect(img.src).toBe(PHOTO.url);
     expect(img.getAttribute('width')).toBe('1600');
     expect(img.getAttribute('height')).toBe('1200');
-    expect(screen.getByRole('button', { name: 'Replace photo' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Remove photo' })).toBeTruthy();
+    await expectNoAxeViolations(document.body);
+    fireEvent.click(viewer.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(thumb());
+  });
+
+  it('Escape closes the viewer and returns focus to the thumbnail', () => {
+    renderPhoto(PHOTO);
+    thumb().focus();
+    fireEvent.click(thumb());
+    const dialog = screen.getByRole('dialog', { name: 'Photo of Tiramisu' });
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(thumb());
+  });
+
+  it('no controls without write access or on an archived item; the photo still shows and opens', async () => {
+    const { container } = renderPhoto(PHOTO, false);
+    expect(thumbSrc()).toBe(PHOTO.thumbUrl);
+    expect(screen.queryByRole('button', { name: /Photo options/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(container.querySelector('input[type="file"]')).toBeNull();
+    fireEvent.click(thumb());
+    expect(screen.getByRole('dialog', { name: 'Photo of Tiramisu' })).toBeTruthy();
     await expectNoAxeViolations(container);
   });
 
-  it('no controls without write access or on an archived item; the photo still shows', async () => {
-    const { container } = renderPhoto(PHOTO, false);
-    expect(screen.getByRole('img', { name: 'Tiramisu' })).toBeTruthy();
+  it('no photo and no write access: the placeholder alone', () => {
+    const { container } = renderPhoto(undefined, false);
+    expect(screen.getByText('No photo yet')).toBeTruthy();
     expect(screen.queryAllByRole('button')).toEqual([]);
     expect(container.querySelector('input[type="file"]')).toBeNull();
-    await expectNoAxeViolations(container);
   });
 });
 
@@ -144,7 +208,7 @@ describe('adding and replacing', () => {
     expect(live().textContent).toBe('Uploading the photo… 40%');
     const bar = screen.getByRole('progressbar', { name: 'Photo upload' });
     expect(bar.getAttribute('value')).toBe('40');
-    expect(screen.getByRole('button', { name: 'Add photo' }).hasAttribute('disabled')).toBe(true);
+    expect(menuButton().hasAttribute('disabled')).toBe(true);
     await expectNoAxeViolations(container);
     await act(async () => {
       finish({ applied: true, replaced: false, photo: NEW });
@@ -152,11 +216,9 @@ describe('adding and replacing', () => {
     });
     await flush();
     expect(live().textContent).toBe(PHOTO_MESSAGES.added);
-    expect(screen.getByRole<HTMLImageElement>('img', { name: 'Tiramisu' }).src).toBe(NEW.url);
+    expect(thumbSrc()).toBe(NEW.thumbUrl);
     expect(screen.queryByRole('progressbar')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Replace photo' }).hasAttribute('disabled')).toBe(
-      false,
-    );
+    expect(menuButton().hasAttribute('disabled')).toBe(false);
   });
 
   it('replacing says "Photo replaced."', async () => {
@@ -164,7 +226,7 @@ describe('adding and replacing', () => {
     const { container } = renderPhoto(PHOTO);
     await pick(container);
     expect(live().textContent).toBe(PHOTO_MESSAGES.replaced);
-    expect(screen.getByRole<HTMLImageElement>('img', { name: 'Tiramisu' }).src).toBe(NEW.url);
+    expect(thumbSrc()).toBe(NEW.thumbUrl);
   });
 
   it('a double tap makes one upload: a second pick while one is on its way is ignored', async () => {
@@ -212,6 +274,27 @@ describe('Try again after a failed upload (owner, D-094: never a second photo)',
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     await pick(container, 'another.jpg');
     expect(state.upload.mock.calls[2]?.[3]).not.toBe(state.upload.mock.calls[0]?.[3]);
+  });
+
+  it('no Try again once changes are no longer allowed (e.g. the trial ended meanwhile)', async () => {
+    state.upload.mockRejectedValue(new PhotoUploadFailed());
+    const { container, rerender } = renderPhoto();
+    await pick(container);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    rerender(
+      <main>
+        <ItemPhoto
+          companyId={C}
+          itemId={ITEM}
+          itemName="Tiramisu"
+          photo={undefined}
+          canChange={false}
+          beside={<h1>Tiramisu</h1>}
+          onEntitlementChange={onEntitlementChange}
+        />
+      </main>,
+    );
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('no Try again when the picture itself could not be used', async () => {
@@ -285,10 +368,10 @@ describe('refusals, in plain words, as a focused alert', () => {
 });
 
 describe('removing', () => {
-  it('asks first; confirming removes it, says "Photo removed." and moves focus to "Add photo"', async () => {
+  it('asks first; confirming removes it, says "Photo removed." and moves focus to the Photo menu', async () => {
     state.remove.mockResolvedValue({ removed: true });
     const { container } = renderPhoto(PHOTO);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove photo' }));
+    await choose('Remove photo');
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByText('Remove the photo of “Tiramisu”?')).toBeTruthy();
     await expectNoAxeViolations(container.ownerDocument.body);
@@ -300,24 +383,24 @@ describe('removing', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(state.remove).toHaveBeenCalledWith(C, ITEM, expect.stringMatching(/^[0-9a-f-]{36}$/));
-    expect(screen.queryByRole('img', { name: 'Tiramisu' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /View the photo/ })).toBeNull();
     expect(screen.getByText('No photo yet')).toBeTruthy();
     expect(live().textContent).toBe(PHOTO_MESSAGES.removed);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add photo' }));
+    expect(document.activeElement).toBe(menuButton());
   });
 
-  it('Cancel keeps the photo', () => {
+  it('Cancel keeps the photo', async () => {
     renderPhoto(PHOTO);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove photo' }));
+    await choose('Remove photo');
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     expect(state.remove).not.toHaveBeenCalled();
-    expect(screen.getByRole('img', { name: 'Tiramisu' })).toBeTruthy();
+    expect(thumbSrc()).toBe(PHOTO.thumbUrl);
   });
 
   it('a refused remove keeps the photo and says why', async () => {
     state.remove.mockRejectedValue(failure('ITEM_ARCHIVED'));
     renderPhoto(PHOTO);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove photo' }));
+    await choose('Remove photo');
     await act(async () => {
       fireEvent.click(
         within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove photo' }),
@@ -325,6 +408,6 @@ describe('removing', () => {
       for (let i = 0; i < 6; i += 1) await Promise.resolve();
     });
     expect(screen.getByRole('alert').textContent).toBe(PHOTO_MESSAGES.archived);
-    expect(screen.getByRole('img', { name: 'Tiramisu' })).toBeTruthy();
+    expect(thumbSrc()).toBe(PHOTO.thumbUrl);
   });
 });

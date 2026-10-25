@@ -157,7 +157,14 @@ const pickFile = (page: Page, name: string, mimeType: string, buffer: Buffer) =>
   fileInput(page).setInputFiles({ name, mimeType, buffer });
 const said = (page: Page, text: string) =>
   page.getByRole('status').filter({ hasText: text }).waitFor({ timeout: 30_000 });
-const photo = (page: Page) => page.getByRole('img', { name: 'Tiramisu' });
+/** The item page's thumbnail (D-099): a button that opens the viewer; its image is decorative. */
+const photo = (page: Page) =>
+  page.getByRole('button', { name: 'View the photo of Tiramisu' }).locator('img');
+/** Chooses an item from the Photo menu (D-099). */
+const photoMenu = async (page: Page, item: string) => {
+  await page.getByRole('button', { name: 'Photo options for Tiramisu' }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+};
 
 /** The stored photo, decoded in the page: its size and whether its top half is red. */
 async function storedPicture(page: Page, url: string) {
@@ -238,9 +245,18 @@ describe.each(Object.entries(VIEWPORTS))('journey 5 (item photos) on %s', (name,
     await photo(page).waitFor();
     const added = await adminItem(s);
     expect(added.photo).toMatchObject({ width: 64, height: 48 });
-    expect(await photo(page).getAttribute('src')).toBe(added.photo?.url);
+    expect(await photo(page).getAttribute('src')).toBe(added.photo?.thumbUrl);
     expect(added.photo?.url.startsWith(`${STORAGE_ORIGIN}/v0/b/${BUCKET}/o/`)).toBe(true);
-    expect(await page.getByRole('button', { name: 'Replace photo' }).isVisible()).toBe(true);
+    // The full photo opens in the viewer.
+    await page.getByRole('button', { name: 'View the photo of Tiramisu' }).click();
+    const viewer = page.getByRole('dialog', { name: 'Photo of Tiramisu' });
+    expect(await viewer.getByRole('img', { name: 'Tiramisu' }).getAttribute('src')).toBe(
+      added.photo?.url,
+    );
+    await viewer.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Photo options for Tiramisu' }).click();
+    expect(await page.getByRole('menuitem', { name: 'Replace photo' }).isVisible()).toBe(true);
+    await page.keyboard.press('Escape');
     expect(await axeViolations(page)).toEqual([]);
     const [scrollWidth, clientWidth] = await pageWidths(page);
     expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
@@ -268,7 +284,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 5 (item photos) on %s', (name,
     expect(await photoFiles(s)).toEqual(['photo.jpg', 'thumb.jpg']);
 
     // Remove, after a confirmation.
-    await page.getByRole('button', { name: 'Remove photo' }).click();
+    await photoMenu(page, 'Remove photo');
     const dialog = page.getByRole('dialog');
     await dialog.getByText('Remove the photo of “Tiramisu”?').waitFor();
     await dialog.getByRole('button', { name: 'Remove photo' }).click();
@@ -308,7 +324,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 5 (item photos) on %s', (name,
     expect((await adminItem(s)).photo?.uploadedBy).not.toBe(s.manager.uid);
     await pickFile(page, 'portrait.jpg', 'image/jpeg', PORTRAIT);
     await said(page, 'Photo replaced.');
-    await page.getByRole('button', { name: 'Remove photo' }).click();
+    await photoMenu(page, 'Remove photo');
     await page.getByRole('dialog').getByRole('button', { name: 'Remove photo' }).click();
     await said(page, 'Photo removed.');
     expect(await photoFiles(s)).toEqual([]);
@@ -353,7 +369,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 5 (item photos) on %s', (name,
     await page.unroute(`${STORAGE_ORIGIN}/**`, refuse);
     await page.getByRole('button', { name: 'Try again' }).click();
     await page.waitForURL((url) => url.pathname === '/c/items/item/');
-    await page.getByRole('img', { name: 'Cannoli' }).waitFor();
+    await page.getByRole('button', { name: 'View the photo of Cannoli' }).waitFor();
     const saved = await adminItem(s, String(cannoli?.['id']));
     expect(saved.photo).toMatchObject({ width: 64, height: 48 });
     expect(items.filter((i) => i['name'] === 'Cannoli')).toHaveLength(1);
@@ -372,9 +388,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 5 (item photos) on %s', (name,
     ).toBe(200);
     await openItem(page, s);
     await photo(page).waitFor();
-    for (const label of ['Add photo', 'Replace photo', 'Remove photo']) {
-      expect(await page.getByRole('button', { name: label }).count(), label).toBe(0);
-    }
+    expect(await page.getByRole('button', { name: /Photo options/ }).count()).toBe(0);
     expect(await fileInput(page).count()).toBe(0);
   });
 });

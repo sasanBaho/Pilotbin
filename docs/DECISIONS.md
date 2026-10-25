@@ -1611,6 +1611,32 @@ The owner's answers to the photos design note, in one message replacing the earl
   - **the query (3):** no upper bound, no limit, the base not stripped.
 - **A first mutation run was discarded:** it started before a test file's mock was updated, so its "killed" results could have come from that file failing on its own. Everything above is from the rerun.
 
+### D-099 — The item page, redesigned (owner, 2026-10-25)
+- **Scope:** layout only, phone first; D-078 tokens; no pure black and no text darker than #1E2530 (journey 8 measures every text colour); every existing behaviour, message and live region kept.
+- **The top:** a header row with the photo as a thumbnail (88 px square on phones, 120 px from 1024 px; rounded; the 320 px thumbnail image; the placeholder when none) beside the name (large, wrapping anywhere), the SKU and the status chip. The photo never takes more room than that.
+  - **The viewer:** the thumbnail is a button ("View the photo of …") that opens the full photo in a native modal dialog (`Dialog` gains `size="wide"`, up to 960 px): focus starts on Close, the page behind is inert, Escape or Close closes it, focus returns to the thumbnail. The image's alt text is the item's name; the thumbnail's image is decorative (the button carries the name).
+  - **The Photo menu:** a small "Photo ▾" text button under the thumbnail (44 px tall), opening the shared menu (D-098, now with `text`, `align`, `disabled` and `buttonRef`): **Add photo**, or **Replace photo** and **Remove photo** (still confirmed). A corner button over an 88 px thumbnail would have covered half of it. Disabled while a photo is on its way; absent on an archived item or without write access (the viewer still works). Upload, Try again, the live region, the progress bar and the focused alert are unchanged; Try again also disappears if write access ends meanwhile.
+- **The stock card:** the quantity and unit, the status chip, **Update** (the page's only primary action) and, when Low or Out with an order link, **Where to order**; one row from 640 px, wrapping on a phone (Update full width). `StockActions` takes a `layout` so its button sits in the card and its always-present status region spans the card below (and takes no room while empty).
+- **Edit and Archive** (managers) are secondary outline buttons under the card; an archived item's **Restore** stays primary (there is no Update then).
+- **Details as a table** (`item-details.tsx`): label and value on one row at every width (8.5 rem labels on phones, 12 rem from 640 px), a thin divider between rows, each row at least 44 px; labels smaller and `fg-muted` (AA: 7.5:1 on the light surface, 8.6:1 in dark mode), values `fg` and medium weight, wrapping in their own column with `overflow-wrap: anywhere`. Rows: Category, Supplier, Location, Order link, Minimum, Reorder up to, custom fields, Description, Added. An empty value is a muted "Not set" (this replaces D-083's "No category / No supplier / No location" wording on this page); managers also see "Low stock isn't tracked for this item." under an unset minimum. Decimals moved out (Edit shows them).
+  - **What the data stores, as asked:** an unset reorder level is a missing `reorderTarget`, shown "Not set". A stored `0` exists only if someone typed 0 (the form sends nothing for a blank field), so it is shown as "0 each". The same for the minimum: `null` is unset ("Not set"), `0` means "low at 0". Making 0 invalid for the reorder level would be a schema change; not done.
+  - **Supplier is plain text:** there is no supplier page to link to (suppliers live in the managers' Catalog tab; slice B added none).
+  - **Description is kept** as a row (the brief's list didn't name it, but dropping it would hide data).
+- **Nothing under the phone bar:** the shell's bottom padding is now 8 rem plus the safe-area inset (was 7 rem), so on an iPhone with a home indicator the last card and History clear the bar; journey 8 checks the History heading and the last card are above the bar at the end of the page.
+- **Code:** the page is split into `item-summary.tsx` (title, stock card), `item-details.tsx`, `photo-viewer.tsx`, `queries/use-item.ts` and `history/just-made.ts`; `item-detail-view.tsx` goes from 558 to about 280 lines.
+- **Tests:** the photo component (thumbnail size and image, viewer open/Close/Escape with focus returned and its width, the menu's items for each state, disabled while busy, focus back on the menu after Remove, no menu or Try again without write access); the page (Details rows, "Not set", no Decimals, the reorder level, the top and the card, Update the only primary, archived and read-only without photo controls); the menu's new options; journey 8 (TEST_STRATEGY) and journey 5 updated.
+- **Mutation-checked: 29 run, 28 caught in the end, 1 equivalent:**
+  - **the thumbnail (4):** the full photo used, no fixed box, the image named twice, no viewer;
+  - **the menu (3):** shown without write access, not disabled while busy, Remove without confirmation;
+  - **the viewer (3):** no Close, no alt text, not wide — the last **survived** at first (no test looked at its width; now one does);
+  - **Try again offered without write access** **survived** at first (no test changed access after a failure; now one does);
+  - **Details (8):** an unset reorder level as 0, rows under 44 px, label and value stacked, labels not muted, long words not breaking, the minimum hint for employees, Decimals back, the order link row missing;
+  - **the card and title (3):** Where to order when in stock, no status in the card, no SKU;
+  - **the page (2):** Edit primary, photo controls on archived items;
+  - **the shared menu and dialog (4):** `align`, `disabled`, `buttonRef` and `text` ignored.
+  - **Equivalent, removed:** returning focus to the Photo button by hand after Remove — the confirmation already returns it there (the old code needed it because its Remove button disappeared); the redundant line is gone and the test still checks where focus lands.
+  - **Not mutation-checked:** the safe-area part of the bottom padding — a headless browser has no inset, so 7 rem and 8 rem + inset behave alike there; it is a by-hand check on an iPhone (runbook §19).
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:

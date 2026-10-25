@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../test-support/axe';
@@ -109,5 +110,47 @@ describe('MenuButton', () => {
     expect(screen.getByRole('menu')).toBeTruthy();
     fireEvent.click(button);
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+});
+
+describe('MenuButton options (D-099)', () => {
+  it('a text button ("Photo"): its name starts with the visible word; the menu opens under its start', async () => {
+    render(
+      <MenuButton
+        text="Photo"
+        align="start"
+        label="Photo options for Black ink"
+        actions={ACTIONS()}
+      />,
+    );
+    const button = screen.getByRole('button', { name: 'Photo options for Black ink' });
+    expect(button.textContent).toBe('Photo');
+    expect(button.className).toContain('min-h-11');
+    fireEvent.click(button);
+    await flush();
+    expect(screen.getByRole('menu').className).toContain('left-0');
+    expect(screen.getByRole('menu').className).not.toContain('right-0');
+  });
+
+  it('by default the menu opens under the end edge', async () => {
+    const { button } = setup();
+    fireEvent.click(button);
+    await flush();
+    expect(screen.getByRole('menu').className).toContain('right-0');
+  });
+
+  it('disabled: it does not open', async () => {
+    render(<MenuButton label="More" actions={ACTIONS()} disabled />);
+    const button = screen.getByRole('button', { name: 'More' });
+    expect(button.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(button);
+    await flush();
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('buttonRef reaches the button, so a caller can move focus back to it', () => {
+    const ref = createRef<HTMLButtonElement>();
+    render(<MenuButton label="More" actions={ACTIONS()} buttonRef={ref} />);
+    expect(ref.current).toBe(screen.getByRole('button', { name: 'More' }));
   });
 });

@@ -112,7 +112,8 @@ export function CompanyShell({ children }: { children: ReactNode }) {
               })}
             </ul>
           </nav>
-          <div className="min-w-0 flex-1 px-4 pt-6 pb-28 lg:px-8 lg:pb-10">
+          {/* Phones: room under the last card for the fixed bar and the home indicator (D-099). */}
+          <div className="min-w-0 flex-1 px-4 pt-6 pb-[calc(8rem+env(safe-area-inset-bottom))] lg:px-8 lg:pb-10">
             {blocked && !onMembers ? (
               <BlockedScreen companyId={companyId} companyName={header.name} role={role} />
             ) : (

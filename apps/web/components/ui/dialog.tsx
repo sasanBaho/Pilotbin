@@ -24,12 +24,15 @@ export function Dialog({
   title,
   onCancel,
   placement = 'center',
+  size = 'normal',
   children,
 }: {
   open: boolean;
   title: string;
   onCancel: () => void;
   placement?: 'center' | 'sheet';
+  /** `wide`: up to 960 px, for a photo (the item page's viewer, D-099). */
+  size?: 'normal' | 'wide';
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -65,7 +68,7 @@ export function Dialog({
         // React bubbles events through portals to their owners: keep a submit in here.
         event.stopPropagation();
       }}
-      className={`m-auto w-[calc(100%-2rem)] max-w-[440px] rounded-card border border-border bg-surface p-6 text-fg shadow-lg backdrop:bg-backdrop ${placement === 'sheet' ? SHEET : ''}`}
+      className={`m-auto w-[calc(100%-2rem)] ${size === 'wide' ? 'max-w-[960px]' : 'max-w-[440px]'} rounded-card border border-border bg-surface p-6 text-fg shadow-lg backdrop:bg-backdrop ${placement === 'sheet' ? SHEET : ''}`}
     >
       {open ? (
         <div className="flex flex-col gap-4">

@@ -24,7 +24,7 @@ import { serveStaticSite } from './support/static-site';
  * E2E journey 3, items part 6a (TEST_STRATEGY §9, D-079): the item list and an item's page.
  * Items are created through the callables (the form is 6b). A manager pages through 30 items
  * (count announced, focus on the first new one), searches (sort off, with the note), sorts
- * lowest first in one tap, opens an item, sees "No minimum set", archives and restores it. An
+ * lowest first in one tap, opens an item, sees that no minimum is set, archives and restores it. An
  * employee sees no Archived filter, no "No minimum" marker and no archive. The phone add button
  * covers neither the last row nor the bottom bar. Real browser, real export, test emulators.
  */
@@ -241,7 +241,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (items 6a) on %s', (name, vi
     await list(page)
       .getByRole('link', { name: /Laminate film/ })
       .click();
-    await page.getByText('No minimum set. Low stock isn’t tracked for this item.').waitFor();
+    await page.getByText('Low stock isn’t tracked for this item.').waitFor();
     for (const list of blocked) expect(list).toEqual([]);
   });
 

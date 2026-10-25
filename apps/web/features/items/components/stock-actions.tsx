@@ -3,7 +3,7 @@
 import type { AdjustStockResult, CompanyId } from '@pilotbin/shared';
 import { formatQuantity } from '@pilotbin/shared';
 import { Minus, Plus } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { Dialog } from '../../../components/ui/dialog';
@@ -61,6 +61,7 @@ export function StockActions({
   onSaved,
   onRefresh,
   onEntitlementChange,
+  layout,
 }: {
   companyId: CompanyId;
   item: StockItem;
@@ -68,27 +69,45 @@ export function StockActions({
   /** Re-reads the item (one read) after a conflict; resolves to its quantity. */
   onRefresh: () => Promise<number>;
   onEntitlementChange: () => void;
+  /**
+   * Where the Update button and the result's status region go (the item page's stock card puts
+   * the button in its row, D-099). By default, one under the other.
+   */
+  layout?: (update: ReactNode, status: ReactNode) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState('');
+  const update = (
+    <Button
+      className="sm:w-auto sm:px-8"
+      onClick={() => {
+        setNotice('');
+        setOpen(true);
+      }}
+    >
+      Update
+    </Button>
+  );
+  // Always present, so the result is announced; empty, it takes no room (empty:-mt-3 undoes a gap).
+  const status = (
+    <div role="status" aria-live="polite" className="empty:-mt-3">
+      {notice !== '' ? (
+        <p className="rounded-control border-l-4 border-current bg-success-bg px-4 py-3 text-base text-success-fg">
+          {notice}
+        </p>
+      ) : null}
+    </div>
+  );
   return (
-    <section aria-label="Change the stock" className="flex flex-col gap-3">
-      <Button
-        className="sm:w-auto sm:self-start sm:px-8"
-        onClick={() => {
-          setNotice('');
-          setOpen(true);
-        }}
-      >
-        Update
-      </Button>
-      <div role="status" aria-live="polite">
-        {notice !== '' ? (
-          <p className="rounded-control border-l-4 border-current bg-success-bg px-4 py-3 text-base text-success-fg">
-            {notice}
-          </p>
-        ) : null}
-      </div>
+    <>
+      {layout === undefined ? (
+        <div className="flex flex-col gap-3 sm:items-start">
+          {update}
+          {status}
+        </div>
+      ) : (
+        layout(update, status)
+      )}
       <Dialog
         open={open}
         title="Update stock"
@@ -114,7 +133,7 @@ export function StockActions({
           />
         ) : null}
       </Dialog>
-    </section>
+    </>
   );
 }
 

@@ -1,12 +1,13 @@
 'use client';
 
 import type { AttachItemPhotoResult, CompanyId, ItemDoc } from '@pilotbin/shared';
-import { Image as ImageIcon, ImagePlus, Trash2 } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { Image as ImageIcon } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { Icon } from '../../../components/ui/icons';
+import { MenuButton } from '../../../components/ui/menu-button';
 import { newRequestId } from '../../../lib/ids';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
@@ -15,6 +16,7 @@ import { photoMessage, PHOTO_MESSAGES } from '../photos/photo-messages';
 import type { EncodedPhoto } from '../photos/encode-photo';
 import { newUploadSession, type UploadSession } from '../photos/upload-photo';
 import { phaseText, usePhotoUpload } from '../photos/use-photo-upload';
+import { PhotoViewer } from './photo-viewer';
 
 interface Prepared {
   encoded: EncodedPhoto;
@@ -24,14 +26,18 @@ interface Prepared {
 type ShownPhoto = AttachItemPhotoResult['photo'] | undefined;
 
 /**
- * The item's photo (D-094), for every member: the full photo (its alt text is the item's name) in
- * a box sized from its own dimensions, so the page doesn't jump, or a neutral placeholder.
- * - **Add or Replace:** any picture the browser can open; on a phone the picker offers the
- *   camera and the library. It is re-encoded here, uploaded, then checked by the server.
- * - **Remove:** after a confirmation.
+ * The item's photo (D-094) at the top of the item page (D-099): a thumbnail, 88 px square on
+ * phones and 120 px on desktop, beside `beside` (the name, SKU and status), or a neutral
+ * placeholder. Tapping the thumbnail opens the photo full-size in a viewer (its alt text is the
+ * item's name). The photo never takes more room than the thumbnail on the page.
+ * - **Photo menu** (a small "Photo" button under the thumbnail), every member who can change it:
+ *   **Add photo**, or **Replace photo** and **Remove photo**. Add or Replace takes any picture
+ *   the browser can open (on a phone, the camera or the library); it is re-encoded here,
+ *   uploaded, then checked by the server. Remove asks first.
  *
- * Progress and results are announced in a live region; a refusal is an alert that takes focus.
- * Without `canChange` (an archived item, or no write access), the photo shows with no controls.
+ * Progress and results are announced in a live region; a refusal is an alert that takes focus;
+ * a failed upload offers Try again with the same photo. Without `canChange` (an archived item, or
+ * no write access) there is no menu; the thumbnail still opens the viewer.
  */
 export function ItemPhoto({
   companyId,
@@ -39,6 +45,7 @@ export function ItemPhoto({
   itemName,
   photo,
   canChange,
+  beside,
   onEntitlementChange,
 }: {
   companyId: CompanyId;
@@ -46,6 +53,8 @@ export function ItemPhoto({
   itemName: string;
   photo: ItemDoc['photo'];
   canChange: boolean;
+  /** The header beside the thumbnail. */
+  beside: ReactNode;
   onEntitlementChange: () => void;
 }) {
   const [shown, setShown] = useState<ShownPhoto>(photo);
@@ -56,9 +65,8 @@ export function ItemPhoto({
   const [pending, setPending] = useState<Prepared | null>(null);
   const { phase, setPhase, exclusive, encode, upload, busy } = usePhotoUpload(companyId);
   const input = useRef<HTMLInputElement>(null);
-  const pick = useRef<HTMLButtonElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
-  const id = useId();
+  const [viewing, setViewing] = useState(false);
 
   useEffect(() => {
     if (failure !== null) alertRef.current?.focus();
@@ -128,36 +136,77 @@ export function ItemPhoto({
             fail(error);
           }
         });
-        // The Remove button is gone; the Add button takes focus.
-        setTimeout(() => pick.current?.focus());
+        // Focus goes back to the Photo button: the confirmation returns it to the button that
+        // opened it, which stays on the page.
       },
     });
   }
 
   const progress = phase.kind === 'uploading' ? phase.percent : null;
+  const box = 'size-[88px] flex-none rounded-card border border-border lg:size-[120px]';
   return (
-    <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-3">
-      <h2 id={`${id}-heading`} className="sr-only">
-        Photo
-      </h2>
-      {shown !== undefined ? (
-        <img
-          src={shown.url}
-          alt={itemName}
-          width={shown.width}
-          height={shown.height}
-          decoding="async"
-          className="block h-auto max-h-96 w-full rounded-card border border-border bg-surface-sunken object-contain"
-        />
-      ) : (
-        <div
-          data-testid="photo-placeholder"
-          className="flex aspect-[4/3] max-h-96 w-full flex-col items-center justify-center gap-2 rounded-card border border-dashed border-border bg-surface-sunken text-fg-muted"
-        >
-          <Icon icon={ImageIcon} className="size-10" />
-          <span>No photo yet</span>
+    <div className="flex flex-col gap-3">
+      <div className="flex items-start gap-4 lg:gap-5">
+        <div className="flex flex-none flex-col items-center gap-1">
+          {shown !== undefined ? (
+            <button
+              type="button"
+              aria-label={`View the photo of ${itemName}`}
+              onClick={() => {
+                setViewing(true);
+              }}
+              className={`${box} overflow-hidden bg-surface-sunken`}
+            >
+              <img
+                src={shown.thumbUrl}
+                alt=""
+                decoding="async"
+                className="size-full object-cover"
+              />
+            </button>
+          ) : (
+            <div
+              data-testid="photo-placeholder"
+              className={`${box} flex flex-col items-center justify-center gap-1 border-dashed bg-surface-sunken p-1 text-center text-xs text-fg-muted`}
+            >
+              <Icon icon={ImageIcon} className="size-6" />
+              <span>No photo yet</span>
+            </div>
+          )}
+          {canChange ? (
+            <>
+              <input
+                ref={input}
+                type="file"
+                accept="image/*"
+                aria-label="Photo file"
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  // Cleared so choosing the same file again still counts as a choice.
+                  event.target.value = '';
+                  if (file !== undefined) void add(file);
+                }}
+              />
+              <MenuButton
+                text="Photo"
+                align="start"
+                label={`Photo options for ${itemName}`}
+                disabled={busy}
+                actions={
+                  shown === undefined
+                    ? [{ label: 'Add photo', onSelect: () => input.current?.click() }]
+                    : [
+                        { label: 'Replace photo', onSelect: () => input.current?.click() },
+                        { label: 'Remove photo', onSelect: askRemove, tone: 'danger' },
+                      ]
+                }
+              />
+            </>
+          ) : null}
         </div>
-      )}
+        <div className="min-w-0 flex-1">{beside}</div>
+      </div>
       <p role="status" aria-live="polite" className="text-sm text-fg-muted empty:hidden">
         {busy ? phaseText(phase) : status}
       </p>
@@ -179,41 +228,15 @@ export function ItemPhoto({
           Try again
         </Button>
       ) : null}
-      {canChange ? (
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <input
-            ref={input}
-            type="file"
-            accept="image/*"
-            aria-label="Photo file"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              // Cleared so choosing the same file again still counts as a choice.
-              event.target.value = '';
-              if (file !== undefined) void add(file);
-            }}
-          />
-          <Button
-            ref={pick}
-            variant="secondary"
-            className="sm:w-auto"
-            busy={busy && phase.kind !== 'removing'}
-            disabled={busy}
-            onClick={() => {
-              if (!busy) input.current?.click();
-            }}
-          >
-            {phase.kind === 'idle' || phase.kind === 'removing' ? <Icon icon={ImagePlus} /> : null}
-            {shown === undefined ? 'Add photo' : 'Replace photo'}
-          </Button>
-          {shown !== undefined ? (
-            <Button variant="secondary" className="sm:w-auto" disabled={busy} onClick={askRemove}>
-              <Icon icon={Trash2} />
-              Remove photo
-            </Button>
-          ) : null}
-        </div>
+      {shown !== undefined ? (
+        <PhotoViewer
+          photo={shown}
+          itemName={itemName}
+          open={viewing}
+          onClose={() => {
+            setViewing(false);
+          }}
+        />
       ) : null}
       <ConfirmDialog
         request={confirm}
@@ -221,6 +244,6 @@ export function ItemPhoto({
           setConfirm(null);
         }}
       />
-    </section>
+    </div>
   );
 }

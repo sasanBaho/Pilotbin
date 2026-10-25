@@ -95,6 +95,7 @@ vi.mock('../api/items-client', () => ({
 
 import { LIST_QUERY_KEY } from './items-view';
 import { STOCK_MESSAGES } from '../stock-adjust';
+import { DETAILS_MESSAGES } from './item-details';
 import { DETAIL_MESSAGES, ItemDetailView } from './item-detail-view';
 
 function itemDoc(extra: Record<string, unknown> = {}) {
@@ -184,12 +185,12 @@ beforeEach(() => {
 });
 
 describe('what an item is', () => {
-  it('an item without a category, supplier or location says so in words (D-083)', async () => {
+  it('an item without a category, supplier or location says "Not set" (D-099)', async () => {
     state.item = itemDoc({ categoryId: null });
     await renderView();
-    expect(row('Category')).toBe('No category');
-    expect(row('Supplier')).toBe('No supplier');
-    expect(row('Location')).toBe('No location');
+    expect(row('Category')).toBe('Not set');
+    expect(row('Supplier')).toBe('Not set');
+    expect(row('Location')).toBe('Not set');
   });
 
   it('quantity, status, details and custom values; an archived option or category says so', async () => {
@@ -199,8 +200,9 @@ describe('what an item is', () => {
     expect(stock.textContent).toContain('3 each');
     expect(within(stock).getByText('Low stock')).toBeTruthy();
     expect(row('Category')).toBe('Ink (archived)');
-    expect(row('Supplier')).toBe('No supplier');
-    expect(row('Location')).toBe('No location');
+    expect(row('Supplier')).toBe('Not set');
+    expect(row('Location')).toBe('Not set');
+    expect(row('Order link')).toBe('Not set');
     expect(row('Minimum')).toBe('4 each');
     expect(row('Reorder up to')).toBe('12 each');
     expect(row('Finish')).toBe('Gloss (archived)');
@@ -208,13 +210,70 @@ describe('what an item is', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('managers see "No minimum set"; employees see "Not set"', async () => {
+  it('no minimum: "Not set", and managers are told low stock isn\'t tracked', async () => {
     state.item = itemDoc({ minQuantity: null, lowStock: false });
     const manager = await renderView('manager');
-    expect(row('Minimum')).toBe(DETAIL_MESSAGES.noMinimum);
+    expect(row('Minimum')).toBe(`Not set${DETAILS_MESSAGES.noMinimumHint}`);
     manager.unmount();
     await renderView('employee');
     expect(row('Minimum')).toBe('Not set');
+  });
+
+  it('an unset reorder level is "Not set", never a quantity; a stored 0 shows as stored', async () => {
+    state.item = itemDoc({ reorderTarget: undefined });
+    const unset = await renderView();
+    expect(row('Reorder up to')).toBe('Not set');
+    unset.unmount();
+    state.item = itemDoc({ reorderTarget: 0 });
+    await renderView();
+    expect(row('Reorder up to')).toBe('0 each');
+  });
+
+  it('Details is a table: each label and value share one row, with no Decimals row (D-099)', async () => {
+    await renderView();
+    const details = screen.getByRole('region', { name: 'Details' });
+    const rows = [...details.querySelectorAll('dl > div')];
+    expect(rows.map((r) => r.querySelector('dt')?.textContent)).toEqual([
+      'Category',
+      'Supplier',
+      'Location',
+      'Order link',
+      'Minimum',
+      'Reorder up to',
+      'Finish',
+      'Description',
+      'Added',
+    ]);
+    for (const r of rows) {
+      expect(r.children).toHaveLength(2);
+      expect(r.className).toContain('min-h-11');
+      expect(r.className).toContain('grid-cols-');
+    }
+    expect(screen.queryByText('Decimals', { selector: 'dt' })).toBeNull();
+    // Labels muted and smaller; values darker and heavier, wrapping inside their column.
+    expect(rows[0]?.querySelector('dt')?.className).toContain('text-fg-muted');
+    expect(rows[0]?.querySelector('dd')?.className).toContain('text-fg');
+    expect(rows[0]?.querySelector('dd')?.className).toContain('[overflow-wrap:anywhere]');
+  });
+
+  it('the top: the name, SKU and status beside the photo; the stock card holds quantity, status and Update', async () => {
+    await renderView('employee');
+    const heading = screen.getByRole('heading', { level: 1, name: 'Black ink 700 ml' });
+    expect(heading.parentElement?.textContent).toContain('INK-BK');
+    expect(heading.parentElement?.textContent).toContain('Low stock');
+    const stock = within(screen.getByRole('region', { name: 'Stock' }));
+    expect(stock.getByText('Low stock')).toBeTruthy();
+    expect(stock.getByRole('button', { name: 'Update' })).toBeTruthy();
+  });
+
+  it('Update is the one primary action; Edit and Archive are secondary (managers)', async () => {
+    await renderView('manager');
+    const primary = [...document.querySelectorAll('main a, main button')].filter((el) =>
+      el.className.includes('bg-primary'),
+    );
+    expect(primary.map((el) => el.textContent)).toEqual(['Update']);
+    expect(screen.getByRole('link', { name: 'Edit' }).className).toContain('border-border-strong');
+    expect(screen.getByRole('button', { name: 'Archive' }).className).not.toContain('bg-primary');
   });
 
   it('a missing or malformed item, or a bad ID, shows one message', async () => {
@@ -289,9 +348,10 @@ describe('the order link (D-097)', () => {
     expect(screen.getByRole('link', { name: /amazon\.ca/ })).toBeTruthy();
   });
 
-  it('without one: no row and no button, even when low', async () => {
+  it('without one: "Not set" and no button, even when low', async () => {
     await renderView();
-    expect(screen.queryByText('Order link', { selector: 'dt' })).toBeNull();
+    expect(row('Order link')).toBe('Not set');
+    expect(screen.queryByRole('link', { name: /Where to order|opens in a new tab/ })).toBeNull();
     expect(where().queryByRole('link')).toBeNull();
   });
 
@@ -473,32 +533,45 @@ describe('the photo (D-094)', () => {
     uploadedBy: 'aliceUid01',
     uploadedAt: ts(),
   };
-  const controls = () =>
-    ['Add photo', 'Replace photo', 'Remove photo'].filter(
-      (name) => screen.queryByRole('button', { name }) !== null,
-    );
+  /** The Photo menu's items (D-099), or none when there is no menu. */
+  const controls = async () => {
+    const menu = screen.queryByRole('button', { name: 'Photo options for Black ink 700 ml' });
+    if (menu === null) return [];
+    fireEvent.click(menu);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const items = screen.getAllByRole('menuitem').map((item) => item.textContent);
+    fireEvent.click(menu);
+    return items;
+  };
+  const thumbSrc = () =>
+    screen
+      .getByRole('button', { name: 'View the photo of Black ink 700 ml' })
+      .querySelector('img')
+      ?.getAttribute('src');
 
   it('every member who can write gets the controls, employees included', async () => {
     const employee = await renderView('employee');
-    expect(controls()).toEqual(['Add photo']);
+    expect(await controls()).toEqual(['Add photo']);
     employee.unmount();
     state.item = itemDoc({ photo: PHOTO });
     await renderView('manager');
-    expect(screen.getByRole('img', { name: 'Black ink 700 ml' }).getAttribute('src')).toBe(
-      PHOTO.url,
-    );
-    expect(controls()).toEqual(['Replace photo', 'Remove photo']);
+    expect(thumbSrc()).toBe(PHOTO.thumbUrl);
+    expect(await controls()).toEqual(['Replace photo', 'Remove photo']);
   });
 
   it('read-only, or an archived item: the photo shows, without controls', async () => {
     state.item = itemDoc({ photo: PHOTO });
     const readOnly = await renderView('manager', entitlement('read_only'));
-    expect(screen.getByRole('img', { name: 'Black ink 700 ml' })).toBeTruthy();
-    expect(controls()).toEqual([]);
+    expect(thumbSrc()).toBe(PHOTO.thumbUrl);
+    expect(await controls()).toEqual([]);
+    expect(document.querySelector('input[type="file"]')).toBeNull();
     readOnly.unmount();
     state.item = itemDoc({ photo: PHOTO, status: 'archived' });
     await renderView('employee');
-    expect(screen.getByRole('img', { name: 'Black ink 700 ml' })).toBeTruthy();
-    expect(controls()).toEqual([]);
+    expect(thumbSrc()).toBe(PHOTO.thumbUrl);
+    expect(await controls()).toEqual([]);
+    expect(document.querySelector('input[type="file"]')).toBeNull();
   });
 });
