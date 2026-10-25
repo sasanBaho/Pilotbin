@@ -165,6 +165,7 @@ Access: **R(manager)**; **W server only** — no rule or callable allows clients
 | `name`, `nameLower` | string | required, ≤120 |
 | `sku?`, `skuLower?` | string | unique per company via uniqueness guard; ≤64 |
 | `description?` | string | ≤2000 |
+| `orderLink?` | string | where to order it (D-097): an `https://` address in the URL parser's normalised form, ≤500, no spaces, no username or password. Any member sets it on a new item; managers change or clear it (`updateItem`). Never fetched by the server, and never copied into audit entries, events or logs (the audit says only `added`, `changed` or `removed`). Not queried, so no index |
 | `categoryId?`, `supplierId?`, `locationId?` | string | references; null if none |
 | `photo?` | `{ intentId, url, thumbUrl, width, height, sizeBytes, thumbSizeBytes, uploadedBy, uploadedAt }` | JPEG only (D-094). Files at `companies/{cid}/items/{itemId}/photos/{intentId}/photo.jpg` and `thumb.jpg`; the photo ≤ 1600 px a side, the thumbnail ≤ 320 px, each ≤ 2 MB. `url`/`thumbUrl` are Storage download URLs with their tokens (SECURITY §6.4). Changing it updates `updatedAt`/`updatedBy`, never `version` |
 | `custom` | map<fieldId, string\|number\|boolean\|Timestamp> | validated against `customFields`; ≤ 100 keys (archived fields keep their values, D-072) |

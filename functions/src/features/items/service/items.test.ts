@@ -425,6 +425,61 @@ describe('updateItem', () => {
   });
 });
 
+describe('the order link (D-097)', () => {
+  const LINK = 'https://www.amazon.ca/dp/B0SECRET1';
+  const OTHER = 'https://shop.example.com/primer?ref=SECRET2';
+  /** Everything written except the item itself: the address must appear nowhere else. */
+  const elsewhere = () =>
+    JSON.stringify(
+      [...store.docs.entries()].filter(([path]) => !path.startsWith(`${base}/items/`)),
+    );
+
+  it('createItem stores it; the audit says only that there is one', async () => {
+    const { id } = await create({ orderLink: LINK });
+    expect(item(id)?.['orderLink']).toBe(LINK);
+    expect(audits().at(-1)?.['metadata']).toEqual({
+      name: 'Exterior primer',
+      unit: 'litre',
+      quantity: 3.25,
+      orderLink: 'added',
+    });
+    expect(elsewhere()).not.toMatch(/SECRET|amazon/);
+  });
+
+  it('without one: no field, and nothing about it in the audit', async () => {
+    const { id } = await create();
+    expect(item(id)).not.toHaveProperty('orderLink');
+    expect(audits().at(-1)?.['metadata']).not.toHaveProperty('orderLink');
+  });
+
+  it('updateItem adds, changes and removes it; the audit says which, never the address', async () => {
+    const { id } = await create();
+    await update(id, { orderLink: LINK });
+    expect(item(id)?.['orderLink']).toBe(LINK);
+    expect(audits().at(-1)?.['metadata']).toMatchObject({
+      changedFields: 'orderLink',
+      orderLink: 'added',
+    });
+    await update(id, { orderLink: OTHER }, 2);
+    expect(item(id)?.['orderLink']).toBe(OTHER);
+    expect(audits().at(-1)?.['metadata']).toMatchObject({ orderLink: 'changed' });
+    await update(id, { orderLink: null }, 3);
+    expect(item(id)).not.toHaveProperty('orderLink');
+    expect(audits().at(-1)?.['metadata']).toMatchObject({ orderLink: 'removed' });
+    expect(elsewhere()).not.toMatch(/SECRET|amazon|shop\.example/);
+  });
+
+  it('the same address again changes nothing; other edits leave it alone', async () => {
+    const { id } = await create({ orderLink: LINK });
+    store.committed.length = 0;
+    expect(await update(id, { orderLink: LINK })).toEqual({ version: 1, changed: false });
+    expect(store.committed).toEqual([]);
+    await update(id, { name: 'Primer' });
+    expect(item(id)?.['orderLink']).toBe(LINK);
+    expect(audits().at(-1)?.['metadata']).not.toHaveProperty('orderLink');
+  });
+});
+
 describe('unit change (FR-INV-09): at most two movements read', () => {
   const movement = (itemId: string, n: number, extra: Record<string, unknown>) =>
     store.docs.set(`${base}/stockMovements/m${String(n)}_${itemId}`, {

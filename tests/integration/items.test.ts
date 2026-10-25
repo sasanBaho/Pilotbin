@@ -403,6 +403,76 @@ describe('audit entries identify no person (D-075)', () => {
   });
 });
 
+describe('the order link over the wire (D-097)', () => {
+  const asBob = (name: string, data: Record<string, unknown>) =>
+    call(name, { companyId: COMPANY_A, ...data }, actors.bob.idToken);
+
+  it('any member sets it on a new item, normalised; the server refuses unsafe addresses', async () => {
+    const byBob = await create(
+      { orderLink: ' HTTPS://www.Amazon.ca/dp/B0SECRET1 ' },
+      crypto.randomUUID(),
+      actors.bob.idToken,
+    );
+    expect(byBob.status).toBe(200);
+    const stored = itemDocSchema.parse(await read(`${A}/items/${idOf(byBob)}`));
+    expect(stored.orderLink).toBe('https://www.amazon.ca/dp/B0SECRET1');
+
+    for (const orderLink of [
+      'javascript:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      'http://shop.example.com/',
+      'https://user:pw@shop.example.com/',
+      'https://shop.example.com/a b',
+      `https://shop.example.com/${'a'.repeat(600)}`,
+    ]) {
+      expect(codeOf(await create({ orderLink })), orderLink).toBe('INVALID_INPUT');
+    }
+    expect(await list(`${A}/items`)).toHaveLength(1);
+  });
+
+  it('only managers change or clear it; the audit never holds the address', async () => {
+    const id = idOf(await create({ orderLink: 'https://www.amazon.ca/dp/B0SECRET1' }));
+    for (const orderLink of ['https://evil.example/', null]) {
+      const refused = await asBob('updateItem', { id, expectedVersion: 1, changes: { orderLink } });
+      expect(codeOf(refused)).toBe('PERMISSION_DENIED');
+    }
+    const unsafe = await asAlice('updateItem', {
+      id,
+      expectedVersion: 1,
+      changes: { orderLink: 'javascript:alert(1)' },
+    });
+    expect(codeOf(unsafe)).toBe('INVALID_INPUT');
+    const changed = await asAlice('updateItem', {
+      id,
+      expectedVersion: 1,
+      changes: { orderLink: 'https://shop.example.com/ink?ref=SECRET2' },
+    });
+    expect(changed.status).toBe(200);
+    const cleared = await asAlice('updateItem', {
+      id,
+      expectedVersion: 2,
+      changes: { orderLink: null },
+    });
+    expect(cleared.status).toBe(200);
+    expect(itemDocSchema.parse(await read(`${A}/items/${id}`))).not.toHaveProperty('orderLink');
+
+    const entries = (await list(`${A}/auditLog`))
+      .map((e) => auditEntryDocSchema.parse(e.data))
+      .filter((e) => e.action.startsWith('item.'));
+    expect(entries.map((e) => e.metadata['orderLink']).sort()).toEqual([
+      'added',
+      'changed',
+      'removed',
+    ]);
+    const elsewhere = JSON.stringify([
+      ...(await list(`${A}/auditLog`)),
+      ...(await list(`${A}/events`)),
+      ...(await list(`${A}/stockMovements`)),
+    ]);
+    expect(elsewhere).not.toMatch(/SECRET|amazon|shop\.example|evil/);
+  });
+});
+
 describe('employees (D-077)', () => {
   const asBob = (name: string, data: Record<string, unknown>) =>
     call(name, { companyId: COMPANY_A, ...data }, actors.bob.idToken);

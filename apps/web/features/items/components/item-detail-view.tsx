@@ -42,6 +42,7 @@ import type { HistoryItem } from '../history/history-sources';
 import { ItemHistory } from './item-history';
 import { ItemPhoto } from './item-photo';
 import { LIST_QUERY_KEY } from './items-view';
+import { OrderLinkText, WhereToOrder } from './order-link';
 import { StockActions } from './stock-actions';
 
 type Loaded =
@@ -453,16 +454,20 @@ function ItemDetail({
       ) : null}
       <section
         aria-label="Stock"
-        className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-border bg-surface p-5"
+        className="flex flex-col gap-4 rounded-card border border-border bg-surface p-5"
       >
-        <div className="flex flex-col">
-          <span className="text-sm text-fg-muted">In stock</span>
-          <span className="text-4xl leading-tight font-bold text-fg">
-            {formatQuantity(item.quantity, item.precision)}{' '}
-            <span className="text-xl font-semibold">{item.unit}</span>
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-col">
+            <span className="text-sm text-fg-muted">In stock</span>
+            <span className="text-4xl leading-tight font-bold text-fg">
+              {formatQuantity(item.quantity, item.precision)}{' '}
+              <span className="text-xl font-semibold">{item.unit}</span>
+            </span>
+          </div>
+          <StatusPill status={status} />
         </div>
-        <StatusPill status={status} />
+        {/* Low or out of stock, with an order link: where to get more (D-097). */}
+        {status === 'low' || status === 'out' ? <WhereToOrder orderLink={item.orderLink} /> : null}
       </section>
       {stock}
       {actions !== null ? <div className="flex flex-col gap-2 sm:flex-row">{actions}</div> : null}
@@ -474,6 +479,11 @@ function ItemDetail({
           Details
         </h2>
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
+          {item.orderLink !== undefined ? (
+            <Row label="Order link">
+              <OrderLinkText orderLink={item.orderLink} />
+            </Row>
+          ) : null}
           {KIND_FIELD.map(([kind, field, label, none]) => {
             const ref = item[field];
             const entry = ref === null ? undefined : names?.[kind][ref];

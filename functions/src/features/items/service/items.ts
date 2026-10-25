@@ -234,6 +234,7 @@ export async function createItem(
       nameLower: nameKey(item.name),
       ...(item.sku === undefined ? {} : { sku: item.sku, skuLower: nameKey(item.sku) }),
       ...(item.description === undefined ? {} : { description: item.description }),
+      ...(item.orderLink === undefined ? {} : { orderLink: item.orderLink }),
       categoryId: item.categoryId,
       supplierId: item.supplierId,
       locationId: item.locationId,
@@ -287,6 +288,8 @@ export async function createItem(
         unit: doc.unit,
         quantity: doc.quantity,
         ...(unit.add === undefined ? {} : { unitAdded: true }),
+        // Never the address itself (D-097): only that there is one.
+        ...(doc.orderLink === undefined ? {} : { orderLink: 'added' }),
       },
       requestId,
     });
@@ -297,7 +300,7 @@ export async function createItem(
 // Update ----------------------------------------------------------------------------------------
 
 type Field = keyof UpdateInput['changes'];
-const OPTIONAL: readonly Field[] = ['sku', 'description', 'reorderTarget'];
+const OPTIONAL: readonly Field[] = ['sku', 'description', 'orderLink', 'reorderTarget'];
 
 /**
  * Whether stock has been recorded in the item's unit (FR-INV-09, D-075): any movement after the
@@ -348,6 +351,7 @@ export async function updateItem(
       'name',
       'sku',
       'description',
+      'orderLink',
       'categoryId',
       'supplierId',
       'locationId',
@@ -445,6 +449,15 @@ export async function updateItem(
     if ('sku' in next) {
       metadata['skuFrom'] = current.sku ?? null;
       metadata['skuTo'] = doc.sku ?? null;
+    }
+    if ('orderLink' in next) {
+      // Never the address (D-097): whether it was added, changed or removed.
+      metadata['orderLink'] =
+        current.orderLink === undefined
+          ? 'added'
+          : doc.orderLink === undefined
+            ? 'removed'
+            : 'changed';
     }
     if (unitChanged) {
       metadata['unitFrom'] = current.unit;

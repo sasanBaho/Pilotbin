@@ -28,6 +28,7 @@ export * from './inventory/item-list';
 export * from './inventory/item-status';
 export * from './inventory/stock';
 export * from './schemas/items';
+export * from './schemas/order-link';
 export * from './schemas/movements';
 export * from './schemas/stock';
 export * from './schemas/photos';

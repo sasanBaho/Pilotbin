@@ -251,6 +251,58 @@ describe('what an item is', () => {
   });
 });
 
+describe('the order link (D-097)', () => {
+  const LINK = 'https://www.amazon.ca/dp/B0123';
+  const where = () => within(screen.getByRole('region', { name: 'Stock' }));
+
+  it('Details shows the host as a link to a new tab; Low stock adds "Where to order"', async () => {
+    state.item = itemDoc({ orderLink: LINK });
+    const { container } = await renderView('employee');
+    const details = screen.getByText('Order link', { selector: 'dt' }).nextElementSibling;
+    const link = within(details as HTMLElement).getByRole('link');
+    expect(link.textContent).toBe('amazon.ca (opens in a new tab)');
+    expect(link.getAttribute('href')).toBe(LINK);
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer nofollow');
+    const button = where().getByRole('link', { name: /Where to order/ });
+    expect(button.textContent).toBe('Where to order · amazon.ca (opens in a new tab)');
+    expect(button.getAttribute('href')).toBe(LINK);
+    expect(button.getAttribute('rel')).toBe('noopener noreferrer nofollow');
+    // The full address is never shown as text.
+    expect(container.textContent).not.toContain('/dp/B0123');
+    await expectNoAxeViolations(container);
+  });
+
+  it('Out of stock shows the button too; In stock and archived items show only the Details link', async () => {
+    state.item = itemDoc({ orderLink: LINK, quantity: 0, lowStock: true });
+    const out = await renderView();
+    expect(where().getByRole('link', { name: /Where to order/ })).toBeTruthy();
+    out.unmount();
+    state.item = itemDoc({ orderLink: LINK, quantity: 10, lowStock: false });
+    const ok = await renderView();
+    expect(where().queryByRole('link')).toBeNull();
+    expect(screen.getByRole('link', { name: /amazon\.ca/ })).toBeTruthy();
+    ok.unmount();
+    state.item = itemDoc({ orderLink: LINK, status: 'archived' });
+    await renderView();
+    expect(where().queryByRole('link')).toBeNull();
+    expect(screen.getByRole('link', { name: /amazon\.ca/ })).toBeTruthy();
+  });
+
+  it('without one: no row and no button, even when low', async () => {
+    await renderView();
+    expect(screen.queryByText('Order link', { selector: 'dt' })).toBeNull();
+    expect(where().queryByRole('link')).toBeNull();
+  });
+
+  it('a stored javascript: address never becomes a link: the item is refused as malformed', async () => {
+    state.item = itemDoc({ orderLink: 'javascript:alert(1)' });
+    const { container } = await renderView();
+    expect(container.querySelector('a[href^="javascript"]')).toBeNull();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Black ink 700 ml' })).toBeNull();
+  });
+});
+
 describe('archive and restore (managers)', () => {
   it('employees and read-only companies see no actions', async () => {
     const employee = await renderView('employee');

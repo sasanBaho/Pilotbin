@@ -128,6 +128,20 @@ describe('items (FR-INV-01, FR-INV-02, FR-INV-04)', () => {
     expect(ok(itemDocSchema, without(item, 'sku', 'skuLower'))).toBe(true);
   });
 
+  it('an order link is stored only in its normalised https form (D-097)', () => {
+    expect(ok(itemDocSchema, { ...item, orderLink: 'https://www.amazon.ca/dp/B0123' })).toBe(true);
+    for (const orderLink of [
+      'javascript:alert(1)',
+      'http://shop.example.com/',
+      'HTTPS://shop.example.com/',
+      'https://shop.example.com',
+      '',
+      null,
+    ]) {
+      expect(ok(itemDocSchema, { ...item, orderLink }), String(orderLink)).toBe(false);
+    }
+  });
+
   it('quantities must fit the item precision', () => {
     expect(ok(itemDocSchema, { ...item, quantity: 3.255, lowStock: true })).toBe(false);
     expect(ok(itemDocSchema, { ...item, minQuantity: 4.001 })).toBe(false);

@@ -17,7 +17,7 @@ import {
   REPO_ROOT,
 } from '../support/emulators';
 import { guardNetwork, launchChrome, VIEWPORTS } from './support/browser';
-import { axeViolations, pageWidths, PASSWORD } from './support/journey';
+import { axeViolations, pageWidths, PASSWORD, reviewShot } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
@@ -220,6 +220,65 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
       unitChangeConfirmed: true,
     });
     expect(audit.some((e) => e['action'] === 'unit.added')).toBe(true);
+    for (const list of blocked) expect(list).toEqual([]);
+  });
+
+  it('the order link (D-097): an employee adds one; out of stock offers it; a manager clears it', async () => {
+    const { email, companyId, manager } = await company(name);
+    const staff = await addEmployee(companyId, manager, name);
+    const page = await newPage();
+    await login(page, staff);
+    await openForm(page);
+    const field = page.getByLabel('Order link (optional)');
+    await page.getByLabel('Name', { exact: true }).fill('Black ink 700 ml');
+    await field.fill('javascript:alert(1)');
+    await page.getByLabel('Starting quantity').fill('0');
+    await page.getByRole('button', { name: 'Add item' }).click();
+    await page.getByText('Use a full web address starting with https://').waitFor();
+    // Focus moves to the field with the error (the only url field on the form).
+    await page.locator('input[type="url"]:focus').waitFor();
+    expect(await axeViolations(page)).toEqual([]);
+    await reviewShot(page, `order-link-${name}-form-error`);
+    await field.fill('https://www.amazon.ca/dp/B0123');
+    await page.getByRole('button', { name: 'Add item' }).click();
+    await page.getByRole('heading', { level: 1, name: 'Black ink 700 ml' }).waitFor();
+
+    // Out of stock: "Where to order" in the stock section; the host in Details.
+    const stock = page.getByRole('region', { name: 'Stock', exact: true });
+    const where = stock.getByRole('link', { name: /Where to order/ });
+    await where.waitFor();
+    expect(await where.innerText()).toContain('amazon.ca');
+    for (const link of [where, page.getByRole('link', { name: /^amazon\.ca/ })]) {
+      expect(await link.getAttribute('href')).toBe('https://www.amazon.ca/dp/B0123');
+      expect(await link.getAttribute('target')).toBe('_blank');
+      expect(await link.getAttribute('rel')).toBe('noopener noreferrer nofollow');
+    }
+    expect(await page.locator('main').innerText()).not.toContain('/dp/B0123');
+    const [scrollWidth, clientWidth] = await pageWidths(page);
+    expect(scrollWidth).toBe(clientWidth);
+    expect(await axeViolations(page)).toEqual([]);
+    await reviewShot(page, `order-link-${name}-item-out`);
+    const [item] = await adminList(`companies/${companyId}/items`);
+    expect(item?.['orderLink']).toBe('https://www.amazon.ca/dp/B0123');
+
+    // A manager clears it from Edit.
+    const boss = await newPage();
+    await login(boss, email);
+    await boss.goto(page.url());
+    await boss.getByRole('link', { name: 'Edit' }).click();
+    await boss.getByRole('heading', { level: 1, name: 'Edit item' }).waitFor();
+    await reviewShot(boss, `order-link-${name}-edit`);
+    await boss.getByLabel('Order link (optional)').fill('');
+    await boss.getByRole('button', { name: 'Save changes' }).click();
+    await boss.getByRole('heading', { level: 1, name: 'Black ink 700 ml' }).waitFor();
+    expect(await boss.getByRole('link', { name: /Where to order|amazon/ }).count()).toBe(0);
+    const [cleared] = await adminList(`companies/${companyId}/items`);
+    expect(cleared).not.toHaveProperty('orderLink');
+    const audit = await adminList(`companies/${companyId}/auditLog`);
+    expect(audit.map((e) => (e['metadata'] as Record<string, unknown>)['orderLink'])).toEqual(
+      expect.arrayContaining(['added', 'removed']),
+    );
+    expect(JSON.stringify(audit)).not.toContain('amazon');
     for (const list of blocked) expect(list).toEqual([]);
   });
 

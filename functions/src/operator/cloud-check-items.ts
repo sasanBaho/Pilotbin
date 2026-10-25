@@ -56,6 +56,7 @@ import {
 } from './cloud-check-common';
 import { forgedTokens, readQueryResponse, runQueryBody, stringField } from './firestore-rest';
 import { memberListVerdict } from './member-check-rules';
+import { createdLinkVerdict, refusedVerdict } from './order-link-check-rules';
 import { Refusal } from './guards';
 import { integrityVerdict, parseIntegrityLogs, type IntegrityVerdict } from './integrity-runs';
 import { isTransient, MAX_POLL_MS, MIN_POLL_MS } from './sweep-runs';
@@ -89,6 +90,12 @@ export const CHECKS = {
   forged: 'forged ID tokens (rewritten claims, or unsigned) read nothing',
   members:
     "the member list (D-096): an employee reads their own member document, not the manager's, and cannot list; the manager lists",
+  orderLinkCreate:
+    'order link (D-097): an employee creates an item with a valid link; it is stored normalised, and the audit says only "added"',
+  orderLinkUnsafe:
+    "order link: a javascript: link is refused (INVALID_INPUT) on create and on a manager's edit; nothing is written",
+  orderLinkEmployee:
+    "order link: an employee changing or clearing an item's link is refused (PERMISSION_DENIED); it is unchanged",
   stock:
     'adjustStock from two users at once: the exact quantity, one unbroken movement chain, one low-stock event at the crossing, a note on its movement only',
   correct:
@@ -567,6 +574,82 @@ async function main(): Promise<void> {
       if (verdict === true) return true;
       if ('label' in verdict) return fixedDetail(verdict.label);
       return countDetail('httpStatus', verdict.httpStatus);
+    });
+
+    // D-097, after the list checks (their expected results don't include these items).
+    const LINK = 'https://www.example.com/ink';
+    const linkOf = async (id: string) =>
+      (
+        await jobCompanyCollection(companies.a as CompanyId, 'items')
+          .doc(id)
+          .get()
+      ).get('orderLink') as unknown;
+    const linkedOk = await check(CHECKS.orderLinkCreate, async () => {
+      const result = await created(users.employee, 'Link ink', {
+        orderLink: ' HTTPS://www.Example.com/ink ',
+      });
+      if (result !== true) return result;
+      const id = ids['Link ink'] ?? '';
+      const audit = (
+        await jobCompanyCollection(companies.a as CompanyId, 'auditLog')
+          .where('targetId', '==', id)
+          .get()
+      ).docs.map((d) => d.get('metadata') as Record<string, unknown>);
+      const verdict = createdLinkVerdict(await linkOf(id), LINK, audit[0]);
+      if (verdict !== true) return fixedDetail(verdict);
+      return audit.length === 1 || countDetail('items', audit.length);
+    });
+
+    /** A call that must be refused with `code`, leaving the link as it was. */
+    const refusedLink = async (id: string, code: string, send: () => ReturnType<typeof call>) => {
+      const before = await linkOf(id);
+      const res = await send();
+      const verdict = refusedVerdict(
+        { status: res.status, code: res.body.error?.message },
+        code,
+        before,
+        await linkOf(id),
+      );
+      if (verdict === 'response') return responseDetail(res);
+      if (verdict !== true) return fixedDetail(verdict);
+      return true;
+    };
+
+    await check(CHECKS.orderLinkUnsafe, async () => {
+      if (!linkedOk) return notRun;
+      const id = ids['Link ink'] ?? '';
+      const before = await itemCount();
+      const onCreate = await createItem(users.manager, 'Unsafe link', {
+        orderLink: 'javascript:alert(1)',
+      });
+      if (onCreate.status === 200) return fixedDetail('writes-allowed');
+      if (onCreate.body.error?.message !== 'INVALID_INPUT') return responseDetail(onCreate);
+      if ((await itemCount()) !== before) return fixedDetail('writes-allowed');
+      return refusedLink(id, 'INVALID_INPUT', () =>
+        call('updateItem', users.manager, {
+          companyId: companies.a,
+          id,
+          expectedVersion: 1,
+          changes: { orderLink: 'javascript:alert(1)' },
+        }),
+      );
+    });
+
+    await check(CHECKS.orderLinkEmployee, async () => {
+      if (!linkedOk) return notRun;
+      const id = ids['Link ink'] ?? '';
+      for (const orderLink of ['https://evil.example/', null]) {
+        const result = await refusedLink(id, 'PERMISSION_DENIED', () =>
+          call('updateItem', users.employee, {
+            companyId: companies.a,
+            id,
+            expectedVersion: 1,
+            changes: { orderLink },
+          }),
+        );
+        if (result !== true) return result;
+      }
+      return true;
     });
 
     // D-083: the manager and the employee each use 1, six times, at the same time (each user's

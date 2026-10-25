@@ -12,6 +12,7 @@ import {
   multilineTextSchema,
   SKU_MAX,
 } from './inventory';
+import { orderLinkInputSchema } from './order-link';
 
 /**
  * Item callables (Phase 3 slice 4, FR-INV-01..04, FR-INV-09, D-072, D-075). Quantity is set only
@@ -52,6 +53,8 @@ export const newItemSchema = z.strictObject({
   name: itemNameSchema,
   sku: skuSchema.optional(),
   description: descriptionSchema.optional(),
+  /** Where to order it (D-097): any member may set it on a new item. */
+  orderLink: orderLinkInputSchema.optional(),
   categoryId: autoIdSchema.nullable(),
   supplierId: autoIdSchema.nullable(),
   locationId: autoIdSchema.nullable(),
@@ -91,6 +94,8 @@ export const itemChangesSchema = z
     name: itemNameSchema.optional(),
     sku: skuSchema.nullable().optional(),
     description: descriptionSchema.nullable().optional(),
+    /** Changed or cleared by managers only, like every updateItem change (D-097). */
+    orderLink: orderLinkInputSchema.nullable().optional(),
     categoryId: autoIdSchema.nullable().optional(),
     supplierId: autoIdSchema.nullable().optional(),
     locationId: autoIdSchema.nullable().optional(),

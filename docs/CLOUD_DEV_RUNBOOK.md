@@ -739,6 +739,7 @@ pnpm dev:web:cloud
     - the item limit under parallel creates;
     - refusals for the outsider and for forged ID tokens;
     - the member list for managers only (D-096), from §16 on;
+    - the order link (D-097), from §17 on;
     - `adjustStock` from two users at once (D-083);
     - a manager correcting an employee's change (D-091);
     - one forced `integrityCheck` run (D-092), from §14 on.
@@ -763,7 +764,7 @@ pnpm dev:web:cloud
    node scripts/operator/dist/cloud-check-items.mjs --project pilotbin-dev
    ```
    It asks twice, without echoing, for a password for the three throwaway accounts (at least 10 characters). Use a new one; it is never stored.
-3. **Read the result:** one `PASS` or `FAIL` line per check, fifteen in all (twelve before §14, fourteen before §16: line 11 is new there).
+3. **Read the result:** one `PASS` or `FAIL` line per check, eighteen in all (twelve before §14, fourteen before §16, fifteen before §17: lines 12–14 are new there).
    1. **Setup:** App Check token, three accounts, two companies, an employee by invite.
    2. **Create:** a manager and an employee create items. Stock levels from an employee are refused with `STOCK_LEVELS_MANAGERS_ONLY`, and nothing is written.
    3. **SKU clash:** a live SKU is `SKU_TAKEN`, and an archived one `SKU_TAKEN_ARCHIVED`, in any case.
@@ -786,7 +787,10 @@ pnpm dev:web:cloud
    9. **Another company's member:** the outsider reads no item, list or movement of company A (403), but does read their own company.
    10. **Forged ID tokens:** the outsider's token rewritten to claim the manager's uid, and the same claims unsigned. Neither reads an item, a list or a movement, and `getEntitlement` refuses them (401).
    11. **The member list (D-096):** the employee reads their own member document (the control), and is refused (403) the manager's document and the list; the manager lists the members. Details: `(reads-allowed)` (the old rules are still deployed: §16.1), `(control-refused)`, `(httpStatus=N)`.
-   12. **`adjustStock` from two users at once:**
+   12. **Order link, create (D-097):** the employee creates "Link ink" with ` HTTPS://www.Example.com/ink ` (spaces and capitals on purpose). It must be stored as `https://www.example.com/ink`, and the item's one audit entry must say `orderLink: added` and not contain the address. Details: `(link-not-normalised)` (the functions aren't redeployed: §17.1), `(link-in-audit)`.
+   13. **Order link, unsafe:** a `javascript:` link is refused with `INVALID_INPUT`, both on a new item (no item is created) and on the manager's edit of "Link ink" (its link is unchanged). `(writes-allowed)` means one went through.
+   14. **Order link, employee:** the employee changing "Link ink"'s link, then clearing it, is refused with `PERMISSION_DENIED` each time, and the link is unchanged.
+   15. **`adjustStock` from two users at once:**
        - the manager and the employee each use 1, six times, at the same time, on an item at 20 with a minimum of 10;
        - exactly 8 must be left;
        - the 12 movements must form one unbroken chain from 20 to 8;
@@ -794,24 +798,24 @@ pnpm dev:web:cloud
        - one of the changes carries a note (D-086): it must be on exactly that movement, and in no event or audit entry.
 
        Before this, the check lifts its own item-limit override from line 7.
-   13. **Correcting a change (D-091):**
+   16. **Correcting a change (D-091):**
        - the employee uses 5 of a new item at 10;
        - the employee's own `correctMovement` on it is refused with `PERMISSION_DENIED`;
        - the manager corrects it to "used 3": applied once, the quantity is 7;
        - the same submission sent again returns `applied: false` and the same correction;
        - a second correction (to "used 4") is refused with `ALREADY_CORRECTED`;
        - the quantity is still 7, the item has exactly three movements, and the correction is `+2`, by the manager, pointing at the employee's change, with its note.
-   14. **The integrity job, forced once (D-092):**
+   17. **The integrity job, forced once (D-092):**
        - the check creates one more item at 4, then sets its quantity to 5 with the Admin SDK: drift on purpose, in its own company only;
        - it forces the job (`gcloud scheduler jobs run`, through the API) and reads the job's log lines from that moment;
        - **PASS** when a run reports that item (one ERROR line), reports no other item of the test company, and failed no company. Every other item there was changed only through the callables, so this also proves they match their movements under the real index.
        - The job only reads: forcing it is one extra run over `pilotbin-dev`. Drift in someone else's company on `pilotbin-dev` doesn't fail the check (the job's ERROR lines for it are still worth reading).
        - If the drift alert (§10) is set up on `pilotbin-dev`, it fires once for this run. That's expected.
-   15. **Cleanup:** both test companies and the three accounts are deleted.
+   18. **Cleanup:** both test companies and the three accounts are deleted.
 
    - Exit code 0 only if every line is `PASS`.
    - A `FAIL` detail comes from the closed allowlist (`scripts/lib/check-detail.mjs`), e.g. `(index-building)`, `(wrong-results)`, `(wins=2)`, `(quantity=9)`, `(chain-broken)`, `(note-leaked)`, `(httpStatus=403)`, `(PLAN_LIMIT_EXCEEDED)`.
-   - **Line 14's details:** `(failed=N)` (a company couldn't be checked: usually the `stockMovements (itemId, delta)` index isn't built, see §14.1), `(false-mismatch)`, `(drift-not-reported)`, `(no-integrity-run-log)` (no run line in 8 minutes: check the scheduler job), `(logs-throttled)`, `(scheduler-run)` or `(httpStatus=404)` (the job doesn't exist yet: the functions aren't deployed).
+   - **Line 17's details:** `(failed=N)` (a company couldn't be checked: usually the `stockMovements (itemId, delta)` index isn't built, see §14.1), `(false-mismatch)`, `(drift-not-reported)`, `(no-integrity-run-log)` (no run line in 8 minutes: check the scheduler job), `(logs-throttled)`, `(scheduler-run)` or `(httpStatus=404)` (the job doesn't exist yet: the functions aren't deployed).
    - **`(index-building)`:** go back to 13.1 and wait. **Anything else:** tell me the line.
 4. **Delete the debug token** afterwards (§9 step 5.A.5).
 5. **If cleanup printed `FAIL`:** delete what is left by hand:
@@ -1172,7 +1176,7 @@ pnpm exec firebase deploy --project dev --only firestore:rules
 
 ### 16.2 The items check
 
-Run §13.5. It prints **fifteen** lines; line 11 is the member list. `(reads-allowed)` there means the old rules are still deployed.
+Run §13.5. It prints **fifteen** lines (eighteen from §17 on); line 11 is the member list. `(reads-allowed)` there means the old rules are still deployed.
 
 ### 16.3 By hand, in the cloud-dev app (`pnpm dev:web:cloud`)
 
@@ -1184,3 +1188,32 @@ Run §13.5. It prints **fifteen** lines; line 11 is the member list. `(reads-all
 ### 16.4 Then tell me
 
 The items check's fifteen lines, and anything from 16.3 that looked wrong.
+
+## 17. The order link (D-097)
+
+The functions and the web app. **No rules, index or data change** (an item without an order link is unchanged). Run from the repo root after the commit is pushed; credentials as in §11 step 1.
+
+### 17.1 Functions
+
+```bash
+pnpm exec firebase deploy --project dev --only functions
+```
+- **Changed:** `createItem` and `updateItem` accept `orderLink` and check it; every other function is redeployed unchanged (the bundle is shared).
+- **App Engine or deletion prompts:** answer **No**, and tell me.
+- **Order:** the functions first. Until they are deployed, the new web app's Save with an order link is refused with "Some details aren't valid" (the old server doesn't know the field); without a link, nothing changes.
+
+### 17.2 The items check
+
+Run §13.5. It prints **eighteen** lines; lines 12–14 are the order link.
+
+### 17.3 By hand, in the cloud-dev app (`pnpm dev:web:cloud`)
+
+1. **As an employee,** Add item: the **Order link (optional)** field is right under Name, with its hint. Type `javascript:alert(1)` and Save: the message is under the field and the field has focus. Use a real shop page instead (e.g. an Amazon product page), starting quantity 0, and Save.
+2. **The item page:** "Out of stock", with **Where to order · amazon.ca** in the stock section, and **Order link: amazon.ca** in Details. Each opens the shop in a new tab. The full address shows nowhere on the page.
+3. **On a phone:** the same; the button is easy to tap, and the shop opens in the browser (or the shop's app) without leaving Pilotbin's tab.
+4. **As a manager,** Edit: change the link, then clear it; both save. The employee has no Edit.
+5. **Activity** (manager): the entries read "…added the item “…” (0 each) with an order link", then "…updated the item “…” and changed the order link" and "…removed the order link". The address never appears.
+
+### 17.4 Then tell me
+
+The items check's eighteen lines, and anything from 17.3 that looked wrong.

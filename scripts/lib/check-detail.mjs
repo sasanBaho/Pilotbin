@@ -119,6 +119,9 @@ export const FIXED_LABELS = Object.freeze([
   'note-leaked',
   // Corrections (D-091).
   'wrong-correction',
+  // The order link (D-097).
+  'link-not-normalised',
+  'link-in-audit',
   // Photos (D-094).
   'appcheck-not-enforced',
   'control-refused',
@@ -190,6 +193,9 @@ export const EXCEPTION_STEPS = Object.freeze([
   'outsider',
   'forged',
   'members',
+  'order-link-create',
+  'order-link-unsafe',
+  'order-link-employee',
   'stock',
   'correct',
   'integrity',

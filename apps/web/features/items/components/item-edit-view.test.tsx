@@ -147,6 +147,28 @@ describe('saving', () => {
     expect(state.replace).toHaveBeenCalledWith(itemPage);
   });
 
+  it('the order link (D-097): shown, changed, or cleared with null', async () => {
+    state.update.mockResolvedValue({ version: 6, changed: true });
+    state.data = ready({ orderLink: 'https://www.amazon.ca/dp/B0123' });
+    const changed = renderView();
+    const field = screen.getByLabelText<HTMLInputElement>('Order link (optional)');
+    expect(field.value).toBe('https://www.amazon.ca/dp/B0123');
+    fireEvent.change(field, { target: { value: 'https://shop.example.com/ink' } });
+    await save();
+    expect(state.update).toHaveBeenLastCalledWith(
+      C,
+      ID,
+      5,
+      { orderLink: 'https://shop.example.com/ink' },
+      false,
+    );
+    changed.unmount();
+    renderView();
+    fireEvent.change(screen.getByLabelText('Order link (optional)'), { target: { value: ' ' } });
+    await save();
+    expect(state.update).toHaveBeenLastCalledWith(C, ID, 5, { orderLink: null }, false);
+  });
+
   it('a unit change after recorded stock asks first, then saves with the confirmation', async () => {
     state.update
       .mockRejectedValueOnce(new Error('UNIT_CHANGE_NEEDS_CONFIRMATION [400]'))

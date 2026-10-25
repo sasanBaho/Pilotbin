@@ -205,3 +205,52 @@ describe('what an edit sends', () => {
     });
   });
 });
+
+describe('the order link (D-097)', () => {
+  const LINK = 'https://www.amazon.ca/dp/B0123';
+
+  it('optional; checked with the shared rule, in plain words', () => {
+    expect(check(draft({ orderLink: '' })).orderLink).toBeUndefined();
+    expect(check(draft({ orderLink: '   ' })).orderLink).toBeUndefined();
+    expect(check(draft({ orderLink: LINK })).orderLink).toBeUndefined();
+    expect(check(draft({ orderLink: 'javascript:alert(1)' })).orderLink).toBe(
+      'Use a full web address starting with https://',
+    );
+    expect(check(draft({ orderLink: 'amazon.ca/dp/1' })).orderLink).toBe(
+      'Use a full web address starting with https://',
+    );
+    expect(check(draft({ orderLink: 'https://a b.ca' })).orderLink).toBe(
+      'Remove the spaces from the address.',
+    );
+    expect(check(draft({ orderLink: 'https://me:pw@shop.ca' })).orderLink).toBe(
+      'Remove the username or password from the address.',
+    );
+    expect(check(draft({ orderLink: `https://shop.ca/${'a'.repeat(500)}` })).orderLink).toBe(
+      'Use at most 500 characters.',
+    );
+  });
+
+  it('sent on create when filled in, left out when blank', () => {
+    const fields = { fields: FIELDS, canSetLevels: true };
+    expect(toCreateItem(draft({ orderLink: LINK }), fields).orderLink).toBe(LINK);
+    expect(toCreateItem(draft({ orderLink: '  ' }), fields)).not.toHaveProperty('orderLink');
+  });
+
+  it('edit: added, changed, cleared with null, or not sent when unchanged', () => {
+    const stored = draft({ orderLink: LINK });
+    expect(toItemChanges(draft({ orderLink: LINK }), stored, FIELDS)).toBeNull();
+    expect(toItemChanges(draft({ orderLink: '' }), stored, FIELDS)).toEqual({ orderLink: null });
+    expect(toItemChanges(draft({ orderLink: 'https://shop.ca/x' }), stored, FIELDS)).toEqual({
+      orderLink: 'https://shop.ca/x',
+    });
+    expect(toItemChanges(draft({ orderLink: LINK }), draft(), FIELDS)).toEqual({ orderLink: LINK });
+  });
+
+  it('a stored item fills it in', () => {
+    const stored = { name: 'Primer', unit: 'each', precision: 0, custom: {} };
+    const withLink = { ...stored, orderLink: LINK, minQuantity: null } as unknown as ItemDoc;
+    expect(draftFromItem(withLink, []).orderLink).toBe(LINK);
+    const without = { ...stored, minQuantity: null } as unknown as ItemDoc;
+    expect(draftFromItem(without, []).orderLink).toBe('');
+  });
+});

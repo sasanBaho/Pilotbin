@@ -45,9 +45,9 @@ Pilotbin has **exactly two product user types: Manager and Employee** (D-024). A
 | Send a **Follow-up** on their own still-pending low-stock report | ✅ | ✅ |
 | Record items **received** (adds to quantity, completes the order) | ✅ | ✅ |
 | View in-app notifications relevant to them | ✅ | ✅ |
-| Create items (without a minimum or reorder level) and categories (D-077) | ✅ | ✅ |
+| Create items (without a minimum or reorder level, with an optional order link) and categories (D-077, D-097) | ✅ | ✅ |
 | Add, replace and remove an item's photo, on an active item (D-094) | ✅ | ✅ |
-| Edit, archive and restore items; rename, archive and restore categories; create and manage suppliers, locations and custom fields | ❌ | ✅ |
+| Edit (including changing or clearing the order link, D-097), archive and restore items; rename, archive and restore categories; create and manage suppliers, locations and custom fields | ❌ | ✅ |
 | Configure minimum / reorder levels | ❌ | ✅ |
 | Mark an item **Ordered** with an arrival estimate; edit the estimate; reject/cancel requests; consolidate requests | ❌ | ✅ |
 | Import inventory from Excel/CSV | ❌ | ✅ |
@@ -180,7 +180,8 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 ### 5.4 Inventory items
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-INV-01 | Fields: name (required), optional SKU, description, category, photo, custom attributes, unit, quantity, minimum level, optional reorder target, optional supplier, optional location, status (active/archived). | M |
+| FR-INV-01 | Fields: name (required), optional SKU, description, category, photo, custom attributes, unit, quantity, minimum level, optional reorder target, optional supplier, optional location, optional order link, status (active/archived). | M |
+| FR-INV-01a | **Order link** (D-097): an optional `https://` address saying where to order the item when it runs out (e.g. a shop's product page), at most 500 characters, with no spaces and no username or password; anything else (`javascript:`, `data:`, `http:`…) is refused, by the form and the server alike. Any member may set it on a new item; only managers change or clear it on an existing one. The item page shows its host name (e.g. "amazon.ca") as a link in Details, and a **Where to order** button in the stock section when the item is Low or Out of stock; it opens in a new tab with no referrer. The app never fetches the address. | M |
 | FR-INV-02 | Quantities may be fractional; each item has a decimal **precision** (0–3). | M |
 | FR-INV-03 | Units come from a company list (up to 100), seeded from the platform default list (each, pair, box, pack, case, roll, kg, litre; D-049, D-070) and grown through the item form's "Other" (FR-INV-03a). Each unit has a label and a default decimal precision (0–3) that an item takes when it picks the unit; the item keeps its own precision afterwards. **No automatic unit conversion** between different units. | M |
 | FR-INV-03a | The item form's unit dropdown ends with an **"Other"** option. Choosing it shows a text box for a custom unit and asks for its precision (default 0). "Other" itself is never stored. The custom label is trimmed, at most 40 characters, contains no control characters, and is unique ignoring case (a label matching an existing unit uses that unit). The server adds it to the company's unit list in the same transaction as the item write, subject to the 100-unit cap (at the cap the write is refused and nothing is saved). Custom labels are sanitized on export (FR-LIFE-05). | M |

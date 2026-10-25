@@ -5,6 +5,7 @@ import {
   ITEM_NAME_MAX,
   MAX_QUANTITY,
   multilineTextSchema,
+  orderLinkInputSchema,
   selectableOptions,
   SKU_MAX,
   timestampSchema,
@@ -25,6 +26,8 @@ import {
  */
 export interface ItemDraft {
   name: string;
+  /** Where to order it (D-097); blank for none. */
+  orderLink: string;
   sku: string;
   description: string;
   categoryId: string;
@@ -44,6 +47,7 @@ export interface ItemDraft {
 
 export type ItemField =
   | 'name'
+  | 'orderLink'
   | 'sku'
   | 'description'
   | 'unit'
@@ -65,6 +69,7 @@ export function emptyDraft(
 ): ItemDraft {
   return {
     name: '',
+    orderLink: '',
     sku: '',
     description: '',
     categoryId: '',
@@ -94,6 +99,7 @@ export function draftFromItem(item: ItemDoc, fields: readonly FieldWithId[]): It
   }
   return {
     name: item.name,
+    orderLink: item.orderLink ?? '',
     sku: item.sku ?? '',
     description: item.description ?? '',
     categoryId: item.categoryId ?? '',
@@ -183,6 +189,10 @@ export function checkDraft(
   const errors: ItemErrors = {};
   const name = firstIssue(nameSchema.safeParse(draft.name));
   if (name !== undefined) errors.name = name === 'Required.' ? 'Give the item a name.' : name;
+  if (draft.orderLink.trim() !== '') {
+    const orderLink = firstIssue(orderLinkInputSchema.safeParse(draft.orderLink));
+    if (orderLink !== undefined) errors.orderLink = orderLink;
+  }
   if (draft.sku.trim() !== '') {
     const sku = firstIssue(skuSchema.safeParse(draft.sku));
     if (sku !== undefined) errors.sku = sku;
@@ -260,6 +270,7 @@ export function toCreateItem(
   const target = parseNumber(draft.reorderTarget);
   return {
     name: draft.name,
+    ...(draft.orderLink.trim() === '' ? {} : { orderLink: draft.orderLink }),
     ...(draft.sku.trim() === '' ? {} : { sku: draft.sku }),
     ...(draft.description.trim() === '' ? {} : { description: draft.description }),
     categoryId: draft.categoryId === '' ? null : draft.categoryId,
@@ -282,11 +293,12 @@ export function toItemChanges(
   fields: readonly FieldWithId[],
 ): UpdateItemInput['changes'] | null {
   const changes: Record<string, unknown> = {};
-  const text = (field: 'name' | 'sku' | 'description') => {
+  const text = (field: 'name' | 'orderLink' | 'sku' | 'description') => {
     if (draft[field].trim() === stored[field].trim()) return;
     changes[field] = draft[field].trim() === '' ? null : draft[field];
   };
   if (draft.name.trim() !== stored.name.trim()) changes['name'] = draft.name;
+  text('orderLink');
   text('sku');
   text('description');
   for (const field of ['categoryId', 'supplierId', 'locationId'] as const) {

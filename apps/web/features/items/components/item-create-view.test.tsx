@@ -224,6 +224,49 @@ describe('errors', () => {
   });
 });
 
+describe('the order link (D-097)', () => {
+  it('directly under Name, optional, saying what it is for', () => {
+    const { container } = renderView('employee');
+    const inputs = [...container.querySelectorAll('input')].map(
+      (input) => container.querySelector(`label[for="${input.id}"]`)?.textContent,
+    );
+    expect(inputs.slice(0, 3)).toEqual(['Name', 'Order link (optional)', 'SKU (optional)']);
+    const field = screen.getByLabelText('Order link (optional)');
+    expect(field.getAttribute('type')).toBe('url');
+    expect(field.getAttribute('maxlength')).toBeNull();
+    expect(screen.getByText(/Where to order this when it runs out/).id).toBe(
+      field.getAttribute('aria-describedby'),
+    );
+  });
+
+  it('an employee sends it with a new item', async () => {
+    state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
+    renderView('employee');
+    type('Name', 'Primer');
+    type('Order link (optional)', 'https://www.amazon.ca/dp/B0123');
+    type(/^Width/, '1');
+    await save();
+    expect(state.createItem).toHaveBeenCalledWith(
+      C,
+      expect.any(String),
+      expect.objectContaining({ orderLink: 'https://www.amazon.ca/dp/B0123' }),
+    );
+  });
+
+  it('a javascript: address is refused under the field, with focus; nothing is sent', async () => {
+    renderView();
+    type('Name', 'Primer');
+    type('Order link (optional)', 'javascript:alert(1)');
+    type(/^Width/, '1');
+    await save();
+    expect(state.createItem).not.toHaveBeenCalled();
+    expect(screen.getByText('Use a full web address starting with https://')).toBeTruthy();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText('Order link (optional)'));
+    });
+  });
+});
+
 describe('the unit and the category', () => {
   it('"Other…" asks for a label and decimals; the item is sent with it', async () => {
     state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });

@@ -4,6 +4,7 @@ import { PHOTO_MAX_BYTES, PHOTO_MAX_SIDE } from '../constants/photos';
 import { fitsPrecision, MAX_QUANTITY, type Precision } from '../quantity/precision';
 import { precisionSchema, timestampSchema, uidSchema, unitLabelSchema } from './common';
 import { boundedTextSchema } from './company-profile';
+import { orderLinkStoredSchema } from './order-link';
 
 /**
  * Reference data and items (Phase 3, DATABASE_SCHEMA §3.8–3.10, D-072). Every document is strict
@@ -258,6 +259,8 @@ export const itemDocSchema = z
     sku: boundedTextSchema(1, SKU_MAX).optional(),
     skuLower: z.string().optional(),
     description: multilineTextSchema(2000).optional(),
+    /** Where to order it (D-097): an https address in its normalised form; never fetched. */
+    orderLink: orderLinkStoredSchema.optional(),
     categoryId: optionalRefSchema,
     supplierId: optionalRefSchema,
     locationId: optionalRefSchema,

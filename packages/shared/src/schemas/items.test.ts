@@ -63,6 +63,37 @@ describe('createItem input', () => {
   });
 });
 
+describe('the order link (D-097)', () => {
+  it('createItem: optional, normalised, and checked by the shared rule', () => {
+    const parsed = createItemInputSchema.parse({
+      companyId,
+      requestId,
+      item: item({ orderLink: ' HTTPS://Shop.Example.com/x ' }),
+    });
+    expect(parsed.item.orderLink).toBe('https://shop.example.com/x');
+    expect(create()).toBe(true);
+    for (const orderLink of [
+      'javascript:alert(1)',
+      'data:text/html,x',
+      'http://shop.example.com/',
+      'https://u:p@shop.example.com/',
+      'https://shop.example.com/a b',
+      `https://shop.example.com/${'a'.repeat(500)}`,
+      null,
+      '',
+    ]) {
+      expect(create({ orderLink }), String(orderLink)).toBe(false);
+    }
+  });
+
+  it('updateItem: changed, or cleared with null; the same rule', () => {
+    expect(update({ orderLink: 'https://shop.example.com/x' })).toBe(true);
+    expect(update({ orderLink: null })).toBe(true);
+    expect(update({ orderLink: 'javascript:alert(1)' })).toBe(false);
+    expect(update({ orderLink: '' })).toBe(false);
+  });
+});
+
 describe('updateItem input', () => {
   it('never takes a quantity; confirmUnitChange is only ever true', () => {
     expect(update({ quantity: 3 })).toBe(false);

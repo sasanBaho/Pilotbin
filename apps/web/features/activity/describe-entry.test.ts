@@ -346,6 +346,36 @@ describe('items (D-075)', () => {
       entry('item.updated', { name: 'Primer', changedFields: 'minQuantity,custom' }),
       'Alice Manager | updated the item “Primer”: minimum and custom fields',
     ],
+    // The order link (D-097): what happened to it, never the address.
+    [
+      entry('item.created', { name: 'Ink', unit: 'each', quantity: 0, orderLink: 'added' }),
+      'Alice Manager | added the item “Ink” (0 each) with an order link',
+    ],
+    [
+      entry('item.updated', { name: 'Ink', changedFields: 'orderLink', orderLink: 'added' }),
+      'Alice Manager | updated the item “Ink” and added an order link',
+    ],
+    [
+      entry('item.updated', { name: 'Ink', changedFields: 'orderLink', orderLink: 'changed' }),
+      'Alice Manager | updated the item “Ink” and changed the order link',
+    ],
+    [
+      entry('item.updated', {
+        name: 'Ink',
+        changedFields: 'orderLink,minQuantity',
+        orderLink: 'removed',
+      }),
+      'Alice Manager | updated the item “Ink”, removed the order link and updated minimum',
+    ],
+    // An unknown value, or a URL that somehow got there, is never shown.
+    [
+      entry('item.updated', {
+        name: 'Ink',
+        changedFields: 'orderLink',
+        orderLink: 'https://evil.example/',
+      }),
+      'Alice Manager | updated the item “Ink”',
+    ],
     [entry('item.archived', { name: 'Primer' }), 'Alice Manager | archived the item “Primer”'],
     [entry('item.restored', { name: 'Primer' }), 'Alice Manager | restored the item “Primer”'],
     [

@@ -302,6 +302,8 @@ The 4b description below is kept for its history.
 
 Also: axe on every state; no sideways scroll; no request leaves for the network.
 
+**Implemented (2026-10-25):** journey 3, item form part, also covers the order link (D-097), at both widths: an employee's `javascript:` link is refused under the field with focus; a valid one is saved; the item at 0 shows **Where to order** in the stock section and the host in Details, both with `target="_blank"` and `rel="noopener noreferrer nofollow"`, and the full address appears nowhere as text; a manager clears it from Edit, and the audit holds `added` and `removed`, never the address.
+
 **Implemented (2026-10-25):** journey 6, the member list for managers only, in `tests/e2e/journey-6-members.e2e.test.ts` (D-096), at both widths:
 - a manager has Members in the navigation and sees the team with emails;
 - an employee's navigation is Items only. Opening the members address shows only "Only managers can manage members." A watcher installed before the page loads records whether a member's name, an email, "Team" or "Invite someone" ever appears (it never does), and no read is refused in the console (none is attempted);

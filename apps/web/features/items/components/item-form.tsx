@@ -70,7 +70,8 @@ export function ItemForm({
     if (failure !== null) alertRef.current?.focus();
   }, [failure]);
   const text = (
-    field: 'name' | 'sku' | 'description' | 'quantity' | 'minQuantity' | 'reorderTarget',
+    field:
+      'name' | 'orderLink' | 'sku' | 'description' | 'quantity' | 'minQuantity' | 'reorderTarget',
   ) => ({
     value: draft[field],
     error: errors[field],
@@ -128,6 +129,16 @@ export function ItemForm({
           maxLength={120}
           autoComplete="off"
           {...text('name')}
+        />
+        <TextField
+          label="Order link (optional)"
+          hint="Where to order this when it runs out, such as the shop’s page for it. Starts with https://"
+          type="url"
+          inputMode="url"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          {...text('orderLink')}
         />
         <TextField label="SKU (optional)" maxLength={64} autoComplete="off" {...text('sku')} />
         <TextArea label="Description (optional)" maxLength={2000} {...text('description')} />

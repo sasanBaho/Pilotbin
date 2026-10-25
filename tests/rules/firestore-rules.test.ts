@@ -17,6 +17,7 @@ import {
   collection,
   collectionGroup,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -567,6 +568,19 @@ describe('the member list is managers only (D-096)', () => {
     await assertSucceeds(read('alice', `${A}/alice`));
     await updateMembership(env, COMPANY_A, SEED_ACTORS.bob, { role: 'manager' });
     await assertSucceeds(list('bob', A));
+  });
+});
+
+describe('the order link is written only by the item callables (D-097)', () => {
+  it.each(['alice', 'bob'])("%s cannot set or clear an item's orderLink directly", async (name) => {
+    const db = (ACTORS[name] as Actor).context().firestore();
+    const path = `companies/${COMPANY_A}/items/entry1`;
+    await assertSucceeds(getDoc(doc(db, path)));
+    for (const orderLink of ['https://www.amazon.ca/dp/B0123', 'javascript:alert(1)']) {
+      await assertFails(updateDoc(doc(db, path), { orderLink }));
+      await assertFails(setDoc(doc(db, path), { orderLink }, { merge: true }));
+    }
+    await assertFails(updateDoc(doc(db, path), { orderLink: deleteField() }));
   });
 });
 

@@ -1556,6 +1556,40 @@ The owner's answers to the photos design note, in one message replacing the earl
   - **The E2E flash watcher:** a page that renders the team for one render, then the notice, **survived twice at first**. The watcher read the page's text when its callback ran (by then React had removed the list) and observed the root element, which doesn't exist yet when an init script runs. It now observes the document and reads each added node's own text; the same mutant is caught ("Team" seen), and the real page passes.
   - **The cloud check's verdict, all caught:** no control; the other document or the list not checked; any refusal status accepted; an allowed read not failed; the manager's list not required.
 
+### D-097 — An order link on items (owner, 2026-10-25)
+- **What:** an optional `orderLink` on an item: where to order it when it runs out, such as a shop's product page. The **Order link (optional)** field sits directly under Name on Add and Edit, with the hint "Where to order this when it runs out, such as the shop's page for it. Starts with https://".
+- **One rule, shared** (`packages/shared/src/schemas/order-link.ts`), used by the form and enforced by `createItem` and `updateItem`:
+  - spaces around it are trimmed;
+  - at most 500 characters, both as typed and once normalised (an IDN host in punycode or a percent-encoded path can grow);
+  - no whitespace or control character inside, checked before parsing, because the URL parser silently drops tabs and newlines;
+  - the text itself must start with `https://`, and contain no `\`: the parser alone would accept `https:x.com` and turn `\` into `/`;
+  - no username or password;
+  - stored as the URL parser's `href`, and an item document only accepts an address that is exactly its own normalised form;
+  - everything else is refused: `javascript:`, `data:`, `http:`, `mailto:`, a bare host, `//host`.
+- **Permissions (D-077):** any member sets it when creating an item; only managers change or clear it, which `updateItem` (managers only) already gives.
+- **Display:** in Details, an "Order link" row with the host (e.g. `amazon.ca`, `www.` dropped; punycode for an IDN, so a look-alike can't pass as another name); and a **Where to order · host** button in the stock section when the item is Low or Out of stock (not on an archived item). Both are `<a target="_blank" rel="noopener noreferrer nofollow">`, say "(opens in a new tab)" to screen readers, and re-check the address before it becomes an `href`. Never rendered as HTML; the full address isn't shown as text.
+- **Never fetched** by the server (no previews, no redirects followed).
+- **Audit, never the address:** `item.created` gets `orderLink: 'added'`; `item.updated` gets `changedFields` with `orderLink` and `orderLink: 'added' | 'changed' | 'removed'`. Activity says "…with an order link", "added an order link", "changed the order link", "removed the order link"; any other value is ignored. Not in events, movements or logs (the callable wrapper logs no input).
+- **Schema:** DATABASE_SCHEMA §3.10. Not queried, so no index.
+- **Duplicate** (slice C) copies it.
+- **Tests:**
+  - **the validator:** every refused shape above, control characters including NUL and a non-breaking space, Unicode paths and IDN hosts (`bücher.de`, `例え.jp`), 500 exactly, 501, a million characters, and an address that grows past 500 when normalised;
+  - **the schemas:** create, update (clearing with null) and the stored form;
+  - **the service:** stored, added, changed, removed, the same address again is no write, other edits keep it; the address is in no other document;
+  - **the callables (emulator):** an employee creates with a link (normalised); six unsafe shapes refused with `INVALID_INPUT` and nothing written; an employee's change or clear is `PERMISSION_DENIED`; the manager's `javascript:` is `INVALID_INPUT`; change and clear work; the audit holds added, changed, removed and the address is nowhere in audit, events or movements;
+  - **the rules:** no client (manager or employee) sets or clears `orderLink` directly;
+  - **the UI:** the field's place, hint and type; the error with focus; create and edit payloads; the item page's link, button and attributes for Low, Out, In stock and archived; a stored `javascript:` never becomes a link; Activity's wording;
+  - **E2E** (journey 3, item form part, both widths) and **cloud-check-items** lines 12–14 (runbook §13.5, §17).
+- **Mutation-checked, all 40 caught:**
+  - **the validator (12):** no trim, whitespace or control characters allowed, the `https://` prefix or backslash check removed, credentials (or a username alone) allowed, no length check after normalising, the raw text stored, the limit off by one, the stored form not compared, `www.` kept in the host;
+  - **schemas (2):** the create input unchecked, the update unable to clear;
+  - **the server (6):** not stored on create; the address in the create or update audit; the update ignoring it; clearing not deleting the field; "removed" reported as "changed";
+  - **the form (6):** not checked, not sent on create, never sent on edit, not filled from the item, moved below SKU, the hint dropped;
+  - **the page (7):** no `nofollow`, the same tab, the `href` not re-checked, the full address as text, the button when In stock, the button not when Out, no Details row;
+  - **Activity (2) and the cloud check's verdicts (5).**
+  - Three mutants first didn't apply (Prettier had reformatted the lines) and one was written wrongly (it didn't move the field); all four were redone and caught.
+  - **Equivalent, not run:** the `protocol === 'https:'` check after parsing, which the raw `https://` check already guarantees.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:

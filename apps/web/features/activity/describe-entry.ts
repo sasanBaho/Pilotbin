@@ -155,8 +155,8 @@ const ITEM_FIELD_LABELS: Record<string, string> = {
  * Items (D-075): "added the item “Primer” (5 each)", "renamed the item “Primer” to “Primer, 1 L”",
  * "changed the unit of the item “Primer” from litre to kg (confirmed; quantities not converted)",
  * "updated the item “Primer”: minimum and custom fields". Built only from `name`, `nameFrom`,
- * `sku*`, `unit*`, `quantity` and `changedFields`; descriptions and custom values are never in
- * the entry.
+ * `sku*`, `unit*`, `quantity`, `orderLink` (added, changed or removed) and `changedFields`;
+ * descriptions, custom values and order-link addresses are never in the entry.
  */
 function describeItem(verb: string, m: AuditEntryDoc['metadata']): string {
   const name = str(m['name']);
@@ -170,9 +170,10 @@ function describeItem(verb: string, m: AuditEntryDoc['metadata']): string {
   if (verb === 'created') {
     const quantity = num(m['quantity']);
     const unit = str(m['unit']);
+    const link = m['orderLink'] === 'added' ? ' with an order link' : '';
     return quantity !== undefined && unit !== undefined
-      ? `added ${the} (${String(quantity)} ${unit})`
-      : `added ${the}`;
+      ? `added ${the} (${String(quantity)} ${unit})${link}`
+      : `added ${the}${link}`;
   }
   const fields = (str(m['changedFields']) ?? '').split(',');
   const parts: string[] = [];
@@ -184,6 +185,13 @@ function describeItem(verb: string, m: AuditEntryDoc['metadata']): string {
     const skuTo = str(m['skuTo']);
     parts.push(skuTo === undefined ? 'removed its SKU' : `set its SKU to ${skuTo}`);
   }
+  // The order link (D-097): only what happened to it; the entry never holds the address.
+  const link = {
+    added: 'added an order link',
+    changed: 'changed the order link',
+    removed: 'removed the order link',
+  }[str(m['orderLink']) ?? ''];
+  if (fields.includes('orderLink') && link !== undefined) parts.push(link);
   const unitFrom = str(m['unitFrom']);
   const unitTo = str(m['unitTo']);
   if (fields.includes('unit') && unitFrom !== undefined && unitTo !== undefined) {
