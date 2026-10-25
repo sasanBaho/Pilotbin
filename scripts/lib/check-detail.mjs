@@ -275,6 +275,8 @@ export const EXCEPTION_KINDS = Object.freeze([
   ...HTTP_STATUSES.map((status) => `http-${String(status)}`),
   // Firebase Auth's reasons behind `auth/internal-error`.
   ...AUTH_SERVER_REASONS,
+  // Local credentials without a quota project (see QUOTA_PROJECT_MISSING).
+  'adc-quota-project-missing',
   // Error classes.
   'Error',
   'TypeError',
@@ -292,6 +294,25 @@ export const EXCEPTION_KINDS = Object.freeze([
   'ZodError',
 ]);
 
+/**
+ * Google's answer when the owner's Application Default Credentials have no quota project, which
+ * the Identity Toolkit API (Auth) requires: HTTP 403, reported by the Admin SDK only as
+ * `auth/internal-error`. Seen on pilotbin-dev, 2026-10-24. Either marker is enough.
+ */
+const QUOTA_PROJECT_MISSING = [
+  'requires a quota project',
+  'docs/authentication/adc-troubleshooting/user-creds',
+];
+
+/**
+ * The fix, printed on the line after a FAIL whose exception kind has one: fixed text only.
+ * Runbook §11 step 1.
+ */
+export const EXCEPTION_FIXES = Object.freeze({
+  'adc-quota-project-missing':
+    'fix: your local credentials have no quota project. Run: gcloud auth application-default set-quota-project pilotbin-dev',
+});
+
 /** A CHECKS key (`uploadAppCheck`) as a step (`upload-app-check`). */
 export function stepOf(key) {
   return typeof key === 'string' ? key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`) : '';
@@ -306,8 +327,11 @@ const listedKind = (value) => (EXCEPTION_KINDS.includes(value) ? value : undefin
  */
 export function errorKind(error) {
   const e = error !== null && typeof error === 'object' ? error : {};
-  // The Admin SDK's catch-all: Firebase Auth's reason, if it is one of the listed codes.
+  // The Admin SDK's catch-all: a missing quota project, or Firebase Auth's reason if listed.
   if (e.code === 'auth/internal-error' && typeof e.message === 'string') {
+    if (QUOTA_PROJECT_MISSING.some((marker) => e.message.includes(marker))) {
+      return 'adc-quota-project-missing';
+    }
     const reason = (e.message.match(/[A-Z][A-Z_]{3,}/g) ?? []).find((token) =>
       AUTH_SERVER_REASONS.includes(token),
     );
@@ -380,7 +404,14 @@ export function isAllowedDetail(detail) {
   );
 }
 
-/** `FAIL <check> (<detail>)`; a detail outside the allowlist prints as `unlisted`. */
+/**
+ * `FAIL <check> (<detail>)`; a detail outside the allowlist prints as `unlisted`. An exception
+ * whose kind has a known fix gets it on the next line (EXCEPTION_FIXES, fixed text).
+ */
 export function failLine(check, detail) {
-  return `FAIL ${check} (${isAllowedDetail(detail) ? detail : 'unlisted'})`;
+  const shown = isAllowedDetail(detail) ? detail : 'unlisted';
+  const kind = /^exception:[a-z-]+:([A-Za-z0-9_/-]+)$/.exec(shown)?.[1];
+  const fix =
+    kind !== undefined && Object.hasOwn(EXCEPTION_FIXES, kind) ? EXCEPTION_FIXES[kind] : undefined;
+  return `FAIL ${check} (${shown})${fix === undefined ? '' : `\n  ${fix}`}`;
 }

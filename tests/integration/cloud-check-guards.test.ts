@@ -11,6 +11,7 @@ import {
   ERROR_CODES,
   AUTH_SERVER_REASONS,
   errorKind,
+  EXCEPTION_FIXES,
   EXCEPTION_KINDS,
   EXCEPTION_STEPS,
   exceptionDetail,
@@ -336,7 +337,13 @@ describe('FAIL details: a closed allowlist (scripts/lib/check-detail.mjs)', () =
         'unlisted',
       ]
         .map(escape)
-        .join('|')}):(${[...EXCEPTION_KINDS, 'unlisted'].map(escape).join('|')}))\\)$`,
+        .join(
+          '|',
+        )}):(${[...EXCEPTION_KINDS, 'unlisted'].map(escape).join('|')}))\\)(\\n  (${Object.values(
+        EXCEPTION_FIXES,
+      )
+        .map((f) => f.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&'))
+        .join('|')}))?$`,
     );
     const alphabet = 'AZaz09_-.:/#=@ ()\n\u202e{}"\'' + ERROR_CODES.join('') + COUNT_NAMES.join('');
     let seed = 42;
@@ -502,6 +509,54 @@ describe('exception details: where and what kind, never the message (scripts/lib
     expect(
       errorKind(Object.assign(new Error('EMAIL_EXISTS'), { code: 'auth/invalid-password' })),
     ).toBe('auth/invalid-password');
+  });
+
+  it('local credentials without a quota project: a fixed label, and the fix on the next line', () => {
+    // As Google answers (HTTP 403) and the Admin SDK reports it, beside an email and a token.
+    const quota = Object.assign(
+      new Error(
+        `An internal error has occurred. Raw server response: "{"error":{"code":403,"message":"Your application is authenticating by using local Application Default Credentials. The identitytoolkit.googleapis.com API requires a quota project, which is not set by default. To learn how to set your quota project, see https://cloud.google.com/docs/authentication/adc-troubleshooting/user-creds ."}}" ${EMAIL} ${TOKEN}`,
+      ),
+      { code: 'auth/internal-error', name: 'FirebaseAuthError' },
+    );
+    const detail = exceptionDetail('create-accounts', quota);
+    expect(detail).toBe('exception:create-accounts:adc-quota-project-missing');
+    expect(failLine('setup', detail)).toBe(
+      'FAIL setup (exception:create-accounts:adc-quota-project-missing)\n  fix: your local credentials have no quota project. Run: gcloud auth application-default set-quota-project pilotbin-dev',
+    );
+    // Either marker alone is enough (the diagnostic saw only the link).
+    for (const text of [
+      'see https://cloud.google.com/docs/authentication/adc-troubleshooting/user-creds .',
+      'The identitytoolkit.googleapis.com API requires a quota project, which is not set by default.',
+    ]) {
+      expect(errorKind(Object.assign(new Error(text), { code: 'auth/internal-error' }))).toBe(
+        'adc-quota-project-missing',
+      );
+    }
+    // Only behind auth/internal-error: the same text on another error is not read.
+    const other = Object.assign(new TypeError('requires a quota project'), { code: 'ECONNRESET' });
+    expect(errorKind(other)).toBe('ECONNRESET');
+    // It wins over an Auth reason in the same text.
+    expect(
+      errorKind(
+        Object.assign(new Error('PERMISSION_DENIED: requires a quota project'), {
+          code: 'auth/internal-error',
+        }),
+      ),
+    ).toBe('adc-quota-project-missing');
+  });
+
+  it('only listed kinds get a fix line, and the fix line is fixed text', () => {
+    expect(Object.keys(EXCEPTION_FIXES)).toEqual(['adc-quota-project-missing']);
+    for (const kind of Object.keys(EXCEPTION_FIXES)) expect(EXCEPTION_KINDS).toContain(kind);
+    for (const kind of EXCEPTION_KINDS.filter((k) => !Object.hasOwn(EXCEPTION_FIXES, k))) {
+      expect(failLine('setup', `exception:sign-in:${kind}`)).not.toContain('\n');
+    }
+    // An unlisted detail that merely names the kind gets no fix line.
+    expect(failLine('setup', 'adc-quota-project-missing')).toBe('FAIL setup (unlisted)');
+    for (const fix of Object.values(EXCEPTION_FIXES)) {
+      expect(fix).not.toMatch(/@|https?:|[A-Za-z0-9_-]{30,}/);
+    }
   });
 
   it('the reason list holds only uppercase Firebase reason codes', () => {

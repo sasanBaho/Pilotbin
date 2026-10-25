@@ -6,6 +6,7 @@ export declare const UNLISTED: readonly string[];
 export declare const EXCEPTION_STEPS: readonly string[];
 export declare const EXCEPTION_KINDS: readonly string[];
 export declare const AUTH_SERVER_REASONS: readonly string[];
+export declare const EXCEPTION_FIXES: Readonly<Record<string, string>>;
 export declare function stepOf(key: unknown): string;
 export declare function errorKind(error: unknown): string;
 export declare function exceptionDetail(step: unknown, error: unknown): string;
