@@ -144,6 +144,11 @@ pnpm test:e2e                          # E2E journeys: builds the site for the T
 **Opening the dev server from a phone (`DEV_ALLOWED_ORIGINS`):** Next.js blocks other hosts from the dev server's development resources. To open it from a phone on the same network, set `DEV_ALLOWED_ORIGINS` to a comma-separated list of the hosts the phone uses, such as your computer's LAN address or a `*.local` name. Set it in the shell or in `apps/web/.env.local` (gitignored), then restart `pnpm dev:web` (or `dev:web:cloud`). The dev server already listens on your network address; its start-up lines show it as **Network**.
 - **Dev server only:** `apps/web/next.config.ts` passes the hosts to `allowedDevOrigins` only for the dev server, and only when the variable is set. Builds and the static export ignore it (tested in `apps/web/next-config.test.ts`).
 - **Never commit a hostname or address:** keep the value in your shell or your local env file.
+- **App Check on the phone (cloud-dev mode, D-095):** at a LAN address the phone can't get an App Check token (the reCAPTCHA key allows only `localhost`). For a phone test, use a **debug token**:
+  1. **Register it:** Firebase console → App Check → Apps → the web app → ⋮ → **Manage debug tokens** → **Add debug token**. Name it `phone-test <date>`, generate the value, and copy it.
+  2. **Store it only in `apps/web/.env.cloud.local`** (git-ignored), as `NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN=<the value>`. It is a credential: never in `.env.local`, the shell profile, a commit or a chat.
+  3. **Restart** `pnpm dev:web:cloud`. The dev server (only) passes it to the App Check SDK before App Check starts. Builds never contain it, and the app refuses it for any project but `pilotbin-dev`.
+  4. **Afterwards:** delete the token in the console (same page) and remove the line from `apps/web/.env.cloud.local`.
 
 `test:emulators` runs `tests/rules` and `tests/integration` together for now, and leaves the Firestore rules coverage report in `coverage/rules/` (open `firestore-rules-coverage.html`; CI archives the folder, D-052); split into `test:rules`/`test:integration` once the suites are large enough to warrant it.
 

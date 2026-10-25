@@ -32,6 +32,9 @@ if (typeof PROJECT !== 'string' || !PROJECT.startsWith('demo-') || PROJECT === p
 const names = [...read('apps/web/env.d.ts').matchAll(/readonly (NEXT_PUBLIC_[A-Z0-9_]+)\?:/g)].map(
   (m) => m[1],
 );
+/** A fake debug token (UUID-shaped), only ever used to prove builds drop it (D-095). */
+const DEBUG_TOKEN_SENTINEL = '00000000-0000-4000-8000-00000000d095';
+
 const values = {
   NEXT_PUBLIC_APP_ENV: 'local',
   NEXT_PUBLIC_USE_EMULATORS: 'true',
@@ -45,6 +48,9 @@ const values = {
   NEXT_PUBLIC_EMULATOR_FIRESTORE_PORT: String(emulators.firestore.port),
   NEXT_PUBLIC_EMULATOR_FUNCTIONS_PORT: String(emulators.functions.port),
   NEXT_PUBLIC_EMULATOR_STORAGE_PORT: String(emulators.storage.port),
+  // D-095: the build is made WITH an App Check debug token set. A production build must drop the
+  // development-only code that reads it; the checks after the build fail if anything is left.
+  NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN: DEBUG_TOKEN_SENTINEL,
 };
 for (const name of Object.keys(values)) {
   if (!names.includes(name))
@@ -79,6 +85,24 @@ const walk = (dir) => {
 };
 walk(join(REPO, 'apps/web/out'));
 const site = files.map((f) => readFileSync(f, 'utf8')).join('\n');
+// D-095: no development-only App Check debug path in a production build. Firebase's own App
+// Check SDK reads self.FIREBASE_APPCHECK_DEBUG_TOKEN in every build; nothing may assign it, and
+// neither the token nor our guard's messages may be there.
+for (const [label, found] of [
+  ['the debug token value', site.includes(DEBUG_TOKEN_SENTINEL)],
+  [
+    'an assignment to FIREBASE_APPCHECK_DEBUG_TOKEN',
+    /FIREBASE_APPCHECK_DEBUG_TOKEN\s*=(?!=)/.test(site),
+  ],
+  [
+    'the debug-token guard',
+    /only for cloud-dev mode|only allowed for pilotbin-dev|debug token is malformed/.test(site),
+  ],
+]) {
+  if (found) throw new Error(`E2E refuses to run: the production build contains ${label} (D-095).`);
+}
+console.log('run-e2e: the production build holds no App Check debug path or token (D-095)');
+
 const otherProjects = Object.values(projects).filter(
   (p) => p !== PROJECT && !p.startsWith('demo-'),
 );

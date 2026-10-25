@@ -87,3 +87,33 @@ export function resolveFirebaseSetup(env: PublicEnv): FirebaseSetup {
     appCheck: { siteKey: env.appCheckSiteKey },
   };
 }
+
+/** The only project an App Check debug token may be used with (development, D-095). */
+export const DEBUG_TOKEN_PROJECT = 'pilotbin-dev';
+const DEBUG_TOKEN_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Development only (D-095): the App Check debug token for the dev server on a phone, which can't
+ * pass reCAPTCHA at a LAN address. client.ts calls this only under `next dev`; production builds
+ * drop that code and never contain the token. Unset: nothing. Set: allowed only in cloud mode on
+ * pilotbin-dev with a debug token's shape; anything else is refused (fail closed), so it can never
+ * reach another project or the emulators.
+ */
+export function devAppCheckDebugToken(
+  value: string | undefined,
+  setup: FirebaseSetup,
+): string | undefined {
+  if (value === undefined || value === '') return undefined;
+  if (setup.emulators !== null || setup.appCheck === null) {
+    throw new FirebaseSetupError('An App Check debug token is only for cloud-dev mode');
+  }
+  if (setup.options.projectId !== DEBUG_TOKEN_PROJECT) {
+    throw new FirebaseSetupError(
+      `An App Check debug token is only allowed for ${DEBUG_TOKEN_PROJECT}`,
+    );
+  }
+  if (!DEBUG_TOKEN_PATTERN.test(value)) {
+    throw new FirebaseSetupError('The App Check debug token is malformed');
+  }
+  return value;
+}

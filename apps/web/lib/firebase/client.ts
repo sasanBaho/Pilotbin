@@ -6,7 +6,7 @@ import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase
 import { connectStorageEmulator, getStorage, type FirebaseStorage } from 'firebase/storage';
 
 import { readPublicEnv } from '../env';
-import { resolveFirebaseSetup, type FirebaseSetup } from './setup';
+import { devAppCheckDebugToken, resolveFirebaseSetup, type FirebaseSetup } from './setup';
 
 interface FirebaseClients {
   app: FirebaseApp;
@@ -24,6 +24,18 @@ function getClients(): FirebaseClients {
   if (clients) return clients;
   const setup = resolveFirebaseSetup(readPublicEnv());
   const app = getApps()[0] ?? initializeApp(setup.options);
+  // Development only (D-095): `next dev` replaces NODE_ENV with 'development', `next build` with
+  // 'production', so a build drops this whole block, the token's inlined value with it. Read
+  // nowhere else (not in lib/env.ts), so no build ever holds the token.
+  if (process.env.NODE_ENV === 'development') {
+    const debugToken = devAppCheckDebugToken(process.env.NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN, setup);
+    if (debugToken !== undefined) {
+      // The App Check SDK reads this when initializeAppCheck runs, so it is set first.
+      (
+        self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string }
+      ).FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken;
+    }
+  }
   if (setup.appCheck) {
     initializeAppCheck(app, {
       provider: new ReCaptchaEnterpriseProvider(setup.appCheck.siteKey),

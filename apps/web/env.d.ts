@@ -15,6 +15,8 @@ declare namespace NodeJS {
     readonly NEXT_PUBLIC_EMULATOR_FUNCTIONS_PORT?: string;
     readonly NEXT_PUBLIC_EMULATOR_STORAGE_PORT?: string;
     readonly NEXT_PUBLIC_APP_CHECK_SITE_KEY?: string;
+    /** Development only, a credential (D-095): read in lib/firebase/client.ts under next dev. */
+    readonly NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN?: string;
     readonly NEXT_PUBLIC_APP_URL?: string;
     readonly NEXT_PUBLIC_SUPPORT_EMAIL?: string;
   }

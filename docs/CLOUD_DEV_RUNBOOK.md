@@ -1093,7 +1093,28 @@ pnpm exec firebase functions:list --project dev
 
 ### 15.6 By hand on a real iPhone and an Android phone
 
-Use the cloud-dev app (§13.4) from the phone, at your computer's network address (`DEV_ALLOWED_ORIGINS`, ENVIRONMENT_SETUP §5). Test as an **employee**; repeat steps 1–2 as a **manager**.
+**Before the phone test (once per session, D-095).** The phone opens the cloud-dev server at your computer's network address. There, App Check can't use reCAPTCHA, which only allows `localhost`, so the dev server uses a registered **debug token** instead:
+1. **Register a debug token:** Firebase console → **App Check** → **Apps** → the web app → ⋮ → **Manage debug tokens** → **Add debug token**. Name it `phone-test <date>`, click **Generate token**, copy the value, and save.
+2. **Put it in `apps/web/.env.cloud.local`** (git-ignored), on its own line:
+   ```
+   NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN=<the value you copied>
+   ```
+   It is a credential: never in `.env.local`, a commit or a chat.
+3. **Find your computer's network address:**
+   ```bash
+   ipconfig getifaddr en0
+   ```
+   (Wi-Fi on a Mac; it prints something like `192.168.1.23`).
+4. **Start the cloud-dev server, allowing that address:**
+   ```bash
+   DEV_ALLOWED_ORIGINS=<that address> pnpm dev:web:cloud
+   ```
+   Its start-up lines show a **Network** address, `http://<that address>:3000`.
+5. **On the phone,** on the same Wi-Fi, open `http://<that address>:3000` and sign in.
+   - If sign-in says the request is blocked (`API_KEY_HTTP_REFERRER_BLOCKED`), the `pilotbin-dev` browser API key restricts referrers. Add `http://<that address>:3000/*` to it for the test: Google Cloud console → APIs & Services → Credentials → the browser key. Remove it afterwards.
+   - If any call still fails with an App Check error, check that step 1's token is saved in the console and step 2's line matches it exactly. Then restart step 4.
+
+Then run the checks below. Test as an **employee**; repeat steps 1–2 as a **manager**.
 1. **Portrait from the camera:** **Add photo** offers the camera and the library. Take a portrait photo; it is upright on the item page and in the list.
 2. **Landscape from the camera:** upright too.
 3. **From the library:** a photo uploads.
@@ -1105,6 +1126,11 @@ Use the cloud-dev app (§13.4) from the phone, at your computer's network addres
 9. **Add item with a photo,** airplane mode during the photo: "Item saved, photo failed, try again." Reconnect, then **Try again**: one item, one photo.
 10. **Screen reader:** VoiceOver (iPhone) and TalkBack (Android) announce the upload progress and "Photo added."; the photo is read as the item's name.
 11. **Display:** dark mode, and large text with no clipped buttons.
+
+**After the phone test (always):**
+1. **Delete the debug token:** console → App Check → Apps → the web app → Manage debug tokens → delete `phone-test <date>`.
+2. **Remove the `NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN` line** from `apps/web/.env.cloud.local`, and restart or stop the dev server.
+3. **If you added the address to the API key's referrers** in step 5, remove it.
 
 ### 15.7 Then tell me
 

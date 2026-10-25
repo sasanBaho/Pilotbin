@@ -1514,6 +1514,24 @@ The owner's answers to the photos design note, in one message replacing the earl
   - **Check rules:** 404 counted as refused; the App Check verdict ignoring the control, or passing when served; the folder check ignoring extra files; the race ignoring staging leftovers or accepting a stranger's photo; Exif never found; the documented status changed.
 - **Not built:** the usage counter `meta/usage.storageBytes` is not maintained, since storage is bounded by `maxItems` × about 2.5 MB.
 
+### D-095 — An App Check debug token for the dev server on a phone (owner, 2026-10-24)
+- **Why:** the photo checks on a real phone (runbook §15.6) use the cloud-dev server at the computer's LAN address. There, App Check can't get a token: the reCAPTCHA Enterprise key allows only `localhost`, and an IP address can't be added to it. Every App Check-protected call then fails.
+- **Decision:** a development-only App Check debug mode in `apps/web/lib/firebase/client.ts`. When `NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN` is set and the code runs under the dev server (`process.env.NODE_ENV === 'development'`), it sets `self.FIREBASE_APPCHECK_DEBUG_TOKEN` to that value before `initializeAppCheck`. Everything else is unchanged.
+- **Builds never contain it:** `next build` replaces `NODE_ENV` with `'production'`, so the whole block (and the inlined value) is dropped. The token is read nowhere else; `lib/env.ts` doesn't read it (a test pins that).
+  - **Proof:** the E2E runner builds the static export **with a sentinel token set**, and refuses to run if the export holds the sentinel, any assignment to `FIREBASE_APPCHECK_DEBUG_TOKEN`, or the guard's messages.
+  - **What remains:** Firebase's own App Check SDK *reads* `self.FIREBASE_APPCHECK_DEBUG_TOKEN` in every build; nothing in a production build sets it.
+- **Only `pilotbin-dev`, only cloud-dev mode:** `devAppCheckDebugToken` (`lib/firebase/setup.ts`) refuses a set token in emulator mode, for any project but `pilotbin-dev`, or if it isn't shaped like a debug token. The app fails closed with a setup error.
+- **A credential, kept out of the repo:** the value goes only in `apps/web/.env.cloud.local` (git-ignored; `pnpm dev:web:cloud` reads every declared variable from that file only). `.env.example` lists it, marked as a credential.
+  - **Its life:** it is registered in the console (App Check → Apps → the web app → Manage debug tokens) for the phone test, and deleted there afterwards.
+- **Tests:**
+  - the guard: allowed only for `pilotbin-dev` in cloud mode with a token's shape; refused for other projects, the emulators and malformed values;
+  - the client: set before App Check starts under the dev server; never under `production` or `test`; refused before anything starts for another project;
+  - the build check above.
+- **Mutation-checked:**
+  - **caught:** any project allowed; any value accepted; the block running outside the dev server; the token set after `initializeAppCheck`; the guard skipped;
+  - **caught by the build check, each with its own message:** the development guard removed, and the token read outside the guard;
+  - **equivalent:** removing the emulator refusal, because emulator mode already requires a `demo-` project, which the project check refuses.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -1568,6 +1586,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-18 — D-042, D-043 added:** company routing in the query string (owner chose Spike B Variant B; FR-AUTH-05 updated); App Check provider.
 - **2026-10-19 — D-044, D-045 added:** emulator token-verification gap and runtime guard; Phase 1 task 2 design (wrapper pulled forward, `ensureProfile`, auth routes, dependency release-age rule).
 - **2026-10-19 — D-046 added:** Phase 1 task 3 (permission matrix, strict document schemas, collection registry).
+- **2026-10-24 — D-095 added:** a development-only App Check debug token for the cloud-dev server on a phone (never in builds; pilotbin-dev only).
 - **2026-10-24 — D-094 added:** item photos (every member; JPEG re-encoded in the browser, checked and stripped on the server; tokened URLs on the item; race guard; 7a built).
 - **2026-10-23 — D-093 added:** the "please confirm quantity" spec with the owner's answers (not built).
 - **2026-10-23 — D-092 added:** the daily integrity check (quantity vs the sum of movements; report-only).

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sdk = vi.hoisted(() => ({
@@ -96,6 +99,78 @@ describe('Firebase client wiring', () => {
     expect(sdk.connectAuthEmulator).not.toHaveBeenCalled();
     expect(sdk.connectFirestoreEmulator).not.toHaveBeenCalled();
     expect(sdk.connectFunctionsEmulator).not.toHaveBeenCalled();
+  });
+
+  describe('the App Check debug token (D-095): only under the dev server, only for pilotbin-dev', () => {
+    const TOKEN = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const cloud = (projectId = 'pilotbin-dev') => ({
+      NEXT_PUBLIC_APP_ENV: 'dev',
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: projectId,
+      NEXT_PUBLIC_USE_EMULATORS: 'false',
+      NEXT_PUBLIC_APP_CHECK_SITE_KEY: 'site-key',
+      NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN: TOKEN,
+    });
+    const debugGlobal = () =>
+      (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string }).FIREBASE_APPCHECK_DEBUG_TOKEN;
+    afterEach(() => {
+      delete (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string })
+        .FIREBASE_APPCHECK_DEBUG_TOKEN;
+    });
+
+    it('under the dev server: set on self before App Check starts', async () => {
+      stubEnv(cloud());
+      vi.stubEnv('NODE_ENV', 'development');
+      let atInit: string | undefined;
+      sdk.initializeAppCheck.mockImplementationOnce(() => {
+        atInit = debugGlobal();
+      });
+      const client = await loadClient();
+      client.getFirebaseAuth();
+      expect(atInit).toBe(TOKEN);
+      expect(sdk.initializeAppCheck).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['production', 'test'])(
+      'NODE_ENV=%s: never set, even with the variable',
+      async (mode) => {
+        stubEnv(cloud());
+        vi.stubEnv('NODE_ENV', mode);
+        const client = await loadClient();
+        client.getFirebaseAuth();
+        expect(debugGlobal()).toBeUndefined();
+        expect(sdk.initializeAppCheck).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('another project: refused under the dev server, before App Check or anything starts', async () => {
+      stubEnv(cloud('pilotbin-prod'));
+      vi.stubEnv('NODE_ENV', 'development');
+      const client = await loadClient();
+      expect(() => client.getFirebaseAuth()).toThrow(/only allowed for pilotbin-dev/);
+      expect(debugGlobal()).toBeUndefined();
+      expect(sdk.initializeAppCheck).not.toHaveBeenCalled();
+    });
+
+    it('unset: the dev server runs as before', async () => {
+      stubEnv({ ...cloud(), NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN: '' });
+      vi.stubEnv('NODE_ENV', 'development');
+      const client = await loadClient();
+      client.getFirebaseAuth();
+      expect(debugGlobal()).toBeUndefined();
+      expect(sdk.initializeAppCheck).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('the token is read only in client.ts, inside the development block, and not in lib/env.ts', () => {
+    const client = readFileSync(resolve(process.cwd(), 'lib/firebase/client.ts'), 'utf8');
+    const env = readFileSync(resolve(process.cwd(), 'lib/env.ts'), 'utf8');
+    const reads = client.match(/process\.env\.NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN/g) ?? [];
+    expect(reads).toHaveLength(1);
+    const block =
+      /if \(process\.env\.NODE_ENV === 'development'\) \{[\s\S]*?\n {2}\}/.exec(client)?.[0] ?? '';
+    expect(block).toContain('process.env.NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN');
+    expect(block).toContain('FIREBASE_APPCHECK_DEBUG_TOKEN');
+    expect(env).not.toContain('APP_CHECK_DEBUG_TOKEN');
   });
 
   it('fails closed when public config is missing', async () => {

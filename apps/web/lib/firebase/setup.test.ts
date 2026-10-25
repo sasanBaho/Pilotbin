@@ -4,7 +4,12 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import type { PublicEnv } from '../env';
-import { EMULATOR_PORTS, FirebaseSetupError, resolveFirebaseSetup } from './setup';
+import {
+  devAppCheckDebugToken,
+  EMULATOR_PORTS,
+  FirebaseSetupError,
+  resolveFirebaseSetup,
+} from './setup';
 
 const localEnv: PublicEnv = {
   appEnv: 'local',
@@ -111,4 +116,42 @@ describe('resolveFirebaseSetup', () => {
       expect(firebaseJson.emulators[name as keyof typeof EMULATOR_PORTS].port, name).toBe(port);
     }
   });
+});
+
+describe('devAppCheckDebugToken (D-095, development only)', () => {
+  const TOKEN = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const devSetup = () => resolveFirebaseSetup(cloudEnv);
+
+  it('unset or empty: nothing', () => {
+    expect(devAppCheckDebugToken(undefined, devSetup())).toBeUndefined();
+    expect(devAppCheckDebugToken('', devSetup())).toBeUndefined();
+  });
+
+  it('pilotbin-dev in cloud mode with a debug token: the token', () => {
+    expect(devAppCheckDebugToken(TOKEN, devSetup())).toBe(TOKEN);
+  });
+
+  it.each(['pilotbin-prod', 'pilotbin-staging', 'pilotbin-dev2', 'other-project'])(
+    'refused for %s: only pilotbin-dev',
+    (projectId) => {
+      const setup = resolveFirebaseSetup({
+        ...cloudEnv,
+        firebase: { ...cloudEnv.firebase, projectId },
+      });
+      expect(() => devAppCheckDebugToken(TOKEN, setup)).toThrow(FirebaseSetupError);
+    },
+  );
+
+  it('refused in emulator mode', () => {
+    expect(() => devAppCheckDebugToken(TOKEN, resolveFirebaseSetup(localEnv))).toThrow(
+      FirebaseSetupError,
+    );
+  });
+
+  it.each(['not-a-token', `${TOKEN} `, `${TOKEN}0`, 'debug'])(
+    'refused when malformed: %j',
+    (value) => {
+      expect(() => devAppCheckDebugToken(value, devSetup())).toThrow(FirebaseSetupError);
+    },
+  );
 });
