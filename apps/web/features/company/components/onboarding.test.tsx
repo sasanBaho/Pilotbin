@@ -107,9 +107,11 @@ describe('/onboarding/ (automatic routing)', () => {
     expect(
       screen.getByText('New companies include a free trial for first-time users.'),
     ).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeDefined();
     expect(state.replace).not.toHaveBeenCalled();
     await expectNoAxeViolations(container);
+    // The account menu (D-105): with no company yet, only Sign out.
+    fireEvent.click(screen.getByRole('button', { name: /^Account: / }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Sign out']);
   });
 
   it('one company: straight into it', async () => {
@@ -167,5 +169,30 @@ describe('/companies/ (the switcher)', () => {
     state.memberships = ready([]);
     render(<CompaniesPage />);
     expect(screen.getByLabelText('Company name')).toBeDefined();
+  });
+
+  it('?create=1 (the account menu, D-105) opens "Create another company", with focus on it', async () => {
+    window.history.pushState({}, '', '/companies/?create=1');
+    try {
+      state.memberships = ready([maple]);
+      render(<CompaniesPage />);
+      const toggle = screen.getByRole('button', { name: 'Cancel' });
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(screen.getByLabelText('Company name')).toBeDefined();
+      await waitFor(() => {
+        expect(document.activeElement?.textContent).toBe('Create another company');
+      });
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
+  it('without it, the section starts closed', () => {
+    state.memberships = ready([maple]);
+    render(<CompaniesPage />);
+    expect(
+      screen.getByRole('button', { name: 'Create another company' }).getAttribute('aria-expanded'),
+    ).toBe('false');
+    expect(screen.queryByLabelText('Company name')).toBeNull();
   });
 });

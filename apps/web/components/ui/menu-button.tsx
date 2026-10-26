@@ -2,7 +2,15 @@
 
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 
 import { Icon } from './icons';
 
@@ -18,7 +26,8 @@ export type MenuAction =
  *
  * With `text`, the button shows that word (a small text button, like the item page's "Photo",
  * D-099) instead of "⋯"; its accessible name still starts with it. `align` puts the menu under
- * the button's start or end edge.
+ * the button's start or end edge. With `face`, the button shows that instead (the account menu's
+ * initials, D-105), styled by `faceClassName`.
  */
 export function MenuButton({
   label,
@@ -29,6 +38,8 @@ export function MenuButton({
   align = 'end',
   disabled = false,
   buttonRef,
+  face,
+  faceClassName,
 }: {
   label: string;
   actions: readonly MenuAction[];
@@ -38,6 +49,9 @@ export function MenuButton({
   disabled?: boolean;
   /** The button, for a caller that moves focus back to it. */
   buttonRef?: RefObject<HTMLButtonElement | null>;
+  /** What the button shows, instead of "⋯" or `text`; its accessible name stays `label`. */
+  face?: ReactNode;
+  faceClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [first, setFirst] = useState<'first' | 'last'>('first');
@@ -116,12 +130,16 @@ export function MenuButton({
         }}
         onKeyDown={onButtonKey}
         className={
-          text === undefined
-            ? 'grid size-11 place-items-center rounded-control text-fg-muted hover:bg-surface-sunken hover:text-fg'
-            : 'inline-flex min-h-11 items-center gap-1 rounded-control px-3 text-sm font-semibold text-link hover:bg-surface-sunken disabled:text-disabled-fg'
+          face !== undefined
+            ? (faceClassName ?? 'inline-flex min-h-11 items-center gap-2 rounded-control px-1')
+            : text === undefined
+              ? 'grid size-11 place-items-center rounded-control text-fg-muted hover:bg-surface-sunken hover:text-fg'
+              : 'inline-flex min-h-11 items-center gap-1 rounded-control px-3 text-sm font-semibold text-link hover:bg-surface-sunken disabled:text-disabled-fg'
         }
       >
-        {text === undefined ? (
+        {face !== undefined ? (
+          face
+        ) : text === undefined ? (
           <Icon icon={MoreHorizontal} className="size-6" />
         ) : (
           <>

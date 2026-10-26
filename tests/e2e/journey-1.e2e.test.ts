@@ -182,8 +182,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 1 on %s', (name, viewport) => 
     await page.goto(`${site.url}/onboarding/`);
     await page.waitForURL(COMPANY_URL);
 
-    // Sign out; company pages then require sign-in again.
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    // Sign out, from the account menu (D-105); company pages then require sign-in again.
+    await page.getByRole('button', { name: /^Account: / }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
     await page.waitForURL((url) => url.pathname === '/login/');
     await page.goto(`${site.url}/c/dashboard/?company=${companyId}`);
     await page.waitForURL((url) => url.pathname === '/login/');

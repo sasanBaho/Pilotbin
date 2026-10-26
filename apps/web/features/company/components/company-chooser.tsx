@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../../components/ui/button';
 import { PageFrame } from '../../../components/ui/page-frame';
 import type { CompanyChoice } from '../queries/use-memberships';
-import { AccountActions } from './account-actions';
+import { AccountMenu } from './account-menu';
 import { CompanyPicker } from './company-picker';
 import { CreateCompanyForm } from './create-company-form';
 
@@ -21,7 +21,7 @@ export const INVITE_AGAIN_NOTE = 'Joining an existing company? Open your invite 
 /** No companies yet: the create form is the whole page. */
 export function CreateFirstCompany({ user }: { user: User }) {
   return (
-    <PageFrame title="Create your company" headerEnd={<AccountActions email={user.email} />}>
+    <PageFrame title="Create your company" headerEnd={<AccountMenu user={user} companies={[]} />}>
       <p className="text-fg">{INVITE_AGAIN_NOTE}</p>
       <p className="text-fg-muted">{TRIAL_NOTE}</p>
       <CreateCompanyForm user={user} hasCompanies={false} />
@@ -31,7 +31,12 @@ export function CreateFirstCompany({ user }: { user: User }) {
 
 /** One or more companies: the picker, with "Create another company" behind a disclosure. */
 export function CompanyChooser({ user, companies }: { user: User; companies: CompanyChoice[] }) {
-  const [creating, setCreating] = useState(false);
+  // "Create another company" in the account menu opens this page with the section open (D-105).
+  const [creating, setCreating] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('create') === '1',
+  );
   const headingRef = useRef<HTMLHeadingElement>(null);
   const sectionId = useId();
 
@@ -40,7 +45,10 @@ export function CompanyChooser({ user, companies }: { user: User; companies: Com
   }, [creating]);
 
   return (
-    <PageFrame title="Choose a company" headerEnd={<AccountActions email={user.email} />}>
+    <PageFrame
+      title="Choose a company"
+      headerEnd={<AccountMenu user={user} companies={companies} />}
+    >
       <CompanyPicker companies={companies} />
       <Button
         variant="secondary"

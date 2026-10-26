@@ -16,7 +16,8 @@ import { useAuth } from '../../auth/auth-provider';
 import { useActiveCompany } from '../company-context';
 import { EntitlementContext, useEntitlementLoader } from '../entitlement-context';
 import { useCompanyHeader } from '../queries/use-company-name';
-import { AccountActions } from './account-actions';
+import { useMemberships } from '../queries/use-memberships';
+import { AccountMenu } from './account-menu';
 import { BlockedScreen } from './blocked-screen';
 import { TrialBanner } from './trial-banner';
 
@@ -42,7 +43,8 @@ const isCurrent = (pathname: string | null, page: CompanyPage) =>
 export const HEADER_SLOT_ID = 'company-header-slot';
 
 /**
- * Every /c page (inside CompanyGate): the company name and switcher, the company navigation,
+ * Every /c page (inside CompanyGate): the company name (the switcher with two or more companies,
+ * D-105) and the account menu, the company navigation,
  * the trial banner, and the company's entitlement for the pages below (D-068). A blocked company
  * shows the suspended screen instead of the page, except a manager's members page, where they
  * may still remove members, revoke invites and leave (D-067 decision 1); everyone may leave from
@@ -52,6 +54,10 @@ export function CompanyShell({ children }: { children: ReactNode }) {
   const { companyId, role } = useActiveCompany();
   const header = useCompanyHeader(companyId);
   const auth = useAuth();
+  const user = auth.status === 'signed_in' ? auth.user : null;
+  // The person's companies: the header's switcher and the account menu (D-105).
+  const memberships = useMemberships(user?.uid ?? null);
+  const companies = memberships.state === 'ready' ? memberships.companies : null;
   const pathname = usePathname();
   const entitlement = useEntitlementLoader(companyId);
   const blocked = entitlement.entitlement.state === 'blocked';
@@ -64,20 +70,15 @@ export function CompanyShell({ children }: { children: ReactNode }) {
     <EntitlementContext value={entitlement}>
       <div className="flex min-h-screen flex-col">
         <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-navy px-4 py-3 lg:px-7">
-          <BrandMark company={header.name} />
+          <BrandMark
+            company={header.name}
+            switchHref={companies !== null && companies.length > 1 ? ROUTES.companies : undefined}
+          />
           <div
             id={HEADER_SLOT_ID}
             className="order-last w-full empty:hidden lg:order-none lg:w-auto lg:max-w-md lg:flex-1"
           />
-          <nav aria-label="Account" className="flex items-center gap-1">
-            <a
-              href={ROUTES.companies}
-              className="inline-flex min-h-11 items-center px-2 font-medium text-on-navy underline underline-offset-2"
-            >
-              Switch company
-            </a>
-            <AccountActions email={auth.status === 'signed_in' ? auth.user.email : null} />
-          </nav>
+          {user === null ? null : <AccountMenu user={user} companies={companies} />}
         </header>
         <TrialBanner entitlement={entitlement.entitlement} role={role} timeZone={header.timeZone} />
         <div className="flex flex-1">

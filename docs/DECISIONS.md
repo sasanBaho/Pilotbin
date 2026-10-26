@@ -1698,6 +1698,13 @@ The owner's answers to the photos design note, in one message replacing the earl
 - **Mutation-checked, 9, all caught:** the tab advice always, or never; no spam line; no countdown line; the button on during the countdown; the countdown frozen; no note on Create company; a verified tab ignoring the pending invite; the check-email page clearing the invite.
 - **Production:** Firebase's default sender lands in spam: a custom sender domain is on the production checklist (runbook §10).
 
+### D-105 — The header: the switcher only when useful, and an account menu (owner, 2026-10-26)
+- **The company name:** with one company, plain text under "Pilotbin", as before; with two or more, **the name is itself the switcher** (owner's choice of three): a link to `/companies/` with a chevron, named "<company>, switch company" for screen readers. The separate "Switch company" link is gone. While the person's company list is loading or can't be read, the plain name shows.
+- **The account menu** replaces the email and Sign out on the header (on the `/c` pages and on `/onboarding/` and `/companies/`): a 44 px button with the person's initials (and, from 640 px, their name), named "Account: <name>" (the email when there's no name). It is the existing menu button (D-098, WAI-ARIA menu pattern: Enter, Space or Arrow Down opens on the first item, the arrows, Home and End move, Escape closes and returns focus, Tab closes). It holds **My companies** (`/companies/`), **Create another company** (`/companies/?create=1`, which opens that section with focus on its heading) and **Sign out**. With no company yet, or while the list is unknown, only Sign out (the create form is then the page itself).
+- **The company list** (`/companies/`, `/onboarding/`) keeps every behaviour; only the header changes, plus `?create=1`.
+- **Cost:** the `/c` shell now listens to `users/{uid}/memberships` (one read per company on load, then changes only), which `/onboarding/` and `/companies/` already did.
+- **Tests:** the shell (one company: plain name, no link; two: the name is the link; loading, unreadable and empty lists: plain name and only Sign out; the menu by keyboard); the account menu (initials, its name, items for zero, unknown and some companies, Sign out); `/companies/?create=1`; E2E journey 11 at 390 px (touch) and 1280 px, light and dark; journey 1 signs out through the menu.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:

@@ -1,0 +1,203 @@
+import { mkdirSync } from 'node:fs';
+
+import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import type { Browser, BrowserContext, Page } from 'playwright-core';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { clearAuth } from '../support/auth-emulator';
+import { seedConfig } from '../support/config';
+import {
+  assertProjectIsDemo,
+  emulators,
+  PROJECT_ID,
+  readRepoFile,
+  REPO_ROOT,
+} from '../support/emulators';
+import { guardNetwork, launchChrome } from './support/browser';
+import {
+  axeViolations,
+  COMPANY_URL,
+  managerWithCompany,
+  pageWidths,
+  reviewShot,
+  signUpAndVerify,
+} from './support/journey';
+import { serveStaticSite } from './support/static-site';
+
+/**
+ * E2E journey 11: the header and the account menu (D-105), at 390 px (touch) and 1280 px, light
+ * and dark. One company: its name as plain text, no switcher. The account menu by keyboard (Enter
+ * opens on the first item, the arrows move, Escape returns focus) and by tap; "Create another
+ * company" opens the company list with the section open; with two companies the name is the link
+ * to the list. No company yet: the menu holds only Sign out. Real browser, real export, emulators.
+ */
+const VIEWPORTS = {
+  phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+  desktop: { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false },
+} as const;
+
+let env: RulesTestEnvironment;
+let site: { url: string; close: () => Promise<void> };
+let browser: Browser;
+
+beforeAll(async () => {
+  assertProjectIsDemo();
+  env = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: { ...emulators.firestore, rules: readRepoFile('firebase/firestore.rules') },
+  });
+  site = await serveStaticSite();
+  browser = await launchChrome();
+});
+
+afterAll(async () => {
+  await browser.close();
+  await site.close();
+  await env.cleanup();
+});
+
+describe.each(Object.entries(VIEWPORTS))('journey 11 (header, D-105) at %s', (name, device) => {
+  const contexts: BrowserContext[] = [];
+  const pages: Page[] = [];
+  let blocked: string[][] = [];
+
+  async function newPage(): Promise<Page> {
+    const context = await browser.newContext(device);
+    blocked.push(await guardNetwork(context));
+    contexts.push(context);
+    const page = await context.newPage();
+    pages.push(page);
+    return page;
+  }
+
+  beforeEach(async () => {
+    await env.clearFirestore();
+    await clearAuth();
+    await seedConfig(env);
+    blocked = [];
+  });
+
+  afterEach(async (testContext) => {
+    if (testContext.task.result?.state === 'fail') {
+      mkdirSync(`${REPO_ROOT}coverage/e2e`, { recursive: true });
+      for (const [i, page] of pages.entries()) {
+        await page.screenshot({
+          path: `${REPO_ROOT}coverage/e2e/${name}-${testContext.task.name.replace(/\W+/g, '-')}-${String(i)}.png`,
+          fullPage: true,
+        });
+      }
+    }
+    for (const context of contexts.splice(0)) await context.close();
+    pages.length = 0;
+  });
+
+  /** No sideways scroll, no axe violation, and the review shots in light and dark. */
+  async function checkAndShoot(page: Page, label: string) {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      const [scrollWidth, clientWidth] = await pageWidths(page);
+      expect(scrollWidth, label).toBe(clientWidth);
+      expect(await axeViolations(page), label).toEqual([]);
+      await reviewShot(page, `header-${label}-${name === 'phone' ? '390' : '1280'}-${colorScheme}`);
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+  }
+
+  it('one company, the account menu, then a second company: the name becomes the switcher', async () => {
+    const page = await newPage();
+    await managerWithCompany(page, site.url, `header-${name}@example.com`, 'Maple Hardware');
+    const header = page.getByRole('banner');
+
+    // One company: the plain name, no switcher, no Sign out on the header itself.
+    await header.getByLabel('Company: Maple Hardware').waitFor();
+    expect(await header.getByRole('link').count()).toBe(0);
+    expect(await header.getByText('Switch company').count()).toBe(0);
+    expect(await header.getByRole('button', { name: 'Sign out' }).count()).toBe(0);
+    const account = header.getByRole('button', { name: 'Account: Morgan Manager' });
+    expect(await account.getAttribute('aria-haspopup')).toBe('menu');
+    expect(await account.getAttribute('aria-expanded')).toBe('false');
+    // A 44 px target at least.
+    const box = await account.boundingBox();
+    expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
+    await checkAndShoot(page, 'one-company');
+
+    // The menu by keyboard: Enter opens on the first item; Arrow Down moves; Escape returns.
+    await account.focus();
+    await page.keyboard.press('Enter');
+    const menu = page.getByRole('menu', { name: 'Account: Morgan Manager' });
+    await menu.waitFor();
+    expect(await account.getAttribute('aria-expanded')).toBe('true');
+    expect(await menu.getByRole('menuitem').allInnerTexts()).toEqual([
+      'My companies',
+      'Create another company',
+      'Sign out',
+    ]);
+    expect(await menu.getByRole('menuitem', { name: 'My companies' }).getAttribute('href')).toBe(
+      '/companies/',
+    );
+    expect(
+      await menu.getByRole('menuitem', { name: 'Create another company' }).getAttribute('href'),
+    ).toBe('/companies/?create=1');
+    const focusedText = () =>
+      page.evaluate(
+        () =>
+          (globalThis as unknown as { document: { activeElement: { textContent: string } | null } })
+            .document.activeElement?.textContent ?? '',
+      );
+    expect(await focusedText()).toBe('My companies');
+    await page.keyboard.press('ArrowDown');
+    expect(await focusedText()).toBe('Create another company');
+    await checkAndShoot(page, 'menu-open');
+    await page.keyboard.press('Escape');
+    expect(await menu.count()).toBe(0);
+    expect(
+      await account.evaluate(
+        (el) =>
+          el ===
+          (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument
+            .activeElement,
+      ),
+    ).toBe(true);
+
+    // By tap or click: Create another company opens the list with the section open.
+    if (name === 'phone') await account.tap();
+    else await account.click();
+    await menu.getByRole('menuitem', { name: 'Create another company' }).click();
+    await page.waitForURL((url) => url.pathname === '/companies/');
+    await page.getByRole('heading', { name: 'Create another company' }).waitFor();
+    await page.getByLabel('Company name').fill('Lakeside Cafe');
+    await page.getByRole('button', { name: 'Create company' }).click();
+    await page.waitForURL(COMPANY_URL);
+
+    // Two companies: the name is the link to the company list.
+    const switcher = header.getByRole('link', { name: 'Lakeside Cafe, switch company' });
+    await switcher.waitFor();
+    expect(await switcher.getAttribute('href')).toBe('/companies/');
+    expect(await header.getByLabel('Company: Lakeside Cafe').count()).toBe(0);
+    await checkAndShoot(page, 'two-companies');
+    await switcher.click();
+    await page.waitForURL((url) => url.pathname === '/companies/');
+    await page.getByRole('link', { name: /Maple Hardware/ }).waitFor();
+    await page.getByRole('link', { name: /Lakeside Cafe/ }).waitFor();
+
+    // Sign out from the menu.
+    await page.getByRole('button', { name: 'Account: Morgan Manager' }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await page.waitForURL((url) => url.pathname === '/login/');
+
+    for (const list of blocked) expect(list).toEqual([]);
+  }, 180_000);
+
+  it('no company yet: the account menu holds only Sign out', async () => {
+    const page = await newPage();
+    await page.goto(`${site.url}/signup/`);
+    await signUpAndVerify(page, 'Nina New', `new-${name}@example.com`);
+    await page.waitForURL((url) => url.pathname === '/onboarding/');
+    await page.getByRole('heading', { level: 1, name: 'Create your company' }).waitFor();
+    const account = page.getByRole('banner').getByRole('button', { name: 'Account: Nina New' });
+    await account.click();
+    expect(await page.getByRole('menuitem').allInnerTexts()).toEqual(['Sign out']);
+    await checkAndShoot(page, 'no-company');
+    for (const list of blocked) expect(list).toEqual([]);
+  }, 120_000);
+});

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../../test-support/axe';
 import { CompanyContext } from '../company-context';
+import type { CompanyChoice, Memberships } from '../queries/use-memberships';
 
 const DAY = 86_400_000;
 const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -14,6 +15,7 @@ const state = vi.hoisted(() => ({
   leave: vi.fn(),
   replace: vi.fn(),
   supportEmail: undefined as string | undefined,
+  memberships: ((): Memberships => ({ state: 'ready', companies: [] }))(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -24,9 +26,10 @@ vi.mock('../../auth/auth-provider', () => ({
   useAuth: () => ({
     status: 'signed_in',
     emailVerified: true,
-    user: { email: 'alice@example.com' },
+    user: { uid: 'alice', email: 'alice@example.com', displayName: 'Alice Manager' },
   }),
 }));
+vi.mock('../queries/use-memberships', () => ({ useMemberships: () => state.memberships }));
 vi.mock('../queries/use-company-name', () => ({
   useCompanyHeader: () => ({ name: 'Acme Signs', timeZone: 'America/Toronto' }),
 }));
@@ -81,6 +84,82 @@ beforeEach(() => {
   state.leave.mockReset();
   state.replace.mockReset();
   state.supportEmail = undefined;
+  state.memberships = { state: 'ready', companies: [ACME] };
+});
+
+const ACME = { companyId: C, companyName: 'Acme Signs', role: 'manager' } as CompanyChoice;
+const OTHER = {
+  companyId: 'b'.repeat(32),
+  companyName: 'Harbour Signs',
+  role: 'employee',
+} as CompanyChoice;
+
+describe('the header (D-105)', () => {
+  const header = () => screen.getByRole('banner');
+
+  it('one company: its name as plain text, no switcher; the account menu holds the rest', async () => {
+    const { container } = renderShell();
+    expect(within(header()).getByLabelText('Company: Acme Signs').tagName).toBe('SPAN');
+    expect(within(header()).queryByRole('link')).toBeNull();
+    expect(within(header()).queryByText('Switch company')).toBeNull();
+    expect(within(header()).queryByRole('button', { name: 'Sign out' })).toBeNull();
+    const account = within(header()).getByRole('button', { name: 'Account: Alice Manager' });
+    expect(account.getAttribute('aria-haspopup')).toBe('menu');
+    expect(account.textContent).toContain('AM');
+    await screen.findByText('entitlement: ready');
+    await expectNoAxeViolations(container);
+  });
+
+  it('two or more companies: the name is the link to the company list', async () => {
+    state.memberships = { state: 'ready', companies: [ACME, OTHER] };
+    const { container } = renderShell();
+    const link = within(header()).getByRole('link', { name: 'Acme Signs, switch company' });
+    expect(link.getAttribute('href')).toBe('/companies/');
+    expect(link.textContent).toBe('Acme Signs');
+    expect(within(header()).queryByLabelText('Company: Acme Signs')).toBeNull();
+    await screen.findByText('entitlement: ready');
+    await expectNoAxeViolations(container);
+  });
+
+  it.each([
+    ['loading', { state: 'loading' as const }],
+    ['unreadable', { state: 'error' as const }],
+    ['empty (a removed membership still loading out)', { state: 'ready' as const, companies: [] }],
+  ])(
+    'the list %s: the plain name, no switcher, and only Sign out in the menu',
+    (_, memberships) => {
+      state.memberships = memberships;
+      renderShell();
+      expect(within(header()).getByLabelText('Company: Acme Signs')).toBeTruthy();
+      expect(within(header()).queryByRole('link')).toBeNull();
+      fireEvent.click(within(header()).getByRole('button', { name: 'Account: Alice Manager' }));
+      expect(
+        within(screen.getByRole('menu'))
+          .getAllByRole('menuitem')
+          .map((item) => item.textContent),
+      ).toEqual(['Sign out']);
+    },
+  );
+
+  it('the menu: My companies, Create another company, Sign out, by keyboard', () => {
+    renderShell();
+    const account = within(header()).getByRole('button', { name: 'Account: Alice Manager' });
+    fireEvent.keyDown(account, { key: 'ArrowDown' });
+    const menu = screen.getByRole('menu', { name: 'Account: Alice Manager' });
+    const items = within(menu).getAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'My companies',
+      'Create another company',
+      'Sign out',
+    ]);
+    // next/link drops the trailing slash under jsdom; the E2E journey checks the real addresses.
+    expect(items[0]?.getAttribute('href')).toMatch(/^\/companies\/?$/);
+    expect(items[1]?.getAttribute('href')).toMatch(/^\/companies\/?\?create=1$/);
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(account);
+  });
 });
 
 describe('company navigation (D-068 decision 11)', () => {
