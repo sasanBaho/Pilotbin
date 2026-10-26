@@ -7,7 +7,7 @@ import {
   stockMovementDocSchema,
   type StockMovementDoc,
 } from '@pilotbin/shared';
-import { collection, doc, getDoc, getDocs, setDoc, Timestamp } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { PROBE_MARKER } from '../../functions/src/testing/probe-manifest';
@@ -531,6 +531,92 @@ describe('cancelling and archiving (D-093)', () => {
     await archive(two, 'restoreItem');
     expect((await item(two)).pendingConfirm).toBeUndefined();
     expect((await requestItem(rid, two)).status).toBe('archived');
+  });
+});
+
+describe('a broken request never blocks a stock change (D-109)', () => {
+  const GHOST = 'ghostAAAAAAAAAAAAAA1';
+  const at = Timestamp.fromMillis(Date.UTC(2026, 9, 1));
+  /** Built when a test runs (the actors are created in beforeAll). */
+  const closed = () => ({
+    message: MESSAGE,
+    scope: { kind: 'items' },
+    itemCount: 1,
+    createdBy: actors.alice.uid,
+    createdByName: 'Alice Manager',
+    dueAt: at,
+    createdAt: at,
+    updatedAt: at,
+  });
+
+  /** An item pointing at `requestId`, seeded directly (the API can't make this state). */
+  async function pointing(requestId: string, request?: Record<string, unknown>) {
+    const id = await newItem(14);
+    await asAdmin(env, async (db) => {
+      if (request !== undefined) {
+        await setDoc(doc(db, `${A}/confirmRequests/${requestId}`), request);
+        await setDoc(doc(db, `${A}/confirmRequests/${requestId}/requestItems/${id}`), {
+          itemName: 'Black ink 700 ml',
+          unit: 'each',
+          status: 'open',
+        });
+      }
+      await updateDoc(doc(db, `${A}/items/${id}`), {
+        pendingConfirm: true,
+        confirmRequestId: requestId,
+      });
+    });
+    return id;
+  }
+
+  it.each([
+    ['missing', undefined],
+    ['already done', () => ({ ...closed(), remaining: 0, status: 'done', doneAt: at })],
+    [
+      'already cancelled',
+      () => ({
+        ...closed(),
+        remaining: 1,
+        status: 'cancelled',
+        cancelledBy: actors.alice.uid,
+        cancelledByName: 'Alice Manager',
+        cancelledAt: at,
+      }),
+    ],
+  ])(
+    'a request that is %s: the Update succeeds as an ordinary change, the fields are cleared, the request is left alone',
+    async (_, make) => {
+      const id = await pointing(GHOST, make?.());
+      const before = JSON.stringify(await adminList(`${A}/confirmRequests`));
+      const res = await adjust(id, { mode: 'set', quantity: 13, expectedQuantity: 14 });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const [movement] = await manual(id);
+      expect(movement?.confirm).toBeUndefined();
+      expect(movement?.usage).toMatchObject({ used: 1, countedLower: 0, countedHigher: 0 });
+      const after = await item(id);
+      expect([after.quantity, after.pendingConfirm, after.confirmRequestId]).toEqual([
+        13,
+        undefined,
+        undefined,
+      ]);
+      expect(JSON.stringify(await adminList(`${A}/confirmRequests`))).toBe(before);
+      if (make !== undefined) {
+        expect((await requestItem(GHOST, id)).status).toBe('open');
+      }
+    },
+  );
+
+  it('archiving an item that points at a missing request succeeds and clears the fields', async () => {
+    const id = await pointing(GHOST);
+    const res = await call('archiveItem', { companyId: COMPANY_A, id }, actors.alice.idToken);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const after = await item(id);
+    expect([after.status, after.pendingConfirm, after.confirmRequestId]).toEqual([
+      'archived',
+      undefined,
+      undefined,
+    ]);
+    expect(await adminList(`${A}/confirmRequests`)).toEqual([]);
   });
 });
 

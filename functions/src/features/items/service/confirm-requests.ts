@@ -18,6 +18,7 @@ import {
   type sendConfirmRequestInputSchema,
 } from '@pilotbin/shared';
 import { FieldValue, Timestamp, type Transaction } from 'firebase-admin/firestore';
+import * as logger from 'firebase-functions/logger';
 import type { z } from 'zod';
 
 import { db } from '../../../core/admin';
@@ -265,14 +266,20 @@ export async function cancelConfirmRequest(
 
 /**
  * An item's open request, read inside a stock change or an archive (before its writes). Null
- * when the item isn't in one. `open` is false when the request or its item is no longer open (a
- * stale pointer, which shouldn't happen: the caller still clears the item's fields).
+ * when the item isn't in one. `open` is false when the pointer is broken: the request is missing,
+ * unreadable or no longer open, or its request item isn't open. That shouldn't happen (every way a
+ * request closes clears its items' fields), but **a broken request never blocks a stock change**:
+ * nothing here throws, the caller saves the change as an ordinary one and clears the item's two
+ * fields, and the request is left as it is. Logged as one count-only warning (no IDs).
  */
 export interface ItemRequest {
   confirmRequestId: string;
   request: ConfirmRequestDoc | null;
   open: boolean;
 }
+
+/** The warning for a broken pointer: a fixed message and a count, nothing that names anything. */
+export const STALE_POINTER_WARNING = 'Confirm request pointer was not open; item fields cleared';
 
 export async function readItemRequest(
   tx: Transaction,
@@ -286,7 +293,11 @@ export async function readItemRequest(
     confirmRequestRef(context, id),
     requestItemRef(context, id, itemId),
   );
-  const request = requestSnapshot?.exists === true ? parseRequest(requestSnapshot.data()) : null;
+  const parsedRequest =
+    requestSnapshot?.exists === true
+      ? confirmRequestDocSchema.safeParse(requestSnapshot.data())
+      : null;
+  const request = parsedRequest?.success === true ? parsedRequest.data : null;
   const requestItem =
     requestItemSnapshot?.exists === true
       ? confirmRequestItemDocSchema.safeParse(requestItemSnapshot.data())
@@ -295,6 +306,7 @@ export async function readItemRequest(
     request?.status === 'open' &&
     requestItem?.success === true &&
     requestItem.data.status === 'open';
+  if (!open) logger.warn(STALE_POINTER_WARNING, { staleConfirmPointers: 1 });
   return { confirmRequestId: id, request, open };
 }
 
