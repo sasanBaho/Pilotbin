@@ -1,6 +1,6 @@
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { allItemListShapes, itemListRequestSchema, itemQuerySpecs } from '@pilotbin/shared';
-import { getDocs, type Firestore } from 'firebase/firestore';
+import { getAggregateFromServer, getDocs, type Firestore } from 'firebase/firestore';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
@@ -9,6 +9,7 @@ import {
   historyQuery,
 } from '../../apps/web/features/items/history/history-sources';
 import { copyNamesQuery } from '../../apps/web/features/items/queries/copy-names-query';
+import { USAGE_SUMS, usageQuery } from '../../apps/web/features/items/queries/usage-query';
 import { itemQuery } from '../../apps/web/features/items/queries/item-pages';
 import { COMPANY_A, createActors, seedTenants, type Actors } from '../support/actors';
 import { clearAuth } from '../support/auth-emulator';
@@ -115,6 +116,29 @@ describe('History filter queries are allowed exactly as the rules intend (D-100)
       await expect(getDocs(historyQuery(db(outsider), COMPANY_A, plan))).rejects.toMatchObject({
         code: 'permission-denied',
       });
+    }
+  });
+});
+
+/** The Usage card's aggregation (D-101): every member of the company may run it; nobody else. */
+describe('the usage sums are company-scoped (D-101)', () => {
+  it('a manager and an employee run it; outsiders are refused', async () => {
+    const period = { from: 0, to: Date.now() + 86_400_000 };
+    for (const member of [actors.alice.uid, actors.bob.uid]) {
+      const totals = await getAggregateFromServer(
+        usageQuery(db(member), COMPANY_A, itemId('x1'), period),
+        USAGE_SUMS,
+      );
+      // The seeded item's movements carry no usage: nothing counts.
+      expect(totals.data()).toEqual({ used: 0, received: 0, countedLower: 0, countedHigher: 0 });
+    }
+    for (const outsider of [actors.carol.uid, actors.eve.uid, actors.dave.uid, null]) {
+      await expect(
+        getAggregateFromServer(
+          usageQuery(db(outsider), COMPANY_A, itemId('x1'), period),
+          USAGE_SUMS,
+        ),
+      ).rejects.toMatchObject({ code: 'permission-denied' });
     }
   });
 });

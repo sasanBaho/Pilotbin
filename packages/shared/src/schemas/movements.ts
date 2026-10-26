@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { MAX_QUANTITY } from '../quantity/precision';
+import { movementUsageSchema } from '../inventory/usage';
 import { requestIdSchema, timestampSchema, uidSchema, unitLabelSchema } from './common';
 import { boundedTextSchema } from './company-profile';
 import { autoIdSchema } from './inventory';
@@ -55,6 +56,11 @@ export const stockMovementDocSchema = z
      * or logs. Shown as plain text in History to everyone who can read movements.
      */
     note: movementNoteSchema.optional(),
+    /**
+     * Usage amounts (D-101): on every movement created since usage was introduced, all four,
+     * with explicit zeros (createMovement refuses one without them); absent on older ones.
+     */
+    usage: movementUsageSchema.optional(),
     createdAt: timestampSchema,
   })
   .refine((m) => Math.abs(m.previousQuantity + m.delta - m.newQuantity) < 1e-6, {

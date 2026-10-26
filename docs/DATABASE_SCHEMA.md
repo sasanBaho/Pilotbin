@@ -178,6 +178,7 @@ Access: **R(manager)**; **W server only** — no rule or callable allows clients
 | `status` | `'active'\|'archived'` | |
 | `procurement` | `{ state: 'none'\|'reported'\|'ordered', requestId?, reportedAt?, orderedAt?, expectedArrivalAt?, expectedArrivalHasTime?, receivedSoFar? }` | denormalized from the item's single open request; **visible to all members**; written only by request transactions. "Overdue" is derived at read time (`ordered` and `expectedArrivalAt < now`). |
 | `lastMovementAt?` | Timestamp | |
+| `usageFrom?` | Timestamp | when the item's usage began to be stored (D-101): its creation for a newer item, else its first movement after usage was introduced; set once, in the stock transaction |
 | `createdAt`, `createdBy`, `createdByName`, `updatedAt`, `updatedBy`, `version` | | |
 
 Access: **R(member)**, **W server**. `quantity`/`lowStock` change **only** inside stock transactions (`adjustStock`, `receiveItem`, import commit, `correctMovement`, item create with initial quantity); `updateItem` recomputes `lowStock` only when `minQuantity` changes, from the stored quantity. **Implemented (D-075):** `createItem`, `updateItem` (refused on archived items with `ITEM_ARCHIVED`), `archiveItem`, `restoreItem`; `meta/usage.itemCount` counts active items; stock writes do not bump `version`.
@@ -190,6 +191,7 @@ Access: **R(member)**, **W server**. `quantity`/`lowStock` change **only** insid
 | `previousQuantity`, `newQuantity`, `delta` | number | `newQuantity = previousQuantity + delta` (after rounding) |
 | `source` | `{ type: 'manual'\|'delivery'\|'import'\|'initial'\|'correction', refId?: string }` | `refId` = purchase request ID (delivery) / import job ID / corrected movement ID. |
 | `note?` | string | what the person wrote (D-086): plain single-line text, 1–200 characters. Only here: never in audit entries, Activity, events or logs. Replaces D-025's "no reason field". |
+| `usage?` | `{ at, used, received, countedLower, countedHigher }` | what the movement adds to the item's Used and Received (D-101), set when it is created, never changed. **All four amounts on every new movement, with explicit zeros** (the usage index holds only documents with every field; `createMovement` refuses one without them). `countedLower`/`countedHigher` are 0 for now. `at` is the movement's time, or for a correction the corrected movement's. Absent on movements written before D-101 |
 | `mode?` | `'delta'\|'set'` | how the user entered it (manual) |
 | `performedBy`, `performedByName` | string | |
 | `requestId` | string | idempotency key (movement ID derived deterministically from `(uid, requestId)`) |
@@ -379,6 +381,7 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 | Low-stock list | the item list with `lowStock == true` (active only) | as the item list |
 | Dashboard counts | `count()` aggregation on: active items; `lowStock==true`; `quantity<=0`; pending requests; items `ordered`; items overdue | ~1 read per 1,000 index entries; **no maintained counters on hot docs** |
 | Item history | `stockMovements` where `itemId==X` order by `createdAt desc` limit 25 + cursor | |
+| Usage (D-101) | sum aggregation of `usage.used`, `usage.received`, `usage.countedLower`, `usage.countedHigher` over `stockMovements` where `itemId==X` and `usage.at` in [from, to), one query per period (this month, last month, this year) | 3 aggregation queries per page view, each 1 read per 1,000 movements it covers (min 1); one composite index `(itemId, usage.at, usage.countedHigher, usage.countedLower, usage.received, usage.used)`, all four sums always asked (46 indexes in all) |
 | History filters (D-100) | movements: `itemId==X` [and `source.type in [manual, delivery, import, initial]` or `== correction`] [and `performedBy==uid`] [and `createdAt` in a range]; audit (managers): `targetType=='item'`, `targetId==X` [and `action in [...]`] [and `actorUid==uid`] [and `createdAt` in a range]; order by `createdAt desc`, `__name__ desc`, limit 25 + cursor | ≤ 25 reads per source per page (All for managers ≤ 50); 8 pages per filter; six composite indexes (45 in all) |
 | Recent activity | `stockMovements` order by `createdAt desc` limit 20 | |
 | Manager request queue | `purchaseRequests` where `status=='pending'` order by `createdAt desc` | |

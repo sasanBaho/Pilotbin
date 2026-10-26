@@ -26,6 +26,7 @@ export * from './schemas/custom-fields';
 export * from './inventory/custom-values';
 export * from './inventory/item-list';
 export * from './inventory/history-filters';
+export * from './inventory/usage';
 export * from './inventory/item-status';
 export * from './inventory/stock';
 export * from './schemas/items';

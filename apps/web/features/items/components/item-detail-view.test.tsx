@@ -45,6 +45,19 @@ vi.mock('../queries/reference-names', () => ({
     names: { category: { [CAT]: { name: 'Ink', status: 'archived' } }, supplier: {}, location: {} },
   }),
 }));
+vi.mock('../queries/use-item-usage', () => ({
+  useItemUsage: () => ({
+    usage: {
+      state: 'ready',
+      totals: {
+        thisMonth: { used: 3, received: 5 },
+        lastMonth: { used: 0, received: 0 },
+        thisYear: { used: 12, received: 20 },
+      },
+    },
+    reload: vi.fn(),
+  }),
+}));
 vi.mock('../../company/queries/use-company-name', () => ({
   useCompanyHeader: () => ({ name: 'Harbor', timeZone: 'America/Toronto' }),
 }));
@@ -360,6 +373,18 @@ describe('the order link (D-097)', () => {
     const { container } = await renderView();
     expect(container.querySelector('a[href^="javascript"]')).toBeNull();
     expect(screen.queryByRole('heading', { level: 1, name: 'Black ink 700 ml' })).toBeNull();
+  });
+});
+
+describe('usage (D-101)', () => {
+  it('a Usage card between the stock card and Details, for every member', async () => {
+    const { container } = await renderView('employee');
+    const usage = screen.getByRole('region', { name: 'Usage' });
+    expect(usage.textContent).toContain('12 each');
+    const order = [...container.querySelectorAll('section[aria-label], section[aria-labelledby]')]
+      .map((s) => s.getAttribute('aria-label') ?? s.querySelector('h2')?.textContent)
+      .filter((label) => ['Stock', 'Usage', 'Details'].includes(label ?? ''));
+    expect(order).toEqual(['Stock', 'Usage', 'Details']);
   });
 });
 

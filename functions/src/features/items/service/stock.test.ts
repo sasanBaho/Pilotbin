@@ -186,10 +186,17 @@ describe('a change and a count', () => {
           performedBy: 'bob',
           performedByName: 'Bob Employee',
           requestId: REQ,
+          // All four usage amounts, the counted ones as explicit zeros (D-101).
+          usage: { at: ts(NOW.getTime()), used: 2, received: 0, countedLower: 0, countedHigher: 0 },
           createdAt: ts(NOW.getTime()),
         },
       ],
     ]);
+    expect(item()['usageFrom']).toEqual(ts(NOW.getTime()));
+    // Set once: a later change keeps when usage began (D-101).
+    store.docs.set(`${base}/items/${ITEM}`, { ...item(), usageFrom: ts(1_000) });
+    await delta(-1, '00000000-0000-4000-8000-0000000000c1', bob);
+    expect(item()['usageFrom']).toEqual(ts(1_000));
     expect(id).toMatch(/^mv_[A-Za-z0-9]{20}$/);
     expect(under('auditLog')).toEqual([]);
   });

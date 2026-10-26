@@ -28,6 +28,7 @@ import {
   type UnitChoice,
   type UpdateItemResult,
   type updateItemInputSchema,
+  usageOf,
 } from '@pilotbin/shared';
 import { FieldValue, Timestamp, type Transaction } from 'firebase-admin/firestore';
 import type { z } from 'zod';
@@ -248,6 +249,7 @@ export async function createItem(
       status: 'active',
       procurement: { state: 'none' },
       lastMovementAt: now,
+      usageFrom: now,
       createdAt: now,
       createdBy: context.uid,
       createdByName: nameOf(context),
@@ -274,6 +276,8 @@ export async function createItem(
       performedBy: context.uid,
       performedByName: nameOf(context),
       requestId: input.requestId,
+      // The starting quantity counts in neither Used nor Received (D-101).
+      usage: usageOf({ delta: doc.quantity, source: { type: 'initial' } }, now),
       createdAt: now,
     });
     writeUsage(tx, context, { ...usage, itemCount: usage.itemCount + 1 });

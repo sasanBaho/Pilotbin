@@ -60,12 +60,15 @@ import {
 import {
   forgedTokens,
   historyQueryBody,
+  readAggregationResponse,
   readQueryResponse,
   runQueryBody,
   stringField,
+  usageAggregationBody,
 } from './firestore-rest';
 import { historyVerdict, type HistoryRun } from './history-check-rules';
 import { memberListVerdict } from './member-check-rules';
+import { usageVerdict } from './usage-check-rules';
 import { createdLinkVerdict, refusedVerdict } from './order-link-check-rules';
 import { Refusal } from './guards';
 import { integrityVerdict, parseIntegrityLogs, type IntegrityVerdict } from './integrity-runs';
@@ -112,6 +115,8 @@ export const CHECKS = {
     'correctMovement: an employee is refused; a manager corrects an employee change once, a retry changes nothing, a second correction is ALREADY_CORRECTED; the quantity matches',
   history:
     "History's filters (D-100): every chip, Only mine and a date range run under the real indexes; the employee is refused the audit shapes",
+  usage:
+    "Usage (D-101): the item page's sums under the real index, as the employee, equal what the check did: the stock race's 12 used, the correction's used 5 → 3",
   integrity:
     'integrityCheck, forced once: reports the drift seeded in this company, nothing else here, and no company failed',
 } as const;
@@ -874,6 +879,32 @@ async function main(): Promise<void> {
       const verdict = historyVerdict(runs);
       if (verdict === true) return true;
       if ('label' in verdict) return fixedDetail(verdict.label);
+      return countDetail('httpStatus', verdict.httpStatus);
+    });
+
+    // D-101: the Usage card's aggregation, as the employee, on two items whose changes the check
+    // made: the stock race (12 uses of 1) and the corrected change ("used 5" → "used 3").
+    await check(CHECKS.usage, async () => {
+      if (!createdOk) return notRun;
+      const sumsFor = async (itemId: string) => {
+        const res = await fetch(`${FIRESTORE}/${companyPath(companies.a)}:runAggregationQuery`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${users.employee.idToken ?? ''}`,
+            'X-Firebase-AppCheck': appCheck,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(usageAggregationBody(itemId, 0, Date.now() + 86_400_000)),
+        });
+        return readAggregationResponse(res.status, await res.json().catch(() => ({})));
+      };
+      const verdict = usageVerdict([
+        { outcome: await sumsFor(ids['Stock race'] ?? ''), used: 2 * STOCK_USES, received: 0 },
+        { outcome: await sumsFor(ids['Correction target'] ?? ''), used: 3, received: 0 },
+      ]);
+      if (verdict === true) return true;
+      if ('label' in verdict) return fixedDetail(verdict.label);
+      if ('count' in verdict) return countDetail(verdict.count, Math.round(verdict.value));
       return countDetail('httpStatus', verdict.httpStatus);
     });
 

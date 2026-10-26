@@ -231,6 +231,36 @@
       ]
     },
     {
+      "collectionGroup": "stockMovements",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "itemId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "usage.at",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "usage.countedHigher",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "usage.countedLower",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "usage.received",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "usage.used",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
       "collectionGroup": "items",
       "queryScope": "COLLECTION",
       "fields": [

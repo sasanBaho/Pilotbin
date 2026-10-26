@@ -764,7 +764,7 @@ pnpm dev:web:cloud
    node scripts/operator/dist/cloud-check-items.mjs --project pilotbin-dev
    ```
    It asks twice, without echoing, for a password for the three throwaway accounts (at least 10 characters). Use a new one; it is never stored.
-3. **Read the result:** one `PASS` or `FAIL` line per check, nineteen in all (twelve before §14, fourteen before §16, fifteen before §17, eighteen before §20: line 17 is new there).
+3. **Read the result:** one `PASS` or `FAIL` line per check, twenty in all (twelve before §14, fourteen before §16, fifteen before §17, eighteen before §20, nineteen before §21: line 18 is new there).
    1. **Setup:** App Check token, three accounts, two companies, an employee by invite.
    2. **Create:** a manager and an employee create items. Stock levels from an employee are refused with `STOCK_LEVELS_MANAGERS_ONLY`, and nothing is written.
    3. **SKU clash:** a live SKU is `SKU_TAKEN`, and an archived one `SKU_TAKEN_ARCHIVED`, in any case.
@@ -806,17 +806,18 @@ pnpm dev:web:cloud
        - a second correction (to "used 4") is refused with `ALREADY_CORRECTED`;
        - the quantity is still 7, the item has exactly three movements, and the correction is `+2`, by the manager, pointing at the employee's change, with its note.
    17. **History's filters (D-100):** every chip, with and without Only mine and a 30-day range, runs under the real indexes: 24 queries as the manager; the employee's same 24 must run on movements and be refused (403) on the audit log. Details: `(index-building)` (§20.1: wait), `(index-missing)` (the indexes aren't deployed), `(reads-allowed)` (the employee read the audit log: the rules are wrong), `(httpStatus=N)`.
-   18. **The integrity job, forced once (D-092):**
+   18. **Usage (D-101):** the item page's sums, under the real index, as the employee: the stock race's item must show Used 12 and Received 0 (twelve uses of 1), the corrected item Used 3 ("used 5" corrected to "used 3"); the counted amounts 0. Details: `(index-building)` (§21.1: wait), `(index-missing)`, `(used=N)` or `(received=N)` (the functions aren't redeployed: §21.2), `(counted=N)`, `(httpStatus=N)`.
+   19. **The integrity job, forced once (D-092):**
        - the check creates one more item at 4, then sets its quantity to 5 with the Admin SDK: drift on purpose, in its own company only;
        - it forces the job (`gcloud scheduler jobs run`, through the API) and reads the job's log lines from that moment;
        - **PASS** when a run reports that item (one ERROR line), reports no other item of the test company, and failed no company. Every other item there was changed only through the callables, so this also proves they match their movements under the real index.
        - The job only reads: forcing it is one extra run over `pilotbin-dev`. Drift in someone else's company on `pilotbin-dev` doesn't fail the check (the job's ERROR lines for it are still worth reading).
        - If the drift alert (§10) is set up on `pilotbin-dev`, it fires once for this run. That's expected.
-   19. **Cleanup:** both test companies and the three accounts are deleted.
+   20. **Cleanup:** both test companies and the three accounts are deleted.
 
    - Exit code 0 only if every line is `PASS`.
    - A `FAIL` detail comes from the closed allowlist (`scripts/lib/check-detail.mjs`), e.g. `(index-building)`, `(wrong-results)`, `(wins=2)`, `(quantity=9)`, `(chain-broken)`, `(note-leaked)`, `(httpStatus=403)`, `(PLAN_LIMIT_EXCEEDED)`.
-   - **Line 18's details:** `(failed=N)` (a company couldn't be checked: usually the `stockMovements (itemId, delta)` index isn't built, see §14.1), `(false-mismatch)`, `(drift-not-reported)`, `(no-integrity-run-log)` (no run line in 8 minutes: check the scheduler job), `(logs-throttled)`, `(scheduler-run)` or `(httpStatus=404)` (the job doesn't exist yet: the functions aren't deployed).
+   - **Line 19's details:** `(failed=N)` (a company couldn't be checked: usually the `stockMovements (itemId, delta)` index isn't built, see §14.1), `(false-mismatch)`, `(drift-not-reported)`, `(no-integrity-run-log)` (no run line in 8 minutes: check the scheduler job), `(logs-throttled)`, `(scheduler-run)` or `(httpStatus=404)` (the job doesn't exist yet: the functions aren't deployed).
    - **`(index-building)`:** go back to 13.1 and wait. **Anything else:** tell me the line.
 4. **Delete the debug token** afterwards (§9 step 5.A.5).
 5. **If cleanup printed `FAIL`:** delete what is left by hand:
@@ -1300,3 +1301,44 @@ Run §13.5. It prints **nineteen** lines; line 17 is History's filters.
 ### 20.4 Then tell me
 
 The items check's nineteen lines, and anything from 20.3 that looked wrong.
+
+## 21. Usage on the item page (D-101)
+
+The index, the functions, then the web app. **No rules or data change**; movements written before this have no usage and don't count (no backfill, owner). Run from the repo root after the commit is pushed; credentials as in §11 step 1.
+
+### 21.1 The index, and wait until it's built
+
+```bash
+pnpm exec firebase deploy --project dev --only firestore:indexes
+```
+- **What it adds:** one composite index, `stockMovements (itemId ↑, usage.at ↑, usage.countedHigher ↑, usage.countedLower ↑, usage.received ↑, usage.used ↑)`: the shape the probe asked for (D-101). That makes **46**.
+- **Deletion prompt:** answer **No**, and tell me what it lists.
+
+Run until it prints exactly one line, `46 READY`:
+```bash
+gcloud firestore indexes composite list --project pilotbin-dev --format="value(state)" | sort | uniq -c
+```
+
+### 21.2 Functions
+
+```bash
+pnpm exec firebase deploy --project dev --only functions
+```
+- **Changed:** `createItem`, `adjustStock` and `correctMovement` store usage on every new movement (all four amounts) and `usageFrom` on the item.
+- **App Engine or deletion prompts:** answer **No**, and tell me.
+
+### 21.3 The items check
+
+Run §13.5. It prints **twenty** lines; line 18 is usage.
+
+### 21.4 By hand, in the cloud-dev app, on a phone and on a desktop
+
+1. **An existing item:** the Usage card shows zeros and "Usage counts changes from the next stock change."; make an Update: the card moves, and the note becomes "Usage counts changes from <today>".
+2. **A new item:** no "from" note; use 3, add 5: This month reads Used 3 and Received 5, and so does This year.
+3. **A correction:** correct the use to 1: Used becomes 1 in the month of the use. "Earlier months can change when a correction is made." is always under the table.
+4. **As an employee:** the same card.
+5. **Dark mode and a phone width:** the table fits without sideways scrolling.
+
+### 21.5 Then tell me
+
+The items check's twenty lines, and anything from 21.4 that looked wrong.

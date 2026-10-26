@@ -281,6 +281,11 @@ export const itemDocSchema = z
     status: entryStatusSchema,
     procurement: procurementSchema,
     lastMovementAt: timestampSchema.optional(),
+    /**
+     * When this item's usage began to be stored (D-101): its creation for a newer item, else its
+     * first movement after usage was introduced. Absent until then.
+     */
+    usageFrom: timestampSchema.optional(),
     createdAt: timestampSchema,
     createdBy: uidSchema,
     createdByName: z.string().max(80),

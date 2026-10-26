@@ -13,6 +13,8 @@ import {
   type correctMovementInputSchema,
   type CorrectMovementResult,
   type Precision,
+  correctionUsageOf,
+  noUsage,
 } from '@pilotbin/shared';
 import { Timestamp, type Transaction } from 'firebase-admin/firestore';
 import type { z } from 'zod';
@@ -116,6 +118,7 @@ export async function correctMovement(
       lowStock,
       updatedAt: now,
       updatedBy: context.uid,
+      ...(item.usageFrom === undefined ? { usageFrom: now } : {}),
     });
     createMovement(tx, context, correctionId, {
       itemId: original.itemId,
@@ -130,6 +133,8 @@ export async function correctMovement(
       performedByName: (context.displayName ?? '').slice(0, 80),
       requestId: input.requestId,
       note: input.note,
+      // In the original's period; nothing when the original predates usage (D-101).
+      usage: correctionUsageOf(original, input.intendedDelta, precision) ?? noUsage(now),
       createdAt: now,
     });
     if (becomesLow(item.quantity, outcome.newQuantity, item.minQuantity)) {

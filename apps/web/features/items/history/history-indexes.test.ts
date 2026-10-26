@@ -54,6 +54,8 @@ for (const isManager of [true, false]) {
 const OTHER = [
   // The integrity sum (D-092).
   '{"collectionGroup":"stockMovements","queryScope":"COLLECTION","fields":[{"fieldPath":"itemId","order":"ASCENDING"},{"fieldPath":"delta","order":"ASCENDING"}]}',
+  // The usage sums (D-101): every summed field is in the index (the pilotbin-dev probe).
+  '{"collectionGroup":"stockMovements","queryScope":"COLLECTION","fields":[{"fieldPath":"itemId","order":"ASCENDING"},{"fieldPath":"usage.at","order":"ASCENDING"},{"fieldPath":"usage.countedHigher","order":"ASCENDING"},{"fieldPath":"usage.countedLower","order":"ASCENDING"},{"fieldPath":"usage.received","order":"ASCENDING"},{"fieldPath":"usage.used","order":"ASCENDING"}]}',
 ];
 
 describe('History indexes (D-100)', () => {

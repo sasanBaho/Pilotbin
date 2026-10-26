@@ -76,6 +76,75 @@ export function historyQueryBody(plan: SourcePlan): Record<string, unknown> {
   };
 }
 
+/** The four usage sums (D-101), always together: the index holds exactly that set. */
+const USAGE_FIELDS = ['used', 'received', 'countedLower', 'countedHigher'] as const;
+
+/** The Usage card's aggregation as a REST `runAggregationQuery` body (D-101). */
+export function usageAggregationBody(itemId: string, from: number, to: number) {
+  const at = (op: string, ms: number) => ({
+    fieldFilter: {
+      field: { fieldPath: 'usage.at' },
+      op,
+      value: { timestampValue: new Date(ms).toISOString() },
+    },
+  });
+  return {
+    structuredAggregationQuery: {
+      structuredQuery: {
+        from: [{ collectionId: 'stockMovements' }],
+        where: {
+          compositeFilter: {
+            op: 'AND',
+            filters: [
+              {
+                fieldFilter: {
+                  field: { fieldPath: 'itemId' },
+                  op: 'EQUAL',
+                  value: { stringValue: itemId },
+                },
+              },
+              at('GREATER_THAN_OR_EQUAL', from),
+              at('LESS_THAN', to),
+            ],
+          },
+        },
+      },
+      aggregations: USAGE_FIELDS.map((field) => ({
+        alias: field,
+        sum: { field: { fieldPath: `usage.${field}` } },
+      })),
+    },
+  };
+}
+
+export type AggregationOutcome =
+  | { kind: 'ok'; sums: Record<(typeof USAGE_FIELDS)[number], number> }
+  | { kind: 'index-building' }
+  | { kind: 'index-missing' }
+  | { kind: 'refused'; status: number };
+
+/** Reads a `runAggregationQuery` response: the four sums, or why there are none. */
+export function readAggregationResponse(status: number, body: unknown): AggregationOutcome {
+  const asQuery = readQueryResponse(status, body);
+  if (asQuery.kind !== 'ok') return asQuery;
+  const parts: unknown[] = Array.isArray(body) ? body : [body];
+  const fields = parts
+    .map(
+      (p) =>
+        (p as { result?: { aggregateFields?: Record<string, Record<string, unknown>> } } | null)
+          ?.result?.aggregateFields,
+    )
+    .find((f) => f !== undefined);
+  if (fields === undefined) return { kind: 'refused', status };
+  const number = (v: Record<string, unknown> | undefined) =>
+    Number(v?.['integerValue'] ?? v?.['doubleValue'] ?? 0);
+  const sums = Object.fromEntries(USAGE_FIELDS.map((f) => [f, number(fields[f])])) as Record<
+    (typeof USAGE_FIELDS)[number],
+    number
+  >;
+  return { kind: 'ok', sums };
+}
+
 export type QueryOutcome =
   | { kind: 'ok'; docs: Array<{ id: string; name: string }> }
   | { kind: 'index-building' }

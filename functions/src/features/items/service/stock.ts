@@ -12,6 +12,7 @@ import {
   type adjustStockInputSchema,
   type Clock,
   type Precision,
+  usageOf,
 } from '@pilotbin/shared';
 import { Timestamp, type Transaction } from 'firebase-admin/firestore';
 import type { z } from 'zod';
@@ -132,6 +133,8 @@ export async function adjustStock(
         lowStock,
         updatedAt: now,
         updatedBy: context.uid,
+        // Usage is stored from this movement on (D-101).
+        ...(item.usageFrom === undefined ? { usageFrom: now } : {}),
       });
       createMovement(tx, context, movementId, {
         itemId: input.itemId,
@@ -146,6 +149,7 @@ export async function adjustStock(
         performedByName: (context.displayName ?? '').slice(0, 80),
         requestId: input.requestId,
         ...(input.note === undefined ? {} : { note: input.note }),
+        usage: usageOf({ delta: outcome.delta, source: { type: 'manual' } }, now),
         createdAt: now,
       });
       if (becomesLow(item.quantity, outcome.newQuantity, item.minQuantity)) {

@@ -1,4 +1,8 @@
-import { stockMovementDocSchema, type StockMovementDoc } from '@pilotbin/shared';
+import {
+  stockMovementDocSchema,
+  type MovementUsage,
+  type StockMovementDoc,
+} from '@pilotbin/shared';
 import type { Transaction } from 'firebase-admin/firestore';
 
 import type { CompanyContext } from '../../../core/company-context';
@@ -8,16 +12,18 @@ import { companyCollection } from '../../../core/repo';
 /**
  * The only module that touches stockMovements (ESLint enforces it, D-075). Movements are
  * immutable (D-008): they are created with `tx.create`, which fails if the ID exists, and there
- * is no update or delete here or anywhere else.
+ * is no update or delete here or anywhere else. Every new movement carries its usage amounts, all
+ * four (D-101): the usage index holds only documents that have every field.
  */
 export function createMovement(
   tx: Transaction,
   context: CompanyContext,
   id: string,
-  movement: StockMovementDoc,
+  movement: StockMovementDoc & { usage: MovementUsage },
 ): void {
   const parsed = stockMovementDocSchema.safeParse(movement);
   if (!parsed.success) throw new AppError('INTERNAL', 'movement_invalid');
+  if (parsed.data.usage === undefined) throw new AppError('INTERNAL', 'movement_without_usage');
   tx.create(companyCollection(context, 'stockMovements').doc(id), parsed.data);
 }
 

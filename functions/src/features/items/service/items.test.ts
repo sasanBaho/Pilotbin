@@ -234,10 +234,19 @@ describe('createItem', () => {
           performedBy: 'alice',
           performedByName: 'Alice Manager',
           requestId: REQ,
+          // The starting quantity counts in neither total; all four amounts, as zeros (D-101).
+          usage: {
+            at: Timestamp.fromDate(NOW),
+            used: 0,
+            received: 0,
+            countedLower: 0,
+            countedHigher: 0,
+          },
           createdAt: Timestamp.fromDate(NOW),
         },
       ],
     ]);
+    expect(item(id)?.['usageFrom']).toEqual(Timestamp.fromDate(NOW));
     expect(itemCount()).toBe(1);
     expect(store.docs.get(`${base}/uniq/${guardId('sku', 'PR-100')}`)).toMatchObject({ refId: id });
     expect(audits()).toEqual([

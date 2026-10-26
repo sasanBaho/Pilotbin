@@ -10,11 +10,13 @@ import {
   collection,
   deleteDoc,
   doc,
+  getAggregateFromServer,
   getDoc,
   getDocs,
   setDoc,
   Timestamp,
   updateDoc,
+  type Firestore,
 } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -34,6 +36,11 @@ import { call } from '../support/callables';
 import { seedConfig } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
 import { RACE_TIMEOUT_MS } from '../support/timeouts';
+import {
+  USAGE_SUMS,
+  usagePeriods,
+  usageQuery,
+} from '../../apps/web/features/items/queries/usage-query';
 
 /**
  * Items over the wire (FR-INV-01..04, FR-INV-09, D-072, D-075): the transaction that writes the
@@ -400,6 +407,53 @@ describe('audit entries identify no person (D-075)', () => {
       name: 'Exterior primer',
       changedFields: 'description,custom',
     });
+  });
+});
+
+describe('usage over the wire (D-101)', () => {
+  it('every movement stores all four amounts; the card sums follow uses, adds and a correction', async () => {
+    const id = idOf(await create({ quantity: 10 }));
+    const adjust = async (delta: number, token: string) => {
+      const res = await call(
+        'adjustStock',
+        { companyId: COMPANY_A, itemId: id, requestId: crypto.randomUUID(), mode: 'delta', delta },
+        token,
+      );
+      expect(res.status).toBe(200);
+      return (res.body.result as { movementId: string }).movementId;
+    };
+    const used = await adjust(-3, actors.bob.idToken);
+    await adjust(5, actors.alice.idToken);
+    // "Used 3" should have been "used 1".
+    const corrected = await asAlice('correctMovement', {
+      movementId: used,
+      requestId: crypto.randomUUID(),
+      intendedDelta: -1,
+      note: 'Recounted',
+    });
+    expect(corrected.status).toBe(200);
+
+    const movements = await list(`${A}/stockMovements`);
+    expect(movements).toHaveLength(4);
+    for (const m of movements) {
+      const usage = m.data['usage'] as Record<string, unknown>;
+      expect(Object.keys(usage).sort()).toEqual(
+        ['at', 'countedHigher', 'countedLower', 'received', 'used'].sort(),
+      );
+      expect([usage['countedLower'], usage['countedHigher']]).toEqual([0, 0]);
+    }
+    expect(itemDocSchema.parse(await read(`${A}/items/${id}`)).usageFrom).toBeDefined();
+
+    // As the app reads it, as an employee: this year's totals.
+    const db = env
+      .authenticatedContext(actors.bob.uid, { email_verified: true })
+      .firestore() as unknown as Firestore;
+    const year = usagePeriods(Date.now(), 'UTC').thisYear;
+    const totals = (
+      await getAggregateFromServer(usageQuery(db, COMPANY_A, id, year), USAGE_SUMS)
+    ).data();
+    // Used 3, corrected to 1: Used 1. Added 5: Received 5. The starting 10: neither.
+    expect(totals).toEqual({ used: 1, received: 5, countedLower: 0, countedHigher: 0 });
   });
 });
 

@@ -64,6 +64,10 @@ export const COUNT_NAMES = Object.freeze([
   'quantity',
   // The integrity run (D-092).
   'failed',
+  // Usage (D-101).
+  'used',
+  'received',
+  'counted',
 ]);
 
 /** Fixed labels for failures that are neither a code nor a count. */
@@ -199,6 +203,7 @@ export const EXCEPTION_STEPS = Object.freeze([
   'stock',
   'correct',
   'history',
+  // 'usage' (D-101) is listed above, with the members check's line of the same name.
   'integrity',
   // Photos (D-094).
   'upload-app-check',

@@ -29,6 +29,7 @@ import { LIST_QUERY_KEY } from './items-view';
 import { ItemDetails } from './item-details';
 import { ItemTitle, StockCard } from './item-summary';
 import { StockActions } from './stock-actions';
+import { UsageCard } from './usage-card';
 
 export const DETAIL_MESSAGES = {
   missing: "This item doesn't exist, or you can't see it.",
@@ -215,6 +216,12 @@ export function ItemDetailView() {
               )}
             </div>
           ) : null}
+          <UsageCard
+            companyId={companyId}
+            itemId={id ?? ''}
+            item={loaded.item}
+            timeZone={header.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
+          />
           <ItemDetails
             item={loaded.item}
             shown={shownCustomValues(loaded.fields, loaded.item.custom)}

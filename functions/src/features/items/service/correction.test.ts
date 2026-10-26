@@ -182,6 +182,8 @@ describe('what a correction does', () => {
       performedByName: 'Alice Manager',
       requestId: REQ,
       note: 'Recounted the shelf',
+      // "Used 5" should have been "used 3": Used −2, in the original's period (D-101).
+      usage: { at: ts(NOW.getTime()), used: -2, received: 0, countedLower: 0, countedHigher: 0 },
       createdAt: ts(NOW.getTime()),
     });
     // The original is untouched; the item's version too; no audit entry.
@@ -210,6 +212,81 @@ describe('what a correction does', () => {
     });
     // It started at 10, not 12.
     expect((await correct(initialMovementId(ITEM), 10)).quantity).toBe(9);
+  });
+});
+
+describe('usage (D-101)', () => {
+  const EARLIER = Date.UTC(2026, 8, 30, 12); // 30 Sep: an earlier month
+  const seedOriginal = (id: string, delta: number, usage?: Record<string, unknown>) =>
+    store.docs.set(`${base}/stockMovements/${id}`, {
+      itemId: ITEM,
+      itemName: 'Tiramisu',
+      unit: 'box',
+      previousQuantity: 12 - delta,
+      newQuantity: 12,
+      delta,
+      source: { type: 'manual' },
+      mode: 'delta',
+      performedBy: 'bob',
+      performedByName: 'Bob Employee',
+      requestId: '00000000-0000-4000-8000-0000000000ee',
+      ...(usage === undefined ? {} : { usage }),
+      createdAt: ts(EARLIER),
+    });
+
+  it("counts in the corrected movement's period, not the month it is made", async () => {
+    seedOriginal('mv_september', -5, {
+      at: ts(EARLIER),
+      used: 5,
+      received: 0,
+      countedLower: 0,
+      countedHigher: 0,
+    });
+    await correct('mv_september', -3);
+    expect(movement(correctionMovementId('mv_september'))?.['usage']).toEqual({
+      at: ts(EARLIER),
+      used: -2,
+      received: 0,
+      countedLower: 0,
+      countedHigher: 0,
+    });
+  });
+
+  it('a correction that changes direction moves the amounts between Used and Received', async () => {
+    seedOriginal('mv_flip', -5, {
+      at: ts(EARLIER),
+      used: 5,
+      received: 0,
+      countedLower: 0,
+      countedHigher: 0,
+    });
+    await correct('mv_flip', 1); // "used 5" should have been "added 1"
+    expect(movement(correctionMovementId('mv_flip'))?.['usage']).toEqual({
+      at: ts(EARLIER),
+      used: -5,
+      received: 1,
+      countedLower: 0,
+      countedHigher: 0,
+    });
+  });
+
+  it('a correction of a movement from before usage adds nothing, at its own time', async () => {
+    seedOriginal('mv_old', -5);
+    await correct('mv_old', -3);
+    expect(movement(correctionMovementId('mv_old'))?.['usage']).toEqual({
+      at: ts(NOW.getTime()),
+      used: 0,
+      received: 0,
+      countedLower: 0,
+      countedHigher: 0,
+    });
+  });
+
+  it('the item records when its usage began, once', async () => {
+    seedOriginal('mv_first', -5);
+    expect(item()['usageFrom']).toBeUndefined();
+    await correct('mv_first', -3);
+    expect(item()['usageFrom']).toEqual(ts(NOW.getTime()));
   });
 });
 
