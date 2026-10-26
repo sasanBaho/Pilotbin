@@ -493,6 +493,11 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
     - `connect-src` must include `https://firebasestorage.googleapis.com` (the uploads), next to the Auth, Firestore, Functions and App Check endpoints.
     - `Permissions-Policy: camera=()` is fine: the picker is a file input, never `getUserMedia`.
     - **Check after deploying the headers:** add, replace and remove a photo, see the list thumbnails and the Add item preview, with the browser console showing no CSP violation.
+- **A custom sender domain for Firebase Auth emails (owner, 2026-10-26, D-104):** Firebase's default sender (`noreply@<project>.firebaseapp.com`) lands in spam; on `pilotbin-dev` an invited person's verification email did, which led to D-104. Before launch, in every project that sends to real people (staging, production):
+  - **A sender address on a domain we own** (for example `no-reply@` on the product's domain): Authentication → Templates → the pencil on any template → **Customize domain**, then add the DNS records the console shows and wait for it to verify.
+  - **SPF and DKIM:** the records from that step, on the domain's DNS; keep one SPF record per domain (merge with any existing one), and add a DMARC record (`p=none` to start, with a reporting address) so the results can be read.
+  - **Customised wording:** the sender name ("Pilotbin") and the subject and body of the verification, password-reset and email-change templates, in plain words that say what the email is for and that it can be ignored if unexpected.
+  - **Tested with Gmail, Outlook and iCloud:** sign up a fresh address at each, and check that the verification email arrives in the inbox (not spam or junk), and that the message headers show SPF, DKIM and DMARC as `pass`. Repeat for a password reset.
 - **`integrityCheck` alerts (D-092):** Cloud Logging → Log-based alerts, in every project that runs the job (production at least; `pilotbin-dev` optional). Both notify the operator's email channel.
   - **Drift:** a log-based alert on
     ```
