@@ -165,7 +165,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 ### 5.2 Company workspace & members
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-CO-01 | Member list with role and status (invited, active, removed), for managers only (D-096): employees have no Members link, the page shows them "Only managers can manage members.", and Security Rules let them read only their own member document. Employees leave a company only from the suspended-company screen, or are removed by a manager. | M |
+| FR-CO-01 | Member list with role and status (invited, active, removed), for managers only (D-096): employees have no Members link, the page shows them "Only managers can manage members.", and Security Rules let them read only their own member document. Employees don't leave a company by themselves; a manager removes them (D-102). The suspended-company screen has no Leave either. | M |
 | FR-CO-02 | Last-manager protection (see §2). | M |
 | FR-CO-03 | Plan limits (e.g. max members) enforced server-side. | M |
 | FR-CO-04 | Company settings: name, time zone, negative stock, low-stock alert rules, follow-up timing in whole days (FR-LOW-03). The unit list is not edited here (D-070). | M |

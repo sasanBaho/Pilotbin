@@ -1,5 +1,5 @@
 import type { GetEntitlementResult } from '@pilotbin/shared';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../../test-support/axe';
@@ -213,7 +213,7 @@ describe('trial banner (D-065, D-068 §6, decision 4)', () => {
 });
 
 describe('blocked company (D-068 §6, decision 5)', () => {
-  it('replaces the page with the suspended screen: Manage members for managers, Leave for all', async () => {
+  it('replaces the page with the suspended screen: Manage members for managers; no Leave (D-102)', async () => {
     state.entitlement.mockRejectedValue(blocked());
     const { container } = renderShell('manager');
     expect(
@@ -223,16 +223,17 @@ describe('blocked company (D-068 §6, decision 5)', () => {
     expect(screen.getByRole('link', { name: 'Manage members' }).getAttribute('href')).toBe(
       `/c/members/?company=${C}`,
     );
-    expect(screen.getByRole('button', { name: 'Leave this company' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Leave/ })).toBeNull();
     await expectNoAxeViolations(container);
   });
 
-  it('employees get Leave but not Manage members', async () => {
+  it('employees get neither Manage members nor Leave (D-102)', async () => {
     state.entitlement.mockRejectedValue(blocked());
     renderShell('employee');
     await screen.findByRole('heading', { name: 'Access to Acme Signs is suspended' });
     expect(screen.queryByRole('link', { name: 'Manage members' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Leave this company' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Leave/ })).toBeNull();
+    expect(state.leave).not.toHaveBeenCalled();
   });
 
   it('the members page still renders, so managers can remove and revoke', async () => {
@@ -243,13 +244,13 @@ describe('blocked company (D-068 §6, decision 5)', () => {
     expect(screen.getByRole('heading', { name: 'Page body' })).toBeTruthy();
   });
 
-  it('an employee on the members address gets the suspended screen, with Leave (D-096)', async () => {
+  it('an employee on the members address gets the suspended screen (D-096), with no Leave (D-102)', async () => {
     state.pathname = '/c/members/';
     state.entitlement.mockRejectedValue(blocked());
     renderShell('employee');
     await screen.findByRole('heading', { name: 'Access to Acme Signs is suspended' });
     expect(screen.queryByRole('heading', { name: 'Page body' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Leave this company' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Leave/ })).toBeNull();
   });
 
   it('the settings page is replaced by the suspended screen', async () => {
@@ -258,21 +259,6 @@ describe('blocked company (D-068 §6, decision 5)', () => {
     renderShell();
     await screen.findByRole('heading', { name: 'Access to Acme Signs is suspended' });
     expect(screen.queryByRole('heading', { name: 'Page body' })).toBeNull();
-  });
-
-  it('Leave from the suspended screen: confirm, leave, go to the company list', async () => {
-    state.entitlement.mockRejectedValue(blocked());
-    state.leave.mockResolvedValue({ left: true });
-    renderShell('employee');
-    fireEvent.click(await screen.findByRole('button', { name: 'Leave this company' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Leave Acme Signs?' });
-    await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Leave company' }));
-      await Promise.resolve();
-    });
-    await waitFor(() => {
-      expect(state.replace).toHaveBeenCalledWith('/companies/');
-    });
   });
 });
 

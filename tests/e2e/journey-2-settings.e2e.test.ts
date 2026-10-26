@@ -322,6 +322,8 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     await manager.goto(`${site.url}/c/settings/?company=${companyId}`);
     await manager.getByRole('heading', { name: 'Access to Lakeside Cafe is suspended' }).waitFor();
     expect(await manager.getByLabel('Company name').count()).toBe(0);
+    // Nobody leaves from here (D-102).
+    expect(await manager.getByRole('button', { name: /Leave/ }).count()).toBe(0);
     expect(await axeViolations(manager)).toEqual([]);
     await manager.getByRole('link', { name: 'Manage members' }).click();
     await manager.getByRole('heading', { level: 1, name: 'Members' }).waitFor();

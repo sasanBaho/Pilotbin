@@ -1666,7 +1666,9 @@ The owner's answers to the photos design note, in one message replacing the earl
 
 ### D-102 — Employees don't leave a company themselves (owner, 2026-10-25)
 - **Decision:** employees have no "Leave company"; only managers remove members. The planned "Leave company" slice is dropped.
-- **The suspended-company screen:** its Leave button is removed (owner). Managers there keep "Manage members". Built in the commit after this one.
+- **The suspended-company screen:** its Leave button is removed (owner), for both roles. Managers there keep "Manage members"; everyone keeps "Switch company" in the header. FR-CO-01 says so.
+- **Tests:** the shell tests (no Leave for a manager, an employee, or an employee on the members address; `leaveCompany` never called); E2E journey 2 (no Leave on the suspended screen).
+- **Mutation-checked, 3, all caught:** Leave back for everyone, for employees only, for managers only.
 - **Unchanged here, and to confirm:**
   - a manager's own **Leave company** on the members page, which last-manager protection still guards (D-067);
   - the `leaveCompany` callable on the server, which still accepts an employee calling it directly. Making the server refuse employees is a separate change (functions deploy).
