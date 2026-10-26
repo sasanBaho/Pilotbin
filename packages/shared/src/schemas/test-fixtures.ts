@@ -283,7 +283,7 @@ export const validDocs = {
     createdAt: ts(),
     updatedAt: ts(),
   },
-  'companies/{cid}/confirmRequests/{requestId}/items/{itemId}': {
+  'companies/{cid}/confirmRequests/{requestId}/requestItems/{itemId}': {
     itemName: 'Exterior primer, 1 L',
     unit: 'litre',
     status: 'answered',

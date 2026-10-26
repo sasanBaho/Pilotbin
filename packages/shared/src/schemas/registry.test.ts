@@ -67,8 +67,22 @@ describe('collection registry', () => {
       'companies/{cid}/uploadIntents/{intentId}': 'none',
       'companies/{cid}/uniq/{guardId}': 'none',
       'companies/{cid}/confirmRequests/{requestId}': 'member',
-      'companies/{cid}/confirmRequests/{requestId}/items/{itemId}': 'member',
+      'companies/{cid}/confirmRequests/{requestId}/requestItems/{itemId}': 'member',
     });
+  });
+
+  it('no two collections share a name, so no collection group mixes two kinds (D-109)', () => {
+    const names = COLLECTION_REGISTRY.map((entry) => entry.path.split('/').at(-2));
+    expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
+    // A request's items are requestItems, never items (the company items' collection group).
+    expect(
+      COLLECTION_REGISTRY.filter((entry) =>
+        entry.path.startsWith('companies/{cid}/confirmRequests/'),
+      ).map((entry) => entry.path),
+    ).toEqual([
+      'companies/{cid}/confirmRequests/{requestId}',
+      'companies/{cid}/confirmRequests/{requestId}/requestItems/{itemId}',
+    ]);
   });
 
   it('allows no client writes except limited self-updates of users/{uid} (D-002)', () => {

@@ -1465,7 +1465,7 @@ Restart `pnpm dev:web:cloud` on the new tree (§3). The app's item and movement 
 ```bash
 pnpm exec firebase deploy --project dev --only firestore:rules,firestore:indexes
 ```
-- **Rules:** members read `companies/{cid}/confirmRequests/{requestId}` and its `items/{itemId}`; no client writes. Nothing else changes.
+- **Rules:** members read `companies/{cid}/confirmRequests/{requestId}` and its `requestItems/{itemId}` (not `items`, D-109); no client writes. Nothing else changes.
 - **Indexes:** one composite index, `confirmRequests (status ↑, createdAt ↓)`, which makes **47**; and one single-field exemption, `items.confirmRequestId`.
 - **Deletion prompt:** answer **No**, and tell me what it lists.
 

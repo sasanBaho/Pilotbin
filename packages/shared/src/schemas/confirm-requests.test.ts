@@ -15,7 +15,7 @@ import { stockMovementDocSchema } from './movements';
 import { ts, UID, validDocs } from './test-fixtures';
 
 const request = validDocs['companies/{cid}/confirmRequests/{requestId}'];
-const answered = validDocs['companies/{cid}/confirmRequests/{requestId}/items/{itemId}'];
+const answered = validDocs['companies/{cid}/confirmRequests/{requestId}/requestItems/{itemId}'];
 const item = validDocs['companies/{cid}/items/{itemId}'];
 const movement = validDocs['companies/{cid}/stockMovements/{movementId}'];
 const ok = (schema: { safeParse: (v: unknown) => { success: boolean } }, value: unknown) =>
@@ -234,6 +234,14 @@ describe('indexes (D-093, D-109)', () => {
     expect(
       file.fieldOverrides.filter((override) => override.fieldPath === 'confirmRequestId'),
     ).toEqual([{ collectionGroup: 'items', fieldPath: 'confirmRequestId', indexes: [] }]);
+  });
+
+  it('the request items need no index or exemption of their own (requestItems is in none)', () => {
+    expect(
+      [...file.indexes, ...file.fieldOverrides].filter(
+        (entry) => entry.collectionGroup === 'requestItems',
+      ),
+    ).toEqual([]);
   });
 
   it('pendingConfirm keeps its automatic index (the Items banner counts on it)', () => {

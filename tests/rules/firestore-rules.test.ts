@@ -195,7 +195,11 @@ beforeEach(async () => {
         status: 'open',
         createdAt: now(),
       });
+      // The old name (D-109): a document there is still unreadable, by the default deny.
       await setDoc(doc(db, `companies/${cid}/confirmRequests/req1/items/entry1`), {
+        status: 'open',
+      });
+      await setDoc(doc(db, `companies/${cid}/confirmRequests/req1/requestItems/entry1`), {
         status: 'open',
         itemName: 'x',
       });
@@ -296,7 +300,7 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
     { cid: COMPANY_A, requestId: 'req1' },
     { cid: COMPANY_B, requestId: 'req1' },
   ],
-  'companies/{cid}/confirmRequests/{requestId}/items/{itemId}': [
+  'companies/{cid}/confirmRequests/{requestId}/requestItems/{itemId}': [
     { cid: COMPANY_A, requestId: 'req1', itemId: 'entry1' },
     { cid: COMPANY_B, requestId: 'req1', itemId: 'entry1' },
   ],
@@ -685,6 +689,7 @@ describe('list and collection-group queries cannot cross companies', () => {
     'invites',
     'users',
     'confirmRequests',
+    'requestItems',
   ])(
     'collection-group query on %s is denied for everyone, even when filtered to yourself',
     async (group) => {
@@ -728,14 +733,16 @@ describe('confirm requests (D-093, D-109): the queries the app will run', () => 
 
   it("a member lists a request's items; nobody lists them across requests", async () => {
     const db = (ACTORS['bob'] as Actor).context().firestore();
-    await assertSucceeds(
-      getDocs(collection(db, `companies/${COMPANY_A}/confirmRequests/req1/items`)),
+    const listed = await assertSucceeds(
+      getDocs(collection(db, `companies/${COMPANY_A}/confirmRequests/req1/requestItems`)),
     );
+    // The seeded item really is there, under requestItems (not only allowed and empty).
+    expect(listed.docs.map((d) => d.id)).toEqual(['entry1']);
     await assertFails(
       getDocs(
         collection(
           (ACTORS['carol'] as Actor).context().firestore(),
-          `companies/${COMPANY_A}/confirmRequests/req1/items`,
+          `companies/${COMPANY_A}/confirmRequests/req1/requestItems`,
         ),
       ),
     );
@@ -746,6 +753,8 @@ describe('default deny for paths without rules', () => {
   it.each([
     `companies/${COMPANY_A}/purchaseRequests/pr1`,
     `companies/${COMPANY_A}/meta/counters`,
+    // The old name of a request's items (D-109 renamed it to requestItems): no rule matches it.
+    `companies/${COMPANY_A}/confirmRequests/req1/items/entry1`,
     'users/alice/devices/d1',
     'billingEvents/evt1',
     'operatorAuditLog/o1',

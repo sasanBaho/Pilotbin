@@ -121,12 +121,13 @@ service cloud.firestore {
         allow read: if activeMember(cid);
       }
 
-      // confirmRequests/{requestId} and their items (D-093, D-109): "please confirm quantity"
-      // requests. Every active member reads them (everyone is asked); only the server writes.
+      // confirmRequests/{requestId} and their requestItems (D-093, D-109): "please confirm
+      // quantity" requests. Every active member reads them (everyone is asked); only the server
+      // writes. Named requestItems, not items, so they stay out of the items collection group.
       match /confirmRequests/{requestId} {
         allow read: if activeMember(cid);
 
-        match /items/{itemId} {
+        match /requestItems/{itemId} {
           allow read: if activeMember(cid);
         }
       }

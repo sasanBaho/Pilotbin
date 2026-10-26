@@ -230,7 +230,7 @@ export const COLLECTION_REGISTRY = [
     phase: 4,
   },
   {
-    path: 'companies/{cid}/confirmRequests/{requestId}/items/{itemId}',
+    path: 'companies/{cid}/confirmRequests/{requestId}/requestItems/{itemId}',
     schema: confirmRequestItemDocSchema,
     read: 'member',
     clientWrite: 'none',

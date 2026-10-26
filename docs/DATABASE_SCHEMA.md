@@ -61,7 +61,7 @@ companies/{companyId}
   uploadIntents/{intentId}                # pre-authorized, expiring Storage uploads
   uniq/{kind_hash}                        # uniqueness guards (server-only)
   confirmRequests/{requestId}             # "please confirm quantity" (D-093, D-109)
-    items/{itemId}                        # one per item asked about
+    requestItems/{itemId}                 # one per item asked about (not `items`, D-109)
 
 plans/{planId}                            # global config
 platformConfig/global                     # trial days, grace days, defaults
@@ -284,12 +284,12 @@ There are no in-product support grants or platform-admin reads of tenant data. B
 ### 3.25a `uploadIntents/{intentId}`
 `{ kind: 'item_photo', itemId, createdBy, createdAt, expiresAt (10 min), maxBytes (2 MB, per file), contentType ('image/jpeg'), photoToken, thumbToken, used, usedAt? }` (D-094; `kind: 'import_source'` comes with Phase 7). Created by `createUploadIntent` after the role, entitlement and rate-limit checks; the ID is derived from the caller's requestId. Read by **Storage Rules** (cross-service) to allow the upload of `staging/{cid}/{intentId}/photo.jpg` and `thumb.jpg`; the tokens are the download tokens the stored files get, so every attach of one intent writes the same files. **No client access** through Firestore rules. Used intents stay as the record of the upload; a cleanup job for old intents is a later item.
 
-### 3.27 `confirmRequests/{requestId}` and `…/items/{itemId}` (D-093, D-109)
+### 3.27 `confirmRequests/{requestId}` and `…/requestItems/{itemId}` (D-093, D-109)
 **The request:** `{ message (1–300, single line, D-086's rules), scope ({ kind: 'items' } | { kind: 'category' | 'location', id }), itemCount (1–200), remaining (0–itemCount), status ('open' | 'done' | 'cancelled'), dueAt, createdBy, createdByName (snapshot), createdAt, updatedAt, doneAt?, cancelledBy?, cancelledByName?, cancelledAt? }`. Open has items left; **done** exactly when nothing remains, always with `doneAt` (and only then); **cancelled** always names who and when (and only then). No auto-close: past `dueAt` the app shows Overdue. The audit entry never holds the message.
 
-**Its items** (one per item asked about, the item's ID): `{ itemName, unit (snapshots), status ('open' | 'answered' | 'archived'), movementId?, answeredBy?, answeredByName?, answeredAt?, answeredQuantity? }`, with the whole answer when answered and none of it otherwise, so the Requests view reads neither members nor movements. The subcollection is named `items`, so it shares the `items` **collection group** with company items: harmless today (collection-group reads are denied, and the one exemption is a field request items never have), but every future `items` index or exemption applies to both.
+**Its `requestItems`** (one per item asked about, the item's ID): `{ itemName, unit (snapshots), status ('open' | 'answered' | 'archived'), movementId?, answeredBy?, answeredByName?, answeredAt?, answeredQuantity? }`, with the whole answer when answered and none of it otherwise, so the Requests view reads neither members nor movements. The subcollection is named **`requestItems`**, not `items`, so it is not in the company items' collection group: an `items` index or exemption never applies to it (D-109; a registry test keeps every collection name distinct). It needs **no index or exemption of its own**: the Requests view lists one request's items (at most 200, read in pages of 25 by document order), with no filter or sort that needs a composite index, and its fields are short snapshots, so the automatic single-field indexes cost little.
 
-Access: **R(member)** for both (everyone is asked), **W server only**. The owner's numbers: at most 200 items per request, 20 open requests per company, due in 7 days by default (1–30). Written from slice 2 (`sendConfirmRequest`, `cancelConfirmRequest`, the `adjustStock` and `archiveItem` hooks); slice 1 ships the schemas, rules and index first.
+Access: **R(member)** for both (everyone is asked), **W server only**. The owner's numbers: at most 200 items per request, 20 open requests per company, due in 7 days by default (1–30). **Fixed product limits, not plan limits** (D-109): the same for every plan, not in `plans/*` or `limitOverrides`. Written from slice 2 (`sendConfirmRequest`, `cancelConfirmRequest`, the `adjustStock` and `archiveItem` hooks); slice 1 ships the schemas, rules and index first.
 
 ### 3.26 Global collections
 - **`plans/{planId}`:** `{ name, active, sortOrder, limits: { maxItems, maxMembers, maxImportRows, maxImportFileMb, maxStorageMb, maxCustomFields }, features: { importTemplates, notificationsSms, … }, stripe?: { productId, priceIds: {monthly,yearly} }, updatedAt, updatedBy }` — **no client access** (D-050; the UI gets plan details from callables), **W operator script only**. Seeded: `trial` (active; from `scripts/seed/config.json`, D-048; its limits are placeholders until confirmed) and the inactive placeholders `starter` and `business` (D-061; pricing is configuration, U-012). Limits are read from the plan named by `billing/subscription.planId`, with `limitOverrides` winning per key; a missing or malformed plan or subscription refuses the operation (D-061).
@@ -430,7 +430,7 @@ Legend: M = active member, Mgr = active manager, S = self, ✖ = denied. Every a
 | `…/billing/subscription` | Mgr | ✖ |
 | `…/categories, suppliers, locations, customFields, items` | M | ✖ |
 | `…/stockMovements` | M | ✖ (immutable) |
-| `…/confirmRequests` (+`items`) | M (D-093, D-109) | ✖ |
+| `…/confirmRequests` (+`requestItems`) | M (D-093, D-109) | ✖ |
 | `…/purchaseRequests` (+history), `…/purchaseOrders` | M | ✖ |
 | `…/importJobs`, `importTemplates`, `exportJobs` | Mgr | ✖ |
 | `…/events`, `notificationDeliveries`, `uniq`, `uploadIntents`, `meta/counters` | ✖ | ✖ |
