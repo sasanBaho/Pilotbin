@@ -12,11 +12,17 @@ import { CreateCompanyForm } from './create-company-form';
 
 // Neutral: a creator who already used a trial gets a shorter one or none (D-057).
 export const TRIAL_NOTE = 'New companies include a free trial for first-time users.';
+/**
+ * For someone invited who verified in another browser or tab: the invite was kept only in the
+ * first tab (D-068), so they land here instead (D-104).
+ */
+export const INVITE_AGAIN_NOTE = 'Joining an existing company? Open your invite link again.';
 
 /** No companies yet: the create form is the whole page. */
 export function CreateFirstCompany({ user }: { user: User }) {
   return (
     <PageFrame title="Create your company" headerEnd={<AccountActions email={user.email} />}>
+      <p className="text-fg">{INVITE_AGAIN_NOTE}</p>
       <p className="text-fg-muted">{TRIAL_NOTE}</p>
       <CreateCompanyForm user={user} hasCompanies={false} />
     </PageFrame>

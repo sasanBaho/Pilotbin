@@ -25,6 +25,7 @@ import {
   reviewShot,
   signUpAndVerify,
   staleAuthTimeOnce,
+  verifyInEmulator,
 } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
@@ -299,6 +300,71 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (invite) on %s', (name, view
     await invited.getByRole('button', { name: 'Accept invitation' }).click();
     await invited.getByRole('heading', { name: INVALID_TITLE }).waitFor();
     expect(await invited.locator('main').innerText()).toBe(tamperedText);
+
+    for (const list of blocked) expect(list).toEqual([]);
+  }, 180_000);
+
+  // The owner's report: the verification email went to spam, and the person opened it in
+  // another browser. The pending invite lives only in the first tab (D-068), so the other
+  // browser has none and lands on Create company. The fix is messaging only.
+  it('verifying in another browser: Create company says to open the invite link again; the link still works', async () => {
+    const manager = await newPage();
+    const { companyId } = await managerWithCompany(
+      manager,
+      site.url,
+      `manager3-${name}@example.com`,
+      'Harbour Signs',
+    );
+    const invitedEmail = `spam-${name}@example.com`;
+    await manager.goto(`${site.url}/c/members/?company=${companyId}`);
+    await manager.getByLabel('Email').fill(invitedEmail);
+    await manager.getByRole('button', { name: 'Create invite link' }).click();
+    const link = await manager.getByLabel('Invite link').inputValue();
+
+    // The first browser: the invite, then sign up; the check-email page says what to expect.
+    const first = await newPage();
+    await first.goto(link);
+    await first.getByRole('link', { name: 'Create account' }).click();
+    await first.waitForURL((url) => url.pathname === '/signup/');
+    await first.getByLabel('Your name').fill('Sam Spam');
+    await first.getByLabel('Email').fill(invitedEmail);
+    await first.getByLabel('Password').fill(PASSWORD);
+    await first.getByRole('button', { name: 'Create account' }).click();
+    await first.waitForURL((url) => url.pathname === '/check-email/');
+    const main = first.locator('main');
+    await main.getByText('Keep this tab open.', { exact: false }).waitFor();
+    expect(await main.innerText()).toContain(
+      'If you verify in another browser, open your invite link again there.',
+    );
+    await main.getByText("Can't find the email? Check your spam folder.").waitFor();
+    await main.getByRole('button', { name: 'Send again' }).click();
+    await main.getByText(/^You can send another email in \d+ s\.$/).waitFor();
+    expect(await main.getByRole('button', { name: 'Send again' }).isDisabled()).toBe(true);
+    expect(await axeViolations(first)).toEqual([]);
+    await reviewShot(first, `check-email-invite-${name}`);
+
+    // Verified from the email, opened in another browser: sign in there.
+    await verifyInEmulator(invitedEmail);
+    const other = await newPage();
+    await other.goto(`${site.url}/login/`);
+    await other.getByLabel('Email').fill(invitedEmail);
+    await other.getByLabel('Password').fill(PASSWORD);
+    await other.getByRole('button', { name: 'Sign in' }).click();
+    await other.waitForURL((url) => url.pathname === '/onboarding/');
+    await other.getByRole('heading', { level: 1, name: 'Create your company' }).waitFor();
+    await other.getByText('Joining an existing company? Open your invite link again.').waitFor();
+    expect(await axeViolations(other)).toEqual([]);
+    await reviewShot(other, `create-company-invite-hint-${name}`);
+
+    // Opening the link again there joins.
+    await other.goto(link);
+    await other.getByRole('button', { name: 'Accept invitation' }).click();
+    await other.getByRole('heading', { name: "You've joined Harbour Signs" }).waitFor();
+
+    // The original tab moves on to the invite once told the email is verified (and, joined
+    // already, says so instead of joining twice).
+    await first.getByRole('button', { name: "I've verified my email" }).click();
+    await first.waitForURL((url) => url.pathname === '/invite/');
 
     for (const list of blocked) expect(list).toEqual([]);
   }, 180_000);

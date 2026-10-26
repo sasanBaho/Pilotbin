@@ -95,10 +95,14 @@ describe('/onboarding/ (automatic routing)', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('no companies: the create form with the trial note', async () => {
+  it('no companies: the create form, the "open your invite link again" note and the trial note', async () => {
     state.memberships = ready([]);
     const { container } = render(<OnboardingPage />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Create your company');
+    // D-104: someone invited who verified in another browser lands here.
+    expect(
+      screen.getByText('Joining an existing company? Open your invite link again.'),
+    ).toBeDefined();
     expect(screen.getByLabelText('Company name')).toBeDefined();
     expect(
       screen.getByText('New companies include a free trial for first-time users.'),

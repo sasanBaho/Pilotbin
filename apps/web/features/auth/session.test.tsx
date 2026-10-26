@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type FakeUser = { uid: string; email: string; emailVerified: boolean };
 
@@ -26,7 +26,12 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: fb.replace }) }
 vi.mock('./api/auth-client', () => api);
 
 import { AuthProvider } from './auth-provider';
-import { CheckEmailPanel, NOT_VERIFIED_YET } from './components/check-email-panel';
+import { clearPendingInvite, savePendingInvite } from '../invite/pending-invite';
+import {
+  CHECK_EMAIL_MESSAGES,
+  CheckEmailPanel,
+  NOT_VERIFIED_YET,
+} from './components/check-email-panel';
 import { RedirectIfSignedIn, RequireAuth } from './components/require-auth';
 
 const ada = (emailVerified: boolean): FakeUser => ({
@@ -197,11 +202,96 @@ describe('CheckEmailPanel', () => {
     expect(api.ensureProfile).toHaveBeenCalledTimes(1);
   });
 
-  it('rate-limits resending on the client', async () => {
-    api.resendVerification.mockResolvedValue(undefined);
+  it('Send again: sent, then a visible countdown with the button off until it ends', async () => {
+    vi.useFakeTimers();
+    try {
+      api.resendVerification.mockResolvedValue(undefined);
+      renderPanel(false);
+      const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Send again' });
+      expect(screen.queryByText(/You can send another email/)).toBeNull();
+      await act(async () => {
+        fireEvent.click(button);
+        await Promise.resolve();
+      });
+      expect(screen.getByText(CHECK_EMAIL_MESSAGES.sent)).toBeTruthy();
+      expect(screen.getByText('You can send another email in 60 s.')).toBeTruthy();
+      expect(button.disabled).toBe(true);
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.getByText('You can send another email in 59 s.')).toBeTruthy();
+      // One timer per second, each set after the last tick renders.
+      for (let i = 0; i < 59; i += 1) {
+        act(() => {
+          vi.advanceTimersByTime(1000);
+        });
+      }
+      expect(screen.queryByText(/You can send another email/)).toBeNull();
+      expect(button.disabled).toBe(false);
+      expect(api.resendVerification).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('always points to the spam folder', () => {
     renderPanel(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Resend email' }));
-    const button = await screen.findByRole('button', { name: /Resend email \(60 s\)/ });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(CHECK_EMAIL_MESSAGES.spam)).toBeTruthy();
+  });
+
+  describe('with a pending invite (D-104)', () => {
+    const INVITE = {
+      companyId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      inviteId: 'abcdefghij0123456789',
+      token: 'T'.repeat(43),
+    };
+    beforeEach(() => {
+      savePendingInvite(INVITE);
+    });
+    afterEach(() => {
+      clearPendingInvite();
+    });
+
+    it('says to keep this tab, and to open the link again in another browser', () => {
+      renderPanel(false);
+      expect(screen.getByText(CHECK_EMAIL_MESSAGES.keepTab)).toBeTruthy();
+      expect(CHECK_EMAIL_MESSAGES.keepTab).toContain(
+        'If you verify in another browser, open your invite link again there.',
+      );
+    });
+
+    it('this tab continues to the invite once told the email is verified', async () => {
+      api.refreshUser.mockResolvedValue(true);
+      renderPanel(false);
+      fireEvent.click(screen.getByRole('button', { name: "I've verified my email" }));
+      await waitFor(() => {
+        expect(fb.replace).toHaveBeenCalledWith('/invite/');
+      });
+      expect(fb.replace).not.toHaveBeenCalledWith('/onboarding/');
+      // Nothing about the invite was written or removed here.
+      expect(sessionStorage.getItem('pilotbin.pendingInvite')).toContain(INVITE.inviteId);
+    });
+
+    it('a token refresh that shows the email verified moves on to the invite too', () => {
+      renderPanel(false);
+      emit(ada(true));
+      expect(fb.replace).toHaveBeenCalledWith('/invite/');
+    });
+  });
+
+  it('without a pending invite: no tab advice', () => {
+    renderPanel(false);
+    expect(screen.queryByText(CHECK_EMAIL_MESSAGES.keepTab)).toBeNull();
+  });
+
+  // The owner's report, reproduced (D-104): verified in another browser, which has no pending
+  // invite (it lives only in the first tab, D-068), the user is sent to onboarding.
+  it('another browser, verified, with no pending invite in it: onboarding', async () => {
+    api.refreshUser.mockResolvedValue(true);
+    renderPanel(false);
+    fireEvent.click(screen.getByRole('button', { name: "I've verified my email" }));
+    await waitFor(() => {
+      expect(fb.replace).toHaveBeenCalledWith('/onboarding/');
+    });
   });
 });
