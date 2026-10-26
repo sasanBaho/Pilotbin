@@ -35,6 +35,8 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   ALREADY_CORRECTED: 'already-exists',
   PHOTO_INVALID: 'invalid-argument',
   UPLOAD_EXPIRED: 'failed-precondition',
+  CONFIRM_LIMIT_REACHED: 'failed-precondition',
+  CONFIRM_TOO_MANY_ITEMS: 'failed-precondition',
   LAST_MANAGER: 'failed-precondition',
   RECENT_SIGN_IN_REQUIRED: 'failed-precondition',
   INTERNAL: 'internal',

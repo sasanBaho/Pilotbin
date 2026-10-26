@@ -298,6 +298,28 @@ const REFERENCE_OPERATIONS: Operation[] = [
     }),
     ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
   },
+  // D-093, D-109: managers send and cancel confirm requests; here on a missing item or request.
+  {
+    name: 'sendConfirmRequest',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      requestId: crypto.randomUUID(),
+      scope: { kind: 'items', itemIds: [UNKNOWN_ENTRY] },
+      message: 'Isolation',
+    }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'cancelConfirmRequest',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      requestId: crypto.randomUUID(),
+      confirmRequestId: UNKNOWN_ENTRY,
+    }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
   // D-094: every member adds, replaces and removes item photos; here on a missing item or
   // upload. Outsiders, removed members and forged claims are denied like everywhere else.
   {

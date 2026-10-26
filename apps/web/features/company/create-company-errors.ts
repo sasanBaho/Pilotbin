@@ -75,6 +75,8 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'ALREADY_CORRECTED':
     case 'PHOTO_INVALID':
     case 'UPLOAD_EXPIRED':
+    case 'CONFIRM_LIMIT_REACHED':
+    case 'CONFIRM_TOO_MANY_ITEMS':
     case 'INTERNAL':
     case null:
       return { kind: 'message', text: CREATE_COMPANY_MESSAGES.retry };

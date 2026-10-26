@@ -12,8 +12,8 @@ import { timestampSchema } from '../schemas/common';
  *
  * A composite index holds only documents that have every one of its fields, so every new
  * movement stores all four amounts, with explicit zeros. `countedLower` and `countedHigher` are
- * always 0 for now (owner, option 1): every Update is sent as a count (D-087), so nothing yet says
- * a person counted; D-093's confirm answers can fill them later without a new index or a gap.
+ * filled by D-093's confirm answers (D-109): an answer's difference stays in Used or Received (as
+ * every Update save's does, D-087, option 1) and also goes into countedLower or countedHigher.
  *
  * - **at:** when the amounts count: the movement's own time, or for a correction, the corrected
  *   movement's (owner: a correction counts in the corrected movement's period).
@@ -44,6 +44,8 @@ type At = MovementUsage['at'];
 interface UsageSource {
   delta: number;
   source: { type: 'manual' | 'delivery' | 'import' | 'initial' | 'correction' };
+  /** Set when the change answered a confirm request (D-093, D-109). */
+  confirm?: { requestId: string } | undefined;
 }
 
 const zero = (at: At): MovementUsage => ({
@@ -54,19 +56,30 @@ const zero = (at: At): MovementUsage => ({
   countedHigher: 0,
 });
 
-/** Used and Received for a change of `delta`, as a person or a delivery made it. */
-function split(delta: number, at: At): MovementUsage {
+/**
+ * Used and Received for a change of `delta`, as a person or a delivery made it. A change that
+ * answered a confirm request (`counted`) also adds the same amount to countedLower (a lower count)
+ * or countedHigher (a higher one): the "of which counted" part of Used and Received (D-109). A
+ * confirming count (no difference) adds nothing anywhere.
+ */
+function split(delta: number, at: At, counted: boolean): MovementUsage {
+  const used = delta < 0 ? -delta : 0;
+  const received = delta > 0 ? delta : 0;
   return {
-    ...zero(at),
-    used: delta < 0 ? -delta : 0,
-    received: delta > 0 ? delta : 0,
+    at,
+    used,
+    received,
+    countedLower: counted ? used : 0,
+    countedHigher: counted ? received : 0,
   };
 }
 
 /** What a new movement that isn't a correction adds to usage, counted at `at` (its time). */
 export function usageOf(movement: UsageSource, at: At): MovementUsage {
   const type = movement.source.type;
-  return type === 'manual' || type === 'delivery' ? split(movement.delta, at) : zero(at);
+  if (type === 'delivery') return split(movement.delta, at, false);
+  if (type === 'manual') return split(movement.delta, at, movement.confirm !== undefined);
+  return zero(at);
 }
 
 /**
@@ -81,14 +94,18 @@ export function correctionUsageOf(
 ): MovementUsage | null {
   const recorded = original.usage;
   if (recorded === undefined) return null;
-  const should = usageOf({ delta: intendedDelta, source: original.source }, recorded.at);
+  // An answer stays an answer when corrected: its counted part follows the same rule (D-109).
+  const should = usageOf(
+    { delta: intendedDelta, source: original.source, confirm: original.confirm },
+    recorded.at,
+  );
   const less = (a: number, b: number) => addQuantities(a, -b, precision);
   return {
     at: recorded.at,
     used: less(should.used, recorded.used),
     received: less(should.received, recorded.received),
-    countedLower: 0,
-    countedHigher: 0,
+    countedLower: less(should.countedLower, recorded.countedLower),
+    countedHigher: less(should.countedHigher, recorded.countedHigher),
   };
 }
 

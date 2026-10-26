@@ -169,6 +169,20 @@ export const OPERATION_MANIFEST = {
     company: { capability: 'correct_movements' },
   },
   /**
+   * "Please confirm quantity" (D-093, D-109): managers send and cancel, in a company that may
+   * write; every member answers through adjustStock.
+   */
+  sendConfirmRequest: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'request_confirmations' },
+  },
+  cancelConfirmRequest: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'request_confirmations' },
+  },
+  /**
    * Item photos (D-094): every member, on an active item. An intent pre-authorizes one upload of
    * two files (D-023); attach checks, strips and stores them; remove deletes them.
    */

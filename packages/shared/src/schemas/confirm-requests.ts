@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-import { timestampSchema, uidSchema, unitLabelSchema } from './common';
+import { requestIdSchema, timestampSchema, uidSchema, unitLabelSchema } from './common';
 import { boundedTextSchema } from './company-profile';
+import { companyIdSchema } from './ids';
 import { autoIdSchema } from './inventory';
 
 /**
@@ -117,3 +118,62 @@ export const confirmRequestItemDocSchema = z
     { error: 'An answered item has the whole answer; an open or archived one has none of it.' },
   );
 export type ConfirmRequestItemDoc = z.infer<typeof confirmRequestItemDocSchema>;
+
+// Callables (slice 2) ----------------------------------------------------------------------------
+
+/**
+ * sendConfirmRequest (D-093, D-109): managers only, in a company that may write. What to ask about
+ * is chosen items (a single item's page today; at most 200, no repeats), or every active item of a
+ * category or a location when sent. `dueDays` defaults to 7 (1–30). One request ID per submission:
+ * a retry returns the request it made.
+ */
+export const sendConfirmScopeSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('items'),
+    itemIds: z
+      .array(autoIdSchema)
+      .min(1)
+      .max(CONFIRM_REQUEST_MAX_ITEMS)
+      .refine((ids) => new Set(ids).size === ids.length, { error: 'An item is listed twice.' }),
+  }),
+  z.strictObject({ kind: z.literal('category'), id: autoIdSchema }),
+  z.strictObject({ kind: z.literal('location'), id: autoIdSchema }),
+]);
+
+export const sendConfirmRequestInputSchema = z.strictObject({
+  companyId: companyIdSchema,
+  requestId: requestIdSchema,
+  scope: sendConfirmScopeSchema,
+  message: confirmMessageSchema,
+  dueDays: z.number().int().min(CONFIRM_DUE_DAYS.min).max(CONFIRM_DUE_DAYS.max).optional(),
+});
+export type SendConfirmRequestInput = z.input<typeof sendConfirmRequestInputSchema>;
+
+/**
+ * What was sent. Items already in an open request are skipped and counted (D-093: "3 items are
+ * already waiting for confirmation"); when every item was skipped, no request is made
+ * (`confirmRequestId: null`). `created: false` on a retry of the same submission.
+ */
+export const sendConfirmRequestResultSchema = z.strictObject({
+  confirmRequestId: autoIdSchema.nullable(),
+  created: z.boolean(),
+  itemCount: z.number().int().min(0).max(CONFIRM_REQUEST_MAX_ITEMS),
+  skipped: z.number().int().min(0).max(CONFIRM_REQUEST_MAX_ITEMS),
+});
+export type SendConfirmRequestResult = z.infer<typeof sendConfirmRequestResultSchema>;
+
+/** cancelConfirmRequest (D-093): managers only. Cancelling one that isn't open changes nothing. */
+export const cancelConfirmRequestInputSchema = z.strictObject({
+  companyId: companyIdSchema,
+  requestId: requestIdSchema,
+  confirmRequestId: autoIdSchema,
+});
+export type CancelConfirmRequestInput = z.input<typeof cancelConfirmRequestInputSchema>;
+
+export const cancelConfirmRequestResultSchema = z.strictObject({ changed: z.boolean() });
+export type CancelConfirmRequestResult = z.infer<typeof cancelConfirmRequestResultSchema>;
+
+/** The one `stock.confirm_requested` event of a request (Phase 9 turns it into notifications). */
+export function confirmRequestedEventId(confirmRequestId: string): string {
+  return `confirm_requested_${confirmRequestId}`;
+}

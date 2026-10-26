@@ -47,6 +47,7 @@ import { readCustomFields } from '../../catalog/repo/custom-field-repo';
 import { referenceEntryRef } from '../../catalog/repo/reference-repo';
 import { companyRef, itemRef } from '../repo/item-repo';
 import { createMovement, readItemMovements } from '../repo/movement-repo';
+import { CLEAR_CONFIRM_FIELDS, readItemRequest, writeArchived } from './confirm-requests';
 
 type CreateInput = z.output<typeof createItemInputSchema>;
 type UpdateInput = z.output<typeof updateItemInputSchema>;
@@ -484,7 +485,9 @@ export async function updateItem(
 // Archive and restore ---------------------------------------------------------------------------
 
 /**
- * archiveItem / restoreItem (FR-INV-08, D-072, D-075). `itemCount` counts active items: archive
+ * archiveItem / restoreItem (FR-INV-08, D-072, D-075). Archiving also takes the item out of its
+ * open confirm request (D-093): archived there, the request counting down (done at 0), and the
+ * item's two request fields removed. `itemCount` counts active items: archive
  * takes one off (never below 0: that is a server fault, INTERNAL, nothing written), restore adds
  * one within `maxItems`. Archive keeps the SKU guard; restore re-checks it and recreates it only
  * if no other item holds the SKU (else SKU_TAKEN). Repeating either is a no-op.
@@ -501,6 +504,9 @@ export async function setItemStatus(
     const current = await readItem(tx, context, input.id);
     if (current.status === status) return { changed: false };
     const usage = await readUsageInTransaction(tx, context);
+    // Archiving takes the item out of its open confirm request (D-093), in this transaction.
+    const request =
+      status === 'archived' ? await readItemRequest(tx, context, input.id, current) : null;
     let commitSku: () => void = noop;
     if (status === 'archived') {
       if (usage.itemCount < 1) throw new AppError('INTERNAL', 'item_count_underflow');
@@ -534,7 +540,9 @@ export async function setItemStatus(
       updatedAt: now,
       updatedBy: context.uid,
       version: current.version + 1,
+      ...(request === null ? {} : CLEAR_CONFIRM_FIELDS),
     });
+    if (request !== null) writeArchived(tx, context, request, input.id, now);
     writeUsage(tx, context, {
       ...usage,
       itemCount: usage.itemCount + (status === 'archived' ? -1 : 1),

@@ -751,6 +751,7 @@ pnpm dev:web:cloud
     - History's filters (D-100) and the Usage sums (D-101), from §20 and §21 on;
     - an employee's `leaveCompany` refused (D-102), from §22 on;
     - an employee-only account's `createCompany` refused (D-106), from §23 on;
+    - the confirm-request flow at exactly 200 items, and a 201st refused (D-093, D-109), from §26 on;
     - one forced `integrityCheck` run (D-092), from §14 on.
   - **Cleanup:** deletes everything it made, even when a check fails.
 - **How long:** about one to two minutes; from §14 on, about three to ten, because it waits for the integrity run.
@@ -1505,3 +1506,28 @@ The index count, the exemption, and the items check.
 - **The web app restarted first; rules and indexes deployed.**
 - **Indexes:** 47 READY. **The exemption** on `items.confirmRequestId` checked.
 - **The items check:** 22 of 22 `PASS`.
+
+## 26. Confirm requests, slice 2: send, answer, cancel, archive (D-093, D-109)
+
+The functions only; **no rules, index or data change** (slice 1 shipped those). There is still no screen for it: slices 3 and 4 add the manager's and the members' UI. Run from the repo root after the commit is pushed; credentials as in §11 step 1.
+
+### 26.1 The web app
+
+Restart `pnpm dev:web:cloud` on the new tree (§3). Nothing on screen changes yet.
+
+### 26.2 Functions
+
+```bash
+pnpm exec firebase deploy --project dev --only functions
+```
+- **New:** `sendConfirmRequest` and `cancelConfirmRequest` (managers only; refused in a read-only or blocked company).
+- **Changed:** `adjustStock` (a save on an item in an open request answers it, in the same transaction), `archiveItem` (takes the item out of its open request), `correctMovement` (a correction of an answer also corrects its counted part).
+- **App Engine or deletion prompts:** answer **No**, and tell me.
+
+### 26.3 The items check
+
+Run §13.5. It now prints **twenty-three** lines; line 21 is the confirm-request flow. It seeds a category with exactly 200 items and a location with 201 in company A (quantity 0, so the integrity run stays clean), checks the 201 refused with nothing written, sends the 200 (no item's `updatedAt` or `version` touched), has the employee confirm one, and cancels the rest. A failure there with an HTTP status or `PERMISSION_DENIED` on the send most likely means the old functions are still deployed.
+
+### 26.4 Then tell me
+
+The items check's twenty-three lines.

@@ -316,6 +316,7 @@ Class = entitlement class (§7.3). Role = minimum company role.
 | `createCustomField` / `updateCustomField` / `archiveCustomField` / `restoreCustomField` | write | manager | type fixed; options archived, never removed; 25 active, 100 in all; never writes items (D-072, D-074) |
 | `adjustStock` | write | any member | delta or set; optional note on the movement only (D-086) |
 | `correctMovement` | write | manager | creates compensating movement |
+| `sendConfirmRequest` / `cancelConfirmRequest` | write / write | manager (`request_confirmations`) | "please confirm quantity" (D-093, D-109): at most 200 items and 20 open requests; one open request per item; never touch an item's `updatedAt` or `version`. Answers come through `adjustStock`; archiving takes an item out |
 | `reportLowStock` | write | any member | creates request; item `procurement=reported`; one open request per item |
 | `sendFollowUp` | write | reporter | pending only; throttled (FR-LOW-03); notifies all managers |
 | `cancelPurchaseRequest` | write | reporter (pending) / manager | clears item procurement |

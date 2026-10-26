@@ -25,6 +25,8 @@ export { archiveItem } from './features/items/handlers/archive-item';
 export { restoreItem } from './features/items/handlers/restore-item';
 export { adjustStock } from './features/items/handlers/adjust-stock';
 export { correctMovement } from './features/items/handlers/correct-movement';
+export { sendConfirmRequest } from './features/items/handlers/send-confirm-request';
+export { cancelConfirmRequest } from './features/items/handlers/cancel-confirm-request';
 export { attachItemPhoto } from './features/photos/handlers/attach-item-photo';
 export { createUploadIntent } from './features/photos/handlers/create-upload-intent';
 export { removeItemPhoto } from './features/photos/handlers/remove-item-photo';

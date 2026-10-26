@@ -42,6 +42,8 @@ export const ERROR_CODES = Object.freeze([
   'ALREADY_CORRECTED',
   'PHOTO_INVALID',
   'UPLOAD_EXPIRED',
+  'CONFIRM_LIMIT_REACHED',
+  'CONFIRM_TOO_MANY_ITEMS',
   'INTERNAL',
 ]);
 
@@ -68,6 +70,8 @@ export const COUNT_NAMES = Object.freeze([
   'used',
   'received',
   'counted',
+  // Confirm requests (D-093, D-109).
+  'remaining',
 ]);
 
 /** Fixed labels for failures that are neither a code nor a count. */
@@ -142,6 +146,10 @@ export const FIXED_LABELS = Object.freeze([
   'false-mismatch',
   'drift-not-reported',
   'no-integrity-run-log',
+  // Confirm requests (D-093, D-109).
+  'items-touched',
+  'not-answered',
+  'not-cancelled',
 ]);
 
 /** What a value outside the allowlist turns into. */
@@ -206,6 +214,7 @@ export const EXCEPTION_STEPS = Object.freeze([
   // 'usage' (D-101) is listed above, with the members check's line of the same name.
   'leave',
   'employee-create',
+  'confirm-flow',
   'integrity',
   // Photos (D-094).
   'upload-app-check',

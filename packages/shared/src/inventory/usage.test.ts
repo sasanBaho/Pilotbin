@@ -32,6 +32,64 @@ describe('usageOf', () => {
   });
 });
 
+describe('usageOf for a confirm answer (D-093, D-109)', () => {
+  const confirm = { requestId: 'reqAAAAAAAAAAAAAAAA1' };
+
+  it.each([
+    [-3, { used: 3, received: 0, countedLower: 3, countedHigher: 0 }],
+    [2, { used: 0, received: 2, countedLower: 0, countedHigher: 2 }],
+    // A confirming count: nothing anywhere.
+    [0, { used: 0, received: 0, countedLower: 0, countedHigher: 0 }],
+  ] as const)(
+    'an answer of %d stays in Used/Received and is also counted: %j',
+    (delta, amounts) => {
+      expect(usageOf({ delta, source: { type: 'manual' }, confirm }, at)).toEqual({
+        at,
+        ...amounts,
+      });
+    },
+  );
+
+  it('only a manual change counts: a delivery, the starting quantity or an import never do', () => {
+    expect(usageOf({ delta: -3, source: { type: 'delivery' }, confirm }, at)).toMatchObject(ZEROS);
+    expect(usageOf({ delta: 4, source: { type: 'initial' }, confirm }, at)).toMatchObject(ZEROS);
+    expect(usageOf({ delta: 4, source: { type: 'import' }, confirm }, at)).toMatchObject(ZEROS);
+  });
+
+  it('a correction of an answer corrects its counted part too, in the same direction rules', () => {
+    const original = {
+      delta: -3,
+      source: { type: 'manual' as const },
+      confirm,
+      usage: { at: earlier, used: 3, received: 0, countedLower: 3, countedHigher: 0 },
+    };
+    expect(correctionUsageOf(original, -1, 0)).toEqual({
+      at: earlier,
+      used: -2,
+      received: 0,
+      countedLower: -2,
+      countedHigher: 0,
+    });
+    // From "counted 3 lower" to "counted 2 higher": both parts move.
+    expect(correctionUsageOf(original, 2, 0)).toEqual({
+      at: earlier,
+      used: -3,
+      received: 2,
+      countedLower: -3,
+      countedHigher: 2,
+    });
+  });
+
+  it('a correction of an ordinary change never adds counted amounts', () => {
+    const original = {
+      delta: -3,
+      source: { type: 'manual' as const },
+      usage: { at: earlier, used: 3, received: 0, ...ZEROS },
+    };
+    expect(correctionUsageOf(original, -1, 0)).toMatchObject(ZEROS);
+  });
+});
+
 describe('correctionUsageOf', () => {
   const original = (delta: number, used: number, received: number) => ({
     delta,

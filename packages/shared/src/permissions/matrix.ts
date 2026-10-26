@@ -11,6 +11,8 @@ export const PERMISSION_MATRIX = {
   adjust_stock: ['employee', 'manager'],
   /** Correct a recorded stock change with a compensating movement (D-091). */
   correct_movements: ['manager'],
+  /** Send and cancel "please confirm quantity" requests (D-093); every member answers. */
+  request_confirmations: ['manager'],
   report_low_stock: ['employee', 'manager'],
   view_procurement_status: ['employee', 'manager'],
   /** Reporter only, while pending (service checks ownership and timing). */

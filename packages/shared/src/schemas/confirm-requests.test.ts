@@ -7,6 +7,9 @@ import {
   CONFIRM_MESSAGE_MAX,
   CONFIRM_REQUEST_MAX_ITEMS,
   CONFIRM_REQUEST_MAX_OPEN,
+  cancelConfirmRequestInputSchema,
+  confirmRequestedEventId,
+  sendConfirmRequestInputSchema,
   confirmRequestDocSchema,
   confirmRequestItemDocSchema,
 } from './confirm-requests';
@@ -248,5 +251,80 @@ describe('indexes (D-093, D-109)', () => {
     expect(
       file.fieldOverrides.filter((override) => override.fieldPath === 'pendingConfirm'),
     ).toEqual([]);
+  });
+});
+
+describe("the callables' inputs (slice 2)", () => {
+  const base = {
+    companyId: '0123456789abcdef0123456789abcdef',
+    requestId: '8f14e45f-ceea-467a-9575-0a0a0a0a0a0a',
+    message: 'Please confirm quantity.',
+  };
+  const id = 'itemAAAAAAAAAAAAAAA1';
+  const send = (extra: Record<string, unknown>) =>
+    sendConfirmRequestInputSchema.safeParse({ ...base, ...extra }).success;
+
+  it('chosen items (1–200, no repeats), or a category or location', () => {
+    expect(send({ scope: { kind: 'items', itemIds: [id] } })).toBe(true);
+    expect(
+      send({
+        scope: {
+          kind: 'items',
+          itemIds: Array.from({ length: 200 }, (_, i) => `item${String(i).padStart(16, '0')}`),
+        },
+      }),
+    ).toBe(true);
+    expect(send({ scope: { kind: 'category', id } })).toBe(true);
+    expect(send({ scope: { kind: 'location', id } })).toBe(true);
+    for (const scope of [
+      { kind: 'items', itemIds: [] },
+      { kind: 'items', itemIds: [id, id] },
+      {
+        kind: 'items',
+        itemIds: Array.from({ length: 201 }, (_, i) => `item${String(i).padStart(16, '0')}`),
+      },
+      { kind: 'items', itemIds: ['../x'] },
+      { kind: 'category' },
+      { kind: 'supplier', id },
+    ]) {
+      expect(send({ scope }), JSON.stringify(scope).slice(0, 60)).toBe(false);
+    }
+  });
+
+  it('due in 1–30 whole days, or the default; the message by the shared rules; nothing else', () => {
+    const scope = { kind: 'items', itemIds: [id] };
+    expect(send({ scope, dueDays: 1 })).toBe(true);
+    expect(send({ scope, dueDays: 30 })).toBe(true);
+    for (const dueDays of [0, 31, 1.5, -1]) expect(send({ scope, dueDays })).toBe(false);
+    expect(send({ scope, message: '' })).toBe(false);
+    expect(send({ scope, message: 'x'.repeat(301) })).toBe(false);
+    expect(send({ scope, extra: true })).toBe(false);
+  });
+
+  it('cancel names one request', () => {
+    expect(
+      cancelConfirmRequestInputSchema.safeParse({
+        companyId: base.companyId,
+        requestId: base.requestId,
+        confirmRequestId: id,
+      }).success,
+    ).toBe(true);
+    expect(
+      cancelConfirmRequestInputSchema.safeParse({
+        companyId: base.companyId,
+        requestId: base.requestId,
+        confirmRequestId: '../x',
+      }).success,
+    ).toBe(false);
+    // Nothing else: no message, scope or anything a send takes.
+    expect(
+      cancelConfirmRequestInputSchema.safeParse({ ...base, confirmRequestId: id }).success,
+    ).toBe(false);
+  });
+
+  it('one event per request, keyed by it', () => {
+    expect(confirmRequestedEventId('reqAAAAAAAAAAAAAAAA1')).toBe(
+      'confirm_requested_reqAAAAAAAAAAAAAAAA1',
+    );
   });
 });

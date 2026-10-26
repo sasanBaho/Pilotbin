@@ -10,7 +10,7 @@
 // (over the Firestore REST API, as the app's members would read), the initial stock movement,
 // the item limit under a race, refusals for an outsider and for forged ID tokens, an employee's
 // refused read of the member list (D-096), an employee's refused leaveCompany (D-102) and
-// createCompany (D-106), adjustStock
+// createCompany (D-106), the confirm-request flow at exactly 200 items (D-093, D-109), adjustStock
 // from two users at once (D-083), a manager correcting an employee's change (D-091), and one
 // forced integrityCheck run that must report a drift seeded in its own company and nothing else
 // there (D-092; the job only reads). It deletes everything it made, even when a check fails.
@@ -27,12 +27,16 @@ import { randomUUID } from 'node:crypto';
 
 import {
   allItemListShapes,
+  categoryDocSchema,
   chipsFor,
   FUNCTIONS_REGION,
   historyPlan,
+  itemDocSchema,
   itemListRequestSchema,
   itemQuerySpecs,
+  locationDocSchema,
   mergeSearchPage,
+  nameKey,
   type CompanyId,
   type SourcePlan,
 } from '@pilotbin/shared';
@@ -69,6 +73,7 @@ import {
 } from './firestore-rest';
 import { historyVerdict, type HistoryRun } from './history-check-rules';
 import { deriveCompanyId } from '../features/company/service/company-id';
+import { confirmFlowVerdict } from './confirm-check-rules';
 import {
   employeeCreateVerdict,
   employeeLeaveVerdict,
@@ -127,6 +132,9 @@ export const CHECKS = {
     'leaveCompany (D-102): an employee is refused (PERMISSION_DENIED) and stays an active member',
   employeeCreate:
     'createCompany (D-106): an employee-only account is refused (PERMISSION_DENIED); no company is made',
+  confirmFlow:
+    'confirm requests (D-093, D-109): 201 in a location refused; exactly 200 in a category sent without touching updatedAt or version; the employee answers one; the manager cancels the rest',
+
   integrity:
     'integrityCheck, forced once: reports the drift seeded in this company, nothing else here, and no company failed',
 } as const;
@@ -957,6 +965,169 @@ async function main(): Promise<void> {
       if (verdict === 'response') return responseDetail(res);
       if (verdict !== true) return fixedDetail(verdict);
       return true;
+    });
+
+    // D-093, D-109: seeded here (the callables would take minutes for 201 items) at quantity 0 and
+    // with no movement: nothing but movement-repo creates movements (D-008), and 0 is the sum of
+    // none, so the integrity run below finds them consistent. A category holds exactly 200 of
+    // them; the location holds those and one more.
+    await check(CHECKS.confirmFlow, async () => {
+      if (!createdOk || users.employee.uid === undefined) return notRun;
+      const company = companies.a as CompanyId;
+      const manager = users.manager.uid ?? '';
+      const seededAt = Timestamp.now();
+      const place = `cfmPlace${runId}`.padEnd(20, 'Q').slice(0, 20);
+      const label = `Confirm ${runId}`;
+      const audited = {
+        status: 'active',
+        createdAt: seededAt,
+        createdBy: manager,
+        updatedAt: seededAt,
+        version: 1,
+      };
+      const itemIds = Array.from({ length: 201 }, (_, i) =>
+        `cfm${String(i).padStart(3, '0')}${runId}`.padEnd(20, 'Q').slice(0, 20),
+      );
+      const writer = db.bulkWriter();
+      void writer.set(
+        jobCompanyCollection(company, 'categories').doc(place),
+        categoryDocSchema.parse({ name: label, nameLower: nameKey(label), ...audited }),
+      );
+      void writer.set(
+        jobCompanyCollection(company, 'locations').doc(place),
+        locationDocSchema.parse({ name: label, nameLower: nameKey(label), ...audited }),
+      );
+      for (const [i, id] of itemIds.entries()) {
+        const name = `Confirm item ${String(i)}`;
+        void writer.set(
+          jobCompanyCollection(company, 'items').doc(id),
+          itemDocSchema.parse({
+            name,
+            nameLower: nameKey(name),
+            categoryId: i < 200 ? place : null,
+            supplierId: null,
+            locationId: place,
+            custom: {},
+            unit: 'each',
+            precision: 0,
+            quantity: 0,
+            minQuantity: null,
+            lowStock: false,
+            status: 'active',
+            procurement: { state: 'none' },
+            createdAt: seededAt,
+            createdBy: manager,
+            createdByName: 'Cloud check',
+            updatedAt: seededAt,
+            updatedBy: manager,
+            version: 1,
+          }),
+        );
+      }
+      await writer.close();
+
+      const requests = () => companyA().collection('confirmRequests');
+      const countOf = async (query: FirebaseFirestore.Query) =>
+        (await query.count().get()).data().count;
+      const flagged = () =>
+        countOf(companyA().collection('items').where('pendingConfirm', '==', true));
+      const send = (scope: Record<string, unknown>) =>
+        call('sendConfirmRequest', users.manager, {
+          companyId: companies.a,
+          requestId: randomUUID(),
+          scope,
+          message: `Cloud check ${runId}: please confirm quantity.`,
+        });
+
+      // 201 in the location: refused, nothing written.
+      const requestsBefore = await countOf(requests());
+      const refused = await send({ kind: 'location', id: place });
+      const tooMany = {
+        status: refused.status,
+        code: refused.body.error?.message,
+        wroteAnything: (await countOf(requests())) !== requestsBefore || (await flagged()) !== 0,
+      };
+
+      // Exactly 200 in the category: one request, and no item's updatedAt or version touched.
+      const accepted = await send({ kind: 'category', id: place });
+      const result = (accepted.body.result ?? {}) as {
+        confirmRequestId?: string | null;
+        itemCount?: number;
+      };
+      const rid = result.confirmRequestId ?? '';
+      const categoryItems = await db.getAll(
+        ...itemIds.slice(0, 200).map((id) => jobCompanyCollection(company, 'items').doc(id)),
+      );
+      const sent = {
+        status: accepted.status,
+        code: accepted.body.error?.message,
+        itemCount: result.itemCount ?? 0,
+        requestItems:
+          rid === '' ? 0 : await countOf(requests().doc(rid).collection('requestItems')),
+        flagged: await flagged(),
+        touched: categoryItems.filter(
+          (d) => d.get('version') !== 1 || !(d.get('updatedAt') as Timestamp).isEqual(seededAt),
+        ).length,
+      };
+
+      // The employee confirms one: the answer, in the same transaction as the stock change.
+      const answeredId = itemIds[0] ?? '';
+      const answer = await call('adjustStock', users.employee, {
+        companyId: companies.a,
+        itemId: answeredId,
+        requestId: randomUUID(),
+        mode: 'set',
+        quantity: 0,
+        expectedQuantity: 0,
+      });
+      const movementId = (answer.body.result as { movementId?: string } | undefined)?.movementId;
+      const movement =
+        movementId === undefined
+          ? undefined
+          : (await jobCompanyCollection(company, 'stockMovements').doc(movementId).get()).data();
+      const requestItem =
+        rid === ''
+          ? undefined
+          : (await requests().doc(rid).collection('requestItems').doc(answeredId).get()).data();
+      const answeredItem = (
+        await jobCompanyCollection(company, 'items').doc(answeredId).get()
+      ).data();
+      const answered = {
+        status: answer.status,
+        code: answer.body.error?.message,
+        confirmOnMovement:
+          rid !== '' &&
+          (movement?.['confirm'] as { requestId?: string } | undefined)?.requestId === rid,
+        requestItemAnswered: requestItem?.['status'] === 'answered',
+        itemCleared: answeredItem !== undefined && !('pendingConfirm' in answeredItem),
+        remaining: rid === '' ? -1 : ((await requests().doc(rid).get()).get('remaining') as number),
+      };
+
+      // The manager cancels the other 199.
+      const cancelledRes = await call('cancelConfirmRequest', users.manager, {
+        companyId: companies.a,
+        requestId: randomUUID(),
+        confirmRequestId: rid === '' ? 'missingAAAAAAAAAAAA1' : rid,
+      });
+      const cancelled = {
+        status: cancelledRes.status,
+        code: cancelledRes.body.error?.message,
+        requestStatus:
+          rid === '' ? undefined : ((await requests().doc(rid).get()).get('status') as string),
+        stillFlagged: await flagged(),
+      };
+
+      const verdict = confirmFlowVerdict({ tooMany, sent, answered, cancelled });
+      if (verdict === true) return true;
+      if ('label' in verdict) return fixedDetail(verdict.label);
+      if ('count' in verdict) return countDetail(verdict.count, verdict.value);
+      const responses = {
+        tooMany: refused,
+        sent: accepted,
+        answered: answer,
+        cancelled: cancelledRes,
+      };
+      return responseDetail(responses[verdict.response]);
     });
 
     // D-092: drift one item of this company on purpose, force the job once, and read its lines.

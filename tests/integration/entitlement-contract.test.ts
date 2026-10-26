@@ -139,6 +139,17 @@ const INPUTS: Record<string, () => unknown> = {
     itemId: 'contractEntry0000001',
     requestId: crypto.randomUUID(),
   }),
+  sendConfirmRequest: () => ({
+    companyId: COMPANY_A,
+    requestId: crypto.randomUUID(),
+    scope: { kind: 'items', itemIds: ['contractEntry0000001'] },
+    message: 'Please confirm quantity.',
+  }),
+  cancelConfirmRequest: () => ({
+    companyId: COMPANY_A,
+    requestId: crypto.randomUUID(),
+    confirmRequestId: 'contractEntry0000001',
+  }),
 };
 
 /** How each mode is reached: the subscription, as billing or an operator would leave it. */

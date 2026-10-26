@@ -69,6 +69,10 @@ export const ERROR_CODES = [
   'PHOTO_INVALID',
   /** A photo upload past its time, or already used for another photo (D-094). */
   'UPLOAD_EXPIRED',
+  /** sendConfirmRequest while the company already has 20 open requests (D-093, D-109). */
+  'CONFIRM_LIMIT_REACHED',
+  /** sendConfirmRequest for a category or location with more than 200 active items (D-109). */
+  'CONFIRM_TOO_MANY_ITEMS',
   'INTERNAL',
 ] as const;
 

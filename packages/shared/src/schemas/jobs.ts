@@ -14,7 +14,7 @@ import { companyIdSchema } from './ids';
 
 /** `item.low_stock` is the only stock event: it carries the quantity, so "out of stock" is a
  * dispatcher wording, not a second event (D-083). */
-export const EVENT_TYPES = ['trial.expired', 'item.low_stock'] as const;
+export const EVENT_TYPES = ['trial.expired', 'item.low_stock', 'stock.confirm_requested'] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
 /**

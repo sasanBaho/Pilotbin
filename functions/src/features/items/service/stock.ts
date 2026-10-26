@@ -24,6 +24,7 @@ import { reverifyEntitlementInTransaction } from '../../../core/entitlement';
 import { AppError } from '../../../core/errors';
 import { CONTENDED_MAX_ATTEMPTS } from '../../../core/transactions';
 import { createEvent } from '../repo/event-repo';
+import { CLEAR_CONFIRM_FIELDS, readItemRequest, writeAnswer } from './confirm-requests';
 import { companyRef, itemRef } from '../repo/item-repo';
 import { createMovement, readMovement } from '../repo/movement-repo';
 
@@ -69,6 +70,10 @@ async function readAllowNegative(tx: Transaction, context: CompanyContext): Prom
  *   one. A count with `expectedQuantity` is refused (QUANTITY_CHANGED) if the quantity moved.
  * - Without "allow negative stock", a result below 0 that is also lower than before is
  *   NEGATIVE_STOCK_NOT_ALLOWED. Archived items: ITEM_ARCHIVED.
+ * - **Answers a confirm request** (D-093, D-109): when the item is in an open request, this save
+ *   is the answer, whatever it changes (a confirming count, another count, or a change). In this
+ *   transaction: the movement records `confirm`, its usage also counts the difference as counted,
+ *   the item's two request fields are removed, and the request item and request are updated.
  */
 export async function adjustStock(
   context: CompanyContext,
@@ -126,6 +131,10 @@ export async function adjustStock(
         );
       }
 
+      // The item's open confirm request, if any (read before any write).
+      const request = await readItemRequest(tx, context, input.itemId, item);
+      const confirm = request?.open === true ? { requestId: request.confirmRequestId } : undefined;
+
       const now = Timestamp.fromDate(deps.clock.now());
       const lowStock = isLowStock(outcome.newQuantity, item.minQuantity);
       tx.update(itemRef(context, input.itemId), {
@@ -135,6 +144,8 @@ export async function adjustStock(
         updatedBy: context.uid,
         // Usage is stored from this movement on (D-101).
         ...(item.usageFrom === undefined ? { usageFrom: now } : {}),
+        // Answered (or a stale pointer): the item leaves the request (D-093).
+        ...(request === null ? {} : CLEAR_CONFIRM_FIELDS),
       });
       createMovement(tx, context, movementId, {
         itemId: input.itemId,
@@ -149,9 +160,18 @@ export async function adjustStock(
         performedByName: (context.displayName ?? '').slice(0, 80),
         requestId: input.requestId,
         ...(input.note === undefined ? {} : { note: input.note }),
-        usage: usageOf({ delta: outcome.delta, source: { type: 'manual' } }, now),
+        ...(confirm === undefined ? {} : { confirm }),
+        usage: usageOf({ delta: outcome.delta, source: { type: 'manual' }, confirm }, now),
         createdAt: now,
       });
+      if (request !== null) {
+        writeAnswer(tx, context, request, {
+          itemId: input.itemId,
+          movementId,
+          quantity: outcome.newQuantity,
+          now,
+        });
+      }
       if (becomesLow(item.quantity, outcome.newQuantity, item.minQuantity)) {
         createEvent(tx, context, lowStockEventId(input.itemId, movementId), {
           type: 'item.low_stock',

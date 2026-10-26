@@ -126,6 +126,14 @@ describe('duplicateDraft (D-098)', () => {
     expect(leftOut).toEqual([]);
   });
 
+  it('never copies an open confirm request (D-093, D-109): the copy is the same as without one', () => {
+    const pending = copy(item({ pendingConfirm: true, confirmRequestId: 'reqAAAAAAAAAAAAAAAA1' }));
+    expect(pending).toEqual(copy(item()));
+    expect(pending.draft).not.toHaveProperty('pendingConfirm');
+    expect(pending.draft).not.toHaveProperty('confirmRequestId');
+    expect(JSON.stringify(pending)).not.toContain('reqAAAAAAAAAAAAAAAA1');
+  });
+
   it('leaves out an archived category, a unit no longer listed and an archived option, and says so', () => {
     const { draft, leftOut } = copy(
       item({ unit: 'jug', custom: { [FINISH.id]: 'optGloss', [WIDTH.id]: 54 } }),

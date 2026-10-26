@@ -40,6 +40,8 @@ Pilotbin has **exactly two product user types: Manager and Employee** (D-024). A
 | View the **full** stock movement history (all users' entries) | ✅ | ✅ |
 | Adjust stock quantities (increase, decrease, set a counted value) | ✅ | ✅ |
 | Correct a recorded stock change (a compensating movement, with a required note; D-091) | ❌ | ✅ |
+| Ask the team to confirm quantities, and cancel the request (D-093, D-109) | ❌ | ✅ |
+| Answer a confirm request by saving an Update on the item (D-093) | ✅ | ✅ |
 | Report low stock on an item | ✅ | ✅ |
 | See an item's procurement status: "Reported", or "Ordered" + arrival estimate | ✅ | ✅ |
 | Send a **Follow-up** on their own still-pending low-stock report | ✅ | ✅ |
