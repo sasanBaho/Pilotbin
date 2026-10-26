@@ -17,6 +17,7 @@ import {
   REPO_ROOT,
 } from '../support/emulators';
 import { guardNetwork, launchChrome, VIEWPORTS } from './support/browser';
+import { confirmVerified } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
@@ -153,7 +154,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 1 on %s', (name, viewport) => 
 
     // Verify in the emulator, then confirm in the app.
     const uid = await verifyInEmulator(email);
-    await page.getByRole('button', { name: "I've verified my email" }).click();
+    await confirmVerified(page);
     await page.waitForURL((url) => url.pathname === '/onboarding/');
 
     // No companies yet: the create form.
@@ -202,7 +203,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 1 on %s', (name, viewport) => 
     await page.getByRole('button', { name: 'Create account' }).click();
     await page.waitForURL((url) => url.pathname === '/check-email/');
     const uid = await verifyInEmulator(email);
-    await page.getByRole('button', { name: "I've verified my email" }).click();
+    await confirmVerified(page);
     await page.waitForURL((url) => url.pathname === '/onboarding/');
 
     // First company, through the UI.

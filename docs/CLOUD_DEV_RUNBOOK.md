@@ -1435,3 +1435,19 @@ Run §13.5. It prints **twenty-two** lines: line 19 is leave, line 20 the new cr
 ### 23.5 Then tell me
 
 The items check's twenty-two lines, and anything from 23.4 that looked wrong.
+
+## 24. The check-email page notices verification itself (D-108)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change.**
+
+### 24.1 By hand, on a phone (the invite flow)
+
+1. Open an invite link on the phone and create an account; stay on "Verify your email". It says: "Keep this tab open. After you verify, you'll join automatically; if verifying elsewhere, open the invite link again."
+2. Open the verification email **on the same phone** (another tab or the mail app), verify, then come back to the first tab: within a moment it says "Your email is verified. Taking you to your invitation…" and opens the invite. No tap.
+3. Again with a new account, but leave the first tab in front and verify on a computer: within about 10 seconds the phone moves on by itself.
+4. With VoiceOver or TalkBack on: the "Your email is verified…" line is read before the page changes.
+5. **I've verified my email** still works on its own.
+
+### 24.2 Then tell me
+
+Anything from 24.1 that looked wrong.

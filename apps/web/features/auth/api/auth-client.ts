@@ -118,6 +118,15 @@ export async function resendVerification(user: User): Promise<void> {
   await sendEmailVerification(user, verificationSettings());
 }
 
+/**
+ * Re-reads the account only (no new ID token), for the check-email page's watch (D-108): cheap
+ * enough to repeat; `refreshUser` then refreshes the token once it says verified.
+ */
+export async function reloadVerified(user: User): Promise<boolean> {
+  await user.reload();
+  return user.emailVerified;
+}
+
 /** Re-reads the account (and token) so `emailVerified` reflects a link clicked elsewhere. */
 export async function refreshUser(user: User): Promise<boolean> {
   await user.reload();

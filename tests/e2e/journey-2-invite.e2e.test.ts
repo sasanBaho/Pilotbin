@@ -334,7 +334,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (invite) on %s', (name, view
     const main = first.locator('main');
     await main.getByText('Keep this tab open.', { exact: false }).waitFor();
     expect(await main.innerText()).toContain(
-      'If you verify in another browser, open your invite link again there.',
+      "After you verify, you'll join automatically; if verifying elsewhere, open the invite link again.",
     );
     await main.getByText("Can't find the email? Check your spam folder.").waitFor();
     await main.getByRole('button', { name: 'Send again' }).click();
@@ -342,6 +342,27 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (invite) on %s', (name, view
     expect(await main.getByRole('button', { name: 'Send again' }).isDisabled()).toBe(true);
     expect(await axeViolations(first)).toEqual([]);
     await reviewShot(first, `check-email-invite-${name}`);
+
+    // The first tab's status announcements, recorded as they happen (D-108): the page may
+    // notice the verification and move on while the other browser is still signing in. The
+    // move is a client-side navigation, so the recorder stays.
+    await first.evaluate(() => {
+      const scope = globalThis as unknown as {
+        document: { querySelectorAll: (selector: string) => Iterable<{ textContent: string }> };
+        MutationObserver: new (callback: () => void) => {
+          observe: (target: unknown, options: Record<string, boolean>) => void;
+        };
+        statusLog: string[];
+      };
+      scope.statusLog = [];
+      new scope.MutationObserver(() => {
+        for (const el of scope.document.querySelectorAll('[role="status"]')) {
+          if (el.textContent !== '' && !scope.statusLog.includes(el.textContent)) {
+            scope.statusLog.push(el.textContent);
+          }
+        }
+      }).observe(scope.document, { subtree: true, childList: true, characterData: true });
+    });
 
     // Verified from the email, opened in another browser: sign in there.
     await verifyInEmulator(invitedEmail);
@@ -361,10 +382,14 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (invite) on %s', (name, view
     await other.getByRole('button', { name: 'Accept invitation' }).click();
     await other.getByRole('heading', { name: "You've joined Harbour Signs" }).waitFor();
 
-    // The original tab moves on to the invite once told the email is verified (and, joined
-    // already, says so instead of joining twice).
-    await first.getByRole('button', { name: "I've verified my email" }).click();
-    await first.waitForURL((url) => url.pathname === '/invite/');
+    // The original tab notices the verification by itself (D-108): within 10 s, or at once when
+    // it comes back to the front; it announces it and moves on to the invite (joined already,
+    // it says so instead of joining twice). No tap on "I've verified my email".
+    await first.bringToFront();
+    await first.waitForURL((url) => url.pathname === '/invite/', { timeout: 20_000 });
+    expect(
+      await first.evaluate(() => (globalThis as unknown as { statusLog: string[] }).statusLog),
+    ).toContain('Your email is verified. Taking you to your invitation…');
 
     for (const list of blocked) expect(list).toEqual([]);
   }, 180_000);

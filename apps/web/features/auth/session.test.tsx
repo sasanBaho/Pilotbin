@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type FakeUser = { uid: string; email: string; emailVerified: boolean };
@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   ensureProfile: vi.fn(),
   isSignUpInProgress: vi.fn(() => false),
   refreshUser: vi.fn(),
+  reloadVerified: vi.fn(),
   resendVerification: vi.fn(),
   signOutUser: vi.fn(),
 }));
@@ -28,6 +29,7 @@ vi.mock('./api/auth-client', () => api);
 import { AuthProvider } from './auth-provider';
 import { clearPendingInvite, savePendingInvite } from '../invite/pending-invite';
 import {
+  ANNOUNCE_MS,
   CHECK_EMAIL_MESSAGES,
   CheckEmailPanel,
   NOT_VERIFIED_YET,
@@ -49,6 +51,7 @@ function emit(user: FakeUser | null) {
 beforeEach(() => {
   vi.resetAllMocks();
   api.isSignUpInProgress.mockReturnValue(false);
+  api.reloadVerified.mockResolvedValue(false);
   api.ensureProfile.mockResolvedValue({ status: 'unchanged', emailVerified: true });
   fb.listener = undefined;
 });
@@ -252,12 +255,57 @@ describe('CheckEmailPanel', () => {
       clearPendingInvite();
     });
 
-    it('says to keep this tab, and to open the link again in another browser', () => {
+    it("says to keep this tab: you'll join automatically; elsewhere, open the link again", () => {
       renderPanel(false);
-      expect(screen.getByText(CHECK_EMAIL_MESSAGES.keepTab)).toBeTruthy();
-      expect(CHECK_EMAIL_MESSAGES.keepTab).toContain(
-        'If you verify in another browser, open your invite link again there.',
+      expect(screen.getByText(CHECK_EMAIL_MESSAGES.keepTab).textContent).toBe(
+        "Keep this tab open. After you verify, you'll join automatically; if verifying elsewhere, open the invite link again.",
       );
+    });
+
+    it('notices the verification by itself (D-108): announces, then goes on to the invite', async () => {
+      vi.useFakeTimers();
+      try {
+        api.reloadVerified.mockResolvedValue(true);
+        api.refreshUser.mockResolvedValue(true);
+        renderPanel(false);
+        api.ensureProfile.mockClear(); // the provider's own call at sign-in
+        const status = screen.getByRole('status');
+        expect(status.textContent).toBe('');
+        await act(async () => {
+          vi.advanceTimersByTime(10_000);
+          await Promise.resolve();
+        });
+        expect(status.textContent).toBe(CHECK_EMAIL_MESSAGES.verifiedToInvite);
+        expect(
+          screen.getByRole<HTMLButtonElement>('button', { name: "I've verified my email" })
+            .disabled,
+        ).toBe(true);
+        // Not yet: the announcement is read first, for ANNOUNCE_MS.
+        await act(async () => {
+          vi.advanceTimersByTime(ANNOUNCE_MS - 1);
+          await Promise.resolve();
+        });
+        expect(api.refreshUser).not.toHaveBeenCalled();
+        expect(fb.replace).not.toHaveBeenCalled();
+        await act(async () => {
+          vi.advanceTimersByTime(1);
+          await Promise.resolve();
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(api.refreshUser).toHaveBeenCalledTimes(1);
+        expect(api.ensureProfile).toHaveBeenCalledTimes(1);
+        expect(fb.replace).toHaveBeenCalledWith('/invite/');
+        // The watch has stopped: no more looks.
+        api.reloadVerified.mockClear();
+        await act(async () => {
+          vi.advanceTimersByTime(60_000);
+          await Promise.resolve();
+        });
+        expect(api.reloadVerified).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('this tab continues to the invite once told the email is verified', async () => {
@@ -277,6 +325,93 @@ describe('CheckEmailPanel', () => {
       emit(ada(true));
       expect(fb.replace).toHaveBeenCalledWith('/invite/');
     });
+  });
+
+  it('noticed without a pending invite: the plain announcement, then onboarding', async () => {
+    vi.useFakeTimers();
+    try {
+      api.reloadVerified.mockResolvedValue(true);
+      api.refreshUser.mockResolvedValue(true);
+      renderPanel(false);
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+        await Promise.resolve();
+      });
+      expect(screen.getByRole('status').textContent).toBe(CHECK_EMAIL_MESSAGES.verified);
+      await act(async () => {
+        vi.advanceTimersByTime(ANNOUNCE_MS);
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(fb.replace).toHaveBeenCalledWith('/onboarding/');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaving the page during the announcement: no navigation, no timer left', async () => {
+    vi.useFakeTimers();
+    try {
+      api.reloadVerified.mockResolvedValue(true);
+      render(
+        <AuthProvider>
+          <CheckEmailPanel />
+        </AuthProvider>,
+      );
+      emit(ada(false));
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+        await Promise.resolve();
+      });
+      expect(screen.getByRole('status').textContent).toBe(CHECK_EMAIL_MESSAGES.verified);
+      cleanup();
+      expect(vi.getTimerCount()).toBe(0);
+      await act(async () => {
+        vi.advanceTimersByTime(ANNOUNCE_MS * 2);
+        await Promise.resolve();
+      });
+      expect(api.refreshUser).not.toHaveBeenCalled();
+      expect(fb.replace).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('already verified: no watch at all', async () => {
+    vi.useFakeTimers();
+    try {
+      renderPanel(true);
+      for (let i = 0; i < 3; i += 1) {
+        await act(async () => {
+          vi.advanceTimersByTime(10_000);
+          window.dispatchEvent(new Event('focus'));
+          await Promise.resolve();
+        });
+      }
+      expect(api.reloadVerified).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('not verified yet: the look stays quiet, nothing announced', async () => {
+    vi.useFakeTimers();
+    try {
+      api.reloadVerified.mockResolvedValue(false);
+      renderPanel(false);
+      for (let i = 0; i < 3; i += 1) {
+        await act(async () => {
+          vi.advanceTimersByTime(10_000);
+          await Promise.resolve();
+        });
+      }
+      expect(api.reloadVerified).toHaveBeenCalledTimes(3);
+      expect(screen.getByRole('status').textContent).toBe('');
+      expect(screen.queryByRole('alert')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('without a pending invite: no tab advice', () => {

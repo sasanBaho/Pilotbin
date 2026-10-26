@@ -60,8 +60,24 @@ export async function signUpAndVerify(page: Page, name: string, email: string): 
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.waitForURL((url) => url.pathname === '/check-email/');
   const uid = await verifyInEmulator(email);
-  await page.getByRole('button', { name: "I've verified my email" }).click();
+  await confirmVerified(page);
   return uid;
+}
+
+/**
+ * Taps "I've verified my email" on /check-email/. Since D-108 the page also notices the
+ * verification by itself (every 10 s, and on focus), so it may move on first: that's fine.
+ */
+export async function confirmVerified(page: Page): Promise<void> {
+  try {
+    await page.getByRole('button', { name: "I've verified my email" }).click({ timeout: 15_000 });
+  } catch (error) {
+    await page
+      .waitForURL((url) => url.pathname !== '/check-email/', { timeout: 5_000 })
+      .catch(() => {
+        throw error;
+      });
+  }
 }
 
 /** A new verified manager with one company, through the UI; returns the company ID. */

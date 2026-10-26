@@ -214,7 +214,7 @@ Stress variants (nightly): 500–1,000 operations across 50 items; record retry 
 - **Removal:** takes effect at once.
 - **Failure screens:** a wrong account (mismatch, without the invited address), and tampered, malformed and revoked links (one wording).
 - **Copy link without the Clipboard API (D-103):** the page loses `navigator.clipboard` and the share sheet before any script runs, as over http on a LAN address; Chrome's copy command copies the link (read back from another page) and focus returns to Copy link. With the copy command blocked too, the field is selected and focused, with the touch wording at 390 px and the keys at 1280 px, light and dark.
-- **Verifying in another browser (D-104):** the check-email page says to keep the tab, points to the spam folder, and counts down after Send again; signed in from another browser after verifying, the person lands on Create company with "Open your invite link again", and opening the link there joins; the first tab still goes on to the invite.
+- **Verifying in another browser (D-104):** the check-email page says to keep the tab, points to the spam folder, and counts down after Send again; signed in from another browser after verifying, the person lands on Create company with "Open your invite link again", and opening the link there joins; the first tab notices the verification itself, announces it (recorded as it happens) and goes on to the invite without a tap (D-108).
 - **Checks:** axe on every screen.
 
 **Implemented (2026-10-21):** journey 2, settings part, in `tests/e2e/journey-2-settings.e2e.test.ts` (D-068):
