@@ -1403,6 +1403,11 @@ Run §13.5. It prints **twenty-one** lines; line 19 is the new leave line, line 
 
 The items check's twenty-one lines, and anything from 22.3 that looked wrong.
 
+### Result — 2026-10-26 (owner, against `pilotbin-dev`)
+- **Functions deployed** (with §23's; one deploy).
+- **The items check:** 22 of 22 `PASS` (line 19, leave, included).
+- **By hand (22.3):** done, all passing.
+
 ## 23. The header, and only managers create more companies (D-105, D-106)
 
 The functions, then a restart of the web app. **No rules, index or data change.** Run from the repo root after the commits are pushed; credentials as in §11 step 1.
@@ -1436,6 +1441,11 @@ Run §13.5. It prints **twenty-two** lines: line 19 is leave, line 20 the new cr
 
 The items check's twenty-two lines, and anything from 23.4 that looked wrong.
 
+### Result — 2026-10-26 (owner, against `pilotbin-dev`)
+- **Functions deployed; the web app restarted.**
+- **The items check:** 22 of 22 `PASS` (line 20, create-company, included).
+- **By hand (23.4):** done, all passing.
+
 ## 24. The check-email page notices verification itself (D-108)
 
 The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change.**
@@ -1451,6 +1461,10 @@ The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No funct
 ### 24.2 Then tell me
 
 Anything from 24.1 that looked wrong.
+
+### Result — 2026-10-26 (owner, against `pilotbin-dev`)
+- **The web app restarted.**
+- **By hand (24.1):** done, all passing.
 
 ## 25. Confirm requests, slice 1: rules and the index (D-093, D-109)
 
@@ -1486,3 +1500,8 @@ Run §13.5 (22 lines once §23 is rolled out). No line changes in this slice; it
 ### 25.4 Then tell me
 
 The index count, the exemption, and the items check.
+
+### Result — 2026-10-26 (owner, against `pilotbin-dev`)
+- **The web app restarted first; rules and indexes deployed.**
+- **Indexes:** 47 READY. **The exemption** on `items.confirmRequestId` checked.
+- **The items check:** 22 of 22 `PASS`.
