@@ -1451,3 +1451,38 @@ The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No funct
 ### 24.2 Then tell me
 
 Anything from 24.1 that looked wrong.
+
+## 25. Confirm requests, slice 1: rules and the index (D-093, D-109)
+
+Rules and one index; **no functions change, and nothing writes the new fields yet.** Run from the repo root after the commit is pushed; credentials as in §11 step 1.
+
+### 25.1 The web app first
+
+Restart `pnpm dev:web:cloud` on the new tree (§3). The app's item and movement schemas are strict, so it must know the new optional fields **before** slice 2's functions ever write them; with nothing deployed for the web app, the restart is that step.
+
+### 25.2 Rules and the index, and wait until it's built
+
+```bash
+pnpm exec firebase deploy --project dev --only firestore:rules,firestore:indexes
+```
+- **Rules:** members read `companies/{cid}/confirmRequests/{requestId}` and its `items/{itemId}`; no client writes. Nothing else changes.
+- **Indexes:** one composite index, `confirmRequests (status ↑, createdAt ↓)`, which makes **47**; and one single-field exemption, `items.confirmRequestId`.
+- **Deletion prompt:** answer **No**, and tell me what it lists.
+
+Run until it prints exactly one line, `47 READY`:
+```bash
+gcloud firestore indexes composite list --project pilotbin-dev --format="value(state)" | sort | uniq -c
+```
+And check the exemption:
+```bash
+gcloud firestore indexes fields describe confirmRequestId --collection-group=items --project pilotbin-dev
+```
+It should show no indexes for that field.
+
+### 25.3 The items check
+
+Run §13.5 (22 lines once §23 is rolled out). No line changes in this slice; it must stay all `PASS`.
+
+### 25.4 Then tell me
+
+The index count, the exemption, and the items check.

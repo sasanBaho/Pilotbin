@@ -867,6 +867,20 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "confirmRequests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [
@@ -893,6 +907,11 @@
     {
       "collectionGroup": "rateLimits",
       "fieldPath": "expiresAt",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "items",
+      "fieldPath": "confirmRequestId",
       "indexes": []
     }
   ]

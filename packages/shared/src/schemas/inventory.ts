@@ -286,6 +286,15 @@ export const itemDocSchema = z
      * first movement after usage was introduced. Absent until then.
      */
     usageFrom: timestampSchema.optional(),
+    /**
+     * An open "please confirm quantity" request includes this item (D-093, D-109): exactly
+     * `true` with the request's ID, or both absent. Set and cleared only by sending, answering,
+     * cancelling and archiving; never by item edits, and they never change `updatedAt` or
+     * `version`. The Items banner counts `pendingConfirm == true`; `confirmRequestId` isn't
+     * queried (its single-field index is exempted).
+     */
+    pendingConfirm: z.literal(true).optional(),
+    confirmRequestId: autoIdSchema.optional(),
     createdAt: timestampSchema,
     createdBy: uidSchema,
     createdByName: z.string().max(80),
@@ -315,7 +324,10 @@ export const itemDocSchema = z
   .refine(
     (item) => item.lowStock === (item.minQuantity !== null && item.quantity <= item.minQuantity),
     { error: 'lowStock must match quantity and minQuantity.' },
-  );
+  )
+  .refine((item) => (item.pendingConfirm === true) === (item.confirmRequestId !== undefined), {
+    error: 'pendingConfirm and confirmRequestId go together (D-093).',
+  });
 export type ItemDoc = z.infer<typeof itemDocSchema>;
 
 // Uniqueness guards ----------------------------------------------------------------------------

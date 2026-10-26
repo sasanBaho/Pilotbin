@@ -121,6 +121,16 @@ service cloud.firestore {
         allow read: if activeMember(cid);
       }
 
+      // confirmRequests/{requestId} and their items (D-093, D-109): "please confirm quantity"
+      // requests. Every active member reads them (everyone is asked); only the server writes.
+      match /confirmRequests/{requestId} {
+        allow read: if activeMember(cid);
+
+        match /items/{itemId} {
+          allow read: if activeMember(cid);
+        }
+      }
+
       // uniq/{guardId}: uniqueness guards (D-072); server-only, never readable or writable.
       match /uniq/{guardId} {
         allow read, write: if false;

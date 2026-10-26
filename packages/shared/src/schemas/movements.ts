@@ -61,6 +61,11 @@ export const stockMovementDocSchema = z
      * with explicit zeros (createMovement refuses one without them); absent on older ones.
      */
     usage: movementUsageSchema.optional(),
+    /**
+     * This stock change answered a "please confirm quantity" request (D-093, D-109): an Update
+     * save, so a manual movement. History labels it "Confirmed" or "Counted … (was …)".
+     */
+    confirm: z.strictObject({ requestId: autoIdSchema }).optional(),
     createdAt: timestampSchema,
   })
   .refine((m) => Math.abs(m.previousQuantity + m.delta - m.newQuantity) < 1e-6, {
@@ -73,6 +78,9 @@ export const stockMovementDocSchema = z
         : m.correctsMovementId === undefined,
     { error: 'A correction names the movement it corrects, in both places (D-091).' },
   )
+  .refine((m) => m.confirm === undefined || m.source.type === 'manual', {
+    error: 'Only a manual stock change (an Update save) answers a confirm request.',
+  })
   .refine(
     (m) =>
       m.source.type !== 'initial' ||

@@ -29,6 +29,7 @@ describe('repository base helpers', () => {
       | 'stockMovements'
       | 'uniq'
       | 'uploadIntents'
+      | 'confirmRequests'
     >();
   });
 });

@@ -19,8 +19,11 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
+  limit,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -187,6 +190,15 @@ beforeEach(async () => {
       await setDoc(doc(db, `companies/${cid}/uniq/category_${'a'.repeat(64)}`), {
         refId: 'entry1',
       });
+      // D-093, D-109: a confirm request and one of its items.
+      await setDoc(doc(db, `companies/${cid}/confirmRequests/req1`), {
+        status: 'open',
+        createdAt: now(),
+      });
+      await setDoc(doc(db, `companies/${cid}/confirmRequests/req1/items/entry1`), {
+        status: 'open',
+        itemName: 'x',
+      });
     }
     await setDoc(doc(db, 'plans/trial'), { name: 'Trial', active: true });
     await setDoc(doc(db, 'platformConfig/global'), { trialDays: 30 });
@@ -278,6 +290,15 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
   'companies/{cid}/uploadIntents/{intentId}': [
     { cid: COMPANY_A, intentId: 'intentAAAAAAAAAAAAA1' },
     { cid: COMPANY_B, intentId: 'intentAAAAAAAAAAAAA1' },
+  ],
+  // D-093, D-109: every active member reads requests and their items; outsiders never do.
+  'companies/{cid}/confirmRequests/{requestId}': [
+    { cid: COMPANY_A, requestId: 'req1' },
+    { cid: COMPANY_B, requestId: 'req1' },
+  ],
+  'companies/{cid}/confirmRequests/{requestId}/items/{itemId}': [
+    { cid: COMPANY_A, requestId: 'req1', itemId: 'entry1' },
+    { cid: COMPANY_B, requestId: 'req1', itemId: 'entry1' },
   ],
   'companies/{cid}/uniq/{guardId}': [
     { cid: COMPANY_A, guardId: `category_${'a'.repeat(64)}` },
@@ -663,6 +684,7 @@ describe('list and collection-group queries cannot cross companies', () => {
     'uploadIntents',
     'invites',
     'users',
+    'confirmRequests',
   ])(
     'collection-group query on %s is denied for everyone, even when filtered to yourself',
     async (group) => {
@@ -673,6 +695,51 @@ describe('list and collection-group queries cannot cross companies', () => {
       }
     },
   );
+});
+
+describe('confirm requests (D-093, D-109): the queries the app will run', () => {
+  it('an employee runs the open-requests list and the Items banner count; an outsider cannot', async () => {
+    const open = (name: string, cid: string) =>
+      getDocs(
+        query(
+          collection(
+            (ACTORS[name] as Actor).context().firestore(),
+            `companies/${cid}/confirmRequests`,
+          ),
+          where('status', '==', 'open'),
+          orderBy('createdAt', 'desc'),
+          limit(25),
+        ),
+      );
+    const banner = (name: string, cid: string) =>
+      getCountFromServer(
+        query(
+          collection((ACTORS[name] as Actor).context().firestore(), `companies/${cid}/items`),
+          where('pendingConfirm', '==', true),
+        ),
+      );
+    await assertSucceeds(open('bob', COMPANY_A));
+    await assertSucceeds(banner('bob', COMPANY_A));
+    await assertSucceeds(banner('alice', COMPANY_A));
+    await assertFails(open('carol', COMPANY_A));
+    await assertFails(banner('carol', COMPANY_A));
+    await assertFails(banner('eve', COMPANY_A));
+  });
+
+  it("a member lists a request's items; nobody lists them across requests", async () => {
+    const db = (ACTORS['bob'] as Actor).context().firestore();
+    await assertSucceeds(
+      getDocs(collection(db, `companies/${COMPANY_A}/confirmRequests/req1/items`)),
+    );
+    await assertFails(
+      getDocs(
+        collection(
+          (ACTORS['carol'] as Actor).context().firestore(),
+          `companies/${COMPANY_A}/confirmRequests/req1/items`,
+        ),
+      ),
+    );
+  });
 });
 
 describe('default deny for paths without rules', () => {

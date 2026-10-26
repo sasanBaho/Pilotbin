@@ -60,6 +60,8 @@ companies/{companyId}
   auditLog/{auditId}                      # immutable
   uploadIntents/{intentId}                # pre-authorized, expiring Storage uploads
   uniq/{kind_hash}                        # uniqueness guards (server-only)
+  confirmRequests/{requestId}             # "please confirm quantity" (D-093, D-109)
+    items/{itemId}                        # one per item asked about
 
 plans/{planId}                            # global config
 platformConfig/global                     # trial days, grace days, defaults
@@ -179,6 +181,7 @@ Access: **R(manager)**; **W server only** — no rule or callable allows clients
 | `procurement` | `{ state: 'none'\|'reported'\|'ordered', requestId?, reportedAt?, orderedAt?, expectedArrivalAt?, expectedArrivalHasTime?, receivedSoFar? }` | denormalized from the item's single open request; **visible to all members**; written only by request transactions. "Overdue" is derived at read time (`ordered` and `expectedArrivalAt < now`). |
 | `lastMovementAt?` | Timestamp | |
 | `usageFrom?` | Timestamp | when the item's usage began to be stored (D-101): its creation for a newer item, else its first movement after usage was introduced; set once, in the stock transaction |
+| `pendingConfirm?`, `confirmRequestId?` | `true`, auto ID | an open confirm request includes this item (D-093, D-109): **both or neither**; `pendingConfirm` is exactly `true` (cleared by removing both, never `false`). Set and cleared only by sending, answering, cancelling and archiving, which never change `updatedAt` or `version`; `updateItem` keeps them. The Items banner counts `pendingConfirm == true` (its automatic single-field index); `confirmRequestId` is never queried, so its single-field index is exempted |
 | `createdAt`, `createdBy`, `createdByName`, `updatedAt`, `updatedBy`, `version` | | |
 
 Access: **R(member)**, **W server**. `quantity`/`lowStock` change **only** inside stock transactions (`adjustStock`, `receiveItem`, import commit, `correctMovement`, item create with initial quantity); `updateItem` recomputes `lowStock` only when `minQuantity` changes, from the stored quantity. **Implemented (D-075):** `createItem`, `updateItem` (refused on archived items with `ITEM_ARCHIVED`), `archiveItem`, `restoreItem`; `meta/usage.itemCount` counts active items; stock writes do not bump `version`.
@@ -196,6 +199,7 @@ Access: **R(member)**, **W server**. `quantity`/`lowStock` change **only** insid
 | `performedBy`, `performedByName` | string | |
 | `requestId` | string | idempotency key (movement ID derived deterministically from `(uid, requestId)`) |
 | `correctsMovementId?` | string | for compensating movements |
+| `confirm?` | `{ requestId }` | this stock change answered a confirm request (D-093, D-109); only on a `manual` movement (an Update save). History labels it "Confirmed" or "Counted … (was …)" |
 | `createdAt` | Timestamp | server time |
 
 Access: **R(member)**, **W server create-only**. No update/delete path exists (D-008). Document ID: `init_{itemId}` for the initial movement (D-075); `mv_{hash(companyId|uid|requestId)}` for manual and delivery movements; `imp_{jobId}_{rowNo}` for imports. **Implemented (D-075):** strict `stockMovementDocSchema` in its full shape; rules (members read, no client writes); only `features/items/repo/movement-repo.ts` reaches the collection (ESLint).
@@ -280,6 +284,13 @@ There are no in-product support grants or platform-admin reads of tenant data. B
 ### 3.25a `uploadIntents/{intentId}`
 `{ kind: 'item_photo', itemId, createdBy, createdAt, expiresAt (10 min), maxBytes (2 MB, per file), contentType ('image/jpeg'), photoToken, thumbToken, used, usedAt? }` (D-094; `kind: 'import_source'` comes with Phase 7). Created by `createUploadIntent` after the role, entitlement and rate-limit checks; the ID is derived from the caller's requestId. Read by **Storage Rules** (cross-service) to allow the upload of `staging/{cid}/{intentId}/photo.jpg` and `thumb.jpg`; the tokens are the download tokens the stored files get, so every attach of one intent writes the same files. **No client access** through Firestore rules. Used intents stay as the record of the upload; a cleanup job for old intents is a later item.
 
+### 3.27 `confirmRequests/{requestId}` and `…/items/{itemId}` (D-093, D-109)
+**The request:** `{ message (1–300, single line, D-086's rules), scope ({ kind: 'items' } | { kind: 'category' | 'location', id }), itemCount (1–200), remaining (0–itemCount), status ('open' | 'done' | 'cancelled'), dueAt, createdBy, createdByName (snapshot), createdAt, updatedAt, doneAt?, cancelledBy?, cancelledByName?, cancelledAt? }`. Open has items left; **done** exactly when nothing remains, always with `doneAt` (and only then); **cancelled** always names who and when (and only then). No auto-close: past `dueAt` the app shows Overdue. The audit entry never holds the message.
+
+**Its items** (one per item asked about, the item's ID): `{ itemName, unit (snapshots), status ('open' | 'answered' | 'archived'), movementId?, answeredBy?, answeredByName?, answeredAt?, answeredQuantity? }`, with the whole answer when answered and none of it otherwise, so the Requests view reads neither members nor movements. The subcollection is named `items`, so it shares the `items` **collection group** with company items: harmless today (collection-group reads are denied, and the one exemption is a field request items never have), but every future `items` index or exemption applies to both.
+
+Access: **R(member)** for both (everyone is asked), **W server only**. The owner's numbers: at most 200 items per request, 20 open requests per company, due in 7 days by default (1–30). Written from slice 2 (`sendConfirmRequest`, `cancelConfirmRequest`, the `adjustStock` and `archiveItem` hooks); slice 1 ships the schemas, rules and index first.
+
 ### 3.26 Global collections
 - **`plans/{planId}`:** `{ name, active, sortOrder, limits: { maxItems, maxMembers, maxImportRows, maxImportFileMb, maxStorageMb, maxCustomFields }, features: { importTemplates, notificationsSms, … }, stripe?: { productId, priceIds: {monthly,yearly} }, updatedAt, updatedBy }` — **no client access** (D-050; the UI gets plan details from callables), **W operator script only**. Seeded: `trial` (active; from `scripts/seed/config.json`, D-048; its limits are placeholders until confirmed) and the inactive placeholders `starter` and `business` (D-061; pricing is configuration, U-012). Limits are read from the plan named by `billing/subscription.planId`, with `limitOverrides` winning per key; a missing or malformed plan or subscription refuses the operation (D-061).
 - **`platformConfig/global`:** `{ trialDays: 30, repeatTrialDays: 0 (0–365, ≤ trialDays; D-057), rateLimits: { writesPerMinutePerUser: 60, companyCreationsPerHourPerUser: 5, invitesPerDayPerCompany: 20, photoUploadsPerHourPerUser: 60 (optional in the schema; createUploadIntent fails closed without it, D-094) } (D-062), inviteExpiryDays: 7 (D-063), recentSignInMinutes: 5 (D-064), trialBannerDays: 7 (D-065), maxCompaniesPerUser: 5, defaultUnits: { label, precision }[] (same rules as settings.units, D-049), defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...}, updatedAt, updatedBy }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `repeatTrialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031, D-057); Phase 2 adds `rateLimits` and the other keys above. **`rateLimits` is required** (D-066): a config without it makes every authenticated callable fail closed with `INTERNAL`. **`inviteExpiryDays`, `recentSignInMinutes` and `trialBannerDays` are required** from slice 3 (D-067).
@@ -341,6 +352,7 @@ Defined in `firebase/firestore.indexes.json`. All collection-scoped unless noted
 | `auditLog` | `createdAt ↓`; `action ↑, createdAt ↓`; `actorUid ↑, createdAt ↓` | audit views |
 | `auditLog` | `targetType ↑, targetId ↑, createdAt ↓` | an item's History for managers (D-083) |
 | `importJobs` / `exportJobs` | `createdAt ↓` | history |
+| `confirmRequests` | `status ↑, createdAt ↓` | open, overdue and done requests, newest first (D-093, D-109) |
 | **Collection group** `billing` | `status ↑, trialEndsAt ↑` | `sweepTrials`: expired trials (server only; in `firestore.indexes.json` since D-069) |
 | **Collection group** `billing` | `status ↑, graceEndsAt ↑`; `status ↑, currentPeriodEnd ↑` | scheduler: grace/period sweeps |
 | **Collection group** `purchaseRequests` | `status ↑, expectedArrivalAt ↑` | scheduler: overdue-order notifications (server only) |
@@ -349,7 +361,7 @@ Defined in `firebase/firestore.indexes.json`. All collection-scoped unless noted
 
 **Facet strategy:** the UI combines at most **one** facet (category | supplier | location) with the low-stock toggle server-side; additional combinations are filtered client-side over the fetched page. This deliberately avoids the combinatorial index explosion (R-08). Revisit with real usage.
 
-Single-field index exemptions: disable indexing on large/free-text fields (`description`, `note`, `rows.raw`, `payload`) to cut write cost and index storage.
+Single-field index exemptions: disable indexing on large/free-text fields (`description`, `note`, `rows.raw`, `payload`) to cut write cost and index storage. **In the file:** the `rateLimits` fields (D-066) and `items.confirmRequestId` (never queried, D-093).
 
 ---
 
@@ -418,6 +430,7 @@ Legend: M = active member, Mgr = active manager, S = self, ✖ = denied. Every a
 | `…/billing/subscription` | Mgr | ✖ |
 | `…/categories, suppliers, locations, customFields, items` | M | ✖ |
 | `…/stockMovements` | M | ✖ (immutable) |
+| `…/confirmRequests` (+`items`) | M (D-093, D-109) | ✖ |
 | `…/purchaseRequests` (+history), `…/purchaseOrders` | M | ✖ |
 | `…/importJobs`, `importTemplates`, `exportJobs` | Mgr | ✖ |
 | `…/events`, `notificationDeliveries`, `uniq`, `uploadIntents`, `meta/counters` | ✖ | ✖ |

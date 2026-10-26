@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 
 import { rateLimitCounterDocSchema } from '../entitlement/rate-limits';
+import { confirmRequestDocSchema, confirmRequestItemDocSchema } from './confirm-requests';
 import { stockMovementDocSchema } from './movements';
 
 import {
@@ -218,6 +219,22 @@ export const COLLECTION_REGISTRY = [
     read: 'none', // uniqueness guards, server-only (D-072)
     clientWrite: 'none',
     phase: 3,
+  },
+  // D-093, D-109: "please confirm quantity" requests and their items; members read, the server
+  // writes.
+  {
+    path: 'companies/{cid}/confirmRequests/{requestId}',
+    schema: confirmRequestDocSchema,
+    read: 'member',
+    clientWrite: 'none',
+    phase: 4,
+  },
+  {
+    path: 'companies/{cid}/confirmRequests/{requestId}/items/{itemId}',
+    schema: confirmRequestItemDocSchema,
+    read: 'member',
+    clientWrite: 'none',
+    phase: 4,
   },
 ] as const satisfies readonly CollectionEntry[];
 

@@ -35,6 +35,7 @@ describe('firestore.indexes.json matches the query shapes exactly (D-076)', () =
       "an item's History and its filters (D-083, D-100); the integrity sum (D-092)",
     ],
     ['auditLog', "an item's History for managers, and its filters (D-083, D-100)"],
+    ['confirmRequests', 'open, overdue and done requests, newest first (D-093, D-109)'],
   ]);
 
   const needed = new Map<string, string>();
