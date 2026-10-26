@@ -223,7 +223,16 @@ describe('the invite link is shown once (D-068 §4)', () => {
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: email } });
     fireEvent.click(screen.getByLabelText(role));
     fireEvent.click(screen.getByRole('button', { name: 'Create invite link' }));
-    return screen.findByRole('heading', { name: 'Invite link for pat@example.com' });
+    const heading = await screen.findByRole('heading', { name: 'Invite link for pat@example.com' });
+    // The panel focuses its heading in an effect that runs after the paint. A copy made before
+    // that lands would lose focus to it under load (as in 7e28dff), so every caller starts here.
+    await waitFor(
+      () => {
+        expect(document.activeElement).toBe(heading);
+      },
+      { timeout: 10_000 },
+    );
+    return heading;
   }
 
   it('builds the link from this origin, shows it in a labelled field, and stores it nowhere', async () => {
