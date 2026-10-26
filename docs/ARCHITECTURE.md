@@ -106,7 +106,7 @@ Key consequences:
 ### 6.1 Sign-up, onboarding, company creation
 1. Client signs up with Firebase Auth; verifies email (Firebase default action page, D-041); calls `ensureProfile` after each sign-in (D-033).
 2. Client calls `createCompany({name, timezone, requestId})`; the user types only the name, the timezone comes from the browser (D-035).
-3. Function (transaction): ensure `users/{uid}`; check `companiesCreatedCount < platformConfig.maxCompaniesPerUser`; read and record the caller's trial claims (keyed hashes of the normalized email and the uid; a repeat trial gets `repeatTrialDays`, D-057); company ID = hash of `uid|requestId` (existing ⇒ return it, D-034); create `companies/{cid}`, `members/{uid}` (role `manager`), `users/{uid}/memberships/{cid}`, `billing/subscription` (`trialing`, `trialStartedAt=now`, `trialEndsAt=now+trialDays×24 h`, D-036), default units from `platformConfig`, audit entry.
+3. Function (transaction): company ID = hash of `uid|requestId` (existing ⇒ return it, D-034); the caller's active memberships (a query on their mirrors): all employee ⇒ `PERMISSION_DENIED`, nothing written (D-106); ensure `users/{uid}`; check `companiesCreatedCount < platformConfig.maxCompaniesPerUser`; read and record the caller's trial claims (keyed hashes of the normalized email and the uid; a repeat trial gets `repeatTrialDays`, D-057); create `companies/{cid}`, `members/{uid}` (role `manager`), `users/{uid}/memberships/{cid}`, `billing/subscription` (`trialing`, `trialStartedAt=now`, `trialEndsAt=now+trialDays×24 h`, D-036), default units from `platformConfig`, audit entry.
 4. Client navigates to `/c/dashboard/?company=<cid>` (the company is in the query string, built only by `companyHref`, D-042). The client keeps the same `requestId` for retries, also across a reload, so a retry returns the existing company instead of creating a second one (D-056).
 
 ### 6.2 Stock adjustment (the core flow)
@@ -303,7 +303,7 @@ Class = entitlement class (§7.3). Role = minimum company role.
 | Operation (callable) | Class | Role | Notes |
 |---|---|---|---|
 | `ensureProfile` | account | any signed-in user | idempotent; creates/refreshes `users/{uid}` (D-033) |
-| `createCompany` | account | any verified user | creates trial; deterministic ID; per-user cap (D-034) |
+| `createCompany` | account | verified user with no active membership, or a manager somewhere (D-106) | creates trial; deterministic ID; per-user cap (D-034); employee-only callers `PERMISSION_DENIED` |
 | `inviteMember` / `revokeInvite` | write / account (D-067) | manager | plan limit `maxMembers` (pending invites count); revoking only reduces access, so it works in every mode |
 | `acceptInvite` | account | invited user | email must match |
 | `updateMemberRole` / `removeMember` / `leaveCompany` | write / account (D-067) / account | manager / manager / manager, self (D-102) | last-manager rule; recent sign-in for role changes and removal (D-064) |

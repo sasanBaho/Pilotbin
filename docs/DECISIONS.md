@@ -1705,6 +1705,13 @@ The owner's answers to the photos design note, in one message replacing the earl
 - **Cost:** the `/c` shell now listens to `users/{uid}/memberships` (one read per company on load, then changes only), which `/onboarding/` and `/companies/` already did.
 - **Tests:** the shell (one company: plain name, no link; two: the name is the link; loading, unreadable and empty lists: plain name and only Sign out; the menu by keyboard); the account menu (initials, its name, items for zero, unknown and some companies, Sign out); `/companies/?create=1`; E2E journey 11 at 390 px (touch) and 1280 px, light and dark; journey 1 signs out through the menu.
 
+### D-106 — Only managers create more companies (owner, 2026-10-26)
+- **Decision:** a person with **no** active membership may create their first company. A person who is a **manager** of at least one company may create more, up to `maxCompaniesPerUser`. A person whose active memberships are **all employee** ones may not.
+- **On the server:** `createCompany` reads the caller's active memberships inside its transaction and refuses an employee-only caller with `PERMISSION_DENIED`: uniform, nothing written, nothing said about their other companies. The retry of a company already created still succeeds (checked first, D-034).
+- **In the app:** "Create another company" is hidden in the account menu (D-105) and on the company list for an employee-only person; one who opens it anyway (`/companies/?create=1`) sees "Only managers can create a company."
+- **Docs:** PRODUCT_SPEC §2 (the matrix row and the rule), FR-AUTH-03, US-AUTH-02 and a new US-AUTH-06; SECURITY §3; ARCHITECTURE §6.1 and the callable table.
+- **Built in the commit after this one** (functions deploy).
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:

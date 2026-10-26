@@ -56,6 +56,7 @@ Pilotbin has **exactly two product user types: Manager and Employee** (D-024). A
 | See the member list (names, roles, emails) and the Members page (D-096) | ❌ | ✅ |
 | Invite/remove members, change roles | ❌ | ✅ |
 | Leave a company yourself (the last manager can't; employees are removed by a manager instead, D-102) | ❌ | ✅ |
+| Create another company (up to `maxCompaniesPerUser`; anyone with no company yet may create their first, D-106) | ❌ | ✅ |
 | Company settings and notification defaults | ❌ | ✅ |
 | Edit the company profile: name and time zone (D-058, D-070) | ❌ | ✅ |
 | View audit log | ❌ | ✅ |
@@ -63,6 +64,7 @@ Pilotbin has **exactly two product user types: Manager and Employee** (D-024). A
 | Delete the company's data and account (re-authentication + typed confirmation) | ❌ | ✅ |
 
 Rules:
+- **Creating companies (D-106):** a person with no active membership may create their first company. A person who is a manager of at least one company may create more, up to `maxCompaniesPerUser`. A person whose active memberships are all employee ones may not; they see "Only managers can create a company." The "Create another company" row above is across companies: it depends on the person's roles everywhere, not on one company's.
 - A company must always have **at least one active manager**. The last manager cannot be demoted, removed, or leave (unless deleting the whole company).
 - Authorization is enforced **on the server and in Firebase Security Rules**; the UI only reflects it.
 - Personal notification preferences are per user; company-wide defaults are manager-configured.
@@ -93,8 +95,9 @@ IDs are referenced by the implementation plan and tests.
 
 ### Authentication & onboarding
 - **US-AUTH-01** As a new user I can sign up with email+password or Google and verify my email.
-- **US-AUTH-02** As a new user I can create a company by entering only its name and automatically start a 30-day trial without entering a credit card. The trial is once per person (D-057): a later company by the same person (same verified email, ignoring case, `+` aliases and Gmail dots, or same account) gets `repeatTrialDays` (default 0: read-only with export until extended or paid). Timezone (from my browser) and default units are pre-set, and a manager can change them in settings (US-CO-04; D-035).
+- **US-AUTH-02** As a new user (no company yet) I can create a company by entering only its name and automatically start a 30-day trial without entering a credit card. The trial is once per person (D-057): a later company by the same person (same verified email, ignoring case, `+` aliases and Gmail dots, or same account) gets `repeatTrialDays` (default 0: read-only with export until extended or paid). Timezone (from my browser) and default units are pre-set, and a manager can change them in settings (US-CO-04; D-035).
 - **US-AUTH-03** As an invited user I can accept an invitation and join the inviting company with the offered role.
+- **US-AUTH-06** As a manager of at least one company I can create another company, up to the per-person limit. As someone who is only an employee, I can't; I'm told "Only managers can create a company." (D-106).
 - **US-AUTH-04** As a user in several companies I can switch between them and always see which company I'm acting in. The header shows the company's name; with two or more companies the name is itself the link to my company list. My companies, Create another company and Sign out are in the account menu (D-105).
 - **US-AUTH-05** As a user I can reset my password and sign out everywhere.
 
@@ -159,7 +162,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 |---|---|---|
 | FR-AUTH-01 | Firebase Authentication with email/password and Google sign-in. | M |
 | FR-AUTH-02 | Email verification required before creating or joining a company. | M |
-| FR-AUTH-03 | Company creation is a server operation that creates the company, first manager membership, and trial subscription atomically. | M |
+| FR-AUTH-03 | Company creation is a server operation that creates the company, first manager membership, and trial subscription atomically. It is refused (`PERMISSION_DENIED`, nothing written) for a caller whose active memberships are all employee ones (D-106). | M |
 | FR-AUTH-04 | Invitations are single-use, expiring (default 7 days), bound to an email, and accepted through a server operation. | M |
 | FR-AUTH-05 | Active company is explicit in the URL as a query parameter (`/c/<page>/?company={companyId}`, D-042); never inferred from stale client state. The URL value is untrusted: it is format-validated, and a user who is not an active member sees the same "no access" screen whether or not the company exists. | M |
 
