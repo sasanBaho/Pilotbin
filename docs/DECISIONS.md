@@ -1664,6 +1664,14 @@ The owner's answers to the photos design note, in one message replacing the earl
 - **Tests:** the usage rules (each source, corrections both ways and across directions, exact decimals, predating usage, the four fields required); the periods (Toronto month starts, January's last month, the company calendar at month end); every writer stores all four (the service tests, a `createMovement` refusal, and a source scan that every `createMovement` call passes `usage`); `usageFrom` set once; the card (values, the three queries and their bounds, all four sums, the notes, Try again, a re-read after a change, decimals); the page placement; the emulator (callables, then the card's own query as an employee: Used 1, Received 5; all four amounts on every movement); rules (members run it, outsiders refused); E2E journey 10 (TEST_STRATEGY); `cloud-check-items` line 18 with a unit-tested verdict.
 - **Mutation-checked, 26, all caught in the end:** a zero field left off (on a change, and on a correction) — the owner's check; the counted fields not zero; the starting quantity or imports counted; a decrease counted as received; a correction in its own month; a correction counting its full amount; a correction of an old movement counted; the repo accepting no usage; each of the three writers without usage; `usageFrom` not set on a change or on create, **or overwritten on every change (survived at first: a test now starts from an item that has it)**; the card asking for two sums only, an inclusive range end, no corrections note, a "from" note always, **totals not rounded to the item's decimals (survived at first; a test now pins it)**, no re-read after a change; last month in January not reaching the year before; the cloud check not checking the counted amounts or Received, and asking for one sum.
 
+### D-102 — Employees don't leave a company themselves (owner, 2026-10-25)
+- **Decision:** employees have no "Leave company"; only managers remove members. The planned "Leave company" slice is dropped.
+- **The suspended-company screen:** its Leave button is removed (owner). Managers there keep "Manage members". Built in the commit after this one.
+- **Unchanged here, and to confirm:**
+  - a manager's own **Leave company** on the members page, which last-manager protection still guards (D-067);
+  - the `leaveCompany` callable on the server, which still accepts an employee calling it directly. Making the server refuse employees is a separate change (functions deploy).
+- **Replaces:** D-067 decision 1's "everyone may leave" and D-096's note that employees leave from the suspended screen.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:

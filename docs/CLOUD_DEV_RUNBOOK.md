@@ -1163,6 +1163,11 @@ Then run the checks below. Test as an **employee**; repeat steps 1–2 as a **ma
 - **Fourth run, after `e3e90e4`:** **10 of 10 `PASS`.** This also closes check 2's open Storage item (§4, 2026-10-20). App Check enforcement on Storage is now isolated from the rules: the same signed-in upload and direct read are refused without App Check and succeed with it.
 - **Still to do:** the phone checks (15.6).
 
+### Phone checks — 2026-10-25 (owner, against `pilotbin-dev`)
+- **15.6, by hand on a real iPhone:** steps 1–4 and 6–8 done and passing (camera portrait and landscape upright, library, iPhone HEIC in Safari, a large original, Replace then Remove, airplane mode with Try again: one photo, one "added a photo").
+- **Not done: step 5, Android HEIC** (no Android phone). Still open.
+- **The App Check debug token** used for the phone (D-095) is deleted in the console.
+
 ## 16. Members for managers only (D-096)
 
 One rules change, and the web app. **No functions change**, and no data changes. Run from the repo root after the commit is pushed; credentials as in §11 step 1.
@@ -1193,7 +1198,7 @@ The items check's fifteen lines, and anything from 16.3 that looked wrong.
 
 ### Result — 2026-10-25 (owner, against `pilotbin-dev`)
 - **Rules deployed;** `cloud-check-items` line 11 (the member list) `PASS` on both runs (see §17's result).
-- **By hand (16.3):** still to do.
+- **By hand (16.3):** done, all passing (owner, 2026-10-25).
 
 ## 17. The order link (D-097)
 
@@ -1228,7 +1233,7 @@ The items check's eighteen lines, and anything from 17.3 that looked wrong.
 - **Functions deployed.**
 - **First run:** 15 of 18 `PASS`. Line 12 failed `(PLAN_LIMIT_EXCEEDED)`, and lines 13 and 14 were `(not-run)` after it. A fault in the check, not the app: line 7 leaves company A at its item limit through a test override, which the check lifted only at line 15. The check now lifts it before line 12 too (idempotently).
 - **Second run, after the fix:** **18 of 18 `PASS`**, cleanup included.
-- **By hand (17.3):** still to do.
+- **By hand (17.3):** done, all passing (owner, 2026-10-25).
 
 ## 18. Duplicate an item (D-098)
 
@@ -1248,6 +1253,10 @@ The items check's eighteen lines, and anything from 17.3 that looked wrong.
 
 Anything from 18.1 that looked wrong.
 
+### Result — 2026-10-25 (owner, against `pilotbin-dev`)
+- **Web app only;** no deploy needed beyond §17.
+- **By hand (18.1):** done, all passing.
+
 ## 19. The item page redesign (D-099)
 
 **The web app only.** No functions, rules, index or data change.
@@ -1266,6 +1275,10 @@ Anything from 18.1 that looked wrong.
 ### 19.2 Then tell me
 
 Anything from 19.1 that looked wrong, with a screenshot.
+
+### Result — 2026-10-25 (owner, against `pilotbin-dev`)
+- **Web app only.**
+- **By hand (19.1):** done, all passing, dark mode included. The debug token is deleted afterwards (§15's phone checks).
 
 ## 20. Organised item History (D-100)
 
@@ -1301,6 +1314,11 @@ Run §13.5. It prints **nineteen** lines; line 17 is History's filters.
 ### 20.4 Then tell me
 
 The items check's nineteen lines, and anything from 20.3 that looked wrong.
+
+### Result — 2026-10-25 (owner, against `pilotbin-dev`)
+- **Rolled out** (owner).
+- **By hand (20.3):** done, all passing. The owner also reviewed the screenshots (`history-…`).
+- **The items check's nineteen lines:** not reported here.
 
 ## 21. Usage on the item page (D-101)
 
@@ -1342,3 +1360,8 @@ Run §13.5. It prints **twenty** lines; line 18 is usage.
 ### 21.5 Then tell me
 
 The items check's twenty lines, and anything from 21.4 that looked wrong.
+
+### Result — 2026-10-25 (owner, against `pilotbin-dev`)
+- **Rolled out** (owner).
+- **By hand (21.4):** done, all passing. The owner also reviewed the screenshots (`usage-…`).
+- **The items check's twenty lines:** not reported here.
