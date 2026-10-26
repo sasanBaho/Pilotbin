@@ -110,8 +110,10 @@ export async function removeMember(
 }
 
 /**
- * Leaves a company (D-067). Any active member, class `account` (works in every access mode); no
- * recent sign-in. The last active manager cannot leave (LAST_MANAGER).
+ * Leaves a company (D-067). Managers only (D-102: employees are removed by a manager; the role is
+ * re-checked in the transaction, so a manager demoted meanwhile is refused). Class `account`
+ * (works in every access mode); no recent sign-in. The last active manager cannot leave
+ * (LAST_MANAGER).
  */
 export async function leaveCompany(
   context: CompanyContext,

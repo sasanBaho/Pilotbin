@@ -121,7 +121,7 @@ describe('member operations (D-067)', () => {
       // Not company-scoped: the caller is not a member yet.
       acceptInvite: { operationClass: 'account', auth: 'required' },
       updateMemberRole: scoped('write', 'manage_members'),
-      leaveCompany: scoped('account', 'view_inventory'),
+      leaveCompany: scoped('account', 'leave_company'),
       updateCompanySettings: scoped('write', 'manage_settings'),
       getEntitlement: scoped('billing', 'view_inventory'),
     });

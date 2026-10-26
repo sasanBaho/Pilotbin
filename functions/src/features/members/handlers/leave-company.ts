@@ -3,7 +3,7 @@ import { leaveCompanyInputSchema } from '@pilotbin/shared';
 import { defineCallable } from '../../../core/callable';
 import { leaveCompany as leaveCompanyService } from '../service/change-membership';
 
-/** Manifest: class `account`, company-scoped with `view_inventory` (any active member, D-067). */
+/** Manifest: class `account`, company-scoped with `leave_company` (managers only, D-102). */
 export const leaveCompany = defineCallable({
   name: 'leaveCompany',
   input: leaveCompanyInputSchema,

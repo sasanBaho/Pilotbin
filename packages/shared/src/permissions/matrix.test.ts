@@ -28,6 +28,7 @@ const SPEC: Record<Capability, { employee: boolean; manager: boolean }> = {
   export_data: { employee: false, manager: true },
   view_members: { employee: false, manager: true },
   manage_members: { employee: false, manager: true },
+  leave_company: { employee: false, manager: true },
   manage_settings: { employee: false, manager: true },
   view_audit_log: { employee: false, manager: true },
   manage_billing: { employee: false, manager: true },

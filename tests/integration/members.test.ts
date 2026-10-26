@@ -242,16 +242,22 @@ describe('removal and leaving (D-067)', () => {
     expect(await usage()).toMatchObject({ activeMemberCount: 1 });
   });
 
-  it('an employee leaves; the mirror and the count follow', async () => {
-    expect(await leave(actors.bob)).toEqual(ok({ left: true }));
-    expect(await member(actors.bob.uid)).toMatchObject({
-      status: 'removed',
-      removedBy: actors.bob.uid,
-    });
-    expect(await mirror(actors.bob.uid)).toMatchObject({ status: 'removed' });
-    expect(await usage()).toMatchObject({ activeMemberCount: 1 });
-    expect((await audit()).map((e) => e['action'])).toEqual(['member.left']);
+  it('an employee cannot leave (D-102): PERMISSION_DENIED, nothing changes', async () => {
     expect(await leave(actors.bob)).toEqual(DENIED);
+    expect(await member(actors.bob.uid)).toMatchObject({ role: 'employee', status: 'active' });
+    expect(await mirror(actors.bob.uid)).toMatchObject({ status: 'active' });
+    expect(await usage()).toMatchObject({ activeMemberCount: 2 });
+    expect(await audit()).toEqual([]);
+  });
+
+  it('a manager leaves; the mirror and the count follow', async () => {
+    await addFrank();
+    expect(await leave(frank)).toEqual(ok({ left: true }));
+    expect(await member(frank.uid)).toMatchObject({ status: 'removed', removedBy: frank.uid });
+    expect(await mirror(frank.uid)).toMatchObject({ status: 'removed' });
+    expect(await usage()).toMatchObject({ activeMemberCount: 2 });
+    expect((await audit()).map((e) => e['action'])).toEqual(['member.left']);
+    expect(await leave(frank)).toEqual(DENIED);
   });
 
   it('an employee cannot remove anyone', async () => {

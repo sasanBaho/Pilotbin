@@ -1669,10 +1669,13 @@ The owner's answers to the photos design note, in one message replacing the earl
 - **The suspended-company screen:** its Leave button is removed (owner), for both roles. Managers there keep "Manage members"; everyone keeps "Switch company" in the header. FR-CO-01 says so.
 - **Tests:** the shell tests (no Leave for a manager, an employee, or an employee on the members address; `leaveCompany` never called); E2E journey 2 (no Leave on the suspended screen).
 - **Mutation-checked, 3, all caught:** Leave back for everyone, for employees only, for managers only.
-- **Unchanged here, and to confirm:**
-  - a manager's own **Leave company** on the members page, which last-manager protection still guards (D-067);
-  - the `leaveCompany` callable on the server, which still accepts an employee calling it directly. Making the server refuse employees is a separate change (functions deploy).
+- **Managers keep their own Leave** (owner): **Leave company** on the members page, still guarded by the last-manager rule (D-067).
+- **The server refuses employees** (owner): a new capability `leave_company` (managers only) in the shared permission matrix; `leaveCompany`'s manifest entry uses it instead of `view_inventory`, so an employee gets the wrapper's uniform `PERMISSION_DENIED` before any write, and `reverifyInTransaction` re-reads the role, so a manager demoted while the call is in flight is refused too. No audit entry for a refused call (as for every refusal). Rolled out with a functions deploy (runbook §22).
+  - **Tests:** the matrix (every capability × role); the manifest; the service (an employee refused with nothing written; a manager demoted before the transaction refused; a manager leaving while another remains; the last manager still `LAST_MANAGER`); the emulator (an employee refused, still active with an unchanged mirror, count and audit; a manager leaves with mirror, count and `member.left`; the tenant-isolation suite now lists `leaveCompany` as manager-only, so every actor is driven against it); `cloud-check-items` line 19 with a unit-tested verdict (`employeeLeaveVerdict`).
+  - **Mutation-checked:** see the end of this entry.
+- **The web app isn't deployed anywhere yet:** the suspended-screen change needs only a local restart of the cloud-dev app; the runbook (§3, §22) says so.
 - **Replaces:** D-067 decision 1's "everyone may leave" and D-096's note that employees leave from the suspended screen.
+- **Mutation-checked (the server change), 6, all caught in the end:** the manifest back on `view_inventory` (the manifest test; on the emulator, the members test and the tenant-isolation suite's coverage guard and employee case); the matrix letting employees leave (the matrix test, the service test and the same emulator tests); no re-check in the transaction (the employee and demoted-manager service tests); the cloud-check verdict ignoring the status read back, or accepting any refusal; **the verdict passing a 200 while the document still read active (survived at first, as `response` instead of `writes-allowed`: a test now pins it)**.
 
 ## 2. Stack review: where the required stack needs care (not rejected)
 

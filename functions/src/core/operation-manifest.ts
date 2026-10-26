@@ -57,11 +57,11 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'manage_members' },
   },
-  /** The caller leaves the company; any member, every access mode (D-067). */
+  /** The caller leaves the company; managers only (D-102), every access mode (D-067). */
   leaveCompany: {
     operationClass: 'account',
     auth: 'required',
-    company: { capability: 'view_inventory' },
+    company: { capability: 'leave_company' },
   },
   /** Units, negative stock, follow-up timing; managers only (D-067). */
   updateCompanySettings: {

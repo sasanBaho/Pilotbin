@@ -82,6 +82,7 @@ Not deployed: Hosting (the web app goes to Vercel later, Phase 0 task 8), Firest
 - **It refuses to start without `NEXT_PUBLIC_APP_CHECK_SITE_KEY`,** because the app fails closed without App Check outside the emulator (D-043). Do check 2's registration first.
 - **Nothing leaks in from emulator mode:** every other public variable is set to empty, so nothing from `apps/web/.env.local` gets in.
 - **The app's guards refuse mixed setups:** emulator settings in cloud mode, `APP_ENV=local` without the emulators, `demo-` projects in the cloud, and real projects in emulator mode.
+- **The web app isn't deployed anywhere yet** (Hosting comes later, §1). A web-only change needs only a restart of `pnpm dev:web:cloud` on the new tree; there is nothing to deploy for it.
 
 ---
 
@@ -742,6 +743,8 @@ pnpm dev:web:cloud
     - the order link (D-097), from §17 on;
     - `adjustStock` from two users at once (D-083);
     - a manager correcting an employee's change (D-091);
+    - History's filters (D-100) and the Usage sums (D-101), from §20 and §21 on;
+    - an employee's `leaveCompany` refused (D-102), from §22 on;
     - one forced `integrityCheck` run (D-092), from §14 on.
   - **Cleanup:** deletes everything it made, even when a check fails.
 - **How long:** about one to two minutes; from §14 on, about three to ten, because it waits for the integrity run.
@@ -1365,3 +1368,31 @@ The items check's twenty lines, and anything from 21.4 that looked wrong.
 - **Rolled out** (owner).
 - **By hand (21.4):** done, all passing. The owner also reviewed the screenshots (`usage-…`).
 - **The items check's twenty lines:** not reported here.
+
+## 22. Employees can't leave a company (D-102)
+
+The functions only. **No rules, index or data change.** Run from the repo root after the commit is pushed; credentials as in §11 step 1.
+
+**The web app:** the suspended screen without Leave (the commit before this one) and everything else on the web side need only a restart of `pnpm dev:web:cloud` on the new tree (§3: the web app isn't deployed anywhere yet).
+
+### 22.1 Functions
+
+```bash
+pnpm exec firebase deploy --project dev --only functions
+```
+- **Changed:** `leaveCompany` refuses employees with `PERMISSION_DENIED`, like any other manager-only callable. A manager still leaves, unless they are the last one (`LAST_MANAGER`).
+- **Order:** any. The app no longer offers Leave to employees, so before the deploy the only way an employee leaves is a hand-made call.
+- **App Engine or deletion prompts:** answer **No**, and tell me.
+
+### 22.2 The items check
+
+Run §13.5. It prints **twenty-one** lines; line 19 is the new leave line, line 20 the integrity run. `(writes-allowed)` on line 19 means the old functions are still deployed: that run's employee has then left company A, which the cleanup deletes anyway.
+
+### 22.3 By hand, in the cloud-dev app (`pnpm dev:web:cloud`), on a phone
+
+1. **A suspended company** (`suspend-company`, §11), as its manager: "Contact support" and **Manage members**, no Leave. As its employee: "Contact support" only, no buttons. **Switch company** in the header works for both. Unsuspend it afterwards.
+2. **A manager with a second manager:** Members → **Leave company** works and lands on the company list. The last manager's Leave is refused with the last-manager message.
+
+### 22.4 Then tell me
+
+The items check's twenty-one lines, and anything from 22.3 that looked wrong.

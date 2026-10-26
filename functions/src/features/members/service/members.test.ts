@@ -215,10 +215,35 @@ describe('last-manager rule under abort and retry (amendment c)', () => {
       throw aborted();
     };
     expect(
-      await code(leaveCompany(context('alice', 'manager', 'view_inventory'), 'req', deps)),
+      await code(leaveCompany(context('alice', 'manager', 'leave_company'), 'req', deps)),
     ).toBe('LAST_MANAGER');
     expect(store.docs.get(memberPath('alice'))?.['status']).toBe('active');
     expect(store.committed).toEqual([]);
+  });
+
+  it('an employee cannot leave (D-102): PERMISSION_DENIED, nothing written', async () => {
+    expect(await code(leaveCompany(context('bob', 'employee', 'leave_company'), 'req', deps))).toBe(
+      'PERMISSION_DENIED',
+    );
+    expect(store.docs.get(memberPath('bob'))?.['status']).toBe('active');
+    expect(store.committed).toEqual([]);
+    expect(writeAudit).not.toHaveBeenCalled();
+  });
+
+  it('a manager demoted before the transaction cannot leave (D-102)', async () => {
+    store.docs.set(memberPath('frank'), member('frank', 'employee'));
+    expect(
+      await code(leaveCompany(context('frank', 'manager', 'leave_company'), 'req', deps)),
+    ).toBe('PERMISSION_DENIED');
+    expect(store.committed).toEqual([]);
+  });
+
+  it('a manager leaves while another manager remains', async () => {
+    expect(await leaveCompany(context('frank', 'manager', 'leave_company'), 'req', deps)).toEqual({
+      left: true,
+    });
+    expect(store.docs.get(memberPath('frank'))?.['status']).toBe('removed');
+    expect(store.docs.get(usagePath)?.['activeMemberCount']).toBe(2);
   });
 
   it('removal, aborted the same way, retries and refuses', async () => {

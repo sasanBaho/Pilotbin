@@ -21,3 +21,16 @@ export function memberListVerdict(reads: MemberReads): MemberVerdict {
   }
   return reads.managerList === 200 || { label: 'control-refused' };
 }
+
+/**
+ * cloud-check-items' leave line (D-102): the employee's own `leaveCompany` must be refused with
+ * PERMISSION_DENIED, and their member document must still be active afterwards. A 200 or a
+ * changed status is `writes-allowed`; any other refusal is reported as the response.
+ */
+export function employeeLeaveVerdict(
+  res: { status: number; code: string | undefined },
+  memberStatusAfter: unknown,
+): true | 'writes-allowed' | 'response' {
+  if (res.status === 200 || memberStatusAfter !== 'active') return 'writes-allowed';
+  return res.code === 'PERMISSION_DENIED' || 'response';
+}

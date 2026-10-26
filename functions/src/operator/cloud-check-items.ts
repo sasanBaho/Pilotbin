@@ -9,7 +9,7 @@
 // checks the items callables, the item list queries under the real composite indexes and rules
 // (over the Firestore REST API, as the app's members would read), the initial stock movement,
 // the item limit under a race, refusals for an outsider and for forged ID tokens, an employee's
-// refused read of the member list (D-096), adjustStock
+// refused read of the member list (D-096), an employee's refused leaveCompany (D-102), adjustStock
 // from two users at once (D-083), a manager correcting an employee's change (D-091), and one
 // forced integrityCheck run that must report a drift seeded in its own company and nothing else
 // there (D-092; the job only reads). It deletes everything it made, even when a check fails.
@@ -67,7 +67,7 @@ import {
   usageAggregationBody,
 } from './firestore-rest';
 import { historyVerdict, type HistoryRun } from './history-check-rules';
-import { memberListVerdict } from './member-check-rules';
+import { employeeLeaveVerdict, memberListVerdict } from './member-check-rules';
 import { usageVerdict } from './usage-check-rules';
 import { createdLinkVerdict, refusedVerdict } from './order-link-check-rules';
 import { Refusal } from './guards';
@@ -117,6 +117,8 @@ export const CHECKS = {
     "History's filters (D-100): every chip, Only mine and a date range run under the real indexes; the employee is refused the audit shapes",
   usage:
     "Usage (D-101): the item page's sums under the real index, as the employee, equal what the check did: the stock race's 12 used, the correction's used 5 → 3",
+  leave:
+    'leaveCompany (D-102): an employee is refused (PERMISSION_DENIED) and stays an active member',
   integrity:
     'integrityCheck, forced once: reports the drift seeded in this company, nothing else here, and no company failed',
 } as const;
@@ -906,6 +908,24 @@ async function main(): Promise<void> {
       if ('label' in verdict) return fixedDetail(verdict.label);
       if ('count' in verdict) return countDetail(verdict.count, Math.round(verdict.value));
       return countDetail('httpStatus', verdict.httpStatus);
+    });
+
+    // D-102: after every line that needs the employee, so an older server that lets them leave
+    // fails only this line.
+    await check(CHECKS.leave, async () => {
+      if (users.employee.uid === undefined) return notRun;
+      const res = await call('leaveCompany', users.employee, { companyId: companies.a });
+      const after = await companyA()
+        .collection('members')
+        .doc(users.employee.uid ?? '')
+        .get();
+      const verdict = employeeLeaveVerdict(
+        { status: res.status, code: res.body.error?.message },
+        after.get('status') as unknown,
+      );
+      if (verdict === 'response') return responseDetail(res);
+      if (verdict !== true) return fixedDetail(verdict);
+      return true;
     });
 
     // D-092: drift one item of this company on purpose, force the job once, and read its lines.

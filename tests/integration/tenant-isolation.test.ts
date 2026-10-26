@@ -129,14 +129,11 @@ const MEMBER_OPERATIONS: Operation[] = [
     ok: () => failure(404, 'NOT_FOUND', 'MEMBER_NOT_FOUND'),
   },
   {
-    // Alice and Carol are their companies' only managers; Bob leaves.
+    // Managers only (D-102); Alice and Carol are their companies' only managers.
     name: 'leaveCompany',
-    managerOnly: false,
+    managerOnly: true,
     payload: (companyId) => ({ companyId }),
-    ok: (_companyId, role) =>
-      role === 'manager'
-        ? failure(400, 'FAILED_PRECONDITION', 'LAST_MANAGER')
-        : result({ left: true }),
+    ok: () => failure(400, 'FAILED_PRECONDITION', 'LAST_MANAGER'),
   },
   {
     name: 'updateCompanySettings',

@@ -34,6 +34,8 @@ export const PERMISSION_MATRIX = {
   /** See the member list (names, roles, emails); Security Rules allow only managers (D-096). */
   view_members: ['manager'],
   manage_members: ['manager'],
+  /** Leave a company yourself (the last-manager rule still applies); employees don't (D-102). */
+  leave_company: ['manager'],
   manage_settings: ['manager'],
   view_audit_log: ['manager'],
   manage_billing: ['manager'],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { memberListVerdict, type MemberReads } from './member-check-rules';
+import { employeeLeaveVerdict, memberListVerdict, type MemberReads } from './member-check-rules';
 
 /** cloud-check-items' member-list line (D-096). */
 const PASSING: MemberReads = {
@@ -29,5 +29,29 @@ describe('memberListVerdict', () => {
     [{ employeeList: 500 }, { httpStatus: 500 }],
   ] as const)('%j fails with %j', (change, verdict) => {
     expect(memberListVerdict({ ...PASSING, ...change })).toEqual(verdict);
+  });
+});
+
+describe('employeeLeaveVerdict (D-102)', () => {
+  const denied = { status: 403, code: 'PERMISSION_DENIED' };
+
+  it('passes when the call is PERMISSION_DENIED and the employee is still active', () => {
+    expect(employeeLeaveVerdict(denied, 'active')).toBe(true);
+  });
+
+  it.each([
+    // The old server: the employee left.
+    [{ status: 200, code: undefined }, 'removed', 'writes-allowed'],
+    // Accepted, even if the document still reads active: the call went through.
+    [{ status: 200, code: undefined }, 'active', 'writes-allowed'],
+    // Refused, but the document changed anyway.
+    [denied, 'removed', 'writes-allowed'],
+    [denied, undefined, 'writes-allowed'],
+    // Refused for another reason: reported as the response.
+    [{ status: 400, code: 'FAILED_PRECONDITION' }, 'active', 'response'],
+    [{ status: 401, code: 'UNAUTHENTICATED' }, 'active', 'response'],
+    [{ status: 403, code: undefined }, 'active', 'response'],
+  ] as const)('%j with status %j is %j', (res, status, verdict) => {
+    expect(employeeLeaveVerdict(res, status)).toBe(verdict);
   });
 });
