@@ -30,8 +30,11 @@ describe('firestore.indexes.json matches the query shapes exactly (D-076)', () =
     ['members', 'members list by status and role (D-067)'],
     ['invites', 'pending invites by email and by expiry (D-067)'],
     ['billing', 'trial sweep collection-group query (D-069)'],
-    ['stockMovements', "an item's History, newest first (D-083); the integrity sum (D-092)"],
-    ['auditLog', "an item's History for managers: its audit entries, newest first (D-083)"],
+    [
+      'stockMovements',
+      "an item's History and its filters (D-083, D-100); the integrity sum (D-092)",
+    ],
+    ['auditLog', "an item's History for managers, and its filters (D-083, D-100)"],
   ]);
 
   const needed = new Map<string, string>();

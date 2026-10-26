@@ -11,26 +11,43 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { getDb } from '../../../lib/firebase/client';
-import { formatDateTime } from '../../../lib/format/dates';
+import { formatTime } from '../../../lib/format/dates';
 import { describeEntry, type Described } from '../../activity/describe-entry';
 import { CORRECT_MESSAGES, isCorrectable } from '../correct-movement';
-import { describeMovement } from '../history/describe-movement';
+import { describeMovement, stockLine } from '../history/describe-movement';
+import { groupByDay, matchesFilter } from '../history/history-days';
 import {
   createHistoryPager,
   MAX_HISTORY_PAGES,
   HISTORY_PAGE_SIZE,
   type HistoryPager,
 } from '../history/history-pager';
-import { auditSource, movementSource, type HistoryItem } from '../history/history-sources';
+import {
+  ALL_HISTORY,
+  historySources,
+  type HistoryChip,
+  type HistoryFilter,
+  type HistoryItem,
+} from '../history/history-sources';
 import { CorrectDialog, type CorrectTarget } from './correct-dialog';
+import { HistoryFilters, rangeInstants, type DayRange } from './history-filters';
 
 export const HISTORY_MESSAGES = {
   loading: 'Loading history…',
   failed: "We couldn't load the history. Check your connection and try again.",
   moreFailed: "We couldn't load more of the history. Try again.",
   empty: 'No history yet.',
-  capped: `Showing the latest ${String(HISTORY_PAGE_SIZE * MAX_HISTORY_PAGES)} entries.`,
+  emptyFiltered: 'Nothing matches these filters.',
+  capped: `Showing the latest ${String(HISTORY_PAGE_SIZE * MAX_HISTORY_PAGES)} entries. Narrow the dates to see older ones.`,
 } as const;
+
+/** "Showing 25 entries." after a filter change, so the change is heard (D-100). */
+const showing = (count: number, more: boolean) =>
+  `Showing ${String(count)} ${count === 1 ? 'entry' : 'entries'}${more ? ', more available' : ''}.`;
+
+/** The company's zone, or this device's while the company's is still loading. */
+const zoneOf = (timeZone: string | null) =>
+  timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 type Status = 'loading' | 'ready' | 'failed';
 
@@ -92,16 +109,19 @@ function correctionTargets(shown: readonly HistoryItem[], itemId: string) {
 }
 
 /**
- * An item's History (D-083, D-085): one timeline, newest first, with the date and time under
- * each entry. Managers see the item's audit entries and its stock movements (the initial
- * movement left out: "added the item" says it); employees see movements only, and the audit log
- * is never queried for them. 25 at a time with "Load more" (focus moves to the first new entry,
- * and the count is announced), at most 8 pages. One-time reads, no listener; `added` are
- * movements made on this page, shown first without a read.
+ * An item's History (D-083, D-085, D-100): one timeline, newest first, under day headings in the
+ * company's time zone. Managers see the item's audit entries and its stock movements (the initial
+ * movement left out under All: "added the item" says it); employees see movements only, and the
+ * audit log is never queried for them. Filters (chips, Only mine, Dates) narrow the queries
+ * themselves and start a fresh list. 25 at a time with "Load more" (focus moves to the first new
+ * entry, and the count is announced), at most 8 pages per filter. Each stock row has a stock
+ * line ("−3 → 12 box") and its note. One-time reads, no listener; `added` are movements made on
+ * this page, shown first without a read when they match the filter.
  */
 export function ItemHistory({
   companyId,
   itemId,
+  uid,
   isManager,
   timeZone,
   added,
@@ -112,6 +132,8 @@ export function ItemHistory({
 }: {
   companyId: CompanyId;
   itemId: string;
+  /** The signed-in person, for "Only mine". */
+  uid: string;
   isManager: boolean;
   timeZone: string | null;
   added: readonly HistoryItem[];
@@ -133,19 +155,18 @@ export function ItemHistory({
   const pager = useRef<HistoryPager<HistoryItem> | null>(null);
   const generation = useRef(0);
   const focusKey = useRef<string | null>(null);
-  const listRef = useRef<HTMLOListElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [filter, setFilter] = useState<HistoryFilter>(ALL_HISTORY);
+  const [dayRange, setDayRange] = useState<DayRange | null>(null);
+  const zone = zoneOf(timeZone);
+  /** Whether the list was reloaded by a filter change (then its count is announced). */
+  const filtered = useRef(false);
 
   const loadFirst = useCallback(async () => {
     generation.current += 1;
     const mine = generation.current;
-    const db = getDb();
     pager.current = createHistoryPager(
-      isManager
-        ? [
-            auditSource(db, companyId, itemId),
-            movementSource(db, companyId, itemId, { skipInitial: true }),
-          ]
-        : [movementSource(db, companyId, itemId, { skipInitial: false })],
+      historySources(getDb(), companyId, itemId, isManager, filter),
     );
     setStatus('loading');
     try {
@@ -155,10 +176,17 @@ export function ItemHistory({
       setMore(page.more);
       setCapped(page.capped);
       setStatus('ready');
+      if (filtered.current) setAnnouncement(showing(page.entries.length, page.more));
     } catch {
       if (mine === generation.current) setStatus('failed');
     }
-  }, [companyId, itemId, isManager]);
+  }, [companyId, itemId, isManager, filter]);
+
+  const change = (next: Partial<HistoryFilter>) => {
+    filtered.current = true;
+    setMoreFailed(false);
+    setFilter((current) => ({ ...current, ...next }));
+  };
 
   useEffect(() => {
     void loadFirst();
@@ -197,7 +225,8 @@ export function ItemHistory({
   }, [entries]);
 
   const known = new Set(entries.map((e) => e.key));
-  const shown = [...added.filter((a) => !known.has(a.key)), ...entries];
+  const shown = [...added.filter((a) => !known.has(a.key) && matchesFilter(a, filter)), ...entries];
+  const isFiltered = filter.chip !== 'all' || filter.mine !== null || filter.range !== null;
   const { targets, entryTarget } = correctionTargets(shown, itemId);
   const corrected = new Set(
     shown.flatMap((e) =>
@@ -215,6 +244,22 @@ export function ItemHistory({
       <h2 id="history-heading" className="text-xl font-bold text-fg">
         History
       </h2>
+      <HistoryFilters
+        isManager={isManager}
+        filter={filter}
+        dayRange={dayRange}
+        timeZone={zone}
+        onChip={(chip: HistoryChip) => {
+          change({ chip });
+        }}
+        onMine={(on) => {
+          change({ mine: on ? uid : null });
+        }}
+        onRange={(range) => {
+          setDayRange(range);
+          change({ range: range === null ? null : rangeInstants(range, zone) });
+        }}
+      />
       <p role="status" className="sr-only">
         {status === 'loading' ? HISTORY_MESSAGES.loading : announcement}
       </p>
@@ -247,69 +292,106 @@ export function ItemHistory({
         </div>
       ) : null}
       {status === 'ready' && shown.length === 0 ? (
-        <p className="text-fg-muted">{HISTORY_MESSAGES.empty}</p>
+        isFiltered ? (
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-fg-muted">{HISTORY_MESSAGES.emptyFiltered}</p>
+            <Button
+              variant="secondary"
+              className="sm:w-auto"
+              onClick={() => {
+                setDayRange(null);
+                filtered.current = true;
+                setFilter(ALL_HISTORY);
+              }}
+            >
+              Clear filters
+            </Button>
+          </div>
+        ) : (
+          <p className="text-fg-muted">{HISTORY_MESSAGES.empty}</p>
+        )
       ) : null}
       {status === 'ready' && shown.length > 0 ? (
-        <ol ref={listRef} aria-label="History, newest first" className="flex flex-col">
-          {shown.map((entry) => {
-            const described = sentence(entry, timeZone, targets);
-            const targetId = entryTarget.get(entry.key);
-            const target = targetId === undefined ? undefined : targets.get(targetId);
-            const isCorrected = targetId !== undefined && corrected.has(targetId);
-            const offerCorrect =
-              canCorrect && target !== undefined && isCorrectable(target.movement) && !isCorrected;
-            return (
-              <li
-                key={entry.key}
-                data-entry-key={entry.key}
-                tabIndex={-1}
-                className="flex flex-col gap-1 border-b border-border py-3 first:pt-0 last:border-b-0 last:pb-0"
+        <div ref={listRef} className="flex flex-col gap-4">
+          {groupByDay(shown, zone, Date.now()).map((group) => (
+            <section key={group.key} aria-labelledby={`day-${group.key}`} className="flex flex-col">
+              <h3
+                id={`day-${group.key}`}
+                className="border-b border-border pb-1.5 text-sm font-semibold text-fg-muted"
               >
-                <p className="break-words text-fg">
-                  {described.actor === undefined ? null : (
-                    <strong className="font-semibold">{described.actor} </strong>
-                  )}
-                  {described.text}
-                  {described.by === undefined ? null : (
-                    <span className="text-fg-muted"> · by {described.by}</span>
-                  )}
-                </p>
-                {entry.kind === 'movement' && entry.movement.note !== undefined ? (
-                  // A text node: whatever it contains is shown, never interpreted (D-086).
-                  <p className="break-words text-fg-muted">
-                    <span className="font-medium">Note:</span> {entry.movement.note}
-                  </p>
-                ) : null}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <time
-                    dateTime={new Date(entry.at).toISOString()}
-                    className="text-sm text-fg-muted"
-                  >
-                    {formatDateTime(entry.at, timeZone)}
-                  </time>
-                  {isCorrected ? (
-                    <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-sm font-medium text-fg">
-                      Corrected
-                    </span>
-                  ) : null}
-                  {offerCorrect ? (
-                    <button
-                      type="button"
-                      className="min-h-11 text-sm font-medium text-link underline underline-offset-2"
-                      aria-label={`Correct: ${described.actor ?? ''} ${described.text}`.trim()}
-                      onClick={() => {
-                        setCorrectNotice('');
-                        setCorrecting(target);
-                      }}
+                {group.label}
+              </h3>
+              <ol className="flex flex-col">
+                {group.entries.map((entry) => {
+                  const described = sentence(entry, timeZone, targets);
+                  const targetId = entryTarget.get(entry.key);
+                  const target = targetId === undefined ? undefined : targets.get(targetId);
+                  const isCorrected = targetId !== undefined && corrected.has(targetId);
+                  const offerCorrect =
+                    canCorrect &&
+                    target !== undefined &&
+                    isCorrectable(target.movement) &&
+                    !isCorrected;
+                  return (
+                    <li
+                      key={entry.key}
+                      data-entry-key={entry.key}
+                      tabIndex={-1}
+                      className="flex flex-col gap-1 border-b border-border py-3 last:border-b-0"
                     >
-                      Correct
-                    </button>
-                  ) : null}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+                      <p className="break-words text-fg">
+                        {described.actor === undefined ? null : (
+                          <strong className="font-semibold">{described.actor} </strong>
+                        )}
+                        {described.text}
+                        {described.by === undefined ? null : (
+                          <span className="text-fg-muted"> · by {described.by}</span>
+                        )}
+                      </p>
+                      {entry.kind === 'movement' ? (
+                        <p className="self-start rounded-control bg-surface-sunken px-2 py-0.5 text-sm font-semibold text-fg tabular-nums">
+                          {stockLine(entry.movement)}
+                        </p>
+                      ) : null}
+                      {entry.kind === 'movement' && entry.movement.note !== undefined ? (
+                        // A text node: whatever it contains is shown, never interpreted (D-086).
+                        <p className="break-words text-fg-muted">
+                          <span className="font-medium">Note:</span> {entry.movement.note}
+                        </p>
+                      ) : null}
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <time
+                          dateTime={new Date(entry.at).toISOString()}
+                          className="text-sm text-fg-muted"
+                        >
+                          {formatTime(entry.at, zone)}
+                        </time>
+                        {isCorrected ? (
+                          <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-sm font-medium text-fg">
+                            Corrected
+                          </span>
+                        ) : null}
+                        {offerCorrect ? (
+                          <button
+                            type="button"
+                            className="min-h-11 text-sm font-medium text-link underline underline-offset-2"
+                            aria-label={`Correct: ${described.actor ?? ''} ${described.text}`.trim()}
+                            onClick={() => {
+                              setCorrectNotice('');
+                              setCorrecting(target);
+                            }}
+                          >
+                            Correct
+                          </button>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          ))}
+        </div>
       ) : null}
       {moreFailed ? <FormAlert tone="error">{HISTORY_MESSAGES.moreFailed}</FormAlert> : null}
       {status === 'ready' && more ? (

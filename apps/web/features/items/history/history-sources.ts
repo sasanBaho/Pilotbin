@@ -1,6 +1,9 @@
 import {
   auditEntryDocSchema,
+  historyPlan,
   stockMovementDocSchema,
+  type HistoryFilter,
+  type SourcePlan,
   type AuditEntryDoc,
   type StockMovementDoc,
 } from '@pilotbin/shared';
@@ -12,6 +15,7 @@ import {
   orderBy,
   query,
   startAfter,
+  Timestamp,
   where,
   type Firestore,
   type QueryConstraint,
@@ -20,14 +24,27 @@ import {
 
 import { HISTORY_PAGE_SIZE, type FetchSource, type HistoryEntry } from './history-pager';
 
+export {
+  ALL_HISTORY,
+  chipsFor,
+  EDIT_ACTIONS,
+  historyPlan,
+  PHOTO_ACTIONS,
+  STOCK_SOURCES,
+  type HistoryChip,
+  type HistoryFilter,
+  type SourcePlan,
+} from '@pilotbin/shared';
+
 /**
- * The two reads behind an item's History (D-083, D-085), each one-time, newest first, with the
+ * The reads behind an item's History (D-083, D-085, D-100), each one-time, newest first, with the
  * document ID breaking ties so a cursor never repeats or skips an entry:
- * - movements: `stockMovements` where itemId == X (index itemId ↑, createdAt ↓), every member;
- * - audit entries: `auditLog` where targetType == 'item' and targetId == X (index targetType ↑,
- *   targetId ↑, createdAt ↓), managers only: the page never runs it for an employee, and the
- *   rules refuse it anyway.
- * A document that fails its schema is skipped, never shown.
+ * - movements: `stockMovements` where itemId == X, every member;
+ * - audit entries: `auditLog` where targetType == 'item' and targetId == X, managers only: the
+ *   page never runs it for an employee, and the rules refuse it anyway.
+ * Filters (D-100) narrow the queries themselves, never the rows after reading, so a page holds up
+ * to 25 matching entries and the 8-page cap counts matching entries only. Every shape has its
+ * composite index (firestore.indexes.json). A document that fails its schema is skipped.
  */
 export type HistoryItem =
   | (HistoryEntry & { kind: 'audit'; entry: AuditEntryDoc })
@@ -35,22 +52,29 @@ export type HistoryItem =
 
 type Cursor = QueryDocumentSnapshot;
 
-async function page(
+/** One page of a plan's query: newest first, 25, after the cursor. The rules tests run it too. */
+export function historyQuery(
   db: Firestore,
-  path: [string, ...string[]],
-  filters: QueryConstraint[],
-  after: Cursor | null,
+  companyId: string,
+  plan: SourcePlan,
+  after: Cursor | null = null,
 ) {
-  const snapshot = await getDocs(
-    query(
-      collection(db, ...path),
-      ...filters,
-      orderBy('createdAt', 'desc'),
-      orderBy(documentId(), 'desc'),
-      ...(after === null ? [] : [startAfter(after)]),
-      limit(HISTORY_PAGE_SIZE),
-    ),
+  // A range bound is an instant in ms; Firestore compares Timestamps.
+  const constraints: QueryConstraint[] = plan.filters.map(([field, op, value]) =>
+    where(field, op, typeof value === 'number' ? Timestamp.fromMillis(value) : value),
   );
+  return query(
+    collection(db, 'companies', companyId, plan.source === 'audit' ? 'auditLog' : 'stockMovements'),
+    ...constraints,
+    orderBy('createdAt', 'desc'),
+    orderBy(documentId(), 'desc'),
+    ...(after === null ? [] : [startAfter(after)]),
+    limit(HISTORY_PAGE_SIZE),
+  );
+}
+
+async function page(db: Firestore, companyId: string, plan: SourcePlan, after: Cursor | null) {
+  const snapshot = await getDocs(historyQuery(db, companyId, plan, after));
   const last = snapshot.docs.at(-1);
   return {
     docs: snapshot.docs,
@@ -58,19 +82,14 @@ async function page(
   };
 }
 
-export function movementSource(
+function movementSource(
   db: Firestore,
   companyId: string,
-  itemId: string,
-  { skipInitial }: { skipInitial: boolean },
+  plan: SourcePlan,
 ): FetchSource<HistoryItem, Cursor> {
+  const { skipInitial } = plan;
   return async (after) => {
-    const { docs, cursor } = await page(
-      db,
-      ['companies', companyId, 'stockMovements'],
-      [where('itemId', '==', itemId)],
-      after,
-    );
+    const { docs, cursor } = await page(db, companyId, plan, after);
     const entries = docs.flatMap((d): HistoryItem[] => {
       const parsed = stockMovementDocSchema.safeParse(d.data());
       if (!parsed.success) return [];
@@ -90,18 +109,13 @@ export function movementSource(
   };
 }
 
-export function auditSource(
+function auditSource(
   db: Firestore,
   companyId: string,
-  itemId: string,
+  plan: SourcePlan,
 ): FetchSource<HistoryItem, Cursor> {
   return async (after) => {
-    const { docs, cursor } = await page(
-      db,
-      ['companies', companyId, 'auditLog'],
-      [where('targetType', '==', 'item'), where('targetId', '==', itemId)],
-      after,
-    );
+    const { docs, cursor } = await page(db, companyId, plan, after);
     const entries = docs.flatMap((d): HistoryItem[] => {
       const parsed = auditEntryDocSchema.safeParse(d.data());
       if (!parsed.success) return [];
@@ -117,4 +131,19 @@ export function auditSource(
     });
     return { entries, cursor };
   };
+}
+
+/** The sources a filter reads, ready for createHistoryPager. */
+export function historySources(
+  db: Firestore,
+  companyId: string,
+  itemId: string,
+  isManager: boolean,
+  filter: HistoryFilter,
+): Array<FetchSource<HistoryItem, Cursor>> {
+  return historyPlan(itemId, isManager, filter).map((plan) =>
+    plan.source === 'audit'
+      ? auditSource(db, companyId, plan)
+      : movementSource(db, companyId, plan),
+  );
 }

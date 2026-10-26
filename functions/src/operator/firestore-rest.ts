@@ -1,4 +1,4 @@
-import type { ItemQuerySpec } from '@pilotbin/shared';
+import type { ItemQuerySpec, SourcePlan } from '@pilotbin/shared';
 
 /**
  * The client side of the items cloud check (D-081): Firestore reads as a signed-in member would
@@ -30,6 +30,48 @@ export function runQueryBody(spec: ItemQuerySpec): Record<string, unknown> {
         direction: o.direction === 'asc' ? 'ASCENDING' : 'DESCENDING',
       })),
       limit: spec.limit,
+    },
+  };
+}
+
+const HISTORY_OPS = {
+  '==': 'EQUAL',
+  in: 'IN',
+  '>=': 'GREATER_THAN_OR_EQUAL',
+  '<': 'LESS_THAN',
+} as const;
+
+function historyValue(v: string | readonly string[] | number): Record<string, unknown> {
+  if (typeof v === 'number') return { timestampValue: new Date(v).toISOString() };
+  if (typeof v === 'string') return { stringValue: v };
+  return { arrayValue: { values: v.map((s) => ({ stringValue: s })) } };
+}
+
+/**
+ * A History filter plan (D-100) as a REST `runQuery` body: the app's own query, newest first
+ * with the document ID breaking ties, one page of 25.
+ */
+export function historyQueryBody(plan: SourcePlan): Record<string, unknown> {
+  return {
+    structuredQuery: {
+      from: [{ collectionId: plan.source === 'audit' ? 'auditLog' : 'stockMovements' }],
+      where: {
+        compositeFilter: {
+          op: 'AND',
+          filters: plan.filters.map(([field, op, v]) => ({
+            fieldFilter: {
+              field: { fieldPath: field },
+              op: HISTORY_OPS[op],
+              value: historyValue(v),
+            },
+          })),
+        },
+      },
+      orderBy: [
+        { field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' },
+        { field: { fieldPath: '__name__' }, direction: 'DESCENDING' },
+      ],
+      limit: 25,
     },
   };
 }

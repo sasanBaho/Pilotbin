@@ -1,8 +1,9 @@
 import type { StockMovementDoc } from '@pilotbin/shared';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../../test-support/axe';
+import type * as HistorySources from '../history/history-sources';
 import type { HistoryItem } from '../history/history-sources';
 
 /** An item's History (D-085): sources by role, states, paging, local additions; with axe. */
@@ -54,23 +55,56 @@ const state = vi.hoisted(() => ({
   movements: [] as unknown[],
   fail: false,
   calls: [] as string[],
+  plans: [] as unknown[],
   correct: vi.fn(),
   onCorrected: vi.fn(),
 }));
 vi.mock('../api/items-client', () => ({ correctMovement: state.correct }));
 vi.mock('../../../lib/firebase/client', () => ({ getDb: () => ({}) }));
-vi.mock('../history/history-sources', () => {
-  const fake = (name: 'audit' | 'movements', label: string) => (after: number | null) => {
+vi.mock('../history/history-sources', async (importOriginal) => {
+  const real = await importOriginal<typeof HistorySources>();
+  type Plan = ReturnType<typeof real.historyPlan>[number];
+  /** The fake store applies a plan's filters the way Firestore would (D-100). */
+  const field = (item: HistoryItem, name: string): unknown => {
+    if (item.kind === 'movement') {
+      if (name === 'source.type') return item.movement.source.type;
+      if (name === 'createdAt') return item.at;
+      return (item.movement as unknown as Record<string, unknown>)[name];
+    }
+    if (name === 'createdAt') return item.at;
+    return (item.entry as unknown as Record<string, unknown>)[name];
+  };
+  const matches = (item: HistoryItem, plan: Plan) =>
+    plan.filters.every(([name, op, value]) => {
+      if (name === 'itemId' || name === 'targetType' || name === 'targetId') return true;
+      const actual = field(item, name);
+      const v = (value as { toMillis?: () => number }).toMillis?.() ?? value;
+      if (op === '==') return actual === v;
+      if (op === 'in') return (v as unknown[]).includes(actual);
+      if (op === '>=') return (actual as number) >= (v as number);
+      return (actual as number) < (v as number);
+    });
+  const fake = (plan: Plan) => (after: number | null) => {
+    const label =
+      plan.source === 'audit' ? 'audit' : `movements(skipInitial=${String(plan.skipInitial)})`;
     state.calls.push(label);
+    state.plans.push(plan);
     if (state.fail) return Promise.reject(new Error('offline'));
     const start = after ?? 0;
-    const list = state[name].slice(start, start + 25);
+    const list = (state[plan.source] as HistoryItem[])
+      .filter((item) => matches(item, plan))
+      .slice(start, start + 25);
     return Promise.resolve({ entries: list, cursor: list.length === 25 ? start + 25 : null });
   };
   return {
-    auditSource: () => fake('audit', 'audit'),
-    movementSource: (_db: unknown, _c: string, _i: string, o: { skipInitial: boolean }) =>
-      fake('movements', `movements(skipInitial=${String(o.skipInitial)})`),
+    ...real,
+    historySources: (
+      _db: unknown,
+      _c: string,
+      itemId: string,
+      isManager: boolean,
+      filter: Parameters<typeof real.historyPlan>[2],
+    ) => real.historyPlan(itemId, isManager, filter).map(fake),
   };
 });
 
@@ -81,6 +115,7 @@ async function renderHistory(isManager: boolean, added: HistoryItem[] = []) {
     <ItemHistory
       companyId="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       itemId="itemAAAAAAAAAAAAAAA1"
+      uid="bobUid"
       isManager={isManager}
       timeZone="America/Toronto"
       added={added}
@@ -92,9 +127,10 @@ async function renderHistory(isManager: boolean, added: HistoryItem[] = []) {
   });
   return result;
 }
+const history = () => screen.getByRole('region', { name: 'History' });
 const entries = () =>
-  within(screen.getByRole('list', { name: 'History, newest first' }))
-    .getAllByRole('listitem')
+  within(history())
+    .queryAllByRole('listitem')
     .map((li) => li.querySelector('p')?.textContent);
 
 beforeEach(() => {
@@ -102,6 +138,13 @@ beforeEach(() => {
   state.movements = [];
   state.fail = false;
   state.calls = [];
+  state.plans = [];
+  // "Today" is 22 Oct in Toronto for these tests (the entries are on 22 Oct, 11:xx).
+  vi.useFakeTimers({ toFake: ['Date'], now: T });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('who sees what', () => {
@@ -112,14 +155,12 @@ describe('who sees what', () => {
     expect(state.calls.sort()).toEqual(['audit', 'movements(skipInitial=true)']);
     expect(entries()).toEqual([
       'Sasan Baho updated the item “Tiramisu”: description',
-      'Bob Employee used 2 box of “Tiramisu” (12 → 10)',
+      'Bob Employee used 2 box of “Tiramisu”',
     ]);
     expect(screen.getAllByRole('listitem')[0]?.querySelector('strong')?.textContent).toBe(
       'Sasan Baho ',
     );
-    expect(screen.getAllByRole('listitem')[0]?.querySelector('time')?.textContent).toBe(
-      'Thu 22 Oct, 11:29',
-    );
+    expect(screen.getAllByRole('listitem')[0]?.querySelector('time')?.textContent).toBe('11:29');
     await expectNoAxeViolations(container);
   });
 
@@ -128,7 +169,7 @@ describe('who sees what', () => {
     state.movements = [movementItem(2)];
     await renderHistory(false);
     expect(state.calls).toEqual(['movements(skipInitial=false)']);
-    expect(entries()).toEqual(['Bob Employee used 2 box of “Tiramisu” (12 → 10)']);
+    expect(entries()).toEqual(['Bob Employee used 2 box of “Tiramisu”']);
   });
 });
 
@@ -138,6 +179,7 @@ describe('states', () => {
       <ItemHistory
         companyId="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         itemId="itemAAAAAAAAAAAAAAA1"
+        uid="bobUid"
         isManager={false}
         timeZone={null}
         added={[]}
@@ -207,8 +249,8 @@ describe('changes made on this page', () => {
     const fresh = movementItem(0, { previousQuantity: 10, newQuantity: 15, delta: 5 });
     await renderHistory(false, [fresh, movementItem(5)]);
     expect(entries()).toEqual([
-      'Bob Employee added 5 box to “Tiramisu” (10 → 15)',
-      'Bob Employee used 2 box of “Tiramisu” (12 → 10)',
+      'Bob Employee added 5 box to “Tiramisu”',
+      'Bob Employee used 2 box of “Tiramisu”',
     ]);
   });
 });
@@ -219,7 +261,9 @@ describe('the note (D-086)', () => {
     state.movements = [movementItem(1, { note: markup }), movementItem(2)];
     const { container } = await renderHistory(false);
     const [first, second] = screen.getAllByRole('listitem');
-    const noteLine = first?.querySelectorAll('p')[1];
+    // The sentence, the stock line, then the note (D-100).
+    const noteLine = first?.querySelectorAll('p')[2];
+    expect(first?.querySelectorAll('p')[1]?.textContent).toBe('−2 → 10 box');
     expect(noteLine?.textContent).toBe(`Note: ${markup}`);
     expect(first?.querySelector('b, img')).toBeNull();
     expect(second?.textContent).not.toContain('Note:');
@@ -234,6 +278,7 @@ describe('Correct (D-091)', () => {
       <ItemHistory
         companyId="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         itemId="itemAAAAAAAAAAAAAAA1"
+        uid="sasanUid"
         isManager
         timeZone="America/Toronto"
         added={[]}
@@ -280,7 +325,7 @@ describe('Correct (D-091)', () => {
     state.movements = [movementItem(1)];
     const manager = await renderCorrectable(true);
     expect(correctButtons().map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Correct: Bob Employee used 2 box of “Tiramisu” (12 → 10)',
+      'Correct: Bob Employee used 2 box of “Tiramisu”',
       'Correct: Sasan Baho added the item “Tiramisu” (12 box)',
     ]);
     await expectNoAxeViolations(manager.container);
@@ -306,7 +351,7 @@ describe('Correct (D-091)', () => {
     await renderCorrectable(true);
     const [fix, original] = screen.getAllByRole('listitem');
     expect(fix?.querySelector('p')?.textContent).toBe(
-      'Sasan Baho corrected Bob Employee’s change from Thu 22 Oct, 11:28: used 2 box → used 1 box (+1 box, 10 → 11)',
+      'Sasan Baho corrected Bob Employee’s change from Thu 22 Oct, 11:28: used 2 box → used 1 box',
     );
     expect(within(original as HTMLElement).getByText('Corrected')).toBeTruthy();
     expect(correctButtons()).toEqual([]);
@@ -326,7 +371,8 @@ describe('Correct (D-091)', () => {
     await renderCorrectable(true);
     fireEvent.click(correctButtons()[0] as HTMLElement);
     expect(dialog().getByRole('heading', { name: 'Correct a change' })).toBeTruthy();
-    expect(dialog().getByText('used 2 box of “Tiramisu” (12 → 10)')).toBeTruthy();
+    expect(dialog().getByText('used 2 box of “Tiramisu”')).toBeTruthy();
+    expect(dialog().getByText('−2 → 10 box')).toBeTruthy();
     expect(dialog().getByLabelText<HTMLSelectElement>('Used or added').value).toBe('used');
     expect(dialog().getByLabelText<HTMLInputElement>('Amount').value).toBe('2');
     expect(dialog().getByText('That’s what was recorded: nothing to correct.')).toBeTruthy();
@@ -390,5 +436,151 @@ describe('Correct (D-091)', () => {
     );
     expect(document.activeElement).toBe(alert);
     await expectNoAxeViolations(document.body);
+  });
+});
+
+describe('organised History (D-100)', () => {
+  const chip = (name: string) => within(history()).getByRole('button', { name });
+  const click = async (element: HTMLElement) => {
+    await act(async () => {
+      fireEvent.click(element);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  };
+  const correction = (n: number) =>
+    movementItem(n, {
+      source: { type: 'correction', refId: 'm099' },
+      correctsMovementId: 'm099',
+      mode: undefined,
+      performedBy: 'sasanUid',
+      performedByName: 'Sasan Baho',
+      previousQuantity: 10,
+      newQuantity: 11,
+      delta: 1,
+    });
+
+  it('day headings in the company zone; Load more joins the day it continues', async () => {
+    // 30 entries a minute apart, all on 22 Oct ("Today"), then one on 21 Oct.
+    state.movements = [
+      ...Array.from({ length: 30 }, (_, i) => movementItem(i + 1)),
+      movementItem(24 * 60),
+    ];
+    const { container } = await renderHistory(false);
+    const headings = () =>
+      within(history())
+        .getAllByRole('heading', { level: 3 })
+        .map((h) => h.textContent);
+    expect(headings()).toEqual(['Today']);
+    await click(screen.getByRole('button', { name: 'Load more' }));
+    expect(headings()).toEqual(['Today', 'Yesterday']);
+    expect(entries()).toHaveLength(31);
+    await expectNoAxeViolations(container);
+  });
+
+  it('employees get All, Stock changes and Corrections; managers also Edits and Photos', async () => {
+    const employee = await renderHistory(false);
+    const names = () =>
+      within(within(history()).getByRole('group', { name: 'Show' }))
+        .getAllByRole('button')
+        .map((b) => b.textContent);
+    expect(names()).toEqual(['All', 'Stock changes', 'Corrections']);
+    expect(chip('All').getAttribute('aria-pressed')).toBe('true');
+    employee.unmount();
+    await renderHistory(true);
+    expect(names()).toEqual(['All', 'Stock changes', 'Edits', 'Photos', 'Corrections']);
+  });
+
+  it('a chip starts a fresh list from its own query, and the count is announced', async () => {
+    state.audit = [auditItem(1)];
+    state.movements = [movementItem(2), correction(3)];
+    await renderHistory(true);
+    expect(entries()).toHaveLength(3);
+    state.calls = [];
+    await click(chip('Corrections'));
+    expect(chip('Corrections').getAttribute('aria-pressed')).toBe('true');
+    expect(chip('All').getAttribute('aria-pressed')).toBe('false');
+    expect(state.calls).toEqual(['movements(skipInitial=false)']);
+    expect(entries()).toEqual(['Sasan Baho corrected an earlier change to “Tiramisu”']);
+    expect(screen.getByRole('status').textContent).toBe('Showing 1 entry.');
+    state.calls = [];
+    await click(chip('Edits'));
+    expect(state.calls).toEqual(['audit']);
+    expect(entries()).toEqual(['Sasan Baho updated the item “Tiramisu”: description']);
+  });
+
+  it('Only mine keeps the person’s own entries, from every source', async () => {
+    state.audit = [auditItem(1)];
+    state.movements = [movementItem(2), correction(3)];
+    await renderHistory(false);
+    await click(within(history()).getByRole('switch', { name: 'Only mine' }));
+    // bobUid is the viewer here: his use stays; Sasan's correction goes.
+    expect(entries()).toEqual(['Bob Employee used 2 box of “Tiramisu”']);
+  });
+
+  it('Dates: both days included, in the company zone; the range is a chip that removes it', async () => {
+    state.movements = [movementItem(1), movementItem(3 * 24 * 60)];
+    await renderHistory(false);
+    await click(within(history()).getByRole('button', { name: 'Dates' }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Dates' }));
+    fireEvent.change(sheet.getByLabelText('From'), { target: { value: '2026-10-19' } });
+    fireEvent.change(sheet.getByLabelText('To'), { target: { value: '2026-10-19' } });
+    await click(sheet.getByRole('button', { name: 'Show these dates' }));
+    // Only the entry three days back (19 Oct, Toronto) is left.
+    expect(entries()).toHaveLength(1);
+    expect(within(history()).getAllByRole('heading', { level: 3 })[0]?.textContent).toBe(
+      'Mon 19 Oct',
+    );
+    await click(within(history()).getByRole('button', { name: 'Remove the date range' }));
+    expect(entries()).toHaveLength(2);
+  });
+
+  it('Dates refuses an end before the start, under the field', async () => {
+    await renderHistory(false);
+    await click(within(history()).getByRole('button', { name: 'Dates' }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Dates' }));
+    fireEvent.change(sheet.getByLabelText('From'), { target: { value: '2026-10-20' } });
+    fireEvent.change(sheet.getByLabelText('To'), { target: { value: '2026-10-19' } });
+    await click(sheet.getByRole('button', { name: 'Show these dates' }));
+    expect(sheet.getByText('The end date is before the start date.')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Dates' })).toBeTruthy();
+  });
+
+  it('nothing matching says so, with a way back to everything', async () => {
+    state.movements = [movementItem(1)];
+    await renderHistory(false);
+    await click(chip('Corrections'));
+    expect(screen.getByText(HISTORY_MESSAGES.emptyFiltered)).toBeTruthy();
+    await click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(chip('All').getAttribute('aria-pressed')).toBe('true');
+    expect(entries()).toHaveLength(1);
+  });
+
+  it('Clear filters also removes the date range', async () => {
+    state.movements = [movementItem(1)];
+    await renderHistory(false);
+    await click(within(history()).getByRole('button', { name: 'Dates' }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Dates' }));
+    fireEvent.change(sheet.getByLabelText('From'), { target: { value: '2026-10-01' } });
+    fireEvent.change(sheet.getByLabelText('To'), { target: { value: '2026-10-01' } });
+    await click(sheet.getByRole('button', { name: 'Show these dates' }));
+    expect(screen.getByText(HISTORY_MESSAGES.emptyFiltered)).toBeTruthy();
+    await click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(within(history()).queryByRole('button', { name: 'Remove the date range' })).toBeNull();
+    expect(entries()).toHaveLength(1);
+  });
+
+  it('a change made on this page shows only when it matches the filter', async () => {
+    const fresh = movementItem(0, { previousQuantity: 10, newQuantity: 15, delta: 5 });
+    await renderHistory(false, [fresh]);
+    expect(entries()).toHaveLength(1);
+    await click(chip('Corrections'));
+    expect(entries()).toHaveLength(0);
+  });
+
+  it('the cap note says how to reach older entries', () => {
+    expect(HISTORY_MESSAGES.capped).toBe(
+      'Showing the latest 200 entries. Narrow the dates to see older ones.',
+    );
   });
 });

@@ -1,9 +1,9 @@
 import type { StockMovementDoc } from '@pilotbin/shared';
 import { describe, expect, it } from 'vitest';
 
-import { describeMovement } from './describe-movement';
+import { describeMovement, stockLine } from './describe-movement';
 
-/** History sentences for movements (D-083, D-085). */
+/** History sentences and stock lines for movements (D-083, D-085, D-100). */
 const ts = { toMillis: () => 0, seconds: 0, nanoseconds: 0 };
 const movement = (extra: Partial<StockMovementDoc>): StockMovementDoc => ({
   itemId: 'itemAAAAAAAAAAAAAAA1',
@@ -23,15 +23,15 @@ const movement = (extra: Partial<StockMovementDoc>): StockMovementDoc => ({
 
 describe('describeMovement', () => {
   it.each([
-    [{}, 'used 2 box of “Tiramisu” (12 → 10)'],
-    [{ previousQuantity: 10, newQuantity: 15, delta: 5 }, 'added 5 box to “Tiramisu” (10 → 15)'],
+    [{}, 'used 2 box of “Tiramisu”'],
+    [{ previousQuantity: 10, newQuantity: 15, delta: 5 }, 'added 5 box to “Tiramisu”'],
     [
       { mode: 'set' as const, previousQuantity: 12, newQuantity: 11, delta: -1 },
-      'used 1 box of “Tiramisu” (12 → 11)',
+      'used 1 box of “Tiramisu”',
     ],
     [
       { mode: 'set' as const, previousQuantity: 12, newQuantity: 15, delta: 3 },
-      'added 3 box to “Tiramisu” (12 → 15)',
+      'added 3 box to “Tiramisu”',
     ],
     [
       { mode: 'set' as const, previousQuantity: 12, newQuantity: 12, delta: 0 },
@@ -45,11 +45,11 @@ describe('describeMovement', () => {
         newQuantity: 10,
         delta: 10,
       },
-      'added the item “Tiramisu” (10 box)',
+      'added the item “Tiramisu”',
     ],
     [
       { previousQuantity: 1.5, newQuantity: 1.25, delta: -0.25, unit: 'kg' },
-      'used 0.25 kg of “Tiramisu” (1.5 → 1.25)',
+      'used 0.25 kg of “Tiramisu”',
     ],
   ])('%j', (extra, text) => {
     expect(describeMovement(movement(extra))).toEqual({ actor: 'Bob Employee', text });
@@ -82,7 +82,7 @@ describe('corrections (D-091)', () => {
       }),
     ).toEqual({
       actor: 'Sasan Baho',
-      text: 'corrected Bob Employee’s change from Fri 23 Oct, 10:15: used 5 box → used 3 box (+2 box, 7 → 9)',
+      text: 'corrected Bob Employee’s change from Fri 23 Oct, 10:15: used 5 box → used 3 box',
     });
   });
 
@@ -90,9 +90,7 @@ describe('corrections (D-091)', () => {
     const undo = { ...correction, delta: 5, newQuantity: 12 };
     expect(
       describeMovement(undo, { original: { movement: original, at }, timeZone: 'UTC' }).text,
-    ).toBe(
-      'corrected Bob Employee’s change from Fri 23 Oct, 14:15: used 5 box → no change (+5 box, 7 → 12)',
-    );
+    ).toBe('corrected Bob Employee’s change from Fri 23 Oct, 14:15: used 5 box → no change');
     const start = movement({
       source: { type: 'initial' },
       mode: undefined,
@@ -102,13 +100,52 @@ describe('corrections (D-091)', () => {
     });
     const fix = { ...correction, delta: -2, previousQuantity: 7, newQuantity: 5 };
     expect(describeMovement(fix, { original: { movement: start, at } }).text).toBe(
-      'corrected the starting quantity of “Tiramisu”: 12 box → 10 box (−2 box, 7 → 5)',
+      'corrected the starting quantity of “Tiramisu”: 12 box → 10 box',
     );
   });
 
   it('without the original loaded, it still says what it did', () => {
-    expect(describeMovement(correction).text).toBe(
-      'corrected an earlier change to “Tiramisu” (+2 box, 7 → 9)',
-    );
+    expect(describeMovement(correction).text).toBe('corrected an earlier change to “Tiramisu”');
+  });
+});
+
+describe('stockLine (D-100)', () => {
+  it.each([
+    [{}, '−2 → 10 box'],
+    [{ previousQuantity: 10, newQuantity: 15, delta: 5 }, '+5 → 15 box'],
+    [{ mode: 'set' as const, previousQuantity: 12, newQuantity: 11, delta: -1 }, '−1 → 11 box'],
+    [{ mode: 'set' as const, previousQuantity: 12, newQuantity: 15, delta: 3 }, '+3 → 15 box'],
+    [
+      { mode: 'set' as const, previousQuantity: 12, newQuantity: 12, delta: 0 },
+      'No change, 12 box',
+    ],
+    [
+      {
+        source: { type: 'initial' as const },
+        mode: undefined,
+        previousQuantity: 0,
+        newQuantity: 10,
+        delta: 10,
+      },
+      'Started at 10 box',
+    ],
+    [{ previousQuantity: 1.5, newQuantity: 1.25, delta: -0.25, unit: 'kg' }, '−0.25 → 1.25 kg'],
+    [
+      {
+        source: { type: 'correction' as const, refId: 'mv_orig' },
+        correctsMovementId: 'mv_orig',
+        mode: undefined,
+        previousQuantity: 7,
+        newQuantity: 9,
+        delta: 2,
+      },
+      '+2 → 9 box',
+    ],
+  ])('%j → %s', (extra, line) => {
+    expect(stockLine(movement(extra))).toBe(line);
+  });
+
+  it('the minus is a real minus sign (U+2212), not a hyphen', () => {
+    expect(stockLine(movement({})).codePointAt(0)).toBe(0x2212);
   });
 });

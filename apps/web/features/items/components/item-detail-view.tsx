@@ -228,6 +228,7 @@ export function ItemDetailView() {
         <ItemHistory
           companyId={companyId}
           itemId={id}
+          uid={uid}
           isManager={isManager}
           timeZone={header.timeZone}
           added={added}

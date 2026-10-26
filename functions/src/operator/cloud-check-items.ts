@@ -26,11 +26,14 @@ import { randomUUID } from 'node:crypto';
 
 import {
   allItemListShapes,
+  chipsFor,
   FUNCTIONS_REGION,
+  historyPlan,
   itemListRequestSchema,
   itemQuerySpecs,
   mergeSearchPage,
   type CompanyId,
+  type SourcePlan,
 } from '@pilotbin/shared';
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -54,7 +57,14 @@ import {
   sleep,
   type Response,
 } from './cloud-check-common';
-import { forgedTokens, readQueryResponse, runQueryBody, stringField } from './firestore-rest';
+import {
+  forgedTokens,
+  historyQueryBody,
+  readQueryResponse,
+  runQueryBody,
+  stringField,
+} from './firestore-rest';
+import { historyVerdict, type HistoryRun } from './history-check-rules';
 import { memberListVerdict } from './member-check-rules';
 import { createdLinkVerdict, refusedVerdict } from './order-link-check-rules';
 import { Refusal } from './guards';
@@ -100,6 +110,8 @@ export const CHECKS = {
     'adjustStock from two users at once: the exact quantity, one unbroken movement chain, one low-stock event at the crossing, a note on its movement only',
   correct:
     'correctMovement: an employee is refused; a manager corrects an employee change once, a retry changes nothing, a second correction is ALREADY_CORRECTED; the quantity matches',
+  history:
+    "History's filters (D-100): every chip, Only mine and a date range run under the real indexes; the employee is refused the audit shapes",
   integrity:
     'integrityCheck, forced once: reports the drift seeded in this company, nothing else here, and no company failed',
 } as const;
@@ -182,6 +194,19 @@ async function main(): Promise<void> {
   /** `companies/<id>`, from the job-only repo helper (tenant paths are built only there). */
   const companyPath = (id: CompanyId | undefined) =>
     id === undefined ? '' : jobCompanyDoc(id).path;
+  /** One page of a History filter plan (D-100), as the app reads it, under the real indexes. */
+  const runHistory = async (token: string, plan: SourcePlan) => {
+    const res = await fetch(`${FIRESTORE}/${companyPath(companies.a)}:runQuery`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'X-Firebase-AppCheck': appCheck,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(historyQueryBody(plan)),
+    });
+    return readQueryResponse(res.status, await res.json().catch(() => ({})));
+  };
   const runQuery = async (token: string, spec: Parameters<typeof runQueryBody>[0]) => {
     const res = await fetch(`${FIRESTORE}/${companyPath(companies.a)}:runQuery`, {
       method: 'POST',
@@ -816,6 +841,40 @@ async function main(): Promise<void> {
           correction['note'] === note) ||
         fixedDetail('wrong-correction')
       );
+    });
+
+    // D-100: every History filter shape, as the manager and as the employee.
+    await check(CHECKS.history, async () => {
+      if (!createdOk) return notRun;
+      const itemId = ids['Alpha primer'] ?? '';
+      const runs: HistoryRun[] = [];
+      for (const chip of chipsFor(true)) {
+        for (const mine of [null, users.employee.uid ?? '']) {
+          for (const range of [
+            null,
+            { from: Date.now() - 30 * 86_400_000, to: Date.now() + 86_400_000 },
+          ]) {
+            const filter = { chip, mine, range };
+            for (const plan of historyPlan(itemId, true, filter)) {
+              runs.push({
+                asEmployee: false,
+                source: plan.source,
+                outcome: await runHistory(users.manager.idToken ?? '', plan),
+              });
+              // The employee runs the same shape: allowed on movements, refused on the audit log.
+              runs.push({
+                asEmployee: true,
+                source: plan.source,
+                outcome: await runHistory(users.employee.idToken ?? '', plan),
+              });
+            }
+          }
+        }
+      }
+      const verdict = historyVerdict(runs);
+      if (verdict === true) return true;
+      if ('label' in verdict) return fixedDetail(verdict.label);
+      return countDetail('httpStatus', verdict.httpStatus);
     });
 
     // D-092: drift one item of this company on purpose, force the job once, and read its lines.

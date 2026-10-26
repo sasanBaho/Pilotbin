@@ -3,6 +3,11 @@ import { allItemListShapes, itemListRequestSchema, itemQuerySpecs } from '@pilot
 import { getDocs, type Firestore } from 'firebase/firestore';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import {
+  chipsFor,
+  historyPlan,
+  historyQuery,
+} from '../../apps/web/features/items/history/history-sources';
 import { copyNamesQuery } from '../../apps/web/features/items/queries/copy-names-query';
 import { itemQuery } from '../../apps/web/features/items/queries/item-pages';
 import { COMPANY_A, createActors, seedTenants, type Actors } from '../support/actors';
@@ -72,6 +77,44 @@ describe('the copy-name lookup is company-scoped (D-098)', () => {
       await expect(
         getDocs(copyNamesQuery(db(outsider), COMPANY_A, 'Primer')),
       ).rejects.toMatchObject({ code: 'permission-denied' });
+    }
+  });
+});
+
+/**
+ * Every History filter shape (D-100), built by the web's own builder: the employee runs the
+ * movement shapes and is refused every audit shape (the audit log is managers only); the manager
+ * runs all of them; nobody outside the company runs any.
+ */
+describe('History filter queries are allowed exactly as the rules intend (D-100)', () => {
+  const shapes = [true, false].flatMap((isManager) =>
+    chipsFor(true).flatMap((chip) =>
+      [null, 'someone'].flatMap((mine) =>
+        [null, { from: 0, to: Date.now() }].flatMap((range) =>
+          historyPlan(itemId('x1'), isManager, { chip: chip, mine, range }).map((plan) => ({
+            label: `${isManager ? 'manager' : 'employee'} ${chip}${mine === null ? '' : ' mine'}${range === null ? '' : ' dates'} ${plan.source}`,
+            plan,
+          })),
+        ),
+      ),
+    ),
+  );
+
+  it('covers both sources', () => {
+    expect(shapes.filter((s) => s.plan.source === 'audit').length).toBeGreaterThan(0);
+    expect(shapes.filter((s) => s.plan.source === 'movements').length).toBeGreaterThan(0);
+  });
+
+  it.each(shapes)('$label', async ({ plan }) => {
+    const manager = getDocs(historyQuery(db(actors.alice.uid), COMPANY_A, plan));
+    await expect(manager).resolves.toBeDefined();
+    const employee = getDocs(historyQuery(db(actors.bob.uid), COMPANY_A, plan));
+    if (plan.source === 'movements') await expect(employee).resolves.toBeDefined();
+    else await expect(employee).rejects.toMatchObject({ code: 'permission-denied' });
+    for (const outsider of [actors.carol.uid, actors.eve.uid, actors.dave.uid, null]) {
+      await expect(getDocs(historyQuery(db(outsider), COMPANY_A, plan))).rejects.toMatchObject({
+        code: 'permission-denied',
+      });
     }
   });
 });

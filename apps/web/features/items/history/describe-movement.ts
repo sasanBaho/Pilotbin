@@ -5,7 +5,8 @@ import { formatDateTime } from '../../../lib/format/dates';
 /**
  * A stock movement as a History sentence (D-083, D-085, D-087), in the style of the Activity page:
  * the person first (bold), then what happened. Built from the movement's own snapshots (item
- * name, unit), so a later rename or unit change never rewrites the past.
+ * name, unit), so a later rename or unit change never rewrites the past. The numbers (the change
+ * and where it left the stock) are in the stock line under it (D-100), not repeated here.
  */
 export interface DescribedMovement {
   actor: string;
@@ -28,30 +29,25 @@ export function describeMovement(
   const actor = m.performedByName.trim() === '' ? 'Someone' : m.performedByName;
   const item = `“${m.itemName}”`;
   const amount = (value: number) => `${qty(Math.abs(value))} ${m.unit}`;
-  const range = `(${qty(m.previousQuantity)} → ${qty(m.newQuantity)})`;
-  if (m.source.type === 'initial') {
-    return { actor, text: `added the item ${item} (${qty(m.newQuantity)} ${m.unit})` };
-  }
-  // A change, or a count from the Update dialog (D-087), reads by its direction. A count with no
-  // difference is a confirmation.
+  if (m.source.type === 'initial') return { actor, text: `added the item ${item}` };
+  // A change, or a count from the Update dialog (D-087: every Update is sent as a count), reads by
+  // its direction. A count with no difference is a confirmation.
   if (m.source.type === 'manual') {
-    if (m.delta < 0) return { actor, text: `used ${amount(m.delta)} of ${item} ${range}` };
-    if (m.delta > 0) return { actor, text: `added ${amount(m.delta)} to ${item} ${range}` };
+    if (m.delta < 0) return { actor, text: `used ${amount(m.delta)} of ${item}` };
+    if (m.delta > 0) return { actor, text: `added ${amount(m.delta)} to ${item}` };
     return { actor, text: `confirmed ${item}: ${amount(m.newQuantity)}` };
   }
   if (m.source.type === 'correction') {
-    const signedChange = `${m.delta > 0 ? '+' : '−'}${amount(m.delta)}`;
-    const effect = `(${signedChange}, ${qty(m.previousQuantity)} → ${qty(m.newQuantity)})`;
     const original = options.original;
     if (original === undefined) {
-      return { actor, text: `corrected an earlier change to ${item} ${effect}` };
+      return { actor, text: `corrected an earlier change to ${item}` };
     }
     const o = original.movement;
     const intended = o.delta + m.delta;
     if (o.source.type === 'initial') {
       return {
         actor,
-        text: `corrected the starting quantity of ${item}: ${amount(o.newQuantity)} → ${amount(intended)} ${effect}`,
+        text: `corrected the starting quantity of ${item}: ${amount(o.newQuantity)} → ${amount(intended)}`,
       };
     }
     const phrase = (d: number) =>
@@ -60,9 +56,22 @@ export function describeMovement(
     const when = formatDateTime(original.at, options.timeZone ?? null);
     return {
       actor,
-      text: `corrected ${who === 'someone' ? 'a' : who} change from ${when}: ${phrase(o.delta)} → ${phrase(intended)} ${effect}`,
+      text: `corrected ${who === 'someone' ? 'a' : who} change from ${when}: ${phrase(o.delta)} → ${phrase(intended)}`,
     };
   }
   // Deliveries and imports have no writers yet (Phases 6, 7).
-  return { actor, text: `changed the stock of ${item} ${range}` };
+  return { actor, text: `changed the stock of ${item}` };
+}
+
+/**
+ * The stock line under a stock row (D-100): the change and where it left the stock, with a real
+ * minus sign: "−3 → 12 box", "+5 → 17 box"; "No change, 15 box" for a confirmation; "Started at
+ * 12 box" for the starting quantity. (Every Update is sent as a count, D-087, so the mode says
+ * nothing about whether someone counted: it isn't shown.)
+ */
+export function stockLine(m: StockMovementDoc): string {
+  const unit = m.unit;
+  if (m.source.type === 'initial') return `Started at ${qty(m.newQuantity)} ${unit}`;
+  if (m.delta === 0) return `No change, ${qty(m.newQuantity)} ${unit}`;
+  return `${m.delta < 0 ? '−' : '+'}${qty(Math.abs(m.delta))} → ${qty(m.newQuantity)} ${unit}`;
 }

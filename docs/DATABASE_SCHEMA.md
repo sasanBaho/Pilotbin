@@ -379,6 +379,7 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 | Low-stock list | the item list with `lowStock == true` (active only) | as the item list |
 | Dashboard counts | `count()` aggregation on: active items; `lowStock==true`; `quantity<=0`; pending requests; items `ordered`; items overdue | ~1 read per 1,000 index entries; **no maintained counters on hot docs** |
 | Item history | `stockMovements` where `itemId==X` order by `createdAt desc` limit 25 + cursor | |
+| History filters (D-100) | movements: `itemId==X` [and `source.type in [manual, delivery, import, initial]` or `== correction`] [and `performedBy==uid`] [and `createdAt` in a range]; audit (managers): `targetType=='item'`, `targetId==X` [and `action in [...]`] [and `actorUid==uid`] [and `createdAt` in a range]; order by `createdAt desc`, `__name__ desc`, limit 25 + cursor | ≤ 25 reads per source per page (All for managers ≤ 50); 8 pages per filter; six composite indexes (45 in all) |
 | Recent activity | `stockMovements` order by `createdAt desc` limit 20 | |
 | Manager request queue | `purchaseRequests` where `status=='pending'` order by `createdAt desc` | |
 | My reports | `purchaseRequests` where `requestedBy==uid` order by `createdAt desc` | any member may also list all requests |

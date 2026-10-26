@@ -764,7 +764,7 @@ pnpm dev:web:cloud
    node scripts/operator/dist/cloud-check-items.mjs --project pilotbin-dev
    ```
    It asks twice, without echoing, for a password for the three throwaway accounts (at least 10 characters). Use a new one; it is never stored.
-3. **Read the result:** one `PASS` or `FAIL` line per check, eighteen in all (twelve before §14, fourteen before §16, fifteen before §17: lines 12–14 are new there).
+3. **Read the result:** one `PASS` or `FAIL` line per check, nineteen in all (twelve before §14, fourteen before §16, fifteen before §17, eighteen before §20: line 17 is new there).
    1. **Setup:** App Check token, three accounts, two companies, an employee by invite.
    2. **Create:** a manager and an employee create items. Stock levels from an employee are refused with `STOCK_LEVELS_MANAGERS_ONLY`, and nothing is written.
    3. **SKU clash:** a live SKU is `SKU_TAKEN`, and an archived one `SKU_TAKEN_ARCHIVED`, in any case.
@@ -805,17 +805,18 @@ pnpm dev:web:cloud
        - the same submission sent again returns `applied: false` and the same correction;
        - a second correction (to "used 4") is refused with `ALREADY_CORRECTED`;
        - the quantity is still 7, the item has exactly three movements, and the correction is `+2`, by the manager, pointing at the employee's change, with its note.
-   17. **The integrity job, forced once (D-092):**
+   17. **History's filters (D-100):** every chip, with and without Only mine and a 30-day range, runs under the real indexes: 24 queries as the manager; the employee's same 24 must run on movements and be refused (403) on the audit log. Details: `(index-building)` (§20.1: wait), `(index-missing)` (the indexes aren't deployed), `(reads-allowed)` (the employee read the audit log: the rules are wrong), `(httpStatus=N)`.
+   18. **The integrity job, forced once (D-092):**
        - the check creates one more item at 4, then sets its quantity to 5 with the Admin SDK: drift on purpose, in its own company only;
        - it forces the job (`gcloud scheduler jobs run`, through the API) and reads the job's log lines from that moment;
        - **PASS** when a run reports that item (one ERROR line), reports no other item of the test company, and failed no company. Every other item there was changed only through the callables, so this also proves they match their movements under the real index.
        - The job only reads: forcing it is one extra run over `pilotbin-dev`. Drift in someone else's company on `pilotbin-dev` doesn't fail the check (the job's ERROR lines for it are still worth reading).
        - If the drift alert (§10) is set up on `pilotbin-dev`, it fires once for this run. That's expected.
-   18. **Cleanup:** both test companies and the three accounts are deleted.
+   19. **Cleanup:** both test companies and the three accounts are deleted.
 
    - Exit code 0 only if every line is `PASS`.
    - A `FAIL` detail comes from the closed allowlist (`scripts/lib/check-detail.mjs`), e.g. `(index-building)`, `(wrong-results)`, `(wins=2)`, `(quantity=9)`, `(chain-broken)`, `(note-leaked)`, `(httpStatus=403)`, `(PLAN_LIMIT_EXCEEDED)`.
-   - **Line 17's details:** `(failed=N)` (a company couldn't be checked: usually the `stockMovements (itemId, delta)` index isn't built, see §14.1), `(false-mismatch)`, `(drift-not-reported)`, `(no-integrity-run-log)` (no run line in 8 minutes: check the scheduler job), `(logs-throttled)`, `(scheduler-run)` or `(httpStatus=404)` (the job doesn't exist yet: the functions aren't deployed).
+   - **Line 18's details:** `(failed=N)` (a company couldn't be checked: usually the `stockMovements (itemId, delta)` index isn't built, see §14.1), `(false-mismatch)`, `(drift-not-reported)`, `(no-integrity-run-log)` (no run line in 8 minutes: check the scheduler job), `(logs-throttled)`, `(scheduler-run)` or `(httpStatus=404)` (the job doesn't exist yet: the functions aren't deployed).
    - **`(index-building)`:** go back to 13.1 and wait. **Anything else:** tell me the line.
 4. **Delete the debug token** afterwards (§9 step 5.A.5).
 5. **If cleanup printed `FAIL`:** delete what is left by hand:
@@ -1264,3 +1265,38 @@ Anything from 18.1 that looked wrong.
 ### 19.2 Then tell me
 
 Anything from 19.1 that looked wrong, with a screenshot.
+
+## 20. Organised item History (D-100)
+
+The indexes and the web app. **No functions, rules or data change.** Run from the repo root after the commit is pushed; credentials as in §11 step 1.
+
+### 20.1 Indexes, and wait until every one is built
+
+```bash
+pnpm exec firebase deploy --project dev --only firestore:indexes
+```
+- **What it adds:** six composite indexes for History's filters: three on `stockMovements` (`itemId` with `source.type`, with `performedBy`, and with both; then `createdAt` descending) and three on `auditLog` (`targetType`, `targetId` with `action`, with `actorUid`, and with both; then `createdAt` descending). That makes **45**.
+- **Deletion prompt:** answer **No**, and tell me what it lists.
+
+Run this until it prints exactly one line, `45 READY`:
+```bash
+gcloud firestore indexes composite list --project pilotbin-dev --format="value(state)" | sort | uniq -c
+```
+- **Until they're built,** History's All view works as before; a filter shows "We couldn't load the history" with Try again. Nothing else is affected.
+
+### 20.2 The items check
+
+Run §13.5. It prints **nineteen** lines; line 17 is History's filters.
+
+### 20.3 By hand, in the cloud-dev app, on a phone and on a desktop
+
+1. **An item with some history** (a few Updates by two people, one with a long note, one corrected): entries sit under "Today", "Yesterday" and dates; each stock change shows its line ("−3 → 12 box") and the note under it; times are in the company's time zone.
+2. **Chips:** Stock changes, Edits, Photos and Corrections each show only their kind; on a phone the chips scroll sideways inside their strip (the page doesn't).
+3. **Only mine:** only your own entries, under any chip.
+4. **Dates:** pick a single day: only that day's entries; the range shows as a chip, and its ✕ removes it. An end before the start is refused under the field.
+5. **As an employee:** chips All, Stock changes and Corrections only; everyone's stock changes are there, no edits or photo entries.
+6. **Screen reader:** changing a chip says "Showing N entries"; the chips read as toggle buttons ("pressed").
+
+### 20.4 Then tell me
+
+The items check's nineteen lines, and anything from 20.3 that looked wrong.

@@ -20,3 +20,13 @@ export function formatDateTime(ms: number, timeZone: string | null): string {
     ...(timeZone === null ? {} : { timeZone }),
   }).format(new Date(ms));
 }
+
+/** "14:05" (24-hour) in the given IANA time zone: History's rows, under a day heading (D-100). */
+export function formatTime(ms: number, timeZone: string | null): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    ...(timeZone === null ? {} : { timeZone }),
+  }).format(new Date(ms));
+}

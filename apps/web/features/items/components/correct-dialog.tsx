@@ -21,7 +21,7 @@ import {
   recorded,
   type Direction,
 } from '../correct-movement';
-import { describeMovement } from '../history/describe-movement';
+import { describeMovement, stockLine } from '../history/describe-movement';
 import { parseAmount, NOTE_HINT, NOTE_MAX, noteCounter } from '../stock-adjust';
 
 export interface CorrectTarget {
@@ -150,6 +150,7 @@ function CorrectForm({
           <strong className="font-semibold">{original.actor} </strong>
           {original.text}
         </p>
+        <p className="text-sm font-semibold text-fg tabular-nums">{stockLine(m)}</p>
         <p className="text-sm text-fg-muted">{formatDateTime(target.at, timeZone)}</p>
       </div>
       <fieldset className="flex flex-col gap-2">
