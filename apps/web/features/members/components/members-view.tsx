@@ -30,6 +30,7 @@ import {
   revokeInvite,
   updateMemberRole,
 } from '../api/members-client';
+import { COPY_MESSAGES, copyLink, manualCopyMessage, selectField } from '../copy-link';
 import { changesEntitlement, MEMBER_MESSAGES, memberActionMessage } from '../member-errors';
 import { useInvites, useUsage, type PendingInvite } from '../queries/use-invites';
 import { useMembers } from '../queries/use-members';
@@ -574,26 +575,28 @@ function InviteLinkPanel({
   onDone: () => void;
 }) {
   const [copied, setCopied] = useState(false);
-  const [fallback, setFallback] = useState(false);
+  const [status, setStatus] = useState('');
   const [confirmClose, setConfirmClose] = useState(false);
   const fieldRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const copyRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
 
   async function copy() {
-    try {
-      // Missing outside a secure context or when blocked: that throws, and the field is selected.
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-      setFallback(false);
-    } catch {
-      fieldRef.current?.focus();
-      fieldRef.current?.select();
-      setFallback(true);
+    const outcome = await copyLink(link, fieldRef.current);
+    if (outcome === 'manual') {
+      // Nothing worked: leave the whole link selected, and say how to copy it on this device.
+      if (fieldRef.current !== null) selectField(fieldRef.current);
+      setStatus(manualCopyMessage());
+      return;
     }
+    // The copy command had to move focus to the field: bring it back to the button.
+    copyRef.current?.focus();
+    setCopied(true);
+    setStatus(outcome === 'shared' ? COPY_MESSAGES.shared : COPY_MESSAGES.copied);
   }
 
   return (
@@ -615,9 +618,11 @@ function InviteLinkPanel({
           event.currentTarget.select();
         }}
       />
-      <Button onClick={() => void copy()}>Copy link</Button>
+      <Button ref={copyRef} onClick={() => void copy()}>
+        Copy link
+      </Button>
       <p role="status" className="text-sm font-semibold text-fg">
-        {copied ? 'Link copied.' : fallback ? 'Press Ctrl+C or ⌘C to copy the selected link.' : ''}
+        {status}
       </p>
       {confirmClose ? (
         <>

@@ -20,7 +20,9 @@ import {
   axeViolations,
   COMPANY_URL,
   managerWithCompany,
+  pageWidths,
   PASSWORD,
+  reviewShot,
   signUpAndVerify,
   staleAuthTimeOnce,
 } from './support/journey';
@@ -300,4 +302,136 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (invite) on %s', (name, view
 
     for (const list of blocked) expect(list).toEqual([]);
   }, 180_000);
+});
+
+/**
+ * Copy link without the Clipboard API (D-103), as on the dev server over a LAN address (http):
+ * the page loses `navigator.clipboard` before any script runs. Chrome's copy command must still
+ * copy; with that blocked too, the wording fits the device. 390 px (touch) and 1280 px, light and
+ * dark, for the owner's review.
+ */
+describe('journey 2 (invite): Copy link without the Clipboard API (D-103)', () => {
+  const contexts: BrowserContext[] = [];
+  let blocked: string[][] = [];
+
+  beforeEach(async () => {
+    await env.clearFirestore();
+    await clearAuth();
+    await seedConfig(env);
+    blocked = [];
+  });
+
+  afterEach(async () => {
+    for (const context of contexts.splice(0)) await context.close();
+  });
+
+  async function contextFor(phone: boolean, colorScheme: 'light' | 'dark') {
+    const context = await browser.newContext({
+      viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 800 },
+      hasTouch: phone,
+      isMobile: phone,
+      colorScheme,
+    });
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: site.url });
+    blocked.push(await guardNetwork(context));
+    contexts.push(context);
+    return context;
+  }
+
+  /** No Clipboard API (an insecure context), no share sheet; optionally no copy command either. */
+  const insecure = (page: Page, copyCommandWorks: boolean) =>
+    page.addInitScript((works: boolean) => {
+      const scope = globalThis as unknown as {
+        navigator: object;
+        document: { execCommand: (command: string) => boolean };
+      };
+      Object.defineProperty(scope.navigator, 'clipboard', { value: undefined });
+      Object.defineProperty(scope.navigator, 'share', { value: undefined });
+      if (!works) scope.document.execCommand = () => false;
+    }, copyCommandWorks);
+
+  it('the copy command copies the link; failing that, the device wording', async () => {
+    const setUp = await contextFor(false, 'light');
+    const managerPage = await setUp.newPage();
+    const { companyId } = await managerWithCompany(
+      managerPage,
+      site.url,
+      'manager-copy@example.com',
+      'Copy Test Co.',
+    );
+    const membersUrl = `${site.url}/c/members/?company=${companyId}`;
+    const invite = async (page: Page, email: string) => {
+      await page.goto(membersUrl);
+      await page.getByLabel('Email').fill(email);
+      await page.getByRole('button', { name: 'Create invite link' }).click();
+      return page.getByLabel('Invite link').inputValue();
+    };
+
+    // The copy command, really copying: read back from a page that has the Clipboard API.
+    const lan = await setUp.newPage();
+    await insecure(lan, true);
+    const link = await invite(lan, 'copied@example.com');
+    const copyButton = lan.getByRole('button', { name: 'Copy link' });
+    await copyButton.click();
+    expect(await lan.getByRole('status').filter({ hasText: 'Link copied.' }).count()).toBe(1);
+    expect(
+      await copyButton.evaluate(
+        (el) =>
+          el ===
+          (el as unknown as { ownerDocument: { activeElement: unknown } }).ownerDocument
+            .activeElement,
+      ),
+    ).toBe(true);
+    expect(
+      await managerPage.evaluate(() =>
+        (
+          globalThis as unknown as {
+            navigator: { clipboard: { readText: () => Promise<string> } };
+          }
+        ).navigator.clipboard.readText(),
+      ),
+    ).toBe(link);
+
+    // Nothing can copy: the field is selected, and the wording fits the device.
+    for (const [phone, scheme, wording] of [
+      [true, 'light', 'Touch and hold the link, then tap Copy.'],
+      [true, 'dark', 'Touch and hold the link, then tap Copy.'],
+      [false, 'light', 'Press Ctrl+C or ⌘C to copy the selected link.'],
+      [false, 'dark', 'Press Ctrl+C or ⌘C to copy the selected link.'],
+    ] as const) {
+      const context = await contextFor(phone, scheme);
+      const page = await context.newPage();
+      await insecure(page, false);
+      await page.goto(`${site.url}/login/`);
+      await page.getByLabel('Email').fill('manager-copy@example.com');
+      await page.getByLabel('Password').fill(PASSWORD);
+      await page.getByRole('button', { name: 'Sign in' }).click();
+      await page.waitForURL(COMPANY_URL);
+      await invite(page, `manual-${String(phone)}-${scheme}@example.com`);
+      if (phone) await page.getByRole('button', { name: 'Copy link' }).tap();
+      else await page.getByRole('button', { name: 'Copy link' }).click();
+      await page.getByRole('status').filter({ hasText: wording }).waitFor();
+      const field = page.getByLabel('Invite link');
+      expect(
+        await field.evaluate((el) => {
+          const input = el as unknown as {
+            value: string;
+            selectionStart: number;
+            selectionEnd: number;
+            ownerDocument: { activeElement: unknown };
+          };
+          return [
+            input.ownerDocument.activeElement === el,
+            input.selectionStart,
+            input.selectionEnd === input.value.length,
+          ];
+        }),
+      ).toEqual([true, 0, true]);
+      const [scrollWidth, clientWidth] = await pageWidths(page);
+      expect(scrollWidth).toBe(clientWidth);
+      expect(await axeViolations(page)).toEqual([]);
+      await reviewShot(page, `copy-link-manual-${phone ? '390' : '1280'}-${scheme}`);
+    }
+    for (const list of blocked) expect(list).toEqual([]);
+  }, 240_000);
 });

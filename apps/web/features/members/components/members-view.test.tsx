@@ -271,38 +271,119 @@ describe('the invite link is shown once (D-068 §4)', () => {
     expect(screen.getByRole('button', { name: 'Create invite link' })).toBeTruthy();
   });
 
-  it('without clipboard access the field is selected instead', async () => {
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText: () => Promise.reject(new Error('denied')) },
+  it.each([
+    [false, 'Press Ctrl+C or ⌘C to copy the selected link.'],
+    [true, 'Touch and hold the link, then tap Copy.'],
+  ])(
+    'when nothing can copy (touch screen: %s), the field is selected and says how',
+    async (coarse, message) => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: () => Promise.reject(new Error('denied')) },
+        configurable: true,
+      });
+      Object.defineProperty(document, 'execCommand', { value: () => false, configurable: true });
+      Object.defineProperty(window, 'matchMedia', {
+        value: (query: string) => ({ matches: coarse && query === '(pointer: coarse)' }),
+        configurable: true,
+      });
+      state.api.inviteMember.mockResolvedValue(invitedResult);
+      renderView('manager');
+      const heading = await createInvite();
+      // The panel focuses its heading when it appears, in a useEffect that React runs after the
+      // paint. If that is still pending when the copy fails, it lands after the copy's own focus
+      // move and takes focus back to the heading (the flaky failure). So first wait for the
+      // heading to have focus: the precondition, not a time.
+      await waitFor(
+        () => {
+          expect(document.activeElement).toBe(heading);
+        },
+        { timeout: 10_000 },
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+      expect(await screen.findByText(message, undefined, { timeout: 10_000 })).toBeTruthy();
+      expect(screen.getByRole('status').textContent).toBe(message);
+      // Then focus must end on the selected link field. Nothing can take it back to the heading
+      // now (its focus already happened), so this waits on the outcome, not on a time.
+      await waitFor(
+        () => {
+          expect(document.activeElement).toBe(screen.getByLabelText('Invite link'));
+        },
+        { timeout: 10_000 },
+      );
+    },
+  );
+
+  it('over http (no Clipboard API) the copy command copies; focus comes back to Copy link', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    const execCommand = vi.fn(() => true);
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+    state.api.inviteMember.mockResolvedValue(invitedResult);
+    const { container } = renderView('manager');
+    await createInvite();
+    const button = screen.getByRole('button', { name: 'Copy link' });
+    fireEvent.click(button);
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toBe('Link copied.');
+    });
+    expect(execCommand).toHaveBeenCalledWith('copy');
+    expect(document.activeElement).toBe(button);
+    // Copied: Done closes without asking.
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(container.innerHTML).not.toContain(TOKEN);
+  });
+
+  it('when only the share sheet works, it shares the link and says so', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    Object.defineProperty(document, 'execCommand', { value: () => false, configurable: true });
+    const share = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    try {
+      state.api.inviteMember.mockResolvedValue(invitedResult);
+      const { container } = renderView('manager');
+      await createInvite();
+      fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+      await waitFor(() => {
+        expect(screen.getByRole('status').textContent).toBe('Link shared.');
+      });
+      expect(share).toHaveBeenCalledWith({ url: expect.stringContaining(TOKEN) as unknown });
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+      expect(container.innerHTML).not.toContain(TOKEN);
+    } finally {
+      Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+    }
+  });
+
+  it('a cancelled share sheet: the link is selected again, with focus, and the manual wording', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    Object.defineProperty(document, 'execCommand', { value: () => false, configurable: true });
+    Object.defineProperty(window, 'matchMedia', {
+      value: (query: string) => ({ matches: query === '(pointer: coarse)' }),
       configurable: true,
     });
-    state.api.inviteMember.mockResolvedValue(invitedResult);
-    renderView('manager');
-    const heading = await createInvite();
-    // The panel focuses its heading when it appears, in a useEffect that React runs after the
-    // paint. If that is still pending when the copy fails, it lands after the copy's own focus
-    // move and takes focus back to the heading (the flaky failure). So first wait for the
-    // heading to have focus: the precondition, not a time.
-    await waitFor(
-      () => {
-        expect(document.activeElement).toBe(heading);
-      },
-      { timeout: 10_000 },
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
-    expect(
-      await screen.findByText('Press Ctrl+C or ⌘C to copy the selected link.', undefined, {
-        timeout: 10_000,
-      }),
-    ).toBeTruthy();
-    // Then focus must end on the selected link field. Nothing can take it back to the heading
-    // now (its focus already happened), so this waits on the outcome, not on a time.
-    await waitFor(
-      () => {
-        expect(document.activeElement).toBe(screen.getByLabelText('Invite link'));
-      },
-      { timeout: 10_000 },
-    );
+    // The sheet takes focus and the selection with it, then is dismissed.
+    const share = () => {
+      const field = screen.getByLabelText<HTMLInputElement>('Invite link');
+      field.setSelectionRange(0, 0);
+      field.blur();
+      return Promise.reject(new DOMException('cancelled', 'AbortError'));
+    };
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    try {
+      state.api.inviteMember.mockResolvedValue(invitedResult);
+      renderView('manager');
+      await createInvite();
+      fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+      await waitFor(() => {
+        expect(screen.getByRole('status').textContent).toBe(
+          'Touch and hold the link, then tap Copy.',
+        );
+      });
+      const field = screen.getByLabelText<HTMLInputElement>('Invite link');
+      expect(document.activeElement).toBe(field);
+      expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length]);
+    } finally {
+      Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+    }
   });
 
   it('closing without copying asks first', async () => {
