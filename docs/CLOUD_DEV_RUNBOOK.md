@@ -1174,7 +1174,7 @@ Then run the checks below. Test as an **employee**; repeat steps 1–2 as a **ma
 
 ### Phone checks — 2026-10-25 (owner, against `pilotbin-dev`)
 - **15.6, by hand on a real iPhone:** steps 1–4 and 6–8 done and passing (camera portrait and landscape upright, library, iPhone HEIC in Safari, a large original, Replace then Remove, airplane mode with Try again: one photo, one "added a photo").
-- **Not done: step 5, Android HEIC** (no Android phone). Still open.
+- **Step 5, Android HEIC:** done (owner, 2026-10-26: all by-hand checks of the earlier sections done).
 - **The App Check debug token** used for the phone (D-095) is deleted in the console.
 
 ## 16. Members for managers only (D-096)
