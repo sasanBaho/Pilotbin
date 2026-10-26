@@ -1,4 +1,5 @@
 import {
+  membershipMirrorDocSchema,
   planDocSchema,
   platformConfigDocSchema,
   TRIAL_CLAIM_ID_PATTERN,
@@ -27,6 +28,23 @@ function configRef(): DocumentReference {
 
 function planRef(): DocumentReference {
   return db().doc(`plans/${TRIAL_PLAN_ID}`);
+}
+
+/**
+ * The roles of the caller's ACTIVE memberships, from their mirrors (users/{uid}/memberships),
+ * read in the creation transaction (D-106). The mirrors are written in the same transaction as
+ * every member change (createCompany, acceptInvite, role changes, removal and leaving), so the
+ * query's lock serialises a creation with an invite accepted or a role changed at the same time.
+ * A mirror that doesn't parse still counts, with no role: it can't make anyone a manager.
+ */
+export async function readActiveMembershipRoles(tx: Transaction, uid: string): Promise<unknown[]> {
+  const snapshot = await tx.get(
+    db().collection(`users/${uid}/memberships`).where('status', '==', 'active'),
+  );
+  return snapshot.docs.map((doc) => {
+    const parsed = membershipMirrorDocSchema.safeParse(doc.data());
+    return parsed.success ? parsed.data.role : undefined;
+  });
 }
 
 function mirrorRef(uid: string, companyId: string): DocumentReference {

@@ -205,6 +205,7 @@ export const EXCEPTION_STEPS = Object.freeze([
   'history',
   // 'usage' (D-101) is listed above, with the members check's line of the same name.
   'leave',
+  'employee-create',
   'integrity',
   // Photos (D-094).
   'upload-app-check',

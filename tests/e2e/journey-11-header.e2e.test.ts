@@ -17,6 +17,7 @@ import { guardNetwork, launchChrome } from './support/browser';
 import {
   axeViolations,
   COMPANY_URL,
+  inviteAndAccept,
   managerWithCompany,
   pageWidths,
   reviewShot,
@@ -185,6 +186,44 @@ describe.each(Object.entries(VIEWPORTS))('journey 11 (header, D-105) at %s', (na
     await page.getByRole('menuitem', { name: 'Sign out' }).click();
     await page.waitForURL((url) => url.pathname === '/login/');
 
+    for (const list of blocked) expect(list).toEqual([]);
+  }, 180_000);
+
+  it('employee-only (D-106): no Create another company; opening it says only managers can', async () => {
+    const manager = await newPage();
+    const { companyId } = await managerWithCompany(
+      manager,
+      site.url,
+      `boss-${name}@example.com`,
+      'Maple Hardware',
+    );
+    await manager.goto(`${site.url}/c/members/?company=${companyId}`);
+    const employee = await newPage();
+    await inviteAndAccept(manager, employee, `staff-${name}@example.com`, 'Erin Employee');
+    await employee.getByRole('link', { name: 'Open Maple Hardware' }).click();
+    await employee.waitForURL(COMPANY_URL);
+
+    // The menu: My companies and Sign out only.
+    const account = employee
+      .getByRole('banner')
+      .getByRole('button', { name: 'Account: Erin Employee' });
+    await account.click();
+    expect(await employee.getByRole('menuitem').allInnerTexts()).toEqual([
+      'My companies',
+      'Sign out',
+    ]);
+    await employee.keyboard.press('Escape');
+
+    // The company list: no "Create another company".
+    await employee.goto(`${site.url}/companies/`);
+    await employee.getByRole('link', { name: /Maple Hardware/ }).waitFor();
+    expect(await employee.getByRole('button', { name: 'Create another company' }).count()).toBe(0);
+
+    // Opened anyway: the notice, no form.
+    await employee.goto(`${site.url}/companies/?create=1`);
+    await employee.getByText('Only managers can create a company.').waitFor();
+    expect(await employee.getByLabel('Company name').count()).toBe(0);
+    await checkAndShoot(employee, 'employee-only');
     for (const list of blocked) expect(list).toEqual([]);
   }, 180_000);
 

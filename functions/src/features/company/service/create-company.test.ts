@@ -8,7 +8,10 @@ const admin = vi.hoisted(() => {
     path,
     collection: (name: string) => ({ doc: (id: string) => ref(`${path}/${name}/${id}`) }),
   });
-  return { runTransaction: vi.fn(), doc: ref };
+  const collection = (path: string) => ({
+    where: (field: string, op: string, value: unknown) => ({ query: path, field, op, value }),
+  });
+  return { runTransaction: vi.fn(), doc: ref, collection };
 });
 vi.mock('../../../core/admin', () => ({ db: () => admin }));
 
@@ -72,47 +75,47 @@ describe('createCompany early checks', () => {
   });
 });
 
-describe('createCompany: the hourly creation counter fails closed (D-066)', () => {
-  const ts = { seconds: 0, nanoseconds: 0, toMillis: () => 0 };
-  const snap = (data: unknown) => ({
-    exists: data !== undefined,
-    data: () => data,
-    get: (field: string) => (data as Record<string, unknown> | undefined)?.[field],
-  });
-  const config = {
-    trialDays: 30,
-    repeatTrialDays: 0,
-    maxCompaniesPerUser: 5,
-    inviteExpiryDays: 7,
-    recentSignInMinutes: 5,
-    trialBannerDays: 7,
-    rateLimits: {
-      writesPerMinutePerUser: 60,
-      companyCreationsPerHourPerUser: 5,
-      invitesPerDayPerCompany: 20,
-    },
-    defaultUnits: [{ label: 'each', precision: 0 }],
-    defaultTimezone: 'America/Toronto',
-    updatedAt: ts,
-    updatedBy: 'test',
-  };
-  const plan = {
-    name: 'Trial',
-    active: true,
-    sortOrder: 0,
-    limits: {
-      maxItems: 1,
-      maxMembers: 1,
-      maxImportRows: 1,
-      maxImportFileMb: 1,
-      maxStorageMb: 1,
-      maxCustomFields: 1,
-    },
-    features: {},
-    updatedAt: ts,
-    updatedBy: 'test',
-  };
+const ts = { seconds: 0, nanoseconds: 0, toMillis: () => 0 };
+const snap = (data: unknown) => ({
+  exists: data !== undefined,
+  data: () => data,
+  get: (field: string) => (data as Record<string, unknown> | undefined)?.[field],
+});
+const config = {
+  trialDays: 30,
+  repeatTrialDays: 0,
+  maxCompaniesPerUser: 5,
+  inviteExpiryDays: 7,
+  recentSignInMinutes: 5,
+  trialBannerDays: 7,
+  rateLimits: {
+    writesPerMinutePerUser: 60,
+    companyCreationsPerHourPerUser: 5,
+    invitesPerDayPerCompany: 20,
+  },
+  defaultUnits: [{ label: 'each', precision: 0 }],
+  defaultTimezone: 'America/Toronto',
+  updatedAt: ts,
+  updatedBy: 'test',
+};
+const plan = {
+  name: 'Trial',
+  active: true,
+  sortOrder: 0,
+  limits: {
+    maxItems: 1,
+    maxMembers: 1,
+    maxImportRows: 1,
+    maxImportFileMb: 1,
+    maxStorageMb: 1,
+    maxCustomFields: 1,
+  },
+  features: {},
+  updatedAt: ts,
+  updatedBy: 'test',
+};
 
+describe('createCompany: the hourly creation counter fails closed (D-066)', () => {
   it.each([
     ['an infrastructure error', Object.assign(new Error('unavailable'), { code: 14 })],
     ['contention', Object.assign(new Error('aborted'), { code: 10 })],
@@ -130,10 +133,12 @@ describe('createCompany: the hourly creation counter fails closed (D-066)', () =
             snap(undefined),
             snap(undefined),
           ]),
-        get: (ref: { path: string }) =>
-          ref.path.startsWith('rateLimits/')
-            ? Promise.reject(failure)
-            : Promise.resolve(snap(undefined)),
+        get: (ref: { path?: string; query?: string }) =>
+          ref.query !== undefined
+            ? Promise.resolve({ docs: [] })
+            : ref.path?.startsWith('rateLimits/') === true
+              ? Promise.reject(failure)
+              : Promise.resolve(snap(undefined)),
         create: (ref: { path: string }) => writes.push(`create ${ref.path}`),
         set: (ref: { path: string }) => writes.push(`set ${ref.path}`),
         update: (ref: { path: string }) => writes.push(`update ${ref.path}`),
@@ -149,4 +154,98 @@ describe('createCompany: the hourly creation counter fails closed (D-066)', () =
       expect(writes).toEqual([]);
     },
   );
+});
+
+describe('createCompany: who may create one (D-106)', () => {
+  const ADA_ID = () => deriveCompanyId('ada', input.requestId);
+  const mirror = (role: unknown, status = 'active') => ({
+    data: () => ({
+      companyId: 'b'.repeat(32),
+      companyName: 'Other Co',
+      role,
+      status,
+      joinedAt: ts,
+    }),
+  });
+
+  /** A transaction over: the company (existing or not), and the caller's mirrors. */
+  function run(mirrors: Array<ReturnType<typeof mirror>>, existing?: { createdBy: string }) {
+    const writes: string[] = [];
+    const reads: string[] = [];
+    const tx = {
+      getAll: () =>
+        Promise.resolve([
+          snap(existing),
+          snap(config),
+          snap(plan),
+          snap(undefined),
+          snap(undefined),
+          snap(undefined),
+        ]),
+      get: (ref: { path?: string; query?: string; field?: string; value?: unknown }) => {
+        if (ref.query !== undefined) {
+          reads.push(`query ${ref.query} ${String(ref.field)}==${String(ref.value)}`);
+          return Promise.resolve({ docs: mirrors });
+        }
+        reads.push(`get ${String(ref.path)}`);
+        return Promise.resolve(snap(undefined));
+      },
+      create: (ref: { path: string }) => writes.push(`create ${ref.path}`),
+      set: (ref: { path: string }) => writes.push(`set ${ref.path}`),
+      update: (ref: { path: string }) => writes.push(`update ${ref.path}`),
+    };
+    admin.runTransaction.mockImplementation((fn: (t: typeof tx) => Promise<unknown>) => fn(tx));
+    const writeAudit = vi.fn();
+    const result = createCompany(verified, input, {
+      clock: { now: () => new Date('2026-10-20T12:00:00Z') },
+      writeAudit,
+      trialClaimKey: () => 'k'.repeat(40),
+    });
+    return { result, writes, reads, writeAudit };
+  }
+
+  async function codeOf(promise: Promise<unknown>) {
+    try {
+      await promise;
+    } catch (error) {
+      if (error instanceof AppError) return error.code;
+      throw error;
+    }
+    return 'ok';
+  }
+
+  it.each([
+    ['no memberships yet (the first company)', []],
+    ['a manager', [mirror('manager')]],
+    [
+      'a manager of one company and an employee of another',
+      [mirror('employee'), mirror('manager')],
+    ],
+  ])('%s: created', async (_, mirrors) => {
+    const { result, writes, reads } = run(mirrors);
+    expect(await result).toEqual({ companyId: ADA_ID(), created: true });
+    expect(writes).toContain(`create companies/${ADA_ID()}`);
+    // Only the caller's own, active mirrors are read.
+    expect(reads).toContain('query users/ada/memberships status==active');
+  });
+
+  it.each([
+    ['an employee of one company', [mirror('employee')]],
+    ['an employee of two', [mirror('employee'), mirror('employee')]],
+    ['a mirror that does not parse (fail closed)', [mirror('owner')]],
+  ])('%s: PERMISSION_DENIED, before any other read, and nothing written', async (_, mirrors) => {
+    const { result, writes, reads, writeAudit } = run(mirrors);
+    expect(await codeOf(result)).toBe('PERMISSION_DENIED');
+    expect(writes).toEqual([]);
+    expect(writeAudit).not.toHaveBeenCalled();
+    // Refused before the hourly counter is read: nothing about limits is reached.
+    expect(reads.filter((read) => read.startsWith('get rateLimits/'))).toEqual([]);
+  });
+
+  it('a retry of a company already made by the caller succeeds, even employee-only now', async () => {
+    const { result, writes, reads } = run([mirror('employee')], { createdBy: 'ada' });
+    expect(await result).toEqual({ companyId: ADA_ID(), created: false });
+    expect(writes).toEqual([]);
+    expect(reads).toEqual([]);
+  });
 });

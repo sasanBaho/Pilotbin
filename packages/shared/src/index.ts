@@ -9,6 +9,7 @@ export * from './entitlement/limits';
 export * from './entitlement/rate-limits';
 export * from './entitlement/resolve';
 export * from './errors/codes';
+export * from './permissions/company-creation';
 export * from './permissions/matrix';
 export * from './schemas/auth-forms';
 export * from './schemas/common';

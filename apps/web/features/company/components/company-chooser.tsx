@@ -1,10 +1,13 @@
 'use client';
 
+import { mayCreateCompany } from '@pilotbin/shared';
 import type { User } from 'firebase/auth';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { Button } from '../../../components/ui/button';
+import { FormAlert } from '../../../components/ui/form-alert';
 import { PageFrame } from '../../../components/ui/page-frame';
+import { CREATE_COMPANY_MESSAGES } from '../create-company-errors';
 import type { CompanyChoice } from '../queries/use-memberships';
 import { AccountMenu } from './account-menu';
 import { CompanyPicker } from './company-picker';
@@ -29,14 +32,18 @@ export function CreateFirstCompany({ user }: { user: User }) {
   );
 }
 
-/** One or more companies: the picker, with "Create another company" behind a disclosure. */
+/**
+ * One or more companies: the picker, with "Create another company" behind a disclosure, for
+ * someone who manages a company (D-106). Someone who is only an employee gets no disclosure, and
+ * if they open it anyway (`?create=1`), "Only managers can create a company." instead.
+ */
 export function CompanyChooser({ user, companies }: { user: User; companies: CompanyChoice[] }) {
+  const allowed = mayCreateCompany(companies.map((company) => company.role));
+  const asked =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('create') === '1';
   // "Create another company" in the account menu opens this page with the section open (D-105).
-  const [creating, setCreating] = useState(
-    () =>
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).get('create') === '1',
-  );
+  const [creating, setCreating] = useState(() => asked && allowed);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const sectionId = useId();
 
@@ -50,27 +57,33 @@ export function CompanyChooser({ user, companies }: { user: User; companies: Com
       headerEnd={<AccountMenu user={user} companies={companies} />}
     >
       <CompanyPicker companies={companies} />
-      <Button
-        variant="secondary"
-        aria-expanded={creating}
-        aria-controls={sectionId}
-        onClick={() => {
-          setCreating((open) => !open);
-        }}
-      >
-        {creating ? 'Cancel' : 'Create another company'}
-      </Button>
-      <section id={sectionId} hidden={!creating} aria-label="Create another company">
-        {creating ? (
-          <div className="flex flex-col gap-4">
-            <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold text-fg">
-              Create another company
-            </h2>
-            <p className="text-fg-muted">{TRIAL_NOTE}</p>
-            <CreateCompanyForm user={user} hasCompanies />
-          </div>
-        ) : null}
-      </section>
+      {allowed ? (
+        <>
+          <Button
+            variant="secondary"
+            aria-expanded={creating}
+            aria-controls={sectionId}
+            onClick={() => {
+              setCreating((open) => !open);
+            }}
+          >
+            {creating ? 'Cancel' : 'Create another company'}
+          </Button>
+          <section id={sectionId} hidden={!creating} aria-label="Create another company">
+            {creating ? (
+              <div className="flex flex-col gap-4">
+                <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold text-fg">
+                  Create another company
+                </h2>
+                <p className="text-fg-muted">{TRIAL_NOTE}</p>
+                <CreateCompanyForm user={user} hasCompanies />
+              </div>
+            ) : null}
+          </section>
+        </>
+      ) : asked ? (
+        <FormAlert tone="info">{CREATE_COMPANY_MESSAGES.managersOnly}</FormAlert>
+      ) : null}
     </PageFrame>
   );
 }

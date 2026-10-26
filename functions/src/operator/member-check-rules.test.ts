@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { employeeLeaveVerdict, memberListVerdict, type MemberReads } from './member-check-rules';
+import {
+  employeeCreateVerdict,
+  employeeLeaveVerdict,
+  memberListVerdict,
+  type MemberReads,
+} from './member-check-rules';
 
 /** cloud-check-items' member-list line (D-096). */
 const PASSING: MemberReads = {
@@ -53,5 +58,27 @@ describe('employeeLeaveVerdict (D-102)', () => {
     [{ status: 403, code: undefined }, 'active', 'response'],
   ] as const)('%j with status %j is %j', (res, status, verdict) => {
     expect(employeeLeaveVerdict(res, status)).toBe(verdict);
+  });
+});
+
+describe('employeeCreateVerdict (D-106)', () => {
+  const denied = { status: 403, code: 'PERMISSION_DENIED' };
+
+  it('passes when the call is PERMISSION_DENIED and no company was made', () => {
+    expect(employeeCreateVerdict(denied, false)).toBe(true);
+  });
+
+  it.each([
+    // The old server: the company was created.
+    [{ status: 200, code: undefined }, true, 'writes-allowed'],
+    [{ status: 200, code: undefined }, false, 'writes-allowed'],
+    // Refused, but a company exists anyway.
+    [denied, true, 'writes-allowed'],
+    // Refused for another reason: reported as the response.
+    [{ status: 400, code: 'COMPANY_LIMIT_REACHED' }, false, 'response'],
+    [{ status: 429, code: 'RATE_LIMITED' }, false, 'response'],
+    [{ status: 403, code: undefined }, false, 'response'],
+  ] as const)('%j with a company there: %j is %j', (res, exists, verdict) => {
+    expect(employeeCreateVerdict(res, exists)).toBe(verdict);
   });
 });

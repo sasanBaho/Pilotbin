@@ -187,6 +187,36 @@ describe('/companies/ (the switcher)', () => {
     }
   });
 
+  describe('only managers create more companies (D-106)', () => {
+    it('employee-only: no "Create another company" at all', () => {
+      state.memberships = ready([lakeside]);
+      render(<CompaniesPage />);
+      expect(screen.queryByRole('button', { name: 'Create another company' })).toBeNull();
+      expect(screen.queryByLabelText('Company name')).toBeNull();
+      expect(screen.queryByText('Only managers can create a company.')).toBeNull();
+    });
+
+    it('employee-only, opening ?create=1: "Only managers can create a company.", no form', async () => {
+      window.history.pushState({}, '', '/companies/?create=1');
+      try {
+        state.memberships = ready([lakeside]);
+        const { container } = render(<CompaniesPage />);
+        expect(screen.getByRole('status').textContent).toBe('Only managers can create a company.');
+        expect(screen.queryByLabelText('Company name')).toBeNull();
+        expect(screen.queryByRole('button', { name: /Create/ })).toBeNull();
+        await expectNoAxeViolations(container);
+      } finally {
+        window.history.pushState({}, '', '/');
+      }
+    });
+
+    it('a manager of one and an employee of another keeps it', () => {
+      state.memberships = ready([maple, lakeside]);
+      render(<CompaniesPage />);
+      expect(screen.getByRole('button', { name: 'Create another company' })).toBeTruthy();
+    });
+  });
+
   it('without it, the section starts closed', () => {
     state.memberships = ready([maple]);
     render(<CompaniesPage />);

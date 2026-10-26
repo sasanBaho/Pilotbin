@@ -24,7 +24,7 @@ describe('createCompanyFailure', () => {
     ['INVALID_INPUT', { kind: 'message', text: CREATE_COMPANY_MESSAGES.invalid }],
     ['EMAIL_REQUIRED', { kind: 'message', text: CREATE_COMPANY_MESSAGES.noEmail }],
     ['RATE_LIMITED', { kind: 'message', text: CREATE_COMPANY_MESSAGES.rateLimited }],
-    ['PERMISSION_DENIED', { kind: 'message', text: CREATE_COMPANY_MESSAGES.retry }],
+    ['PERMISSION_DENIED', { kind: 'message', text: CREATE_COMPANY_MESSAGES.managersOnly }],
     ['INTERNAL', { kind: 'message', text: CREATE_COMPANY_MESSAGES.retry }],
   ])('maps %s', (code, expected) => {
     expect(createCompanyFailure(callableError(code))).toEqual(expected);

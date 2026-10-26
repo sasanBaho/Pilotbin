@@ -750,6 +750,7 @@ pnpm dev:web:cloud
     - a manager correcting an employee's change (D-091);
     - History's filters (D-100) and the Usage sums (D-101), from §20 and §21 on;
     - an employee's `leaveCompany` refused (D-102), from §22 on;
+    - an employee-only account's `createCompany` refused (D-106), from §23 on;
     - one forced `integrityCheck` run (D-092), from §14 on.
   - **Cleanup:** deletes everything it made, even when a check fails.
 - **How long:** about one to two minutes; from §14 on, about three to ten, because it waits for the integrity run.
@@ -1401,3 +1402,36 @@ Run §13.5. It prints **twenty-one** lines; line 19 is the new leave line, line 
 ### 22.4 Then tell me
 
 The items check's twenty-one lines, and anything from 22.3 that looked wrong.
+
+## 23. The header, and only managers create more companies (D-105, D-106)
+
+The functions, then a restart of the web app. **No rules, index or data change.** Run from the repo root after the commits are pushed; credentials as in §11 step 1.
+
+### 23.1 Functions
+
+```bash
+pnpm exec firebase deploy --project dev --only functions
+```
+- **Changed:** `createCompany` refuses a caller whose active memberships are all employee ones (`PERMISSION_DENIED`, nothing written). No membership yet, or a manager membership anywhere, works as before.
+- **Order:** the functions first. The new web app already hides "Create another company" from employee-only people, so the order only matters for someone calling the old server directly.
+- **App Engine or deletion prompts:** answer **No**, and tell me.
+
+### 23.2 The web app
+
+Restart `pnpm dev:web:cloud` on the new tree (§3: nothing to deploy).
+
+### 23.3 The items check
+
+Run §13.5. It prints **twenty-two** lines: line 19 is leave, line 20 the new create-company line, line 21 the integrity run. `(writes-allowed)` on line 20 means the old functions are still deployed; the company that the old server made is deleted by the cleanup.
+
+### 23.4 By hand, on a phone and on a desktop
+
+1. **One company** (a manager with one): the header shows the company name as plain text, and the initials on the right. No "Switch company". Tap the initials: **My companies**, **Create another company**, **Sign out**.
+2. **Create another company** from the menu: the company list opens with the form open. Create one: the header's company name is now a link with a chevron; tap it: the company list.
+3. **An employee-only account** (invited as an employee, nothing else): the menu holds **My companies** and **Sign out** only; the company list has no "Create another company"; open `/companies/?create=1`: "Only managers can create a company."
+4. **Screen reader** (VoiceOver or TalkBack): the initials read as "Account: <name>, menu"; the company link as "<company>, switch company".
+5. **Dark mode and the phone width:** the header fits on one line, nothing scrolls sideways.
+
+### 23.5 Then tell me
+
+The items check's twenty-two lines, and anything from 23.4 that looked wrong.

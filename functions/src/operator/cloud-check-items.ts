@@ -9,7 +9,8 @@
 // checks the items callables, the item list queries under the real composite indexes and rules
 // (over the Firestore REST API, as the app's members would read), the initial stock movement,
 // the item limit under a race, refusals for an outsider and for forged ID tokens, an employee's
-// refused read of the member list (D-096), an employee's refused leaveCompany (D-102), adjustStock
+// refused read of the member list (D-096), an employee's refused leaveCompany (D-102) and
+// createCompany (D-106), adjustStock
 // from two users at once (D-083), a manager correcting an employee's change (D-091), and one
 // forced integrityCheck run that must report a drift seeded in its own company and nothing else
 // there (D-092; the job only reads). It deletes everything it made, even when a check fails.
@@ -67,7 +68,12 @@ import {
   usageAggregationBody,
 } from './firestore-rest';
 import { historyVerdict, type HistoryRun } from './history-check-rules';
-import { employeeLeaveVerdict, memberListVerdict } from './member-check-rules';
+import { deriveCompanyId } from '../features/company/service/company-id';
+import {
+  employeeCreateVerdict,
+  employeeLeaveVerdict,
+  memberListVerdict,
+} from './member-check-rules';
 import { usageVerdict } from './usage-check-rules';
 import { createdLinkVerdict, refusedVerdict } from './order-link-check-rules';
 import { Refusal } from './guards';
@@ -119,6 +125,8 @@ export const CHECKS = {
     "Usage (D-101): the item page's sums under the real index, as the employee, equal what the check did: the stock race's 12 used, the correction's used 5 → 3",
   leave:
     'leaveCompany (D-102): an employee is refused (PERMISSION_DENIED) and stays an active member',
+  employeeCreate:
+    'createCompany (D-106): an employee-only account is refused (PERMISSION_DENIED); no company is made',
   integrity:
     'integrityCheck, forced once: reports the drift seeded in this company, nothing else here, and no company failed',
 } as const;
@@ -150,7 +158,8 @@ async function main(): Promise<void> {
     employee: { email: `cloud-check-${runId}-employee@example.com` },
     outsider: { email: `cloud-check-${runId}-outsider@example.com` },
   };
-  const companies: { a?: CompanyId; b?: CompanyId } = {};
+  /** `stray`: a company the employee made anyway (an older server, D-106), for the cleanup. */
+  const companies: { a?: CompanyId; b?: CompanyId; stray?: CompanyId } = {};
   /** Item IDs by name, as created. */
   const ids: Record<string, string> = {};
   let categoryId = '';
@@ -928,6 +937,28 @@ async function main(): Promise<void> {
       return true;
     });
 
+    // D-106: the employee belongs only to company A, as an employee (the leave line above kept
+    // them there). Their own company would be made at a derived ID: it must not exist.
+    await check(CHECKS.employeeCreate, async () => {
+      if (users.employee.uid === undefined) return notRun;
+      const requestId = randomUUID();
+      const res = await call('createCompany', users.employee, {
+        name: `Cloud check ${runId}`,
+        timezone: 'America/Toronto',
+        requestId,
+      });
+      const id = deriveCompanyId(users.employee.uid, requestId);
+      const exists = (await jobCompanyDoc(id).get()).exists;
+      if (exists) companies.stray = id;
+      const verdict = employeeCreateVerdict(
+        { status: res.status, code: res.body.error?.message },
+        exists,
+      );
+      if (verdict === 'response') return responseDetail(res);
+      if (verdict !== true) return fixedDetail(verdict);
+      return true;
+    });
+
     // D-092: drift one item of this company on purpose, force the job once, and read its lines.
     // The job only reads; every other item here was changed through the callables and must match.
     await check(CHECKS.integrity, async () => {
@@ -996,7 +1027,7 @@ async function main(): Promise<void> {
   } finally {
     let cleaned = true;
     let cleanupFailure: string | undefined;
-    for (const id of [companies.a, companies.b]) {
+    for (const id of [companies.a, companies.b, companies.stray]) {
       if (id === undefined) continue;
       try {
         await db.recursiveDelete(jobCompanyDoc(id));

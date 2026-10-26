@@ -2,6 +2,7 @@ import {
   companyDocSchema,
   DEFAULT_COMPANY_SETTINGS,
   displayNameSchema,
+  mayCreateCompany,
   initialDisplayName,
   memberDocSchema,
   membershipMirrorDocSchema,
@@ -25,6 +26,7 @@ import { consumeCounter, rateLimited, readCounter } from '../../../core/rate-lim
 import { trialClaimKey } from '../../../core/secrets';
 import {
   createCompanyDocs,
+  readActiveMembershipRoles,
   readForCreation,
   recordCompanyCreated,
   recordTrialClaims,
@@ -53,6 +55,9 @@ const defaultDeps: CreateCompanyDeps = { clock: systemClock, writeAudit, trialCl
  * written in the same transaction. A caller who already used a trial gets
  * platformConfig.repeatTrialDays (0 = no trial: `trial_expired`, read-only) instead of trialDays.
  *
+ * Who (D-106): no active membership yet, or a manager of at least one company; a caller who is
+ * only an employee gets PERMISSION_DENIED and nothing is written.
+ *
  * Idempotent: the ID is derived from uid|requestId, so a retry (or a concurrent duplicate) finds
  * the existing company and returns `created: false` without writing — the claims included. The per-user cap and the
  * trial length come from platformConfig/global, read inside the transaction. Every document is
@@ -80,6 +85,13 @@ export async function createCompany(
       // Unreachable unless SHA-256 collides; never hand someone else's company to the caller.
       if (snapshot.companyCreatedBy !== auth.uid) throw new AppError('INTERNAL', 'id_collision');
       return { companyId, created: false };
+    }
+
+    // D-106: only someone with no company yet, or a manager somewhere, may create one. Read
+    // here, after the retry check (a retry of a company already made always succeeds) and
+    // before anything else, so an employee-only caller learns nothing about limits or trials.
+    if (!mayCreateCompany(await readActiveMembershipRoles(tx, auth.uid))) {
+      throw new AppError('PERMISSION_DENIED', 'create_company_employee_only');
     }
 
     const count = snapshot.user === undefined ? 0 : snapshot.user.companiesCreatedCount;

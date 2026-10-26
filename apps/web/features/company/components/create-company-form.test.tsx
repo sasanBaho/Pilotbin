@@ -169,7 +169,8 @@ describe('CreateCompanyForm', () => {
     ['INVALID_INPUT', CREATE_COMPANY_MESSAGES.invalid],
     ['EMAIL_REQUIRED', CREATE_COMPANY_MESSAGES.noEmail],
     ['RATE_LIMITED', CREATE_COMPANY_MESSAGES.rateLimited],
-    ['PERMISSION_DENIED', CREATE_COMPANY_MESSAGES.retry],
+    // D-106: an employee-only caller (the server's refusal, if the page was open already).
+    ['PERMISSION_DENIED', CREATE_COMPANY_MESSAGES.managersOnly],
     ['INTERNAL', CREATE_COMPANY_MESSAGES.retry],
   ])('shows a plain message for %s, never the code', async (code, text) => {
     api.createCompany.mockRejectedValue(callableError(code));

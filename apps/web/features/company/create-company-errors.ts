@@ -21,6 +21,7 @@ export const CREATE_COMPANY_MESSAGES = {
   invalid: 'Check the company name and try again.',
   noEmail: 'This account has no email address. Sign in with an email account to create a company.',
   rateLimited: RATE_LIMITED_FALLBACK,
+  managersOnly: 'Only managers can create a company.',
 } as const;
 
 export { rateLimitedMessage };
@@ -39,6 +40,9 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
       return { kind: 'message', text: CREATE_COMPANY_MESSAGES.noEmail };
     case 'RATE_LIMITED':
       return { kind: 'message', text: rateLimitedMessage(error) };
+    // D-106: an employee-only person (the menu and the page hide it; this is the server's word).
+    case 'PERMISSION_DENIED':
+      return { kind: 'message', text: CREATE_COMPANY_MESSAGES.managersOnly };
     // Not returned by createCompany (company-scoped write codes, D-058/D-059, the member and
     // invite codes, D-067, the name and SKU codes, D-072, the reference-data, custom-field and
     // item codes, D-073–D-075, and the stock codes, D-083, D-091);
@@ -71,7 +75,6 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'ALREADY_CORRECTED':
     case 'PHOTO_INVALID':
     case 'UPLOAD_EXPIRED':
-    case 'PERMISSION_DENIED':
     case 'INTERNAL':
     case null:
       return { kind: 'message', text: CREATE_COMPANY_MESSAGES.retry };

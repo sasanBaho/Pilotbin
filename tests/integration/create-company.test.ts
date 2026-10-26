@@ -23,7 +23,7 @@ import {
 } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { asAdmin } from '../support/actors';
+import { asAdmin, COMPANY_A, COMPANY_B, seedMember, updateMembership } from '../support/actors';
 import { clearAuth, createUser, markEmailVerified, type TestUser } from '../support/auth-emulator';
 import { call, type CallResult } from '../support/callables';
 import { seedConfig, seededConfig } from '../support/config';
@@ -65,6 +65,7 @@ const INVALID = failure(400, 'INVALID_ARGUMENT', 'INVALID_INPUT');
 const LIMIT = failure(400, 'FAILED_PRECONDITION', 'COMPANY_LIMIT_REACHED');
 const UNVERIFIED = failure(400, 'FAILED_PRECONDITION', 'EMAIL_NOT_VERIFIED');
 const INTERNAL = failure(500, 'INTERNAL', 'INTERNAL');
+const DENIED = failure(403, 'PERMISSION_DENIED', 'PERMISSION_DENIED');
 
 async function verifiedUser(name = 'ada', displayName = 'Ada Lovelace'): Promise<TestUser> {
   return markEmailVerified(await createUser(`${name}@example.com`, displayName));
@@ -480,4 +481,137 @@ describe('createCompany — atomicity and fail-closed config', () => {
     expect(await companiesCreatedBy(ada.uid)).toEqual([]);
     expect(await read(`users/${ada.uid}`)).toBeUndefined();
   });
+});
+
+describe('createCompany — only managers create more companies (D-106)', () => {
+  /** Everything a creation would write for this caller and requestId. */
+  async function nothingWritten(user: TestUser, requestId: string) {
+    const companyId = expectedId(user.uid, requestId);
+    expect(await read(`companies/${companyId}`)).toBeUndefined();
+    expect(await read(`companies/${companyId}/members/${user.uid}`)).toBeUndefined();
+    expect(await read(`users/${user.uid}/memberships/${companyId}`)).toBeUndefined();
+    expect(await read(`users/${user.uid}`)).toBeUndefined();
+    let auditCount = 0;
+    await asAdmin(env, async (db) => {
+      auditCount = (await getDocs(collection(db, `companies/${companyId}/auditLog`))).size;
+    });
+    expect(auditCount).toBe(0);
+  }
+
+  const seed = async (user: TestUser, companyId: string, role: 'manager' | 'employee') => {
+    await asAdmin(env, async (db) => {
+      await seedMember(db, companyId, user, 'Ada Lovelace', role);
+    });
+  };
+
+  it('an employee of one company is refused: PERMISSION_DENIED, nothing written', async () => {
+    const ada = await verifiedUser();
+    await seed(ada, COMPANY_A, 'employee');
+    const data = input();
+    expect(await create(ada, data)).toEqual(DENIED);
+    await nothingWritten(ada, data.requestId);
+  });
+
+  it('an employee of two companies is refused the same way', async () => {
+    const ada = await verifiedUser();
+    await seed(ada, COMPANY_A, 'employee');
+    await seed(ada, COMPANY_B, 'employee');
+    const data = input();
+    expect(await create(ada, data)).toEqual(DENIED);
+    await nothingWritten(ada, data.requestId);
+  });
+
+  it('a manager of one company and an employee of another may create one', async () => {
+    const ada = await verifiedUser();
+    await seed(ada, COMPANY_A, 'employee');
+    await seed(ada, COMPANY_B, 'manager');
+    const res = await create(ada, input());
+    expect(res.status).toBe(200);
+    expect(res.body.result).toMatchObject({ created: true });
+  });
+
+  it('a removed manager membership does not count; a removed employee one does not either', async () => {
+    const ada = await verifiedUser();
+    await seed(ada, COMPANY_A, 'employee');
+    await seed(ada, COMPANY_B, 'manager');
+    await updateMembership(env, COMPANY_B, ada, { status: 'removed' });
+    const refused = input();
+    expect(await create(ada, refused)).toEqual(DENIED);
+    await nothingWritten(ada, refused.requestId);
+    // Removed from the employee company too: no active membership, so a first company again.
+    await updateMembership(env, COMPANY_A, ada, { status: 'removed' });
+    expect((await create(ada, input())).status).toBe(200);
+  });
+
+  it('a retry of a company already made succeeds, even after the caller became employee-only', async () => {
+    const ada = await verifiedUser();
+    const data = input();
+    const first = await create(ada, data);
+    expect(first.body.result).toMatchObject({ created: true });
+    const companyId = expectedId(ada.uid, data.requestId);
+    // Demoted in their own company (as if another manager did it): employee-only now.
+    await asAdmin(env, async (db) => {
+      await setDoc(
+        doc(db, `companies/${companyId}/members/${ada.uid}`),
+        { role: 'employee' },
+        { merge: true },
+      );
+      await setDoc(
+        doc(db, `users/${ada.uid}/memberships/${companyId}`),
+        { role: 'employee' },
+        { merge: true },
+      );
+    });
+    expect(await create(ada, data)).toEqual({
+      status: 200,
+      body: { result: { companyId, created: false } },
+    });
+    // A new requestId is a new company: refused.
+    expect(await create(ada, input())).toEqual(DENIED);
+  });
+
+  it(
+    'accepting an employee invite and creating a company at once: never both as employee-only (5 rounds)',
+    async () => {
+      for (let round = 0; round < 5; round += 1) {
+        const boss = await verifiedUser(`boss${String(round)}`, 'Bo Boss');
+        const made = await create(boss, input({ name: `Shop ${String(round)}` }));
+        const shop = (made.body.result as { companyId: string }).companyId;
+        const pat = await verifiedUser(`pat${String(round)}`, 'Pat Person');
+        const invited = await call(
+          'inviteMember',
+          { companyId: shop, email: pat.email, role: 'employee' },
+          boss.idToken,
+        );
+        const { inviteId, token } = invited.body.result as { inviteId: string; token: string };
+        const data = input({ name: `Pat's own ${String(round)}` });
+        const [accepted, created] = await Promise.all([
+          call('acceptInvite', { companyId: shop, inviteId, token }, pat.idToken),
+          create(pat, data),
+        ]);
+        expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
+        // Either order is a valid history: created first (then joined as an employee), or
+        // joined first (then refused, with nothing written).
+        if (created.status === 200) {
+          expect(created.body.result).toMatchObject({ created: true });
+          const own = expectedId(pat.uid, data.requestId);
+          expect(await read(`users/${pat.uid}/memberships/${own}`)).toMatchObject({
+            role: 'manager',
+            status: 'active',
+          });
+        } else {
+          expect(created).toEqual(DENIED);
+          await asAdmin(env, async (db) => {
+            const own = expectedId(pat.uid, data.requestId);
+            expect((await getDoc(doc(db, `companies/${own}`))).exists()).toBe(false);
+          });
+        }
+        expect(await read(`users/${pat.uid}/memberships/${shop}`)).toMatchObject({
+          role: 'employee',
+          status: 'active',
+        });
+      }
+    },
+    RACE_TIMEOUT_MS,
+  );
 });

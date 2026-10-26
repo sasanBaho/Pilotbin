@@ -56,6 +56,24 @@ describe('AccountMenu (D-105)', () => {
     ]);
   });
 
+  it('employee-only (D-106): no Create another company', () => {
+    render(<AccountMenu user={PAT} companies={[{ ...ACME, role: 'employee' }]} />);
+    expect(open().map((item) => item.textContent)).toEqual(['My companies', 'Sign out']);
+  });
+
+  it('a manager anywhere (D-106): Create another company', () => {
+    render(
+      <AccountMenu
+        user={PAT}
+        companies={[
+          { ...ACME, role: 'employee' },
+          { ...ACME, companyId: 'b'.repeat(32), companyName: 'Other', role: 'manager' },
+        ]}
+      />,
+    );
+    expect(open().map((item) => item.textContent)).toContain('Create another company');
+  });
+
   it.each([
     ['no companies', []],
     ['the list not known', null],

@@ -1,5 +1,6 @@
 'use client';
 
+import { mayCreateCompany } from '@pilotbin/shared';
 import type { User } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
 
@@ -23,7 +24,8 @@ export function initialsOf(name: string | null, email: string | null): string {
 /**
  * The account menu on the navy header (D-105): the person's initials (and, from 640 px, their
  * name) open a small menu with "My companies" and "Create another company" (with at least one
- * company; with none, the create form is the page itself) and "Sign out". `companies` is null
+ * company, and only for someone who manages one, D-106; with none, the create form is the page
+ * itself) and "Sign out". `companies` is null
  * while the list is loading or couldn't be read: then only Sign out is offered.
  */
 export function AccountMenu({
@@ -45,7 +47,10 @@ export function AccountMenu({
   const actions: MenuAction[] = [];
   if (companies !== null && companies.length > 0) {
     actions.push({ label: 'My companies', href: ROUTES.companies });
-    actions.push({ label: 'Create another company', href: CREATE_COMPANY_HREF });
+    // D-106: only someone who manages a company may create another.
+    if (mayCreateCompany(companies.map((company) => company.role))) {
+      actions.push({ label: 'Create another company', href: CREATE_COMPANY_HREF });
+    }
   }
   actions.push({
     label: 'Sign out',

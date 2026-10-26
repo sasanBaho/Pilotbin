@@ -34,3 +34,16 @@ export function employeeLeaveVerdict(
   if (res.status === 200 || memberStatusAfter !== 'active') return 'writes-allowed';
   return res.code === 'PERMISSION_DENIED' || 'response';
 }
+
+/**
+ * cloud-check-items' create-company line (D-106): an employee-only account's `createCompany` must
+ * be refused with PERMISSION_DENIED, and no company may exist at the ID that call would have
+ * made. A 200 or a company there is `writes-allowed`; any other refusal is the response.
+ */
+export function employeeCreateVerdict(
+  res: { status: number; code: string | undefined },
+  companyExists: boolean,
+): true | 'writes-allowed' | 'response' {
+  if (res.status === 200 || companyExists) return 'writes-allowed';
+  return res.code === 'PERMISSION_DENIED' || 'response';
+}
