@@ -1664,6 +1664,7 @@ Anything from 30.1 that looked wrong.
 
 ### Result — 2026-10-27 (owner)
 - **Pushed and green; the items check:** 24 of 24 `PASS`.
+- **By hand (30.1):** done, 2026-10-27 (owner).
 
 ## 31. Confirm requests, slice 4: the members' screens (D-093, D-109, D-111)
 
@@ -1691,6 +1692,7 @@ Anything from 31.2 that looked wrong.
 
 ### Result — 2026-10-27 (owner)
 - **Pushed and green.**
+- **By hand (31.2):** done, 2026-10-27 (owner).
 
 ## 32. Confirm requests, slice 5 and the final rollout of D-093 (D-109)
 
@@ -1713,3 +1715,6 @@ Run §13.5. It now prints **twenty-five** lines; line 23 is new: an item seeded 
 ### 32.4 D-093 is then fully rolled out
 
 Tell me the items check's twenty-five lines and anything from 32.3. Not measured (D-111): what the send's `count()` locks in production, and how fresh the banner is with a page left open.
+
+### Result — 2026-10-27 (owner)
+- **By hand (32.3):** done, 2026-10-27 (owner).
