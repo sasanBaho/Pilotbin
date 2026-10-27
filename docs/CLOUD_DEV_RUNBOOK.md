@@ -512,6 +512,18 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
     - **How to set it up:** a log-based metric (counter) on that filter, and an alerting policy on the metric with a **metric-absence** condition of 36 h, notifying the operator's email channel.
     - **What fires it:** the job didn't run, it ran and crashed before its run line, or it ran and at least one company couldn't be checked (for example, the `stockMovements (itemId, delta)` index is missing or still building). Since the job runs daily at 03:15 UTC, one such day fires it.
     - **When it fires:** check the scheduler job (`firebase-schedule-integrityCheck-northamerica-northeast2`), then the function's logs. A run line with `failed` > 0 comes with one WARN `integrityCheck failed for one company` per company, giving its company ID and error code.
+    - **Found 2026-10-27: this can't be built as written.** Cloud Monitoring caps a metric-absence window at 23.5 hours, so a 36-hour absence condition isn't possible. The options, and the exact steps for the drift alert and for checking the 03:15 run, are in §33; the missed-run alert waits for the owner's choice (§33.4).
+- **Added 2026-10-27, from what was built since this list was written:**
+  - **App Check debug mode (D-095):** no build may contain a debug token. `NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN` is never set in a hosting provider's environment (the E2E build check refuses a build holding one, but only CI's build). In staging and production, App Check → Apps → the web app → **Manage debug tokens** is empty. On `pilotbin-dev`, every debug token is deleted after the check that used it (§13.5, §15).
+  - **Confirm requests (D-093, D-109, D-110, D-111), in every project:**
+    - **Indexes:** 49 composite indexes `READY` (`gcloud firestore indexes composite list --project <id> --format="value(state)" | sort | uniq -c`), including `confirmRequests (status ↑, createdAt ↓)`, `(audienceKeys CONTAINS, status ↑, createdAt ↓)` and `(audienceKeys CONTAINS, status ↑, remaining ↑)`; and the single-field exemption on `items.confirmRequestId` (`gcloud firestore indexes fields describe confirmRequestId --collection-group=items --project <id>`).
+    - **Order:** rules and indexes before the functions, and the web app with the functions (§28, §29).
+    - **Caps are code, not config:** 200 items a request, 100 open requests a company, 20 people a request; nothing to seed.
+    - **Not measured on dev (D-111), to watch after launch:** what the send's `count()` locks in production (look for `sendConfirmRequest` retries or slow sends in its logs); the banner's two aggregation reads on every Items view and again when the page comes back into view (part of the read-budget review); the rules' read of a request item's request (R-06, with the D-060 item in IMPLEMENTATION_PLAN).
+  - **The cloud checks and the leftovers sweep (D-113):** every cloud check refuses any project but `pilotbin-dev`: never point one at staging or production. The sweep matches only the items check's own names. Before launch, confirm production holds no `cloud-check-…@example.com` account and no company named `Cloud check …`. The items check's output now names test company IDs and throwaway accounts' emails: keep it out of shared channels like any operator output.
+  - **Photos:** the Android HEIC step of §15.6 was skipped on dev (no Android phone): pick, re-encode and upload a HEIC photo on a real Android phone in staging before launch.
+  - **New projects and App Engine:** a scheduled-function deploy to a new project must not ask to create an App Engine app (on `pilotbin-dev`, §11 records "the deploy did not ask", from wording the owner hasn't confirmed). If it asks, stop.
+  - **The stray Firebase project `pilotbin`** (not `pilotbin-dev`): find out what it is; make sure nothing points at it (`.firebaserc`, `apps/web/.env*`, CI secrets), then delete it or label it, so no deploy or check can target it by mistake.
 
 ## 11. Phase 2 task 7: `sweepTrials` and the operator scripts (D-069, 2026-10-21)
 
@@ -823,22 +835,28 @@ pnpm dev:web:cloud
        - the quantity is still 7, the item has exactly three movements, and the correction is `+2`, by the manager, pointing at the employee's change, with its note.
    17. **History's filters (D-100):** every chip, with and without Only mine and a 30-day range, runs under the real indexes: 24 queries as the manager; the employee's same 24 must run on movements and be refused (403) on the audit log. Details: `(index-building)` (§20.1: wait), `(index-missing)` (the indexes aren't deployed), `(reads-allowed)` (the employee read the audit log: the rules are wrong), `(httpStatus=N)`.
    18. **Usage (D-101):** the item page's sums, under the real index, as the employee: the stock race's item must show Used 12 and Received 0 (twelve uses of 1), the corrected item Used 3 ("used 5" corrected to "used 3"); the counted amounts 0. Details: `(index-building)` (§21.1: wait), `(index-missing)`, `(used=N)` or `(received=N)` (the functions aren't redeployed: §21.2), `(counted=N)`, `(httpStatus=N)`.
-   19. **The integrity job, forced once (D-092):**
+   19. **Leave (D-102):** the employee's `leaveCompany` is refused with `PERMISSION_DENIED`, and they stay an active member.
+   20. **Create company (D-106):** an employee-only account's `createCompany` is refused with `PERMISSION_DENIED`; no company is made.
+   21. **Confirm requests (D-093, D-109):** 201 items in a location refused with `CONFIRM_TOO_MANY_ITEMS`, nothing written; exactly 200 in a category sent without touching any item's `updatedAt` or `version`; the employee answers one; the manager cancels the rest.
+   22. **Who is asked (D-111):** a request to the manager alone, which the employee can neither get nor list; the employee's two lists, the banner sums and the item page's query under the real indexes and rules; a removed account refused with `MEMBER_NOT_FOUND`.
+   23. **Usage's counted part (D-109):** the employee receives 10, then answers a request by counting 7: as the employee, Used 3 (inside it), Received 10, of which counted 3 lower and none higher.
+   24. **The integrity job, forced once (D-092):**
        - the check creates one more item at 4, then sets its quantity to 5 with the Admin SDK: drift on purpose, in its own company only;
        - it forces the job (`gcloud scheduler jobs run`, through the API) and reads the job's log lines from that moment;
        - **PASS** when a run reports that item (one ERROR line), reports no other item of the test company, and failed no company. Every other item there was changed only through the callables, so this also proves they match their movements under the real index.
        - The job only reads: forcing it is one extra run over `pilotbin-dev`. Drift in someone else's company on `pilotbin-dev` doesn't fail the check (the job's ERROR lines for it are still worth reading).
        - If the drift alert (§10) is set up on `pilotbin-dev`, it fires once for this run. That's expected.
-   20. **Cleanup:** both test companies and the three accounts are deleted.
+   25. **Cleanup:** both test companies and the three accounts are deleted; anything that couldn't be is named on `LEFT BEHIND` lines after it (D-113).
 
    - Exit code 0 only if every line is `PASS`.
    - A `FAIL` detail comes from the closed allowlist (`scripts/lib/check-detail.mjs`), e.g. `(index-building)`, `(wrong-results)`, `(wins=2)`, `(quantity=9)`, `(chain-broken)`, `(note-leaked)`, `(httpStatus=403)`, `(PLAN_LIMIT_EXCEEDED)`.
-   - **Line 19's details:** `(failed=N)` (a company couldn't be checked: usually the `stockMovements (itemId, delta)` index isn't built, see §14.1), `(false-mismatch)`, `(drift-not-reported)`, `(no-integrity-run-log)` (no run line in 8 minutes: check the scheduler job), `(logs-throttled)`, `(scheduler-run)` or `(httpStatus=404)` (the job doesn't exist yet: the functions aren't deployed).
+   - **Line 24's details:** `(failed=N)` (a company couldn't be checked: usually the `stockMovements (itemId, delta)` index isn't built, see §14.1), `(false-mismatch)`, `(drift-not-reported)`, `(no-integrity-run-log)` (no run line in 8 minutes: check the scheduler job), `(logs-throttled)`, `(scheduler-run)` or `(httpStatus=404)` (the job doesn't exist yet: the functions aren't deployed).
    - **`(index-building)`:** go back to 13.1 and wait. **Anything else:** tell me the line.
 4. **Delete the debug token** afterwards (§9 step 5.A.5).
 5. **If cleanup printed `FAIL`:** delete what is left by hand:
    - Authentication → users `cloud-check-…@example.com`;
    - Firestore → the companies named `Cloud check <id> a` and `… b`, with their subcollections.
+   - Or, from D-113: the `LEFT BEHIND` lines name them, and a run two or more hours later lists them as `WOULD DELETE leftover …`; run it with `--sweep-leftovers` to delete exactly those (step 2's note).
 
 ### 13.6 By hand in the app, after the rollout
 
@@ -1717,4 +1735,94 @@ Run §13.5. It now prints **twenty-five** lines; line 23 is new: an item seeded 
 Tell me the items check's twenty-five lines and anything from 32.3. Not measured (D-111): what the send's `count()` locks in production, and how fresh the banner is with a page left open.
 
 ### Result — 2026-10-27 (owner)
+- **The items check (32.2):** 25 of 25 `PASS`.
 - **By hand (32.3):** done, 2026-10-27 (owner).
+- **D-093 is rolled out to `pilotbin-dev`.**
+
+## 33. `integrityCheck`: the scheduled run, and its alerts (D-092)
+
+A procedure for you to run; nothing here has been created yet. Written for `pilotbin-dev`; for another project, change `--project` (and the region if it differs). Credentials as in §11 step 1. Your Owner role covers Cloud Scheduler, Logging and Monitoring.
+
+### 33.1 The job
+
+```bash
+gcloud scheduler jobs describe firebase-schedule-integrityCheck-northamerica-northeast2 \
+  --location=northamerica-northeast2 --project=pilotbin-dev \
+  --format="yaml(schedule,timeZone,state,lastAttemptTime,status)"
+```
+Expect `schedule: 15 3 * * *`, `timeZone: UTC` (or absent: UTC is the default), `state: ENABLED`, a `lastAttemptTime` at 03:15 UTC on the latest day, and a `status` that is empty or `{}` (a failed attempt shows a `code`).
+
+### 33.2 The 03:15 run, in the logs
+
+1. **That the scheduler fired it:**
+   ```bash
+   gcloud logging read 'resource.type="cloud_scheduler_job" AND resource.labels.job_id="firebase-schedule-integrityCheck-northamerica-northeast2"' \
+     --project=pilotbin-dev --freshness=3d --limit=10 \
+     --format='table(timestamp,severity,jsonPayload.status,httpRequest.status)'
+   ```
+   One attempt a day at about 03:15 UTC, with no `ERROR` and an HTTP status of 200.
+2. **The run line** (the job writes exactly one INFO line per run, counts only):
+   ```bash
+   gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="integritycheck" AND jsonPayload.job="integrityCheck" AND severity=INFO' \
+     --project=pilotbin-dev --freshness=3d --limit=10 \
+     --format='table(timestamp,jsonPayload.companies,jsonPayload.itemsChecked,jsonPayload.mismatchesFound,jsonPayload.mismatchesConfirmed,jsonPayload.failed)'
+   ```
+   The scheduled run is the line timestamped between 03:15 and about 03:25 UTC (the job waits a minute for its second look). Lines at other times are the items check's forced runs (§13.5, line 24). Expect `failed` 0 and `mismatchesConfirmed` 0 on the scheduled line (the check's seeded drift is in its own company, deleted at its cleanup).
+3. **Anything else it said** in those three days (mismatches are ERROR, a company it couldn't check is WARNING):
+   ```bash
+   gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="integritycheck" AND jsonPayload.job="integrityCheck" AND severity>=WARNING' \
+     --project=pilotbin-dev --freshness=3d --limit=20 \
+     --format='table(timestamp,severity,jsonPayload.message,jsonPayload.companyId,jsonPayload.itemId,jsonPayload.code)'
+   ```
+   Lines here at the forced runs' times are the check's own; at 03:15, look the item up as §10 says.
+
+### 33.3 The drift alert (log-based)
+
+1. **An email channel for the operator** (once per project):
+   ```bash
+   gcloud beta monitoring channels create --display-name="Pilotbin operator" --type=email \
+     --channel-labels=email_address=<the operator's address> --project=pilotbin-dev
+   gcloud beta monitoring channels list --project=pilotbin-dev --format="value(name,displayName)"
+   ```
+   Note the channel's `name` (`projects/<number>/notificationChannels/<id>`).
+2. **The policy file**, `integrity-drift-policy.json`, outside the repo (put the channel's name in it):
+   ```json
+   {
+     "displayName": "integrityCheck drift",
+     "combiner": "OR",
+     "conditions": [
+       {
+         "displayName": "An integrityCheck mismatch",
+         "conditionMatchedLog": {
+           "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"integritycheck\" AND jsonPayload.job=\"integrityCheck\" AND severity=ERROR"
+         }
+       }
+     ],
+     "alertStrategy": { "notificationRateLimit": { "period": "3600s" }, "autoClose": "604800s" },
+     "notificationChannels": ["projects/<number>/notificationChannels/<id>"],
+     "documentation": {
+       "content": "An item's quantity doesn't match its movements after a second look. The log line gives the company and item IDs. Look the item up, compare its History, and correct it from History if a person confirms it (runbook section 10). The job never repairs anything.",
+       "mimeType": "text/markdown"
+     }
+   }
+   ```
+   (`notificationRateLimit` is required for a log-match condition: at most one email an hour.)
+3. **Create it, and check:**
+   ```bash
+   gcloud monitoring policies create --policy-from-file=integrity-drift-policy.json --project=pilotbin-dev
+   gcloud monitoring policies list --project=pilotbin-dev --format="table(displayName,enabled)"
+   ```
+4. **See it fire:** run the items check (§13.5). Its line 24 seeds a drift in its own company and forces a run: one email within a few minutes. (On `pilotbin-dev` it fires at every check run; you can disable it there afterwards with `gcloud monitoring policies update <policy name> --no-enabled --project=pilotbin-dev`.)
+
+### 33.4 The missed-run alert: blocked, needs your answer
+
+§10 specifies an alert when no healthy run line (INFO with `failed=0`) has been written for **36 hours**, as a metric-absence condition. **Cloud Monitoring caps a metric-absence window at 23.5 hours**, so it can't be built as written, and a 23.5-hour window on a daily job would fire between two normal runs. The options:
+1. **Run the job twice a day** (03:15 and 15:15 UTC) and alert on 23.5 hours without a healthy run: the documented mechanism, but a functions change (the schedule) and twice the job's reads.
+2. **Keep the daily run and check by hand** (33.2) on a set day each week, with no missed-run alert; the drift alert still covers what the job finds.
+3. **A rolling 36-hour count** of healthy run lines as a threshold condition (for example a PromQL or MQL condition): possibly possible, not yet checked against the docs or tried.
+
+Until you choose, 33.1 to 33.3 can be done.
+
+### 33.5 Then tell me
+
+The job's `describe` line, the scheduled run's line (33.2 step 2), anything 33.2 step 3 showed at 03:15, whether the drift alert emailed, and your choice for 33.4.
