@@ -308,8 +308,11 @@ describe.each(Object.entries(DEVICES))(
           trialEndsAt: Timestamp.fromMillis(Date.now() - DAY),
         });
       });
+      // Until the access mode has loaded, writes stay on (D-068; the server would still refuse
+      // them), so wait for the read-only state itself before looking at what it turns off.
       await page.goto(`${site.url}/c/catalog/?company=${companyId}`);
       await page.getByRole('heading', { level: 1, name: 'Catalog' }).waitFor();
+      await page.getByText('Your trial has ended.').first().waitFor();
       await page.getByRole('button', { name: 'More actions for Inks' }).click();
       const ask = page.getByRole('menuitem', { name: /Ask to confirm/ });
       expect(await ask.getAttribute('aria-disabled')).toBe('true');
@@ -319,6 +322,7 @@ describe.each(Object.entries(DEVICES))(
       await checkAndShoot(page, 'read-only-menu');
 
       await page.goto(`${site.url}/c/items/item/?item=ink0AAAAAAAAAAAAAAAA&company=${companyId}`);
+      await page.getByText('Your trial has ended.').first().waitFor();
       const button = page.getByRole('button', { name: 'Ask to confirm' });
       await button.waitFor();
       expect(await button.isDisabled()).toBe(true);
