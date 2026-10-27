@@ -35,6 +35,13 @@ export type ReadAccess =
   | 'manager' // active manager of {cid}
   /** Active managers of {cid} read all; another active member only their own (`{uid}`), D-096. */
   | 'managerOrSelf'
+  /**
+   * Active managers read all; another active member only a document whose `audienceKeys` hold
+   * 'everyone' or their uid (D-111).
+   */
+  | 'audience'
+  /** As 'audience', judged on the parent document (a request's items, D-111). */
+  | 'parentAudience'
   | 'none';
 
 /** What a client may write directly. Business data is always 'none' (D-002). */
@@ -225,14 +232,14 @@ export const COLLECTION_REGISTRY = [
   {
     path: 'companies/{cid}/confirmRequests/{requestId}',
     schema: confirmRequestDocSchema,
-    read: 'member',
+    read: 'audience', // D-111: managers all; members only requests meant for them
     clientWrite: 'none',
     phase: 4,
   },
   {
     path: 'companies/{cid}/confirmRequests/{requestId}/requestItems/{itemId}',
     schema: confirmRequestItemDocSchema,
-    read: 'member',
+    read: 'parentAudience', // D-111: as their request
     clientWrite: 'none',
     phase: 4,
   },

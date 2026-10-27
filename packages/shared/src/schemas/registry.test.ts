@@ -66,8 +66,8 @@ describe('collection registry', () => {
       'companies/{cid}/stockMovements/{movementId}': 'member',
       'companies/{cid}/uploadIntents/{intentId}': 'none',
       'companies/{cid}/uniq/{guardId}': 'none',
-      'companies/{cid}/confirmRequests/{requestId}': 'member',
-      'companies/{cid}/confirmRequests/{requestId}/requestItems/{itemId}': 'member',
+      'companies/{cid}/confirmRequests/{requestId}': 'audience',
+      'companies/{cid}/confirmRequests/{requestId}/requestItems/{itemId}': 'parentAudience',
     });
   });
 

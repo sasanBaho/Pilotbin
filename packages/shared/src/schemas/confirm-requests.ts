@@ -39,6 +39,39 @@ export type ConfirmScope = z.infer<typeof confirmScopeSchema>;
 
 const itemCountSchema = z.number().int().min(0).max(CONFIRM_REQUEST_MAX_ITEMS);
 
+// The audience (D-111) --------------------------------------------------------------------------
+
+/** At most this many chosen people per request (D-111). */
+export const CONFIRM_AUDIENCE_MAX = 20;
+/** The key of "everyone" in `audienceKeys`; never a uid (a chosen uid may not equal it). */
+export const AUDIENCE_EVERYONE = 'everyone';
+
+/**
+ * Who is asked (D-111): everyone in the company, or chosen active members (any role), 1–20, no
+ * repeats. Only on the request: items never carry it, since every member reads items (owner).
+ */
+export const confirmAudienceSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('everyone') }),
+  z.strictObject({
+    kind: z.literal('people'),
+    uids: z
+      .array(uidSchema.refine((uid) => uid !== AUDIENCE_EVERYONE, { error: 'Not a uid.' }))
+      .min(1)
+      .max(CONFIRM_AUDIENCE_MAX)
+      .refine((uids) => new Set(uids).size === uids.length, { error: 'A person is listed twice.' }),
+  }),
+]);
+export type ConfirmAudience = z.infer<typeof confirmAudienceSchema>;
+
+/**
+ * The array Security Rules and queries match on: ['everyone'], or the chosen uids. Rules can
+ * prove `key in audienceKeys` from an `array-contains key` query, so a member asks twice (for
+ * 'everyone' and for their uid) and sees exactly the requests meant for them.
+ */
+export function audienceKeysOf(audience: ConfirmAudience): string[] {
+  return audience.kind === 'everyone' ? [AUDIENCE_EVERYONE] : [...audience.uids];
+}
+
 /**
  * companies/{cid}/confirmRequests/{requestId} — DATABASE_SCHEMA §3.27. `remaining` counts the
  * items still open; `done` when it reaches 0 (every item answered or archived), `cancelled` by a
@@ -62,7 +95,30 @@ export const confirmRequestDocSchema = z
     cancelledBy: uidSchema.optional(),
     cancelledByName: z.string().max(80).optional(),
     cancelledAt: timestampSchema.optional(),
+    /**
+     * Who is asked, and its keys (D-111). Both or neither: requests made before D-111 have
+     * neither, and show to managers as "Everyone" (owner); members can't read those (rules).
+     */
+    audience: confirmAudienceSchema.optional(),
+    audienceKeys: z.array(z.string()).optional(),
+    /**
+     * Its own ID, as a field (D-111): the item page finds its request with
+     * `confirmRequestId == id` and the member's audience key. Filtered by document ID instead,
+     * Security Rules judge the document itself and refuse a member it isn't for, where a field
+     * filter returns nothing. Set with the audience; absent before D-111.
+     */
+    confirmRequestId: autoIdSchema.optional(),
   })
+  .refine(
+    (r) =>
+      r.audience === undefined
+        ? r.audienceKeys === undefined && r.confirmRequestId === undefined
+        : r.confirmRequestId !== undefined &&
+          JSON.stringify(r.audienceKeys) === JSON.stringify(audienceKeysOf(r.audience)),
+    {
+      error: 'audienceKeys must be the audience’s keys; both go with confirmRequestId (D-111).',
+    },
+  )
   .refine((r) => r.remaining <= r.itemCount, {
     error: 'remaining cannot exceed itemCount.',
   })

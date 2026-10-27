@@ -1555,3 +1555,42 @@ The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No funct
 ### 27.2 Then tell me
 
 Anything from 27.1 that looked wrong.
+
+## 28. Confirm requests, slice 2a: who may read a request (D-110, D-111)
+
+Rules and two indexes; **no functions change, and nothing writes the new fields yet** (slice 2b). Run from the repo root after the commit is pushed; credentials as in §11 step 1.
+
+### 28.1 The read-only probe, before anything is deployed
+
+Read the probe script I gave you first. It only reads, on a company ID no company has, and prints each query's outcome and, where Firestore asks for an index, only that index's field names:
+```bash
+node <the probe script> --project pilotbin-dev
+```
+Expected before the deploy: **1** (a member's open list) and **2** (the banner's sum) ask for `audienceKeys, status, createdAt` and `audienceKeys, status, remaining`, the two indexes this slice adds; **3** (the item page, `confirmRequestId` with `audienceKeys`) runs without a new index; **4** (`count()` inside a read-only transaction, D-110) runs; **5** (the deployed index) runs. Send me the five lines; if 1 to 3 ask for anything else, stop there.
+
+### 28.2 The web app
+
+Restart `pnpm dev:web:cloud` on the new tree (§3), so the app knows the request's new optional fields before slice 2b writes them. Nothing on screen changes.
+
+### 28.3 Rules and indexes, and wait until they're built
+
+```bash
+pnpm exec firebase deploy --project dev --only firestore:rules,firestore:indexes
+```
+- **Rules:** managers read every request and its items; another active member only a request whose `audienceKeys` hold `everyone` or their uid, and its items. **Requests made before this (no audience) become managers-only**; no employee screen reads them yet.
+- **Indexes:** two composite indexes, `confirmRequests (audienceKeys CONTAINS, status ↑, createdAt ↓)` and `(audienceKeys CONTAINS, status ↑, remaining ↑)`, which make **49**.
+- **Deletion prompt:** answer **No**, and tell me what it lists.
+
+Run until it prints exactly one line, `49 READY`:
+```bash
+gcloud firestore indexes composite list --project pilotbin-dev --format="value(state)" | sort | uniq -c
+```
+Then run the probe again: all five lines should say OK.
+
+### 28.4 The items check
+
+Run §13.5. No line changes in this slice; it must stay 23 of 23 `PASS`.
+
+### 28.5 Then tell me
+
+The probe's lines (before and after), the index count, and the items check.

@@ -35,6 +35,12 @@ service cloud.firestore {
       return activeMember(cid) && get(memberPath(cid)).data.role == 'manager';
     }
 
+    // A confirm request is meant for the caller (D-111): everyone, or they were chosen.
+    function meantFor(request_) {
+      return 'everyone' in request_.get('audienceKeys', [])
+        || request.auth.uid in request_.get('audienceKeys', []);
+    }
+
     // users/{uid}: the fields a user may change themselves (DATABASE_SCHEMA §3.1). Every update
     // must stamp updatedAt with the server time; everything else is server-owned.
     function validSelfUpdate() {
@@ -122,13 +128,19 @@ service cloud.firestore {
       }
 
       // confirmRequests/{requestId} and their requestItems (D-093, D-109): "please confirm
-      // quantity" requests. Every active member reads them (everyone is asked); only the server
-      // writes. Named requestItems, not items, so they stay out of the items collection group.
+      // quantity" requests; only the server writes. Named requestItems, not items, so they stay
+      // out of the items collection group. Who reads (D-111): managers all; another active
+      // member only a request whose audienceKeys hold 'everyone' or their uid, and its items.
+      // A request without audienceKeys (made before D-111) is for managers only. A member's
+      // query must say which key it asks for (array-contains), so the rule can be proved.
       match /confirmRequests/{requestId} {
-        allow read: if activeMember(cid);
+        allow read: if activeMember(cid)
+          && (get(memberPath(cid)).data.role == 'manager' || meantFor(resource.data));
 
         match /requestItems/{itemId} {
-          allow read: if activeMember(cid);
+          allow read: if activeMember(cid)
+            && (get(memberPath(cid)).data.role == 'manager'
+              || meantFor(get(/databases/$(database)/documents/companies/$(cid)/confirmRequests/$(requestId)).data));
         }
       }
 

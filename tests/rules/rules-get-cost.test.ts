@@ -6,7 +6,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { collection, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { asAdmin, COMPANY_A, COMPANY_B } from '../support/actors';
@@ -35,7 +35,7 @@ const RULES = readRepoFile('firebase/firestore.rules');
 const SOURCE = RULES.split('\n');
 
 interface Node {
-  sourcePosition?: { line: number; column: number };
+  sourcePosition?: { line: number; column: number; currentOffset?: number; endOffset?: number };
   values?: Array<{ value?: Record<string, unknown>; count: number }>;
   children?: Node[];
 }
@@ -60,10 +60,13 @@ function memberLookups(report: CoverageReport): number {
     .reduce((sum, value) => sum + value.count, 0);
 }
 
-/** The full argument of every get/exists/getAfter/existsAfter call, parentheses balanced. */
+/**
+ * The full argument of every get/exists/getAfter/existsAfter call, parentheses balanced. A map's
+ * own `.get(key, default)` (no `.` before a document access) is not one.
+ */
 function documentAccessArguments(rules: string): string[] {
   const args: string[] = [];
-  for (const match of rules.matchAll(/\b(?:get|exists|getAfter|existsAfter)\(/g)) {
+  for (const match of rules.matchAll(/(?<![.\w])(?:get|exists|getAfter|existsAfter)\(/g)) {
     let depth = 1;
     let i = match.index + match[0].length;
     const start = i;
@@ -75,6 +78,30 @@ function documentAccessArguments(rules: string): string[] {
     args.push(rules.slice(start, i - 1).trim());
   }
   return args;
+}
+
+/**
+ * Lookups of a request item's request (D-111): results of that `get(...)` call itself (the
+ * coverage report also holds its `.data` at the same position, and marks evaluations that
+ * produced nothing as `undefined`; neither is a read).
+ */
+function requestLookups(report: CoverageReport): number {
+  const at = flatten(report.report as Node[]).filter((node) => {
+    const { line, column } = node.sourcePosition ?? { line: 0, column: 0 };
+    return (
+      SOURCE[line - 1]
+        ?.slice(column - 1)
+        .startsWith('get(/databases/$(database)/documents/companies/$(cid)/confirmRequests/') ??
+      false
+    );
+  });
+  // The call is the shortest node there; `.data` extends it.
+  const end = Math.min(...at.map((node) => node.sourcePosition?.endOffset ?? Infinity));
+  return at
+    .filter((node) => node.sourcePosition?.endOffset === end)
+    .flatMap((node) => node.values ?? [])
+    .filter((value) => value.value !== undefined && !('undefined' in value.value))
+    .reduce((sum, value) => sum + value.count, 0);
 }
 
 let env: RulesTestEnvironment;
@@ -164,11 +191,57 @@ afterAll(async () => {
 });
 
 describe('rules get() cost (R-06)', () => {
-  it('every document-access call in the rules targets the caller’s own member document', () => {
+  it('every document-access call targets the caller’s member document, but one: a request item’s request (D-111)', () => {
     const targets = documentAccessArguments(RULES);
     expect(targets.length).toBeGreaterThan(0);
-    for (const target of targets) expect(target).toBe('memberPath(cid)');
+    expect(targets.filter((target) => target !== 'memberPath(cid)')).toEqual([
+      // A request's items are read when their request is meant for the reader: one more
+      // dependent document per request or query, and only for members who aren't managers.
+      '/databases/$(database)/documents/companies/$(cid)/confirmRequests/$(requestId)',
+    ]);
     expect(RULES).toContain('/companies/$(cid)/members/$(request.auth.uid)');
+  });
+
+  it("a member listing their requests and a request's items: one member lookup per query (D-111)", async () => {
+    await seed(2, 1);
+    await asAdmin(env, async (db) => {
+      await setDoc(doc(db, `companies/${COMPANY_A}/confirmRequests/req1`), {
+        status: 'open',
+        audienceKeys: ['everyone'],
+      });
+      for (let i = 0; i < 30; i += 1) {
+        await setDoc(
+          doc(db, `companies/${COMPANY_A}/confirmRequests/req1/requestItems/i${String(i)}`),
+          { status: 'open' },
+        );
+      }
+    });
+    // Their open requests (one of the two keys): the member document once, as everywhere.
+    expect(
+      await measure('list confirmRequests (employee, everyone key)', 'allowed', 1, () =>
+        getDocs(
+          query(
+            collection(as('bob'), `companies/${COMPANY_A}/confirmRequests`),
+            where('audienceKeys', 'array-contains', 'everyone'),
+          ),
+        ),
+      ),
+    ).toBe(1);
+    const before = requestLookups((await fetchCoverage()).json);
+    expect(
+      await measure('list requestItems (employee, meant for them)', 'allowed', 30, () =>
+        getDocs(collection(as('bob'), `companies/${COMPANY_A}/confirmRequests/req1/requestItems`)),
+      ),
+    ).toBe(1);
+    // And one look at their request per query, not per item: 2 dependent reads in all.
+    expect(requestLookups((await fetchCoverage()).json) - before).toBe(1);
+    // A manager's list looks it up too, once per query (measured: the rules check a list's
+    // condition whole, not stopping at the manager test). Firestore bills it once per request.
+    const managerBefore = requestLookups((await fetchCoverage()).json);
+    await assertSucceeds(
+      getDocs(collection(as('alice'), `companies/${COMPANY_A}/confirmRequests/req1/requestItems`)),
+    );
+    expect(requestLookups((await fetchCoverage()).json) - managerBefore).toBe(1);
   });
 
   it('self paths (users/{uid}) never look a member document up', async () => {

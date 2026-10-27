@@ -19,7 +19,8 @@ import {
   deleteDoc,
   deleteField,
   doc,
-  getCountFromServer,
+  documentId,
+  getAggregateFromServer,
   getDoc,
   getDocs,
   limit,
@@ -27,6 +28,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  sum,
   Timestamp,
   updateDoc,
   where,
@@ -117,6 +119,17 @@ const ACTORS: Record<string, Actor> = {
 };
 const ACTOR_NAMES = Object.keys(ACTORS);
 
+/**
+ * The seeded confirm requests' audiences (D-111): everyone; Bob only (an employee of A); Alice
+ * only (a manager of A); none at all (a request made before D-111: managers only).
+ */
+const AUDIENCE_KEYS: Record<string, string[] | undefined> = {
+  req1: ['everyone'],
+  reqBob: ['bob'],
+  reqAlice: ['alice'],
+  reqOld: undefined,
+};
+
 /** Active roles as seeded. Eve is `removed` in A, so she has no active role anywhere. */
 const ROLES: Record<string, Record<string, 'employee' | 'manager'>> = {
   [COMPANY_A]: { alice: 'manager', bob: 'employee' },
@@ -190,18 +203,23 @@ beforeEach(async () => {
       await setDoc(doc(db, `companies/${cid}/uniq/category_${'a'.repeat(64)}`), {
         refId: 'entry1',
       });
-      // D-093, D-109: a confirm request and one of its items.
-      await setDoc(doc(db, `companies/${cid}/confirmRequests/req1`), {
-        status: 'open',
-        createdAt: now(),
-      });
+      // D-093, D-109, D-111: confirm requests with each kind of audience, and their items.
+      for (const [id, keys] of Object.entries(AUDIENCE_KEYS)) {
+        await setDoc(doc(db, `companies/${cid}/confirmRequests/${id}`), {
+          status: 'open',
+          remaining: 2,
+          createdAt: now(),
+          confirmRequestId: id,
+          ...(keys === undefined ? {} : { audienceKeys: keys }),
+        });
+        await setDoc(doc(db, `companies/${cid}/confirmRequests/${id}/requestItems/entry1`), {
+          status: 'open',
+          itemName: 'x',
+        });
+      }
       // The old name (D-109): a document there is still unreadable, by the default deny.
       await setDoc(doc(db, `companies/${cid}/confirmRequests/req1/items/entry1`), {
         status: 'open',
-      });
-      await setDoc(doc(db, `companies/${cid}/confirmRequests/req1/requestItems/entry1`), {
-        status: 'open',
-        itemName: 'x',
       });
     }
     await setDoc(doc(db, 'plans/trial'), { name: 'Trial', active: true });
@@ -295,15 +313,17 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
     { cid: COMPANY_A, intentId: 'intentAAAAAAAAAAAAA1' },
     { cid: COMPANY_B, intentId: 'intentAAAAAAAAAAAAA1' },
   ],
-  // D-093, D-109: every active member reads requests and their items; outsiders never do.
-  'companies/{cid}/confirmRequests/{requestId}': [
-    { cid: COMPANY_A, requestId: 'req1' },
-    { cid: COMPANY_B, requestId: 'req1' },
-  ],
+  // D-111: managers read every request; another member only the ones meant for them (every
+  // audience, in both companies), and their items the same way.
+  'companies/{cid}/confirmRequests/{requestId}': [COMPANY_A, COMPANY_B].flatMap((cid) =>
+    Object.keys(AUDIENCE_KEYS).map((requestId) => ({ cid, requestId })),
+  ),
   'companies/{cid}/confirmRequests/{requestId}/requestItems/{itemId}': [
-    { cid: COMPANY_A, requestId: 'req1', itemId: 'entry1' },
-    { cid: COMPANY_B, requestId: 'req1', itemId: 'entry1' },
-  ],
+    COMPANY_A,
+    COMPANY_B,
+  ].flatMap((cid) =>
+    Object.keys(AUDIENCE_KEYS).map((requestId) => ({ cid, requestId, itemId: 'entry1' })),
+  ),
   'companies/{cid}/uniq/{guardId}': [
     { cid: COMPANY_A, guardId: `category_${'a'.repeat(64)}` },
     { cid: COMPANY_B, guardId: `category_${'a'.repeat(64)}` },
@@ -334,6 +354,15 @@ function canRead(entry: CollectionEntry, actor: Actor, params: Record<string, st
       return role === 'manager';
     case 'managerOrSelf':
       return role === 'manager' || (role !== undefined && actor.uid === params['uid']);
+    case 'audience':
+    case 'parentAudience': {
+      // D-111: the request's audience keys hold 'everyone' or the reader's uid.
+      const keys = AUDIENCE_KEYS[params['requestId'] ?? ''] ?? [];
+      return (
+        role === 'manager' ||
+        (role !== undefined && (keys.includes('everyone') || keys.includes(actor.uid)))
+      );
+    }
     case 'none':
       return false;
   }
@@ -345,6 +374,8 @@ const KEYED_BY: Record<ReadAccess, string | null> = {
   member: 'cid',
   manager: 'cid',
   managerOrSelf: 'cid',
+  audience: null,
+  parentAudience: null,
   none: null,
 };
 
@@ -355,6 +386,9 @@ function canList(entry: CollectionEntry, actor: Actor, params: Record<string, st
   if (lastWildcard !== undefined && lastWildcard === KEYED_BY[entry.read]) return false;
   // Only managers list: an employee's list could return other members' documents (D-096).
   if (entry.read === 'managerOrSelf') return canRead({ ...entry, read: 'manager' }, actor, params);
+  // D-111: listing every request needs managers (a member's list must ask for its key, below);
+  // a request's items are judged on the request alone, so listing them is the same as reading.
+  if (entry.read === 'audience') return canRead({ ...entry, read: 'manager' }, actor, params);
   return canRead(entry, actor, params);
 }
 
@@ -703,41 +737,107 @@ describe('list and collection-group queries cannot cross companies', () => {
 });
 
 describe('confirm requests (D-093, D-109): the queries the app will run', () => {
-  it('an employee runs the open-requests list and the Items banner count; an outsider cannot', async () => {
-    const open = (name: string, cid: string) =>
-      getDocs(
-        query(
-          collection(
-            (ACTORS[name] as Actor).context().firestore(),
-            `companies/${cid}/confirmRequests`,
-          ),
-          where('status', '==', 'open'),
-          orderBy('createdAt', 'desc'),
-          limit(25),
-        ),
-      );
-    const banner = (name: string, cid: string) =>
-      getCountFromServer(
-        query(
-          collection((ACTORS[name] as Actor).context().firestore(), `companies/${cid}/items`),
-          where('pendingConfirm', '==', true),
-        ),
-      );
-    await assertSucceeds(open('bob', COMPANY_A));
-    await assertSucceeds(banner('bob', COMPANY_A));
-    await assertSucceeds(banner('alice', COMPANY_A));
-    await assertFails(open('carol', COMPANY_A));
-    await assertFails(banner('carol', COMPANY_A));
-    await assertFails(banner('eve', COMPANY_A));
+  /** The queries a member runs (D-111): each asks for one audience key. */
+  const requests = (name: string, cid: string) =>
+    collection((ACTORS[name] as Actor).context().firestore(), `companies/${cid}/confirmRequests`);
+  const openFor = (name: string, cid: string, key: string) =>
+    getDocs(
+      query(
+        requests(name, cid),
+        where('audienceKeys', 'array-contains', key),
+        where('status', '==', 'open'),
+        orderBy('createdAt', 'desc'),
+        limit(25),
+      ),
+    );
+  const bannerFor = (name: string, cid: string, key: string) =>
+    getAggregateFromServer(
+      query(
+        requests(name, cid),
+        where('audienceKeys', 'array-contains', key),
+        where('status', '==', 'open'),
+      ),
+      { remaining: sum('remaining') },
+    );
+  const byIdFor = (name: string, cid: string, id: string, key: string) =>
+    getDocs(
+      query(
+        requests(name, cid),
+        where('confirmRequestId', '==', id),
+        where('audienceKeys', 'array-contains', key),
+      ),
+    );
+
+  it("a member's two lists (everyone, and their uid) return exactly the requests meant for them", async () => {
+    const everyone = await assertSucceeds(openFor('bob', COMPANY_A, 'everyone'));
+    const mine = await assertSucceeds(openFor('bob', COMPANY_A, 'bob'));
+    expect([...everyone.docs, ...mine.docs].map((d) => d.id).sort()).toEqual(['req1', 'reqBob']);
+    // Asking for someone else's key, or with no key at all, is refused (rules are not filters).
+    await assertFails(openFor('bob', COMPANY_A, 'alice'));
+    await assertFails(getDocs(query(requests('bob', COMPANY_A), where('status', '==', 'open'))));
+    // Managers list everything.
+    const all = await assertSucceeds(
+      getDocs(query(requests('alice', COMPANY_A), where('status', '==', 'open'))),
+    );
+    expect(all.docs.map((d) => d.id).sort()).toEqual(['req1', 'reqAlice', 'reqBob', 'reqOld']);
+    // Outsiders and removed members get nothing.
+    await assertFails(openFor('carol', COMPANY_A, 'everyone'));
+    await assertFails(openFor('eve', COMPANY_A, 'everyone'));
   });
 
-  it("a member lists a request's items; nobody lists them across requests", async () => {
+  it('the banner: the sum of remaining over the requests meant for the member', async () => {
+    const everyone = await assertSucceeds(bannerFor('bob', COMPANY_A, 'everyone'));
+    const mine = await assertSucceeds(bannerFor('bob', COMPANY_A, 'bob'));
+    expect(everyone.data().remaining + mine.data().remaining).toBe(4);
+    await assertFails(bannerFor('bob', COMPANY_A, 'alice'));
+    await assertFails(bannerFor('carol', COMPANY_A, 'everyone'));
+  });
+
+  it("the item page: its request by ID with the member's key, empty (not refused) when not for them", async () => {
+    const found = await assertSucceeds(byIdFor('bob', COMPANY_A, 'reqBob', 'bob'));
+    expect(found.docs.map((d) => d.id)).toEqual(['reqBob']);
+    const notMine = await assertSucceeds(byIdFor('bob', COMPANY_A, 'reqAlice', 'bob'));
+    expect(notMine.docs).toEqual([]);
+    const old = await assertSucceeds(byIdFor('bob', COMPANY_A, 'reqOld', 'everyone'));
+    expect(old.docs).toEqual([]);
+    await assertFails(byIdFor('bob', COMPANY_A, 'reqBob', 'alice'));
+    await assertFails(byIdFor('carol', COMPANY_A, 'req1', 'everyone'));
+    await assertFails(byIdFor('eve', COMPANY_A, 'req1', 'everyone'));
+    // By document ID instead, the rules judge the document itself, as a get: refused, not
+    // empty (found 2026-10-26), which is why the request also stores its own ID (D-111).
+    await assertFails(
+      getDocs(
+        query(
+          requests('bob', COMPANY_A),
+          where(documentId(), '==', 'reqAlice'),
+          where('audienceKeys', 'array-contains', 'bob'),
+        ),
+      ),
+    );
+    // Fetching a request that isn't for them directly is refused.
+    await assertFails(
+      getDoc(
+        doc(
+          (ACTORS['bob'] as Actor).context().firestore(),
+          `companies/${COMPANY_A}/confirmRequests/reqAlice`,
+        ),
+      ),
+    );
+  });
+
+  it('a member lists the items of a request meant for them, not of others; nobody else does', async () => {
     const db = (ACTORS['bob'] as Actor).context().firestore();
     const listed = await assertSucceeds(
       getDocs(collection(db, `companies/${COMPANY_A}/confirmRequests/req1/requestItems`)),
     );
     // The seeded item really is there, under requestItems (not only allowed and empty).
     expect(listed.docs.map((d) => d.id)).toEqual(['entry1']);
+    await assertFails(
+      getDocs(collection(db, `companies/${COMPANY_A}/confirmRequests/reqAlice/requestItems`)),
+    );
+    await assertFails(
+      getDocs(collection(db, `companies/${COMPANY_A}/confirmRequests/reqOld/requestItems`)),
+    );
     await assertFails(
       getDocs(
         collection(

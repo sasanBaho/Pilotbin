@@ -282,6 +282,9 @@ export const validDocs = {
     createdByName: 'Alice Manager',
     createdAt: ts(),
     updatedAt: ts(),
+    audience: { kind: 'everyone' },
+    audienceKeys: ['everyone'],
+    confirmRequestId: 'reqAAAAAAAAAAAAAAAA1',
   },
   'companies/{cid}/confirmRequests/{requestId}/requestItems/{itemId}': {
     itemName: 'Exterior primer, 1 L',

@@ -3,6 +3,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import {
+  AUDIENCE_EVERYONE,
+  audienceKeysOf,
+  CONFIRM_AUDIENCE_MAX,
+  confirmAudienceSchema,
   CONFIRM_DUE_DAYS,
   CONFIRM_MESSAGE_MAX,
   CONFIRM_REQUEST_MAX_ITEMS,
@@ -148,6 +152,60 @@ describe('confirm requests (D-093, D-109)', () => {
   });
 });
 
+describe('the audience (D-111): on the request only', () => {
+  const people = (...uids: string[]) => ({ kind: 'people', uids });
+  const uid = (n: number) => `user${String(n).padStart(24, '0')}`;
+
+  it('everyone, or 1–20 chosen people, no repeats; never the "everyone" key as a uid', () => {
+    expect(CONFIRM_AUDIENCE_MAX).toBe(20);
+    expect(ok(confirmAudienceSchema, { kind: 'everyone' })).toBe(true);
+    expect(ok(confirmAudienceSchema, people(UID))).toBe(true);
+    expect(ok(confirmAudienceSchema, people(...Array.from({ length: 20 }, (_, n) => uid(n))))).toBe(
+      true,
+    );
+    expect(ok(confirmAudienceSchema, people(...Array.from({ length: 21 }, (_, n) => uid(n))))).toBe(
+      false,
+    );
+    expect(ok(confirmAudienceSchema, people())).toBe(false);
+    expect(ok(confirmAudienceSchema, people(UID, UID))).toBe(false);
+    expect(ok(confirmAudienceSchema, people(AUDIENCE_EVERYONE))).toBe(false);
+    expect(ok(confirmAudienceSchema, people('a/b'))).toBe(false);
+    expect(ok(confirmAudienceSchema, { kind: 'everyone', uids: [UID] })).toBe(false);
+    expect(ok(confirmAudienceSchema, { kind: 'team' })).toBe(false);
+  });
+
+  it('its keys: ["everyone"], or the chosen uids in order', () => {
+    expect(audienceKeysOf({ kind: 'everyone' })).toEqual(['everyone']);
+    expect(audienceKeysOf({ kind: 'people', uids: [uid(2), uid(1)] })).toEqual([uid(2), uid(1)]);
+  });
+
+  it('a request carries audience, its keys and its own ID together, or none (made before D-111)', () => {
+    expect(ok(confirmRequestDocSchema, request)).toBe(true);
+    expect(
+      ok(confirmRequestDocSchema, without(request, 'audience', 'audienceKeys', 'confirmRequestId')),
+    ).toBe(true);
+    for (const key of ['audience', 'audienceKeys', 'confirmRequestId']) {
+      expect(ok(confirmRequestDocSchema, without(request, key))).toBe(false);
+    }
+    expect(ok(confirmRequestDocSchema, without(request, 'audience', 'audienceKeys'))).toBe(false);
+    const chosen = { ...request, audience: people(uid(1), uid(2)) };
+    expect(ok(confirmRequestDocSchema, { ...chosen, audienceKeys: [uid(1), uid(2)] })).toBe(true);
+    expect(ok(confirmRequestDocSchema, { ...chosen, audienceKeys: [uid(1)] })).toBe(false);
+    expect(ok(confirmRequestDocSchema, { ...chosen, audienceKeys: ['everyone'] })).toBe(false);
+    expect(
+      ok(confirmRequestDocSchema, { ...chosen, audienceKeys: [uid(1), uid(2), 'everyone'] }),
+    ).toBe(false);
+    expect(ok(confirmRequestDocSchema, { ...request, confirmRequestId: 'a/b' })).toBe(false);
+  });
+
+  it('items never carry the audience (owner): the item schema refuses it', () => {
+    expect(ok(itemDocSchema, { ...item, audienceKeys: ['everyone'] })).toBe(false);
+    expect(ok(confirmRequestItemDocSchema, { ...answered, audienceKeys: ['everyone'] })).toBe(
+      false,
+    );
+  });
+});
+
 describe('the item fields (D-093): pendingConfirm and confirmRequestId together, or neither', () => {
   it('both, or neither', () => {
     expect(ok(itemDocSchema, item)).toBe(true);
@@ -220,15 +278,24 @@ describe('indexes (D-093, D-109)', () => {
     fieldOverrides: Array<{ collectionGroup: string; fieldPath: string; indexes: unknown[] }>;
   };
 
-  it('the Requests list: status, then newest first', () => {
+  it("the Requests list; a member's open requests and their banner sum, by audience key (D-111)", () => {
+    const audience = { fieldPath: 'audienceKeys', arrayConfig: 'CONTAINS' };
+    const open = { fieldPath: 'status', order: 'ASCENDING' };
     expect(file.indexes.filter((index) => index.collectionGroup === 'confirmRequests')).toEqual([
       {
         collectionGroup: 'confirmRequests',
         queryScope: 'COLLECTION',
-        fields: [
-          { fieldPath: 'status', order: 'ASCENDING' },
-          { fieldPath: 'createdAt', order: 'DESCENDING' },
-        ],
+        fields: [open, { fieldPath: 'createdAt', order: 'DESCENDING' }],
+      },
+      {
+        collectionGroup: 'confirmRequests',
+        queryScope: 'COLLECTION',
+        fields: [audience, open, { fieldPath: 'createdAt', order: 'DESCENDING' }],
+      },
+      {
+        collectionGroup: 'confirmRequests',
+        queryScope: 'COLLECTION',
+        fields: [audience, open, { fieldPath: 'remaining', order: 'ASCENDING' }],
       },
     ]);
   });
@@ -238,6 +305,8 @@ describe('indexes (D-093, D-109)', () => {
       file.fieldOverrides.filter((override) => override.fieldPath === 'confirmRequestId'),
     ).toEqual([{ collectionGroup: 'items', fieldPath: 'confirmRequestId', indexes: [] }]);
   });
+  // On a request, confirmRequestId keeps its automatic index: the item page filters on it with
+  // the member's audience key (D-111), merged with audienceKeys' own index.
 
   it('the request items need no index or exemption of their own (requestItems is in none)', () => {
     expect(
