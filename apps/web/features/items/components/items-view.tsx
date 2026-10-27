@@ -13,6 +13,7 @@ import { PageHeader } from '../../../components/ui/page-header';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
 import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
+import { ConfirmBanner } from '../../confirm/components/confirm-banner';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import {
@@ -102,6 +103,7 @@ export function ItemsView() {
           </Link>
         ) : null}
       </div>
+      <ConfirmBanner companyId={companyId} />
       <ItemSearch value={params.q} onSearch={onSearch} />
       {!canAdd ? <FormAlert tone="warning">{ITEMS_MESSAGES.readOnly}</FormAlert> : null}
       {notice !== null ? <FormAlert tone={notice.tone}>{notice.text}</FormAlert> : null}

@@ -59,13 +59,16 @@ export function useItem(companyId: CompanyId, id: string | null) {
       current.state === 'ready' ? { ...current, item: { ...current.item, ...change } } : current,
     );
   }, []);
-  /** Re-reads only the item document (one read), without the loading state. */
+  /**
+   * Re-reads only the item document (one read), without the loading state, and shows it as it
+   * is now: fields the server removed (an answered request's, D-109) go too.
+   */
   const refetch = useCallback(async (): Promise<ItemDoc> => {
     if (id === null) throw new Error('No item');
     const snapshot = await getDoc(doc(getDb(), 'companies', companyId, 'items', id));
     const item = itemDocSchema.parse(snapshot.data());
-    patch(item);
+    setLoaded((current) => (current.state === 'ready' ? { ...current, item } : current));
     return item;
-  }, [companyId, id, patch]);
+  }, [companyId, id]);
   return { loaded, reload: load, patch, refetch };
 }

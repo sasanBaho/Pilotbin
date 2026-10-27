@@ -15,6 +15,8 @@ export function justMade(
   itemId: string,
   uid: string,
   name: string,
+  /** The request it answered (D-109), so History labels it at once. */
+  answeredRequestId?: string,
 ): HistoryItem {
   const at = Date.now();
   return {
@@ -31,6 +33,7 @@ export function justMade(
       delta: result.delta,
       source: { type: 'manual' },
       mode,
+      ...(answeredRequestId === undefined ? {} : { confirm: { requestId: answeredRequestId } }),
       performedBy: uid,
       performedByName: name.slice(0, 80),
       requestId: '',

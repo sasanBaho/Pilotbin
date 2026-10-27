@@ -149,3 +149,41 @@ describe('stockLine (D-100)', () => {
     expect(stockLine(movement({})).codePointAt(0)).toBe(0x2212);
   });
 });
+
+describe('answers to a confirm request (D-109)', () => {
+  const answer = { confirm: { requestId: 'reqAAAAAAAAAAAAAAAA1' } };
+
+  it('"confirmed 14 box" when the count matched; "counted 11 box (was 14)" when it differed', () => {
+    expect(
+      describeMovement(
+        movement({ ...answer, mode: 'set', previousQuantity: 14, newQuantity: 14, delta: 0 }),
+      ),
+    ).toEqual({ actor: 'Bob Employee', text: 'confirmed 14 box' });
+    expect(
+      describeMovement(
+        movement({ ...answer, mode: 'set', previousQuantity: 14, newQuantity: 11, delta: -3 }),
+      ).text,
+    ).toBe('counted 11 box (was 14)');
+    expect(
+      describeMovement(
+        movement({ ...answer, mode: 'set', previousQuantity: 14, newQuantity: 16.5, delta: 2.5 }),
+      ).text,
+    ).toBe('counted 16.5 box (was 14)');
+  });
+
+  it('without confirm, the same counts keep their own words', () => {
+    expect(
+      describeMovement(movement({ mode: 'set', previousQuantity: 14, newQuantity: 11, delta: -3 }))
+        .text,
+    ).toBe('used 3 box of “Tiramisu”');
+  });
+
+  it('a correction never answers, so it is never labelled as one', () => {
+    const correction = movement({
+      source: { type: 'correction', refId: 'mv_AAAAAAAAAAAAAAAAAAAA' },
+      correctsMovementId: 'mv_AAAAAAAAAAAAAAAAAAAA',
+      delta: 1,
+    });
+    expect(describeMovement(correction).text).toBe('corrected an earlier change to “Tiramisu”');
+  });
+});

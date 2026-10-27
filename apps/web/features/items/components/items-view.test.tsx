@@ -42,6 +42,10 @@ vi.mock('../queries/use-item-list', () => ({
 vi.mock('../queries/reference-names', () => ({
   useReferenceNames: () => ({ state: 'ready', names: state.names }),
 }));
+// The banner has its own tests (it reads Firestore); here only that it is on the page.
+vi.mock('../../confirm/components/confirm-banner', () => ({
+  ConfirmBanner: () => <p data-testid="confirm-banner">The banner</p>,
+}));
 // The sheet has its own tests; here only what the row asks it for, and what it hands back.
 vi.mock('../../confirm/components/ask-confirm-sheet', () => ({
   AskConfirmSheet: ({
@@ -238,6 +242,16 @@ describe('duplicate from a row (D-098)', () => {
     cleanup();
     renderView('employee', entitlement('read_only'));
     expect(moreFor('Item 1')).toBeNull();
+  });
+});
+
+describe('the "items to confirm" banner (D-111)', () => {
+  it('is on Items for every member', () => {
+    const employee = renderView('employee');
+    expect(screen.getByTestId('confirm-banner')).toBeTruthy();
+    employee.unmount();
+    renderView('manager');
+    expect(screen.getByTestId('confirm-banner')).toBeTruthy();
   });
 });
 

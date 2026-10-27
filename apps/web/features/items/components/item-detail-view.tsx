@@ -14,7 +14,9 @@ import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
+import { memberRequestsApi } from '../../confirm/api/member-requests';
 import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
+import { useItemRequest } from '../../confirm/queries/use-item-request';
 import { CONFIRM_MESSAGES } from '../../confirm/confirm-messages';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement, MEMBER_MESSAGES } from '../../members/member-errors';
@@ -70,6 +72,8 @@ export function ItemDetailView() {
     text: string;
   } | null>(null);
   const [asking, setAsking] = useState<AskTarget | null>(null);
+  // D-111: the open request this item waits on, when it is meant for this person.
+  const itemRequest = useItemRequest(companyId, loaded.state === 'ready' ? loaded.item : null);
   const askWhyId = useId();
   const isManager = role === 'manager';
   const auth = useAuth();
@@ -150,18 +154,36 @@ export function ItemDetailView() {
                 precision: loaded.item.precision,
                 quantity: loaded.item.quantity,
               }}
-              layout={(update, status) => (
-                <StockCard item={loaded.item} update={update} status={status} />
+              layout={(update, status, confirmRow) => (
+                <StockCard item={loaded.item} update={update} status={status} below={confirmRow} />
               )}
-              onSaved={({ result, mode, note }) => {
+              request={{
+                entry: itemRequest,
+                pending: loaded.item.pendingConfirm === true,
+                answered: (movementId) => memberRequestsApi.answered(companyId, movementId),
+                timeZone: header.timeZone,
+              }}
+              onSaved={({ result, mode, note, answered }) => {
                 setNotice(null);
                 patch({ quantity: result.quantity, lowStock: result.lowStock });
                 if (result.applied) {
                   setAdded((list) => [
-                    justMade(result, mode, note, loaded.item, id ?? '', uid, myName),
+                    justMade(
+                      result,
+                      mode,
+                      note,
+                      loaded.item,
+                      id ?? '',
+                      uid,
+                      myName,
+                      answered === true ? loaded.item.confirmRequestId : undefined,
+                    ),
                     ...list,
                   ]);
                 }
+                // Answered: the item no longer waits. One read, in place, so the result stays
+                // on screen and the request row goes.
+                if (answered === true) void refetch().catch(() => undefined);
               }}
               onRefresh={async () => (await refetch()).quantity}
               onEntitlementChange={refresh}

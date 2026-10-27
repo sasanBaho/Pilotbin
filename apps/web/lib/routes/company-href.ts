@@ -12,6 +12,8 @@ const COMPANY_PAGES = {
   item: '/c/items/item/',
   newItem: '/c/items/new/',
   editItem: '/c/items/edit/',
+  /** The open confirm requests meant for this member (D-093, D-111): from the banner. */
+  toConfirm: '/c/items/confirm/',
   dashboard: '/c/dashboard/',
   members: '/c/members/',
   catalog: '/c/catalog/',

@@ -7,7 +7,12 @@ import { expectNoAxeViolations } from '../../../test-support/axe';
 const state = vi.hoisted(() => ({ adjust: vi.fn() }));
 vi.mock('../api/items-client', () => ({ adjustStock: state.adjust }));
 
-import { StockActions, type StockItem } from './stock-actions';
+import {
+  CONFIRM_ROW_MESSAGES,
+  StockActions,
+  type StockItem,
+  type StockRequest,
+} from './stock-actions';
 
 /** The item page's Update dialog (D-086, D-087), every state, with axe. */
 const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -147,6 +152,7 @@ describe('the note (D-086)', () => {
       result: result(12, 10),
       mode: 'set',
       note: 'Spilled two',
+      answered: false,
     });
     open();
     type(note(), '   ');
@@ -275,6 +281,7 @@ describe('when someone else changed it meanwhile (QUANTITY_CHANGED)', () => {
       result: result(10, 9),
       mode: 'delta',
       note: 'Shelf count',
+      answered: false,
     });
     expect(screen.getByRole('status').textContent).toBe('Used 1 box. Now 9 box.');
   });
@@ -309,5 +316,148 @@ describe('when someone else changed it meanwhile (QUANTITY_CHANGED)', () => {
     );
     expect(dialog().queryByRole('button', { name: /Apply my change/ })).toBeNull();
     expect(dialog().getByRole('button', { name: 'Keep my total' })).toBeTruthy();
+  });
+});
+
+describe('a confirm request on the item (D-093, D-109, D-111)', () => {
+  const NOW = Date.now();
+  const ts = (ms: number) => ({
+    toMillis: () => ms,
+    seconds: Math.floor(ms / 1000),
+    nanoseconds: 0,
+  });
+  const entry = {
+    id: 'reqAAAAAAAAAAAAAAAA1',
+    request: {
+      message: 'Shelf count before Friday, please.',
+      scope: { kind: 'items' },
+      itemCount: 1,
+      remaining: 1,
+      status: 'open',
+      dueAt: ts(NOW + 86_400_000),
+      createdBy: 'alice',
+      createdByName: 'Alice Manager',
+      createdAt: ts(NOW),
+      updatedAt: ts(NOW),
+    },
+  } as unknown as NonNullable<StockRequest['entry']>;
+  const answered = vi.fn<(movementId: string) => Promise<boolean>>();
+  const withRequest = (request: Partial<StockRequest> = {}) =>
+    render(
+      <StockActions
+        companyId={C}
+        item={ITEM}
+        onSaved={onSaved}
+        onRefresh={onRefresh}
+        onEntitlementChange={onEntitlementChange}
+        request={{ entry, pending: true, answered, timeZone: 'UTC', ...request }}
+      />,
+    );
+  const confirm = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Confirm 12 box/ }));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  };
+
+  beforeEach(() => {
+    answered.mockReset();
+  });
+
+  it('"Please confirm quantity": the message, who asked, when, and a 48 px Confirm', async () => {
+    const { container } = withRequest();
+    const row = screen.getByRole('group', { name: CONFIRM_ROW_MESSAGES.title });
+    expect(row.textContent).toContain('Shelf count before Friday, please.');
+    expect(row.textContent).toMatch(/From Alice Manager · Due /);
+    const button = within(row).getByRole('button', { name: /^Confirm 12 box/ });
+    expect(button.className).toContain('min-h-12');
+    await expectNoAxeViolations(container);
+  });
+
+  it('Confirm sends the quantity as a count with expectedQuantity, and says "Confirmed"', async () => {
+    state.adjust.mockResolvedValue(result(12, 12));
+    answered.mockResolvedValue(true);
+    withRequest();
+    await confirm();
+    expect(state.adjust.mock.calls[0]?.[3]).toEqual({
+      mode: 'set',
+      quantity: 12,
+      expectedQuantity: 12,
+    });
+    expect(answered).toHaveBeenCalledWith(`mv_${'A'.repeat(20)}`);
+    expect(screen.getByRole('status').textContent).toBe('Confirmed 12 box.');
+    expect(onSaved).toHaveBeenCalledWith({ result: result(12, 12), mode: 'set', answered: true });
+  });
+
+  it('the Update dialog says saving answers it; a different count says "Counted"', async () => {
+    state.adjust.mockResolvedValue(result(12, 9));
+    answered.mockResolvedValue(true);
+    withRequest();
+    open();
+    expect(dialog().getByText('Saving answers the request from Alice Manager')).toBeTruthy();
+    type(quantity(), '9');
+    await press(/^Save/);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('status').textContent).toBe('Counted 9 box (was 12).');
+  });
+
+  it('a stale pointer: the save goes through as an ordinary change, and says so', async () => {
+    state.adjust.mockResolvedValue(result(12, 11));
+    answered.mockResolvedValue(false);
+    withRequest({ entry: null });
+    expect(screen.queryByRole('group', { name: CONFIRM_ROW_MESSAGES.title })).toBeNull();
+    open();
+    expect(dialog().queryByText(/Saving answers the request/)).toBeNull();
+    type(quantity(), '11');
+    await press(/^Save/);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    // Answered, it would say "Counted 11 box (was 12)."; the movement says it wasn't.
+    expect(answered).toHaveBeenCalled();
+    expect(screen.getByRole('status').textContent).toBe('Used 1 box. Now 11 box.');
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ answered: false }));
+  });
+
+  it('nothing pending: no read of the movement at all', async () => {
+    state.adjust.mockResolvedValue(result(12, 11));
+    withRequest({ entry: null, pending: false });
+    open();
+    type(quantity(), '11');
+    await press(/^Save/);
+    expect(answered).not.toHaveBeenCalled();
+  });
+
+  it('the quantity changed meanwhile: Confirm says so and re-reads the item', async () => {
+    state.adjust.mockRejectedValue(failure('QUANTITY_CHANGED'));
+    onRefresh.mockResolvedValue(10);
+    withRequest();
+    await confirm();
+    expect(screen.getByText(CONFIRM_ROW_MESSAGES.changed)).toBeTruthy();
+    expect(onRefresh).toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('a double tap confirms once', async () => {
+    let finish: (value: AdjustStockResult) => void = () => undefined;
+    state.adjust.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    withRequest();
+    const button = screen.getByRole('button', { name: /^Confirm 12 box/ });
+    await act(async () => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+      await Promise.resolve();
+    });
+    expect(state.adjust).toHaveBeenCalledTimes(1);
+    finish(result(12, 12));
   });
 });

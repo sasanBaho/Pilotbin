@@ -22,6 +22,9 @@ vi.mock('../../confirm/components/requests-view', () => ({
     return <p>The requests view</p>;
   },
 }));
+vi.mock('../../confirm/components/confirm-banner', () => ({
+  ConfirmBanner: () => <p data-testid="confirm-banner">The banner</p>,
+}));
 vi.mock('../../company/queries/use-company-name', () => ({
   useCompanyHeader: () => ({ name: 'Acme Signs', timeZone: 'America/Toronto' }),
 }));
@@ -75,6 +78,21 @@ beforeEach(() => {
   api.loadActivityPage.mockReset();
   api.loadInviteEmails.mockReset();
   api.loadInviteEmails.mockResolvedValue(new Map());
+});
+
+describe('the "items to confirm" banner (D-111)', () => {
+  it('managers see it on Activity, in both views; employees get none of Activity', () => {
+    api.loadActivityPage.mockResolvedValue(page([]));
+    const log = renderView();
+    expect(screen.getByTestId('confirm-banner')).toBeTruthy();
+    log.unmount();
+    nav.params = new URLSearchParams({ view: 'requests' });
+    const requestsView = renderView();
+    expect(screen.getByTestId('confirm-banner')).toBeTruthy();
+    requestsView.unmount();
+    renderView('employee');
+    expect(screen.queryByTestId('confirm-banner')).toBeNull();
+  });
 });
 
 describe('the two views (D-109)', () => {

@@ -12,6 +12,12 @@ import { Icon } from '../../../components/ui/icons';
 import { ErrorIcon } from '../../../components/ui/text-field';
 import { callableErrorCode } from '../../../lib/errors/callable-error';
 import { newRequestId } from '../../../lib/ids';
+import {
+  answerNotice,
+  askedBy,
+  memberDueLine,
+  type RequestEntry,
+} from '../../confirm/member-lines';
 import { changesEntitlement } from '../../members/member-errors';
 import { adjustStock } from '../api/items-client';
 import {
@@ -42,18 +48,43 @@ export interface StockItem {
   quantity: number;
 }
 
-/** What a save did, for the page: the result, how it was sent, and the note. */
+/** What a save did, for the page: the result, how it was sent, the note, and if it answered. */
 export interface StockSaved {
   result: AdjustStockResult;
   mode: 'delta' | 'set';
   note?: string;
+  /** It answered a confirm request: its movement records `confirm` (D-109). */
+  answered?: boolean;
 }
+
+/** A confirm request on this item, meant for this person (D-111), and how to tell an answer. */
+export interface StockRequest {
+  /** The open request, or null: no "Please confirm quantity" row and no dialog line. */
+  entry: RequestEntry | null;
+  /** The item is waiting on a request (its own `pendingConfirm`): check whether a save answered. */
+  pending: boolean;
+  /** Whether the movement answered a request (it records `confirm`). */
+  answered: (movementId: string) => Promise<boolean>;
+  timeZone: string | null;
+}
+
+export const CONFIRM_ROW_MESSAGES = {
+  title: 'Please confirm quantity',
+  changed: 'The quantity changed since this page loaded. Check it, then confirm again.',
+} as const;
 
 /**
  * The item page's "Update" button (D-087): every member, on an active item in a company with
  * full access (the page decides). It opens a bottom sheet on phones and a dialog from 640 px
  * with one Quantity field. The result updates the page from the callable's answer (`onSaved`,
  * no read) and is announced in a status region that is always present.
+ *
+ * With a confirm request meant for this person (D-093, D-111), the card also shows "Please
+ * confirm quantity" with who asked, when it's due and a one-tap Confirm (the quantity as it is,
+ * sent as a count with `expectedQuantity`), and the dialog says that saving answers it. Any save
+ * by any member answers it on the server; afterwards the movement says whether it did, and the
+ * result reads "Confirmed 14 box." or "Counted 11 box (was 14)." A stale pointer saves as an
+ * ordinary change, and says so.
  */
 export function StockActions({
   companyId,
@@ -62,6 +93,7 @@ export function StockActions({
   onRefresh,
   onEntitlementChange,
   layout,
+  request,
 }: {
   companyId: CompanyId;
   item: StockItem;
@@ -73,10 +105,72 @@ export function StockActions({
    * Where the Update button and the result's status region go (the item page's stock card puts
    * the button in its row, D-099). By default, one under the other.
    */
-  layout?: (update: ReactNode, status: ReactNode) => ReactNode;
+  layout?: (update: ReactNode, status: ReactNode, confirmRow: ReactNode) => ReactNode;
+  request?: StockRequest;
 }) {
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [confirmFailure, setConfirmFailure] = useState<string | null>(null);
+  const confirmId = useRef(newRequestId());
+  const confirmSaving = useRef(false);
+
+  /** After any save: whether it answered, the words for it, then the page. */
+  async function finish(saved: StockSaved) {
+    const answered =
+      request?.pending === true && saved.result.applied
+        ? await request.answered(saved.result.movementId).catch(() => false)
+        : false;
+    setNotice(
+      answered
+        ? answerNotice(saved.result, item.unit, item.precision)
+        : resultNotice(saved.result, item.precision, item.unit),
+    );
+    onSaved({ ...saved, answered });
+  }
+
+  async function confirmNow() {
+    if (confirmSaving.current) return; // taps while saving are ignored
+    confirmSaving.current = true;
+    setConfirming(true);
+    setConfirmFailure(null);
+    setNotice('');
+    try {
+      const result = await adjustStock(
+        companyId,
+        item.id,
+        confirmId.current,
+        toCount(item.quantity, item.quantity, ''),
+      );
+      confirmId.current = newRequestId();
+      await finish({ result, mode: 'set' });
+    } catch (caught) {
+      if (callableErrorCode(caught) === 'QUANTITY_CHANGED') {
+        confirmId.current = newRequestId();
+        setConfirmFailure(CONFIRM_ROW_MESSAGES.changed);
+        await onRefresh().catch(() => undefined);
+      } else {
+        if (changesEntitlement(caught)) onEntitlementChange();
+        setConfirmFailure(adjustMessage(caught, item.name));
+      }
+    } finally {
+      confirmSaving.current = false;
+      setConfirming(false);
+    }
+  }
+
+  const entry = request?.entry ?? null;
+  const confirmRow =
+    entry === null ? null : (
+      <ConfirmRow
+        entry={entry}
+        timeZone={request?.timeZone ?? null}
+        label={`Confirm ${formatQuantity(item.quantity, item.precision)} ${item.unit}`}
+        busy={confirming}
+        failure={confirmFailure}
+        onConfirm={() => void confirmNow()}
+      />
+    );
   const update = (
     <Button
       className="sm:w-auto sm:px-8"
@@ -104,9 +198,10 @@ export function StockActions({
         <div className="flex flex-col gap-3 sm:items-start">
           {update}
           {status}
+          {confirmRow}
         </div>
       ) : (
-        layout(update, status)
+        layout(update, status, confirmRow)
       )}
       <Dialog
         open={open}
@@ -120,13 +215,14 @@ export function StockActions({
           <UpdateForm
             companyId={companyId}
             item={item}
+            answering={entry === null ? null : askedBy(entry.request)}
             onCancel={() => {
               setOpen(false);
             }}
             onDone={(saved) => {
               setOpen(false);
-              setNotice(resultNotice(saved.result, item.precision, item.unit));
-              onSaved(saved);
+              setConfirmFailure(null);
+              void finish(saved);
             }}
             onRefresh={onRefresh}
             onEntitlementChange={onEntitlementChange}
@@ -137,12 +233,59 @@ export function StockActions({
   );
 }
 
+/** "Please confirm quantity": the message, who asked, when it's due, and Confirm (D-109). */
+function ConfirmRow({
+  entry,
+  timeZone,
+  label,
+  busy,
+  failure,
+  onConfirm,
+}: {
+  entry: RequestEntry;
+  timeZone: string | null;
+  label: string;
+  busy: boolean;
+  failure: string | null;
+  onConfirm: () => void;
+}) {
+  const id = useId();
+  const due = memberDueLine(entry.request, Date.now(), timeZone);
+  const message = entry.request.message.trim();
+  return (
+    <div
+      role="group"
+      aria-labelledby={`${id}-title`}
+      className="flex flex-col gap-2 rounded-control border border-attention bg-attention-tint p-3 text-attention-tint-fg"
+    >
+      <p id={`${id}-title`} className="font-bold">
+        {CONFIRM_ROW_MESSAGES.title}
+      </p>
+      {message === '' ? null : <p className="break-words">{message}</p>}
+      <p id={`${id}-from`} className="text-sm">
+        From {askedBy(entry.request)} ·{' '}
+        <span className={due.overdue ? 'font-semibold' : undefined}>{due.text}</span>
+      </p>
+      <Button
+        className="sm:w-auto sm:self-start"
+        busy={busy}
+        aria-describedby={`${id}-from`}
+        onClick={onConfirm}
+      >
+        {busy ? 'Confirming…' : label}
+      </Button>
+      {failure === null ? null : <FormAlert tone="error">{failure}</FormAlert>}
+    </div>
+  );
+}
+
 const stepperClass =
   'inline-flex min-h-12 min-w-12 items-center justify-center rounded-control border border-border-strong bg-surface text-fg hover:bg-surface-sunken';
 
 function UpdateForm({
   companyId,
   item,
+  answering,
   onCancel,
   onDone,
   onRefresh,
@@ -150,6 +293,8 @@ function UpdateForm({
 }: {
   companyId: CompanyId;
   item: StockItem;
+  /** Who asked, when an open request meant for this person applies (D-109): saving answers it. */
+  answering: string | null;
   onCancel: () => void;
   onDone: (saved: StockSaved) => void;
   onRefresh: () => Promise<number>;
@@ -276,6 +421,11 @@ function UpdateForm({
       <p className="text-fg-muted">
         {item.name} · {formatQuantity(openedAt, precision)} {unit} in stock
       </p>
+      {answering === null ? null : (
+        <p className="rounded-control border-l-4 border-attention bg-attention-tint px-3 py-2 font-semibold text-attention-tint-fg">
+          Saving answers the request from {answering}
+        </p>
+      )}
       <div className="flex flex-col gap-1">
         <label htmlFor={id} className="text-sm font-semibold text-fg">
           Quantity

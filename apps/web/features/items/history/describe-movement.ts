@@ -33,6 +33,16 @@ export function describeMovement(
   // A change, or a count from the Update dialog (D-087: every Update is sent as a count), reads by
   // its direction. A count with no difference is a confirmation.
   if (m.source.type === 'manual') {
+    // An answer to a confirm request (D-109): its movement says so (`confirm.requestId`). Only
+    // manual changes answer; corrections never do, so they keep their own words below.
+    if (m.confirm !== undefined) {
+      return m.delta === 0
+        ? { actor, text: `confirmed ${amount(m.newQuantity)}` }
+        : {
+            actor,
+            text: `counted ${amount(m.newQuantity)} (was ${qty(m.previousQuantity)})`,
+          };
+    }
     if (m.delta < 0) return { actor, text: `used ${amount(m.delta)} of ${item}` };
     if (m.delta > 0) return { actor, text: `added ${amount(m.delta)} to ${item}` };
     return { actor, text: `confirmed ${item}: ${amount(m.newQuantity)}` };

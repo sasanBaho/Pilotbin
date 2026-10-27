@@ -12,6 +12,7 @@ import { formatDateTime } from '../../../lib/format/dates';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
+import { ConfirmBanner } from '../../confirm/components/confirm-banner';
 import { RequestsView } from '../../confirm/components/requests-view';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { loadActivityPage, loadInviteEmails } from '../api/activity-client';
@@ -45,6 +46,8 @@ export function ActivityView() {
   const tabs = <ActivityTabs companyId={companyId} view={view} />;
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      {/* D-111: the requests this manager was asked to answer, as on Items. */}
+      {role === 'manager' ? <ConfirmBanner companyId={companyId} /> : null}
       {role === 'manager' ? (
         view === 'log' ? (
           <Activity companyId={companyId} tabs={tabs} />

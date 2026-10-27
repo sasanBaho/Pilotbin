@@ -1656,3 +1656,30 @@ Your company needs a few active members for this; an employee you invited is eno
 ### 30.2 Then tell me
 
 Anything from 30.1 that looked wrong.
+
+### Result — 2026-10-27 (owner)
+- **Pushed and green; the items check:** 24 of 24 `PASS`.
+
+## 31. Confirm requests, slice 4: the members' screens (D-093, D-109, D-111)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change.**
+
+### 31.1 Set up (as the manager, a minute)
+
+From an item's row menu on Items, **Ask to confirm → Choose people →** your employee **→ Send**, for two items; then once more for a third item, to **Everyone**.
+
+### 31.2 By hand, as the employee, on a phone (and once on a desktop)
+
+1. **Items:** "3 items to confirm" sits above the search. It isn't read out when the page opens.
+2. **Tap it → To confirm:** the requests, soonest due first, each with "From <manager>", Due (or "Overdue · was due …" for an overdue one), how many items, the message. **See the items** lists them.
+3. **An item:** the stock card shows "Please confirm quantity", the message, who asked and when it's due, and **Confirm N <unit>**. Tap it: "Confirmed N <unit>."; the row goes; History says "<you> confirmed N <unit>".
+4. **Another item → Update:** the dialog says "Saving answers the request from <manager>". Save a different number: "Counted M <unit> (was N)."; History says "counted M <unit> (was N)".
+5. **Back on Items** (switch away from the app and back if it doesn't change): the count went down; at 0 the banner is gone.
+6. **As the manager:** Activity → Requests shows the answers; the manager's own banner shows only what was sent to everyone or to them (here: the third item).
+7. **A second employee, if you have one:** no banner for the two items sent only to the first; their items show no "Please confirm quantity"; the third (to everyone) does.
+8. **VoiceOver or TalkBack:** the banner reads "N items to confirm, link"; Overdue is read as words; Confirm reads with who asked and when.
+9. **Dark mode**, and no sideways scrolling on the phone.
+
+### 31.3 Then tell me
+
+Anything from 31.2 that looked wrong.
