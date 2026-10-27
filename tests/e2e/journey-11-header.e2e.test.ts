@@ -92,6 +92,18 @@ describe.each(Object.entries(VIEWPORTS))('journey 11 (header, D-105) at %s', (na
     pages.length = 0;
   });
 
+  /**
+   * The person's company list has loaded: until then the header shows the plain name and the
+   * menu only Sign out, whatever the list will hold (D-105). "My companies" appears in the menu
+   * once the list is in and not empty, so open the menu, wait for it, and close it again. On a
+   * slow runner the list can arrive well after the page (the CI failure of fe13b4b).
+   */
+  async function companiesLoaded(page: Page, account: ReturnType<Page['getByRole']>) {
+    await account.click();
+    await page.getByRole('menuitem', { name: 'My companies' }).waitFor();
+    await page.keyboard.press('Escape');
+  }
+
   /** No sideways scroll, no axe violation, and the review shots in light and dark. */
   async function checkAndShoot(page: Page, label: string) {
     for (const colorScheme of ['light', 'dark'] as const) {
@@ -109,12 +121,14 @@ describe.each(Object.entries(VIEWPORTS))('journey 11 (header, D-105) at %s', (na
     await managerWithCompany(page, site.url, `header-${name}@example.com`, 'Maple Hardware');
     const header = page.getByRole('banner');
 
-    // One company: the plain name, no switcher, no Sign out on the header itself.
+    // One company: the plain name, no switcher, no Sign out on the header itself. "No switcher"
+    // only means something once the company list is in (before it, there is never one).
     await header.getByLabel('Company: Maple Hardware').waitFor();
+    const account = header.getByRole('button', { name: 'Account: Morgan Manager' });
+    await companiesLoaded(page, account);
     expect(await header.getByRole('link').count()).toBe(0);
     expect(await header.getByText('Switch company').count()).toBe(0);
     expect(await header.getByRole('button', { name: 'Sign out' }).count()).toBe(0);
-    const account = header.getByRole('button', { name: 'Account: Morgan Manager' });
     expect(await account.getAttribute('aria-haspopup')).toBe('menu');
     expect(await account.getAttribute('aria-expanded')).toBe('false');
     // A 44 px target at least.
@@ -203,11 +217,13 @@ describe.each(Object.entries(VIEWPORTS))('journey 11 (header, D-105) at %s', (na
     await employee.getByRole('link', { name: 'Open Maple Hardware' }).click();
     await employee.waitForURL(COMPANY_URL);
 
-    // The menu: My companies and Sign out only.
+    // The menu: My companies and Sign out only, read once the company list is in (the menu
+    // offers My companies from then on; before, it holds only Sign out).
     const account = employee
       .getByRole('banner')
       .getByRole('button', { name: 'Account: Erin Employee' });
     await account.click();
+    await employee.getByRole('menuitem', { name: 'My companies' }).waitFor();
     expect(await employee.getByRole('menuitem').allInnerTexts()).toEqual([
       'My companies',
       'Sign out',

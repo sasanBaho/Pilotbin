@@ -7,5 +7,7 @@ export default defineConfig({
     testTimeout: 20_000,
     hookTimeout: 30_000,
     fileParallelism: false,
+    // Waits, after every test, for the callables it left running (a timed-out test's included).
+    setupFiles: ['support/settle-calls.setup.ts'],
   },
 });

@@ -64,6 +64,14 @@ const DAY = 86_400_000;
 const MESSAGE = "It's been a month since we updated the inks. Please confirm quantity. Thanks!";
 const codeOf = (res: CallResult) => res.body.error?.message;
 
+/**
+ * For the tests that make the first call of several functions: each first call starts a function
+ * worker in the emulator (about 0.5 s on a laptop, several seconds on the 2-core CI runner), on
+ * top of the work itself. Measured on a laptop (2026-10-26): a 200-item send 93 ms, cancelling
+ * 200 items 555 ms, a refused call 10–30 ms once warm. Generous, for these tests only.
+ */
+const COLD_CALLS_TIMEOUT_MS = 60_000;
+
 async function newItem(quantity: number, name = 'Black ink 700 ml'): Promise<string> {
   const res = await call(
     'createItem',
@@ -318,51 +326,68 @@ describe('sending (D-093, D-109)', () => {
     expect(await state()).toBe(before);
   });
 
-  it('every refusal: by code, nothing written', async () => {
-    const id = await newItem(3);
-    const archived = await newItem(1, 'Old ink');
-    await call('archiveItem', { companyId: COMPANY_A, id: archived }, actors.alice.idToken);
-    const before = await state();
-    const cases: Array<[string, Promise<CallResult>]> = [
-      ['PERMISSION_DENIED', send({ kind: 'items', itemIds: [id] }, actors.bob.idToken)],
-      ['PERMISSION_DENIED', send({ kind: 'items', itemIds: [id] }, actors.carol.idToken)],
-      ['PERMISSION_DENIED', send({ kind: 'items', itemIds: [id] }, actors.eve.idToken)],
-      ['ENTRY_NOT_FOUND', send({ kind: 'items', itemIds: ['missingAAAAAAAAAAAA1'] })],
-      ['ITEM_ARCHIVED', send({ kind: 'items', itemIds: [archived] })],
-      ['ENTRY_NOT_FOUND', send({ kind: 'category', id: 'missingAAAAAAAAAAAA1' })],
-      ['ENTRY_NOT_FOUND', send({ kind: 'location', id: 'missingAAAAAAAAAAAA1' })],
-      ['INVALID_INPUT', send({ kind: 'items', itemIds: [id, id] })],
-      ['INVALID_INPUT', send({ kind: 'items', itemIds: [] })],
-      ['INVALID_INPUT', send({ kind: 'supplier', id })],
-      ['INVALID_INPUT', send({ kind: 'items', itemIds: [id] }, undefined, { message: '' })],
-      [
-        'INVALID_INPUT',
-        send({ kind: 'items', itemIds: [id] }, undefined, { message: 'x'.repeat(301) }),
-      ],
-      ['INVALID_INPUT', send({ kind: 'items', itemIds: [id] }, undefined, { dueDays: 0 })],
-      ['INVALID_INPUT', send({ kind: 'items', itemIds: [id] }, undefined, { dueDays: 31 })],
-      ['INVALID_INPUT', send({ kind: 'items', itemIds: [id] }, undefined, { dueDays: 1.5 })],
-      ['INVALID_INPUT', send({ kind: 'items', itemIds: Array.from({ length: 201 }, () => id) })],
-      ['PERMISSION_DENIED', cancel('missingAAAAAAAAAAAA1', actors.bob.idToken)],
-      ['ENTRY_NOT_FOUND', cancel('missingAAAAAAAAAAAA1')],
-    ];
-    for (const [code, pending] of cases) expect(codeOf(await pending)).toBe(code);
-    expect(await state()).toBe(before);
-  });
+  it(
+    'every refusal: by code, nothing written',
+    async () => {
+      const id = await newItem(3);
+      const archived = await newItem(1, 'Old ink');
+      await call('archiveItem', { companyId: COMPANY_A, id: archived }, actors.alice.idToken);
+      const before = await state();
+      // One at a time: each case is a function, called in turn. Built as calls, all 18 started at
+      // once, so the emulator had to start several function workers together and one user's calls
+      // raced the per-user limiter: on the 2-core CI runner that took over 20 s (fe13b4b).
+      const cases: Array<[string, () => Promise<CallResult>]> = [
+        ['PERMISSION_DENIED', () => send({ kind: 'items', itemIds: [id] }, actors.bob.idToken)],
+        ['PERMISSION_DENIED', () => send({ kind: 'items', itemIds: [id] }, actors.carol.idToken)],
+        ['PERMISSION_DENIED', () => send({ kind: 'items', itemIds: [id] }, actors.eve.idToken)],
+        ['ENTRY_NOT_FOUND', () => send({ kind: 'items', itemIds: ['missingAAAAAAAAAAAA1'] })],
+        ['ITEM_ARCHIVED', () => send({ kind: 'items', itemIds: [archived] })],
+        ['ENTRY_NOT_FOUND', () => send({ kind: 'category', id: 'missingAAAAAAAAAAAA1' })],
+        ['ENTRY_NOT_FOUND', () => send({ kind: 'location', id: 'missingAAAAAAAAAAAA1' })],
+        ['INVALID_INPUT', () => send({ kind: 'items', itemIds: [id, id] })],
+        ['INVALID_INPUT', () => send({ kind: 'items', itemIds: [] })],
+        ['INVALID_INPUT', () => send({ kind: 'supplier', id })],
+        ['INVALID_INPUT', () => send({ kind: 'items', itemIds: [id] }, undefined, { message: '' })],
+        [
+          'INVALID_INPUT',
+          () => send({ kind: 'items', itemIds: [id] }, undefined, { message: 'x'.repeat(301) }),
+        ],
+        ['INVALID_INPUT', () => send({ kind: 'items', itemIds: [id] }, undefined, { dueDays: 0 })],
+        ['INVALID_INPUT', () => send({ kind: 'items', itemIds: [id] }, undefined, { dueDays: 31 })],
+        [
+          'INVALID_INPUT',
+          () => send({ kind: 'items', itemIds: [id] }, undefined, { dueDays: 1.5 }),
+        ],
+        [
+          'INVALID_INPUT',
+          () => send({ kind: 'items', itemIds: Array.from({ length: 201 }, () => id) }),
+        ],
+        ['PERMISSION_DENIED', () => cancel('missingAAAAAAAAAAAA1', actors.bob.idToken)],
+        ['ENTRY_NOT_FOUND', () => cancel('missingAAAAAAAAAAAA1')],
+      ];
+      for (const [code, run] of cases) expect(codeOf(await run()), code).toBe(code);
+      expect(await state()).toBe(before);
+    },
+    COLD_CALLS_TIMEOUT_MS,
+  );
 
-  it('a read-only company can neither send, cancel nor answer', async () => {
-    const id = await newItem(10);
-    const rid = await sent({ kind: 'items', itemIds: [id] });
-    await seedSubscription(env, COMPANY_A, {
-      status: 'trial_expired',
-      trialEndsAt: Timestamp.fromMillis(Date.now() - DAY),
-    });
-    const before = await state();
-    expect(codeOf(await send({ kind: 'items', itemIds: [id] }))).toBe('ENTITLEMENT_READ_ONLY');
-    expect(codeOf(await cancel(rid))).toBe('ENTITLEMENT_READ_ONLY');
-    expect(codeOf(await adjust(id, { mode: 'set', quantity: 10 }))).toBe('ENTITLEMENT_READ_ONLY');
-    expect(await state()).toBe(before);
-  });
+  it(
+    'a read-only company can neither send, cancel nor answer',
+    async () => {
+      const id = await newItem(10);
+      const rid = await sent({ kind: 'items', itemIds: [id] });
+      await seedSubscription(env, COMPANY_A, {
+        status: 'trial_expired',
+        trialEndsAt: Timestamp.fromMillis(Date.now() - DAY),
+      });
+      const before = await state();
+      expect(codeOf(await send({ kind: 'items', itemIds: [id] }))).toBe('ENTITLEMENT_READ_ONLY');
+      expect(codeOf(await cancel(rid))).toBe('ENTITLEMENT_READ_ONLY');
+      expect(codeOf(await adjust(id, { mode: 'set', quantity: 10 }))).toBe('ENTITLEMENT_READ_ONLY');
+      expect(await state()).toBe(before);
+    },
+    COLD_CALLS_TIMEOUT_MS,
+  );
 });
 
 describe('answering by an Update save (D-093, D-109)', () => {
