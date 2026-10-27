@@ -360,7 +360,7 @@ Staging **smoke suite** (post-deploy): sign-in, create item, adjust stock, read 
 
 | Stage | Checks |
 |---|---|
-| PR | install (frozen lockfile) → typecheck (strict) → lint (incl. import boundaries, no Admin SDK in `apps/web`) → unit/component → emulator start → rules tests → functions integration → concurrency (small) → import tests → build web + functions → Playwright critical paths → bundle/read-cost budgets → `pnpm audit`/secret scan |
+| PR | install (frozen lockfile) → typecheck (strict) → lint (incl. import boundaries, no Admin SDK in `apps/web`; one TypeScript project per process at a 2 GB heap, D-112) → unit/component → emulator start → rules tests → functions integration → concurrency (small) → import tests → build web + functions → Playwright critical paths → bundle/read-cost budgets → `pnpm audit`/secret scan |
 | Merge to `main` | all PR checks → deploy rules/indexes/functions to **staging** → staging smoke |
 | Release | manual approval → deploy prod → prod smoke (read-only + test company) → monitor errors/budgets |
 
