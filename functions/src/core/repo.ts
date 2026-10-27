@@ -53,3 +53,26 @@ export async function jobCompanyIds(): Promise<CompanyId[]> {
   const snapshot = await db().collection('companies').select().get();
   return snapshot.docs.map((d) => d.id).filter((id): id is CompanyId => isCompanyId(id));
 }
+
+/**
+ * Companies whose name starts at `from` and sorts before `to` (the automatic index on `name`),
+ * with their IDs checked as company IDs. For the items check's leftovers sweep only (it finds its
+ * own companies by their name, operator scripts only).
+ */
+export async function jobCompaniesNamed(
+  from: string,
+  to: string,
+): Promise<Array<{ id: CompanyId; name: unknown; createdAt: unknown }>> {
+  const snapshot = await db()
+    .collection('companies')
+    .where('name', '>=', from)
+    .where('name', '<', to)
+    .get();
+  return snapshot.docs.flatMap((d) => {
+    const id = d.id;
+    if (!isCompanyId(id)) return [];
+    const name: unknown = d.get('name');
+    const createdAt: unknown = d.get('createdAt');
+    return [{ id, name, createdAt }];
+  });
+}

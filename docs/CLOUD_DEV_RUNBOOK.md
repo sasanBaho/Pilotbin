@@ -776,6 +776,10 @@ pnpm dev:web:cloud
    node scripts/operator/dist/cloud-check-items.mjs --project pilotbin-dev
    ```
    It asks twice, without echoing, for a password for the three throwaway accounts (at least 10 characters). Use a new one; it is never stored.
+
+   **Leftovers of earlier runs (D-113).** Before its checks, it lists anything an earlier run made and couldn't delete, one `WOULD DELETE leftover company <id> (<name>)` or `WOULD DELETE leftover account <email>` line each, and deletes nothing. Only the check's own are listed: accounts named `cloud-check-<run>-manager|employee|outsider@example.com`, and companies named `Cloud check <run>`, `… a` or `… b` whose members are all accounts of that same run; each made at least two hours ago. Read the list; to delete exactly those, run again with `--sweep-leftovers` added after `--project pilotbin-dev`: it prints `DELETED leftover …` for each, then runs as usual. If it can't look, it says `leftovers not swept (…)` and runs anyway. No service-account key is used: the same credentials as §11 step 1.
+
+   **A cleanup that failed** is the last `FAIL` line, followed by `LEFT BEHIND company <id>` and `LEFT BEHIND account <email>` lines naming what this run left; the next run lists them (once two hours old).
 3. **Read the result:** one `PASS` or `FAIL` line per check, twenty-five from §32 on (twenty-four from §29, twenty-three from §26, twenty-two from §23; twenty in all at first: twelve before §14, fourteen before §16, fifteen before §17, eighteen before §20, nineteen before §21: line 18 is new there).
    1. **Setup:** App Check token, three accounts, two companies, an employee by invite.
    2. **Create:** a manager and an employee create items. Stock levels from an employee are refused with `STOCK_LEVELS_MANAGERS_ONLY`, and nothing is written.

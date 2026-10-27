@@ -22,6 +22,8 @@ export interface CheckConfig {
   apiKey: string;
   appId: string;
   projectNumber: string;
+  /** The optional flags given, from the check's own list (`flags` in guard). */
+  flags: ReadonlySet<string>;
 }
 
 /** Every guard, before any network call. `bundle` is the script's name in the usage line. */
@@ -30,9 +32,20 @@ export function guard(
   argv: readonly string[],
   env: NodeJS.ProcessEnv,
   tty: boolean,
+  /** Optional flags this check accepts after `--project <id>` (none by default), each once. */
+  flags: readonly string[] = [],
 ): CheckConfig {
-  if (argv.length !== 2 || argv[0] !== '--project') {
-    throw new Refusal(`Usage: node scripts/operator/dist/${bundle}.mjs --project ${CHECK_PROJECT}`);
+  const extra = argv.slice(2);
+  if (
+    argv.length < 2 ||
+    argv[0] !== '--project' ||
+    extra.some((flag) => !flags.includes(flag)) ||
+    new Set(extra).size !== extra.length
+  ) {
+    const optional = flags.map((flag) => ` [${flag}]`).join('');
+    throw new Refusal(
+      `Usage: node scripts/operator/dist/${bundle}.mjs --project ${CHECK_PROJECT}${optional}`,
+    );
   }
   if (argv[1] !== CHECK_PROJECT) {
     throw new Refusal(`Refusing: this check only runs against ${CHECK_PROJECT}.`);
@@ -67,7 +80,7 @@ export function guard(
   if (!tty) {
     throw new Refusal('Refusing: run this in an interactive terminal (the password is prompted).');
   }
-  return { debugToken, apiKey, appId: appId[0], projectNumber: appId[1] };
+  return { debugToken, apiKey, appId: appId[0], projectNumber: appId[1], flags: new Set(extra) };
 }
 
 /** Reads a line without echoing it. */

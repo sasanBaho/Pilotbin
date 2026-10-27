@@ -23,8 +23,11 @@
 //   apps/web/.env.cloud.local (source that file).
 // - The password for the throwaway accounts, typed at a hidden prompt (twice).
 //
-// Output: one `PASS <check>` or `FAIL <check> (<detail>)` line per check, and nothing else.
-// Details come only from scripts/lib/check-detail.mjs. Exit 0 only when every check passed.
+// Output: one `PASS <check>` or `FAIL <check> (<detail>)` line per check. Details come only from
+// scripts/lib/check-detail.mjs. Exit 0 only when every check passed. Two kinds of extra lines,
+// which do name test companies' IDs and the throwaway accounts' emails (owner, D-113): first,
+// leftovers of earlier runs (`WOULD DELETE leftover …`, or `DELETED leftover …` with
+// --sweep-leftovers); last, after a failed cleanup, what this run left (`LEFT BEHIND …`).
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -86,6 +89,8 @@ import {
   employeeLeaveVerdict,
   memberListVerdict,
 } from './member-check-rules';
+import { sweepOrList } from './check-sweep';
+import { leftBehindLines, type Leftovers } from './check-sweep-rules';
 import { countedUsageVerdict, usageVerdict } from './usage-check-rules';
 import { createdLinkVerdict, refusedVerdict } from './order-link-check-rules';
 import { Refusal } from './guards';
@@ -158,6 +163,8 @@ interface User {
 
 /** Where the run is, for an exception's detail (`exception:<step>:<kind>`). */
 let step = 'main';
+/** Deletes the leftovers it lists (runbook §13.5); without it, the run only lists them. */
+const SWEEP_FLAG = '--sweep-leftovers';
 
 async function main(): Promise<void> {
   const cfg = guard(
@@ -165,12 +172,21 @@ async function main(): Promise<void> {
     process.argv.slice(2),
     process.env,
     process.stdin.isTTY && process.stdout.isTTY,
+    [SWEEP_FLAG],
   );
   const password = await askPassword('Password for the three throwaway accounts');
 
   initializeApp({ projectId: PROJECT, credential: applicationDefault() });
   const auth = getAuth();
   const db = getFirestore();
+
+  // Leftovers of earlier runs that couldn't clean up: listed first (dry run); deleted only with
+  // --sweep-leftovers. Only this check's own, by its naming and age (check-sweep-rules.ts).
+  const sweepLines = await sweepOrList(db, auth, Date.now(), cfg.flags.has(SWEEP_FLAG), (error) =>
+    exceptionDetail('leftovers', error),
+  );
+  for (const line of sweepLines) say(line);
+
   const runId = randomUUID().slice(0, 8);
   const users: Record<'manager' | 'employee' | 'outsider', User> = {
     manager: { email: `cloud-check-${runId}-manager@example.com` },
@@ -1451,6 +1467,8 @@ async function main(): Promise<void> {
   } finally {
     let cleaned = true;
     let cleanupFailure: string | undefined;
+    // What couldn't be deleted is named, so it can be found (and swept by a later run).
+    const left: Leftovers = { companies: [], accounts: [] };
     for (const id of [companies.a, companies.b, companies.stray]) {
       if (id === undefined) continue;
       try {
@@ -1458,6 +1476,7 @@ async function main(): Promise<void> {
       } catch (error) {
         cleaned = false;
         cleanupFailure ??= exceptionDetail('cleanup', error);
+        left.companies.push({ id, name: '' });
       }
     }
     for (const user of Object.values(users)) {
@@ -1468,6 +1487,7 @@ async function main(): Promise<void> {
       } catch (error) {
         cleaned = false;
         cleanupFailure ??= exceptionDetail('cleanup', error);
+        left.accounts.push({ uid: user.uid, email: user.email });
       }
     }
     report(
@@ -1475,6 +1495,7 @@ async function main(): Promise<void> {
       cleaned,
       cleanupFailure ?? fixedDetail('unexpected-result'),
     );
+    for (const line of leftBehindLines(left)) say(line);
     process.exitCode = outcomes.every(Boolean) ? 0 : 1;
   }
 }

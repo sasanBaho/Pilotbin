@@ -204,6 +204,24 @@ describe.each(CHECKS)('%s refuses before any network use (D-069, D-081)', (CHECK
   it('without an interactive terminal (the password prompt)', async () => {
     await expectRefusal(CHECK, DEV, /interactive terminal/, VALID);
   });
+
+  // D-113: only the items check takes --sweep-leftovers, once; it gets no further than without it.
+  if (CHECK.includes('cloud-check-items')) {
+    it('--sweep-leftovers passes the argument guard (then the password prompt refuses)', async () => {
+      await expectRefusal(CHECK, [...DEV, '--sweep-leftovers'], /interactive terminal/, VALID);
+    });
+    it.each([
+      ['twice', [...DEV, '--sweep-leftovers', '--sweep-leftovers']],
+      ['before the project', ['--sweep-leftovers', ...DEV]],
+      ['beside another flag', [...DEV, '--sweep-leftovers', '--apply']],
+    ])('--sweep-leftovers %s: the usage line, which names it', async (_label, args) => {
+      await expectRefusal(CHECK, args, /--project pilotbin-dev \[--sweep-leftovers\]/, VALID);
+    });
+  } else {
+    it('refuses --sweep-leftovers (not its flag)', async () => {
+      await expectRefusal(CHECK, [...DEV, '--sweep-leftovers'], /Usage: node /, VALID);
+    });
+  }
 });
 
 describe.each(['cloud-check-trials', 'cloud-check-items', 'cloud-check-photos'])(
@@ -224,7 +242,12 @@ describe.each(['cloud-check-trials', 'cloud-check-items', 'cloud-check-photos'])
                 "say('… waiting for the ending run to log');",
               ]
             : name === 'cloud-check-items'
-              ? ["say('… waiting for integrityCheck (a minute or more)');"]
+              ? [
+                  "say('… waiting for integrityCheck (a minute or more)');",
+                  // Leftover and left-behind lines (D-113), built only by check-sweep-rules.ts.
+                  'say(line);',
+                  'say(line);',
+                ]
               : []),
         ].sort(),
       );
