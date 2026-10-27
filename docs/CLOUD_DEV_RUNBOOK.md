@@ -1531,3 +1531,7 @@ Run §13.5. It now prints **twenty-three** lines; line 21 is the confirm-request
 ### 26.4 Then tell me
 
 The items check's twenty-three lines.
+
+### Result — 2026-10-26 (owner, against `pilotbin-dev`)
+- **The web app restarted; functions deployed** (slice 2 and its follow-up, `5c78564`).
+- **The items check:** 23 of 23 `PASS` (line 21, the confirm-request flow at exactly 200 items and a 201st refused, included).
