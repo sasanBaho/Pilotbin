@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 
 import {
+  audienceKeysOf,
+  audienceNamesSnapshot,
   CONFIRM_DUE_DAYS,
   CONFIRM_REQUEST_MAX_ITEMS,
   CONFIRM_REQUEST_MAX_OPEN,
@@ -8,10 +10,12 @@ import {
   confirmRequestedEventId,
   confirmRequestItemDocSchema,
   itemDocSchema,
+  memberDocSchema,
   systemClock,
   type CancelConfirmRequestResult,
   type cancelConfirmRequestInputSchema,
   type Clock,
+  type ConfirmAudience,
   type ConfirmRequestDoc,
   type ItemDoc,
   type SendConfirmRequestResult,
@@ -29,10 +33,11 @@ import { reverifyEntitlementInTransaction } from '../../../core/entitlement';
 import { AppError } from '../../../core/errors';
 import { companyCollection } from '../../../core/repo';
 import { CONTENDED_MAX_ATTEMPTS } from '../../../core/transactions';
+import { memberRef } from '../../members/repo/members-repo';
 import {
   activeItemsIn,
   confirmRequestRef,
-  openRequests,
+  openRequestCount,
   requestItemRef,
   requestItemsOf,
 } from '../repo/confirm-repo';
@@ -86,6 +91,28 @@ function parseItem(data: unknown): ItemDoc {
   return parsed.data;
 }
 
+/**
+ * The chosen people (D-111), read inside the transaction: each must be an active member of the
+ * company, of any role; anyone else (removed, never a member, or another company's) is
+ * MEMBER_NOT_FOUND, the same code for each, so it says nothing more. A malformed member
+ * document fails closed. Returns their names, in the order chosen, for the audit snapshot.
+ */
+async function readAudience(
+  tx: Transaction,
+  context: CompanyContext,
+  audience: ConfirmAudience,
+): Promise<string[]> {
+  if (audience.kind === 'everyone') return [];
+  const snapshots = await tx.getAll(...audience.uids.map((uid) => memberRef(context, uid)));
+  return snapshots.map((snapshot) => {
+    if (!snapshot.exists) throw new AppError('MEMBER_NOT_FOUND');
+    const parsed = memberDocSchema.safeParse(snapshot.data());
+    if (!parsed.success) throw new AppError('INTERNAL', 'member_unreadable');
+    if (parsed.data.status !== 'active') throw new AppError('MEMBER_NOT_FOUND');
+    return parsed.data.displayName;
+  });
+}
+
 /** The items a send asks about: active ones, read inside the transaction. */
 async function readScope(
   tx: Transaction,
@@ -115,7 +142,8 @@ async function readScope(
 
 /**
  * sendConfirmRequest: managers only (`request_confirmations`), class `write` (a read-only or
- * blocked company can't). One transaction: the 20-open cap, the items (chosen, or a category's
+ * blocked company can't). One transaction: the audience (D-111: everyone, or 1–20 active
+ * members), the 100-open cap (a `count()`, D-110), the items (chosen, or a category's
  * or location's active items, at most 200), skipping those already in an open request (one open
  * request per item, D-093), then the request, one `requestItems` document per item, the two
  * fields on each item, the audit entry (never the message) and the one event. A retry returns
@@ -139,8 +167,10 @@ export async function sendConfirmRequest(
         return { confirmRequestId: id, created: false, itemCount: request.itemCount, skipped: 0 };
       }
 
-      const open = await tx.get(openRequests(context, CONFIRM_REQUEST_MAX_OPEN));
-      if (open.size >= CONFIRM_REQUEST_MAX_OPEN) throw new AppError('CONFIRM_LIMIT_REACHED');
+      const names = await readAudience(tx, context, input.audience);
+
+      const open = (await tx.get(openRequestCount(context))).data().count;
+      if (open >= CONFIRM_REQUEST_MAX_OPEN) throw new AppError('CONFIRM_LIMIT_REACHED');
 
       const candidates = await readScope(tx, context, input.scope);
       const fresh = candidates.filter(({ item }) => item.pendingConfirm !== true);
@@ -170,6 +200,9 @@ export async function sendConfirmRequest(
           createdByName: name,
           createdAt: now,
           updatedAt: now,
+          audience: input.audience,
+          audienceKeys: audienceKeysOf(input.audience),
+          confirmRequestId: id,
         }),
       );
       for (const { id: itemId, item } of fresh) {
@@ -189,13 +222,25 @@ export async function sendConfirmRequest(
         summary: 'Asked the team to confirm quantities',
         targetType: 'confirm_request',
         targetId: id,
-        metadata: { itemCount: fresh.length, skipped, scope: input.scope.kind, dueDays },
+        metadata: {
+          itemCount: fresh.length,
+          skipped,
+          scope: input.scope.kind,
+          dueDays,
+          // D-111: who was asked. Managers alone read audit entries (Activity), so names are
+          // fine here; never on the request, which the people asked can read.
+          audience: input.audience.kind,
+          ...(input.audience.kind === 'people'
+            ? { audienceCount: names.length, audienceNames: audienceNamesSnapshot(names) }
+            : {}),
+        },
         requestId: input.requestId,
       });
       createEvent(tx, context, confirmRequestedEventId(id), {
         type: 'stock.confirm_requested',
         dedupeKey: eventDedupeKey(id),
         payload: { confirmRequestId: id, itemCount: fresh.length, dueAtMs: dueAt.toMillis() },
+        audience: input.audience,
         createdAt: now,
         processing: 'pending',
       });

@@ -88,6 +88,7 @@ describe('AskConfirmSheet (D-093, D-109)', () => {
       C,
       expect.any(String),
       { kind: 'category', id: CATEGORY.id },
+      { kind: 'everyone' },
       'Please confirm quantity. Thanks!',
       14,
     );
@@ -141,13 +142,13 @@ describe('AskConfirmSheet (D-093, D-109)', () => {
     expect((await screen.findByRole('alert')).textContent).toMatch(/more than 200 active items/);
   });
 
-  it('the 20-open limit; a retry keeps its request ID; a read-only refusal re-reads the access', async () => {
+  it('the 100-open limit; a retry keeps its request ID; a read-only refusal re-reads the access', async () => {
     api.sendConfirmRequest
       .mockRejectedValueOnce(failure('CONFIRM_LIMIT_REACHED'))
       .mockRejectedValueOnce(failure('ENTITLEMENT_READ_ONLY'));
     const { onEntitlementChange } = renderSheet();
     await send();
-    expect((await screen.findByRole('alert')).textContent).toMatch(/already 20 open requests/);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/already 100 open requests/);
     await send();
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Your trial has ended, so requests are turned off.',

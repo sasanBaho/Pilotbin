@@ -117,6 +117,8 @@ export function AskConfirmSheet({
         companyId,
         requestId.current,
         scopeOf(target),
+        // Everyone, as the sheet says ("Asked the team…"), until slice 3b's audience picker.
+        { kind: 'everyone' },
         message,
         dueDays,
       );

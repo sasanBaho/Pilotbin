@@ -10,7 +10,8 @@
 // (over the Firestore REST API, as the app's members would read), the initial stock movement,
 // the item limit under a race, refusals for an outsider and for forged ID tokens, an employee's
 // refused read of the member list (D-096), an employee's refused leaveCompany (D-102) and
-// createCompany (D-106), the confirm-request flow at exactly 200 items (D-093, D-109), adjustStock
+// createCompany (D-106), the confirm-request flow at exactly 200 items (D-093, D-109), who may
+// read a request and its sends' audience checks (D-111), adjustStock
 // from two users at once (D-083), a manager correcting an employee's change (D-091), and one
 // forced integrityCheck run that must report a drift seeded in its own company and nothing else
 // there (D-092; the job only reads). It deletes everything it made, even when a check fails.
@@ -35,6 +36,7 @@ import {
   itemListRequestSchema,
   itemQuerySpecs,
   locationDocSchema,
+  memberDocSchema,
   mergeSearchPage,
   nameKey,
   type CompanyId,
@@ -65,15 +67,19 @@ import {
 import {
   forgedTokens,
   historyQueryBody,
+  audienceByIdBody,
+  audienceListBody,
+  audienceSumBody,
   readAggregationResponse,
   readQueryResponse,
+  readSumResponse,
   runQueryBody,
   stringField,
   usageAggregationBody,
 } from './firestore-rest';
 import { historyVerdict, type HistoryRun } from './history-check-rules';
 import { deriveCompanyId } from '../features/company/service/company-id';
-import { confirmFlowVerdict } from './confirm-check-rules';
+import { audienceFlowVerdict, confirmFlowVerdict, type AudienceRead } from './confirm-check-rules';
 import {
   employeeCreateVerdict,
   employeeLeaveVerdict,
@@ -134,6 +140,8 @@ export const CHECKS = {
     'createCompany (D-106): an employee-only account is refused (PERMISSION_DENIED); no company is made',
   confirmFlow:
     'confirm requests (D-093, D-109): 201 in a location refused; exactly 200 in a category sent without touching updatedAt or version; the employee answers one; the manager cancels the rest',
+  confirmAudience:
+    "who is asked (D-111): a request to the manager only, which the employee can neither get nor list; the employee's two lists, the banner sums and the item page's query under the real indexes and rules; a removed account refused (MEMBER_NOT_FOUND), nothing written",
 
   integrity:
     'integrityCheck, forced once: reports the drift seeded in this company, nothing else here, and no company failed',
@@ -1036,6 +1044,7 @@ async function main(): Promise<void> {
           companyId: companies.a,
           requestId: randomUUID(),
           scope,
+          audience: { kind: 'everyone' },
           message: `Cloud check ${runId}: please confirm quantity.`,
         });
 
@@ -1127,6 +1136,159 @@ async function main(): Promise<void> {
         answered: answer,
         cancelled: cancelledRes,
       };
+      return responseDetail(responses[verdict.response]);
+    });
+
+    // D-111: one request to the manager alone and one to everyone, each about one item seeded as
+    // line 21 seeds them (quantity 0, no movement). A removed account is the member document a
+    // removal leaves (status 'removed'), seeded for the outsider: no new account is needed.
+    await check(CHECKS.confirmAudience, async () => {
+      if (!createdOk || users.employee.uid === undefined || users.outsider.uid === undefined) {
+        return notRun;
+      }
+      const company = companies.a as CompanyId;
+      const manager = users.manager.uid ?? '';
+      const employeeToken = users.employee.idToken ?? '';
+      const seededAt = Timestamp.now();
+      const [forManager, forEveryone] = ['M', 'E'].map((tag) =>
+        `aud${tag}${runId}`.padEnd(20, 'Q').slice(0, 20),
+      ) as [string, string];
+      const writer = db.bulkWriter();
+      for (const id of [forManager, forEveryone]) {
+        const name = `Audience item ${id.slice(3, 4)}`;
+        void writer.set(
+          jobCompanyCollection(company, 'items').doc(id),
+          itemDocSchema.parse({
+            name,
+            nameLower: nameKey(name),
+            categoryId: null,
+            supplierId: null,
+            locationId: null,
+            custom: {},
+            unit: 'each',
+            precision: 0,
+            quantity: 0,
+            minQuantity: null,
+            lowStock: false,
+            status: 'active',
+            procurement: { state: 'none' },
+            createdAt: seededAt,
+            createdBy: manager,
+            createdByName: 'Cloud check',
+            updatedAt: seededAt,
+            updatedBy: manager,
+            version: 1,
+          }),
+        );
+      }
+      const removedUid = users.outsider.uid;
+      void writer.set(
+        jobCompanyCollection(company, 'members').doc(removedUid),
+        memberDocSchema.parse({
+          uid: removedUid,
+          email: users.outsider.email,
+          displayName: 'Cloud check removed',
+          role: 'employee',
+          status: 'removed',
+          joinedAt: seededAt,
+          invitedBy: manager,
+          removedAt: seededAt,
+          removedBy: manager,
+        }),
+      );
+      await writer.close();
+
+      const requests = () => companyA().collection('confirmRequests');
+      const send = (itemId: string, audience: Record<string, unknown>) =>
+        call('sendConfirmRequest', users.manager, {
+          companyId: companies.a,
+          requestId: randomUUID(),
+          scope: { kind: 'items', itemIds: [itemId] },
+          audience,
+          message: `Cloud check ${runId}: please confirm quantity.`,
+        });
+      const idOf = (res: Response) =>
+        (res.body.result as { confirmRequestId?: string | null } | undefined)?.confirmRequestId ??
+        '';
+
+      const managerRes = await send(forManager, { kind: 'people', uids: [manager] });
+      const everyoneRes = await send(forEveryone, { kind: 'everyone' });
+      const managerRid = idOf(managerRes);
+      const everyoneRid = idOf(everyoneRes);
+      const stored = managerRid !== '' && (await requests().doc(managerRid).get()).data();
+      const storedOk =
+        stored !== false &&
+        stored !== undefined &&
+        JSON.stringify(stored['audience']) ===
+          JSON.stringify({ kind: 'people', uids: [manager] }) &&
+        JSON.stringify(stored['audienceKeys']) === JSON.stringify([manager]) &&
+        stored['confirmRequestId'] === managerRid;
+
+      const requestsBefore = (await requests().count().get()).data().count;
+      const removedRes = await send(forManager, { kind: 'people', uids: [removedUid] });
+      const wroteAnything = (await requests().count().get()).data().count !== requestsBefore;
+
+      const asEmployee = (path: string, body?: Record<string, unknown>) =>
+        fetch(`${FIRESTORE}/${companyPath(companies.a)}${path}`, {
+          method: body === undefined ? 'GET' : 'POST',
+          headers: {
+            Authorization: `Bearer ${employeeToken}`,
+            'X-Firebase-AppCheck': appCheck,
+            'Content-Type': 'application/json',
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        });
+      const list = async (body: Record<string, unknown>): Promise<AudienceRead> => {
+        const res = await asEmployee(':runQuery', body);
+        const outcome = readQueryResponse(res.status, await res.json().catch(() => ({})));
+        return outcome.kind === 'ok' ? { kind: 'ok', ids: outcome.docs.map((d) => d.id) } : outcome;
+      };
+      const sum = async (key: string): Promise<AudienceRead> => {
+        const res = await asEmployee(':runAggregationQuery', audienceSumBody(key));
+        return readSumResponse(res.status, await res.json().catch(() => ({})));
+      };
+      const employeeUid = users.employee.uid;
+      const flow = {
+        toManager: {
+          status: managerRes.status,
+          code: managerRes.body.error?.message,
+          id: managerRid,
+        },
+        toEveryone: {
+          status: everyoneRes.status,
+          code: everyoneRes.body.error?.message,
+          id: everyoneRid,
+        },
+        stored: storedOk,
+        removed: { status: removedRes.status, code: removedRes.body.error?.message, wroteAnything },
+        employeeGet:
+          managerRid === '' ? 0 : (await asEmployee(`/confirmRequests/${managerRid}`)).status,
+        listEveryone: await list(audienceListBody('everyone')),
+        listMine: await list(audienceListBody(employeeUid)),
+        sumEveryone: await sum('everyone'),
+        sumMine: await sum(employeeUid),
+        itemPage: await list(
+          audienceByIdBody('everyone', managerRid === '' ? 'missingAAAAAAAAAAAA1' : managerRid),
+        ),
+      };
+
+      // Leave nothing open for later runs: cancel both (the cleanup deletes the company anyway).
+      for (const rid of [managerRid, everyoneRid]) {
+        if (rid !== '') {
+          await call('cancelConfirmRequest', users.manager, {
+            companyId: companies.a,
+            requestId: randomUUID(),
+            confirmRequestId: rid,
+          });
+        }
+      }
+
+      const verdict = audienceFlowVerdict(flow);
+      if (verdict === true) return true;
+      if ('label' in verdict) return fixedDetail(verdict.label);
+      if ('count' in verdict) return countDetail(verdict.count, verdict.value);
+      if ('httpStatus' in verdict) return countDetail('httpStatus', verdict.httpStatus);
+      const responses = { toManager: managerRes, toEveryone: everyoneRes, removed: removedRes };
       return responseDetail(responses[verdict.response]);
     });
 

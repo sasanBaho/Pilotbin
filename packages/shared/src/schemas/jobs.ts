@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { boundedMetadataSchema, requestIdSchema, timestampSchema } from './common';
 import { boundedTextSchema } from './company-profile';
+import { confirmAudienceSchema } from './confirm-requests';
 import { SUBSCRIPTION_STATUSES } from './documents';
 import { companyIdSchema } from './ids';
 
@@ -24,14 +25,24 @@ export type EventType = (typeof EVENT_TYPES)[number];
 export const EVENT_MAX_AGE_HOURS = 24;
 
 /** companies/{cid}/events/{eventId} — DATABASE_SCHEMA §3.19. Deterministic IDs. */
-export const eventDocSchema = z.strictObject({
-  type: z.enum(EVENT_TYPES),
-  dedupeKey: z.string().regex(/^[a-z0-9_]{1,120}$/),
-  payload: boundedMetadataSchema,
-  createdAt: timestampSchema,
-  processing: z.enum(['pending', 'done', 'failed']),
-  processedAt: timestampSchema.optional(),
-});
+export const eventDocSchema = z
+  .strictObject({
+    type: z.enum(EVENT_TYPES),
+    dedupeKey: z.string().regex(/^[a-z0-9_]{1,120}$/),
+    payload: boundedMetadataSchema,
+    /**
+     * Who a `stock.confirm_requested` event is for (D-111), so the dispatcher notifies only them
+     * (everyone active, or the chosen uids). Only on that type; absent on its events from before
+     * D-111. Not in `payload`: its values are single scalars.
+     */
+    audience: confirmAudienceSchema.optional(),
+    createdAt: timestampSchema,
+    processing: z.enum(['pending', 'done', 'failed']),
+    processedAt: timestampSchema.optional(),
+  })
+  .refine((e) => e.audience === undefined || e.type === 'stock.confirm_requested', {
+    error: 'Only a confirm request event names an audience (D-111).',
+  });
 export type EventDoc = z.infer<typeof eventDocSchema>;
 
 /** One event per trial end: a second sweep of the same expiry finds it and writes nothing. */

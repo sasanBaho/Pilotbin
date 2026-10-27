@@ -117,6 +117,87 @@ export function usageAggregationBody(itemId: string, from: number, to: number) {
   };
 }
 
+/**
+ * A member's open confirm requests for one audience key (D-111), as the app asks: the key, open,
+ * newest first, one page of 25 (the index `audienceKeys CONTAINS, status, createdAt desc`).
+ */
+export function audienceListBody(key: string): Record<string, unknown> {
+  return {
+    structuredQuery: {
+      from: [{ collectionId: 'confirmRequests' }],
+      where: audienceWhere(key, ['status', 'open']),
+      orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
+      limit: 25,
+    },
+  };
+}
+
+/** The banner (D-111): the sum of `remaining` over a member's open requests for one key. */
+export function audienceSumBody(key: string): Record<string, unknown> {
+  return {
+    structuredAggregationQuery: {
+      structuredQuery: {
+        from: [{ collectionId: 'confirmRequests' }],
+        where: audienceWhere(key, ['status', 'open']),
+      },
+      aggregations: [{ alias: 'remaining', sum: { field: { fieldPath: 'remaining' } } }],
+    },
+  };
+}
+
+/** The item page (D-111): its request by the stored `confirmRequestId`, for one key. */
+export function audienceByIdBody(key: string, confirmRequestId: string): Record<string, unknown> {
+  return {
+    structuredQuery: {
+      from: [{ collectionId: 'confirmRequests' }],
+      where: audienceWhere(key, ['confirmRequestId', confirmRequestId]),
+    },
+  };
+}
+
+function audienceWhere(key: string, [field, equals]: [string, string]) {
+  return {
+    compositeFilter: {
+      op: 'AND',
+      filters: [
+        {
+          fieldFilter: {
+            field: { fieldPath: 'audienceKeys' },
+            op: 'ARRAY_CONTAINS',
+            value: { stringValue: key },
+          },
+        },
+        {
+          fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: equals } },
+        },
+      ],
+    },
+  };
+}
+
+/** Reads a one-sum `runAggregationQuery` response (alias `remaining`), or why there is none. */
+export function readSumResponse(
+  status: number,
+  body: unknown,
+):
+  | { kind: 'sum'; value: number }
+  | { kind: 'index-building' }
+  | { kind: 'index-missing' }
+  | { kind: 'refused'; status: number } {
+  const asQuery = readQueryResponse(status, body);
+  if (asQuery.kind !== 'ok') return asQuery;
+  const parts: unknown[] = Array.isArray(body) ? body : [body];
+  const field = parts
+    .map(
+      (p) =>
+        (p as { result?: { aggregateFields?: Record<string, Record<string, unknown>> } } | null)
+          ?.result?.aggregateFields?.['remaining'],
+    )
+    .find((f) => f !== undefined);
+  if (field === undefined) return { kind: 'refused', status };
+  return { kind: 'sum', value: Number(field['integerValue'] ?? field['doubleValue'] ?? 0) };
+}
+
 export type AggregationOutcome =
   | { kind: 'ok'; sums: Record<(typeof USAGE_FIELDS)[number], number> }
   | { kind: 'index-building' }

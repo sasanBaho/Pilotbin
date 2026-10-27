@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AUDIENCE_EVERYONE,
+  AUDIENCE_NAMES_MAX,
   audienceKeysOf,
+  audienceNamesSnapshot,
   CONFIRM_AUDIENCE_MAX,
   confirmAudienceSchema,
   CONFIRM_DUE_DAYS,
@@ -33,7 +35,7 @@ const without = (value: object, ...keys: string[]) =>
 describe('confirm requests (D-093, D-109)', () => {
   it("the owner's numbers (D-109), pinned as written, not through the constants", () => {
     expect([CONFIRM_MESSAGE_MAX, CONFIRM_REQUEST_MAX_ITEMS, CONFIRM_REQUEST_MAX_OPEN]).toEqual([
-      300, 200, 20,
+      300, 200, 100,
     ]);
     expect(CONFIRM_DUE_DAYS).toEqual({ default: 7, min: 1, max: 30 });
     expect(ok(confirmRequestDocSchema, { ...request, message: 'x'.repeat(300) })).toBe(true);
@@ -198,6 +200,25 @@ describe('the audience (D-111): on the request only', () => {
     expect(ok(confirmRequestDocSchema, { ...request, confirmRequestId: 'a/b' })).toBe(false);
   });
 
+  it('the names snapshot: all of them when they fit in 500 characters; else as many as fit and "+N"', () => {
+    expect(AUDIENCE_NAMES_MAX).toBe(500);
+    expect(audienceNamesSnapshot(['Bob Employee', 'Erin Lee'])).toBe('Bob Employee, Erin Lee');
+    const long = Array.from(
+      { length: 20 },
+      (_, n) => `${String(n).padStart(2, '0')}${'n'.repeat(78)}`,
+    );
+    const all = long.join(', ');
+    expect(all.length).toBeGreaterThan(500);
+    const snapshot = audienceNamesSnapshot(long);
+    expect(snapshot.length).toBeLessThanOrEqual(500);
+    // 80-character names: six of them and ", " take 490, "+14" after them 494.
+    expect(snapshot).toBe(`${long.slice(0, 6).join(', ')} +14`);
+    expect(audienceNamesSnapshot(long.slice(0, 6))).toBe(long.slice(0, 6).join(', '));
+    // Exactly 500 is kept whole.
+    const exact = ['x'.repeat(248), 'y'.repeat(250)];
+    expect(audienceNamesSnapshot(exact)).toBe(exact.join(', '));
+  });
+
   it('items never carry the audience (owner): the item schema refuses it', () => {
     expect(ok(itemDocSchema, { ...item, audienceKeys: ['everyone'] })).toBe(false);
     expect(ok(confirmRequestItemDocSchema, { ...answered, audienceKeys: ['everyone'] })).toBe(
@@ -327,11 +348,19 @@ describe("the callables' inputs (slice 2)", () => {
   const base = {
     companyId: '0123456789abcdef0123456789abcdef',
     requestId: '8f14e45f-ceea-467a-9575-0a0a0a0a0a0a',
+    audience: { kind: 'everyone' },
     message: 'Please confirm quantity.',
   };
   const id = 'itemAAAAAAAAAAAAAAA1';
   const send = (extra: Record<string, unknown>) =>
     sendConfirmRequestInputSchema.safeParse({ ...base, ...extra }).success;
+
+  it('the audience is required (D-111): everyone, or 1–20 people', () => {
+    const scope = { kind: 'items', itemIds: [id] };
+    expect(send({ scope, audience: { kind: 'people', uids: [UID] } })).toBe(true);
+    expect(send({ scope, audience: undefined })).toBe(false);
+    expect(send({ scope, audience: { kind: 'people', uids: [] } })).toBe(false);
+  });
 
   it('chosen items (1–200, no repeats), or a category or location', () => {
     expect(send({ scope: { kind: 'items', itemIds: [id] } })).toBe(true);

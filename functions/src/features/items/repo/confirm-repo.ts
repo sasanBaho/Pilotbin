@@ -1,4 +1,10 @@
-import type { CollectionReference, DocumentReference, Query } from 'firebase-admin/firestore';
+import type {
+  AggregateField,
+  AggregateQuery,
+  CollectionReference,
+  DocumentReference,
+  Query,
+} from 'firebase-admin/firestore';
 
 import type { CompanyContext } from '../../../core/company-context';
 import { companyCollection } from '../../../core/repo';
@@ -21,9 +27,14 @@ export function requestItemRef(
   return requestItemsOf(context, id).doc(itemId);
 }
 
-/** The company's open requests, for the 20-open cap (one more than the cap is enough to know). */
-export function openRequests(context: CompanyContext, limit: number): Query {
-  return companyCollection(context, 'confirmRequests').where('status', '==', 'open').limit(limit);
+/**
+ * How many requests of the company are open, for the 100-open cap (D-110): one `count()`, read
+ * inside the send transaction (1 read per 1,000 index entries, not one per request).
+ */
+export function openRequestCount(
+  context: CompanyContext,
+): AggregateQuery<{ count: AggregateField<number> }> {
+  return companyCollection(context, 'confirmRequests').where('status', '==', 'open').count();
 }
 
 /**

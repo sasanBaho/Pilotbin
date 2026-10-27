@@ -41,6 +41,23 @@ describe('events', () => {
     const event = validDocs['companies/{cid}/events/{eventId}'];
     expect(eventDocSchema.safeParse({ ...event, type: 'trial.ending' }).success).toBe(false);
   });
+  it('only a confirm request event names an audience (D-111), and a valid one', () => {
+    const event = validDocs['companies/{cid}/events/{eventId}'];
+    const confirm = {
+      ...event,
+      type: 'stock.confirm_requested',
+      dedupeKey: 'confirm_requested_x',
+      payload: { confirmRequestId: 'reqAAAAAAAAAAAAAAAA1', itemCount: 1, dueAtMs: 1 },
+    };
+    const ok = (value: unknown) => eventDocSchema.safeParse(value).success;
+    expect(ok({ ...confirm, audience: { kind: 'everyone' } })).toBe(true);
+    expect(
+      ok({ ...confirm, audience: { kind: 'people', uids: ['bobUidAAAAAAAAAAAAAAAAAAAAA'] } }),
+    ).toBe(true);
+    expect(ok(confirm)).toBe(true); // before D-111
+    expect(ok({ ...confirm, audience: { kind: 'people', uids: [] } })).toBe(false);
+    expect(ok({ ...event, audience: { kind: 'everyone' } })).toBe(false);
+  });
 });
 
 describe('operator audit entries', () => {

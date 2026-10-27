@@ -306,6 +306,7 @@ const REFERENCE_OPERATIONS: Operation[] = [
       companyId,
       requestId: crypto.randomUUID(),
       scope: { kind: 'items', itemIds: [UNKNOWN_ENTRY] },
+      audience: { kind: 'everyone' },
       message: 'Isolation',
     }),
     ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),

@@ -60,7 +60,7 @@ describe('sendErrorText (D-109)', () => {
 
   it('the 20-open limit says so in words', () => {
     expect(CONFIRM_MESSAGES.limit).toBe(
-      'There are already 20 open requests. Cancel one, or wait until some are answered, before sending another.',
+      'There are already 100 open requests. Cancel one, or wait until some are answered, before sending another.',
     );
   });
 });

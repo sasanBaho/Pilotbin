@@ -150,6 +150,8 @@ export const FIXED_LABELS = Object.freeze([
   'items-touched',
   'not-answered',
   'not-cancelled',
+  // Who is asked (D-111).
+  'wrong-audience',
 ]);
 
 /** What a value outside the allowlist turns into. */
@@ -215,6 +217,7 @@ export const EXCEPTION_STEPS = Object.freeze([
   'leave',
   'employee-create',
   'confirm-flow',
+  'confirm-audience',
   'integrity',
   // Photos (D-094).
   'upload-app-check',

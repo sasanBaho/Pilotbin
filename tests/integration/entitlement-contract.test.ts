@@ -143,6 +143,7 @@ const INPUTS: Record<string, () => unknown> = {
     companyId: COMPANY_A,
     requestId: crypto.randomUUID(),
     scope: { kind: 'items', itemIds: ['contractEntry0000001'] },
+    audience: { kind: 'everyone' },
     message: 'Please confirm quantity.',
   }),
   cancelConfirmRequest: () => ({

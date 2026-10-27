@@ -10,9 +10,12 @@ import { autoIdSchema } from './inventory';
  * check the stock of some items. Server-written only; members read them (Security Rules).
  */
 
-/** The owner's numbers (D-109): per request, open per company, and the due date in days. */
+/**
+ * The owner's numbers (D-109): per request, open per company (100 since D-110, when a request
+ * could be sent from a single item's row), and the due date in days.
+ */
 export const CONFIRM_REQUEST_MAX_ITEMS = 200;
-export const CONFIRM_REQUEST_MAX_OPEN = 20;
+export const CONFIRM_REQUEST_MAX_OPEN = 100;
 export const CONFIRM_DUE_DAYS = { default: 7, min: 1, max: 30 } as const;
 
 /** The manager's message: plain single-line text, 1–300 characters (the note's rules, D-086). */
@@ -70,6 +73,29 @@ export type ConfirmAudience = z.infer<typeof confirmAudienceSchema>;
  */
 export function audienceKeysOf(audience: ConfirmAudience): string[] {
   return audience.kind === 'everyone' ? [AUDIENCE_EVERYONE] : [...audience.uids];
+}
+
+/** The longest names snapshot an audit entry keeps (D-111; the metadata string limit). */
+export const AUDIENCE_NAMES_MAX = 500;
+
+/**
+ * The chosen people's names for the audit entry (D-111): "Bob Employee, Erin Lee", in the order
+ * chosen; when they don't all fit in 500 characters, as many as fit and "+N" for the rest. A
+ * snapshot: renaming someone later doesn't change it. Managers only read it (Activity).
+ */
+export function audienceNamesSnapshot(names: readonly string[]): string {
+  const all = names.join(', ');
+  if (all.length <= AUDIENCE_NAMES_MAX) return all;
+  let shown = 0;
+  let text = '';
+  for (const name of names) {
+    const next = shown === 0 ? name : `${text}, ${name}`;
+    const rest = names.length - shown - 1;
+    if (`${next} +${String(rest)}`.length > AUDIENCE_NAMES_MAX) break;
+    text = next;
+    shown += 1;
+  }
+  return `${text}${shown === 0 ? '' : ' '}+${String(names.length - shown)}`;
 }
 
 /**
@@ -200,6 +226,8 @@ export const sendConfirmRequestInputSchema = z.strictObject({
   companyId: companyIdSchema,
   requestId: requestIdSchema,
   scope: sendConfirmScopeSchema,
+  /** Who is asked (D-111): everyone, or 1–20 active members of the company, any role. */
+  audience: confirmAudienceSchema,
   message: confirmMessageSchema,
   dueDays: z.number().int().min(CONFIRM_DUE_DAYS.min).max(CONFIRM_DUE_DAYS.max).optional(),
 });

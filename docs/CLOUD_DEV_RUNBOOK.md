@@ -752,6 +752,7 @@ pnpm dev:web:cloud
     - an employee's `leaveCompany` refused (D-102), from §22 on;
     - an employee-only account's `createCompany` refused (D-106), from §23 on;
     - the confirm-request flow at exactly 200 items, and a 201st refused (D-093, D-109), from §26 on;
+    - who is asked (D-111), from §29 on: a request to the manager alone, which the employee can neither get nor list; the employee's two lists, the banner's sums and the item page's query under the real rules and indexes; a removed account refused (`MEMBER_NOT_FOUND`);
     - one forced `integrityCheck` run (D-092), from §14 on.
   - **Cleanup:** deletes everything it made, even when a check fails.
 - **How long:** about one to two minutes; from §14 on, about three to ten, because it waits for the integrity run.
@@ -774,7 +775,7 @@ pnpm dev:web:cloud
    node scripts/operator/dist/cloud-check-items.mjs --project pilotbin-dev
    ```
    It asks twice, without echoing, for a password for the three throwaway accounts (at least 10 characters). Use a new one; it is never stored.
-3. **Read the result:** one `PASS` or `FAIL` line per check, twenty in all (twelve before §14, fourteen before §16, fifteen before §17, eighteen before §20, nineteen before §21: line 18 is new there).
+3. **Read the result:** one `PASS` or `FAIL` line per check, twenty-four from §29 on (twenty-three from §26, twenty-two from §23; twenty in all at first: twelve before §14, fourteen before §16, fifteen before §17, eighteen before §20, nineteen before §21: line 18 is new there).
    1. **Setup:** App Check token, three accounts, two companies, an employee by invite.
    2. **Create:** a manager and an employee create items. Stock levels from an employee are refused with `STOCK_LEVELS_MANAGERS_ONLY`, and nothing is written.
    3. **SKU clash:** a live SKU is `SKU_TAKEN`, and an archived one `SKU_TAKEN_ARCHIVED`, in any case.
@@ -1594,3 +1595,37 @@ Run §13.5. No line changes in this slice; it must stay 23 of 23 `PASS`.
 ### 28.5 Then tell me
 
 The probe's lines (before and after), the index count, and the items check.
+
+### Result — 2026-10-27 (owner, against `pilotbin-dev`)
+- **The probe:** all OK. **Rules and indexes deployed:** 49 READY.
+- **The items check:** 23 of 23 `PASS`.
+
+## 29. Confirm requests, slice 2b: who is asked, on the server (D-110, D-111)
+
+Functions and the web app; **no rules, index or data change** (slice 2a shipped those). Run from the repo root after the commit is pushed; credentials as in §11 step 1.
+
+### 29.1 First, cancel the open dev requests
+
+Requests made before this have no audience: after this slice nobody but managers can read them, so close them first. As a manager of each company that has any, in the app: **Activity → Requests**, open each **Open** or **Overdue** request, **Cancel request**, and confirm. Its items stop waiting; answers already given stay. Done and cancelled ones can stay (managers see them as "Everyone").
+
+### 29.2 Functions, then the web app straight after
+
+```bash
+pnpm exec firebase deploy --project dev --only functions
+```
+- **Changed:** `sendConfirmRequest` now requires who is asked (everyone, or 1–20 active members; anyone else is `MEMBER_NOT_FOUND`), writes it on the request with the request's own ID, allows **100** open requests (was 20), and puts the audience in its audit entry and event.
+- **App Engine or deletion prompts:** answer **No**, and tell me.
+
+Then restart `pnpm dev:web:cloud` on the new tree (§3) **right away**: the old web app sends no audience, which the new function refuses, and the old function refuses the new app's. Don't send a request between the two. The sheet still says "Asked the team…": the app sends to everyone until slice 3b's picker.
+
+### 29.3 The items check
+
+Run §13.5. It now prints **twenty-four** lines; line 22 is new: one request to the manager alone and one to everyone, then, as the employee, the manager-only request refused, the two open-request lists, the banner's two sums and the item page's query under the real rules and indexes, and a send naming a removed account (a member document the check seeds for the outsider, status `removed`) refused with `MEMBER_NOT_FOUND`. Line 21 now sends to everyone. A `PERMISSION_DENIED` or `INVALID_INPUT` on a send there most likely means the old functions are still deployed.
+
+### 29.4 By hand (a minute)
+
+As a manager: **Ask to confirm** on a category; it sends ("Asked the team to confirm N items."); **Activity → Log** shows it as before; **Activity → Requests** shows it Open. Cancel it.
+
+### 29.5 Then tell me
+
+The items check's twenty-four lines, and anything from 29.4 that looked wrong.

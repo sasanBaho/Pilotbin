@@ -1,7 +1,16 @@
 import { itemListRequestSchema, itemQuerySpecs, type ItemQuerySpec } from '@pilotbin/shared';
 import { describe, expect, it } from 'vitest';
 
-import { forgedTokens, readQueryResponse, runQueryBody, stringField } from './firestore-rest';
+import {
+  audienceByIdBody,
+  audienceListBody,
+  audienceSumBody,
+  forgedTokens,
+  readQueryResponse,
+  readSumResponse,
+  runQueryBody,
+  stringField,
+} from './firestore-rest';
 
 /** The items cloud check's REST reads (D-081, runbook §13), without the cloud. */
 const spec = (request: Record<string, unknown>): [ItemQuerySpec, ...ItemQuerySpec[]] => {
@@ -132,6 +141,81 @@ describe('readQueryResponse', () => {
       }),
     ).toEqual({ kind: 'refused', status: 400 });
     expect(readQueryResponse(500, {})).toEqual({ kind: 'refused', status: 500 });
+  });
+});
+
+describe('the audience reads (D-111)', () => {
+  const where = (body: Record<string, unknown>) =>
+    JSON.stringify((body['structuredQuery'] as Record<string, unknown>)['where']);
+
+  it("a member's open list: their key, open, newest first, 25", () => {
+    const body = audienceListBody('everyone');
+    expect(body).toEqual({
+      structuredQuery: {
+        from: [{ collectionId: 'confirmRequests' }],
+        where: {
+          compositeFilter: {
+            op: 'AND',
+            filters: [
+              {
+                fieldFilter: {
+                  field: { fieldPath: 'audienceKeys' },
+                  op: 'ARRAY_CONTAINS',
+                  value: { stringValue: 'everyone' },
+                },
+              },
+              {
+                fieldFilter: {
+                  field: { fieldPath: 'status' },
+                  op: 'EQUAL',
+                  value: { stringValue: 'open' },
+                },
+              },
+            ],
+          },
+        },
+        orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
+        limit: 25,
+      },
+    });
+  });
+
+  it('the banner sums remaining over the same filters; the item page filters on the stored ID', () => {
+    const sum = audienceSumBody('uidB') as {
+      structuredAggregationQuery: {
+        structuredQuery: Record<string, unknown>;
+        aggregations: unknown;
+      };
+    };
+    expect(JSON.stringify(sum.structuredAggregationQuery.structuredQuery['where'])).toBe(
+      where(audienceListBody('uidB')),
+    );
+    expect(sum.structuredAggregationQuery.aggregations).toEqual([
+      { alias: 'remaining', sum: { field: { fieldPath: 'remaining' } } },
+    ]);
+    const byId = where(audienceByIdBody('uidB', 'reqAAAAAAAAAAAAAAAA1'));
+    expect(byId).toContain('"fieldPath":"confirmRequestId"');
+    expect(byId).toContain('"stringValue":"reqAAAAAAAAAAAAAAAA1"');
+    expect(byId).not.toContain('__name__');
+  });
+
+  it('reads a sum, an index still building or missing, and a refusal', () => {
+    expect(
+      readSumResponse(200, [{ result: { aggregateFields: { remaining: { integerValue: '3' } } } }]),
+    ).toEqual({
+      kind: 'sum',
+      value: 3,
+    });
+    expect(
+      readSumResponse(400, [
+        { error: { status: 'FAILED_PRECONDITION', message: 'The query requires an index.' } },
+      ]),
+    ).toEqual({ kind: 'index-missing' });
+    expect(readSumResponse(403, [{ error: { status: 'PERMISSION_DENIED' } }])).toEqual({
+      kind: 'refused',
+      status: 403,
+    });
+    expect(readSumResponse(200, [{}])).toEqual({ kind: 'refused', status: 200 });
   });
 });
 

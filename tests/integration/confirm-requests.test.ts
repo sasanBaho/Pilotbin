@@ -96,6 +96,7 @@ async function newItem(quantity: number, name = 'Black ink 700 ml'): Promise<str
   return (res.body.result as { id: string }).id;
 }
 
+const EVERYONE = { kind: 'everyone' };
 const send = (
   scope: Record<string, unknown>,
   token: string = actors.alice.idToken,
@@ -103,12 +104,22 @@ const send = (
 ) =>
   call(
     'sendConfirmRequest',
-    { companyId: COMPANY_A, requestId: crypto.randomUUID(), scope, message: MESSAGE, ...extra },
+    {
+      companyId: COMPANY_A,
+      requestId: crypto.randomUUID(),
+      scope,
+      audience: EVERYONE,
+      message: MESSAGE,
+      ...extra,
+    },
     token,
   );
 
-async function sent(scope: Record<string, unknown>): Promise<string> {
-  const res = await send(scope);
+async function sent(
+  scope: Record<string, unknown>,
+  extra: Record<string, unknown> = {},
+): Promise<string> {
+  const res = await send(scope, undefined, extra);
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   return (res.body.result as { confirmRequestId: string }).confirmRequestId;
 }
@@ -160,6 +171,17 @@ const state = async () =>
     ),
   );
 
+/** Open requests counted by the cap (status is all the count reads). */
+async function seedOpenRequests(count: number) {
+  await asAdmin(env, async (db) => {
+    for (let i = 0; i < count; i += 1) {
+      await setDoc(doc(db, `${A}/confirmRequests/open${String(i).padStart(16, '0')}`), {
+        status: 'open',
+      });
+    }
+  });
+}
+
 async function seedCategory(id: string, name: string) {
   await asAdmin(env, async (db) => {
     await setDoc(doc(db, `${A}/categories/${id}`), { name, status: 'active' });
@@ -190,6 +212,9 @@ describe('sending (D-093, D-109)', () => {
       status: 'open',
       createdBy: actors.alice.uid,
       createdByName: 'Alice Manager',
+      audience: EVERYONE,
+      audienceKeys: ['everyone'],
+      confirmRequestId: rid,
     });
     expect(sentRequest.dueAt.toMillis() - sentRequest.createdAt.toMillis()).toBe(7 * DAY);
     expect(await requestItem(rid, id)).toEqual({
@@ -208,12 +233,12 @@ describe('sending (D-093, D-109)', () => {
       expect.objectContaining({
         action: 'confirm_request.created',
         targetId: rid,
-        metadata: { itemCount: 1, skipped: 0, scope: 'items', dueDays: 7 },
+        metadata: { itemCount: 1, skipped: 0, scope: 'items', dueDays: 7, audience: 'everyone' },
       }),
     ]);
     const events = (await adminList(`${A}/events`)).map((e) => eventDocSchema.parse(e.data));
-    expect(events.map((e) => [e.type, e.payload['confirmRequestId']])).toEqual([
-      ['stock.confirm_requested', rid],
+    expect(events.map((e) => [e.type, e.payload['confirmRequestId'], e.audience])).toEqual([
+      ['stock.confirm_requested', rid, EVERYONE],
     ]);
     expect(JSON.stringify([audit, events])).not.toContain('Please confirm');
   });
@@ -225,6 +250,7 @@ describe('sending (D-093, D-109)', () => {
       companyId: COMPANY_A,
       requestId,
       scope: { kind: 'items', itemIds: [id] },
+      audience: EVERYONE,
       message: MESSAGE,
       dueDays: 3,
     };
@@ -312,18 +338,17 @@ describe('sending (D-093, D-109)', () => {
     RACE_TIMEOUT_MS,
   );
 
-  it('20 open requests: the 21st is CONFIRM_LIMIT_REACHED and writes nothing', async () => {
+  it('100 open requests: the 101st is CONFIRM_LIMIT_REACHED and writes nothing (D-110)', async () => {
     const id = await newItem(3);
-    await asAdmin(env, async (db) => {
-      for (let i = 0; i < 20; i += 1) {
-        await setDoc(doc(db, `${A}/confirmRequests/open${String(i).padStart(16, '0')}`), {
-          status: 'open',
-        });
-      }
-    });
+    await seedOpenRequests(100);
     const before = await state();
     expect(codeOf(await send({ kind: 'items', itemIds: [id] }))).toBe('CONFIRM_LIMIT_REACHED');
     expect(await state()).toBe(before);
+    // Done and cancelled ones don't count: one fewer open, and the send goes through.
+    await asAdmin(env, async (db) => {
+      await updateDoc(doc(db, `${A}/confirmRequests/open${'0'.repeat(16)}`), { status: 'done' });
+    });
+    expect((await send({ kind: 'items', itemIds: [id] })).status).toBe(200);
   });
 
   it(
@@ -387,6 +412,134 @@ describe('sending (D-093, D-109)', () => {
       expect(await state()).toBe(before);
     },
     COLD_CALLS_TIMEOUT_MS,
+  );
+});
+
+describe('who is asked (D-111)', () => {
+  const people = (...uids: string[]) => ({ kind: 'people', uids });
+  /** The request as the app reads it, signed in as `user` (the real rules decide). */
+  const readAs = (user: TestUser, rid: string) =>
+    getDoc(
+      doc(
+        env.authenticatedContext(user.uid, { email: user.email, email_verified: true }).firestore(),
+        `${A}/confirmRequests/${rid}`,
+      ),
+    );
+
+  it('chosen people, of any role: the audience, its keys and the ID on the request; their names only in the audit entry', async () => {
+    const id = await newItem(4);
+    const audience = people(actors.bob.uid, actors.alice.uid);
+    const res = await send({ kind: 'items', itemIds: [id] }, undefined, { audience });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const rid = (res.body.result as { confirmRequestId: string }).confirmRequestId;
+    expect(await request(rid)).toMatchObject({
+      audience,
+      audienceKeys: [actors.bob.uid, actors.alice.uid],
+      confirmRequestId: rid,
+    });
+    expect(JSON.stringify(await adminRead(`${A}/confirmRequests/${rid}`))).not.toContain('Bob');
+
+    const [created] = (await adminList(`${A}/auditLog`)).filter(
+      (e) => e.data['action'] === 'confirm_request.created',
+    );
+    expect(created?.data['metadata']).toEqual({
+      itemCount: 1,
+      skipped: 0,
+      scope: 'items',
+      dueDays: 7,
+      audience: 'people',
+      audienceCount: 2,
+      audienceNames: 'Bob Employee, Alice Manager',
+    });
+    const events = (await adminList(`${A}/events`)).map((e) => eventDocSchema.parse(e.data));
+    expect(events.map((e) => e.audience)).toEqual([audience]);
+  });
+
+  it('anyone not an active member of this company is MEMBER_NOT_FOUND; a bad audience is INVALID_INPUT; nothing written', async () => {
+    const id = await newItem(4);
+    const before = await state();
+    const items = { kind: 'items', itemIds: [id] };
+    const cases: Array<[string, unknown]> = [
+      ['MEMBER_NOT_FOUND', people(actors.eve.uid)], // removed from this company
+      ['MEMBER_NOT_FOUND', people(actors.carol.uid)], // another company's manager
+      ['MEMBER_NOT_FOUND', people(actors.dave.uid)], // in no company
+      ['MEMBER_NOT_FOUND', people(actors.bob.uid, 'unknownUidAAAAAAAAAAAAAAAAAA')],
+      ['INVALID_INPUT', people()],
+      ['INVALID_INPUT', people(actors.bob.uid, actors.bob.uid)],
+      ['INVALID_INPUT', people('everyone')],
+      [
+        'INVALID_INPUT',
+        people(...Array.from({ length: 21 }, (_, n) => `user${String(n).padStart(24, '0')}`)),
+      ],
+      ['INVALID_INPUT', { kind: 'team' }],
+      ['INVALID_INPUT', undefined],
+    ];
+    for (const [code, audience] of cases) {
+      expect(codeOf(await send(items, undefined, { audience })), JSON.stringify(audience)).toBe(
+        code,
+      );
+    }
+    expect(await state()).toBe(before);
+  });
+
+  it("someone outside the audience can't read the request, but their Update still answers it", async () => {
+    const id = await newItem(6);
+    const rid = await sent(
+      { kind: 'items', itemIds: [id] },
+      { audience: people(actors.alice.uid) },
+    );
+    await expect(readAs(actors.bob, rid)).rejects.toMatchObject({ code: 'permission-denied' });
+    expect((await readAs(actors.alice, rid)).exists()).toBe(true);
+
+    expect((await adjust(id, { mode: 'set', quantity: 6, expectedQuantity: 6 })).status).toBe(200);
+    expect(await request(rid)).toMatchObject({ status: 'done', remaining: 0 });
+    expect(await requestItem(rid, id)).toMatchObject({
+      status: 'answered',
+      answeredBy: actors.bob.uid,
+    });
+  });
+
+  it(
+    'answers and new sends at once: every call succeeds, and the open count stays exact (D-110)',
+    async () => {
+      // Each answer closes a request (writes it) while each send counts the open ones.
+      const answered = await Promise.all(
+        [1, 2, 3, 4, 5].map((n) => newItem(2, `Answered ${String(n)}`)),
+      );
+      const fresh = await Promise.all([1, 2, 3, 4, 5].map((n) => newItem(2, `New ${String(n)}`)));
+      for (const id of answered) await sent({ kind: 'items', itemIds: [id] });
+      const results = await Promise.all([
+        ...answered.map((id) => adjust(id, { mode: 'set', quantity: 2, expectedQuantity: 2 })),
+        ...fresh.map((id) => send({ kind: 'items', itemIds: [id] })),
+      ]);
+      expect(results.map((r) => r.status)).toEqual(Array.from({ length: 10 }, () => 200));
+      const statuses = (await adminList(`${A}/confirmRequests`)).map((d) => d.data['status']);
+      expect(statuses.filter((s) => s === 'done')).toHaveLength(5);
+      expect(statuses.filter((s) => s === 'open')).toHaveLength(5);
+    },
+    COLD_CALLS_TIMEOUT_MS,
+  );
+
+  it(
+    'the cap under a race: at 99 open, six managers send at once and exactly one gets through (D-110)',
+    async () => {
+      // Six managers, so the calls run side by side (one user's calls queue behind each other).
+      const ids: string[] = [];
+      for (let i = 0; i < racers.length; i += 1) ids.push(await newItem(1, `Race ${String(i)}`));
+      await seedRaceManagers(env, COMPANY_A, racers);
+      await seedOpenRequests(99);
+      const results = await Promise.all(
+        racers.map((u, i) => send({ kind: 'items', itemIds: [ids[i] ?? ''] }, u.idToken)),
+      );
+      const outcomes = results.map((r) => (r.status === 200 ? 'sent' : codeOf(r)));
+      expect(outcomes.filter((o) => o === 'sent')).toHaveLength(1);
+      expect(outcomes.filter((o) => o === 'CONFIRM_LIMIT_REACHED')).toHaveLength(racers.length - 1);
+      const open = (await adminList(`${A}/confirmRequests`)).filter(
+        (d) => d.data['status'] === 'open',
+      );
+      expect(open).toHaveLength(100);
+    },
+    RACE_TIMEOUT_MS,
   );
 });
 

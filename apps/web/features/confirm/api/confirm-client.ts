@@ -16,6 +16,7 @@ export const sendConfirmRequest = (
   companyId: CompanyId,
   requestId: string,
   scope: SendConfirmRequestInput['scope'],
+  audience: SendConfirmRequestInput['audience'],
   message: string,
   dueDays: number,
 ) =>
@@ -23,6 +24,7 @@ export const sendConfirmRequest = (
     companyId,
     requestId,
     scope,
+    audience,
     message,
     dueDays,
   });
