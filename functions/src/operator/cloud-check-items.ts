@@ -11,7 +11,8 @@
 // the item limit under a race, refusals for an outsider and for forged ID tokens, an employee's
 // refused read of the member list (D-096), an employee's refused leaveCompany (D-102) and
 // createCompany (D-106), the confirm-request flow at exactly 200 items (D-093, D-109), who may
-// read a request and its sends' audience checks (D-111), adjustStock
+// read a request and its sends' audience checks (D-111), an answer's counted part in Usage
+// (D-109), adjustStock
 // from two users at once (D-083), a manager correcting an employee's change (D-091), and one
 // forced integrityCheck run that must report a drift seeded in its own company and nothing else
 // there (D-092; the job only reads). It deletes everything it made, even when a check fails.
@@ -85,7 +86,7 @@ import {
   employeeLeaveVerdict,
   memberListVerdict,
 } from './member-check-rules';
-import { usageVerdict } from './usage-check-rules';
+import { countedUsageVerdict, usageVerdict } from './usage-check-rules';
 import { createdLinkVerdict, refusedVerdict } from './order-link-check-rules';
 import { Refusal } from './guards';
 import { integrityVerdict, parseIntegrityLogs, type IntegrityVerdict } from './integrity-runs';
@@ -142,6 +143,8 @@ export const CHECKS = {
     'confirm requests (D-093, D-109): 201 in a location refused; exactly 200 in a category sent without touching updatedAt or version; the employee answers one; the manager cancels the rest',
   confirmAudience:
     "who is asked (D-111): a request to the manager only, which the employee can neither get nor list; the employee's two lists, the banner sums and the item page's query under the real indexes and rules; a removed account refused (MEMBER_NOT_FOUND), nothing written",
+  countedUsage:
+    "Usage's counted part (D-109): an employee receives 10, then answers a request by counting 7; as the employee, Used 3 (inside it, not added), Received 10, of which counted 3 lower and none higher",
 
   integrity:
     'integrityCheck, forced once: reports the drift seeded in this company, nothing else here, and no company failed',
@@ -1290,6 +1293,94 @@ async function main(): Promise<void> {
       if ('httpStatus' in verdict) return countDetail('httpStatus', verdict.httpStatus);
       const responses = { toManager: managerRes, toEveryone: everyoneRes, removed: removedRes };
       return responseDetail(responses[verdict.response]);
+    });
+
+    // D-109: an answer's difference stays inside Used or Received, and is also its counted part.
+    // The item is seeded at 0 with no movement, as line 21's; every change after goes through
+    // the callables, so the integrity run below finds it consistent (10 - 3 = 7).
+    await check(CHECKS.countedUsage, async () => {
+      if (!createdOk || users.employee.uid === undefined) return notRun;
+      const company = companies.a as CompanyId;
+      const manager = users.manager.uid ?? '';
+      const seededAt = Timestamp.now();
+      const itemId = `cntUse${runId}`.padEnd(20, 'Q').slice(0, 20);
+      await jobCompanyCollection(company, 'items')
+        .doc(itemId)
+        .set(
+          itemDocSchema.parse({
+            name: `Counted usage ${runId}`,
+            nameLower: nameKey(`Counted usage ${runId}`),
+            categoryId: null,
+            supplierId: null,
+            locationId: null,
+            custom: {},
+            unit: 'each',
+            precision: 0,
+            quantity: 0,
+            minQuantity: null,
+            lowStock: false,
+            status: 'active',
+            procurement: { state: 'none' },
+            createdAt: seededAt,
+            createdBy: manager,
+            createdByName: 'Cloud check',
+            updatedAt: seededAt,
+            updatedBy: manager,
+            version: 1,
+          }),
+        );
+      const received = await call('adjustStock', users.employee, {
+        companyId: companies.a,
+        itemId,
+        requestId: randomUUID(),
+        mode: 'delta',
+        delta: 10,
+      });
+      const sent = await call('sendConfirmRequest', users.manager, {
+        companyId: companies.a,
+        requestId: randomUUID(),
+        scope: { kind: 'items', itemIds: [itemId] },
+        audience: { kind: 'people', uids: [users.employee.uid] },
+        message: `Cloud check ${runId}: please count it.`,
+      });
+      const rid =
+        (sent.body.result as { confirmRequestId?: string | null } | undefined)?.confirmRequestId ??
+        '';
+      const counted = await call('adjustStock', users.employee, {
+        companyId: companies.a,
+        itemId,
+        requestId: randomUUID(),
+        mode: 'set',
+        quantity: 7,
+        expectedQuantity: 10,
+      });
+      const movementId = (counted.body.result as { movementId?: string } | undefined)?.movementId;
+      const movement =
+        movementId === undefined
+          ? undefined
+          : (await jobCompanyCollection(company, 'stockMovements').doc(movementId).get()).data();
+      const res = await fetch(`${FIRESTORE}/${companyPath(companies.a)}:runAggregationQuery`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${users.employee.idToken ?? ''}`,
+          'X-Firebase-AppCheck': appCheck,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(usageAggregationBody(itemId, 0, Date.now() + 86_400_000)),
+      });
+      const verdict = countedUsageVerdict({
+        responses: [received, sent, counted],
+        answered:
+          rid !== '' &&
+          (movement?.['confirm'] as { requestId?: string } | undefined)?.requestId === rid,
+        outcome: readAggregationResponse(res.status, await res.json().catch(() => ({}))),
+        expected: { used: 3, received: 10, countedLower: 3, countedHigher: 0 },
+      });
+      if (verdict === true) return true;
+      if ('label' in verdict) return fixedDetail(verdict.label);
+      if ('count' in verdict) return countDetail(verdict.count, verdict.value);
+      if ('httpStatus' in verdict) return countDetail('httpStatus', verdict.httpStatus);
+      return responseDetail([received, sent, counted][verdict.response]);
     });
 
     // D-092: drift one item of this company on purpose, force the job once, and read its lines.

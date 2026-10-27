@@ -218,6 +218,7 @@ export const EXCEPTION_STEPS = Object.freeze([
   'employee-create',
   'confirm-flow',
   'confirm-audience',
+  'counted-usage',
   'integrity',
   // Photos (D-094).
   'upload-app-check',

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { readAggregationResponse, usageAggregationBody } from './firestore-rest';
-import { usageVerdict, type UsageExpectation } from './usage-check-rules';
+import {
+  countedUsageVerdict,
+  usageVerdict,
+  type CountedUsageFlow,
+  type UsageExpectation,
+} from './usage-check-rules';
 
 /** cloud-check-items' usage line (D-101). */
 const ok = (used: number, received: number, countedLower = 0, countedHigher = 0) =>
@@ -71,5 +76,35 @@ describe('the REST aggregation', () => {
       kind: 'refused',
       status: 403,
     });
+  });
+});
+
+/** cloud-check-items' counted-usage line (D-109). */
+describe('countedUsageVerdict', () => {
+  const PASSING: CountedUsageFlow = {
+    responses: [{ status: 200 }, { status: 200 }, { status: 200 }],
+    answered: true,
+    outcome: ok(3, 10, 3, 0),
+    expected: { used: 3, received: 10, countedLower: 3, countedHigher: 0 },
+  };
+
+  it('passes when Used holds the answer, the counted part matches, and nothing is added on top', () => {
+    expect(countedUsageVerdict(PASSING)).toBe(true);
+  });
+
+  it.each<[Partial<CountedUsageFlow>, unknown]>([
+    [{ responses: [{ status: 200 }, { status: 400 }, { status: 200 }] }, { response: 1 }],
+    [{ answered: false }, { label: 'not-answered' }],
+    [{ outcome: { kind: 'index-missing' } }, { label: 'index-missing' }],
+    [{ outcome: { kind: 'refused', status: 403 } }, { httpStatus: 403 }],
+    // The answer's difference added on top of Used, not inside it.
+    [{ outcome: ok(6, 10, 3, 0) }, { count: 'used', value: 6 }],
+    [{ outcome: ok(3, 13, 3, 0) }, { count: 'received', value: 13 }],
+    // Counted not recorded, or on the wrong side.
+    [{ outcome: ok(3, 10, 0, 0) }, { count: 'counted', value: 0 }],
+    [{ outcome: ok(3, 10, 0, 3) }, { count: 'counted', value: 0 }],
+    [{ outcome: ok(3, 10, 3, 3) }, { count: 'counted', value: 3 }],
+  ])('fails %#', (part, verdict) => {
+    expect(countedUsageVerdict({ ...PASSING, ...part })).toEqual(verdict);
   });
 });

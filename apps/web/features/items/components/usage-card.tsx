@@ -9,6 +9,8 @@ import {
   type UsagePeriod,
 } from '@pilotbin/shared';
 
+import { Fragment } from 'react';
+
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { formatShortDate } from '../../../lib/format/dates';
@@ -21,6 +23,9 @@ export const USAGE_MESSAGES = {
   from: (date: string) => `Usage counts changes from ${date}.`,
 } as const;
 
+/** The counted part of each total (D-109): countedLower is inside Used, countedHigher in Received. */
+const COUNTED = { used: 'countedLower', received: 'countedHigher' } as const;
+
 const PERIODS: Array<[UsagePeriod, string]> = [
   ['thisMonth', 'This month'],
   ['lastMonth', 'Last month'],
@@ -32,6 +37,11 @@ const PERIODS: Array<[UsagePeriod, string]> = [
  * applied in the corrected movement's period, for this month, last month and this year in the
  * company's time zone. A table at every width; two notes under it: that earlier months can
  * change with a correction, and, for an item older than usage itself, from when it counts.
+ *
+ * Under Used and under Received, "of which counted" (D-109): the part of that total that came
+ * from answering a confirm request with a different count. It is already inside the total, never
+ * added to it, and its row shows only when some period has one (a period without one shows
+ * none); it is said in words, with the same amounts as the totals.
  */
 export function UsageCard({
   companyId,
@@ -88,28 +98,54 @@ export function UsageCard({
             </tr>
           </thead>
           <tbody aria-busy={usage.state === 'loading'}>
-            {(['used', 'received'] as const).map((kind) => (
-              <tr key={kind} className="border-b border-border last:border-b-0">
-                <th scope="row" className="py-3 text-sm font-medium text-fg-muted">
-                  {kind === 'used' ? 'Used' : 'Received'}
-                </th>
-                {PERIODS.map(([period]) => (
-                  <td
-                    key={period}
-                    className="py-3 pl-2 text-right font-semibold [overflow-wrap:anywhere] text-fg tabular-nums"
-                  >
-                    {usage.state === 'ready' ? (
-                      amount(usage.totals[period][kind])
-                    ) : (
-                      <span
-                        aria-hidden="true"
-                        className="inline-block h-4 w-12 rounded bg-surface-sunken"
-                      />
-                    )}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            {(['used', 'received'] as const).map((kind) => {
+              const counted = COUNTED[kind];
+              const anyCounted =
+                usage.state === 'ready' &&
+                PERIODS.some(([period]) => usage.totals[period][counted] > 0);
+              return (
+                <Fragment key={kind}>
+                  <tr className={anyCounted ? '' : 'border-b border-border last:border-b-0'}>
+                    <th scope="row" className="py-3 text-sm font-medium text-fg-muted">
+                      {kind === 'used' ? 'Used' : 'Received'}
+                    </th>
+                    {PERIODS.map(([period]) => (
+                      <td
+                        key={period}
+                        className="py-3 pl-2 text-right font-semibold [overflow-wrap:anywhere] text-fg tabular-nums"
+                      >
+                        {usage.state === 'ready' ? (
+                          amount(usage.totals[period][kind])
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className="inline-block h-4 w-12 rounded bg-surface-sunken"
+                          />
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                  {anyCounted ? (
+                    <tr className="border-b border-border last:border-b-0">
+                      <th scope="row" className="pb-3 pl-3 text-sm font-normal text-fg-muted">
+                        of which counted
+                      </th>
+                      {PERIODS.map(([period]) => {
+                        const value = usage.totals[period][counted];
+                        return (
+                          <td
+                            key={period}
+                            className="pb-3 pl-2 text-right text-sm [overflow-wrap:anywhere] text-fg-muted tabular-nums"
+                          >
+                            {value > 0 ? amount(value) : <span className="sr-only">none</span>}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ) : null}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       )}

@@ -265,6 +265,11 @@ describe.each(Object.entries(DEVICES))(
       await row.waitFor({ state: 'hidden' });
       await staff.getByText('confirmed 14 each').first().waitFor();
       await checkAndShoot(staff, 'history-confirmed');
+      // A confirmation changes nothing: Usage has no counted line (D-109).
+      const usage = staff.getByRole('region', { name: 'Usage' });
+      await usage.getByRole('row', { name: /^Used/ }).waitFor();
+      expect(await usage.getByRole('row', { name: /^of which counted/ }).count()).toBe(0);
+      await checkAndShoot(staff, 'usage-plain');
 
       // Cyan ink: the Update dialog says saving answers it; a different count is "Counted".
       await staff.goto(`${site.url}/c/items/item/?item=${CYAN}&company=${companyId}`);
@@ -279,6 +284,16 @@ describe.each(Object.entries(DEVICES))(
       await staff.getByRole('status').filter({ hasText: 'Counted 11 each (was 14).' }).waitFor();
       await staff.getByText('counted 11 each (was 14)').first().waitFor();
       await checkAndShoot(staff, 'history-counted');
+      // Usage: Used 3 this month, of which counted 3, under Used only; not added to it (D-109).
+      const counted = staff.getByRole('region', { name: 'Usage' });
+      const countedRow = counted.getByRole('row', { name: /^of which counted/ });
+      await countedRow.waitFor();
+      expect(await countedRow.count()).toBe(1);
+      expect(
+        await counted.getByRole('row', { name: /^Used/ }).getByRole('cell').first().innerText(),
+      ).toBe('3 each');
+      expect(await countedRow.getByRole('cell').first().innerText()).toBe('3 each');
+      await checkAndShoot(staff, 'usage-counted');
       // The server agrees: that request is done.
       expect(await adminData(`companies/${companyId}/confirmRequests/${SOON}`)).toMatchObject({
         status: 'done',

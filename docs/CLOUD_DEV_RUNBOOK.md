@@ -752,6 +752,7 @@ pnpm dev:web:cloud
     - an employee's `leaveCompany` refused (D-102), from §22 on;
     - an employee-only account's `createCompany` refused (D-106), from §23 on;
     - the confirm-request flow at exactly 200 items, and a 201st refused (D-093, D-109), from §26 on;
+    - an answer's counted part in Usage (D-109), from §32 on: received 10, counted 7, as the employee Used 3 of which counted 3;
     - who is asked (D-111), from §29 on: a request to the manager alone, which the employee can neither get nor list; the employee's two lists, the banner's sums and the item page's query under the real rules and indexes; a removed account refused (`MEMBER_NOT_FOUND`);
     - one forced `integrityCheck` run (D-092), from §14 on.
   - **Cleanup:** deletes everything it made, even when a check fails.
@@ -775,7 +776,7 @@ pnpm dev:web:cloud
    node scripts/operator/dist/cloud-check-items.mjs --project pilotbin-dev
    ```
    It asks twice, without echoing, for a password for the three throwaway accounts (at least 10 characters). Use a new one; it is never stored.
-3. **Read the result:** one `PASS` or `FAIL` line per check, twenty-four from §29 on (twenty-three from §26, twenty-two from §23; twenty in all at first: twelve before §14, fourteen before §16, fifteen before §17, eighteen before §20, nineteen before §21: line 18 is new there).
+3. **Read the result:** one `PASS` or `FAIL` line per check, twenty-five from §32 on (twenty-four from §29, twenty-three from §26, twenty-two from §23; twenty in all at first: twelve before §14, fourteen before §16, fifteen before §17, eighteen before §20, nineteen before §21: line 18 is new there).
    1. **Setup:** App Check token, three accounts, two companies, an employee by invite.
    2. **Create:** a manager and an employee create items. Stock levels from an employee are refused with `STOCK_LEVELS_MANAGERS_ONLY`, and nothing is written.
    3. **SKU clash:** a live SKU is `SKU_TAKEN`, and an archived one `SKU_TAKEN_ARCHIVED`, in any case.
@@ -1683,3 +1684,28 @@ From an item's row menu on Items, **Ask to confirm → Choose people →** your 
 ### 31.3 Then tell me
 
 Anything from 31.2 that looked wrong.
+
+### Result — 2026-10-27 (owner)
+- **Pushed and green.**
+
+## 32. Confirm requests, slice 5 and the final rollout of D-093 (D-109)
+
+The web app and the cloud check; **no functions, rules, index or data change.** Run from the repo root after the commit is pushed; credentials as in §11 step 1.
+
+### 32.1 The web app
+
+Restart `pnpm dev:web:cloud` on the new tree (§3).
+
+### 32.2 The items check
+
+Run §13.5. It now prints **twenty-five** lines; line 23 is new: an item seeded at 0, the employee receives 10, the manager asks the employee to confirm it, the employee counts 7; as the employee, Usage reads Used 3 (the counted difference inside it), Received 10, of which counted 3 lower and none higher. A `FAIL` there with `counted=` most likely means the old web schema or functions; with `used=6` the answer was added on top of Used.
+
+### 32.3 By hand, on a phone and on a desktop (a minute)
+
+1. **An item you confirmed without a change** (§31): its Usage has no "of which counted".
+2. **An item answered with a different count:** under Used (a lower count) or Received (a higher one), "of which counted" with the difference, in this month and this year; Used or Received itself is unchanged by it (not added twice). Last month shows nothing on that line.
+3. "Earlier months can change when a correction is made" is still there. Dark mode; no sideways scrolling.
+
+### 32.4 D-093 is then fully rolled out
+
+Tell me the items check's twenty-five lines and anything from 32.3. Not measured (D-111): what the send's `count()` locks in production, and how fresh the banner is with a page left open.

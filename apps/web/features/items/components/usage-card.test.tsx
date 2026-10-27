@@ -186,3 +186,60 @@ describe('UsageCard', () => {
     expect(state.queries).toHaveLength(6);
   });
 });
+
+describe('of which counted (D-109)', () => {
+  const rowNames = () => screen.getAllByRole('row').map((r) => r.querySelector('th')?.textContent);
+
+  it('no counted part anywhere: no extra rows', async () => {
+    await renderCard();
+    expect(rowNames()).toEqual(['This month', 'Used', 'Received']);
+  });
+
+  it('under Used and under Received, inside the totals, only in the periods that have one', async () => {
+    state.results = [
+      // This month: an answer counted 2 lower (inside Used 3.5), another 1 higher (inside Received 5).
+      { used: 3.5, received: 5, countedLower: 2, countedHigher: 1 },
+      // Last month: an answer counted 0.5 lower only.
+      { used: 4, received: 0, countedLower: 0.5, countedHigher: 0 },
+      { used: 12.5, received: 20, countedLower: 2.5, countedHigher: 1 },
+    ];
+    const { container } = await renderCard();
+    expect(rowNames()).toEqual([
+      'This month',
+      'Used',
+      'of which counted',
+      'Received',
+      'of which counted',
+    ]);
+    const rows = screen.getAllByRole('row');
+    const cells = (i: number) =>
+      within(rows[i] as HTMLElement)
+        .getAllByRole('cell')
+        .map((c) => c.textContent);
+    // The totals are as read: the counted parts are not added to them.
+    expect(cells(1)).toEqual(['3.5 box', '4 box', '12.5 box']);
+    expect(cells(2)).toEqual(['2 box', '0.5 box', '2.5 box']);
+    expect(cells(3)).toEqual(['5 box', '0 box', '20 box']);
+    // Last month had nothing counted higher: said as "none" to a screen reader, nothing shown.
+    expect(cells(4)).toEqual(['1 box', 'none', '1 box']);
+    expect(
+      within(rows[4] as HTMLElement)
+        .getAllByRole('cell')[1]
+        ?.querySelector('.sr-only'),
+    ).not.toBeNull();
+    // The same three queries, each with the four sums (no extra query).
+    expect(state.queries).toHaveLength(3);
+    expect(screen.getByText(USAGE_MESSAGES.corrections)).toBeTruthy();
+    await expectNoAxeViolations(container);
+  });
+
+  it('only the side that has one: a counted part under Received alone', async () => {
+    state.results = [
+      { used: 1, received: 3, countedLower: 0, countedHigher: 3 },
+      { used: 0, received: 0, countedLower: 0, countedHigher: 0 },
+      { used: 1, received: 3, countedLower: 0, countedHigher: 3 },
+    ];
+    await renderCard();
+    expect(rowNames()).toEqual(['This month', 'Used', 'Received', 'of which counted']);
+  });
+});
