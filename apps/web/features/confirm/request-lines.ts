@@ -51,6 +51,30 @@ export function progressLine(request: ConfirmRequestDoc): string {
   return `${String(answered)} answered · ${String(request.remaining)} ${rest}`;
 }
 
+/** Names shown on a "To:" line before "+N" (D-111). */
+const TO_NAMES_SHOWN = 2;
+
+/**
+ * "To: Everyone", or "To: Bob Employee, Erin Lee +3" (D-111). Names come from the member list,
+ * removed members included; while it is loading, or for someone not in it, "To: 5 people" (or
+ * the names known and "+N" for the rest). A request from before D-111 has no audience: Everyone.
+ */
+export function audienceLine(
+  request: ConfirmRequestDoc,
+  names: ReadonlyMap<string, string> | null,
+): string {
+  const audience = request.audience;
+  if (audience === undefined || audience.kind === 'everyone') return 'To: Everyone';
+  const count = audience.uids.length;
+  const known = audience.uids
+    .map((uid) => names?.get(uid))
+    .filter((name): name is string => name !== undefined && name !== '');
+  if (known.length === 0) return `To: ${count === 1 ? '1 person' : `${String(count)} people`}`;
+  const shown = known.slice(0, TO_NAMES_SHOWN);
+  const rest = count - shown.length;
+  return `To: ${shown.join(', ')}${rest > 0 ? ` +${String(rest)}` : ''}`;
+}
+
 export function sentLine(request: ConfirmRequestDoc, timeZone: string | null): string {
   const by = request.createdByName === '' ? 'a manager' : request.createdByName;
   return `Sent by ${by}, ${formatShortDate(request.createdAt.toMillis(), timeZone)}`;

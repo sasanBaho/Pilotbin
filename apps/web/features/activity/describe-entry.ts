@@ -1,6 +1,7 @@
 import type { AuditEntryDoc } from '@pilotbin/shared';
 
 import { formatShortDate } from '../../lib/format/dates';
+import { askedWho } from '../confirm/confirm-messages';
 
 /**
  * One audit entry as a sentence for the Activity page (D-069 task 6). Built only from the fields
@@ -244,8 +245,10 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
   }
 
   switch (entry.action) {
-    // D-093, D-109: counts and the kind of scope only; the message is never in the entry.
+    // D-093, D-109: counts and the kind of scope only; the message is never in the entry. Who:
+    // "the team", or "3 people" when people were chosen (D-111; the names stay in the entry).
     case 'confirm_request.created': {
+      const who = askedWho(m['audience'] === 'people' ? (num(m['audienceCount']) ?? null) : null);
       const count = num(m['itemCount']);
       const skipped = num(m['skipped']);
       const where =
@@ -260,7 +263,7 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
         skipped === undefined || skipped === 0
           ? ''
           : ` (${String(skipped)} already waiting, skipped)`;
-      return { actor, text: `asked the team to confirm ${items}${where}${skippedText}` };
+      return { actor, text: `asked ${who} to confirm ${items}${where}${skippedText}` };
     }
     case 'confirm_request.cancelled': {
       const remaining = num(m['remaining']);

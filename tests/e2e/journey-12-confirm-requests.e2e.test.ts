@@ -18,7 +18,13 @@ import {
 } from '../support/emulators';
 import { seedItems } from '../support/items';
 import { guardNetwork, launchChrome } from './support/browser';
-import { axeViolations, managerWithCompany, pageWidths, reviewShot } from './support/journey';
+import {
+  axeViolations,
+  inviteAndAccept,
+  managerWithCompany,
+  pageWidths,
+  reviewShot,
+} from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
@@ -28,8 +34,11 @@ import { serveStaticSite } from './support/static-site';
  * location with 201 is refused with its count and what to do; sending the category again has
  * nothing to send. Activity's Log words the send without the message; Requests lists it; an
  * Update on one item answers it; the request shows the answer and "Waiting"; Cancel asks first
- * and leaves the answer. Read-only: Ask to confirm is shown, off, with why. Real browser, real
- * export, emulators.
+ * and leaves the answer. Read-only: Ask to confirm is shown, off, with why. Who is asked
+ * (D-111): the Items row menu for a manager, an employee, an archived item and a read-only
+ * company; the sheet's Send to (arrow keys), Choose people (search, Space, the count, the
+ * nobody-ticked refusal, 20 at most, the footer in view on a phone), the remembered people, the
+ * result, Activity's wording and the Requests "To:" line. Real browser, real export, emulators.
  */
 const DEVICES = {
   phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
@@ -293,6 +302,179 @@ describe.each(Object.entries(DEVICES))(
       for (const list of blocked) expect(list).toEqual([]);
     }, 240_000);
 
+    /** Members for the picker (D-111): seeded, as a manager reads them; Gina was removed. */
+    async function seedPeople(companyId: string, manager: string) {
+      const at = Timestamp.fromMillis(Date.UTC(2026, 9, 1));
+      const person = (uid: string, displayName: string, status = 'active', role = 'employee') => ({
+        uid,
+        email: `${displayName.toLowerCase().replace(/\W+/g, '.')}@example.com`,
+        displayName,
+        role,
+        status,
+        joinedAt: at,
+        invitedBy: manager,
+        ...(status === 'removed' ? { removedAt: at, removedBy: manager } : {}),
+      });
+      await asAdmin(env, async (db) => {
+        const people = [
+          person('bobUidAAAAAAAAAAAAAAAAAAAAA', 'Bob Employee'),
+          person('erinUidAAAAAAAAAAAAAAAAAAAA', 'Erin Lee'),
+          person('moUidAAAAAAAAAAAAAAAAAAAAAA', 'Mo Manager', 'active', 'manager'),
+          person('ginaUidAAAAAAAAAAAAAAAAAAAA', 'Gina Removed', 'removed'),
+          ...Array.from({ length: 18 }, (_, i) =>
+            person(
+              `p${String(i).padStart(2, '0')}UidAAAAAAAAAAAAAAAAAAAA`.slice(0, 28),
+              `Person ${String(i).padStart(2, '0')}`,
+            ),
+          ),
+        ];
+        for (const p of people) {
+          await setDoc(doc(db, `companies/${companyId}/members/${p.uid}`), p);
+        }
+      });
+      await seedItems(env, companyId, [
+        { id: 'oldInkAAAAAAAAAAAAAA', name: 'Old ink', status: 'archived', quantity: 0 },
+      ]);
+    }
+
+    it('who is asked (D-111): the Items row menu, Choose people, the remembered people, To:', async () => {
+      const page = await newPage();
+      const { uid, companyId } = await managerWithCompany(
+        page,
+        site.url,
+        `audience-${name}@example.com`,
+        'Harbour Signs',
+      );
+      await seedCatalog(companyId, uid);
+      await seedPeople(companyId, uid);
+      const tap = async (target: ReturnType<Page['getByRole']>) => {
+        if (name === 'phone') await target.tap();
+        else await target.click();
+      };
+
+      // The Items row menu: Ask to confirm, then Duplicate.
+      await page.goto(`${site.url}/c/items/?company=${companyId}&q=black`);
+      const more = page.getByRole('button', { name: 'More actions for Black ink' });
+      await tap(more);
+      expect(await page.getByRole('menuitem').allInnerTexts()).toEqual([
+        'Ask to confirm',
+        'Duplicate',
+      ]);
+      await menuOnScreen(page);
+      await checkAndShoot(page, 'items-menu-manager');
+      await page.getByRole('menuitem', { name: 'Ask to confirm' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Ask to confirm “Black ink”' });
+      await sheet.waitFor();
+      await sheet.getByText('This item.').waitFor();
+      expect(await sheet.getByRole('radio', { name: 'Everyone' }).isChecked()).toBe(true);
+      await checkAndShoot(page, 'sheet-everyone');
+
+      // Send to by keyboard: the arrow moves to Choose people.
+      await sheet.getByRole('radio', { name: 'Everyone' }).focus();
+      await page.keyboard.press('ArrowDown');
+      expect(await sheet.getByRole('radio', { name: 'Choose people' }).isChecked()).toBe(true);
+      const people = sheet.getByRole('list', { name: 'People to ask' });
+      await people.waitFor();
+      const counter = sheet.getByRole('status');
+      expect(await counter.innerText()).toBe('0 selected');
+      // Active members of any role, the manager too; never a removed one.
+      expect(await people.getByRole('checkbox').count()).toBe(22);
+      expect(await people.getByText('Gina Removed').count()).toBe(0);
+      await checkAndShoot(page, 'people-empty');
+
+      // Nobody ticked: refused in the sheet, nothing sent.
+      await sheet.getByRole('button', { name: 'Send' }).click();
+      await sheet
+        .getByRole('alert')
+        .filter({ hasText: 'Choose at least one person, or send to everyone.' })
+        .waitFor();
+      await checkAndShoot(page, 'people-refused');
+
+      // Search by name or email.
+      const search = sheet.getByRole('searchbox', { name: 'Find people' });
+      await search.fill('erin');
+      expect(await people.getByRole('checkbox').count()).toBe(1);
+      await checkAndShoot(page, 'people-search');
+      await search.fill('');
+
+      // Three ticked: Bob by Space from the keyboard, Erin and Mo by tap or click.
+      await people.getByRole('checkbox', { name: /^Bob Employee/ }).focus();
+      await page.keyboard.press('Space');
+      await tap(people.getByRole('checkbox', { name: /^Erin Lee/ }));
+      await tap(people.getByRole('checkbox', { name: /^Mo Manager/ }));
+      expect(await counter.innerText()).toBe('3 selected');
+      // 44 px rows; on a phone the counter and Send stay in view while the list scrolls.
+      const row = await people.getByRole('listitem').first().locator('label').boundingBox();
+      expect(row?.height ?? 0).toBeGreaterThanOrEqual(44);
+      // From the top of the sheet: the footer must be in view however far the sheet is scrolled.
+      await sheet.evaluate((dialog) => {
+        (dialog as unknown as { scrollTop: number }).scrollTop = 0;
+      });
+      const viewport = page.viewportSize();
+      for (const target of [counter, sheet.getByRole('button', { name: 'Send' })]) {
+        const box = await target.boundingBox();
+        expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(viewport?.height ?? 0);
+      }
+      await checkAndShoot(page, 'people-three');
+      await sheet.getByRole('button', { name: 'Send' }).click();
+      await sheet.waitFor({ state: 'hidden' });
+      await page.getByText('Asked 3 people to confirm 1 item.').waitFor();
+
+      // Another item: it opens on Choose people with nobody ticked; one tap brings the three back.
+      await page.goto(`${site.url}/c/items/?company=${companyId}&q=cyan`);
+      await tap(page.getByRole('button', { name: 'More actions for Cyan ink' }));
+      await page.getByRole('menuitem', { name: 'Ask to confirm' }).click();
+      const cyan = page.getByRole('dialog', { name: 'Ask to confirm “Cyan ink”' });
+      expect(await cyan.getByRole('radio', { name: 'Choose people' }).isChecked()).toBe(true);
+      expect(await cyan.getByRole('status').innerText()).toBe('0 selected');
+      await cyan.getByRole('button', { name: 'Same people as last time (3)' }).click();
+      expect(await cyan.getByRole('status').innerText()).toBe('3 selected');
+      // 20 at most: the rest turn off, and say why.
+      const boxes = cyan.getByRole('list', { name: 'People to ask' }).getByRole('checkbox');
+      for (let i = 0; (await cyan.getByRole('status').innerText()) !== '20 selected'; i += 1) {
+        const box = boxes.nth(i);
+        if (!(await box.isChecked())) await box.check();
+      }
+      await cyan.getByText('You can choose up to 20 people.').waitFor();
+      expect(await boxes.and(page.locator(':disabled')).count()).toBe(2);
+      await checkAndShoot(page, 'people-limit');
+      await cyan.getByRole('button', { name: 'Cancel' }).click();
+
+      // An archived item: Ask to confirm off, with why; no Duplicate.
+      await page.goto(`${site.url}/c/items/?company=${companyId}&show=archived`);
+      await tap(page.getByRole('button', { name: 'More actions for Old ink' }));
+      const off = page.getByRole('menuitem', { name: /Ask to confirm/ });
+      expect(await off.getAttribute('aria-disabled')).toBe('true');
+      await off.getByText('This item is archived, so nobody can be asked about it.').waitFor();
+      expect(await page.getByRole('menuitem').count()).toBe(1);
+      await menuOnScreen(page);
+      await checkAndShoot(page, 'items-menu-archived');
+      await page.keyboard.press('Escape');
+
+      // Activity says how many were asked; Requests says who, from the member list.
+      await page.goto(`${site.url}/c/activity/?company=${companyId}`);
+      await page.getByText('asked 3 people to confirm 1 item').waitFor();
+      expect(await page.locator('main').innerText()).not.toContain('Please confirm quantity');
+      await page.goto(`${site.url}/c/activity/?view=requests&company=${companyId}`);
+      const requests = page.getByRole('list', { name: 'Requests, newest first' });
+      await requests.getByText('To: Bob Employee, Erin Lee +1').waitFor();
+      await checkAndShoot(page, 'requests-to');
+
+      // An employee: Duplicate only.
+      await page.goto(`${site.url}/c/members/?company=${companyId}`);
+      const employee = await newPage();
+      await inviteAndAccept(page, employee, `staff-${name}@example.com`, 'Sam Staff');
+      await employee.getByRole('link', { name: 'Open Harbour Signs' }).click();
+      await employee.waitForURL((url) => url.pathname.startsWith('/c/'));
+      await employee.goto(`${site.url}/c/items/?company=${companyId}&q=black`);
+      await tap(employee.getByRole('button', { name: 'More actions for Black ink' }));
+      expect(await employee.getByRole('menuitem').allInnerTexts()).toEqual(['Duplicate']);
+      await menuOnScreen(employee);
+      await checkAndShoot(employee, 'items-menu-employee');
+
+      for (const list of blocked) expect(list).toEqual([]);
+    }, 300_000);
+
     it('read-only: Ask to confirm is shown, off, with why', async () => {
       const page = await newPage();
       const { uid, companyId } = await managerWithCompany(
@@ -320,6 +502,17 @@ describe.each(Object.entries(DEVICES))(
       expect(await page.getByRole('menuitem').count()).toBe(1);
       await menuOnScreen(page);
       await checkAndShoot(page, 'read-only-menu');
+
+      // The Items row menu too (D-111): Ask to confirm off, with why; no Duplicate.
+      await page.goto(`${site.url}/c/items/?company=${companyId}&q=black`);
+      await page.getByText('Your trial has ended.').first().waitFor();
+      await page.getByRole('button', { name: 'More actions for Black ink' }).click();
+      const rowAsk = page.getByRole('menuitem', { name: /Ask to confirm/ });
+      expect(await rowAsk.getAttribute('aria-disabled')).toBe('true');
+      await rowAsk.getByText('Your trial has ended, so requests are turned off.').waitFor();
+      expect(await page.getByRole('menuitem').count()).toBe(1);
+      await menuOnScreen(page);
+      await checkAndShoot(page, 'items-menu-read-only');
 
       await page.goto(`${site.url}/c/items/item/?item=ink0AAAAAAAAAAAAAAAA&company=${companyId}`);
       await page.getByText('Your trial has ended.').first().waitFor();

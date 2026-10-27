@@ -1,7 +1,14 @@
 import type { ConfirmRequestDoc, ConfirmRequestItemDoc } from '@pilotbin/shared';
 import { describe, expect, it } from 'vitest';
 
-import { dueLine, itemLine, progressLine, requestStatus, sentLine } from './request-lines';
+import {
+  audienceLine,
+  dueLine,
+  itemLine,
+  progressLine,
+  requestStatus,
+  sentLine,
+} from './request-lines';
 
 const ts = (ms: number) => ({ toMillis: () => ms, seconds: Math.floor(ms / 1000), nanoseconds: 0 });
 const NOW = Date.UTC(2026, 9, 26, 16, 0);
@@ -75,5 +82,35 @@ describe('the request lines (D-109)', () => {
         TZ,
       ),
     ).toMatch(/^12\.5 box · Bob Employee, Mon 26 Oct/);
+  });
+});
+
+describe('the "To:" line (D-111)', () => {
+  const people = (...uids: string[]) => request({ audience: { kind: 'people', uids } });
+  const names = new Map([
+    ['bob', 'Bob Employee'],
+    ['erin', 'Erin Lee'],
+    ['mo', 'Mo Manager'],
+    ['gone', 'Gina Removed'],
+  ]);
+
+  it('Everyone, also for a request from before D-111 (no audience)', () => {
+    expect(audienceLine(request({ audience: { kind: 'everyone' } }), names)).toBe('To: Everyone');
+    expect(audienceLine(request(), names)).toBe('To: Everyone');
+  });
+
+  it('two names, then "+N", in the order chosen; removed members by name too', () => {
+    expect(audienceLine(people('bob'), names)).toBe('To: Bob Employee');
+    expect(audienceLine(people('bob', 'erin'), names)).toBe('To: Bob Employee, Erin Lee');
+    expect(audienceLine(people('bob', 'erin', 'mo', 'gone', 'x'), names)).toBe(
+      'To: Bob Employee, Erin Lee +3',
+    );
+    expect(audienceLine(people('gone', 'mo'), names)).toBe('To: Gina Removed, Mo Manager');
+  });
+
+  it('while the names load, or for someone not in the list: a count', () => {
+    expect(audienceLine(people('bob', 'erin', 'mo'), null)).toBe('To: 3 people');
+    expect(audienceLine(people('bob'), null)).toBe('To: 1 person');
+    expect(audienceLine(people('unknown', 'bob'), names)).toBe('To: Bob Employee +1');
   });
 });

@@ -26,10 +26,12 @@ export function splitMembers(docs: Array<{ id: string; data: unknown }>) {
   };
 }
 
-export function useMembers(companyId: CompanyId): MembersState {
+/** The member list, live. Managers only (D-096); `enabled: false` reads nothing. */
+export function useMembers(companyId: CompanyId, enabled = true): MembersState {
   const [members, setMembers] = useState<MembersState>({ state: 'loading' });
   useEffect(() => {
     setMembers({ state: 'loading' });
+    if (!enabled) return undefined;
     let unsubscribe: (() => void) | undefined;
     try {
       unsubscribe = onSnapshot(
@@ -48,6 +50,6 @@ export function useMembers(companyId: CompanyId): MembersState {
       setMembers({ state: 'error' });
     }
     return () => unsubscribe?.();
-  }, [companyId]);
+  }, [companyId, enabled]);
   return members;
 }

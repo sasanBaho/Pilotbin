@@ -175,6 +175,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 7 (duplicate, D-098) on %s', (
     await page.keyboard.press('Enter');
     const duplicate = page.getByRole('menuitem', { name: 'Duplicate' });
     await duplicate.waitFor();
+    // A manager's menu opens on Ask to confirm (D-111); the arrow moves to Duplicate.
+    await page.locator('[role="menuitem"]:focus', { hasText: 'Ask to confirm' }).waitFor();
+    await page.keyboard.press('ArrowDown');
     await page.locator('[role="menuitem"]:focus', { hasText: 'Duplicate' }).waitFor();
     expect(await more.getAttribute('aria-expanded')).toBe('true');
     const menu = await page.getByRole('menu').boundingBox();
@@ -186,8 +189,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 7 (duplicate, D-098) on %s', (
     await page.keyboard.press('Escape');
     expect(await page.getByRole('menu').count()).toBe(0);
     await page.locator('button:focus').and(more).waitFor();
-    await page.keyboard.press('ArrowDown');
-    await duplicate.waitFor();
+    // Arrow Up opens the menu on its last item: Duplicate (after Ask to confirm, D-111).
+    await page.keyboard.press('ArrowUp');
+    await page.locator('[role="menuitem"]:focus', { hasText: 'Duplicate' }).waitFor();
     await page.keyboard.press('Enter');
 
     await page.getByRole('heading', { level: 1, name: 'Add item' }).waitFor();

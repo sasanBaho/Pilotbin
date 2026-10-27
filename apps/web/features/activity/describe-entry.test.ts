@@ -390,6 +390,39 @@ describe('items (D-075)', () => {
       entry('confirm_request.created', { itemCount: 1, skipped: 0, scope: 'items', dueDays: 7 }),
       'Alice Manager | asked the team to confirm 1 item',
     ],
+    // D-111: chosen people by count; the names snapshot stays in the entry.
+    [
+      entry('confirm_request.created', {
+        itemCount: 1,
+        skipped: 0,
+        scope: 'items',
+        dueDays: 7,
+        audience: 'people',
+        audienceCount: 3,
+        audienceNames: 'Bob Employee, Erin Lee, Mo Manager',
+      }),
+      'Alice Manager | asked 3 people to confirm 1 item',
+    ],
+    [
+      entry('confirm_request.created', {
+        itemCount: 12,
+        skipped: 0,
+        scope: 'category',
+        audience: 'people',
+        audienceCount: 1,
+        audienceNames: 'Bob Employee',
+      }),
+      'Alice Manager | asked 1 person to confirm 12 items in a category',
+    ],
+    [
+      entry('confirm_request.created', {
+        itemCount: 12,
+        skipped: 0,
+        scope: 'category',
+        audience: 'everyone',
+      }),
+      'Alice Manager | asked the team to confirm 12 items in a category',
+    ],
     [
       entry('confirm_request.created', { itemCount: 4, skipped: 3, scope: 'location', dueDays: 7 }),
       'Alice Manager | asked the team to confirm 4 items in a location (3 already waiting, skipped)',

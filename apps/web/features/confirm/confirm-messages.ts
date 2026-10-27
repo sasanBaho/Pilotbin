@@ -1,4 +1,5 @@
 import {
+  CONFIRM_AUDIENCE_MAX,
   CONFIRM_REQUEST_MAX_ITEMS,
   CONFIRM_REQUEST_MAX_OPEN,
   type SendConfirmRequestResult,
@@ -22,20 +23,38 @@ export const CONFIRM_MESSAGES = {
   nothingEmpty: (name: string) => `Nothing to send: “${name}” has no active items.`,
   nothingWaiting: 'Nothing to send: every item here is already waiting for a confirmation.',
   cancelled: 'Request cancelled. Items not answered yet are no longer waiting.',
+  // Who is asked (D-111).
+  memberGone: 'Someone you chose is no longer a member. Choose again, or send to everyone.',
+  nobodyChosen: 'Choose at least one person, or send to everyone.',
+  audienceLimit: `You can choose up to ${String(CONFIRM_AUDIENCE_MAX)} people.`,
+  peopleFailed: "We couldn't load the people. Try again, or send to everyone.",
+  hintEveryone: 'Everyone in the company sees it.',
+  hintPeople: 'Only the people you choose see it.',
   cancelFailed: "We couldn't cancel it. Check your connection and try again.",
 } as const;
 
-/** "Asked the team to confirm 12 items." plus the skipped line, or the nothing-to-send line. */
-export function sendResultText(result: SendConfirmRequestResult, name: string): string {
+/** "the team", or "3 people" / "1 person" (D-111). */
+export function askedWho(people: number | null): string {
+  if (people === null) return 'the team';
+  return people === 1 ? '1 person' : `${String(people)} people`;
+}
+
+/**
+ * "Asked the team to confirm 12 items." ("Asked 3 people…" when people were chosen, D-111), plus
+ * the skipped line, or the nothing-to-send line. `people` is null for everyone.
+ */
+export function sendResultText(
+  result: SendConfirmRequestResult,
+  name: string,
+  people: number | null = null,
+): string {
   if (result.confirmRequestId === null) {
     return result.skipped > 0
       ? CONFIRM_MESSAGES.nothingWaiting
       : CONFIRM_MESSAGES.nothingEmpty(name);
   }
-  const asked =
-    result.itemCount === 1
-      ? 'Asked the team to confirm 1 item.'
-      : `Asked the team to confirm ${String(result.itemCount)} items.`;
+  const items = result.itemCount === 1 ? '1 item' : `${String(result.itemCount)} items`;
+  const asked = `Asked ${askedWho(people)} to confirm ${items}.`;
   if (result.skipped === 0) return asked;
   const skipped =
     result.skipped === 1
@@ -57,6 +76,8 @@ export function sendErrorText(error: unknown, name: string, count: number | null
       return CONFIRM_MESSAGES.notFound;
     case 'ITEM_ARCHIVED':
       return CONFIRM_MESSAGES.archived;
+    case 'MEMBER_NOT_FOUND':
+      return CONFIRM_MESSAGES.memberGone;
     case 'ENTITLEMENT_READ_ONLY':
       return CONFIRM_MESSAGES.readOnly;
     case 'ENTITLEMENT_BLOCKED':

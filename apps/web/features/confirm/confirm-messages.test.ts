@@ -52,6 +52,7 @@ describe('sendErrorText (D-109)', () => {
     ['CONFIRM_LIMIT_REACHED', CONFIRM_MESSAGES.limit],
     ['ENTRY_NOT_FOUND', CONFIRM_MESSAGES.notFound],
     ['ITEM_ARCHIVED', CONFIRM_MESSAGES.archived],
+    ['MEMBER_NOT_FOUND', CONFIRM_MESSAGES.memberGone],
     ['ENTITLEMENT_READ_ONLY', CONFIRM_MESSAGES.readOnly],
     ['INTERNAL', CONFIRM_MESSAGES.failed],
   ])('%s → its message, never the code', (code, text) => {
@@ -62,5 +63,21 @@ describe('sendErrorText (D-109)', () => {
     expect(CONFIRM_MESSAGES.limit).toBe(
       'There are already 100 open requests. Cancel one, or wait until some are answered, before sending another.',
     );
+  });
+});
+
+describe('who was asked, in the result (D-111)', () => {
+  it('"the team" for everyone; "1 person" or "N people" when chosen', () => {
+    const r = result({ itemCount: 12, skipped: 0 });
+    expect(sendResultText(r, 'Inks')).toBe('Asked the team to confirm 12 items.');
+    expect(sendResultText(r, 'Inks', 1)).toBe('Asked 1 person to confirm 12 items.');
+    expect(sendResultText(result({ itemCount: 1, skipped: 0 }), 'Ink', 3)).toBe(
+      'Asked 3 people to confirm 1 item.',
+    );
+  });
+
+  it('the picker says its limit and its refusal in words', () => {
+    expect(CONFIRM_MESSAGES.audienceLimit).toBe('You can choose up to 20 people.');
+    expect(CONFIRM_MESSAGES.nobodyChosen).toBe('Choose at least one person, or send to everyone.');
   });
 });

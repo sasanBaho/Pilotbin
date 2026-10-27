@@ -1,5 +1,5 @@
 import type { GetEntitlementResult, ItemDoc } from '@pilotbin/shared';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../../test-support/axe';
@@ -41,6 +41,28 @@ vi.mock('../queries/use-item-list', () => ({
 }));
 vi.mock('../queries/reference-names', () => ({
   useReferenceNames: () => ({ state: 'ready', names: state.names }),
+}));
+// The sheet has its own tests; here only what the row asks it for, and what it hands back.
+vi.mock('../../confirm/components/ask-confirm-sheet', () => ({
+  AskConfirmSheet: ({
+    target,
+    onDone,
+  }: {
+    target: { kind: string; id: string; name: string } | null;
+    onDone: (text: string, tone: 'success' | 'info') => void;
+  }) =>
+    target === null ? null : (
+      <div role="dialog" aria-label={`Sheet ${target.kind} ${target.id} ${target.name}`}>
+        <button
+          type="button"
+          onClick={() => {
+            onDone('Asked 2 people to confirm 1 item.', 'success');
+          }}
+        >
+          Done
+        </button>
+      </div>
+    ),
 }));
 
 import { SEARCH_SORT_NOTE } from './item-filters';
@@ -206,14 +228,65 @@ describe('duplicate from a row (D-098)', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('no button on archived rows, or when changes are off', () => {
-    state.list = ready([listed(1), listed(2, { status: 'archived' })]);
-    const manager = renderView('manager');
-    expect(moreFor('Item 1')).toBeTruthy();
-    expect(moreFor('Item 2')).toBeNull();
-    manager.unmount();
-    renderView('manager', entitlement('read_only'));
+  it('employees: Duplicate only, and no menu when changes are off', async () => {
+    renderView('employee');
+    fireEvent.click(moreFor('Item 1') as HTMLElement);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Duplicate']);
+    cleanup();
+    renderView('employee', entitlement('read_only'));
     expect(moreFor('Item 1')).toBeNull();
+  });
+});
+
+describe('Ask to confirm from a row (D-111)', () => {
+  const moreFor = (name: string) =>
+    screen.getByRole('button', { name: `More actions for ${name}` });
+  const open = async (name: string) => {
+    fireEvent.click(moreFor(name));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    return screen.getAllByRole('menuitem');
+  };
+
+  it('managers: Ask to confirm, then Duplicate; it opens the sheet for that item, focus back on "⋯" first', async () => {
+    const { container } = renderView('manager');
+    const items = await open('Item 1');
+    expect(items.map((m) => m.textContent)).toEqual(['Ask to confirm', 'Duplicate']);
+    await expectNoAxeViolations(container);
+    fireEvent.click(items[0] as HTMLElement);
+    expect(document.activeElement).toBe(moreFor('Item 1'));
+    const sheet = screen.getByRole('dialog');
+    expect(sheet.getAttribute('aria-label')).toBe(`Sheet item ${listed(1).id} Item 1`);
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Asked 2 people to confirm 1 item.')).toBeTruthy();
+  });
+
+  it('an archived item: Ask to confirm off, with why; no Duplicate', async () => {
+    state.list = ready([listed(2, { status: 'archived' })]);
+    state.search = new URLSearchParams({ company: C, show: 'archived' });
+    renderView('manager');
+    const items = await open('Item 2');
+    expect(items).toHaveLength(1);
+    expect(items[0]?.getAttribute('aria-disabled')).toBe('true');
+    expect(items[0]?.textContent).toBe(
+      'Ask to confirmThis item is archived, so nobody can be asked about it.',
+    );
+    fireEvent.click(items[0] as HTMLElement);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('a read-only company: Ask to confirm off, with why; no Duplicate', async () => {
+    renderView('manager', entitlement('read_only'));
+    const items = await open('Item 1');
+    expect(items.map((m) => m.textContent)).toEqual([
+      'Ask to confirmYour trial has ended, so requests are turned off.',
+    ]);
+    expect(items[0]?.getAttribute('aria-disabled')).toBe('true');
   });
 });
 
@@ -234,9 +307,12 @@ describe('search and sort (D-076, D-079)', () => {
   it('while searching, the sort is off and the page says why', () => {
     state.search = new URLSearchParams({ company: C, q: 'ink', sort: 'quantity' });
     renderView();
-    const sort = within(screen.getByRole('group', { name: 'Sort by' }));
+    const group = screen.getByRole('group', { name: 'Sort by' });
+    const sort = within(group);
     for (const button of sort.getAllByRole('button'))
       expect(button.matches(':disabled')).toBe(true);
+    // Nothing in it to focus, so it must not scroll: it wraps (axe, scrollable-region-focusable).
+    expect(group.className).not.toMatch(/overflow-x-auto/);
     expect(screen.getByText(SEARCH_SORT_NOTE)).toBeTruthy();
     expect(state.requests.at(-1)).toMatchObject({ search: 'ink' });
   });

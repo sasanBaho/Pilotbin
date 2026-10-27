@@ -4,7 +4,7 @@ import { ITEM_PAGE_SIZE, MAX_ITEM_PAGES, type CompanyId } from '@pilotbin/shared
 import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
@@ -12,7 +12,9 @@ import { Icon } from '../../../components/ui/icons';
 import { PageHeader } from '../../../components/ui/page-header';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
+import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
+import { useCompanyHeader } from '../../company/queries/use-company-name';
 import {
   DEFAULT_PARAMS,
   listParamsQuery,
@@ -56,8 +58,11 @@ export function ItemsView() {
   const request = useMemo(() => toRequest(params), [params]);
   const names = useReferenceNames(companyId);
   const { state, loadMore, retry } = useItemList(companyId, request);
-  const { entitlement } = useCompanyEntitlement();
+  const { entitlement, refresh } = useCompanyEntitlement();
   const canAdd = writesAllowed(entitlement);
+  const header = useCompanyHeader(companyId);
+  const [asking, setAsking] = useState<AskTarget | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'info'; text: string } | null>(null);
 
   const navigate = useCallback(
     (next: ListParams) => {
@@ -99,6 +104,7 @@ export function ItemsView() {
       </div>
       <ItemSearch value={params.q} onSearch={onSearch} />
       {!canAdd ? <FormAlert tone="warning">{ITEMS_MESSAGES.readOnly}</FormAlert> : null}
+      {notice !== null ? <FormAlert tone={notice.tone}>{notice.text}</FormAlert> : null}
       <ItemFilters params={params} isManager={isManager} names={names} onChange={navigate} />
 
       <ItemList
@@ -106,13 +112,31 @@ export function ItemsView() {
         state={state}
         names={names.state === 'ready' ? names.names : null}
         isManager={isManager}
-        canDuplicate={canAdd}
+        canWrite={canAdd}
+        onAsk={(item) => {
+          setNotice(null);
+          setAsking({ kind: 'item', id: item.id, name: item.name });
+        }}
         filtered={filtered}
         onLoadMore={loadMore}
         onRetry={retry}
         onClear={() => {
           navigate({ ...DEFAULT_PARAMS, sort: params.sort });
         }}
+      />
+
+      <AskConfirmSheet
+        companyId={companyId}
+        target={asking}
+        timeZone={header.timeZone}
+        onClose={() => {
+          setAsking(null);
+        }}
+        onDone={(text, tone) => {
+          setAsking(null);
+          setNotice({ tone, text });
+        }}
+        onEntitlementChange={refresh}
       />
 
       {canAdd ? (
@@ -135,7 +159,8 @@ function ItemList({
   state,
   names,
   isManager,
-  canDuplicate,
+  canWrite,
+  onAsk,
   filtered,
   onLoadMore,
   onRetry,
@@ -145,8 +170,9 @@ function ItemList({
   state: ReturnType<typeof useItemList>['state'];
   names: Parameters<typeof ItemRow>[0]['names'];
   isManager: boolean;
-  /** Every member, while the company can write (D-098). */
-  canDuplicate: boolean;
+  /** The company can write: Duplicate (every member, D-098) and Ask to confirm (managers). */
+  canWrite: boolean;
+  onAsk: Parameters<typeof ItemRow>[0]['onAsk'];
   filtered: boolean;
   onLoadMore: () => void;
   onRetry: () => void;
@@ -217,7 +243,8 @@ function ItemList({
               listed={listed}
               names={names}
               isManager={isManager}
-              canDuplicate={canDuplicate}
+              canWrite={canWrite}
+              onAsk={onAsk}
               linkRef={(element) => {
                 links.current[index] = element;
               }}

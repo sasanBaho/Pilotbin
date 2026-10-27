@@ -139,10 +139,16 @@ export function ItemFilters({
           </SelectField>
         </div>
         <div className="flex flex-col gap-1.5">
+          {/* A search turns every sort off; a row that scrolled then would hold nothing to focus,
+              so keyboard users couldn't scroll it (axe: scrollable-region-focusable). It wraps. */}
           <div
             role="group"
             aria-label="Sort by"
-            className="-mx-4 flex gap-2.5 overflow-x-auto px-4 py-1 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
+            className={
+              searching
+                ? 'flex flex-wrap gap-2.5 py-1'
+                : '-mx-4 flex gap-2.5 overflow-x-auto px-4 py-1 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0'
+            }
           >
             {SORTS.map((s) => (
               <Toggle

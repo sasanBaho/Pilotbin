@@ -1629,3 +1629,30 @@ As a manager: **Ask to confirm** on a category; it sends ("Asked the team to con
 ### 29.5 Then tell me
 
 The items check's twenty-four lines, and anything from 29.4 that looked wrong.
+
+### Result — 2026-10-27 (owner, against `pilotbin-dev`)
+- **The open dev requests cancelled first; functions deployed; the web app restarted.**
+- **The items check:** 24 of 24 `PASS`.
+
+## 30. Confirm requests, slice 3b: who is asked, the manager's screens (D-111)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change** (2a and 2b shipped those).
+
+### 30.1 By hand, as a manager, on a phone (and once on a desktop)
+
+Your company needs a few active members for this; an employee you invited is enough for most of it.
+
+1. **Items:** an active item's "⋯" holds **Ask to confirm** then **Duplicate**, and the menu stays on screen. Choose Ask to confirm: the sheet opens on **Everyone**. Close it: focus is back on "⋯".
+2. **Send to → Choose people** (on a desktop, the arrow keys move between the two): the list of people, nobody ticked, "0 selected". Tap **Send** with nobody ticked: "Choose at least one person, or send to everyone."
+3. **Find people:** type part of a name, then part of an email: the list narrows; ticks you made stay.
+4. **Tick two people, Send:** "Asked 2 people to confirm 1 item." On a phone, while the list scrolls, "N selected" and Send stay at the bottom.
+5. **Another item's Ask to confirm:** it opens on **Choose people**, nobody ticked, with **Same people as last time (2)**; tap it: both ticked. Cancel.
+6. **Activity → Log:** "asked 2 people to confirm 1 item". **Activity → Requests:** that request says "To:" with their names; an older request says "To: Everyone".
+7. **An archived item** (Items → Archived): its "⋯" has Ask to confirm, off, with "This item is archived, so nobody can be asked about it."
+8. **As your employee**, Items: "⋯" holds Duplicate only.
+9. **VoiceOver or TalkBack:** the radios read as "Send to"; the list as "People to ask"; ticking announces the count; a box turned off at 20 reads its reason.
+10. **Dark mode**, and no sideways scrolling on the phone. With a search typed on Items, the sort buttons wrap (they used to scroll sideways).
+
+### 30.2 Then tell me
+
+Anything from 30.1 that looked wrong.

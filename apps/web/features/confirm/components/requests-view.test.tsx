@@ -10,6 +10,17 @@ const api = vi.hoisted(() => ({
 vi.mock('../api/requests-page', () => api);
 const client = vi.hoisted(() => ({ cancelConfirmRequest: vi.fn() }));
 vi.mock('../api/confirm-client', () => client);
+const roster = vi.hoisted(() => ({
+  members: {
+    state: 'ready',
+    active: [
+      { uid: 'bob', displayName: 'Bob Employee' },
+      { uid: 'erin', displayName: 'Erin Lee' },
+    ],
+    removed: [{ uid: 'gina', displayName: 'Gina Removed' }],
+  },
+}));
+vi.mock('../../members/queries/use-members', () => ({ useMembers: () => roster.members }));
 
 import { RequestsView } from './requests-view';
 
@@ -255,5 +266,38 @@ describe('one request (D-109)', () => {
       ).toHaveLength(3);
     });
     expect(api.requestsApi.items.mock.calls[1]).toEqual([C, RID, { id: 'cursor' }]);
+  });
+});
+
+describe('who it was sent to (D-111)', () => {
+  it('each request says "To:": names from the member list, removed ones too; old ones Everyone', async () => {
+    api.requestsApi.page.mockResolvedValue(
+      page([
+        {
+          id: RID,
+          request: request({
+            audience: { kind: 'people', uids: ['bob', 'erin', 'gina', 'x', 'y'] },
+          }),
+        },
+        { id: 'reqAAAAAAAAAAAAAAAA2', request: request({ audience: { kind: 'everyone' } }) },
+        { id: 'reqAAAAAAAAAAAAAAAA3', request: request() },
+      ]),
+    );
+    const { container } = renderView();
+    const list = await screen.findByRole('list', { name: 'Requests, newest first' });
+    const lines = within(list)
+      .getAllByRole('listitem')
+      .map((row) => within(row).getByText(/^To: /).textContent);
+    expect(lines).toEqual(['To: Bob Employee, Erin Lee +3', 'To: Everyone', 'To: Everyone']);
+    await expectNoAxeViolations(container);
+  });
+
+  it('one request says it too', async () => {
+    api.requestsApi.request.mockResolvedValue(
+      request({ audience: { kind: 'people', uids: ['gina'] } }),
+    );
+    api.requestsApi.items.mockResolvedValue(page(ITEMS));
+    renderView(RID);
+    expect(await screen.findByText('To: Gina Removed')).toBeTruthy();
   });
 });

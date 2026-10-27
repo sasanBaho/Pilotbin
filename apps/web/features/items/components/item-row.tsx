@@ -6,9 +6,10 @@ import Link from 'next/link';
 import type { Ref } from 'react';
 
 import { Icon } from '../../../components/ui/icons';
-import { MenuButton } from '../../../components/ui/menu-button';
+import { MenuButton, type MenuAction } from '../../../components/ui/menu-button';
 import { StatusPill } from '../../../components/ui/status-pill';
 import { companyHref } from '../../../lib/routes/company-href';
+import { CONFIRM_MESSAGES } from '../../confirm/confirm-messages';
 import type { ListedItem } from '../queries/item-pages';
 import type { ReferenceNames } from '../queries/reference-names';
 import { PhotoThumb } from './photo-thumb';
@@ -24,23 +25,61 @@ export const ROW_GRID =
  * to the item. Managers see "No minimum" on an active item without one, since low stock isn't
  * tracked for it.
  *
- * With `canDuplicate` (an active item, in a company that can write), a "⋯" button sits beside the
- * link, in the last column on desktop, with one action: Duplicate (D-098), which opens Add item
- * pre-filled. The button is outside the link, so tapping the row still opens the item.
+ * A "⋯" button sits beside the link, in the last column on desktop, when it has something in it
+ * (D-098, D-111): Duplicate (an active item, in a company that can write; every member), which
+ * opens Add item pre-filled; and for managers Ask to confirm, on an active item in a company that
+ * can write, else shown off with why (archived, or read-only). Employees get no menu where
+ * Duplicate isn't offered. The button is outside the link, so tapping the row still opens the
+ * item.
  */
+export function rowActions({
+  companyId,
+  id,
+  active,
+  isManager,
+  canWrite,
+  onAsk,
+}: {
+  companyId: CompanyId;
+  id: string;
+  active: boolean;
+  isManager: boolean;
+  canWrite: boolean;
+  onAsk: () => void;
+}): MenuAction[] {
+  const actions: MenuAction[] = [];
+  if (isManager) {
+    actions.push(
+      !active
+        ? { label: 'Ask to confirm', disabledReason: CONFIRM_MESSAGES.archived }
+        : !canWrite
+          ? { label: 'Ask to confirm', disabledReason: CONFIRM_MESSAGES.readOnly }
+          : { label: 'Ask to confirm', onSelect: onAsk },
+    );
+  }
+  if (active && canWrite) {
+    actions.push({ label: 'Duplicate', href: companyHref(companyId, 'newItem', { from: id }) });
+  }
+  return actions;
+}
+
 export function ItemRow({
   companyId,
   listed,
   names,
   isManager,
-  canDuplicate,
+  canWrite,
+  onAsk,
   linkRef,
 }: {
   companyId: CompanyId;
   listed: ListedItem;
   names: ReferenceNames | null;
   isManager: boolean;
-  canDuplicate: boolean;
+  /** The company can write (D-068): Duplicate, and Ask to confirm on. */
+  canWrite: boolean;
+  /** Ask to confirm about this item (managers, D-111). */
+  onAsk: (item: { id: string; name: string }) => void;
   linkRef?: Ref<HTMLAnchorElement>;
 }) {
   const { id, item } = listed;
@@ -48,7 +87,17 @@ export function ItemRow({
   const category = item.categoryId === null ? undefined : names?.category[item.categoryId]?.name;
   const quantity = formatQuantity(item.quantity, item.precision);
   const noMinimum = isManager && item.status === 'active' && item.minQuantity === null;
-  const menu = canDuplicate && item.status === 'active';
+  const actions = rowActions({
+    companyId,
+    id,
+    active: item.status === 'active',
+    isManager,
+    canWrite,
+    onAsk: () => {
+      onAsk({ id, name: item.name });
+    },
+  });
+  const menu = actions.length > 0;
   return (
     <li className="relative lg:last:[&>a]:rounded-b-card">
       <Link
@@ -99,7 +148,7 @@ export function ItemRow({
       {menu ? (
         <MenuButton
           label={`More actions for ${item.name}`}
-          actions={[{ label: 'Duplicate', href: companyHref(companyId, 'newItem', { from: id }) }]}
+          actions={actions}
           className="absolute top-1/2 right-1.5 -translate-y-1/2 lg:right-4"
         />
       ) : null}

@@ -4,7 +4,7 @@ import type { CompanyId, ConfirmRequestDoc } from '@pilotbin/shared';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 import { ChevronLeft } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
@@ -13,10 +13,12 @@ import { newRequestId } from '../../../lib/ids';
 import { companyHref } from '../../../lib/routes/company-href';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
+import { useMembers } from '../../members/queries/use-members';
 import { cancelConfirmRequest } from '../api/confirm-client';
 import { requestsApi, type RequestEntry, type RequestItemEntry } from '../api/requests-page';
 import { CONFIRM_MESSAGES, sendErrorText } from '../confirm-messages';
 import {
+  audienceLine,
   dueLine,
   itemLine,
   progressLine,
@@ -74,8 +76,17 @@ export function RequestsView({
   canWrite: boolean;
   onEntitlementChange: () => void;
 }) {
+  // Names for the "To:" lines (D-111): managers read the member list, removed members too.
+  const members = useMembers(companyId);
+  const names = useMemo(
+    () =>
+      members.state === 'ready'
+        ? new Map([...members.active, ...members.removed].map((m) => [m.uid, m.displayName]))
+        : null,
+    [members],
+  );
   return requestId === null ? (
-    <RequestList companyId={companyId} timeZone={timeZone} />
+    <RequestList companyId={companyId} timeZone={timeZone} names={names} />
   ) : (
     <RequestDetail
       key={requestId}
@@ -83,6 +94,7 @@ export function RequestsView({
       requestId={requestId}
       timeZone={timeZone}
       canWrite={canWrite}
+      names={names}
       onEntitlementChange={onEntitlementChange}
     />
   );
@@ -167,7 +179,15 @@ function useFocusArrived(
   }, [list, focusId, entries]);
 }
 
-function RequestList({ companyId, timeZone }: { companyId: CompanyId; timeZone: string | null }) {
+function RequestList({
+  companyId,
+  timeZone,
+  names,
+}: {
+  companyId: CompanyId;
+  timeZone: string | null;
+  names: ReadonlyMap<string, string> | null;
+}) {
   const load = useCallback(
     (after: QueryDocumentSnapshot | null) => requestsApi.page(companyId, after),
     [companyId],
@@ -219,6 +239,9 @@ function RequestList({ companyId, timeZone }: { companyId: CompanyId; timeZone: 
                   <span className="text-sm text-fg-muted">{dueLine(request, now, timeZone)}</span>
                 </div>
                 <p className="break-words text-fg">{request.message}</p>
+                <p className="text-sm font-medium break-words text-fg">
+                  {audienceLine(request, names)}
+                </p>
                 <p className="text-sm text-fg-muted">
                   {progressLine(request)} · {sentLine(request, timeZone)}
                 </p>
@@ -294,12 +317,14 @@ function RequestDetail({
   requestId,
   timeZone,
   canWrite,
+  names,
   onEntitlementChange,
 }: {
   companyId: CompanyId;
   requestId: string;
   timeZone: string | null;
   canWrite: boolean;
+  names: ReadonlyMap<string, string> | null;
   onEntitlementChange: () => void;
 }) {
   const [request, setRequest] = useState<ConfirmRequestDoc | null | 'loading' | 'failed'>(
@@ -405,6 +430,7 @@ function RequestDetail({
           <span className="text-sm text-fg-muted">{dueLine(request, now, timeZone)}</span>
         </div>
         <p className="break-words text-fg">{request.message}</p>
+        <p className="text-sm font-medium break-words text-fg">{audienceLine(request, names)}</p>
         <p className="text-sm text-fg-muted">
           {progressLine(request)} · {sentLine(request, timeZone)}
         </p>

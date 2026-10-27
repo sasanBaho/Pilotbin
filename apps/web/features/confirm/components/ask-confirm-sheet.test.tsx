@@ -1,11 +1,29 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../../test-support/axe';
 
 const api = vi.hoisted(() => ({ sendConfirmRequest: vi.fn(), countActiveItems: vi.fn() }));
 vi.mock('../api/confirm-client', () => api);
+const people = vi.hoisted(() => ({
+  members: { state: 'loading' },
+  enabled: [] as boolean[],
+}));
+vi.mock('../../members/queries/use-members', () => ({
+  useMembers: (_c: string, enabled: boolean) => {
+    people.enabled.push(enabled);
+    return people.members;
+  },
+}));
+vi.mock('../../auth/auth-provider', () => ({
+  useAuth: () => ({
+    status: 'signed_in',
+    user: { uid: 'aliceUidAAAAAAAAAAAAAAAAAAAA' },
+    emailVerified: true,
+  }),
+}));
 
+import { rememberedAudienceKey } from '../remembered-audience';
 import { AskConfirmSheet, type AskTarget } from './ask-confirm-sheet';
 
 const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as Parameters<typeof AskConfirmSheet>[0]['companyId'];
@@ -40,9 +58,30 @@ const send = async () => {
   });
 };
 
+const ALICE = 'aliceUidAAAAAAAAAAAAAAAAAAAA';
+const member = (n: number, name: string, role: 'manager' | 'employee' = 'employee') => ({
+  uid: `user${String(n).padStart(24, '0')}`,
+  email: `${name.split(' ')[0]?.toLowerCase() ?? 'x'}@example.com`,
+  displayName: name,
+  role,
+  status: 'active',
+});
+const BOB = member(1, 'Bob Employee');
+const ERIN = member(2, 'Erin Lee');
+const MO = member(3, 'Mo Manager', 'manager');
+const readyMembers = (active: unknown[], removed: unknown[] = []) => ({
+  state: 'ready',
+  active,
+  removed,
+});
+const storageKey = rememberedAudienceKey(C, ALICE);
+
 beforeEach(() => {
   api.sendConfirmRequest.mockReset();
   api.countActiveItems.mockReset();
+  people.members = readyMembers([BOB, ERIN, MO]);
+  people.enabled = [];
+  localStorage.clear();
 });
 
 describe('AskConfirmSheet (D-093, D-109)', () => {
@@ -196,5 +235,201 @@ describe('AskConfirmSheet (D-093, D-109)', () => {
     });
     expect(api.sendConfirmRequest).toHaveBeenCalledTimes(1);
     finish({ confirmRequestId: 'reqAAAAAAAAAAAAAAAA1', created: true, itemCount: 1, skipped: 0 });
+  });
+});
+
+describe('who is asked (D-111)', () => {
+  const choose = () => {
+    fireEvent.click(screen.getByRole('radio', { name: 'Choose people' }));
+  };
+  const box = (name: string) => screen.getByRole('checkbox', { name: new RegExp(`^${name}`) });
+  const sent = () => api.sendConfirmRequest.mock.calls[0]?.[3] as unknown;
+  const ok = { confirmRequestId: 'reqAAAAAAAAAAAAAAAA1', created: true, itemCount: 1, skipped: 0 };
+
+  it('opens on Everyone, says who sees it, sends to everyone; the member list is read only while open', async () => {
+    api.sendConfirmRequest.mockResolvedValue(ok);
+    const { onDone, rerender, onClose, onEntitlementChange } = renderSheet(ITEM);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Everyone' }).checked).toBe(true);
+    expect(screen.getByRole('group', { name: 'Send to' })).toBeTruthy();
+    expect(screen.getByText('Everyone in the company sees it.')).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'People to ask' })).toBeNull();
+    await send();
+    expect(sent()).toEqual({ kind: 'everyone' });
+    expect(onDone).toHaveBeenCalledWith('Asked the team to confirm 1 item.', 'success');
+    rerender(
+      <AskConfirmSheet
+        companyId={C}
+        target={null}
+        timeZone="America/Toronto"
+        onClose={onClose}
+        onDone={onDone}
+        onEntitlementChange={onEntitlementChange}
+      />,
+    );
+    expect(people.enabled.at(-1)).toBe(false);
+    expect(people.enabled).toContain(true);
+  });
+
+  it('Choose people: every active member with role and email, nobody ticked, a live count', async () => {
+    const { baseElement } = renderSheet(ITEM);
+    choose();
+    const list = screen.getByRole('list', { name: 'People to ask' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'Bob Employee · Employeebob@example.com',
+      'Erin Lee · Employeeerin@example.com',
+      'Mo Manager · Managermo@example.com',
+    ]);
+    expect(
+      within(list)
+        .getAllByRole('checkbox')
+        .filter((c) => (c as HTMLInputElement).checked),
+    ).toEqual([]);
+    const counter = screen.getByRole('status');
+    expect(counter.textContent).toBe('0 selected');
+    expect(screen.getByText('Only the people you choose see it.')).toBeTruthy();
+    fireEvent.click(box('Bob Employee'));
+    fireEvent.click(box('Mo Manager'));
+    expect(counter.textContent).toBe('2 selected');
+    // The whole row is the box's label, at least 44 px tall, and the box sits in a 44 px target.
+    expect(rows[0]?.querySelector('label')?.className).toMatch(/min-h-11/);
+    expect(box('Bob Employee').parentElement?.className).toMatch(/size-11/);
+    await expectNoAxeViolations(baseElement);
+  });
+
+  it('search by name or email, ignoring case; ticks survive the filter', () => {
+    renderSheet(ITEM);
+    choose();
+    fireEvent.click(box('Bob Employee'));
+    const search = screen.getByRole('searchbox', { name: 'Find people' });
+    fireEvent.change(search, { target: { value: 'ERIN' } });
+    expect(
+      within(screen.getByRole('list', { name: 'People to ask' })).getAllByRole('listitem'),
+    ).toHaveLength(1);
+    fireEvent.change(search, { target: { value: 'mo@ex' } });
+    expect(screen.getByRole('checkbox', { name: /^Mo Manager/ })).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'zed' } });
+    expect(screen.getByText('No one matches “zed”.')).toBeTruthy();
+    fireEvent.change(search, { target: { value: '' } });
+    expect((box('Bob Employee') as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole('status').textContent).toBe('1 selected');
+  });
+
+  it('nobody ticked is refused before sending; ticking someone clears it', async () => {
+    renderSheet(ITEM);
+    choose();
+    await send();
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Choose at least one person, or send to everyone.',
+    );
+    expect(api.sendConfirmRequest).not.toHaveBeenCalled();
+    fireEvent.click(box('Erin Lee'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('sends the chosen people in the order ticked, says how many, and remembers them on this device', async () => {
+    api.sendConfirmRequest.mockResolvedValue({ ...ok, itemCount: 4 });
+    const { onDone } = renderSheet(CATEGORY);
+    choose();
+    fireEvent.click(box('Mo Manager'));
+    fireEvent.click(box('Bob Employee'));
+    await send();
+    expect(sent()).toEqual({ kind: 'people', uids: [MO.uid, BOB.uid] });
+    expect(onDone).toHaveBeenCalledWith('Asked 2 people to confirm 4 items.', 'success');
+    expect(JSON.parse(localStorage.getItem(storageKey) ?? 'null')).toEqual({
+      mode: 'people',
+      uids: [MO.uid, BOB.uid],
+    });
+  });
+
+  it('20 at most: the other boxes turn off and say why', () => {
+    people.members = readyMembers(
+      Array.from({ length: 21 }, (_, n) => member(n + 10, `Person ${String(n).padStart(2, '0')}`)),
+    );
+    renderSheet(ITEM);
+    choose();
+    const boxes = within(
+      screen.getByRole('list', { name: 'People to ask' }),
+    ).getAllByRole<HTMLInputElement>('checkbox');
+    for (const b of boxes.slice(0, 20)) fireEvent.click(b);
+    expect(screen.getByRole('status').textContent).toBe('20 selected');
+    const last = boxes[20] as HTMLInputElement;
+    expect(last.disabled).toBe(true);
+    const why = document.getElementById(last.getAttribute('aria-describedby') ?? '');
+    expect(why?.textContent).toBe('You can choose up to 20 people.');
+    fireEvent.click(boxes[0] as HTMLInputElement);
+    expect(last.disabled).toBe(false);
+    expect(screen.queryByText('You can choose up to 20 people.')).toBeNull();
+  });
+
+  it('opens on the mode used last, ticking nobody; "Same people as last time" ticks those still active', () => {
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({ mode: 'people', uids: [ERIN.uid, 'goneUidAAAAAAAAAAAAAAAAAAAA', BOB.uid] }),
+    );
+    renderSheet(ITEM);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Choose people' }).checked).toBe(
+      true,
+    );
+    expect(screen.getByRole('status').textContent).toBe('0 selected');
+    fireEvent.click(screen.getByRole('button', { name: 'Same people as last time (2)' }));
+    expect((box('Erin Lee') as HTMLInputElement).checked).toBe(true);
+    expect((box('Bob Employee') as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole('status').textContent).toBe('2 selected');
+  });
+
+  it('another manager, another company, nothing stored, or nothing readable: Everyone, no shortcut', () => {
+    localStorage.setItem(
+      rememberedAudienceKey(C, 'otherManagerUidAAAAAAAAAAAA'),
+      JSON.stringify({ mode: 'people', uids: [BOB.uid] }),
+    );
+    localStorage.setItem(
+      rememberedAudienceKey('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', ALICE),
+      JSON.stringify({ mode: 'people', uids: [BOB.uid] }),
+    );
+    const first = renderSheet(ITEM);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Everyone' }).checked).toBe(true);
+    first.unmount();
+    localStorage.setItem(storageKey, '{not json');
+    const second = renderSheet(ITEM);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Everyone' }).checked).toBe(true);
+    second.unmount();
+    const blocked = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+    renderSheet(ITEM);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Everyone' }).checked).toBe(true);
+    choose();
+    expect(screen.queryByRole('button', { name: /Same people as last time/ })).toBeNull();
+    blocked.mockRestore();
+  });
+
+  it('storage that refuses to save does not stop the send', async () => {
+    api.sendConfirmRequest.mockResolvedValue(ok);
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    const { onDone } = renderSheet(ITEM);
+    await send();
+    expect(onDone).toHaveBeenCalled();
+    full.mockRestore();
+  });
+
+  it('a chosen person no longer a member, and a member list that fails, say so', async () => {
+    api.sendConfirmRequest.mockRejectedValue(failure('MEMBER_NOT_FOUND'));
+    renderSheet(ITEM);
+    choose();
+    fireEvent.click(box('Bob Employee'));
+    await send();
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Someone you chose is no longer a member. Choose again, or send to everyone.',
+    );
+    cleanup();
+    people.members = { state: 'error' };
+    renderSheet(ITEM);
+    choose();
+    expect(
+      screen.getByText("We couldn't load the people. Try again, or send to everyone."),
+    ).toBeTruthy();
   });
 });
