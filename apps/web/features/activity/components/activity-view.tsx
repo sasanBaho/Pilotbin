@@ -2,12 +2,17 @@
 
 import type { CompanyId } from '@pilotbin/shared';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { formatDateTime } from '../../../lib/format/dates';
+import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
+import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
+import { RequestsView } from '../../confirm/components/requests-view';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { loadActivityPage, loadInviteEmails } from '../api/activity-client';
 import type { ActivityEntry } from '../api/audit-page';
@@ -27,13 +32,35 @@ export const ACTIVITY_MESSAGES = {
  * time with "Load older entries" and a Refresh button; one-time reads, no filters. An employee
  * gets a notice and nothing is read. Security Rules are the real gate: only active managers of
  * the company can read its audit log.
+ *
+ * Two views (D-109): the log, and Requests (`?view=requests`, one request at `&request=`), as
+ * links so a request can be linked to.
  */
 export function ActivityView() {
   const { companyId, role } = useActiveCompany();
+  const params = useSearchParams();
+  const view = params.get('view') === 'requests' ? 'requests' : 'log';
+  const { entitlement, refresh } = useCompanyEntitlement();
+  const { timeZone } = useCompanyHeader(companyId);
+  const tabs = <ActivityTabs companyId={companyId} view={view} />;
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       {role === 'manager' ? (
-        <Activity companyId={companyId} />
+        view === 'log' ? (
+          <Activity companyId={companyId} tabs={tabs} />
+        ) : (
+          <>
+            <PageHeader section="activity" title="Activity" />
+            {tabs}
+            <RequestsView
+              companyId={companyId}
+              requestId={params.get('request')}
+              timeZone={timeZone}
+              canWrite={writesAllowed(entitlement)}
+              onEntitlementChange={refresh}
+            />
+          </>
+        )
       ) : (
         <>
           <PageHeader section="activity" title="Activity" />
@@ -44,12 +71,35 @@ export function ActivityView() {
   );
 }
 
+/** The two views, as links (each has its own address); the current one is marked. */
+function ActivityTabs({ companyId, view }: { companyId: CompanyId; view: 'log' | 'requests' }) {
+  const link = (to: 'log' | 'requests', label: string) => (
+    <Link
+      href={companyHref(companyId, 'activity', to === 'requests' ? { view: 'requests' } : {})}
+      aria-current={view === to ? 'page' : undefined}
+      className={`inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold ${
+        view === to
+          ? 'border-primary bg-primary text-on-primary'
+          : 'border-border-strong bg-surface text-fg hover:bg-surface-sunken'
+      }`}
+    >
+      {label}
+    </Link>
+  );
+  return (
+    <nav aria-label="Activity views" className="flex gap-2">
+      {link('log', 'Log')}
+      {link('requests', 'Requests')}
+    </nav>
+  );
+}
+
 type Status = 'loading' | 'ready' | 'denied' | 'failed';
 
 const isDenied = (error: unknown) =>
   (error as { code?: unknown } | null)?.code === 'permission-denied';
 
-function Activity({ companyId }: { companyId: CompanyId }) {
+function Activity({ companyId, tabs }: { companyId: CompanyId; tabs: ReactNode }) {
   const { timeZone } = useCompanyHeader(companyId);
   const [status, setStatus] = useState<Status>('loading');
   const [entries, setEntries] = useState<ActivityEntry[]>([]);
@@ -153,6 +203,7 @@ function Activity({ companyId }: { companyId: CompanyId }) {
           {status === 'loading' ? 'Refreshing…' : 'Refresh'}
         </Button>
       </div>
+      {tabs}
       <p role="status" className="sr-only">
         {announcement}
       </p>

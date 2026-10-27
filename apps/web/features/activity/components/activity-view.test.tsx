@@ -13,6 +13,15 @@ const api = vi.hoisted(() => ({
   loadInviteEmails: vi.fn(),
 }));
 vi.mock('../api/activity-client', () => api);
+const nav = vi.hoisted(() => ({ params: new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => nav.params }));
+const requests = vi.hoisted(() => ({ props: [] as unknown[] }));
+vi.mock('../../confirm/components/requests-view', () => ({
+  RequestsView: (props: unknown) => {
+    requests.props.push(props);
+    return <p>The requests view</p>;
+  },
+}));
 vi.mock('../../company/queries/use-company-name', () => ({
   useCompanyHeader: () => ({ name: 'Acme Signs', timeZone: 'America/Toronto' }),
 }));
@@ -62,9 +71,46 @@ const rows = () =>
     .map((li) => li.querySelector('p')?.textContent ?? '');
 
 beforeEach(() => {
+  nav.params = new URLSearchParams();
   api.loadActivityPage.mockReset();
   api.loadInviteEmails.mockReset();
   api.loadInviteEmails.mockResolvedValue(new Map());
+});
+
+describe('the two views (D-109)', () => {
+  const views = () => screen.getByRole('navigation', { name: 'Activity views' });
+
+  it('Log is current by default; both are links with their own address', async () => {
+    api.loadActivityPage.mockResolvedValue(page([]));
+    renderView();
+    await screen.findAllByText('No activity yet.');
+    const log = within(views()).getByRole('link', { name: 'Log' });
+    const req = within(views()).getByRole('link', { name: 'Requests' });
+    expect(log.getAttribute('aria-current')).toBe('page');
+    expect(req.getAttribute('aria-current')).toBeNull();
+    expect(req.getAttribute('href')).toMatch(/view=requests/);
+    expect(log.getAttribute('href')).not.toMatch(/view=/);
+    expect(screen.queryByText('The requests view')).toBeNull();
+  });
+
+  it('?view=requests: Requests is current and shows, with the request from the address; the log is not read', () => {
+    nav.params = new URLSearchParams({ view: 'requests', request: 'reqAAAAAAAAAAAAAAAA1' });
+    requests.props = [];
+    renderView();
+    expect(
+      within(views()).getByRole('link', { name: 'Requests' }).getAttribute('aria-current'),
+    ).toBe('page');
+    expect(screen.getByText('The requests view')).toBeTruthy();
+    expect(requests.props.at(-1)).toMatchObject({ requestId: 'reqAAAAAAAAAAAAAAAA1' });
+    expect(api.loadActivityPage).not.toHaveBeenCalled();
+  });
+
+  it('employees get neither view', () => {
+    nav.params = new URLSearchParams({ view: 'requests' });
+    renderView('employee');
+    expect(screen.queryByRole('navigation', { name: 'Activity views' })).toBeNull();
+    expect(screen.queryByText('The requests view')).toBeNull();
+  });
 });
 
 describe('who sees it', () => {

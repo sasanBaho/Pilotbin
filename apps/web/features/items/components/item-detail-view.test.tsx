@@ -289,6 +289,35 @@ describe('what an item is', () => {
     expect(screen.getByRole('button', { name: 'Archive' }).className).not.toContain('bg-primary');
   });
 
+  describe('Ask to confirm (D-093, D-109)', () => {
+    it('managers: a secondary button that opens the sheet for this item', async () => {
+      await renderView('manager');
+      const ask = screen.getByRole('button', { name: 'Ask to confirm' });
+      expect(ask.className).not.toContain('bg-primary');
+      fireEvent.click(ask);
+      expect(screen.getByRole('dialog', { name: /^Ask to confirm “/ })).toBeTruthy();
+      expect(screen.getByText('This item.')).toBeTruthy();
+    });
+
+    it('read-only: shown, off, with why', async () => {
+      await renderView('manager', entitlement('read_only'));
+      const ask = screen.getByRole('button', { name: 'Ask to confirm' });
+      expect((ask as HTMLButtonElement).disabled).toBe(true);
+      expect(document.getElementById(ask.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+        'Your trial has ended, so requests are turned off.',
+      );
+    });
+
+    it('employees, and archived items, have none', async () => {
+      const employee = await renderView('employee');
+      expect(screen.queryByRole('button', { name: 'Ask to confirm' })).toBeNull();
+      employee.unmount();
+      state.item = { ...itemDoc(), status: 'archived' };
+      await renderView('manager');
+      expect(screen.queryByRole('button', { name: 'Ask to confirm' })).toBeNull();
+    });
+  });
+
   it('a missing or malformed item, or a bad ID, shows one message', async () => {
     state.item = undefined;
     const a = await renderView();

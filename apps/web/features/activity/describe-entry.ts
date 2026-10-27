@@ -244,6 +244,36 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
   }
 
   switch (entry.action) {
+    // D-093, D-109: counts and the kind of scope only; the message is never in the entry.
+    case 'confirm_request.created': {
+      const count = num(m['itemCount']);
+      const skipped = num(m['skipped']);
+      const where =
+        m['scope'] === 'category'
+          ? ' in a category'
+          : m['scope'] === 'location'
+            ? ' in a location'
+            : '';
+      const items =
+        count === undefined ? 'items' : count === 1 ? '1 item' : `${String(count)} items`;
+      const skippedText =
+        skipped === undefined || skipped === 0
+          ? ''
+          : ` (${String(skipped)} already waiting, skipped)`;
+      return { actor, text: `asked the team to confirm ${items}${where}${skippedText}` };
+    }
+    case 'confirm_request.cancelled': {
+      const remaining = num(m['remaining']);
+      return {
+        actor,
+        text:
+          remaining === undefined
+            ? 'cancelled a request to confirm quantities'
+            : `cancelled a request to confirm quantities (${String(remaining)} ${
+                remaining === 1 ? 'item' : 'items'
+              } not answered)`,
+      };
+    }
     case 'unit.added': {
       // D-077: who grew the unit list, through an item's "Other".
       const unit = str(m['unit']);

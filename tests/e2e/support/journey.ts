@@ -18,7 +18,31 @@ const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json
 export const PASSWORD = 'correct-horse-battery';
 export const COMPANY_URL = /\/c\/items\/\?company=[0-9a-f]{32}$/;
 
+/**
+ * Waits for every running CSS transition and finite animation to finish. Buttons animate their colours,
+ * so a check right after a theme switch, or after a busy button comes back, would measure colours
+ * halfway (an axe colour-contrast failure that isn't real, journey 12).
+ */
+export async function settleAnimations(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const scope = globalThis as unknown as {
+      document: {
+        getAnimations: () => Array<{
+          finished: Promise<unknown>;
+          effect: { getComputedTiming: () => { endTime?: number | string } } | null;
+        }>;
+      };
+    };
+    // Only animations that end: a spinner repeats forever, and its `finished` never comes.
+    const ending = scope.document
+      .getAnimations()
+      .filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime)));
+    await Promise.all(ending.map((a) => a.finished.catch(() => undefined)));
+  });
+}
+
 export async function axeViolations(page: Page): Promise<string[]> {
+  await settleAnimations(page);
   await page.addScriptTag({ content: AXE });
   return page.evaluate(async () => {
     // Runs in the page; the test tsconfig has no DOM types, hence the casts.
@@ -191,6 +215,7 @@ export async function pageWidths(page: Page): Promise<[number, number]> {
  */
 export async function reviewShot(page: Page, label: string): Promise<void> {
   if (process.env['E2E_SHOTS'] === undefined) return;
+  await settleAnimations(page);
   mkdirSync(`${REPO_ROOT}coverage/e2e/shots`, { recursive: true });
   await page.screenshot({ path: `${REPO_ROOT}coverage/e2e/shots/${label}.png`, fullPage: true });
 }

@@ -121,7 +121,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (names copy) on %s', (name, 
     await page.getByRole('heading', { level: 1, name: 'Catalog' }).waitFor();
     await addEntry(page, 'category', 'Paint');
     await addEntry(page, 'category', 'Brushes');
-    await page.getByRole('button', { name: 'Archive Brushes' }).click();
+    // A category's Archive is in its row menu (D-109).
+    await page.getByRole('button', { name: 'More actions for Brushes' }).click();
+    await page.getByRole('menuitem', { name: 'Archive' }).click();
     await dialog(page).getByRole('button', { name: 'Archive' }).click();
     await page.getByRole('status').filter({ hasText: 'Archived “Brushes”.' }).waitFor();
     await page.getByRole('tab', { name: 'Suppliers' }).click();

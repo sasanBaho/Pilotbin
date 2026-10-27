@@ -15,7 +15,10 @@ import {
 import { Icon } from './icons';
 
 export type MenuAction =
-  { label: string; href: string } | { label: string; onSelect: () => void; tone?: 'danger' };
+  | { label: string; href: string }
+  | { label: string; onSelect: () => void; tone?: 'danger' }
+  /** Shown but off, with why under it (a read-only company, D-109); choosing it does nothing. */
+  | { label: string; disabledReason: string };
 
 /**
  * A "⋯" button with a small menu (D-098), following the WAI-ARIA menu button pattern. The button
@@ -158,7 +161,24 @@ export function MenuButton({
           className={`absolute top-full ${align === 'end' ? 'right-0' : 'left-0'} z-20 mt-1 flex min-w-44 flex-col rounded-control border border-border bg-surface p-1 shadow-lg`}
         >
           {actions.map((action, index) =>
-            'href' in action ? (
+            'disabledReason' in action ? (
+              <div
+                key={action.label}
+                ref={(element) => {
+                  items.current[index] = element;
+                }}
+                role="menuitem"
+                tabIndex={-1}
+                aria-disabled="true"
+                aria-describedby={`${menuId}-why-${String(index)}`}
+                className="flex min-h-11 w-full cursor-not-allowed flex-col justify-center rounded-control px-3 py-2 text-left focus:bg-surface-sunken"
+              >
+                <span className="font-medium text-disabled-fg">{action.label}</span>
+                <span id={`${menuId}-why-${String(index)}`} className="text-sm text-fg-muted">
+                  {action.disabledReason}
+                </span>
+              </div>
+            ) : 'href' in action ? (
               <Link
                 key={action.label}
                 ref={(element) => {

@@ -4,7 +4,7 @@ import { shownCustomValues, type CompanyId } from '@pilotbin/shared';
 import { ChevronLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
@@ -14,6 +14,8 @@ import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
+import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
+import { CONFIRM_MESSAGES } from '../../confirm/confirm-messages';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement, MEMBER_MESSAGES } from '../../members/member-errors';
 import { archiveItem, restoreItem } from '../api/items-client';
@@ -63,7 +65,12 @@ export function ItemDetailView() {
   const header = useCompanyHeader(companyId);
   const { entitlement, refresh } = useCompanyEntitlement();
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
-  const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{
+    tone: 'error' | 'success' | 'info';
+    text: string;
+  } | null>(null);
+  const [asking, setAsking] = useState<AskTarget | null>(null);
+  const askWhyId = useId();
   const isManager = role === 'manager';
   const auth = useAuth();
   const uid = auth.status === 'signed_in' ? auth.user.uid : '';
@@ -200,6 +207,16 @@ export function ItemDetailView() {
                   >
                     Archive
                   </Button>
+                  <Button
+                    variant="secondary"
+                    className="sm:w-auto"
+                    onClick={() => {
+                      setNotice(null);
+                      setAsking({ kind: 'item', id: id ?? '', name: loaded.item.name });
+                    }}
+                  >
+                    Ask to confirm
+                  </Button>
                 </>
               ) : (
                 <Button
@@ -216,6 +233,36 @@ export function ItemDetailView() {
               )}
             </div>
           ) : null}
+          {isManager && !writesAllowed(entitlement) && loaded.item.status === 'active' ? (
+            // Read-only (D-109): shown, off, with why.
+            <div className="flex flex-col gap-1">
+              <Button
+                variant="secondary"
+                className="sm:w-auto sm:self-start"
+                disabled
+                aria-describedby={askWhyId}
+              >
+                Ask to confirm
+              </Button>
+              <p id={askWhyId} className="text-sm text-fg-muted">
+                {CONFIRM_MESSAGES.readOnly}
+              </p>
+            </div>
+          ) : null}
+          <AskConfirmSheet
+            companyId={companyId}
+            target={asking}
+            timeZone={header.timeZone}
+            onClose={() => {
+              setAsking(null);
+            }}
+            onDone={(text, tone) => {
+              setAsking(null);
+              setNotice({ tone, text });
+              reload();
+            }}
+            onEntitlementChange={refresh}
+          />
           <UsageCard
             companyId={companyId}
             itemId={id ?? ''}

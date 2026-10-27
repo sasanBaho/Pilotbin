@@ -1535,3 +1535,23 @@ The items check's twenty-three lines.
 ### Result — 2026-10-26 (owner, against `pilotbin-dev`)
 - **The web app restarted; functions deployed** (slice 2 and its follow-up, `5c78564`).
 - **The items check:** 23 of 23 `PASS` (line 21, the confirm-request flow at exactly 200 items and a 201st refused, included).
+
+## 27. Confirm requests, slice 3: the manager's screens (D-093, D-109)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change** (slice 2's functions are already deployed).
+
+### 27.1 By hand, as a manager, on a phone and on a desktop
+
+1. **Catalog → Categories:** a category's row has Edit and "⋯". The menu holds **Ask to confirm** and **Archive**, and stays on screen. Ask to confirm: the sheet shows the message ("Please confirm quantity. Thanks!", 32/300) and "Due in (days)" 7 with its date. Send: "Asked the team to confirm N items."
+2. **The same category again:** "Nothing to send: every item here is already waiting for a confirmation."
+3. **An item's page:** **Ask to confirm** sits with Edit and Archive; send for one item.
+4. **Activity → Log:** "asked the team to confirm N items in a category"; the message itself is nowhere.
+5. **Activity → Requests:** the request is Open, with its due date, "0 answered · N remaining" and "Sent by" you. **View N items**: each says Waiting.
+6. **Answer one** (as an employee, or yourself): Update on the item and Save. The request shows the quantity, the name and the time, and "1 answered".
+7. **Cancel request:** it asks first; afterwards the answer stays, the others say "Not answered", and the request is Cancelled.
+8. **VoiceOver or TalkBack:** the "⋯" reads as "More actions for <name>, menu"; the sheet's fields read with their hints and counter; the result is announced; a disabled Ask to confirm reads its reason.
+9. **Dark mode** on both, and no sideways scrolling on the phone.
+
+### 27.2 Then tell me
+
+Anything from 27.1 that looked wrong.

@@ -376,6 +376,44 @@ describe('items (D-075)', () => {
       }),
       'Alice Manager | updated the item “Ink”',
     ],
+    // D-093, D-109: counts and scope kind only; the message is never there to show.
+    [
+      entry('confirm_request.created', {
+        itemCount: 12,
+        skipped: 0,
+        scope: 'category',
+        dueDays: 7,
+      }),
+      'Alice Manager | asked the team to confirm 12 items in a category',
+    ],
+    [
+      entry('confirm_request.created', { itemCount: 1, skipped: 0, scope: 'items', dueDays: 7 }),
+      'Alice Manager | asked the team to confirm 1 item',
+    ],
+    [
+      entry('confirm_request.created', { itemCount: 4, skipped: 3, scope: 'location', dueDays: 7 }),
+      'Alice Manager | asked the team to confirm 4 items in a location (3 already waiting, skipped)',
+    ],
+    [
+      entry('confirm_request.created', {
+        itemCount: 2,
+        scope: 'items',
+        message: 'Please confirm quantity. Thanks!',
+      }),
+      'Alice Manager | asked the team to confirm 2 items',
+    ],
+    [
+      entry('confirm_request.cancelled', { itemCount: 20, remaining: 8 }),
+      'Alice Manager | cancelled a request to confirm quantities (8 items not answered)',
+    ],
+    [
+      entry('confirm_request.cancelled', { itemCount: 2, remaining: 1 }),
+      'Alice Manager | cancelled a request to confirm quantities (1 item not answered)',
+    ],
+    [
+      entry('confirm_request.cancelled', {}),
+      'Alice Manager | cancelled a request to confirm quantities',
+    ],
     [entry('item.archived', { name: 'Primer' }), 'Alice Manager | archived the item “Primer”'],
     [entry('item.restored', { name: 'Primer' }), 'Alice Manager | restored the item “Primer”'],
     [

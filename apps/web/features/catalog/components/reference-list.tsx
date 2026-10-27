@@ -5,6 +5,10 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
+import { MenuButton, type MenuAction } from '../../../components/ui/menu-button';
+import { useCompanyHeader } from '../../company/queries/use-company-name';
+import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
+import { CONFIRM_MESSAGES } from '../../confirm/confirm-messages';
 import { rememberReferenceName } from '../../items/queries/reference-names';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
@@ -14,7 +18,7 @@ import { useReferenceEntries, type ReferenceEntry } from '../queries/use-referen
 import { ArchivedSection, CatalogRow } from './catalog-rows';
 import { EntryDialog, type EntryDialogRequest } from './entry-dialog';
 
-type Notice = { tone: 'error' | 'success'; text: string };
+type Notice = { tone: 'error' | 'success' | 'info'; text: string };
 
 const ARCHIVE_BODY: Record<ReferenceKind, string> = {
   category: 'Items in it keep it. You can’t pick it for new items until you restore it.',
@@ -32,6 +36,9 @@ function details(entry: ReferenceEntry): string | undefined {
 /**
  * One kind's list (D-073): add, edit and archive active entries; restore archived ones. There
  * is no delete (FR-REF-04). Read-only companies see the lists with every action off.
+ *
+ * Categories and locations (D-109): Edit, and a "⋯" menu with Ask to confirm (every active item
+ * in it, D-093) and Archive. In a read-only company the menu holds Ask to confirm, off, with why.
  */
 export function ReferenceList({
   companyId,
@@ -48,8 +55,11 @@ export function ReferenceList({
   const [dialog, setDialog] = useState<EntryDialogRequest | null>(null);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [asking, setAsking] = useState<AskTarget | null>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
   const noun = NOUNS[kind];
+  const askable = kind === 'category' || kind === 'location';
+  const { timeZone } = useCompanyHeader(companyId);
 
   useEffect(() => {
     if (notice?.tone === 'error') noticeRef.current?.focus();
@@ -135,7 +145,23 @@ export function ReferenceList({
         <ul aria-label={noun.title} className="flex flex-col gap-2">
           {entries.active.map((entry) => (
             <CatalogRow key={entry.id} name={entry.name} line={details(entry)}>
-              {canWrite ? (
+              {askable ? (
+                <RowActions
+                  name={entry.name}
+                  canWrite={canWrite}
+                  onEdit={() => {
+                    setNotice(null);
+                    setDialog({ mode: 'edit', entry });
+                  }}
+                  onAsk={() => {
+                    setNotice(null);
+                    setAsking({ kind, id: entry.id, name: entry.name });
+                  }}
+                  onArchive={() => {
+                    askArchive(entry);
+                  }}
+                />
+              ) : canWrite ? (
                 <>
                   <Button
                     variant="secondary"
@@ -203,6 +229,58 @@ export function ReferenceList({
           setConfirm(null);
         }}
       />
+      <AskConfirmSheet
+        companyId={companyId}
+        target={asking}
+        timeZone={timeZone}
+        onClose={() => {
+          setAsking(null);
+        }}
+        onDone={(text, tone) => {
+          setAsking(null);
+          setNotice({ tone, text });
+        }}
+        onEntitlementChange={onEntitlementChange}
+      />
+    </div>
+  );
+}
+
+/** A category's or location's actions (D-109): Edit, then "⋯" with Ask to confirm and Archive. */
+function RowActions({
+  name,
+  canWrite,
+  onEdit,
+  onAsk,
+  onArchive,
+}: {
+  name: string;
+  canWrite: boolean;
+  onEdit: () => void;
+  onAsk: () => void;
+  onArchive: () => void;
+}) {
+  const actions: MenuAction[] = canWrite
+    ? [
+        { label: 'Ask to confirm', onSelect: onAsk },
+        { label: 'Archive', onSelect: onArchive },
+      ]
+    : [{ label: 'Ask to confirm', disabledReason: CONFIRM_MESSAGES.readOnly }];
+  return (
+    // Both columns on a phone, at the row's end: the menu opens leftwards from "⋯" and must
+    // stay on screen.
+    <div className="col-span-2 flex items-center justify-end gap-2 sm:col-span-1">
+      {canWrite ? (
+        <Button
+          variant="secondary"
+          className="sm:w-auto"
+          aria-label={`Edit ${name}`}
+          onClick={onEdit}
+        >
+          Edit
+        </Button>
+      ) : null}
+      <MenuButton label={`More actions for ${name}`} actions={actions} />
     </div>
   );
 }

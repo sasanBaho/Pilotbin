@@ -148,6 +148,36 @@ describe('MenuButton options (D-099)', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  it('an item off, with why (D-109): reachable by the arrows, described, and choosing it does nothing', async () => {
+    const onArchive = vi.fn();
+    const view = render(
+      <MenuButton
+        label="More actions for Inks"
+        actions={[
+          {
+            label: 'Ask to confirm',
+            disabledReason: 'Your trial has ended, so requests are turned off.',
+          },
+          { label: 'Archive', onSelect: onArchive },
+        ]}
+      />,
+    );
+    const button = screen.getByRole('button', { name: 'More actions for Inks' });
+    fireEvent.keyDown(button, { key: 'ArrowDown' });
+    await flush();
+    const [ask] = items();
+    expect(document.activeElement).toBe(ask);
+    expect(ask?.getAttribute('aria-disabled')).toBe('true');
+    expect(document.getElementById(ask?.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      'Your trial has ended, so requests are turned off.',
+    );
+    fireEvent.click(ask as HTMLElement);
+    fireEvent.keyDown(ask as HTMLElement, { key: 'Enter' });
+    expect(screen.getByRole('menu')).toBeTruthy();
+    expect(onArchive).not.toHaveBeenCalled();
+    await expectNoAxeViolations(view.container);
+  });
+
   it('buttonRef reaches the button, so a caller can move focus back to it', () => {
     const ref = createRef<HTMLButtonElement>();
     render(<MenuButton label="More" actions={ACTIONS()} buttonRef={ref} />);

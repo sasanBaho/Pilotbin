@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+
+import { CONFIRM_MESSAGES, sendErrorText, sendResultText } from './confirm-messages';
+
+const failure = (code: string) =>
+  Object.assign(new Error(`${code} [400]`), { code: 'functions/x' });
+const result = (fields: Partial<Parameters<typeof sendResultText>[0]>) => ({
+  confirmRequestId: 'reqAAAAAAAAAAAAAAAA1',
+  created: true,
+  itemCount: 12,
+  skipped: 0,
+  ...fields,
+});
+
+describe('sendResultText (D-109)', () => {
+  it.each([
+    [result({}), 'Asked the team to confirm 12 items.'],
+    [result({ itemCount: 1 }), 'Asked the team to confirm 1 item.'],
+    [
+      result({ itemCount: 9, skipped: 3 }),
+      'Asked the team to confirm 9 items. 3 items were already waiting for a confirmation and were skipped.',
+    ],
+    [
+      result({ itemCount: 2, skipped: 1 }),
+      'Asked the team to confirm 2 items. 1 item was already waiting for a confirmation and was skipped.',
+    ],
+    // Nothing sent: everything already waiting, or nothing active at all.
+    [
+      result({ confirmRequestId: null, created: false, itemCount: 0, skipped: 4 }),
+      CONFIRM_MESSAGES.nothingWaiting,
+    ],
+    [
+      result({ confirmRequestId: null, created: false, itemCount: 0, skipped: 0 }),
+      'Nothing to send: “Inks” has no active items.',
+    ],
+  ])('%j → %s', (r, text) => {
+    expect(sendResultText(r, 'Inks')).toBe(text);
+  });
+});
+
+describe('sendErrorText (D-109)', () => {
+  it('more than 200: says how many there are, and what to do', () => {
+    expect(sendErrorText(failure('CONFIRM_TOO_MANY_ITEMS'), 'Inks', 230)).toBe(
+      '“Inks” has 230 active items. A request can ask about at most 200: split them across smaller categories or locations, or ask about a narrower group.',
+    );
+    expect(sendErrorText(failure('CONFIRM_TOO_MANY_ITEMS'), 'Inks', null)).toBe(
+      CONFIRM_MESSAGES.tooManyUnknown,
+    );
+  });
+
+  it.each([
+    ['CONFIRM_LIMIT_REACHED', CONFIRM_MESSAGES.limit],
+    ['ENTRY_NOT_FOUND', CONFIRM_MESSAGES.notFound],
+    ['ITEM_ARCHIVED', CONFIRM_MESSAGES.archived],
+    ['ENTITLEMENT_READ_ONLY', CONFIRM_MESSAGES.readOnly],
+    ['INTERNAL', CONFIRM_MESSAGES.failed],
+  ])('%s → its message, never the code', (code, text) => {
+    expect(sendErrorText(failure(code), 'Inks', null)).toBe(text);
+  });
+
+  it('the 20-open limit says so in words', () => {
+    expect(CONFIRM_MESSAGES.limit).toBe(
+      'There are already 20 open requests. Cancel one, or wait until some are answered, before sending another.',
+    );
+  });
+});

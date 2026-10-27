@@ -308,7 +308,9 @@ describe('archive and restore', () => {
   it('archiving asks first and says the name stays reserved', async () => {
     state.api.archiveReferenceEntry.mockResolvedValue({ changed: true });
     renderView();
-    fireEvent.click(screen.getByRole('button', { name: 'Archive Paint' }));
+    // Categories and locations: Archive is in the row's menu (D-109).
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Paint' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
     expect(within(dialog()).getByText(/Its name stays reserved\./)).toBeTruthy();
     await settle(() => {
       fireEvent.click(within(dialog()).getByRole('button', { name: 'Archive' }));
@@ -337,14 +339,60 @@ describe('archive and restore', () => {
       'Your trial has ended, so changes are turned off. You can still view these lists.',
     );
     expect(screen.queryByRole('button', { name: /^(Add|Edit|Archive|Restore)/ })).toBeNull();
+    // Only the row menus remain, with Ask to confirm off inside (D-109).
     expect(screen.getByRole('list', { name: 'Categories' })).toBeTruthy();
     await expectNoAxeViolations(container);
+  });
+
+  describe('Ask to confirm (D-093, D-109)', () => {
+    it("a category's row: Edit, then a menu with Ask to confirm and Archive; Ask opens the sheet", async () => {
+      const { container } = renderView();
+      const menu = screen.getByRole('button', { name: 'More actions for Paint' });
+      expect(menu.getAttribute('aria-haspopup')).toBe('menu');
+      fireEvent.click(menu);
+      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+        'Ask to confirm',
+        'Archive',
+      ]);
+      await expectNoAxeViolations(container);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Ask to confirm' }));
+      expect(screen.getByRole('dialog', { name: 'Ask to confirm “Paint”' })).toBeTruthy();
+      expect(screen.getByText('Every active item in this category, as it is now.')).toBeTruthy();
+    });
+
+    it('a location too; a supplier keeps its two buttons and has no Ask to confirm', () => {
+      set('location', ready([entry('Back room')]));
+      renderView();
+      fireEvent.click(screen.getByRole('tab', { name: 'Locations' }));
+      expect(screen.getAllByRole('button', { name: /^More actions for / }).length).toBeGreaterThan(
+        0,
+      );
+      fireEvent.click(screen.getByRole('tab', { name: 'Suppliers' }));
+      expect(screen.queryAllByRole('button', { name: /^More actions for / })).toHaveLength(0);
+      expect(screen.getAllByRole('button', { name: /^Archive / }).length).toBeGreaterThan(0);
+    });
+
+    it('read-only: Ask to confirm is in the menu, off, with why; choosing it opens nothing', () => {
+      renderView('manager', entitlement('read_only'));
+      fireEvent.click(screen.getByRole('button', { name: 'More actions for Paint' }));
+      const [ask, ...rest] = screen.getAllByRole('menuitem');
+      expect(rest).toEqual([]);
+      expect(ask?.getAttribute('aria-disabled')).toBe('true');
+      const why = ask?.getAttribute('aria-describedby') ?? '';
+      expect(document.getElementById(why)?.textContent).toBe(
+        'Your trial has ended, so requests are turned off.',
+      );
+      fireEvent.click(ask as HTMLElement);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
   });
 
   it('an entitlement refusal re-reads the access mode', async () => {
     state.api.archiveReferenceEntry.mockRejectedValue(failure('ENTITLEMENT_READ_ONLY'));
     renderView();
-    fireEvent.click(screen.getByRole('button', { name: 'Archive Brushes' }));
+    // Categories and locations: Archive is in the row's menu (D-109).
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Brushes' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
     await settle(() => {
       fireEvent.click(within(dialog()).getByRole('button', { name: 'Archive' }));
     });
@@ -372,7 +420,9 @@ describe('the item screens follow at once (D-082)', () => {
       status: 'active',
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Archive Brushes' }));
+    // Categories and locations: Archive is in the row's menu (D-109).
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Brushes' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
     await settle(() => {
       fireEvent.click(within(dialog()).getByRole('button', { name: 'Archive' }));
     });

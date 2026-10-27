@@ -214,6 +214,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 | FR-STK-06 | Employees and managers have the **same** stock-adjustment abilities (increase, decrease, set); every change is attributed to its user. | M |
 | FR-STK-07 | Movements are never updated or deleted by any client or ordinary server operation. Corrections are compensating movements linked via `reversesMovementId`/`correctsMovementId`. | M |
 | FR-STK-08 | Item history view with pagination. | M |
+| FR-STK-09 | "Please confirm quantity" (D-093, D-109): a manager asks the team to check a category's or location's active items, or one item (Ask to confirm on the Catalog row menu and the item page; a message of at most 300 characters, due in 1–30 days, 7 by default; at most 200 items and 20 open requests). Every member answers by saving an Update on the item. Managers follow and cancel requests on Activity → Requests (open, overdue, done, cancelled; each item's answer or "Waiting"). | M |
 
 ### 5.6 Categories, suppliers, locations
 | ID | Requirement | Pri |
@@ -273,7 +274,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 | ID | Requirement | Pri |
 |---|---|---|
 | FR-AUD-01 | Append-only audit log of security- and money-relevant actions (membership changes, role changes, settings changes, imports, exports, unit changes, company deletion requests, billing state changes, operator script actions such as trial extension/suspension, archive/restore). | M |
-| FR-AUD-02 | Managers can view the audit log; nobody can edit/delete it via the product. | M |
+| FR-AUD-02 | Managers can view the audit log (Activity → Log; Activity → Requests holds the confirm requests, D-109); nobody can edit/delete it via the product. | M |
 
 ### 5.12 Trial, subscription, billing
 | ID | Requirement | Pri |
