@@ -143,6 +143,48 @@ describe('required marking (D-119)', () => {
   });
 });
 
+describe('the asterisk is the only marker (D-119 follow-up)', () => {
+  const mark = (field: HTMLElement) =>
+    document.querySelector(`label[for="${field.id}"]`)?.parentElement;
+  const expectMarked = (field: HTMLElement) => {
+    expect(field.getAttribute('aria-required')).toBe('true');
+    expect(mark(field)?.querySelector('[data-required-mark]')?.className).toContain('text-danger');
+    expect(mark(field)?.querySelector('.sr-only')?.textContent).toBe('required');
+  };
+
+  it('no "(optional)" on any field; Starting quantity stays unmarked', () => {
+    const { container } = renderView('manager');
+    for (const label of container.querySelectorAll('label')) {
+      expect(label.textContent).not.toContain('(optional)');
+    }
+    for (const label of ['Category', 'Supplier', 'Location', 'Minimum', 'Reorder up to']) {
+      expect(screen.getByLabelText(label).getAttribute('aria-required')).toBeNull();
+    }
+    const start = screen.getByLabelText('Starting quantity');
+    expect(start.getAttribute('aria-required')).toBeNull();
+    expect(mark(start)?.querySelector('[data-required-mark]') ?? null).toBeNull();
+    // Only Name and the required custom field carry the asterisk.
+    expect(container.querySelectorAll('[data-required-mark]')).toHaveLength(2);
+  });
+
+  it('"Other…" unit: the unit name is marked required', async () => {
+    const { container } = renderView();
+    fireEvent.change(screen.getByLabelText('Unit'), { target: { value: '__other__' } });
+    const dialog = within(screen.getByRole('dialog'));
+    expectMarked(dialog.getByLabelText('Unit name'));
+    expect(dialog.getByLabelText('Decimals').getAttribute('aria-required')).toBeNull();
+    await expectNoAxeViolations(container);
+  });
+
+  it('"New category…": the category name is marked required', async () => {
+    const { container } = renderView();
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: '__new__' } });
+    const dialog = within(screen.getByRole('dialog'));
+    expectMarked(dialog.getByLabelText('Category name'));
+    await expectNoAxeViolations(container);
+  });
+});
+
 describe('removable fields on Add item (D-119)', () => {
   it('Order link, SKU, Description and an optional custom field have a 44 px ×; Name and a required field do not', () => {
     renderView();

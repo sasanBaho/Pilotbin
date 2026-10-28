@@ -316,14 +316,14 @@ describe('the unit and the category', () => {
 
   it('archived categories are not offered', () => {
     renderView();
-    const options = [...screen.getByLabelText<HTMLSelectElement>('Category (optional)').options];
+    const options = [...screen.getByLabelText<HTMLSelectElement>('Category').options];
     expect(options.map((o) => o.textContent)).toEqual(['No category', 'Ink', 'New category…']);
   });
 
   it('"New category…" creates it, selects it, and keeps it in the session names', async () => {
     state.createEntry.mockResolvedValue({ id: NEW_CAT, created: true });
     renderView('employee');
-    fireEvent.change(screen.getByLabelText('Category (optional)'), {
+    fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: '__new__' },
     });
     const dialog = within(screen.getByRole('dialog'));
@@ -340,13 +340,13 @@ describe('the unit and the category', () => {
       name: 'Paper',
       status: 'active',
     });
-    expect(screen.getByLabelText<HTMLSelectElement>('Category (optional)').value).toBe(NEW_CAT);
+    expect(screen.getByLabelText<HTMLSelectElement>('Category').value).toBe(NEW_CAT);
   });
 
   it('a taken category name is explained in the dialog', async () => {
     state.createEntry.mockRejectedValue(new Error('NAME_TAKEN_ARCHIVED [409]'));
     renderView();
-    fireEvent.change(screen.getByLabelText('Category (optional)'), {
+    fireEvent.change(screen.getByLabelText('Category'), {
       target: { value: '__new__' },
     });
     const dialog = within(screen.getByRole('dialog'));

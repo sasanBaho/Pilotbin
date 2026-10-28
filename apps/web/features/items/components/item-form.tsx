@@ -44,8 +44,9 @@ const filled = (custom: Record<string, string> | undefined) =>
  * some items have once the item has a value for it or a manager adds it here. A field stays while
  * its value is cleared. Managers get "Add custom field" (`addField`); employees never see it.
  *
- * D-119: no "(optional)" on the item's fields; Name and a required custom field (when creating)
- * carry a red asterisk. On Add item (`removable`), Order link, SKU, Description and the custom
+ * D-119: no "(optional)" anywhere on the form; the red asterisk is the only marker, on Name and a
+ * required custom field (when creating). Starting quantity is required but starts at 0, so it is
+ * left unmarked (owner). On Add item (`removable`), Order link, SKU, Description and the custom
  * fields that aren't required have a × that takes them off, and "Add field" lists those taken
  * off; Edit keeps every field. Decimals (`showPrecision`) is left off a new item, which takes its
  * unit's precision; Edit and Duplicate keep it. The photo (Add item) comes first.
@@ -183,7 +184,7 @@ export function ItemForm({
       .sort(([, a], [, b]) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
     return (
       <SelectField
-        label={`${label} (optional)`}
+        label={label}
         value={draft[field]}
         disabled={names === null}
         onChange={(event) => {
@@ -371,14 +372,14 @@ export function ItemForm({
         {canSetLevels ? (
           <>
             <TextField
-              label="Minimum (optional)"
+              label="Minimum"
               hint="At or below this, the item shows as low stock. Leave empty not to track it."
               inputMode="decimal"
               autoComplete="off"
               {...text('minQuantity')}
             />
             <TextField
-              label="Reorder up to (optional)"
+              label="Reorder up to"
               inputMode="decimal"
               autoComplete="off"
               {...text('reorderTarget')}

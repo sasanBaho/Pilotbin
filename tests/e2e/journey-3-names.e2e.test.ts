@@ -73,7 +73,7 @@ async function openItems(page: Page) {
 async function openAddItem(page: Page) {
   await page.getByRole('link', { name: 'Add item' }).first().click();
   await page.getByRole('heading', { level: 1, name: 'Add item' }).waitFor();
-  await page.getByLabel('Category (optional)').waitFor();
+  await page.getByLabel('Category', { exact: true }).waitFor();
 }
 
 describe.each(Object.entries(VIEWPORTS))('journey 3 (names copy) on %s', (name, viewport) => {
@@ -143,16 +143,16 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (names copy) on %s', (name, 
 
     await openAddItem(page);
     await expect
-      .poll(() => options(page.getByLabel('Category (optional)')))
+      .poll(() => options(page.getByLabel('Category', { exact: true })))
       .toEqual(expect.arrayContaining(['Paint']));
-    expect(await options(page.getByLabel('Category (optional)'))).not.toContain('Brushes');
+    expect(await options(page.getByLabel('Category', { exact: true }))).not.toContain('Brushes');
     await expect
-      .poll(() => options(page.getByLabel('Supplier (optional)')))
+      .poll(() => options(page.getByLabel('Supplier', { exact: true })))
       .toContain('Acme Paints');
     await expect
-      .poll(() => options(page.getByLabel('Location (optional)')))
+      .poll(() => options(page.getByLabel('Location', { exact: true })))
       .toContain('Stock room');
-    expect(await options(page.getByLabel('Location (optional)'))).not.toContain('Back room');
+    expect(await options(page.getByLabel('Location', { exact: true }))).not.toContain('Back room');
     for (const list of blocked) expect(list).toEqual([]);
   });
 
@@ -213,13 +213,15 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (names copy) on %s', (name, 
     // Within the window the copy is used as it is: no read, so no Varnish yet.
     await openAddItem(page);
     await expect
-      .poll(() => options(page.getByLabel('Category (optional)')))
+      .poll(() => options(page.getByLabel('Category', { exact: true })))
       .not.toContain('Varnish');
 
     await page.clock.fastForward('02:01');
     await openItems(page);
     await openAddItem(page);
-    await expect.poll(() => options(page.getByLabel('Category (optional)'))).toContain('Varnish');
+    await expect
+      .poll(() => options(page.getByLabel('Category', { exact: true })))
+      .toContain('Varnish');
     for (const list of blocked) expect(list).toEqual([]);
   });
 });

@@ -254,6 +254,22 @@ describe.each(Object.entries(DEVICES))(
           expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(1);
         }
         await reviewShot(manager, 'dashboard-manager-320-light');
+        // A wide font (Verdana here; Linux CI has none and falls back to DejaVu Sans, where
+        // "Out-of-stock items" takes three lines): the cards stay square at 390 and 320 px.
+        const font = await manager.addStyleTag({
+          content: 'html, body { font-family: Verdana, "DejaVu Sans", sans-serif !important; }',
+        });
+        for (const width of [390, 320]) {
+          await manager.setViewportSize({ width, height: 640 });
+          for (const target of await stock.all()) {
+            const box = (await target.boundingBox()) ?? { width: 0, height: 1 };
+            expect(Math.abs(box.width - box.height), `${String(width)} px`).toBeLessThanOrEqual(1);
+          }
+        }
+        await reviewShot(manager, 'dashboard-manager-wide-font-light');
+        await font.evaluate((el) => {
+          (el as unknown as { remove: () => void }).remove();
+        });
         await manager.setViewportSize(device.viewport);
       }
 

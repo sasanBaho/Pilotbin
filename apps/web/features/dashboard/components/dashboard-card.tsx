@@ -19,7 +19,9 @@ export const CARD_MESSAGES = {
  */
 const box = (accent: Accent, square: boolean) =>
   `flex flex-col justify-between rounded-card border-2 ${ACCENTS[accent].box} ${
-    square ? 'aspect-square gap-1 p-2 lg:p-3' : 'min-h-28 gap-2 px-4 py-3.5'
+    // Phones: room for a three-line label in a wide font (Linux's DejaVu Sans) inside the
+    // 2 px border of a ~90 px square; journey 16 checks it with a wide font.
+    square ? 'aspect-square gap-0.5 px-2 py-1.5 lg:gap-1 lg:p-3' : 'min-h-28 gap-2 px-4 py-3.5'
   }`;
 
 /** What a card says for its value: the number, its words, and an optional line under them. */

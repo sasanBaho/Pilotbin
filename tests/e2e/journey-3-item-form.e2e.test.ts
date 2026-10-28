@@ -182,16 +182,16 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
 
     await page.getByLabel('Name', { exact: true }).fill('Matte vinyl 54 in');
     await page.getByLabel('SKU', { exact: true }).fill('VIN-MT-54');
-    await page.getByLabel('Category (optional)').selectOption('__new__');
+    await page.getByLabel('Category', { exact: true }).selectOption('__new__');
     await dialog(page).getByLabel('Category name').fill('Vinyl');
     await dialog(page).getByRole('button', { name: 'Add category' }).click();
     await page
       .getByRole('dialog')
       .waitFor({ state: 'detached' })
       .catch(() => undefined);
-    expect(await page.getByLabel('Category (optional)').locator('option:checked').innerText()).toBe(
-      'Vinyl',
-    );
+    expect(
+      await page.getByLabel('Category', { exact: true }).locator('option:checked').innerText(),
+    ).toBe('Vinyl');
     await page.getByLabel('Starting quantity').fill('3');
     await page.getByLabel(/^Minimum/).fill('1');
     const [scrollWidth, clientWidth] = await pageWidths(page);

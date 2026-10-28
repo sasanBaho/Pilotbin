@@ -9,8 +9,8 @@ import { TextField } from '../../../components/ui/text-field';
 /**
  * One custom field's input (D-074, D-080). A choice list offers active options only, plus the
  * archived one an edited item already has (marked). Yes/no is a choice, so "not set" stays
- * possible. A required field has a red asterisk when creating, where it applies (D-119; no
- * "(optional)" on the others).
+ * possible. A required field has a red asterisk when creating, where it applies (D-119); the
+ * others say nothing.
  */
 export function CustomFieldInput({
   entry,

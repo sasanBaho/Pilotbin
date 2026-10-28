@@ -134,6 +134,9 @@ describe('saving', () => {
       expect(screen.getByLabelText(label)).toBeTruthy();
     }
     expect(screen.getByLabelText('Name').getAttribute('aria-required')).toBe('true');
+    for (const label of container.querySelectorAll('label')) {
+      expect(label.textContent).not.toContain('(optional)');
+    }
     await expectNoAxeViolations(container);
     await save();
     expect(state.update).not.toHaveBeenCalled();

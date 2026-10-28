@@ -273,7 +273,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 7 (duplicate, D-098) on %s', (
         { exact: false },
       )
       .waitFor();
-    expect(await page.getByLabel('Category (optional)').inputValue()).toBe('');
+    expect(await page.getByLabel('Category', { exact: true }).inputValue()).toBe('');
     expect(await page.getByLabel(/^Minimum/).count()).toBe(0);
     expect(await axeViolations(page)).toEqual([]);
     await reviewShot(page, `duplicate-${name}-employee-left-out`);

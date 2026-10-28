@@ -152,8 +152,8 @@ describe('Duplicate (D-098)', () => {
     expect(value('Name')).toBe('Black ink 700 ml (copy)');
     expect(value('SKU')).toBe('');
     expect(value('Order link')).toBe('https://www.amazon.ca/dp/B0123');
-    expect(value('Category (optional)')).toBe(CAT);
-    expect(value('Supplier (optional)')).toBe(SUP);
+    expect(value('Category')).toBe(CAT);
+    expect(value('Supplier')).toBe(SUP);
     expect(value('Unit')).toBe('litre');
     expect(value('Decimals')).toBe('1');
     expect(value('Starting quantity')).toBe('0');
@@ -203,7 +203,7 @@ describe('Duplicate (D-098)', () => {
   it('an archived category is left out, and the notice says so', async () => {
     state.source = ready({ categoryId: OLD });
     await renderView();
-    expect(value('Category (optional)')).toBe('');
+    expect(value('Category')).toBe('');
     expect(notice()?.textContent).toContain(
       'Not copied: the category “Old inks”, which is archived.',
     );

@@ -104,6 +104,7 @@ function OtherUnitDialog({
         </p>
         <TextField
           label="Unit name"
+          requiredMark
           value={label}
           error={error}
           maxLength={40}

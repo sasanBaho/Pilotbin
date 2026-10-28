@@ -42,7 +42,7 @@ export function CategoryPicker({
   return (
     <>
       <SelectField
-        label="Category (optional)"
+        label="Category"
         value={value}
         disabled={disabled}
         onChange={(event) => {
@@ -121,6 +121,7 @@ function NewCategoryDialog({
         {failure !== null ? <FormAlert tone="error">{failure}</FormAlert> : null}
         <TextField
           label="Category name"
+          requiredMark
           value={name}
           error={error}
           maxLength={80}
