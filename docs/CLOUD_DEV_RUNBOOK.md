@@ -1938,3 +1938,23 @@ Run §13.5. Still **twenty-six** lines; line 5 now also runs the low-stock list 
 ### 37.3 Then tell me
 
 The items check's twenty-six lines, and anything from 37.2 that looked wrong.
+
+## 38. A vibrant dashboard, the bell, coloured navigation (D-118)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change.** The one new query, a manager's `count()` of the open requests (`status == 'open'`), uses Firestore's automatic single-field index; if the browser console ever shows a "requires an index" error for it, tell me before creating anything.
+
+### 38.1 By hand, on a phone (and once on a desktop)
+
+1. **Dashboard:** each box in its colour (Active green, Low amber, Out rose, Items to confirm blue, Open requests violet) with a 2 px border and an icon; the three stock cards are small squares in one row; the number readable, the label not cut off. Try the smallest phone you have (320 px if possible).
+2. **Headings:** icons on Stock, Low stock, **Inventory check requests** (renamed) and Recent activity. Low-stock rows show **Out** or **Low**; recent activity rows show +N / −N / 0.
+3. **The bell, nobody to act:** with no open requests, no bell for anyone.
+4. **One kind:** ask one employee to confirm (Ask to confirm, chosen person). The employee's bell shows the count and goes straight to To confirm; the manager's shows 1 (open requests) and goes to Activity → Requests.
+5. **Two kinds:** ask everyone. The manager's bell shows the total and opens a small menu with both entries; each opens its page. Over 99 shows "99+".
+6. **Screen reader** (VoiceOver or TalkBack): the bell reads "Notifications, 3 items to confirm" (or both kinds, "menu button"); answer a confirm in another tab, come back to the first: the change is read out once; nothing is read on the first load.
+7. **Navigation:** each entry's icon in its colour (Home blue, Items green, Catalog purple, Activity amber, Members teal, Settings slate). The current page is bold, with a filled icon and a bar (above it on the phone, at its left on desktop). Open Settings through More: More takes the slate hue and the bar.
+8. **Dark mode** for all of the above, and no sideways scrolling.
+9. **Usage tab:** Home costs the same as before (DATABASE_SCHEMA §7.1); other pages add 2 aggregations (3 for a manager), Items and Activity 0 (1 for a manager).
+
+### 38.2 Then tell me
+
+Anything from 38.1 that looked wrong.

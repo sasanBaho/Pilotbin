@@ -3,24 +3,24 @@
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 
+import { Icon, type LucideIcon } from '../../../components/ui/icons';
 import type { CardState } from '../queries/use-card-value';
+import { ACCENTS, type Accent } from './accents';
 
 export const CARD_MESSAGES = {
   failed: "Couldn't load",
   retry: 'Try again',
 } as const;
 
-/** How a card looks: neutral, or tinted when its number asks for attention. */
-export type CardTone = 'plain' | 'low' | 'out' | 'attention';
-
-const TONES: Record<CardTone, string> = {
-  plain: 'border border-border bg-surface text-fg hover:bg-surface-sunken',
-  low: 'border border-low-border bg-low-bg text-low-fg hover:brightness-95',
-  out: 'border border-transparent bg-out-bg text-out-fg hover:brightness-110',
-  attention: 'border border-attention bg-attention-tint text-attention-tint-fg hover:brightness-95',
-};
-
-const BOX = 'flex min-h-28 flex-col justify-between gap-2 rounded-card px-4 py-3.5';
+/**
+ * A card's box (D-118): its accent's tint and 2 px edge. `square` (the stock cards) keeps it
+ * square at every width, small (about 88 px on phones, 160 px on desktop); the number is the
+ * largest thing in it, the words under it.
+ */
+const box = (accent: Accent, square: boolean) =>
+  `flex flex-col justify-between rounded-card border-2 ${ACCENTS[accent].box} ${
+    square ? 'aspect-square gap-1 p-2 lg:p-3' : 'min-h-28 gap-2 px-4 py-3.5'
+  }`;
 
 /** What a card says for its value: the number, its words, and an optional line under them. */
 export interface CardText {
@@ -31,7 +31,7 @@ export interface CardText {
 
 /**
  * One dashboard card (D-116): a link whose name is the number and its words ("12 active
- * items"), at least 44 px tall. Loading shows a placeholder and is said as "Loading active
+ * items"), at least 44 px tall, in its accent with its icon (D-118; the icon is decorative). Loading shows a placeholder and is said as "Loading active
  * items"; a failure is quiet, on this card only: "Couldn't load" with Try again, and no link. A
  * change of the number after the first is passed to `announce`, for the page's polite live
  * region; the first number, on arrival, is not.
@@ -41,7 +41,9 @@ export function DashboardCard<T>({
   title,
   state,
   text,
-  tone,
+  accent,
+  icon,
+  square = false,
   onRetry,
   announce,
 }: {
@@ -50,7 +52,9 @@ export function DashboardCard<T>({
   title: string;
   state: CardState<T>;
   text: (value: T) => CardText;
-  tone: (value: T) => CardTone;
+  accent: Accent;
+  icon: LucideIcon;
+  square?: boolean;
   onRetry: () => void;
   announce: (message: string) => void;
 }) {
@@ -63,12 +67,23 @@ export function DashboardCard<T>({
     previous.current = said;
   }, [said, announce]);
 
+  const glyph = (
+    <Icon
+      icon={icon}
+      className={`flex-none ${square ? 'size-5' : 'size-6'} ${ACCENTS[accent].icon}`}
+    />
+  );
+  const words = square ? 'text-xs leading-tight font-semibold lg:text-sm' : 'font-semibold';
+
   if (state.status === 'error') {
     return (
-      <div className={`${BOX} border border-border bg-surface text-fg`}>
-        <p className="font-semibold">{title}</p>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-fg-muted">{CARD_MESSAGES.failed}</p>
+      <div className={box(accent, square)}>
+        <p className={`flex items-start justify-between gap-2 ${words}`}>
+          {title}
+          {glyph}
+        </p>
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <p className="text-sm">{CARD_MESSAGES.failed}</p>
           <button
             type="button"
             onClick={onRetry}
@@ -82,22 +97,32 @@ export function DashboardCard<T>({
   }
   if (shown === null || state.status !== 'ready') {
     return (
-      <Link href={href} className={`${BOX} ${TONES.plain}`}>
-        <span
-          aria-hidden="true"
-          className="block h-9 w-14 animate-pulse rounded-control bg-surface-sunken motion-reduce:animate-none"
-        />
-        <span className="font-semibold">
+      <Link href={href} className={`${box(accent, square)} hover:brightness-95`}>
+        <span className="flex items-start justify-between gap-2">
+          <span
+            aria-hidden="true"
+            className="block h-9 w-14 animate-pulse rounded-control bg-surface motion-reduce:animate-none"
+          />
+          {glyph}
+        </span>
+        <span className={words}>
           <span className="sr-only">Loading</span> {title}
         </span>
       </Link>
     );
   }
   return (
-    <Link href={href} className={`${BOX} ${TONES[tone(state.value)]}`}>
-      <span className="block text-3xl leading-none font-bold tabular-nums">{shown.number}</span>{' '}
+    <Link href={href} className={`${box(accent, square)} hover:brightness-95`}>
+      <span className="flex items-start justify-between gap-2">
+        <span
+          className={`block leading-none font-bold tabular-nums ${square ? 'text-2xl lg:text-4xl' : 'text-3xl'}`}
+        >
+          {shown.number}
+        </span>
+        {glyph}
+      </span>{' '}
       <span className="flex flex-col gap-0.5">
-        <span className="font-semibold">{shown.words}</span>
+        <span className={words}>{shown.words}</span>
         {shown.detail !== undefined ? (
           <span className="text-sm">
             <span className="sr-only">,</span> {shown.detail}

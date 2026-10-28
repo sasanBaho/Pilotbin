@@ -399,6 +399,7 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 | Copy names (Duplicate, D-098) | `items` where `nameLower >= "base (copy"` and `nameLower <= "base (copy" + U+10FFFF`, limit 100; active and archived | one-time, at most 100 reads per Duplicate; automatic single-field index on `nameLower` |
 | Low-stock list | the item list with `lowStock == true` (active only) | as the item list |
 | Dashboard low-stock list (D-117) | `items` where `status=='active'`, `lowStock==true` order by `quantity ↑`, `__name__`; limit 10 (`lowStockListSpec`) | at most 10 reads, at least 1; the "Lowest stock first" low-stock index |
+| The bell's open requests (D-118) | managers: `count()` on `confirmRequests` where `status=='open'` (automatic single-field index); not on Home, which lists them | ~1 read, at least 1; see §7.1 |
 | Dashboard counts (D-116) | `count()` on `items`, each with the filter of the list its card opens (`itemCountWhere`): `status==active`; and `lowStock==true`; and `quantity<=0`. Pending reports and Ordered/overdue items come with Phase 6 | ~1 read per 1,000 index entries, at least 1 each; **no maintained counters on hot docs**; see §7.1 |
 | Dashboard inventory checks (D-116) | every member: the banner's two `sum(remaining)` (below); managers: `confirmRequests` where `status=='open'` order by `createdAt desc` limit 100 (the open cap, D-110), the Requests list's index, for the number and the soonest `dueAt` | 2 reads for the sums; the list max(1, open requests) ≤ 100; see §7.1 |
 | Item history | `stockMovements` where `itemId==X` order by `createdAt desc` limit 25 + cursor | |
@@ -439,6 +440,10 @@ One load of `/c/dashboard/` (D-116, D-117). The page reads again, at the same co
 
 After a save from the low-stock list's ± Update, the list, the three counts and recent activity are read again (5 queries); a conflict in the dialog reads the item once.
 
+Since D-118 the two to-confirm sums above are read by the shell (for the bell) and shared with the page, and the bell's open-requests number on Home is this list's: the bell adds **nothing** to Home's load, which stays 7 and 8 queries.
+
+**The bell (D-118), on every other page:** the shell reads the two to-confirm sums (2 aggregations, every member) and, for a manager, one `count()` of `confirmRequests` `status=='open'` (automatic single-field index; about 1 read, at least 1). The banner on Items and Activity uses the shell's sums, so those pages add only the managers' count. Per page load: Home +0; Items and Activity +0 (employee) or +1 (manager); any other page +2 (employee) or +3 (manager). The same again when the page comes back into view. `BELL_QUERIES` (2 and 3) is held by `apps/web/features/notifications/bell-reads.test.tsx`, which runs the real shell and pages over a recording Firestore.
+
 Not counted above: each query's Security Rules `get()` of the member document (one dependent read per request, D-060; *estimated* until the billed counts are confirmed), and the shell's reads (§7.2), which the dashboard shares and doesn't repeat. An index on `confirmRequests (status, dueAt)` would make the open-requests card 2 reads (a `count()` and the soonest one), but it is a new index and wasn't added (D-116).
 
 ### 7.2 Reads per page load, every screen (D-116)
@@ -452,8 +457,9 @@ For the Firebase usage check: what one load of each screen reads, from the code.
 | Companies (`/companies/`) | memberships listener N | |
 | Onboarding | 0 client reads; `createCompany` (*est.* 10–15 server reads in its transaction) | once |
 | Invite (`/invite/`) | 0 client reads; the invite callables (*est.* 3–5 server reads each) | |
+| The bell (every `/c/…` page, D-118) | the two to-confirm sums 2 (shared with the banner and the dashboard); managers + open-requests `count()` 1, except on Home | Home +0; Items and Activity +0 / +1 (manager); other pages +2 / +3 (manager); §7.1 |
 | Dashboard | employee 7 to 25, manager 8 to 125 (§7.1) | + rules `get()` per query (*est.*); a save from the low-stock list re-reads 5 queries |
-| Items | one page: 25 (a search 50); names copy: categories, suppliers, locations, N each (≤ 500 each), once per session per company; the banner's two sums: 2 | Load more: 25 (50) a page, at most 8 pages |
+| Items | one page: 25 (a search 50); names copy: categories, suppliers, locations, N each (≤ 500 each), once per session per company; the banner's two sums: the shell's (the bell's), not read again | Load more: 25 (50) a page, at most 8 pages |
 | Items → To confirm | two lists of open requests, one per key, N each (≤ 100 each); a request's items when opened: 25 a page | |
 | Item page | the item 1; custom fields N (≤ 100); names copy (shared with Items); History: movements 25 (managers also audit entries 25); Usage: 3 aggregations (1 each per 1,000 movements); its open request when the item has one: 1–2 queries, N ≤ 1 | Load more History: 25 (50) |
 | Add item | company document 1; custom fields N (≤ 100); names copy (shared); Duplicate adds the source item 1 and the copy-name lookup N (≤ 100) | Add custom field (D-115): the new field 1 |

@@ -61,6 +61,24 @@ function saturation(hex: string): number {
   return (max - min) / (1 - Math.abs(2 * light - 1));
 }
 
+/** The navigation's sections and the dashboard's box accents, each with its own hue (D-118). */
+const SECTION_HUES = ['home', 'items', 'catalog', 'activity', 'members', 'settings'];
+const BOX_ACCENTS = ['active', 'low', 'out', 'confirm', 'requests'];
+
+/** HSL hue (0–360) of a #rrggbb colour. */
+function hue(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [
+    number,
+    number,
+    number,
+  ];
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d === 0) return 0;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
 /** [foreground token, background token, minimum]. */
 const PAIRS: Array<[string, string, number]> = [
   ['fg', 'bg', TEXT],
@@ -95,12 +113,22 @@ const PAIRS: Array<[string, string, number]> = [
   ['control-border', 'surface', LARGE],
   ['control-border', 'bg', LARGE],
   ['primary', 'surface', LARGE],
-  ['tile-items-fg', 'tile-items', LARGE],
-  ['tile-catalog-fg', 'tile-catalog', LARGE],
-  ['tile-activity-fg', 'tile-activity', LARGE],
-  ['tile-members-fg', 'tile-members', LARGE],
-  ['tile-settings-fg', 'tile-settings', LARGE],
-  ['tile-home-fg', 'tile-home', LARGE],
+  // The bell's badge on the navy header (D-118): its edge against the header.
+  ['attention', 'navy', LARGE],
+  // Section tiles (D-118): the icon on its chip and on the sidebar; the current page's filled
+  // chip and its edge bar on the sidebar, and the icon on the filled chip.
+  ...SECTION_HUES.flatMap((s): Array<[string, string, number]> => [
+    [`tile-${s}-fg`, `tile-${s}`, LARGE],
+    [`tile-${s}-fg`, 'surface', LARGE],
+    [`tile-${s}-strong`, 'surface', LARGE],
+    ['on-tile-strong', `tile-${s}-strong`, LARGE],
+  ]),
+  // Dashboard accents (D-118): text on the tint, and its icon and 2 px edge.
+  ...BOX_ACCENTS.flatMap((a): Array<[string, string, number]> => [
+    [`box-${a}-fg`, `box-${a}-bg`, TEXT],
+    [`box-${a}-icon`, `box-${a}-bg`, LARGE],
+    [`box-${a}-border`, `box-${a}-bg`, LARGE],
+  ]),
 ];
 
 /** Surfaces a focused control can sit on; one ring of the two-tone focus ring must show. */
@@ -156,6 +184,39 @@ describe.each(Object.entries(THEMES))('%s theme', (_name, theme) => {
   it('no text colour is darker than #1E2530', () => {
     const darker = TEXT_TOKENS.filter((t) => luminance(theme[t] ?? '') < luminance(INK) - 1e-9);
     expect(darker.map((t) => `${t} ${String(theme[t])}`)).toEqual([]);
+  });
+});
+
+describe('red only for out of stock and errors (D-118)', () => {
+  const isRed = (hex: string) => {
+    const h = hue(hex);
+    return saturation(hex) > 0.3 && (h >= 340 || h <= 15);
+  };
+  const accentTokens = (theme: Record<string, string>) =>
+    Object.keys(theme).filter((t) => /^(box|tile)-/.test(t) || t === 'on-tile-strong');
+
+  it.each(Object.entries(THEMES))('%s: no accent but out of stock is red', (_name, theme) => {
+    const red = accentTokens(theme).filter((t) => isRed(theme[t] ?? ''));
+    expect(red.filter((t) => !t.startsWith('box-out-'))).toEqual([]);
+    // And out of stock is: rose, not another colour.
+    expect(red.filter((t) => t.startsWith('box-out-')).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('every accent has its own hue: no two boxes, and no two sections, within 10°', () => {
+    const apart = (hexes: string[]) => {
+      const hues = hexes.map(hue);
+      return Math.min(
+        ...hues.flatMap((a, i) =>
+          hues.slice(i + 1).map((b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))),
+        ),
+      );
+    };
+    for (const theme of Object.values(THEMES)) {
+      expect(apart(BOX_ACCENTS.map((a) => theme[`box-${a}-border`] ?? ''))).toBeGreaterThan(10);
+      // Settings is slate (grey), so its hue says nothing.
+      const hued = SECTION_HUES.filter((s) => s !== 'settings');
+      expect(apart(hued.map((s) => theme[`tile-${s}-strong`] ?? ''))).toBeGreaterThan(10);
+    }
   });
 });
 

@@ -28,6 +28,7 @@ import {
   recentMovementsQuery,
 } from '../../apps/web/features/dashboard/queries/dashboard-query';
 import { copyNamesQuery } from '../../apps/web/features/items/queries/copy-names-query';
+import { openRequestCountQuery } from '../../apps/web/features/notifications/queries/notification-query';
 import { USAGE_SUMS, usageQuery } from '../../apps/web/features/items/queries/usage-query';
 import { itemQuery } from '../../apps/web/features/items/queries/item-pages';
 import { COMPANY_A, COMPANY_B, createActors, seedTenants, type Actors } from '../support/actors';
@@ -226,6 +227,21 @@ describe('the dashboard counts are company-scoped and count what the lists show 
       await expect(getDocs(openRequestsQuery(db(other), COMPANY_A))).rejects.toMatchObject({
         code: 'permission-denied',
       });
+    }
+  });
+
+  it("the bell's open-requests count (D-118): the manager counts them; nobody else", async () => {
+    const counted = await getCountFromServer(
+      openRequestCountQuery(db(actors.alice.uid), COMPANY_A),
+    );
+    // As many as the manager's list holds.
+    const listed = await getDocs(openRequestsQuery(db(actors.alice.uid), COMPANY_A));
+    expect(counted.data().count).toBe(listed.size);
+    expect(counted.data().count).toBeGreaterThanOrEqual(1);
+    for (const other of [actors.bob.uid, actors.carol.uid, actors.eve.uid, actors.dave.uid, null]) {
+      await expect(
+        getCountFromServer(openRequestCountQuery(db(other), COMPANY_A)),
+      ).rejects.toMatchObject({ code: 'permission-denied' });
     }
   });
 

@@ -24,8 +24,13 @@ describe('icons', () => {
     },
   );
 
-  it('the current section uses the primary colour', () => {
-    const { container } = render(<SectionTile section="catalog" current />);
-    expect(container.firstElementChild?.className).toContain('bg-primary text-on-primary');
-  });
+  it.each(Object.keys(SECTIONS) as Array<keyof typeof SECTIONS>)(
+    'the current %s tile is filled with its own strong hue (D-118)',
+    (section) => {
+      const { container } = render(<SectionTile section={section} current />);
+      const className = container.firstElementChild?.className ?? '';
+      expect(className).toContain(`bg-tile-${section}-strong text-on-tile-strong`);
+      expect(className).not.toContain('bg-primary');
+    },
+  );
 });

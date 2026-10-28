@@ -1,6 +1,7 @@
 'use client';
 
 import { formatQuantity, type CompanyId, type StockMovementDoc } from '@pilotbin/shared';
+import { History } from 'lucide-react';
 import Link from 'next/link';
 
 import { formatDateTime } from '../../../lib/format/dates';
@@ -8,6 +9,7 @@ import { companyHref } from '../../../lib/routes/company-href';
 import { describeMovement } from '../../items/history/describe-movement';
 import type { RecentMovement } from '../queries/dashboard-queries';
 import type { CardState } from '../queries/use-card-value';
+import { SectionHeading, StatusChip, type Accent } from './accents';
 import { CARD_MESSAGES } from './dashboard-card';
 
 export const RECENT_MESSAGES = {
@@ -22,6 +24,16 @@ const qty = (n: number) => formatQuantity(n, 3);
 export function fromTo(m: StockMovementDoc): string {
   if (m.source.type === 'initial') return `Started at ${qty(m.newQuantity)} ${m.unit}`;
   return `${qty(m.previousQuantity)} → ${qty(m.newQuantity)} ${m.unit}`;
+}
+
+/**
+ * The change as a chip (D-118): "+2" green, "−3" amber, "0" blue (a count that matched). It
+ * repeats the from and to beside it, so it is hidden from assistive technology.
+ */
+export function changeChip(m: StockMovementDoc): { text: string; accent: Accent } {
+  if (m.delta > 0) return { text: `+${qty(m.delta)}`, accent: 'active' };
+  if (m.delta < 0) return { text: `−${qty(-m.delta)}`, accent: 'low' };
+  return { text: '0', accent: 'confirm' };
 }
 
 /**
@@ -47,9 +59,9 @@ export function RecentActivity({
   return (
     <section aria-labelledby="dashboard-recent" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="dashboard-recent" className="text-lg font-bold text-fg">
+        <SectionHeading id="dashboard-recent" accent="requests" icon={History}>
           Recent activity
-        </h2>
+        </SectionHeading>
         {isManager ? (
           <Link
             href={companyHref(companyId, 'activity')}
@@ -83,18 +95,24 @@ export function RecentActivity({
         >
           {state.value.map(({ id, movement }) => {
             const { actor, text } = describeMovement(movement, { timeZone });
+            const chip = changeChip(movement);
             return (
               <li key={id} className="p-1.5">
                 <Link
                   href={companyHref(companyId, 'item', { item: movement.itemId })}
-                  className="flex min-h-11 flex-col justify-center gap-0.5 rounded-control px-2 py-1.5 hover:bg-surface-sunken"
+                  className="flex min-h-11 items-center gap-3 rounded-control px-2 py-1.5 hover:bg-surface-sunken"
                 >
-                  <span className="text-fg">
-                    <strong className="font-semibold">{actor}</strong> {text}
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="text-fg">
+                      <strong className="font-semibold">{actor}</strong> {text}
+                    </span>
+                    <span className="text-sm text-fg-muted">
+                      {movement.itemName} · {fromTo(movement)} ·{' '}
+                      {formatDateTime(movement.createdAt.toMillis(), timeZone)}
+                    </span>
                   </span>
-                  <span className="text-sm text-fg-muted">
-                    {movement.itemName} · {fromTo(movement)} ·{' '}
-                    {formatDateTime(movement.createdAt.toMillis(), timeZone)}
+                  <span aria-hidden="true" className="flex-none tabular-nums">
+                    <StatusChip accent={chip.accent}>{chip.text}</StatusChip>
                   </span>
                 </Link>
               </li>

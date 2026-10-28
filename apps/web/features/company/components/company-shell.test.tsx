@@ -38,6 +38,13 @@ vi.mock('../../members/api/members-client', () => ({
   leaveCompany: state.leave,
 }));
 vi.mock('../../auth/api/auth-client', () => ({ signOutUser: vi.fn() }));
+// The bell's counts (D-118): nothing to act on here; notification-bell.test.tsx covers the bell.
+vi.mock('../../notifications/queries/notification-queries', () => ({
+  notificationsApi: {
+    itemsToConfirm: () => Promise.resolve(0),
+    openRequestCount: () => Promise.resolve(0),
+  },
+}));
 vi.mock('../../../lib/env', () => ({
   readPublicEnv: () => ({ supportEmail: state.supportEmail }),
 }));
@@ -53,6 +60,18 @@ const result = (fields: Partial<GetEntitlementResult>): GetEntitlementResult => 
   ...fields,
 });
 const blocked = () => Object.assign(new Error('ENTITLEMENT_BLOCKED'), {});
+
+/** The trial banner's status region: not the bell's, which lives in the header (D-118). */
+const trialStatuses = (root: HTMLElement = document.body) =>
+  within(root)
+    .queryAllByRole('status')
+    .filter((s) => s.closest('header') === null);
+const findTrial = (root?: HTMLElement) =>
+  waitFor(() => {
+    const [found] = trialStatuses(root);
+    if (found === undefined) throw new Error('no trial banner yet');
+    return found;
+  });
 
 function Page() {
   const { entitlement, refresh } = useCompanyEntitlement();
@@ -221,9 +240,13 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
     state.pathname = path;
     const { container } = renderShell('manager');
     const more = within(nav()).getByRole('button', { name: `More, ${label} open` });
+    // Not by colour alone (D-118): bold, an edge bar, and its pill filled in that page's hue.
     expect(more.className).toMatch(/font-bold/);
-    // Its pill fills like a current tab's tile.
-    expect(more.querySelector('span')?.className).toMatch(/bg-primary/);
+    const section = label.toLowerCase();
+    expect(more.querySelector('[data-edge-bar]')?.className).toContain(`bg-tile-${section}-strong`);
+    expect(more.querySelector('span:not([data-edge-bar])')?.className).toContain(
+      `bg-tile-${section}-strong text-on-tile-strong`,
+    );
     expect(within(nav()).getByRole('link', { name: label }).getAttribute('aria-current')).toBe(
       'page',
     );
@@ -250,6 +273,49 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
     await screen.findByText('entitlement: ready');
   });
 
+  it('each entry has its own hue on its icon tile (D-118)', async () => {
+    state.pathname = '/c/catalog/';
+    renderShell('manager');
+    const tiles = within(nav())
+      .getAllByRole('link')
+      .map((link) => [
+        link.textContent,
+        link.querySelector('[aria-hidden="true"]:not([data-edge-bar])')?.className ?? '',
+      ]);
+    for (const [label, className] of tiles) {
+      const section = label === 'Home' ? 'home' : (label ?? '').toLowerCase();
+      expect(className, label ?? '').toContain(
+        label === 'Catalog' ? `bg-tile-${section}-strong` : `bg-tile-${section} `,
+      );
+    }
+    await screen.findByText('entitlement: ready');
+  });
+
+  it.each([
+    ['/c/dashboard/', 'Home', 'home'],
+    ['/c/items/item/', 'Items', 'items'],
+    ['/c/activity/', 'Activity', 'activity'],
+  ])(
+    'on %s the current page shows without colour: bold, an edge bar, aria-current (D-118)',
+    async (path, label, section) => {
+      state.pathname = path;
+      renderShell('manager');
+      for (const link of within(nav()).getAllByRole('link')) {
+        const current = link.textContent === label;
+        expect(link.getAttribute('aria-current'), link.textContent).toBe(current ? 'page' : null);
+        expect(link.className).toMatch(current ? /\bfont-bold\b/ : /\bfont-medium\b/);
+        const bar = link.querySelector('[data-edge-bar]');
+        if (current) {
+          expect(bar?.getAttribute('aria-hidden')).toBe('true');
+          expect(bar?.className).toContain(`bg-tile-${section}-strong`);
+        } else {
+          expect(bar).toBeNull();
+        }
+      }
+      await screen.findByText('entitlement: ready');
+    },
+  );
+
   it('employees: Home and Items only, and no More', async () => {
     renderShell('employee');
     expect(linkTexts()).toEqual(['Home', 'Items']);
@@ -274,7 +340,7 @@ describe('entitlement (one read per company load)', () => {
     state.entitlement.mockRejectedValue(new Error('network'));
     renderShell();
     await screen.findByText('entitlement: error');
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(trialStatuses()).toEqual([]);
     expect(screen.getByRole('heading', { name: 'Page body' })).toBeTruthy();
   });
 });
@@ -284,7 +350,7 @@ describe('trial banner (D-065, D-068 §6, decision 4)', () => {
     const end = Date.UTC(2030, 9, 29, 12);
     state.entitlement.mockResolvedValue(result({ showTrialBanner: true, trialEndsAt: end }));
     const { container } = renderShell();
-    const banner = await screen.findByRole('status');
+    const banner = await findTrial();
     expect(banner.textContent).toMatch(/^Your free trial ends on Tue 29 Oct \(in \d+ days\)\.$/);
     await expectNoAxeViolations(container);
   });
@@ -292,7 +358,7 @@ describe('trial banner (D-065, D-068 §6, decision 4)', () => {
   it('no banner while the trial has a while to go', async () => {
     renderShell();
     await screen.findByText('entitlement: ready');
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(trialStatuses()).toEqual([]);
   });
 
   it('read-only: an amber notice that changes are off, always', async () => {
@@ -304,7 +370,7 @@ describe('trial banner (D-065, D-068 §6, decision 4)', () => {
       }),
     );
     renderShell();
-    expect((await screen.findByRole('status')).textContent).toBe(
+    expect((await findTrial()).textContent).toBe(
       'Your trial has ended. You can still view your data, but changes are turned off.',
     );
   });
@@ -314,7 +380,7 @@ describe('trial banner (D-065, D-068 §6, decision 4)', () => {
       result({ showTrialBanner: true, trialEndsAt: Date.now() + 2 * DAY }),
     );
     renderShell();
-    expect((await screen.findByRole('status')).textContent).not.toMatch(/Contact us/);
+    expect((await findTrial()).textContent).not.toMatch(/Contact us/);
 
     state.supportEmail = 'help@pilotbin.example';
     const manager = renderShell();
@@ -322,13 +388,10 @@ describe('trial banner (D-065, D-068 §6, decision 4)', () => {
       name: 'help@pilotbin.example',
     });
     expect(link.getAttribute('href')).toBe('mailto:help@pilotbin.example');
-    expect(within(manager.container).getByRole('status').textContent).toMatch(
-      /Contact us to extend/,
-    );
+    expect((await findTrial(manager.container)).textContent).toMatch(/Contact us to extend/);
 
     const employee = renderShell('employee');
-    await within(employee.container).findByRole('status');
-    expect(within(employee.container).getByRole('status').textContent).not.toMatch(/Contact us/);
+    expect((await findTrial(employee.container)).textContent).not.toMatch(/Contact us/);
   });
 });
 

@@ -138,8 +138,12 @@ describe('the low-stock list (FR-DASH-02, D-117)', () => {
       'Tape-1 box · minimum 2 boxOut',
       // At exactly 0: Out too.
       'Glue0 box · minimum 1 boxOut',
-      'Cyan ink2 bottle · minimum 5 bottle',
+      // Above 0: Low (D-118).
+      'Cyan ink2 bottle · minimum 5 bottleLow',
     ]);
+    // The chips are coloured to match the cards: rose for Out, amber for Low (D-118).
+    expect(within(rows[0] as HTMLElement).getByText('Out').className).toContain('bg-box-out-bg');
+    expect(within(rows[2] as HTMLElement).getByText('Low').className).toContain('bg-box-low-bg');
     const tape = within(rows[0] as HTMLElement).getByRole('link');
     expect(href(tape)).toBe(`/c/items/item?item=${TAPE}&company=${C}`);
     expect(tape.className).toMatch(/min-h-11/);
@@ -234,9 +238,20 @@ describe('recent activity (FR-DASH-03, D-117)', () => {
     await settle();
     const rows = within(recentList()).getAllByRole('link');
     expect(rows.map((row) => row.textContent)).toEqual([
-      'Sam Staff used 3 roll of “Tape”Tape · 5 → 2 roll · Tue 27 Oct, 14:05',
-      'Someone confirmed 4 rollTape · 4 → 4 roll · Tue 27 Oct, 14:05',
-      'Alice Manager corrected an earlier change to “Tape”Tape · 2 → 4 roll · Tue 27 Oct, 14:05',
+      'Sam Staff used 3 roll of “Tape”Tape · 5 → 2 roll · Tue 27 Oct, 14:05−3',
+      'Someone confirmed 4 rollTape · 4 → 4 roll · Tue 27 Oct, 14:050',
+      'Alice Manager corrected an earlier change to “Tape”Tape · 2 → 4 roll · Tue 27 Oct, 14:05+2',
+    ]);
+    // The change chip repeats the from and to, so it is hidden from assistive technology.
+    expect(
+      rows.map((row) => {
+        const chip = row.querySelector('[aria-hidden="true"] > span');
+        return [chip?.textContent, chip?.className.match(/bg-box-(\w+)-bg/)?.[1]];
+      }),
+    ).toEqual([
+      ['−3', 'low'],
+      ['0', 'confirm'],
+      ['+2', 'active'],
     ]);
     expect(href(rows[0] as HTMLElement)).toBe(`/c/items/item?item=${TAPE}&company=${C}`);
     // An employee: no See all (Activity is managers only).
@@ -279,8 +294,13 @@ describe('headings', () => {
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'Stock',
       'Low stock',
-      'Inventory checks',
+      // Renamed (D-118).
+      'Inventory check requests',
       'Recent activity',
     ]);
+    // Each heading has its accent icon, hidden from assistive technology.
+    for (const heading of screen.getAllByRole('heading', { level: 2 })) {
+      expect(heading.querySelector('svg')?.closest('[aria-hidden="true"]')).not.toBeNull();
+    }
   });
 });

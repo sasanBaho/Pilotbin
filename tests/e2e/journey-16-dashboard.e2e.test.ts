@@ -204,25 +204,29 @@ describe.each(Object.entries(DEVICES))(
       expect(await open.innerText()).toMatch(/Next due \w{3} \d{1,2} \w{3}/);
       expect(await manager.getByText('No items yet.').count()).toBe(0);
       for (const target of [active, open]) expect(await height(target)).toBeGreaterThanOrEqual(44);
-      // Phones: a grid (Active across, Low and Out side by side); desktop: one row of three.
-      const [a, l, o] = await Promise.all(
+      // Small squares (D-118): three in a row at every width, about half their old width (at
+      // most 96 px on phones, 176 px on desktop).
+      const boxes = await Promise.all(
         ['4 Active items', '2 Low-stock items', '2 Out-of-stock items'].map(
-          async (label) => (await card(manager, label).boundingBox()) ?? { x: 0, y: 0 },
+          async (label) =>
+            (await card(manager, label).boundingBox()) ?? { x: 0, y: 0, width: 0, height: 1 },
         ),
       );
-      if (name === 'phone') {
-        expect(l?.y).toBe(o?.y);
-        expect(a?.y).toBeLessThan(l?.y ?? 0);
-      } else {
-        expect(new Set([a?.y, l?.y, o?.y]).size).toBe(1);
+      for (const box of boxes) {
+        expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(1);
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.width).toBeLessThanOrEqual(name === 'phone' ? 96 : 176);
       }
+      expect(new Set(boxes.map((box) => box.y)).size).toBe(1);
+      // The section heading, renamed (D-118).
+      await manager.getByRole('heading', { level: 2, name: 'Inventory check requests' }).waitFor();
       // The low-stock list (D-117): lowest first, "Out" at 0, See all with the card's number.
       const low = manager.getByRole('list', { name: 'Low-stock items' });
       expect(await low.getByRole('listitem').allInnerTexts()).toEqual([
         expect.stringMatching(
           /^Black ink\s+0 each · minimum 3 each\s+Out\s+±\s+Update\s+Black ink$/,
         ),
-        expect.stringMatching(/^Cyan ink\s+2 each · minimum 5 each\s+±\s+Update\s+Cyan ink$/),
+        expect.stringMatching(/^Cyan ink\s+2 each · minimum 5 each\s+Low\s+±\s+Update\s+Cyan ink$/),
       ]);
       for (const row of await low.getByRole('link').all()) {
         expect(await height(row)).toBeGreaterThanOrEqual(44);
@@ -230,6 +234,30 @@ describe.each(Object.entries(DEVICES))(
       await manager.getByRole('link', { name: 'See all 2 low-stock items' }).waitFor();
       await manager.getByRole('link', { name: 'See all in Activity' }).waitFor();
       await checkAndShoot(manager, 'manager');
+      // At 320 px, the narrowest phone: still squares, nothing spills out of a card, nothing
+      // scrolls sideways (D-118).
+      if (name === 'phone') {
+        await manager.setViewportSize({ width: 320, height: 640 });
+        const [scrollWidth, clientWidth] = await pageWidths(manager);
+        expect(scrollWidth).toBe(clientWidth);
+        const stock = manager.getByRole('region', { name: 'Stock', exact: true }).getByRole('link');
+        for (const target of await stock.all()) {
+          const fits = await target.evaluate((el) => {
+            const e = el as unknown as {
+              scrollWidth: number;
+              clientWidth: number;
+              scrollHeight: number;
+              clientHeight: number;
+            };
+            return [e.scrollWidth <= e.clientWidth, e.scrollHeight <= e.clientHeight];
+          });
+          expect(fits).toEqual([true, true]);
+          const box = (await target.boundingBox()) ?? { width: 0, height: 1 };
+          expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(1);
+        }
+        await reviewShot(manager, 'dashboard-manager-320-light');
+        await manager.setViewportSize(device.viewport);
+      }
 
       // ± Update from the list: the item page's dialog; the result said; the list and recent
       // activity read again.

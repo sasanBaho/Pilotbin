@@ -108,6 +108,8 @@ shows the outline. The preview shows it on:
   the new look without being rewritten.
 - **Focus ring (fixed 2026-10-20):** its two colours are plain CSS variables on `:root`, not `@theme` tokens. Tailwind emits only the theme variables some utility uses, so as tokens they were undefined in light mode. No transition may include `outline-color` (use `transition-[background-color,border-color,color]`, not `transition-colors`), or the ring fades in from the text colour.
 
+**Accents (D-118, 2026-10-28):** each dashboard box and each navigation section has its own hue, as tokens in `apps/web/app/globals.css` (`box-*`, `tile-*`), light and dark, checked by `theme-contrast.test.ts` (text 4.5:1, icons and borders 3:1 on their tints). Red (rose) only for out of stock and errors. The current navigation entry is bold, its tile filled, with an edge bar and `aria-current`, never colour alone.
+
 ## 4. Components and states
 
 - **Button:** primary / secondary / link. States: hover, keyboard focus, disabled, busy (disabled

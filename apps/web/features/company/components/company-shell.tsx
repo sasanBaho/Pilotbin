@@ -4,7 +4,7 @@ import { MoreHorizontal } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 
-import { Icon, SectionTile, type Section } from '../../../components/ui/icons';
+import { Icon, SECTIONS, SectionTile, type Section } from '../../../components/ui/icons';
 import { MenuButton } from '../../../components/ui/menu-button';
 import { BrandMark } from '../../../components/ui/page-frame';
 import { ROUTES } from '../../../lib/routes/app-routes';
@@ -15,6 +15,8 @@ import {
   type CompanyPage,
 } from '../../../lib/routes/company-href';
 import { useAuth } from '../../auth/auth-provider';
+import { NotificationBell } from '../../notifications/components/notification-bell';
+import { NotificationsProvider } from '../../notifications/notifications-context';
 import { useActiveCompany } from '../company-context';
 import { EntitlementContext, useEntitlementLoader } from '../entitlement-context';
 import { useCompanyHeader } from '../queries/use-company-name';
@@ -48,10 +50,26 @@ const NAV: Array<{
 const isCurrent = (pathname: string | null, page: CompanyPage) =>
   page === 'items' ? isWithinCompanyPage(pathname, page) : isCompanyPage(pathname, page);
 
+/**
+ * Each entry has its section's hue (D-118). The current page never shows by colour alone: its
+ * label is bold, its tile filled, an edge bar marks it (above on phones, at the left from
+ * 1024 px), and it carries aria-current.
+ */
 const entryClass = (current: boolean) =>
-  `flex min-h-14 flex-col items-center justify-center gap-1 rounded-card px-1 text-xs lg:min-h-13 lg:flex-row lg:justify-start lg:gap-3 lg:px-2.5 lg:text-[15px] ${
-    current ? 'font-bold text-tint-fg lg:bg-tint' : 'font-medium text-fg hover:bg-surface-sunken'
+  `relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-card px-1 text-xs text-fg lg:min-h-13 lg:flex-row lg:justify-start lg:gap-3 lg:px-2.5 lg:text-[15px] ${
+    current ? 'font-bold lg:bg-surface-sunken' : 'font-medium hover:bg-surface-sunken'
   }`;
+
+/** The current entry's edge bar, in its section's strong hue. */
+function EdgeBar({ section }: { section: Section }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-edge-bar=""
+      className={`absolute inset-x-3 -top-2 h-1 rounded-b-full lg:inset-x-auto lg:inset-y-2 lg:left-0 lg:h-auto lg:w-1 lg:rounded-r-full lg:rounded-b-none ${SECTIONS[section].bar}`}
+    />
+  );
+}
 
 /** Where a page may put header content (the item search, D-079); hidden while empty. */
 export const HEADER_SLOT_ID = 'company-header-slot';
@@ -84,92 +102,113 @@ export function CompanyShell({ children }: { children: ReactNode }) {
 
   return (
     <EntitlementContext value={entitlement}>
-      <div className="flex min-h-screen flex-col">
-        <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-navy px-4 py-3 lg:px-7">
-          <BrandMark
-            company={header.name}
-            switchHref={companies !== null && companies.length > 1 ? ROUTES.companies : undefined}
-          />
-          <div
-            id={HEADER_SLOT_ID}
-            className="order-last w-full empty:hidden lg:order-none lg:w-auto lg:max-w-md lg:flex-1"
-          />
-          {user === null ? null : <AccountMenu user={user} companies={companies} />}
-        </header>
-        <TrialBanner entitlement={entitlement.entitlement} role={role} timeZone={header.timeZone} />
-        <div className="flex flex-1">
-          {/* One navigation: a bottom bar on phones, a sidebar from 1024 px (D-078). */}
-          <nav
-            aria-label="Company"
-            className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface px-1.5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:static lg:w-60 lg:flex-none lg:border-t-0 lg:border-r lg:px-3.5 lg:py-5"
-          >
-            <ul className="flex justify-around lg:flex-col lg:justify-start lg:gap-1.5">
-              {items.map(({ page, label, section, inMore }) => {
-                const current = isCurrent(pathname, page);
-                return (
-                  // In More on phones; inline from 1024 px.
-                  <li
-                    key={page}
-                    className={inMore ? 'hidden lg:block' : 'min-w-0 flex-1 lg:flex-none'}
-                  >
-                    <a
-                      href={companyHref(companyId, page)}
-                      aria-current={current ? 'page' : undefined}
-                      className={entryClass(current)}
-                    >
-                      <SectionTile
-                        section={section}
-                        current={current}
-                        className="h-7 w-11 rounded-full lg:size-9 lg:rounded-tile"
-                      />
-                      {label}
-                    </a>
-                  </li>
-                );
-              })}
-              {more.length > 0 ? (
-                <li className="min-w-0 flex-1 lg:hidden">
-                  <MenuButton
-                    label={moreCurrent === undefined ? 'More' : `More, ${moreCurrent.label} open`}
-                    placement="above"
-                    className="relative flex"
-                    faceClassName={`w-full ${entryClass(moreCurrent !== undefined)}`}
-                    face={
-                      <>
-                        <span
-                          className={`grid h-7 w-11 place-items-center rounded-full ${
-                            moreCurrent !== undefined
-                              ? 'bg-primary text-on-primary'
-                              : 'bg-surface-sunken'
-                          }`}
-                        >
-                          <Icon icon={MoreHorizontal} className="size-5" />
-                        </span>
-                        More
-                      </>
-                    }
-                    actions={more.map(({ page, label }) => ({
-                      label,
-                      href: companyHref(companyId, page),
-                      current: isCurrent(pathname, page),
-                      // Like the inline entries: the page loads (and reads the entitlement).
-                      fullLoad: true,
-                    }))}
-                  />
-                </li>
-              ) : null}
-            </ul>
-          </nav>
-          {/* Phones: room under the last card for the fixed bar and the home indicator (D-099). */}
-          <div className="min-w-0 flex-1 px-4 pt-6 pb-[calc(8rem+env(safe-area-inset-bottom))] lg:px-8 lg:pb-10">
-            {blocked && !onMembers ? (
-              <BlockedScreen companyId={companyId} companyName={header.name} role={role} />
-            ) : (
-              children
+      <NotificationsProvider
+        companyId={companyId}
+        role={role}
+        // Home lists the open requests itself and passes their number on (D-118).
+        openRequestsFromPage={isCompanyPage(pathname, 'dashboard')}
+      >
+        <div className="flex min-h-screen flex-col">
+          <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-navy px-4 py-3 lg:px-7">
+            <BrandMark
+              company={header.name}
+              switchHref={companies !== null && companies.length > 1 ? ROUTES.companies : undefined}
+            />
+            <div
+              id={HEADER_SLOT_ID}
+              className="order-last w-full empty:hidden lg:order-none lg:w-auto lg:max-w-md lg:flex-1"
+            />
+            {user === null ? null : (
+              <div className="flex items-center gap-1">
+                <NotificationBell companyId={companyId} />
+                <AccountMenu user={user} companies={companies} />
+              </div>
             )}
+          </header>
+          <TrialBanner
+            entitlement={entitlement.entitlement}
+            role={role}
+            timeZone={header.timeZone}
+          />
+          <div className="flex flex-1">
+            {/* One navigation: a bottom bar on phones, a sidebar from 1024 px (D-078). */}
+            <nav
+              aria-label="Company"
+              className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface px-1.5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:static lg:w-60 lg:flex-none lg:border-t-0 lg:border-r lg:px-3.5 lg:py-5"
+            >
+              <ul className="flex justify-around lg:flex-col lg:justify-start lg:gap-1.5">
+                {items.map(({ page, label, section, inMore }) => {
+                  const current = isCurrent(pathname, page);
+                  return (
+                    // In More on phones; inline from 1024 px.
+                    <li
+                      key={page}
+                      className={inMore ? 'hidden lg:block' : 'min-w-0 flex-1 lg:flex-none'}
+                    >
+                      <a
+                        href={companyHref(companyId, page)}
+                        aria-current={current ? 'page' : undefined}
+                        className={entryClass(current)}
+                      >
+                        {current ? <EdgeBar section={section} /> : null}
+                        <SectionTile
+                          section={section}
+                          current={current}
+                          className="h-7 w-11 rounded-full lg:size-9 lg:rounded-tile"
+                        />
+                        {label}
+                      </a>
+                    </li>
+                  );
+                })}
+                {more.length > 0 ? (
+                  <li className="min-w-0 flex-1 lg:hidden">
+                    <MenuButton
+                      label={moreCurrent === undefined ? 'More' : `More, ${moreCurrent.label} open`}
+                      placement="above"
+                      className="relative flex"
+                      faceClassName={`w-full ${entryClass(moreCurrent !== undefined)}`}
+                      face={
+                        <>
+                          {/* The hue of the page it holds, when that page is open (D-118). */}
+                          {moreCurrent !== undefined ? (
+                            <EdgeBar section={moreCurrent.section} />
+                          ) : null}
+                          <span
+                            className={`grid h-7 w-11 place-items-center rounded-full ${
+                              moreCurrent !== undefined
+                                ? SECTIONS[moreCurrent.section].strong
+                                : 'bg-surface-sunken'
+                            }`}
+                          >
+                            <Icon icon={MoreHorizontal} className="size-5" />
+                          </span>
+                          More
+                        </>
+                      }
+                      actions={more.map(({ page, label }) => ({
+                        label,
+                        href: companyHref(companyId, page),
+                        current: isCurrent(pathname, page),
+                        // Like the inline entries: the page loads (and reads the entitlement).
+                        fullLoad: true,
+                      }))}
+                    />
+                  </li>
+                ) : null}
+              </ul>
+            </nav>
+            {/* Phones: room under the last card for the fixed bar and the home indicator (D-099). */}
+            <div className="min-w-0 flex-1 px-4 pt-6 pb-[calc(8rem+env(safe-area-inset-bottom))] lg:px-8 lg:pb-10">
+              {blocked && !onMembers ? (
+                <BlockedScreen companyId={companyId} companyName={header.name} role={role} />
+              ) : (
+                children
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      </NotificationsProvider>
     </EntitlementContext>
   );
 }

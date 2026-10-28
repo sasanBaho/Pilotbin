@@ -54,19 +54,57 @@
   --color-out-bg: #9a3412;
   --color-out-fg: #ffffff;
 
-  /* Section tiles (navigation and page headers): the tile and its icon. */
-  --color-tile-items: #2563eb;
-  --color-tile-items-fg: #ffffff;
-  --color-tile-catalog: #e0ecff;
-  --color-tile-catalog-fg: #1d4ed8;
-  --color-tile-activity: #ffedd5;
-  --color-tile-activity-fg: #9a3412;
-  --color-tile-members: #e0e7ff;
-  --color-tile-members-fg: #3730a3;
-  --color-tile-settings: #e6eaf2;
-  --color-tile-settings-fg: #334155;
+  /*
+   * Section tiles (navigation and page headers, D-118): each section its own hue, a light chip with
+   * its icon; the current page's chip is filled (`-strong`, with `on-tile-strong` on it) and its
+   * edge bar is the same strong hue. Home blue, Items green, Catalog purple, Activity amber,
+   * Members teal, Settings slate.
+   */
   --color-tile-home: #dbeafe;
-  --color-tile-home-fg: #1e3a8a;
+  --color-tile-home-fg: #1d4ed8;
+  --color-tile-home-strong: #2563eb;
+  --color-tile-items: #d1fae5;
+  --color-tile-items-fg: #047857;
+  --color-tile-items-strong: #047857;
+  --color-tile-catalog: #ede9fe;
+  --color-tile-catalog-fg: #6d28d9;
+  --color-tile-catalog-strong: #7c3aed;
+  --color-tile-activity: #fef3c7;
+  --color-tile-activity-fg: #b45309;
+  --color-tile-activity-strong: #b45309;
+  --color-tile-members: #ccfbf1;
+  --color-tile-members-fg: #0f766e;
+  --color-tile-members-strong: #0f766e;
+  --color-tile-settings: #e2e8f0;
+  --color-tile-settings-fg: #475569;
+  --color-tile-settings-strong: #475569;
+  --color-on-tile-strong: #ffffff;
+
+  /*
+   * Dashboard accents (D-118): each box its tint (`-bg`), 2 px edge (`-border`), icon (`-icon`)
+   * and text (`-fg`). Active green, low amber, out rose, to confirm blue, open requests violet. Red
+   * is only for out of stock (and errors).
+   */
+  --color-box-active-bg: #ecfdf5;
+  --color-box-active-border: #059669;
+  --color-box-active-icon: #047857;
+  --color-box-active-fg: #064e3b;
+  --color-box-low-bg: #fffbeb;
+  --color-box-low-border: #b45309;
+  --color-box-low-icon: #b45309;
+  --color-box-low-fg: #78350f;
+  --color-box-out-bg: #fff1f2;
+  --color-box-out-border: #e11d48;
+  --color-box-out-icon: #be123c;
+  --color-box-out-fg: #881337;
+  --color-box-confirm-bg: #eff6ff;
+  --color-box-confirm-border: #2563eb;
+  --color-box-confirm-icon: #1d4ed8;
+  --color-box-confirm-fg: #1e3a8a;
+  --color-box-requests-bg: #f5f3ff;
+  --color-box-requests-border: #7c3aed;
+  --color-box-requests-icon: #6d28d9;
+  --color-box-requests-fg: #4c1d95;
 
   --color-danger: #b91c1c;
   --color-danger-fg: #991b1b;
@@ -142,18 +180,46 @@
     --color-out-bg: #9a3412;
     --color-out-fg: #ffffff;
 
-    --color-tile-items: #60a5fa;
-    --color-tile-items-fg: #1e2530;
-    --color-tile-catalog: #1e3a8a;
-    --color-tile-catalog-fg: #bfdbfe;
-    --color-tile-activity: #431407;
-    --color-tile-activity-fg: #fdba74;
-    --color-tile-members: #312e81;
-    --color-tile-members-fg: #c7d2fe;
+    --color-tile-home: #1e3a8a;
+    --color-tile-home-fg: #bfdbfe;
+    --color-tile-home-strong: #60a5fa;
+    --color-tile-items: #064e3b;
+    --color-tile-items-fg: #a7f3d0;
+    --color-tile-items-strong: #34d399;
+    --color-tile-catalog: #4c1d95;
+    --color-tile-catalog-fg: #ddd6fe;
+    --color-tile-catalog-strong: #a78bfa;
+    --color-tile-activity: #451a03;
+    --color-tile-activity-fg: #fcd34d;
+    --color-tile-activity-strong: #fbbf24;
+    --color-tile-members: #134e4a;
+    --color-tile-members-fg: #99f6e4;
+    --color-tile-members-strong: #2dd4bf;
     --color-tile-settings: #26324a;
     --color-tile-settings-fg: #cbd5e1;
-    --color-tile-home: #1e3a8a;
-    --color-tile-home-fg: #dbeafe;
+    --color-tile-settings-strong: #94a3b8;
+    --color-on-tile-strong: #1e2530;
+
+    --color-box-active-bg: #052e22;
+    --color-box-active-border: #10b981;
+    --color-box-active-icon: #34d399;
+    --color-box-active-fg: #d1fae5;
+    --color-box-low-bg: #2d1f04;
+    --color-box-low-border: #f59e0b;
+    --color-box-low-icon: #fbbf24;
+    --color-box-low-fg: #fef3c7;
+    --color-box-out-bg: #3a0d1a;
+    --color-box-out-border: #fb7185;
+    --color-box-out-icon: #fda4af;
+    --color-box-out-fg: #ffe4e6;
+    --color-box-confirm-bg: #10213f;
+    --color-box-confirm-border: #60a5fa;
+    --color-box-confirm-icon: #93c5fd;
+    --color-box-confirm-fg: #dbeafe;
+    --color-box-requests-bg: #241848;
+    --color-box-requests-border: #a78bfa;
+    --color-box-requests-icon: #c4b5fd;
+    --color-box-requests-fg: #ede9fe;
 
     --color-focus-outer: #cbd5e1;
     --color-focus-inner: #0b1220;

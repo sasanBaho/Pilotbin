@@ -8,6 +8,7 @@ import { useAuth } from '../../auth/auth-provider';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
+import { useNotifications } from '../../notifications/notifications-context';
 import { StockSavedNotice } from './stock-saved-notice';
 import { UpdateStockDialog } from '../../items/components/stock-actions';
 import type { ListedItem } from '../../items/queries/item-pages';
@@ -29,7 +30,7 @@ export const ANNOUNCE_GATHER_MS = 400;
 
 /**
  * /c/dashboard/ (FR-DASH-01, D-116), every member. Stock: active, low-stock and out-of-stock
- * items, each a `count()` and a link to that Items list. Inventory checks: items to confirm (the
+ * items, each a `count()` and a link to that Items list. Inventory check requests (D-118): items to confirm (the
  * banner's two sums, every member) and, for managers, the open requests with the soonest due
  * date. Under the stock cards, the 10 lowest low items with "± Update" (D-117); last, recent
  * activity. Each part loads, fails and retries on its own; all read again when the page comes
@@ -67,14 +68,25 @@ export function DashboardView() {
   const active = useItemCount(companyId, 'active');
   const low = useItemCount(companyId, 'low');
   const out = useItemCount(companyId, 'out');
-  const toConfirm = useCardValue(
+  // In the shell, items to confirm is the bell's count, read once for the page (D-118); alone,
+  // the page reads its own.
+  const shared = useNotifications();
+  const ownToConfirm = useCardValue(
     useCallback(() => dashboardApi.itemsToConfirm(companyId, uid ?? ''), [companyId, uid]),
-    uid !== null,
+    uid !== null && shared === null,
   );
+  const toConfirm = shared?.toConfirm ?? ownToConfirm;
   const open = useCardValue(
     useCallback(() => dashboardApi.openRequests(companyId), [companyId]),
     isManager,
   );
+  // The bell's open-requests number on Home: this list's, so no count() of its own.
+  const report = shared?.reportOpenRequests;
+  useEffect(() => {
+    if (report === undefined || !isManager) return;
+    const { state } = open;
+    report(state.status === 'ready' ? { status: 'ready', value: state.value.count } : state);
+  }, [report, isManager, open.state]);
   const lowList = useCardValue(
     useCallback(() => dashboardApi.lowStockList(companyId), [companyId]),
     true,

@@ -1,0 +1,223 @@
+import { CONFIRM_REQUEST_MAX_OPEN, type GetEntitlementResult } from '@pilotbin/shared';
+import { act, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+/**
+ * The bell's read budget (D-118, DATABASE_SCHEMA §7.1): the real shell and pages over a Firestore
+ * recorder. The shell reads the two to-confirm sums once for the page (the banner and the
+ * dashboard share them) and a manager's one `count()` of the open requests, except on Home, whose
+ * own list gives that number. So: Home costs what the dashboard always did, a page with the
+ * banner adds at most the managers' count, and any other page the bell's own queries, no more.
+ */
+interface Recorded {
+  kind: 'count' | 'sum' | 'list' | 'doc' | 'listen';
+  path: string;
+  where: Array<[string, string, unknown]>;
+  limit: number | null;
+}
+const fs = vi.hoisted(() => ({ reads: [] as Recorded[], listed: [] as unknown[] }));
+const nav = vi.hoisted(() => ({ pathname: '/c/catalog/' }));
+
+vi.mock('../../lib/firebase/client', () => ({ getDb: () => ({}) }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => nav.pathname,
+  useRouter: () => ({ replace: vi.fn() }),
+}));
+vi.mock('../auth/auth-provider', () => ({
+  useAuth: () => ({
+    status: 'signed_in',
+    emailVerified: true,
+    user: { uid: 'bobUid', email: 'bob@example.com', displayName: 'Bob' },
+  }),
+}));
+// The shell's own listeners (company name, memberships) and the entitlement callable aren't
+// the bell's: they are the same on every page, and tested with the shell.
+vi.mock('../company/queries/use-memberships', () => ({
+  useMemberships: () => ({ state: 'ready', companies: [] }),
+}));
+vi.mock('../company/queries/use-company-name', () => ({
+  useCompanyHeader: () => ({ name: 'Harbour Lights', timeZone: 'UTC' }),
+}));
+vi.mock('../members/api/members-client', () => ({
+  getEntitlement: () =>
+    Promise.resolve({
+      accessMode: 'full',
+      subscriptionStatus: 'trialing',
+      trialEndsAt: Date.now(),
+      showTrialBanner: false,
+    } satisfies GetEntitlementResult),
+  leaveCompany: vi.fn(),
+}));
+vi.mock('../auth/api/auth-client', () => ({ signOutUser: vi.fn() }));
+vi.mock('../../lib/env', () => ({ readPublicEnv: () => ({ supportEmail: undefined }) }));
+vi.mock('firebase/firestore', () => {
+  interface Q {
+    path: string;
+    where: Array<[string, string, unknown]>;
+    limit: number | null;
+  }
+  type Part = { where?: [string, string, unknown]; limit?: number };
+  const record = (kind: Recorded['kind'], q: Q) => {
+    fs.reads.push({ kind, path: q.path, where: q.where, limit: q.limit });
+  };
+  const base = (_db: unknown, ...path: string[]): Q => ({
+    path: path.join('/'),
+    where: [],
+    limit: null,
+  });
+  return {
+    collection: base,
+    doc: base,
+    where: (field: string, op: string, value: unknown): Part => ({ where: [field, op, value] }),
+    orderBy: () => ({}),
+    startAfter: () => ({}),
+    limit: (n: number): Part => ({ limit: n }),
+    documentId: () => '__name__',
+    sum: (field: string) => ({ sum: field }),
+    query: (q: Q, ...parts: Part[]): Q => ({
+      path: q.path,
+      where: [...q.where, ...parts.flatMap((p) => (p.where === undefined ? [] : [p.where]))],
+      limit: parts.reduce<number | null>((n, p) => p.limit ?? n, q.limit),
+    }),
+    getCountFromServer: (q: Q) => {
+      record('count', q);
+      return Promise.resolve({ data: () => ({ count: 0 }) });
+    },
+    getAggregateFromServer: (q: Q) => {
+      record('sum', q);
+      return Promise.resolve({ data: () => ({ remaining: 0 }) });
+    },
+    getDocs: (q: Q) => {
+      record('list', q);
+      const docs = q.path.endsWith('/confirmRequests')
+        ? fs.listed.map((data, i) => ({ id: `req${String(i)}`, data: () => data }))
+        : [];
+      return Promise.resolve({ docs, size: docs.length });
+    },
+    getDoc: (q: Q) => {
+      record('doc', q);
+      return Promise.resolve({ exists: () => false, data: () => undefined, get: () => undefined });
+    },
+    onSnapshot: (q: Q) => {
+      record('listen', q);
+      return () => undefined;
+    },
+  };
+});
+
+import { CompanyContext } from '../company/company-context';
+import { CompanyShell } from '../company/components/company-shell';
+import { ConfirmBanner } from '../confirm/components/confirm-banner';
+import { DashboardView } from '../dashboard/components/dashboard-view';
+import { DASHBOARD_QUERIES } from '../dashboard/queries/dashboard-queries';
+import { BELL_QUERIES } from './queries/notification-queries';
+
+const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const settle = () =>
+  act(async () => {
+    for (let i = 0; i < 8; i += 1) await Promise.resolve();
+  });
+async function load(role: 'manager' | 'employee', pathname: string, page: ReactNode) {
+  nav.pathname = pathname;
+  render(
+    <CompanyContext value={{ companyId: C, role }}>
+      <CompanyShell>{page}</CompanyShell>
+    </CompanyContext>,
+  );
+  await settle();
+}
+const ts = (ms: number) => ({ toMillis: () => ms, seconds: Math.floor(ms / 1000), nanoseconds: 0 });
+const openRequest = {
+  message: 'Please confirm quantity. Thanks!',
+  scope: { kind: 'items' },
+  itemCount: 1,
+  remaining: 1,
+  status: 'open',
+  dueAt: ts(5_000_000),
+  createdBy: 'alice',
+  createdByName: 'Alice Manager',
+  createdAt: ts(1_000),
+  updatedAt: ts(1_000),
+};
+const summed = () =>
+  fs.reads
+    .filter((r) => r.kind === 'sum')
+    .map((r) => [r.path, r.where.find(([f]) => f === 'audienceKeys')?.[2]]);
+const counted = () =>
+  fs.reads.filter((r) => r.path.endsWith('/confirmRequests') && r.kind === 'count');
+
+beforeEach(() => {
+  fs.reads = [];
+  fs.listed = [];
+});
+
+describe('the bell read budget (D-118)', () => {
+  it.each(['employee', 'manager'] as const)(
+    'as %s on a page that reads none of it (Catalog, Settings, an item): the bell’s own queries',
+    async (role) => {
+      await load(role, '/c/catalog/', <main />);
+      expect(fs.reads).toHaveLength(BELL_QUERIES[role]);
+      // The banner's two sums, one per audience key, and never a list.
+      expect(summed()).toEqual([
+        [`companies/${C}/confirmRequests`, 'everyone'],
+        [`companies/${C}/confirmRequests`, 'bobUid'],
+      ]);
+      // A manager's one count() of every open request, never the list.
+      expect(counted()).toEqual(
+        role === 'manager'
+          ? [
+              {
+                kind: 'count',
+                path: `companies/${C}/confirmRequests`,
+                where: [['status', '==', 'open']],
+                limit: null,
+              },
+            ]
+          : [],
+      );
+    },
+  );
+
+  it.each(['employee', 'manager'] as const)(
+    'as %s on Items (the banner): the banner reads nothing of its own',
+    async (role) => {
+      await load(role, '/c/items/', <ConfirmBanner companyId={C} />);
+      expect(fs.reads).toHaveLength(BELL_QUERIES[role]);
+      expect(summed()).toHaveLength(2);
+    },
+  );
+
+  it.each(['employee', 'manager'] as const)(
+    'as %s on Home: exactly what the dashboard always read; the bell adds nothing',
+    async (role) => {
+      fs.listed = [openRequest, openRequest];
+      await load(role, '/c/dashboard/', <DashboardView />);
+      expect(fs.reads).toHaveLength(DASHBOARD_QUERIES[role]);
+      expect(summed()).toHaveLength(2);
+      expect(counted()).toEqual([]);
+      const bell = within(screen.getByRole('banner')).queryByRole('link', {
+        name: /^Notifications/,
+      });
+      // A manager's bell takes the dashboard's own list of 2 open requests.
+      expect(bell?.getAttribute('aria-label') ?? null).toBe(
+        role === 'manager' ? 'Notifications, 2 open requests' : null,
+      );
+      const lists = fs.reads.filter(
+        (r) => r.kind === 'list' && r.path.endsWith('/confirmRequests'),
+      );
+      expect(lists.map((r) => r.limit)).toEqual(
+        role === 'manager' ? [CONFIRM_REQUEST_MAX_OPEN] : [],
+      );
+    },
+  );
+
+  it('coming back into view: the same again, no more', async () => {
+    await load('manager', '/c/catalog/', <main />);
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    expect(fs.reads).toHaveLength(2 * BELL_QUERIES.manager);
+    expect(fs.reads.every((r) => r.kind === 'sum' || r.kind === 'count')).toBe(true);
+  });
+});

@@ -1,0 +1,27 @@
+import type { CompanyId } from '@pilotbin/shared';
+import { getCountFromServer } from 'firebase/firestore';
+
+import { getDb } from '../../../lib/firebase/client';
+import { memberRequestsApi } from '../../confirm/api/member-requests';
+import { openRequestCountQuery } from './notification-query';
+
+/** A manager's open requests, counted (D-118): `count()`, never the list. */
+async function openRequestCount(companyId: CompanyId): Promise<number> {
+  const snapshot = await getCountFromServer(openRequestCountQuery(getDb(), companyId));
+  return snapshot.data().count;
+}
+
+/** The bell's reads (component tests replace this module, or Firestore under it). */
+export const notificationsApi = {
+  /** The banner's two `sum(remaining)`, one per audience key (D-111). */
+  itemsToConfirm: memberRequestsApi.itemsToConfirm,
+  openRequestCount,
+};
+
+/**
+ * Aggregations the shell issues on a page load for the bell (D-118; DATABASE_SCHEMA §7.1): the
+ * two to-confirm sums (shared with the banner and the dashboard, which no longer read their own),
+ * and a manager's open-requests count, except on Home, where the dashboard's own list of open
+ * requests gives it. The same again whenever the page comes back into view.
+ */
+export const BELL_QUERIES = { employee: 2, manager: 3 } as const;

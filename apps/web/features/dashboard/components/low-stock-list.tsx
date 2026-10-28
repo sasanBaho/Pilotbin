@@ -1,6 +1,7 @@
 'use client';
 
 import { formatQuantity, type CompanyId } from '@pilotbin/shared';
+import { TrendingDown } from 'lucide-react';
 import Link from 'next/link';
 import { useId } from 'react';
 
@@ -8,6 +9,7 @@ import { companyHref } from '../../../lib/routes/company-href';
 import type { ListedItem } from '../../items/queries/item-pages';
 import { STOCK_MESSAGES } from '../../items/stock-adjust';
 import type { CardState } from '../queries/use-card-value';
+import { SectionHeading, StatusChip } from './accents';
 import { CARD_MESSAGES } from './dashboard-card';
 
 export const LOW_LIST_MESSAGES = {
@@ -22,7 +24,8 @@ export const seeAllText = (count: number | null) =>
 
 /**
  * The low-stock list (FR-DASH-02, D-117): the 10 lowest active low items, lowest first. Each row
- * opens the item, with its name, quantity and unit, its minimum, and "Out" at 0 or below; beside
+ * opens the item, with its name, quantity and unit, its minimum, and a chip: "Out" at 0 or below,
+ * else "Low" (D-118); beside
  * it "± Update" opens the Update dialog for any member, off in a read-only company with why. "See
  * all N" opens Items → Low stock, N being the Low-stock card's number. No "Report low stock" yet
  * (Phase 6).
@@ -47,9 +50,9 @@ export function LowStockList({
   return (
     <section aria-labelledby="dashboard-low" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="dashboard-low" className="text-lg font-bold text-fg">
+        <SectionHeading id="dashboard-low" accent="low" icon={TrendingDown}>
           Low stock
-        </h2>
+        </SectionHeading>
         {items.length > 0 ? (
           <Link
             href={companyHref(companyId, 'items', { show: 'low' })}
@@ -132,11 +135,12 @@ function LowRow({
             {amount(item.quantity)}
             {item.minQuantity === null ? '' : ` · minimum ${amount(item.minQuantity)}`}
           </span>
+          {/* In words, coloured to match the cards (D-118). */}
           {out ? (
-            <span className="rounded-full bg-out-bg px-2 text-xs font-semibold text-out-fg">
-              Out
-            </span>
-          ) : null}
+            <StatusChip accent="out">Out</StatusChip>
+          ) : (
+            <StatusChip accent="low">Low</StatusChip>
+          )}
         </span>
       </Link>
       <button

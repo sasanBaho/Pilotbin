@@ -1,14 +1,15 @@
 'use client';
 
 import type { CompanyId, ItemCountKind } from '@pilotbin/shared';
-import { Plus } from 'lucide-react';
+import { Package, PackageX, Plus, TrendingDown } from 'lucide-react';
 import Link from 'next/link';
 
-import { Icon } from '../../../components/ui/icons';
+import { Icon, type LucideIcon } from '../../../components/ui/icons';
 import { companyHref } from '../../../lib/routes/company-href';
 import { DEFAULT_PARAMS, listParamsQuery, type ItemShow } from '../../items/list-params';
 import type { useCardValue } from '../queries/use-card-value';
-import { DashboardCard, type CardTone } from './dashboard-card';
+import { SectionHeading, type Accent } from './accents';
+import { DashboardCard } from './dashboard-card';
 
 export const DASHBOARD_MESSAGES = {
   noItems: 'No items yet.',
@@ -20,14 +21,35 @@ const plural = (n: number, one: string, many: string) => ({
   words: n === 1 ? one : many,
 });
 
-/** Each count card: its words, and the Items list it opens (the list its count filters). */
+/**
+ * Each count card: its words, the Items list it opens (the list its count filters), and its
+ * accent and icon (D-118).
+ */
 export const ITEM_CARDS: Record<
   ItemCountKind,
-  { one: string; many: string; show: ItemShow; tone: CardTone }
+  { one: string; many: string; show: ItemShow; accent: Accent; icon: LucideIcon }
 > = {
-  active: { one: 'Active item', many: 'Active items', show: 'all', tone: 'plain' },
-  low: { one: 'Low-stock item', many: 'Low-stock items', show: 'low', tone: 'low' },
-  out: { one: 'Out-of-stock item', many: 'Out-of-stock items', show: 'out', tone: 'out' },
+  active: {
+    one: 'Active item',
+    many: 'Active items',
+    show: 'all',
+    accent: 'active',
+    icon: Package,
+  },
+  low: {
+    one: 'Low-stock item',
+    many: 'Low-stock items',
+    show: 'low',
+    accent: 'low',
+    icon: TrendingDown,
+  },
+  out: {
+    one: 'Out-of-stock item',
+    many: 'Out-of-stock items',
+    show: 'out',
+    accent: 'out',
+    icon: PackageX,
+  },
 };
 
 /**
@@ -47,15 +69,16 @@ export function StockCards({
 }) {
   return (
     <section aria-labelledby="dashboard-stock" className="flex flex-col gap-3">
-      <h2 id="dashboard-stock" className="text-lg font-bold text-fg">
+      <SectionHeading id="dashboard-stock" accent="active" icon={Package}>
         Stock
-      </h2>
-      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+      </SectionHeading>
+      {/* Small squares (D-118): three in a row at every width, half the width they once were. */}
+      <ul className="grid max-w-72 grid-cols-3 gap-2 lg:max-w-lg lg:gap-3">
         {(Object.keys(ITEM_CARDS) as ItemCountKind[]).map((kind) => {
           const card = ITEM_CARDS[kind];
           const { state, retry } = counts[kind];
           return (
-            <li key={kind} className={kind === 'active' ? 'col-span-2 lg:col-span-1' : ''}>
+            <li key={kind} className="min-w-0">
               <DashboardCard
                 href={companyHref(
                   companyId,
@@ -65,7 +88,9 @@ export function StockCards({
                 title={card.many}
                 state={state}
                 text={(n) => plural(n, card.one, card.many)}
-                tone={(n) => (n > 0 ? card.tone : 'plain')}
+                accent={card.accent}
+                icon={card.icon}
+                square
                 onRetry={retry}
                 announce={announce}
               />

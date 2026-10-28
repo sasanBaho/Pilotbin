@@ -21,18 +21,54 @@ export function Icon({
   );
 }
 
-/** The app's sections and their icons: one tinted tile each (navigation and page headers). */
+/**
+ * The app's sections and their icons (D-118): each its own hue, a light tile with the icon in it
+ * (navigation and page headers). `strong` is the current page's filled tile; `bar` its edge bar.
+ */
 export const SECTIONS = {
-  home: { icon: House, tile: 'bg-tile-home text-tile-home-fg' },
-  items: { icon: Package, tile: 'bg-tile-items text-tile-items-fg' },
-  catalog: { icon: LayoutGrid, tile: 'bg-tile-catalog text-tile-catalog-fg' },
-  activity: { icon: Clock, tile: 'bg-tile-activity text-tile-activity-fg' },
-  members: { icon: Users, tile: 'bg-tile-members text-tile-members-fg' },
-  settings: { icon: Settings, tile: 'bg-tile-settings text-tile-settings-fg' },
+  home: {
+    icon: House,
+    tile: 'bg-tile-home text-tile-home-fg',
+    strong: 'bg-tile-home-strong text-on-tile-strong',
+    bar: 'bg-tile-home-strong',
+  },
+  items: {
+    icon: Package,
+    tile: 'bg-tile-items text-tile-items-fg',
+    strong: 'bg-tile-items-strong text-on-tile-strong',
+    bar: 'bg-tile-items-strong',
+  },
+  catalog: {
+    icon: LayoutGrid,
+    tile: 'bg-tile-catalog text-tile-catalog-fg',
+    strong: 'bg-tile-catalog-strong text-on-tile-strong',
+    bar: 'bg-tile-catalog-strong',
+  },
+  activity: {
+    icon: Clock,
+    tile: 'bg-tile-activity text-tile-activity-fg',
+    strong: 'bg-tile-activity-strong text-on-tile-strong',
+    bar: 'bg-tile-activity-strong',
+  },
+  members: {
+    icon: Users,
+    tile: 'bg-tile-members text-tile-members-fg',
+    strong: 'bg-tile-members-strong text-on-tile-strong',
+    bar: 'bg-tile-members-strong',
+  },
+  settings: {
+    icon: Settings,
+    tile: 'bg-tile-settings text-tile-settings-fg',
+    strong: 'bg-tile-settings-strong text-on-tile-strong',
+    bar: 'bg-tile-settings-strong',
+  },
 } as const;
 export type Section = keyof typeof SECTIONS;
 
-/** A section's icon in its tinted rounded tile. `current` uses the primary colour instead. */
+/**
+ * A section's icon in its tinted rounded tile. `current` fills the tile with the section's strong
+ * hue (the current page; never shown by colour alone, the navigation adds bold and an edge bar).
+ */
 export function SectionTile({
   section,
   current = false,
@@ -42,11 +78,11 @@ export function SectionTile({
   current?: boolean;
   className?: string;
 }) {
-  const { icon, tile } = SECTIONS[section];
+  const { icon, tile, strong } = SECTIONS[section];
   return (
     <span
       aria-hidden="true"
-      className={`grid flex-none place-items-center ${current ? 'bg-primary text-on-primary' : tile} ${className}`}
+      className={`grid flex-none place-items-center ${current ? strong : tile} ${className}`}
     >
       <Icon icon={icon} />
     </span>

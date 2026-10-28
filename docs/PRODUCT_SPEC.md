@@ -184,6 +184,8 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 | FR-DASH-02 | Low-stock list (top N) with quick-adjust and quick-request actions. **Built (D-117):** the 10 lowest active low items with "± Update" (the Update dialog, any member) and "See all N"; quick-request ("Report low stock") comes with Phase 6. | M |
 | FR-DASH-03 | Recent activity (latest movements). **Built (D-117):** the latest 10 stock movements in History's words, each opening the item; "See all in Activity" for managers. | M |
 | FR-DASH-04 | Dashboard numbers must be cheap to compute (`count()` aggregation queries and bounded lists, not counters on hot documents; see DATABASE_SCHEMA §7 and §9). | M |
+| FR-DASH-05 | The dashboard is easy to read at a glance. **Built (D-118):** each box its own accent (tint, 2 px border, icon), the three stock cards small squares in one row, accent icons on the section headings, coloured status chips; "Inventory check requests" as the heading; contrast checked by a test. | S |
+| FR-NOT-00 | A bell in the header when there is something to act on, with a count badge (at most 99+), going straight to the page for one kind or offering a menu for two. **Built (D-118):** items to confirm (every member) and open requests (managers); Phase 6 purchase requests and Phase 9 notifications (FR-NOT-01) join it later. | S |
 
 ### 5.4 Inventory items
 | ID | Requirement | Pri |

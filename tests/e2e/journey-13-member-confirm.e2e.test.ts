@@ -228,7 +228,7 @@ describe.each(Object.entries(DEVICES))(
 
       // The banner: Black, Cyan and Yellow, from the two requests to Sam.
       await staff.goto(`${site.url}/c/items/?company=${companyId}`);
-      const banner = staff.getByRole('link', { name: '3 items to confirm' });
+      const banner = staff.getByRole('link', { name: '3 items to confirm', exact: true });
       await banner.waitFor();
       expect((await banner.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
       // Not announced on arrival: the live region stays empty.
@@ -314,7 +314,7 @@ describe.each(Object.entries(DEVICES))(
 
       // One left (Yellow): the banner says so.
       await staff.goto(`${site.url}/c/items/?company=${companyId}`);
-      await staff.getByRole('link', { name: '1 item to confirm' }).waitFor();
+      await staff.getByRole('link', { name: '1 item to confirm', exact: true }).waitFor();
 
       // Outside the audience: no banner, no request, no row on an item that waits for Sam.
       await other.goto(`${site.url}/c/items/?company=${companyId}`);

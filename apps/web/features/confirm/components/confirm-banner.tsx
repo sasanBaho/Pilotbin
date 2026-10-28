@@ -3,47 +3,32 @@
 import type { CompanyId } from '@pilotbin/shared';
 import { ChevronRight, ClipboardCheck } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Icon } from '../../../components/ui/icons';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useAuth } from '../../auth/auth-provider';
+import { useCardValue } from '../../dashboard/queries/use-card-value';
+import { useNotifications } from '../../notifications/notifications-context';
 import { memberRequestsApi } from '../api/member-requests';
 import { itemsToConfirmText } from '../member-lines';
 
 /**
- * How many items wait for this person to confirm (D-093, D-111), read now and again whenever the
- * page comes back into view (aggregations aren't live). null until known, and on any failure:
- * the banner then stays hidden rather than guessing.
+ * How many items wait for this person to confirm (D-093, D-111): in the shell, the count it reads
+ * once for the page and shares with the bell (D-118); a page rendered alone reads its own, now and
+ * whenever the page comes back into view (aggregations aren't live). null until known, and on
+ * any failure: the banner then stays hidden rather than guessing.
  */
 export function useItemsToConfirm(companyId: CompanyId): number | null {
+  const shared = useNotifications();
   const auth = useAuth();
   const uid = auth.status === 'signed_in' ? auth.user.uid : null;
-  const [count, setCount] = useState<number | null>(null);
-  useEffect(() => {
-    if (uid === null) return undefined;
-    let current = true;
-    const load = () => {
-      memberRequestsApi
-        .itemsToConfirm(companyId, uid)
-        .then((n) => {
-          if (current) setCount(n);
-        })
-        .catch(() => {
-          if (current) setCount(null);
-        });
-    };
-    load();
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') load();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      current = false;
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [companyId, uid]);
-  return count;
+  const own = useCardValue(
+    useCallback(() => memberRequestsApi.itemsToConfirm(companyId, uid ?? ''), [companyId, uid]),
+    uid !== null && shared === null,
+  );
+  const { state } = shared?.toConfirm ?? own;
+  return state.status === 'ready' ? state.value : null;
 }
 
 /**
