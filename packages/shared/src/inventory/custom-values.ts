@@ -1,6 +1,7 @@
 import { timestampSchema } from '../schemas/common';
 import {
   CUSTOM_TEXT_MAX,
+  fieldShowsOn,
   type CustomFieldDoc,
   type CustomFieldType,
   type SelectOption,
@@ -132,26 +133,61 @@ export interface ShownCustomValue {
   option?: { label: string; archived: boolean };
 }
 
+const byOrder = (a: FieldWithId, b: FieldWithId) =>
+  a.field.order - b.field.order || a.field.label.localeCompare(b.field.label);
+
 /**
- * The values an item shows, in field order: active fields only (an archived field's values are
- * kept but hidden until it is restored). A select value shows its option's current label, also
- * when the option is archived; an ID that matches no option is not shown.
+ * The values an item shows, in field order (D-115): active fields only (an archived field's values
+ * are kept but hidden until it is restored), each on every item if it applies to all (`value`
+ * undefined when the item has none: shown as "—"), or only where the item holds a value. A select
+ * value shows its option's current label, also when the option is archived; an ID that matches no
+ * option is not shown.
  */
 export function shownCustomValues(
   fields: readonly FieldWithId[],
   custom: Readonly<Record<string, unknown>>,
 ): ShownCustomValue[] {
   return [...fields]
-    .filter(({ id, field }) => field.status === 'active' && custom[id] !== undefined)
-    .sort((a, b) => a.field.order - b.field.order || a.field.label.localeCompare(b.field.label))
+    .filter(({ id, field }) => field.status === 'active' && fieldShowsOn(field, custom[id]))
+    .sort(byOrder)
     .flatMap(({ id, field }): ShownCustomValue[] => {
       const value = custom[id];
       const shown = { fieldId: id, label: field.label, type: field.type, value };
-      if (field.type !== 'select') return [shown];
+      if (field.type !== 'select' || value === undefined) return [shown];
       const option = field.options?.find((o) => o.id === value);
       if (option === undefined) return [];
       return [
         { ...shown, option: { label: option.label, archived: option.status === 'archived' } },
       ];
     });
+}
+
+/**
+ * The fields an item's form shows, in order (D-115): active fields that apply to all, plus those
+ * named in `present` (the item's stored values, and any a manager added in this form). A field
+ * stays while its value is cleared, so it doesn't vanish mid-edit.
+ */
+export function formFields(
+  fields: readonly FieldWithId[],
+  present: ReadonlySet<string>,
+): FieldWithId[] {
+  return [...fields]
+    .filter(
+      ({ id, field }) =>
+        field.status === 'active' && (field.appliesTo !== 'some' || present.has(id)),
+    )
+    .sort(byOrder);
+}
+
+/** The fields "Use an existing field" offers (D-115): active, `some`, not already on the form. */
+export function addableFields(
+  fields: readonly FieldWithId[],
+  shown: readonly FieldWithId[],
+): FieldWithId[] {
+  const on = new Set(shown.map((f) => f.id));
+  return [...fields]
+    .filter(
+      ({ id, field }) => field.status === 'active' && field.appliesTo === 'some' && !on.has(id),
+    )
+    .sort(byOrder);
 }

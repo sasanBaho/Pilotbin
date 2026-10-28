@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import type { CustomFieldDoc } from '../schemas/inventory';
+import { fieldShowsOn, type CustomFieldDoc } from '../schemas/inventory';
 import {
+  addableFields,
   customValueProblem,
   customValuesProblems,
+  formFields,
   keepArchivedValues,
   selectableOptions,
   shownCustomValues,
@@ -15,6 +17,10 @@ const FINISH = 'finishAAAAAAAAAAAAA1';
 const COLOUR = 'colourAAAAAAAAAAAAA1';
 const WIDTH = 'widthAAAAAAAAAAAAAA1';
 const SINCE = 'sinceAAAAAAAAAAAAAA1';
+
+/** The values an item holds, as shown (empty "all" fields show as "—" too, D-115). */
+const held = (fields: Parameters<typeof shownCustomValues>[0], custom: Record<string, unknown>) =>
+  shownCustomValues(fields, custom).filter((v) => v.value !== undefined);
 
 function field(overrides: Partial<CustomFieldDoc>): CustomFieldDoc {
   return {
@@ -53,7 +59,7 @@ const ITEM = { [FINISH]: 'optMatte', [COLOUR]: 'Teal', [WIDTH]: 12.5 };
 
 describe('renaming a field or an option keeps item values attached (D-072)', () => {
   it('values are keyed by field ID and hold the option ID, so a rename only changes labels', () => {
-    const before = shownCustomValues(fields(), ITEM);
+    const before = held(fields(), ITEM);
     const renamed = fields({
       [FINISH]: {
         label: 'Surface',
@@ -64,7 +70,7 @@ describe('renaming a field or an option keeps item values attached (D-072)', () 
       },
       [COLOUR]: { label: 'Color' },
     });
-    const after = shownCustomValues(renamed, ITEM);
+    const after = held(renamed, ITEM);
     expect(before.map((v) => [v.label, v.option?.label ?? v.value])).toEqual([
       ['Finish', 'Matte'],
       ['Colour', 'Teal'],
@@ -92,7 +98,7 @@ describe('an archived option (D-072)', () => {
   });
 
   it('still shows on an item that has it, marked archived, with its current label', () => {
-    expect(shownCustomValues(fields(), { [FINISH]: 'optGloss' })).toEqual([
+    expect(held(fields(), { [FINISH]: 'optGloss' })).toEqual([
       {
         fieldId: FINISH,
         label: 'Finish',
@@ -105,7 +111,7 @@ describe('an archived option (D-072)', () => {
 
   it('an option ID that matches nothing is refused and not shown', () => {
     expect(customValueProblem(finish(), 'optNope1', undefined)).toBe('unknown_option');
-    expect(shownCustomValues(fields(), { [FINISH]: 'optNope1' })).toEqual([]);
+    expect(held(fields(), { [FINISH]: 'optNope1' })).toEqual([]);
   });
 });
 
@@ -113,7 +119,7 @@ describe('archiving a field and restoring it brings its values back (D-072)', ()
   const archived = fields({ [COLOUR]: { status: 'archived' } });
 
   it('while archived: the value is hidden, but an edit keeps it stored', () => {
-    expect(shownCustomValues(archived, ITEM).map((v) => v.label)).toEqual(['Finish', 'Width']);
+    expect(held(archived, ITEM).map((v) => v.label)).toEqual(['Finish', 'Width']);
     // An edit form only sees active fields; what it sends can't drop or change the hidden value.
     const edits = { [FINISH]: 'optMatte', [WIDTH]: 14, [COLOUR]: 'Overwritten' };
     expect(keepArchivedValues(archived, ITEM, edits)).toEqual({
@@ -172,5 +178,52 @@ describe('types and required fields', () => {
     expect(
       customValuesProblems(required, null, { [WIDTH]: 3, ['nope'.padEnd(20, 'A')]: 1 }),
     ).toEqual({ ['nope'.padEnd(20, 'A')]: 'unknown_field' });
+  });
+});
+
+describe('where a field shows (D-115)', () => {
+  const all = { id: 'fieldAllAAAAAAAAAAA1', field: field({ label: 'Colour', order: 0 }) };
+  const legacy = { id: 'fieldOldAAAAAAAAAAA1', field: field({ label: 'Batch', order: 1 }) };
+  const some = {
+    id: 'fieldSomeAAAAAAAAAA1',
+    field: field({ label: 'Voltage', order: 2, appliesTo: 'some' }),
+  };
+  const archivedSome = {
+    id: 'fieldArchAAAAAAAAAA1',
+    field: field({ label: 'Old', order: 3, appliesTo: 'some', status: 'archived' }),
+  };
+  const list = [some, all, legacy, archivedSome];
+
+  it('an "all" field (or one with no appliesTo) shows on every item; empty, its value is undefined ("—")', () => {
+    expect(fieldShowsOn({}, undefined)).toBe(true);
+    expect(fieldShowsOn({ appliesTo: 'all' }, undefined)).toBe(true);
+    expect(shownCustomValues(list, {}).map((v) => [v.label, v.value])).toEqual([
+      ['Colour', undefined],
+      ['Batch', undefined],
+    ]);
+  });
+
+  it('a "some" field shows only where the item holds a value', () => {
+    expect(fieldShowsOn({ appliesTo: 'some' }, undefined)).toBe(false);
+    expect(fieldShowsOn({ appliesTo: 'some' }, '12 V')).toBe(true);
+    expect(shownCustomValues(list, { [some.id]: '12 V' }).map((v) => v.label)).toEqual([
+      'Colour',
+      'Batch',
+      'Voltage',
+    ]);
+  });
+
+  it('the form: "all" fields, plus "some" fields the item has or the manager added; never archived ones', () => {
+    expect(formFields(list, new Set()).map((f) => f.id)).toEqual([all.id, legacy.id]);
+    expect(formFields(list, new Set([some.id, archivedSome.id])).map((f) => f.id)).toEqual([
+      all.id,
+      legacy.id,
+      some.id,
+    ]);
+  });
+
+  it('"Use an existing field": active "some" fields not already on the form', () => {
+    expect(addableFields(list, formFields(list, new Set())).map((f) => f.id)).toEqual([some.id]);
+    expect(addableFields(list, formFields(list, new Set([some.id])))).toEqual([]);
   });
 });

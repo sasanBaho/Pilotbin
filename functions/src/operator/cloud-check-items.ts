@@ -12,7 +12,7 @@
 // refused read of the member list (D-096), an employee's refused leaveCompany (D-102) and
 // createCompany (D-106), the confirm-request flow at exactly 200 items (D-093, D-109), who may
 // read a request and its sends' audience checks (D-111), an answer's counted part in Usage
-// (D-109), adjustStock
+// (D-109), a field on some items and required with it refused (D-115), adjustStock
 // from two users at once (D-083), a manager correcting an employee's change (D-091), and one
 // forced integrityCheck run that must report a drift seeded in its own company and nothing else
 // there (D-092; the job only reads). It deletes everything it made, even when a check fails.
@@ -92,6 +92,7 @@ import {
 import { sweepOrList } from './check-sweep';
 import { leftBehindLines, type Leftovers } from './check-sweep-rules';
 import { countedUsageVerdict, usageVerdict } from './usage-check-rules';
+import { someFieldVerdict } from './custom-field-check-rules';
 import { createdLinkVerdict, refusedVerdict } from './order-link-check-rules';
 import { Refusal } from './guards';
 import { integrityVerdict, parseIntegrityLogs, type IntegrityVerdict } from './integrity-runs';
@@ -150,6 +151,8 @@ export const CHECKS = {
     "who is asked (D-111): a request to the manager only, which the employee can neither get nor list; the employee's two lists, the banner sums and the item page's query under the real indexes and rules; a removed account refused (MEMBER_NOT_FOUND), nothing written",
   countedUsage:
     "Usage's counted part (D-109): an employee receives 10, then answers a request by counting 7; as the employee, Used 3 (inside it, not added), Received 10, of which counted 3 lower and none higher",
+  someField:
+    'a field on some items (D-115): a manager creates it, sets it on one item; as the employee, that item shows it and a second does not; required with "some" is refused (INVALID_INPUT) on create and update, nothing written',
 
   integrity:
     'integrityCheck, forced once: reports the drift seeded in this company, nothing else here, and no company failed',
@@ -1397,6 +1400,75 @@ async function main(): Promise<void> {
       if ('count' in verdict) return countDetail(verdict.count, verdict.value);
       if ('httpStatus' in verdict) return countDetail('httpStatus', verdict.httpStatus);
       return responseDetail([received, sent, counted][verdict.response]);
+    });
+
+    // D-115: a field only some items have. Both items go through the callables, so the integrity
+    // run below finds them consistent; the cleanup deletes the field with the company.
+    await check(CHECKS.someField, async () => {
+      if (!createdOk) return notRun;
+      await liftItemLimit();
+      const company = companies.a as CompanyId;
+      const fields = jobCompanyCollection(company, 'customFields');
+      const value = '12 V';
+      const made = await call('createCustomField', users.manager, {
+        companyId: companies.a,
+        requestId: randomUUID(),
+        field: { label: `Voltage ${runId}`, type: 'text', required: false, appliesTo: 'some' },
+      });
+      const fieldId = (made.body.result as { id?: string } | undefined)?.id;
+      const withValue = await createItem(users.manager, `Lamp ${runId}`, {
+        custom: fieldId === undefined ? {} : { [fieldId]: value },
+      });
+      const without = await createItem(users.manager, `Cable ${runId}`);
+      const calls = [made, withValue, without];
+      /** The employee's read of an item: its status and its custom map's string values. */
+      const read = async (res: Awaited<ReturnType<typeof call>>) => {
+        const id = (res.body.result as { id?: string } | undefined)?.id ?? 'missing';
+        const got = await rest(
+          'GET',
+          `${companyPath(companies.a)}/items/${id}`,
+          users.employee.idToken ?? '',
+        );
+        const map = (
+          got.body['fields'] as
+            | { custom?: { mapValue?: { fields?: Record<string, { stringValue?: unknown }> } } }
+            | undefined
+        )?.custom?.mapValue?.fields;
+        const custom =
+          map === undefined
+            ? undefined
+            : Object.fromEntries(Object.entries(map).map(([k, v]) => [k, v.stringValue]));
+        return { status: got.status, custom };
+      };
+      const reads = [await read(withValue), await read(without)];
+      const fieldsBefore = (await fields.count().get()).data().count;
+      const onCreate = await call('createCustomField', users.manager, {
+        companyId: companies.a,
+        requestId: randomUUID(),
+        field: { label: `Wattage ${runId}`, type: 'text', required: true, appliesTo: 'some' },
+      });
+      const onUpdate = await call('updateCustomField', users.manager, {
+        companyId: companies.a,
+        id: fieldId ?? 'missing',
+        expectedVersion: 1,
+        changes: { required: true },
+      });
+      const stored = fieldId === undefined ? undefined : (await fields.doc(fieldId).get()).data();
+      const refusals = [onCreate, onUpdate];
+      const verdict = someFieldVerdict({
+        calls: calls.map((r) => ({ status: r.status, code: r.body.error?.message })),
+        fieldId,
+        value,
+        reads,
+        refusals: refusals.map((r) => ({ status: r.status, code: r.body.error?.message })),
+        fieldsBefore,
+        fieldsAfter: (await fields.count().get()).data().count,
+        storedAfter: stored,
+      });
+      if (verdict === true) return true;
+      if ('label' in verdict) return fixedDetail(verdict.label);
+      if ('httpStatus' in verdict) return countDetail('httpStatus', verdict.httpStatus);
+      return responseDetail([...calls, ...refusals][verdict.response]);
     });
 
     // D-092: drift one item of this company on purpose, force the job once, and read its lines.

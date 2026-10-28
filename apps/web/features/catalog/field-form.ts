@@ -5,6 +5,7 @@ import {
   type CreateCustomFieldInput,
   type CustomFieldDoc,
   type CustomFieldType,
+  type FieldAppliesTo,
   type FieldWithId,
   type UpdateCustomFieldInput,
 } from '@pilotbin/shared';
@@ -22,6 +23,8 @@ export interface FieldDraft {
   type: CustomFieldType;
   required: boolean;
   options: OptionDraft[];
+  /** D-115: on every item, or only where an item has a value. Required only with 'all'. */
+  appliesTo: FieldAppliesTo;
 }
 
 export interface FieldErrors {
@@ -53,12 +56,15 @@ export function newOption(): OptionDraft {
 }
 
 export function draftFrom(field?: CustomFieldDoc): FieldDraft {
-  if (field === undefined) return { label: '', type: 'text', required: false, options: [] };
+  if (field === undefined) {
+    return { label: '', type: 'text', required: false, options: [], appliesTo: 'all' };
+  }
   return {
     label: field.label,
     type: field.type,
     required: field.required,
     options: (field.options ?? []).map((o) => ({ ...o, saved: true })),
+    appliesTo: field.appliesTo ?? 'all',
   };
 }
 
@@ -108,7 +114,9 @@ export function toNewField(draft: FieldDraft): CreateCustomFieldInput['field'] {
   return {
     label: customFieldLabelSchema.parse(draft.label),
     type: draft.type,
-    required: draft.required,
+    // Required only on all items (D-115): a "some" field is never sent as required.
+    required: draft.appliesTo === 'all' && draft.required,
+    appliesTo: draft.appliesTo,
     ...(draft.type === 'select' ? { options: optionsOut(draft) } : {}),
   };
 }
@@ -118,11 +126,17 @@ export function toChanges(
   stored: FieldWithId,
   draft: FieldDraft,
 ): UpdateCustomFieldInput['changes'] | null {
-  const changes: { label?: string; required?: boolean; options?: ReturnType<typeof optionsOut> } =
-    {};
+  const changes: {
+    label?: string;
+    required?: boolean;
+    options?: ReturnType<typeof optionsOut>;
+    appliesTo?: FieldAppliesTo;
+  } = {};
   const label = customFieldLabelSchema.parse(draft.label);
   if (label !== stored.field.label) changes.label = label;
-  if (draft.required !== stored.field.required) changes.required = draft.required;
+  const required = draft.appliesTo === 'all' && draft.required;
+  if (required !== stored.field.required) changes.required = required;
+  if (draft.appliesTo !== (stored.field.appliesTo ?? 'all')) changes.appliesTo = draft.appliesTo;
   if (stored.field.type === 'select') {
     const options = optionsOut(draft);
     const same = (o: { id: string; label: string; status: string }) => [o.id, o.label, o.status];
@@ -145,6 +159,7 @@ export function fieldSummary(field: CustomFieldDoc): string {
       `${String(n)} option${n === 1 ? '' : 's'}${archived > 0 ? `, ${String(archived)} archived` : ''}`,
     );
   }
+  if (field.appliesTo === 'some') parts.push('Only on items that have it');
   if (field.required) parts.push('Required for new items');
   return parts.join(' · ');
 }

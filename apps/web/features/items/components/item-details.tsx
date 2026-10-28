@@ -86,16 +86,26 @@ export function ItemDetails({
         <Row label="Reorder up to">
           {item.reorderTarget === undefined ? <NotSet /> : amount(item.reorderTarget)}
         </Row>
-        {shown.map((value) => (
-          <Row key={value.fieldId} label={value.label}>
-            {customText(value)}
-          </Row>
-        ))}
         {item.description !== undefined ? (
           <Row label="Description">
             <span className="whitespace-pre-line">{item.description}</span>
           </Row>
         ) : null}
+        {/* D-115: the custom fields under the description, in order; an empty "all" field "—". */}
+        {shown.map((value) => (
+          <Row key={value.fieldId} label={value.label}>
+            {value.value === undefined ? (
+              <>
+                <span aria-hidden="true" className="font-normal text-fg-muted">
+                  —
+                </span>
+                <span className="sr-only">Not filled in</span>
+              </>
+            ) : (
+              customText(value)
+            )}
+          </Row>
+        ))}
         <Row label="Added">
           {formatShortDate(item.createdAt.toMillis(), timeZone)}
           {item.createdByName !== '' ? ` by ${item.createdByName}` : ''}

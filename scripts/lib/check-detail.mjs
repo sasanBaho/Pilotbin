@@ -152,6 +152,9 @@ export const FIXED_LABELS = Object.freeze([
   'not-cancelled',
   // Who is asked (D-111).
   'wrong-audience',
+  // A field only some items have (D-115).
+  'field-not-shown',
+  'field-shown',
 ]);
 
 /** What a value outside the allowlist turns into. */
@@ -219,6 +222,7 @@ export const EXCEPTION_STEPS = Object.freeze([
   'confirm-flow',
   'confirm-audience',
   'counted-usage',
+  'some-field',
   'leftovers',
   'integrity',
   // Photos (D-094).

@@ -182,9 +182,27 @@ function FieldForm({
           ))}
         </SelectField>
         <Switch
+          label="On all items"
+          description={
+            draft.appliesTo === 'all'
+              ? 'Every item shows this field, filled in or not.'
+              : 'Only items that have a value show it. Add it to an item from that item’s form.'
+          }
+          checked={draft.appliesTo === 'all'}
+          onChange={(all) => {
+            // Required only on all items (D-115).
+            edit(all ? { appliesTo: 'all' } : { appliesTo: 'some', required: false });
+          }}
+        />
+        <Switch
           label="Required for new items"
-          description="Items added from now on must fill it in. Existing items aren't affected."
-          checked={draft.required}
+          description={
+            draft.appliesTo === 'all'
+              ? "Items added from now on must fill it in. Existing items aren't affected."
+              : 'Only a field on all items can be required.'
+          }
+          checked={draft.appliesTo === 'all' && draft.required}
+          disabled={draft.appliesTo !== 'all'}
           onChange={(required) => {
             edit({ required });
           }}

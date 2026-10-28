@@ -83,5 +83,24 @@ export function useItemFormData(companyId: CompanyId, itemId?: string | null) {
     );
   }, [companyId, itemId]);
   useEffect(load, [load]);
-  return { data, reload: load };
+  /**
+   * A field a manager just created from this form (D-115): read once and added in place, so the
+   * form checks and sends its value; the draft is kept (no reload).
+   */
+  const addField = useCallback(
+    async (id: string): Promise<FieldWithId | null> => {
+      const snapshot = await getDoc(doc(getDb(), 'companies', companyId, 'customFields', id));
+      const field = customFieldDocSchema.safeParse(snapshot.data());
+      if (!snapshot.exists() || !field.success) return null;
+      const entry = { id, field: field.data };
+      setData((current) =>
+        current.state === 'ready' && !current.fields.some((f) => f.id === id)
+          ? { ...current, fields: [...current.fields, entry].sort(byOrder) }
+          : current,
+      );
+      return entry;
+    },
+    [companyId],
+  );
+  return { data, reload: load, addField };
 }

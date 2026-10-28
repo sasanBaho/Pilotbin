@@ -156,19 +156,38 @@ export type SelectOption = z.infer<typeof selectOptionSchema>;
  * there is no hard delete. `options` exists exactly for select fields, with unique IDs and
  * labels unique ignoring case.
  */
+/**
+ * Where a custom field shows (D-115): `all` on every item, `some` only on items that hold a value
+ * for it. Absent means `all`, so fields made before D-115 behave as before.
+ */
+export const FIELD_APPLIES_TO = ['all', 'some'] as const;
+export type FieldAppliesTo = (typeof FIELD_APPLIES_TO)[number];
+
+/** Whether a field shows on an item with these values (D-115). */
+export function fieldShowsOn(
+  field: { appliesTo?: FieldAppliesTo | undefined },
+  value: unknown,
+): boolean {
+  return field.appliesTo !== 'some' || value !== undefined;
+}
+
 export const customFieldDocSchema = z
   .strictObject({
     label: boundedTextSchema(1, 40),
     type: z.enum(CUSTOM_FIELD_TYPES),
     options: z.array(selectOptionSchema).min(1).max(MAX_SELECT_OPTIONS).optional(),
-    /** Applies to new items only. */
+    /** Applies to new items only. Only with `appliesTo` all (D-115). */
     required: z.boolean(),
+    appliesTo: z.enum(FIELD_APPLIES_TO).optional(),
     order: z.number().int().min(0).max(999),
     status: entryStatusSchema,
     ...audited,
   })
   .refine((field) => (field.type === 'select') === (field.options !== undefined), {
     error: 'Only select fields have options, and they must.',
+  })
+  .refine((field) => !(field.required && field.appliesTo === 'some'), {
+    error: 'A required field must be on all items.',
   })
   .refine(
     (field) =>

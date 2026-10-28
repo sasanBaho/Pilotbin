@@ -273,3 +273,66 @@ describe('the rest of the contract', () => {
     });
   });
 });
+
+describe('where a field shows (D-115)', () => {
+  const codeOf = (res: { body: { error?: { message?: string } } }) => res.body.error?.message;
+
+  it('"some" is stored and audited; absent stays absent (meaning all); items untouched', async () => {
+    const voltage = idOf(
+      await createField({ label: 'Voltage', type: 'text', required: false, appliesTo: 'some' }),
+    );
+    const all = await fields();
+    expect(all.find((f) => f.id === voltage)?.field.appliesTo).toBe('some');
+    expect(all.find((f) => f.id === colour)?.field.appliesTo).toBeUndefined();
+    let created: Record<string, unknown> | undefined;
+    await asAdmin(env, async (db) => {
+      created = (await getDocs(collection(db, `companies/${COMPANY_A}/auditLog`))).docs
+        .map((d) => d.data())
+        .find((e) => e['action'] === 'custom_field.created' && e['targetId'] === voltage);
+    });
+    expect(created?.['metadata']).toMatchObject({ label: 'Voltage', appliesTo: 'some' });
+    await itemUnchanged();
+  });
+
+  it('required with "some" is refused on create and on update, and nothing changes', async () => {
+    const before = JSON.stringify(await fields());
+    expect(
+      codeOf(
+        await createField({ label: 'Serial', type: 'text', required: true, appliesTo: 'some' }),
+      ),
+    ).toBe('INVALID_INPUT');
+    expect(JSON.stringify(await fields())).toBe(before);
+    // A required field can't become "some"; a "some" field can't become required.
+    expect(codeOf(await update(colour, 1, { required: true }))).toBeUndefined();
+    expect(codeOf(await update(colour, 2, { appliesTo: 'some' }))).toBe('INVALID_INPUT');
+    expect(codeOf(await update(colour, 2, { required: true, appliesTo: 'some' }))).toBe(
+      'INVALID_INPUT',
+    );
+    const voltage = idOf(
+      await createField({ label: 'Voltage', type: 'text', required: false, appliesTo: 'some' }),
+    );
+    expect(codeOf(await update(voltage, 1, { required: true }))).toBe('INVALID_INPUT');
+    expect((await fields()).find((f) => f.id === voltage)?.field).toMatchObject({
+      required: false,
+      appliesTo: 'some',
+      version: 1,
+    });
+    await itemUnchanged();
+  });
+
+  it('appliesTo changes later, with the stored version, and is audited', async () => {
+    const res = await update(colour, 1, { appliesTo: 'some' });
+    expect(res.body.result).toEqual({ version: 2, changed: true });
+    expect((await fields()).find((f) => f.id === colour)?.field.appliesTo).toBe('some');
+    // Back to all, and the same again is no change.
+    expect((await update(colour, 2, { appliesTo: 'all' })).body.result).toEqual({
+      version: 3,
+      changed: true,
+    });
+    expect((await update(colour, 3, { appliesTo: 'all' })).body.result).toEqual({
+      version: 3,
+      changed: false,
+    });
+    await itemUnchanged();
+  });
+});

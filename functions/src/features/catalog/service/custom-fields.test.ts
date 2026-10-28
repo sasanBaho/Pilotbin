@@ -124,7 +124,7 @@ describe('createCustomField', () => {
       expect.objectContaining({
         action: 'custom_field.created',
         targetId: result.id,
-        metadata: { label: 'Width', type: 'number', required: true },
+        metadata: { label: 'Width', type: 'number', required: true, appliesTo: 'all' },
       }),
     ]);
   });

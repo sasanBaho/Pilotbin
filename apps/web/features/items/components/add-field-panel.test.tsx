@@ -1,0 +1,363 @@
+import type { CustomFieldDoc, FieldWithId, GetEntitlementResult } from '@pilotbin/shared';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { expectNoAxeViolations } from '../../../test-support/axe';
+import { CompanyContext } from '../../company/company-context';
+import { EntitlementContext, type EntitlementState } from '../../company/entitlement-context';
+import type { FormData } from '../queries/use-item-form-data';
+
+const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const ts = { toMillis: () => 0, seconds: 0, nanoseconds: 0 };
+
+function field(id: string, overrides: Partial<CustomFieldDoc>): FieldWithId {
+  return {
+    id,
+    field: {
+      label: 'Field',
+      type: 'text',
+      required: false,
+      order: 0,
+      status: 'active',
+      createdAt: ts,
+      createdBy: 'aliceUid01',
+      updatedAt: ts,
+      version: 1,
+      ...overrides,
+    },
+  };
+}
+
+const COLOUR = field('colourAAAAAAAAAAAAA1', { label: 'Colour', order: 0 });
+const LEGACY = field('legacyAAAAAAAAAAAAA1', { label: 'Bin', order: 1 }); // no appliesTo: all
+const VOLTAGE = field('voltageAAAAAAAAAAAA1', { label: 'Voltage', appliesTo: 'some', order: 2 });
+const WATTS = field('wattsAAAAAAAAAAAAAA1', { label: 'Watts', appliesTo: 'some', order: 3 });
+const NEW_ID = 'newFieldAAAAAAAAAAA1';
+
+const state = vi.hoisted(() => ({
+  fields: [] as FieldWithId[],
+  created: null as FieldWithId | null,
+  read: vi.fn(),
+  replace: vi.fn(),
+  createItem: vi.fn(),
+  createCustomField: vi.fn(),
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: state.replace }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+// The real hook's shape: addField reads the new field and adds it to the form's fields.
+vi.mock('../queries/use-item-form-data', () => ({
+  useItemFormData: () => {
+    const [data, setData] = useState<FormData>({
+      state: 'ready',
+      units: [{ label: 'each', precision: 0 }],
+      fields: state.fields,
+    });
+    const addField = async (id: string) => {
+      state.read(id);
+      const entry = state.created;
+      if (entry !== null) {
+        setData((d) => (d.state === 'ready' ? { ...d, fields: [...d.fields, entry] } : d));
+      }
+      return Promise.resolve(entry);
+    };
+    return { data, reload: vi.fn(), addField };
+  },
+}));
+vi.mock('../queries/reference-names', () => ({
+  useReferenceNames: () => ({
+    state: 'ready',
+    names: { category: {}, supplier: {}, location: {} },
+  }),
+  rememberReferenceName: vi.fn(),
+}));
+vi.mock('../api/items-client', () => ({ createItem: state.createItem }));
+vi.mock('../../catalog/api/catalog-client', () => ({ createReferenceEntry: vi.fn() }));
+vi.mock('../../catalog/api/custom-fields-client', () => ({
+  createCustomField: state.createCustomField,
+}));
+
+import { ADD_FIELD_MESSAGES } from './add-field-panel';
+import { ItemCreateView } from './item-create-view';
+
+const entitlement: EntitlementState = {
+  state: 'ready',
+  value: {
+    accessMode: 'full',
+    subscriptionStatus: 'trialing',
+    trialEndsAt: Date.now(),
+    showTrialBanner: false,
+  } satisfies GetEntitlementResult,
+};
+const renderView = (role: 'manager' | 'employee' = 'manager') =>
+  render(
+    <CompanyContext value={{ companyId: C, role }}>
+      <EntitlementContext value={{ entitlement, refresh: vi.fn() }}>
+        <ItemCreateView />
+      </EntitlementContext>
+    </CompanyContext>,
+  );
+const itemCard = () => screen.getByRole('group', { name: 'Item' });
+const labels = () =>
+  [...itemCard().querySelectorAll('label')].map((l) => l.textContent.replace(/ \(.*/, ''));
+const openPanel = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Add custom field' }));
+  return within(screen.getByRole('dialog'));
+};
+const settle = async (fire: () => void) => {
+  await act(async () => {
+    fire();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+};
+
+beforeEach(() => {
+  state.fields = [COLOUR, LEGACY, VOLTAGE, WATTS];
+  state.created = null;
+  state.read.mockReset();
+  state.replace.mockReset();
+  state.createItem.mockReset();
+  state.createCustomField.mockReset();
+});
+
+describe('the fields on the form', () => {
+  it('sit under the description, in order: fields on all items (and those with no setting) only', () => {
+    renderView();
+    expect(labels()).toEqual(['Name', 'Order link', 'SKU', 'Description', 'Colour', 'Bin']);
+    expect(screen.queryByRole('group', { name: 'Custom fields' })).toBeNull();
+  });
+
+  it('an employee sees the same fields and never the button', async () => {
+    const { container } = renderView('employee');
+    expect(labels()).toEqual(['Name', 'Order link', 'SKU', 'Description', 'Colour', 'Bin']);
+    expect(screen.queryByRole('button', { name: 'Add custom field' })).toBeNull();
+    await expectNoAxeViolations(container);
+  });
+
+  it('a manager has the button, after the fields', () => {
+    renderView();
+    const button = screen.getByRole('button', { name: 'Add custom field' });
+    const bin = screen.getByLabelText(/^Bin/);
+    expect(bin.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(itemCard().contains(button)).toBe(true);
+  });
+});
+
+describe('use an existing field', () => {
+  it('lists the active "some" fields not on the item; picking one shows it, focused', async () => {
+    const { baseElement } = renderView();
+    const panel = openPanel();
+    expect(
+      panel.getByRole<HTMLInputElement>('radio', { name: ADD_FIELD_MESSAGES.useExisting }).checked,
+    ).toBe(true);
+    const list = panel.getByRole('list', { name: 'Fields to add' });
+    expect(
+      within(list)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['VoltageText', 'WattsText']);
+    await expectNoAxeViolations(baseElement);
+    fireEvent.click(panel.getByRole('button', { name: /^Voltage/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(labels()).toContain('Voltage');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText(/^Voltage/));
+    });
+
+    // Already on the item: not offered again. Cleared, it stays.
+    const again = openPanel();
+    expect(
+      within(again.getByRole('list', { name: 'Fields to add' }))
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['WattsText']);
+    fireEvent.click(again.getByRole('button', { name: 'Cancel' }));
+    fireEvent.change(screen.getByLabelText(/^Voltage/), { target: { value: '12 V' } });
+    fireEvent.change(screen.getByLabelText(/^Voltage/), { target: { value: '' } });
+    expect(labels()).toContain('Voltage');
+  });
+
+  it('none left to add: says so, and opens on "Create a new field"', () => {
+    state.fields = [COLOUR, VOLTAGE];
+    renderView();
+    let panel = openPanel();
+    fireEvent.click(panel.getByRole('button', { name: /^Voltage/ }));
+    panel = openPanel();
+    expect(
+      panel.getByRole<HTMLInputElement>('radio', { name: ADD_FIELD_MESSAGES.createNew }).checked,
+    ).toBe(true);
+    fireEvent.click(panel.getByRole('radio', { name: ADD_FIELD_MESSAGES.useExisting }));
+    expect(panel.getByText(ADD_FIELD_MESSAGES.noneToUse)).toBeTruthy();
+  });
+
+  it('its value is sent with the item', async () => {
+    state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
+    renderView();
+    fireEvent.click(openPanel().getByRole('button', { name: /^Watts/ }));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Lamp' } });
+    fireEvent.change(screen.getByLabelText(/^Watts/), { target: { value: '60' } });
+    await settle(() => {
+      fireEvent.submit(screen.getByRole('button', { name: 'Add item' }));
+    });
+    expect(state.createItem.mock.calls[0]?.[2]).toMatchObject({ custom: { [WATTS.id]: '60' } });
+  });
+});
+
+describe('create a new field', () => {
+  const choose = () => {
+    const panel = openPanel();
+    fireEvent.click(panel.getByRole('radio', { name: ADD_FIELD_MESSAGES.createNew }));
+    return panel;
+  };
+
+  it('label, type and the all-items box (unticked); says it is company-wide at once', async () => {
+    const { baseElement } = renderView();
+    const panel = choose();
+    expect(panel.getByText(ADD_FIELD_MESSAGES.companyWide)).toBeTruthy();
+    const box = panel.getByRole('checkbox', { name: ADD_FIELD_MESSAGES.allItems });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    expect(
+      within(panel.getByLabelText('Type'))
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toHaveLength(5);
+    fireEvent.change(panel.getByLabelText('Type'), { target: { value: 'select' } });
+    expect(panel.getByLabelText('Option 1')).toBeTruthy();
+    await expectNoAxeViolations(baseElement);
+  });
+
+  it('unticked: created as "some", then shown in the form, focused, for its value', async () => {
+    state.createCustomField.mockResolvedValue({ id: NEW_ID, created: true });
+    state.created = field(NEW_ID, { label: 'Serial', appliesTo: 'some', order: 4 });
+    renderView();
+    const panel = choose();
+    fireEvent.change(panel.getByLabelText('Name'), { target: { value: ' Serial ' } });
+    await settle(() => {
+      fireEvent.submit(panel.getByRole('button', { name: 'Create field' }));
+    });
+    expect(state.createCustomField).toHaveBeenCalledWith(C, expect.any(String), {
+      label: 'Serial',
+      type: 'text',
+      required: false,
+      appliesTo: 'some',
+    });
+    expect(state.read).toHaveBeenCalledWith(NEW_ID);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(labels()).toContain('Serial');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText(/^Serial/));
+    });
+  });
+
+  it('ticked: created as "all"', async () => {
+    state.createCustomField.mockResolvedValue({ id: NEW_ID, created: true });
+    state.created = field(NEW_ID, { label: 'Serial', appliesTo: 'all', order: 4 });
+    renderView();
+    const panel = choose();
+    fireEvent.change(panel.getByLabelText('Name'), { target: { value: 'Serial' } });
+    fireEvent.click(panel.getByRole('checkbox', { name: ADD_FIELD_MESSAGES.allItems }));
+    await settle(() => {
+      fireEvent.submit(panel.getByRole('button', { name: 'Create field' }));
+    });
+    expect(state.createCustomField.mock.calls[0]?.[2]).toMatchObject({ appliesTo: 'all' });
+  });
+
+  it('a double tap creates one field, with one request ID per opened panel', async () => {
+    let resolve: (value: unknown) => void = () => undefined;
+    state.createCustomField.mockReturnValue(
+      new Promise((r) => {
+        resolve = r;
+      }),
+    );
+    state.created = field(NEW_ID, { label: 'Serial', appliesTo: 'some', order: 4 });
+    renderView();
+    const panel = choose();
+    fireEvent.change(panel.getByLabelText('Name'), { target: { value: 'Serial' } });
+    const create = panel.getByRole('button', { name: 'Create field' });
+    fireEvent.submit(create);
+    fireEvent.submit(create);
+    expect(state.createCustomField).toHaveBeenCalledTimes(1);
+    await settle(() => {
+      resolve({ id: NEW_ID, created: true });
+    });
+    expect(state.read).toHaveBeenCalledTimes(1);
+  });
+
+  it('a retry after a failure keeps the request ID; a new panel gets a new one', async () => {
+    state.createCustomField.mockRejectedValueOnce(new Error('internal [500]'));
+    state.createCustomField.mockRejectedValueOnce(new Error('NAME_TAKEN [409]'));
+    renderView();
+    let panel = choose();
+    fireEvent.change(panel.getByLabelText('Name'), { target: { value: 'Colour' } });
+    await settle(() => {
+      fireEvent.submit(panel.getByRole('button', { name: 'Create field' }));
+    });
+    await settle(() => {
+      fireEvent.submit(panel.getByRole('button', { name: 'Create field' }));
+    });
+    expect(panel.getByRole('alert').textContent).toBe(
+      "There's already a custom field called “Colour”. Choose another name.",
+    );
+    const [first, second] = state.createCustomField.mock.calls.map((c) => c[1] as string);
+    expect(second).toBe(first);
+    fireEvent.click(panel.getByRole('button', { name: 'Cancel' }));
+    state.createCustomField.mockRejectedValueOnce(new Error('NAME_TAKEN [409]'));
+    panel = choose();
+    fireEvent.change(panel.getByLabelText('Name'), { target: { value: 'Colour' } });
+    await settle(() => {
+      fireEvent.submit(panel.getByRole('button', { name: 'Create field' }));
+    });
+    expect(state.createCustomField.mock.calls[2]?.[1]).not.toBe(first);
+  });
+
+  it('a blank name is refused before any call', async () => {
+    renderView();
+    const panel = choose();
+    await settle(() => {
+      fireEvent.submit(panel.getByRole('button', { name: 'Create field' }));
+    });
+    expect(state.createCustomField).not.toHaveBeenCalled();
+    expect(panel.getByLabelText('Name').getAttribute('aria-invalid')).toBe('true');
+  });
+});
+
+describe('a value only in the draft (a copy, D-098)', () => {
+  it('a "some" field with a copied value shows, and stays while it is cleared', async () => {
+    const { ItemForm } = await import('./item-form');
+    const { emptyDraft } = await import('../item-form');
+    function Harness() {
+      const [draft, setDraft] = useState({
+        ...emptyDraft({ label: 'each', precision: 0 }),
+        custom: { [VOLTAGE.id]: '12 V' },
+      });
+      return (
+        <ItemForm
+          companyId={C}
+          creating
+          units={[{ label: 'each', precision: 0 }]}
+          fields={[COLOUR, VOLTAGE, WATTS]}
+          names={null}
+          draft={draft}
+          errors={{}}
+          canSetLevels
+          busy={false}
+          failure={null}
+          submitLabel="Add item"
+          cancelHref="/"
+          onEdit={(patch) => {
+            setDraft((d) => ({ ...d, ...patch }));
+          }}
+          onSubmit={() => undefined}
+        />
+      );
+    }
+    render(<Harness />);
+    expect(labels()).toEqual(['Name', 'Order link', 'SKU', 'Description', 'Colour', 'Voltage']);
+    fireEvent.change(screen.getByLabelText(/^Voltage/), { target: { value: '' } });
+    expect(labels()).toContain('Voltage');
+  });
+});

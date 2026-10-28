@@ -1,8 +1,14 @@
 'use client';
 
-import type { CompanyId, FieldWithId, Unit } from '@pilotbin/shared';
+import {
+  addableFields,
+  formFields,
+  type CompanyId,
+  type FieldWithId,
+  type Unit,
+} from '@pilotbin/shared';
 import Link from 'next/link';
-import { useEffect, useRef, type ReactNode, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
@@ -11,6 +17,7 @@ import { TextArea } from '../../../components/ui/text-area';
 import { TextField } from '../../../components/ui/text-field';
 import type { ItemDraft, ItemErrors } from '../item-form';
 import type { ReferenceNames } from '../queries/reference-names';
+import { AddFieldPanel } from './add-field-panel';
 import { CategoryPicker } from './category-picker';
 import { CustomFieldInput } from './custom-field-input';
 import { UnitPicker } from './unit-picker';
@@ -24,10 +31,17 @@ export function Card({ title, children }: { title: string; children: ReactNode }
   );
 }
 
+const filled = (custom: Record<string, string> | undefined) =>
+  Object.entries(custom ?? {}).flatMap(([id, text]) => (text.trim() === '' ? [] : [id]));
+
 /**
  * The item form for create and edit (D-080). Errors sit under their fields; a refused save shows
  * one message at the top and takes focus. Minimum and reorder level are for managers only
  * (D-077); the starting quantity only when creating (afterwards stock changes by movements).
+ *
+ * Custom fields sit under the description (D-115): every field on all items, plus a field that only
+ * some items have once the item has a value for it or a manager adds it here. A field stays while
+ * its value is cleared. Managers get "Add custom field" (`addField`); employees never see it.
  */
 export function ItemForm({
   companyId,
@@ -44,6 +58,7 @@ export function ItemForm({
   submitLabel,
   cancelHref,
   photo,
+  addField,
   onEdit,
   onSubmit,
 }: {
@@ -62,6 +77,13 @@ export function ItemForm({
   cancelHref: string;
   /** Add item only: the optional photo, attached after the item is saved (D-094). */
   photo?: ReactNode;
+  /** Managers only: reads a field just created from the form into it (D-115). */
+  addField?:
+    | {
+        read: (id: string) => Promise<FieldWithId | null>;
+        onEntitlementChange: () => void;
+      }
+    | undefined;
   onEdit: (patch: Partial<ItemDraft>) => void;
   onSubmit: () => void;
 }) {
@@ -69,6 +91,28 @@ export function ItemForm({
   useEffect(() => {
     if (failure !== null) alertRef.current?.focus();
   }, [failure]);
+  /** Fields put on this form by a manager, or edited here: they stay while emptied. */
+  const [added, setAdded] = useState<ReadonlySet<string>>(() => new Set());
+  const [panelOpen, setPanelOpen] = useState(false);
+  /** The field just added: its input takes focus once the panel has closed. */
+  const [focusOn, setFocusOn] = useState<string | null>(null);
+  // After the dialog's own effect has handed focus back to the button (child effects run first).
+  useEffect(() => {
+    if (panelOpen || focusOn === null) return;
+    document
+      .querySelector<HTMLElement>(
+        `[data-custom-field="${focusOn}"] input, [data-custom-field="${focusOn}"] select`,
+      )
+      ?.focus();
+    setFocusOn(null);
+  }, [panelOpen, focusOn]);
+  const shown = formFields(
+    fields,
+    new Set([...filled(previous?.custom), ...filled(draft.custom), ...added]),
+  );
+  const keep = (id: string) => {
+    setAdded((current) => (current.has(id) ? current : new Set([...current, id])));
+  };
   const text = (
     field:
       'name' | 'orderLink' | 'sku' | 'description' | 'quantity' | 'minQuantity' | 'reorderTarget',
@@ -142,6 +186,48 @@ export function ItemForm({
         />
         <TextField label="SKU (optional)" maxLength={64} autoComplete="off" {...text('sku')} />
         <TextArea label="Description (optional)" maxLength={2000} {...text('description')} />
+        {shown.map((entry) => (
+          <div key={entry.id} data-custom-field={entry.id} className="flex flex-col">
+            <CustomFieldInput
+              entry={entry}
+              value={draft.custom[entry.id] ?? ''}
+              previous={previous?.custom[entry.id]}
+              error={errors.custom?.[entry.id]}
+              creating={creating}
+              onChange={(value) => {
+                keep(entry.id);
+                onEdit({ custom: { ...draft.custom, [entry.id]: value } });
+              }}
+            />
+          </div>
+        ))}
+        {addField !== undefined ? (
+          <>
+            <Button
+              variant="secondary"
+              className="sm:w-auto sm:self-start"
+              onClick={() => {
+                setPanelOpen(true);
+              }}
+            >
+              Add custom field
+            </Button>
+            <AddFieldPanel
+              open={panelOpen}
+              companyId={companyId}
+              addable={addableFields(fields, shown)}
+              onUse={(id) => {
+                keep(id);
+                setFocusOn(id);
+              }}
+              onCreated={addField.read}
+              onEntitlementChange={addField.onEntitlementChange}
+              onClose={() => {
+                setPanelOpen(false);
+              }}
+            />
+          </>
+        ) : null}
       </Card>
       <Card title="Where it belongs">
         <CategoryPicker
@@ -206,23 +292,6 @@ export function ItemForm({
           </>
         ) : null}
       </Card>
-      {fields.length > 0 ? (
-        <Card title="Custom fields">
-          {fields.map((entry) => (
-            <CustomFieldInput
-              key={entry.id}
-              entry={entry}
-              value={draft.custom[entry.id] ?? ''}
-              previous={previous?.custom[entry.id]}
-              error={errors.custom?.[entry.id]}
-              creating={creating}
-              onChange={(value) => {
-                onEdit({ custom: { ...draft.custom, [entry.id]: value } });
-              }}
-            />
-          ))}
-        </Card>
-      ) : null}
       {photo}
       <div className="flex flex-col gap-2 sm:flex-row-reverse sm:justify-start">
         <Button

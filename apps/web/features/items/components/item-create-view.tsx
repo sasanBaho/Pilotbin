@@ -71,7 +71,7 @@ export function copyNotice(name: string, leftOut: readonly LeftOut[]): string {
 export function ItemCreateView() {
   const { companyId, role } = useActiveCompany();
   const { entitlement, refresh } = useCompanyEntitlement();
-  const { data } = useItemFormData(companyId);
+  const { data, addField } = useItemFormData(companyId);
   const names = useReferenceNames(companyId);
   const router = useRouter();
   const from = useSearchParams().get('from');
@@ -235,6 +235,7 @@ export function ItemCreateView() {
         failure={failure}
         submitLabel="Add item"
         cancelHref={companyHref(companyId, 'items')}
+        addField={role === 'manager' ? { read: addField, onEntitlementChange: refresh } : undefined}
         photo={
           <PhotoChooser
             chosen={chosen}

@@ -44,7 +44,7 @@ export function ItemEditView() {
   const { companyId, role } = useActiveCompany();
   const id = useSearchParams().get('item');
   const { entitlement, refresh } = useCompanyEntitlement();
-  const { data } = useItemFormData(companyId, id);
+  const { data, addField } = useItemFormData(companyId, id);
   const names = useReferenceNames(companyId);
   const router = useRouter();
   const [draft, setDraft] = useState<ItemDraft | null>(null);
@@ -155,6 +155,7 @@ export function ItemEditView() {
         failure={failure}
         submitLabel="Save changes"
         cancelHref={itemPage}
+        addField={{ read: addField, onEntitlementChange: refresh }}
         onEdit={(patch) => {
           const next = { ...current, ...patch };
           setDraft(next);

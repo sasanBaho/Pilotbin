@@ -242,7 +242,38 @@ describe('what an item is', () => {
     expect(row('Reorder up to')).toBe('0 each');
   });
 
-  it('Details is a table: each label and value share one row, with no Decimals row (D-099)', async () => {
+  it('custom fields (D-115): on all items, an empty one reads "—"; on some, only with a value', async () => {
+    const text = (id: string, label: string, order: number, extra: Record<string, unknown>) => ({
+      id,
+      data: {
+        label,
+        type: 'text',
+        required: false,
+        order,
+        status: 'active',
+        createdAt: ts(),
+        createdBy: 'aliceUid01',
+        updatedAt: ts(),
+        version: 1,
+        ...extra,
+      },
+    });
+    state.fields = [
+      text('colourAAAAAAAAAAAAA1', 'Colour', 0, {}),
+      text('voltageAAAAAAAAAAAA1', 'Voltage', 1, { appliesTo: 'some' }),
+      text('wattsAAAAAAAAAAAAAA1', 'Watts', 2, { appliesTo: 'some' }),
+      text('binAAAAAAAAAAAAAAAA1', 'Bin', 3, { appliesTo: 'all' }),
+    ];
+    state.item = itemDoc({ custom: { wattsAAAAAAAAAAAAAA1: '60', binAAAAAAAAAAAAAAAA1: 'B4' } });
+    const { container } = await renderView('employee');
+    expect(row('Colour')).toBe('—Not filled in');
+    expect(screen.queryByText('Voltage', { selector: 'dt' })).toBeNull();
+    expect(row('Watts')).toBe('60');
+    expect(row('Bin')).toBe('B4');
+    await expectNoAxeViolations(container);
+  });
+
+  it('Details is a table: each label and value share one row, with no Decimals row (D-099); custom fields after the description (D-115)', async () => {
     await renderView();
     const details = screen.getByRole('region', { name: 'Details' });
     const rows = [...details.querySelectorAll('dl > div')];
@@ -253,8 +284,8 @@ describe('what an item is', () => {
       'Order link',
       'Minimum',
       'Reorder up to',
-      'Finish',
       'Description',
+      'Finish',
       'Added',
     ]);
     for (const r of rows) {

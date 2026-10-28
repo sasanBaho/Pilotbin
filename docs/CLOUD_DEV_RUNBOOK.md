@@ -768,6 +768,7 @@ pnpm dev:web:cloud
     - the confirm-request flow at exactly 200 items, and a 201st refused (D-093, D-109), from §26 on;
     - an answer's counted part in Usage (D-109), from §32 on: received 10, counted 7, as the employee Used 3 of which counted 3;
     - who is asked (D-111), from §29 on: a request to the manager alone, which the employee can neither get nor list; the employee's two lists, the banner's sums and the item page's query under the real rules and indexes; a removed account refused (`MEMBER_NOT_FOUND`);
+    - a field on some items (D-115), from §35 on: a manager creates it and sets it on one item; as the employee, that item shows it and a second doesn't; required with it refused on create and update;
     - one forced `integrityCheck` run (D-092), from §14 on.
   - **Cleanup:** deletes everything it made, even when a check fails.
 - **How long:** about one to two minutes; from §14 on, about three to ten, because it waits for the integrity run.
@@ -794,7 +795,7 @@ pnpm dev:web:cloud
    **Leftovers of earlier runs (D-113).** Before its checks, it lists anything an earlier run made and couldn't delete, one `WOULD DELETE leftover company <id> (<name>)` or `WOULD DELETE leftover account <email>` line each, and deletes nothing. Only the check's own are listed: accounts named `cloud-check-<run>-manager|employee|outsider@example.com`, and companies named `Cloud check <run>`, `… a` or `… b` whose members are all accounts of that same run; each made at least two hours ago. Read the list; to delete exactly those, run again with `--sweep-leftovers` added after `--project pilotbin-dev`: it prints `DELETED leftover …` for each, then runs as usual. If it can't look, it says `leftovers not swept (…)` and runs anyway. No service-account key is used: the same credentials as §11 step 1.
 
    **A cleanup that failed** is the last `FAIL` line, followed by `LEFT BEHIND company <id>` and `LEFT BEHIND account <email>` lines naming what this run left; the next run lists them (once two hours old).
-3. **Read the result:** one `PASS` or `FAIL` line per check, twenty-five from §32 on (twenty-four from §29, twenty-three from §26, twenty-two from §23; twenty in all at first: twelve before §14, fourteen before §16, fifteen before §17, eighteen before §20, nineteen before §21: line 18 is new there).
+3. **Read the result:** one `PASS` or `FAIL` line per check, twenty-six from §35 on (twenty-five from §32, twenty-four from §29, twenty-three from §26, twenty-two from §23; twenty in all at first: twelve before §14, fourteen before §16, fifteen before §17, eighteen before §20, nineteen before §21: line 18 is new there).
    1. **Setup:** App Check token, three accounts, two companies, an employee by invite.
    2. **Create:** a manager and an employee create items. Stock levels from an employee are refused with `STOCK_LEVELS_MANAGERS_ONLY`, and nothing is written.
    3. **SKU clash:** a live SKU is `SKU_TAKEN`, and an archived one `SKU_TAKEN_ARCHIVED`, in any case.
@@ -1846,3 +1847,42 @@ The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No funct
 ### 34.2 Then tell me
 
 Anything from 34.1 that looked wrong.
+
+## 35. Custom fields on some items (D-115)
+
+Functions and the web app; **no rules, index or data change, nothing to migrate** (a field without the new setting applies to all items, as before). Run from the repo root after the commit is pushed; credentials as in §11 step 1.
+
+**Order matters: functions first, then the web app.** The new web app sends `appliesTo` when it creates a field (Catalog and the item forms); the old `createCustomField` refuses it, so creating any custom field fails until the functions are deployed.
+
+### 35.1 Functions
+
+```bash
+pnpm exec firebase deploy --project dev --only functions
+```
+- **New:** none.
+- **Changed:** `createCustomField` (takes and stores `appliesTo`; refuses required with `some`) and `updateCustomField` (changes `appliesTo`; refuses an edit that would leave a field required on some items).
+- **App Engine or deletion prompts:** answer **No**, and tell me.
+
+### 35.2 The web app
+
+Then restart `pnpm dev:web:cloud` on the new tree (§3).
+
+### 35.3 The items check
+
+Run §13.5. It now prints **twenty-six** lines; line 24 is new: a manager creates a field on some items, creates one item with its value and one without; as the employee, the first shows it and the second doesn't; required with "some items" is refused on create and on update, and nothing is written. A `FAIL` there with `INVALID_INPUT` on its first call most likely means the old functions (35.1 not done); `writes-allowed` means a required "some" field got through.
+
+### 35.4 By hand, on a phone (and once on a desktop)
+
+1. **Catalog → Custom fields:** your existing fields show no "Only on items that have it" (they apply to all). Edit one: "On all items" is on. Turn it off: "Required for new items" turns off and greys out. Cancel.
+2. **Edit an item** (a manager): the custom fields sit under Description, with **Add custom field** below them; no "Custom fields" card further down.
+3. **Add custom field → Create a new field:** the notice says it's a company-wide change made at once; "Add this custom field to all items" is unticked. Name it, choose Text, tap **Create field**: the panel closes and the new field is there, with the cursor in it. Type a value and save.
+4. **The item page:** the new field shows with its value, after Description. Another item's page doesn't show it; a field on all items with no value reads "—".
+5. **Edit that other item → Add custom field → Use an existing field:** the new field is listed; the first item's form doesn't list it (it's already there). Cancel.
+6. **Create a field with the box ticked:** it shows on every item's page ("—" where empty) and in Catalog without "Only on items that have it".
+7. **Tap Create field twice quickly:** one field is made (Catalog shows one).
+8. **As an employee:** Add item shows the fields under Description and no Add custom field button; the item page shows the field with its value.
+9. **Dark mode**, and no sideways scrolling on the phone; the panel sits on the bottom edge on the phone, clear of the home indicator.
+
+### 35.5 Then tell me
+
+The deploy's function count, any prompt you answered No to, the items check's twenty-six lines, and anything from 35.4 that looked wrong. Delete the fields you made in 35.4 if you don't want them (archive them in Catalog; there is no delete).

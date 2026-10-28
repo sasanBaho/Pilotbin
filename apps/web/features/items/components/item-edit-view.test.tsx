@@ -210,3 +210,40 @@ describe('saving', () => {
     expect(state.replace).not.toHaveBeenCalled();
   });
 });
+
+describe('custom fields (D-115)', () => {
+  const field = (id: string, label: string, appliesTo?: 'all' | 'some') => ({
+    id,
+    field: {
+      label,
+      type: 'text',
+      required: false,
+      order: 0,
+      status: 'active',
+      ...(appliesTo === undefined ? {} : { appliesTo }),
+      createdAt: ts,
+      createdBy: 'aliceUid01',
+      updatedAt: ts,
+      version: 1,
+    },
+  });
+  const VOLT = 'voltageAAAAAAAAAAAA1';
+  const WATT = 'wattsAAAAAAAAAAAAAA1';
+
+  it('a "some" field shows where the item has a value, and stays while it is cleared', async () => {
+    state.update.mockResolvedValue({ version: 6 });
+    const data = {
+      ...ready({ custom: { [VOLT]: '12 V' } }),
+      fields: [field(VOLT, 'Voltage', 'some'), field(WATT, 'Watts', 'some')],
+    };
+    state.data = data;
+    renderView();
+    expect(screen.getByLabelText(/^Voltage/)).toBeTruthy();
+    expect(screen.queryByLabelText(/^Watts/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add custom field' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Voltage/), { target: { value: '' } });
+    expect(screen.getByLabelText(/^Voltage/)).toBeTruthy();
+    await save();
+    expect(state.update.mock.calls[0]?.[3]).toEqual({ custom: {} });
+  });
+});

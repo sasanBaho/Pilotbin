@@ -84,7 +84,7 @@ export async function createCustomField(
   deps: CustomFieldDeps = defaultDeps,
 ): Promise<CreateCustomFieldResult> {
   const id = deriveRequestDocId(context, 'customField', input.requestId);
-  const { label, type, required, options } = input.field;
+  const { label, type, required, options, appliesTo } = input.field;
   return runContendedTransaction(async (tx) => {
     await reverify(tx, context, deps);
     const ref = customFieldRef(context, id);
@@ -101,6 +101,8 @@ export async function createCustomField(
       type,
       ...(options === undefined ? {} : { options }),
       required,
+      // D-115: stored only when sent; absent means "all".
+      ...(appliesTo === undefined ? {} : { appliesTo }),
       order,
       status: 'active',
       createdAt: now,
@@ -118,6 +120,7 @@ export async function createCustomField(
         label: doc.label,
         type: doc.type,
         required: doc.required,
+        appliesTo: doc.appliesTo ?? 'all',
         ...(doc.options === undefined ? {} : { optionCount: doc.options.length }),
       },
       requestId,
@@ -152,8 +155,8 @@ const sameOptions = (a: readonly OptionInput[] | undefined, b: readonly OptionIn
   JSON.stringify(b.map(({ id, label, status }) => [id, label, status]));
 
 /**
- * updateCustomField (D-072, D-074): label, "required for new items", and a select field's
- * options. The type never changes. Options are never removed: every stored option must still be
+ * updateCustomField (D-072, D-074, D-115): label, "required for new items", where it shows
+ * (`appliesTo`; required only with "all"), and a select field's options. The type never changes. Options are never removed: every stored option must still be
  * listed (archive it instead), and a new option starts active. Items are not touched: they hold
  * field and option IDs, so renaming either keeps their values attached. Versioned like
  * updateCompany (D-058).
@@ -173,10 +176,13 @@ export async function updateCustomField(
     if (!parsed.success) throw new AppError('INTERNAL', 'custom_field_unreadable');
     const current = parsed.data;
 
-    const changed: Array<'label' | 'required' | 'options'> = [];
+    const changed: Array<'label' | 'required' | 'options' | 'appliesTo'> = [];
     if (changes.label !== undefined && changes.label !== current.label) changed.push('label');
     if (changes.required !== undefined && changes.required !== current.required) {
       changed.push('required');
+    }
+    if (changes.appliesTo !== undefined && changes.appliesTo !== (current.appliesTo ?? 'all')) {
+      changed.push('appliesTo');
     }
     if (changes.options !== undefined) {
       if (current.type !== 'select') throw new AppError('INVALID_INPUT');
@@ -195,13 +201,18 @@ export async function updateCustomField(
         throw new AppError('INVALID_INPUT');
       }
     }
+    // D-115: required only on a field that is on all items, judged on the field as it would be.
+    const required = changes.required ?? current.required;
+    const appliesTo = changes.appliesTo ?? current.appliesTo;
+    if (required && appliesTo === 'some') throw new AppError('INVALID_INPUT');
     const label = changes.label ?? current.label;
     if (changed.includes('label')) assertLabelFree(await allFields(tx, context), label, id);
 
     const doc = toStored({
       ...current,
       label,
-      required: changes.required ?? current.required,
+      required,
+      ...(appliesTo === undefined ? {} : { appliesTo }),
       ...(current.type === 'select' ? { options } : {}),
       updatedAt: Timestamp.fromDate(deps.clock.now()),
       version: current.version + 1,
@@ -214,6 +225,7 @@ export async function updateCustomField(
     };
     if (changed.includes('label')) metadata['labelFrom'] = current.label;
     if (changed.includes('required')) metadata['required'] = doc.required;
+    if (changed.includes('appliesTo')) metadata['appliesTo'] = doc.appliesTo ?? 'all';
     if (changed.includes('options')) {
       const counts = optionChanges(before, options);
       metadata['optionsAdded'] = counts.added;

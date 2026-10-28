@@ -4,8 +4,11 @@ import {
   createCustomFieldInputSchema,
   customFieldTargetSchema,
   optionListSchema,
+  REQUIRED_NEEDS_ALL,
   updateCustomFieldInputSchema,
 } from './custom-fields';
+import { customFieldDocSchema } from './inventory';
+import { validDocs } from './test-fixtures';
 
 const companyId = '0123456789abcdef0123456789abcdef';
 const requestId = '00000000-0000-4000-8000-000000000001';
@@ -100,5 +103,34 @@ describe('archive and restore input', () => {
   it('an ID and nothing else', () => {
     expect(ok(customFieldTargetSchema, { companyId, id })).toBe(true);
     expect(ok(customFieldTargetSchema, { companyId, id, status: 'active' })).toBe(false);
+  });
+});
+
+describe('where a field shows (D-115)', () => {
+  const stored = validDocs['companies/{cid}/customFields/{fieldId}'];
+  const text = { label: 'Colour', type: 'text', required: false };
+  const message = (value: unknown) => {
+    const result = createCustomFieldInputSchema.safeParse({ companyId, requestId, field: value });
+    return result.success ? undefined : result.error.issues[0]?.message;
+  };
+
+  it('optional, "all" or "some"; absent is accepted (fields made before D-115)', () => {
+    expect(ok(customFieldDocSchema, stored)).toBe(true);
+    expect(ok(customFieldDocSchema, { ...stored, appliesTo: 'all' })).toBe(true);
+    expect(ok(customFieldDocSchema, { ...stored, appliesTo: 'some' })).toBe(true);
+    expect(ok(customFieldDocSchema, { ...stored, appliesTo: 'many' })).toBe(false);
+    expect(create(text)).toBe(true);
+    expect(create({ ...text, appliesTo: 'all' })).toBe(true);
+    expect(create({ ...text, appliesTo: 'some' })).toBe(true);
+    expect(create({ ...text, appliesTo: 'many' })).toBe(false);
+    expect(update({ appliesTo: 'some' })).toBe(true);
+  });
+
+  it('required only with "all": refused with "some" on create, on update and when stored', () => {
+    expect(message({ ...text, required: true, appliesTo: 'some' })).toBe(REQUIRED_NEEDS_ALL);
+    expect(create({ ...text, required: true, appliesTo: 'all' })).toBe(true);
+    expect(create({ ...text, required: true })).toBe(true);
+    expect(update({ required: true, appliesTo: 'some' })).toBe(false);
+    expect(ok(customFieldDocSchema, { ...stored, required: true, appliesTo: 'some' })).toBe(false);
   });
 });

@@ -158,6 +158,7 @@ describe('adding', () => {
       label: 'Colour',
       type: 'text',
       required: true,
+      appliesTo: 'all',
     });
     expect(screen.getByRole('status').textContent).toBe('Added “Colour”.');
   });
@@ -187,6 +188,7 @@ describe('adding', () => {
       label: 'Finish 2',
       type: 'select',
       required: false,
+      appliesTo: 'all',
       options: [
         {
           id: expect.stringMatching(/^[A-Za-z0-9]{8}$/) as unknown,
@@ -288,5 +290,51 @@ describe('archive and restore', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       'You can have up to 25 active custom fields. Archive one first.',
     );
+  });
+});
+
+describe('where a field shows (D-115)', () => {
+  it('adding a field only some items have: it can’t be required, and is sent as "some"', async () => {
+    state.api.createCustomField.mockResolvedValue({ id: 'x'.repeat(20), created: true });
+    renderList();
+    fireEvent.click(screen.getByRole('button', { name: 'Add custom field' }));
+    const all = inDialog().getByRole('switch', { name: 'On all items' });
+    const required = inDialog().getByRole('switch', { name: 'Required for new items' });
+    expect((all as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(required);
+    fireEvent.click(all);
+    expect(required.matches(':disabled')).toBe(true);
+    expect((required as HTMLInputElement).checked).toBe(false);
+    expect(inDialog().getByText('Only a field on all items can be required.')).toBeTruthy();
+    fireEvent.change(inDialog().getByLabelText('Name'), { target: { value: 'Voltage' } });
+    await settle(() => {
+      fireEvent.submit(inDialog().getByRole('button', { name: 'Add field' }));
+    });
+    expect(state.api.createCustomField).toHaveBeenCalledWith(C, expect.any(String), {
+      label: 'Voltage',
+      type: 'text',
+      required: false,
+      appliesTo: 'some',
+    });
+  });
+
+  it('a required field moved to some items stops being required, in one change', async () => {
+    state.api.updateCustomField.mockResolvedValue({ version: 4, changed: true });
+    renderList();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Width (cm)' }));
+    fireEvent.click(inDialog().getByRole('switch', { name: 'On all items' }));
+    await settle(() => {
+      fireEvent.submit(inDialog().getByRole('button', { name: 'Save' }));
+    });
+    expect(state.api.updateCustomField).toHaveBeenCalledWith(C, WIDTH.id, 3, {
+      required: false,
+      appliesTo: 'some',
+    });
+  });
+
+  it('the list says when a field is only on items that have it', () => {
+    state.fields = ready([field('voltAAAAAAAAAAAAAAA1', { label: 'Voltage', appliesTo: 'some' })]);
+    renderList();
+    expect(screen.getByText(/Only on items that have it/)).toBeTruthy();
   });
 });

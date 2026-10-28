@@ -7,6 +7,7 @@ import {
   autoIdSchema,
   CUSTOM_FIELD_TYPES,
   entryStatusSchema,
+  FIELD_APPLIES_TO,
   MAX_SELECT_OPTIONS,
   nameKey,
   OPTION_ID_PATTERN,
@@ -25,6 +26,9 @@ import {
 export const MAX_CUSTOM_FIELDS = 100;
 
 export const customFieldLabelSchema = boundedTextSchema(1, 40);
+
+/** The refusal of a required field that isn't on all items (D-115), in words. */
+export const REQUIRED_NEEDS_ALL = 'A required field must be on all items.';
 
 /** One option as the editor sends it. The browser makes the ID of a new option (D-074). */
 export const optionInputSchema = z.strictObject({
@@ -52,9 +56,14 @@ export const newCustomFieldSchema = z
     type: z.enum(CUSTOM_FIELD_TYPES),
     required: z.boolean(),
     options: optionListSchema.optional(),
+    /** D-115: where it shows; absent means all. */
+    appliesTo: z.enum(FIELD_APPLIES_TO).optional(),
   })
   .refine((field) => (field.type === 'select') === (field.options !== undefined), {
     error: 'Only select fields have options, and they must.',
+  })
+  .refine((field) => !(field.required && field.appliesTo === 'some'), {
+    error: REQUIRED_NEEDS_ALL,
   })
   .refine((field) => field.options?.every((o) => o.status === 'active') ?? true, {
     error: 'New options start active.',
@@ -84,8 +93,13 @@ export const customFieldChangesSchema = z
     label: customFieldLabelSchema.optional(),
     required: z.boolean().optional(),
     options: optionListSchema.optional(),
+    /** D-115. With `required`, checked against the stored field by the callable. */
+    appliesTo: z.enum(FIELD_APPLIES_TO).optional(),
   })
-  .refine((changes) => Object.keys(changes).length > 0, { error: 'Nothing to change.' });
+  .refine((changes) => Object.keys(changes).length > 0, { error: 'Nothing to change.' })
+  .refine((changes) => !(changes.required === true && changes.appliesTo === 'some'), {
+    error: REQUIRED_NEEDS_ALL,
+  });
 export type CustomFieldChanges = z.output<typeof customFieldChangesSchema>;
 
 export const updateCustomFieldInputSchema = z.strictObject({
