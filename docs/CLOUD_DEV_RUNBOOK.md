@@ -1836,6 +1836,8 @@ The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No funct
 
 ### 34.1 By hand, on a phone (and once on a desktop)
 
+**Done 2026-10-28.**
+
 1. **Add item → Order link:** type `shop.example.com/item` (no `https://`) and save: no error; the item's Details show `example.com` as a link that opens `https://shop.example.com/item`. Edit it to `http://shop.example.com/x`: saved as `https://…`. Type `javascript:alert(1)`: refused, "Use a web address, like shop.example.com/item…".
 2. **Focus:** tap into any text field (sign-in, Add item, Settings): the ring is grey/slate, never red or orange, in light and dark.
 3. **Red only when wrong:** on sign-in, tap Email, then Password, without typing: nothing red. Tap **Sign in** with both empty: both red, each with its message.
@@ -1872,6 +1874,8 @@ Then restart `pnpm dev:web:cloud` on the new tree (§3).
 Run §13.5. It now prints **twenty-six** lines; line 24 is new: a manager creates a field on some items, creates one item with its value and one without; as the employee, the first shows it and the second doesn't; required with "some items" is refused on create and on update, and nothing is written. A `FAIL` there with `INVALID_INPUT` on its first call most likely means the old functions (35.1 not done); `writes-allowed` means a required "some" field got through.
 
 ### 35.4 By hand, on a phone (and once on a desktop)
+
+**Done 2026-10-28.**
 
 1. **Catalog → Custom fields:** your existing fields show no "Only on items that have it" (they apply to all). Edit one: "On all items" is on. Turn it off: "Required for new items" turns off and greys out. Cancel.
 2. **Edit an item** (a manager): the custom fields sit under Description, with **Add custom field** below them; no "Custom fields" card further down.
