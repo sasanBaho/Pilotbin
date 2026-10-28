@@ -54,6 +54,7 @@ import { CompanyShell } from './company-shell';
 
 const result = (fields: Partial<GetEntitlementResult>): GetEntitlementResult => ({
   accessMode: 'full',
+  readOnlyReason: fields.accessMode === 'read_only' ? 'trial' : null,
   subscriptionStatus: 'trialing',
   trialEndsAt: Date.now() + 20 * DAY,
   showTrialBanner: false,

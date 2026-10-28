@@ -215,6 +215,8 @@ Implemented as `resolveAccessMode` and enforced by the callable wrapper for ever
 | `canceled` | otherwise | `read_only` |
 | `suspended` | — | `blocked` |
 
+**The company's own status (D-120)**, applied by `resolveCompanyAccess`, which every check uses: an operator suspension still wins (`blocked`); a company `deletion_pending` is `blocked` (Phase 8 may refine); a `deactivated` company is `read_only` whatever the table above says. A read-only result also says why (`readOnlyReason`: `deactivated`, `trial` or `billing`), so the UI names the cause.
+
 ### 7.3 Operation classes and enforcement
 
 | Class | Examples | `full` | `read_only` | `blocked` |
@@ -224,6 +226,7 @@ Implemented as `resolveAccessMode` and enforced by the callable wrapper for ever
 | `billing` | create checkout/portal session, get entitlement | ✅ | ✅ | ❌ |
 | `write` | adjust stock, items, imports, requests, orders, invites, settings | ✅ | ❌ | ❌ |
 | `account` | leave company (managers, D-102), profile, delete own account | ✅ | ✅ | ✅ |
+| `lifecycle` | deactivate and reactivate the company (D-120) | ✅ | ✅ | ❌ |
 
 Every trusted function declares its class; the wrapper resolves entitlement from Firestore (never from request data) and returns `failed-precondition` with a machine-readable code (`ENTITLEMENT_READ_ONLY`, `PLAN_LIMIT_EXCEEDED`, …). Plan limits (`maxItems`, `maxMembers`, `maxImportRows`, `maxStorageMb`) are checked in the same operation using transactional usage counters.
 
@@ -305,7 +308,8 @@ Class = entitlement class (§7.3). Role = minimum company role.
 | `ensureProfile` | account | any signed-in user | idempotent; creates/refreshes `users/{uid}` (D-033) |
 | `createCompany` | account | verified user with no active membership, or a manager somewhere (D-106) | creates trial; deterministic ID; per-user cap (D-034); employee-only callers `PERMISSION_DENIED` |
 | `inviteMember` / `revokeInvite` | write / account (D-067) | manager | plan limit `maxMembers` (pending invites count); revoking only reduces access, so it works in every mode |
-| `acceptInvite` | account | invited user | email must match |
+| `acceptInvite` | account | invited user | email must match; refused unless the company is active |
+| `deactivateCompany` / `reactivateCompany` | lifecycle (D-120) | manager (`deactivate_company`) | idempotent by state; mirrors, audit and event in one transaction; refused while suspended |
 | `updateMemberRole` / `removeMember` / `leaveCompany` | write / account (D-067) / account | manager / manager / manager, self (D-102) | last-manager rule; recent sign-in for role changes and removal (D-064) |
 | `updateCompanySettings` | write | manager | audited |
 | `createItem` / `updateItem` / `archiveItem` / `restoreItem` | write | any member creates (no stock levels, D-077); manager edits, archives, restores | SKU uniqueness, plan limits (`itemCount`, active only); initial movement; "Other" units; unit change confirmed after recorded stock (D-075) |

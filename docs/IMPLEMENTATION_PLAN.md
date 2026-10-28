@@ -307,6 +307,8 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 ## Phase 8 — Export, lifecycle, trial-expiry experience
 
+**Ahead of the phase (D-120):** deactivating and reactivating a company. **Slice A built (server), not deployed:** the company status, the resolver, the two callables, the mirrors, audit and event, `cloud-check-lifecycle`; rollout runbook §40. Slice B (web) next.
+
 **Tasks:** `requestExport`/`buildExport` (CSV/XLSX, formula-safe; managers only), signed URLs, retention cleanup; read-only UX polish for expired trials; **company deletion** (re-auth + typed confirmation + final export offer + cancellable grace, default 7 days) and `processCompanyDeletion` (removes all company data, files, and membership mirrors; leaves a PII-free tombstone); `deleteMyAccount`; finalize operator scripts (`extend-trial`, `suspend-company`/`unsuspend-company`, `update-plan`) with dry-run and audit; `sweepTrials` reminders (T-7/T-3/T-1 in-app events).
 **Acceptance:** export works for managers in `read_only` (employees denied); data remains after expiry; deletion grace/cancel flows work and deletion is complete, **including the company's photo files in Storage** (`companies/{cid}/items/…/photos/…` and `staging/{cid}/…`, D-094), not only its documents; a deletion request returns the creator's company slot at once, and a restore without a free slot is refused with `COMPANY_LIMIT_REACHED` (D-057); operator-script actions are audited in both logs and no client path can reach them.
 **Company slot and restore (D-057; rules decided 2026-10-20):**

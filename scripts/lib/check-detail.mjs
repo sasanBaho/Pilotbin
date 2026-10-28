@@ -155,6 +155,12 @@ export const FIXED_LABELS = Object.freeze([
   // A field only some items have (D-115).
   'field-not-shown',
   'field-shown',
+  // Deactivating a company (D-120).
+  'not-deactivated',
+  'not-reactivated',
+  'mirror-mismatch',
+  'reason-mismatch',
+  'reads-refused',
 ]);
 
 /** What a value outside the allowlist turns into. */
@@ -233,6 +239,10 @@ export const EXCEPTION_STEPS = Object.freeze([
   'employee',
   'refusals',
   'archived',
+  // Deactivating a company (D-120); 'read-only', 'repeat' and 'employee' are listed above.
+  'deactivate',
+  'writes',
+  'reactivate',
 ]);
 
 const HTTP_STATUSES = [400, 401, 403, 404, 408, 409, 412, 429, 500, 502, 503, 504];

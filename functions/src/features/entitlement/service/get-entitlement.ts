@@ -1,5 +1,6 @@
 import {
-  resolveAccessMode,
+  companyDocSchema,
+  resolveCompanyAccess,
   showTrialBanner,
   subscriptionDocSchema,
   systemClock,
@@ -12,11 +13,12 @@ import type { CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
 import { readPlanLimits } from '../../../core/plan-limits';
 import { parsePlatformConfig, platformConfigRef } from '../../../core/platform-config';
-import { companyCollection } from '../../../core/repo';
+import { companyCollection, companyDoc } from '../../../core/repo';
 import { usageRef } from '../../../core/usage';
 
 /**
- * The company's entitlement for display (D-067, ARCHITECTURE §12): access mode, subscription
+ * The company's entitlement for display (D-067, ARCHITECTURE §12): access mode and why it is
+ * read-only (D-120: the company's own status counts, so it reads the company too), subscription
  * status, trial end and whether to show the trial banner (D-065) for every member; plan limits
  * and member usage for managers only. Class `billing`: a blocked company gets
  * ENTITLEMENT_BLOCKED from the wrapper, which the UI shows as the blocked screen. Read-only:
@@ -26,10 +28,14 @@ export async function getEntitlement(
   context: CompanyContext,
   clock: Clock = systemClock,
 ): Promise<GetEntitlementResult> {
-  const [subscription, config] = await Promise.all([
+  const [subscription, company, config] = await Promise.all([
     companyCollection(context, 'billing').doc('subscription').get(),
+    companyDoc(context).get(),
     platformConfigRef().get(),
   ]);
+  const parsedCompany = companyDocSchema.safeParse(company.exists ? company.data() : undefined);
+  if (!parsedCompany.success) throw new AppError('INTERNAL', 'company_unavailable');
+  const companyStatus = parsedCompany.data.status;
   const sub = subscriptionDocSchema.safeParse(
     subscription.exists ? subscription.data() : undefined,
   );
@@ -37,7 +43,8 @@ export async function getEntitlement(
   const { trialBannerDays } = parsePlatformConfig(config);
   const nowMs = clock.now().getTime();
   const trialEndsAtMs = sub.data.trialEndsAt.toMillis();
-  const accessMode = resolveAccessMode(
+  const { mode: accessMode, readOnlyReason } = resolveCompanyAccess(
+    companyStatus,
     {
       status: sub.data.status,
       trialEndsAtMs,
@@ -48,13 +55,17 @@ export async function getEntitlement(
   );
   const result: GetEntitlementResult = {
     accessMode,
+    readOnlyReason,
     subscriptionStatus: sub.data.status,
     trialEndsAt: trialEndsAtMs,
-    showTrialBanner: showTrialBanner(
-      { accessMode, status: sub.data.status, trialEndsAtMs },
-      nowMs,
-      trialBannerDays,
-    ),
+    // While deactivated, the deactivation is what the page says, not the trial (D-120).
+    showTrialBanner:
+      readOnlyReason !== 'deactivated' &&
+      showTrialBanner(
+        { accessMode, status: sub.data.status, trialEndsAtMs },
+        nowMs,
+        trialBannerDays,
+      ),
   };
   if (context.role !== 'manager') return result;
 

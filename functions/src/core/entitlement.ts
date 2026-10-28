@@ -1,6 +1,7 @@
 import {
   classAllowed,
-  resolveAccessMode,
+  companyDocSchema,
+  resolveCompanyAccess,
   subscriptionDocSchema,
   systemClock,
   type Clock,
@@ -10,15 +11,16 @@ import type { DocumentReference, DocumentSnapshot, Transaction } from 'firebase-
 
 import type { CompanyContext } from './company-context';
 import { AppError } from './errors';
-import { companyCollection } from './repo';
+import { companyCollection, companyDoc } from './repo';
 
 type ReadDoc = (ref: DocumentReference) => Promise<DocumentSnapshot>;
 
 /**
  * Entitlement check for a company-scoped operation (ARCHITECTURE §7.2–7.3, D-059). The access
- * mode is resolved from companies/{cid}/billing/subscription and the current time — never from
- * the request or the company's `accessMode` hint. `account` operations run in every mode.
- * A missing or malformed subscription fails closed (INTERNAL; the reason is logged only).
+ * mode is resolved from the company's own status (D-120: deactivated is read-only) and
+ * companies/{cid}/billing/subscription, at the current time — never from the request or the
+ * company's `accessMode` hint. `account` operations run in every mode. A missing or malformed
+ * company or subscription fails closed (INTERNAL; the reason is logged only).
  */
 export async function assertEntitlement(
   context: CompanyContext,
@@ -27,11 +29,19 @@ export async function assertEntitlement(
 ): Promise<void> {
   if (operationClass === 'account') return;
   const read = options.read ?? ((ref: DocumentReference) => ref.get());
-  const snapshot = await read(companyCollection(context, 'billing').doc('subscription'));
+  const [snapshot, companySnapshot] = await Promise.all([
+    read(companyCollection(context, 'billing').doc('subscription')),
+    read(companyDoc(context)),
+  ]);
   const parsed = subscriptionDocSchema.safeParse(snapshot.exists ? snapshot.data() : undefined);
   if (!parsed.success) throw new AppError('INTERNAL', 'subscription_unavailable');
+  const company = companyDocSchema.safeParse(
+    companySnapshot.exists ? companySnapshot.data() : undefined,
+  );
+  if (!company.success) throw new AppError('INTERNAL', 'company_unavailable');
   const sub = parsed.data;
-  const mode = resolveAccessMode(
+  const { mode } = resolveCompanyAccess(
+    company.data.status,
     {
       status: sub.status,
       trialEndsAtMs: sub.trialEndsAt.toMillis(),

@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { OPERATION_CLASSES } from '../constants/operations';
 import { ACCESS_MODES } from '../schemas/documents';
-import { CLASS_ACCESS, classAllowed, resolveAccessMode, type EntitlementInput } from './resolve';
+import {
+  CLASS_ACCESS,
+  classAllowed,
+  resolveAccessMode,
+  resolveCompanyAccess,
+  type EntitlementInput,
+} from './resolve';
 
 const NOW = Date.UTC(2026, 9, 20, 12);
 const HOUR = 60 * 60 * 1000;
@@ -63,6 +69,7 @@ describe('class policy (ARCHITECTURE §7.3)', () => {
       billing: ['full', 'read_only'],
       write: ['full'],
       account: ['full', 'read_only', 'blocked'],
+      lifecycle: ['full', 'read_only'],
     });
     for (const operationClass of OPERATION_CLASSES) {
       for (const mode of ACCESS_MODES) {
@@ -77,5 +84,66 @@ describe('class policy (ARCHITECTURE §7.3)', () => {
     expect(classAllowed('write', 'full')).toBe(true);
     expect(classAllowed('write', 'read_only')).toBe(false);
     expect(classAllowed('write', 'blocked')).toBe(false);
+  });
+});
+
+describe('resolveCompanyAccess (D-120)', () => {
+  const NOW = Date.UTC(2026, 9, 28, 12);
+  const DAY = 86_400_000;
+  const trialing = { status: 'trialing' as const, trialEndsAtMs: NOW + DAY };
+  const trialOver = { status: 'trialing' as const, trialEndsAtMs: NOW - DAY };
+
+  it('active: as the subscription says, and why when read-only', () => {
+    expect(resolveCompanyAccess('active', trialing, NOW)).toEqual({
+      mode: 'full',
+      readOnlyReason: null,
+    });
+    expect(resolveCompanyAccess('active', trialOver, NOW)).toEqual({
+      mode: 'read_only',
+      readOnlyReason: 'trial',
+    });
+    expect(
+      resolveCompanyAccess('active', { status: 'trial_expired', trialEndsAtMs: 0 }, NOW),
+    ).toEqual({ mode: 'read_only', readOnlyReason: 'trial' });
+    for (const status of ['active', 'past_due', 'canceled'] as const) {
+      expect(resolveCompanyAccess('active', { status, trialEndsAtMs: 0 }, NOW)).toEqual({
+        mode: 'read_only',
+        readOnlyReason: 'billing',
+      });
+    }
+  });
+
+  it('deactivated: read-only for "deactivated", even in a full trial', () => {
+    for (const sub of [trialing, trialOver]) {
+      expect(resolveCompanyAccess('deactivated', sub, NOW)).toEqual({
+        mode: 'read_only',
+        readOnlyReason: 'deactivated',
+      });
+    }
+  });
+
+  it('a trial that ended while deactivated: "deactivated" first, "trial" after reactivating', () => {
+    expect(resolveCompanyAccess('deactivated', trialOver, NOW).readOnlyReason).toBe('deactivated');
+    expect(resolveCompanyAccess('active', trialOver, NOW)).toEqual({
+      mode: 'read_only',
+      readOnlyReason: 'trial',
+    });
+  });
+
+  it('an operator suspension wins over deactivation; deletion pending is blocked', () => {
+    const suspended = { status: 'suspended' as const, trialEndsAtMs: NOW + DAY };
+    for (const status of ['active', 'deactivated', 'deletion_pending'] as const) {
+      expect(resolveCompanyAccess(status, suspended, NOW)).toEqual({
+        mode: 'blocked',
+        readOnlyReason: null,
+      });
+    }
+    expect(resolveCompanyAccess('deletion_pending', trialing, NOW).mode).toBe('blocked');
+  });
+
+  it('the lifecycle class runs when full or read-only, never when blocked', () => {
+    expect(classAllowed('lifecycle', 'full')).toBe(true);
+    expect(classAllowed('lifecycle', 'read_only')).toBe(true);
+    expect(classAllowed('lifecycle', 'blocked')).toBe(false);
   });
 });

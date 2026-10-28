@@ -1,4 +1,4 @@
-import type { OperatorAction, SubscriptionStatus } from '@pilotbin/shared';
+import type { CompanyStatus, OperatorAction, SubscriptionStatus } from '@pilotbin/shared';
 
 /**
  * What each operator command would change, decided from the stored state alone (D-069). Pure:
@@ -18,7 +18,7 @@ export interface SubscriptionState {
 }
 
 export interface CompanyState {
-  status: 'active' | 'deletion_pending';
+  status: CompanyStatus;
   timeZone: string;
 }
 
@@ -112,7 +112,8 @@ export function planExtend(
   until: string,
   nowMs: number,
 ): Plan {
-  if (company.status !== 'active') {
+  // A deactivated company's trial may still be extended (D-120): it shows once reactivated.
+  if (company.status === 'deletion_pending') {
     return { kind: 'refuse', message: 'The company is being deleted; its trial cannot change.' };
   }
   if (sub.status === 'suspended') {

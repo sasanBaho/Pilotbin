@@ -100,6 +100,7 @@ const plan = (accessMode: 'full' | 'read_only', maxMembers = 10): EntitlementSta
   state: 'ready',
   value: {
     accessMode,
+    readOnlyReason: accessMode === 'read_only' ? ('trial' as const) : null,
     subscriptionStatus: accessMode === 'full' ? 'trialing' : 'trial_expired',
     trialEndsAt: NOW + 86_400_000,
     showTrialBanner: false,

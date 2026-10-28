@@ -1,6 +1,6 @@
 # Deactivating and reactivating a company: design note (for review)
 
-Status: **proposal, 2026-10-28, not built.** Becomes D-120 once the questions in §11 are answered.
+Status: **approved 2026-10-28 with every recommended answer; recorded as D-120.** Slice A (server) built; slice B (web) next.
 Delete stays Phase 8 (IMPLEMENTATION_PLAN), and nothing here blocks it.
 
 ## 1. The approved behaviour
@@ -23,7 +23,7 @@ deactivation: z.strictObject({ by: uidSchema, byName: displayNameSchema, at: tim
 
 Why there and not on the subscription:
 
-- **Lifecycle, not billing.** The subscription is about payment, and Stripe webhooks (Phase 7)
+- **Lifecycle, not billing.** The subscription is about payment, and Stripe webhooks (Phase 11)
   will own `status` there. Deactivation is the company's own choice and must survive a webhook.
   Suspension (D-069) shows the cost of putting it on the subscription: it had to save
   `suspendedFromStatus` to undo itself.
@@ -176,8 +176,8 @@ a small addition: the input field, the callable check and two tests.
 - **Trial:** the clock **keeps running**. Deactivating doesn't pause or extend it, so it can't be
   used to bank trial days. Reactivating after the trial ended gives a read-only company (the trial
   banner says why).
-- **Billing (Phase 7):** deactivation changes nothing in billing today. When Stripe arrives,
-  deactivating a paid company should probably offer "cancel at period end", but that's Phase 7's
+- **Billing (Phase 11):** deactivation changes nothing in billing today. When Stripe arrives,
+  deactivating a paid company should probably offer "cancel at period end", but that’s Phase 11’s
   call (question 9). Stripe webhooks never touch the company's lifecycle status.
 - **Plan limits:** unchanged. Items and members keep counting (nothing is archived or removed).
 - **`sweepTrials`:** unchanged. It still flips a deactivated company's trial to `trial_expired`
@@ -248,7 +248,7 @@ part), Settings and the banner. No dependency.
    acted on?
 8. **Company slot:** a deactivated company keeps counting toward `maxCompaniesPerUser`
    (recommended)?
-9. **Billing:** leave to Phase 7, with a note in the confirm dialog once paid plans exist
+9. **Billing:** leave to Phase 11, with a note in the confirm dialog once paid plans exist
    (recommended)?
 10. **Open confirm requests:** leave them open (recommended: they can't be answered while
     read-only, and they return on reactivation), or cancel them on deactivation?

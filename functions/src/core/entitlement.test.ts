@@ -5,14 +5,22 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('./admin', () => ({
   db: () => ({ doc: (path: string) => ({ path, collection: () => ({}) }) }),
 }));
-/** What a plain (non-transaction) read of billing/subscription returns in this test. */
-const stored: { data: unknown } = vi.hoisted(() => ({ data: undefined }));
+/** What a plain (non-transaction) read of billing/subscription and the company returns here. */
+const stored: { data: unknown; company: unknown } = vi.hoisted(() => ({
+  data: undefined,
+  company: undefined,
+}));
 vi.mock('./repo', () => ({
   companyCollection: (_context: unknown, name: string) => ({
     doc: (id: string) => ({
       path: `companies/x/${name}/${id}`,
       get: () => Promise.resolve({ exists: stored.data !== undefined, data: () => stored.data }),
     }),
+  }),
+  companyDoc: () => ({
+    path: 'companies/x',
+    get: () =>
+      Promise.resolve({ exists: stored.company !== undefined, data: () => stored.company }),
   }),
 }));
 
@@ -40,12 +48,39 @@ function subscription(overrides: Record<string, unknown> = {}) {
   };
 }
 
-const reader = (data: unknown) =>
-  vi.fn(() => Promise.resolve({ exists: data !== undefined, data: () => data }) as never);
+/** The company document (D-120): its status counts as well as the subscription. */
+function company(status = 'active') {
+  return {
+    name: 'Maple Hardware',
+    timezone: 'America/Toronto',
+    status,
+    planId: 'trial',
+    accessMode: 'full',
+    accessModeUpdatedAt: ts(0),
+    settings: {
+      units: [{ label: 'each', precision: 0 }],
+      allowNegativeStock: false,
+      followUp: { minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 5 },
+      lowStock: { digest: false },
+      notificationDefaults: {},
+    },
+    createdAt: ts(0),
+    createdBy: 'ada',
+    updatedAt: ts(0),
+    version: 1,
+  };
+}
 
-async function outcome(cls: OperationClass, data: unknown) {
+const reader = (data: unknown, companyData: unknown = company()) =>
+  vi.fn((ref: { path: string }) => {
+    // null: no company document at all.
+    const d = ref.path === 'companies/x' ? (companyData ?? undefined) : data;
+    return Promise.resolve({ exists: d !== undefined, data: () => d }) as never;
+  });
+
+async function outcome(cls: OperationClass, data: unknown, companyData: unknown = company()) {
   try {
-    await assertEntitlement(context, cls, { read: reader(data), clock });
+    await assertEntitlement(context, cls, { read: reader(data, companyData), clock });
     return 'allowed';
   } catch (error) {
     if (error instanceof AppError) return error.code;
@@ -85,6 +120,28 @@ describe('assertEntitlement (D-059)', () => {
     expect(await outcome('write', subscription({ status: 'free_forever' }))).toBe('INTERNAL');
   });
 
+  it('a deactivated company is read-only: reads and lifecycle run, writes are refused (D-120)', async () => {
+    const deactivated = company('deactivated');
+    expect(await outcome('write', subscription(), deactivated)).toBe('ENTITLEMENT_READ_ONLY');
+    expect(await outcome('read', subscription(), deactivated)).toBe('allowed');
+    expect(await outcome('lifecycle', subscription(), deactivated)).toBe('allowed');
+    expect(await outcome('account', subscription(), deactivated)).toBe('allowed');
+  });
+
+  it('suspended wins over deactivated: lifecycle is refused as blocked (D-120)', async () => {
+    const suspended = subscription({ status: 'suspended' });
+    expect(await outcome('lifecycle', suspended, company('deactivated'))).toBe(
+      'ENTITLEMENT_BLOCKED',
+    );
+    expect(await outcome('lifecycle', suspended)).toBe('ENTITLEMENT_BLOCKED');
+    expect(await outcome('lifecycle', subscription({ status: 'trial_expired' }))).toBe('allowed');
+  });
+
+  it('fails closed on a missing or malformed company (D-120)', async () => {
+    expect(await outcome('write', subscription(), null)).toBe('INTERNAL');
+    expect(await outcome('write', subscription(), company('paused'))).toBe('INTERNAL');
+  });
+
   it('never reads for account operations', async () => {
     const read = reader(undefined);
     await assertEntitlement(context, 'account', { read, clock });
@@ -94,6 +151,7 @@ describe('assertEntitlement (D-059)', () => {
 
 describe('resolverEntitlement: the production wrapper step (D-059)', () => {
   it('refuses a write in a read-only company and allows it while the trial runs', async () => {
+    stored.company = company();
     stored.data = subscription({ status: 'trial_expired' });
     await expect(resolverEntitlement.check(context, 'write')).rejects.toMatchObject({
       code: 'ENTITLEMENT_READ_ONLY',

@@ -65,6 +65,26 @@ function seed() {
     status: 'active',
     displayName: 'Alice',
   });
+  // The company itself (D-120: the access check reads its status).
+  store.docs.set(base, {
+    name: 'Maple Hardware',
+    timezone: 'America/Toronto',
+    status: 'active',
+    planId: 'trial',
+    accessMode: 'full',
+    accessModeUpdatedAt: ts(0),
+    settings: {
+      units: [{ label: 'each', precision: 0 }],
+      allowNegativeStock: false,
+      followUp: { minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 5 },
+      lowStock: { digest: false },
+      notificationDefaults: {},
+    },
+    createdAt: ts(0),
+    createdBy: 'alice',
+    updatedAt: ts(0),
+    version: 1,
+  });
   store.docs.set(`${base}/billing/subscription`, {
     status: 'trialing',
     trialStartedAt: ts(NOW.getTime() - 1000),

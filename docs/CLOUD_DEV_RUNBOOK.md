@@ -1995,3 +1995,30 @@ Run §13.5: still twenty-six lines, unchanged (Add item sends what it sent befor
 ### 39.3 Then tell me
 
 The items check's twenty-six lines, and anything from 39.2 that looked wrong.
+
+## 40. Deactivating a company, slice A: the server (D-120)
+
+Functions only; **no rules, index or data change, and no web change** (slice B brings the screens). Until slice B, nobody can deactivate a company except the cloud check, on its own throwaway company.
+
+### 40.1 Deploy
+
+1. On the new tree: `pnpm build:functions`, then deploy every function at once (§13.3's command), so no old function meets a `deactivated` company. Two new functions: `deactivateCompany`, `reactivateCompany`; every company-scoped function changes (its entitlement check reads the company too).
+2. Confirm **35 functions** are listed (33 before, plus the two new), all in `northamerica-northeast2`.
+
+### 40.2 The lifecycle check
+
+`pnpm --filter @pilotbin/functions build:operator`, then, with `apps/web/.env.cloud.local` sourced and `APP_CHECK_DEBUG_TOKEN` set (§9):
+
+```bash
+node scripts/operator/dist/cloud-check-lifecycle.mjs --project pilotbin-dev
+```
+
+It asks for one password (twice) for its two throwaway accounts. **Eight lines,** all `PASS`: the setup, deactivate, read-only (both members, reason "deactivated"), writes refused but reads allowed, deactivate again changes nothing, reactivate, the employee refused, and the cleanup.
+
+### 40.3 The other checks, unchanged
+
+Run §13.5 (the items check, 26 lines) and the trials check (§11): every write callable now also reads the company document, and both must still pass.
+
+### 40.4 Then tell me
+
+The eight lines, and the items and trials checks' results.

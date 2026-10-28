@@ -77,6 +77,7 @@ function renderView() {
             state: 'ready',
             value: {
               accessMode: 'full',
+              readOnlyReason: null,
               subscriptionStatus: 'trialing',
               trialEndsAt: Date.now(),
               showTrialBanner: false,

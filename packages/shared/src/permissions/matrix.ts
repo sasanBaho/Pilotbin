@@ -39,6 +39,8 @@ export const PERMISSION_MATRIX = {
   /** Leave a company yourself (the last-manager rule still applies); employees don't (D-102). */
   leave_company: ['manager'],
   manage_settings: ['manager'],
+  /** Deactivate and reactivate the company (D-120); any manager. */
+  deactivate_company: ['manager'],
   view_audit_log: ['manager'],
   manage_billing: ['manager'],
   /** Also needs recent re-authentication and typed confirmation. */

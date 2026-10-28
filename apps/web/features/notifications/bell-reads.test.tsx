@@ -43,6 +43,7 @@ vi.mock('../members/api/members-client', () => ({
   getEntitlement: () =>
     Promise.resolve({
       accessMode: 'full',
+      readOnlyReason: null,
       subscriptionStatus: 'trialing',
       trialEndsAt: Date.now(),
       showTrialBanner: false,

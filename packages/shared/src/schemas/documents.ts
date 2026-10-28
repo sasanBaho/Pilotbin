@@ -36,6 +36,16 @@ export const userDocSchema = z.strictObject({
 });
 export type UserDoc = z.infer<typeof userDocSchema>;
 
+/**
+ * A company's lifecycle (D-120): `deactivated` by a manager (read-only for everyone, hidden from
+ * the company list, reactivated by a manager); `deletion_pending` is Phase 8's.
+ */
+export const COMPANY_STATUSES = ['active', 'deactivated', 'deletion_pending'] as const;
+export type CompanyStatus = (typeof COMPANY_STATUSES)[number];
+
+/** What the company list shows of a company (D-120): the mirror's `companyStatus`. */
+export const MIRRORED_COMPANY_STATUSES = ['active', 'deactivated'] as const;
+
 /** users/{uid}/memberships/{companyId} — §3.2 (mirror of members/{uid}). */
 export const membershipMirrorDocSchema = z.strictObject({
   companyId: companyIdSchema,
@@ -43,6 +53,8 @@ export const membershipMirrorDocSchema = z.strictObject({
   role: memberRoleSchema,
   status: memberStatusSchema,
   joinedAt: timestampSchema,
+  /** The company's lifecycle, for the company list (D-120); missing means `active`. */
+  companyStatus: z.enum(MIRRORED_COMPANY_STATUSES).optional(),
 });
 export type MembershipMirrorDoc = z.infer<typeof membershipMirrorDocSchema>;
 
@@ -91,7 +103,7 @@ const companySettingsSchema = z.strictObject({
 export const companyDocSchema = z.strictObject({
   name: companyNameSchema,
   timezone: timeZoneSchema,
-  status: z.enum(['active', 'deletion_pending']),
+  status: z.enum(COMPANY_STATUSES),
   planId: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
   accessMode: z.enum(ACCESS_MODES),
   accessModeUpdatedAt: timestampSchema,
@@ -101,6 +113,14 @@ export const companyDocSchema = z.strictObject({
       requestedBy: uidSchema,
       requestedAt: timestampSchema,
       scheduledFor: timestampSchema,
+    })
+    .optional(),
+  /** Who deactivated it and when (D-120); present only while `status` is `deactivated`. */
+  deactivation: z
+    .strictObject({
+      by: uidSchema,
+      byName: z.string().min(1).max(80).optional(),
+      at: timestampSchema,
     })
     .optional(),
   createdAt: timestampSchema,

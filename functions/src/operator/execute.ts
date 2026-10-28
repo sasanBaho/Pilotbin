@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   companyDocSchema,
   subscriptionOperatorEntrySchema,
-  resolveAccessMode,
+  resolveCompanyAccess,
   subscriptionDocSchema,
   type Clock,
   type CompanyDoc,
@@ -161,10 +161,12 @@ export async function applyCommand(input: ApplyInput): Promise<Applied> {
 
     tx.update(subRef, changes);
     tx.update(companyRef, {
-      accessMode: resolveAccessMode(
+      // The company's own status counts too (D-120): a deactivated company stays read-only.
+      accessMode: resolveCompanyAccess(
+        view.company.status,
         { status: after.status, trialEndsAtMs: after.trialEndsAtMs },
         now.getTime(),
-      ),
+      ).mode,
       accessModeUpdatedAt: stamp,
     });
     const companyAudit = writeJobAudit(tx, input.companyId, 'operator', {

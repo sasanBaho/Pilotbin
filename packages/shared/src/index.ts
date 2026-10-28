@@ -14,6 +14,7 @@ export * from './permissions/matrix';
 export * from './schemas/confirm-requests';
 export * from './schemas/auth-forms';
 export * from './schemas/common';
+export * from './schemas/company-lifecycle';
 export * from './schemas/company-profile';
 export * from './schemas/documents';
 export * from './quantity/precision';

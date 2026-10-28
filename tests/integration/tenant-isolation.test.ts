@@ -152,6 +152,20 @@ const MEMBER_OPERATIONS: Operation[] = [
     payload: (companyId) => ({ companyId }),
     ok: () => result(expect.objectContaining({ accessMode: 'full' }) as unknown),
   },
+  {
+    // D-120. Deactivating applies once; repeats are no-ops.
+    name: 'deactivateCompany',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId }),
+    ok: () => result({ status: 'deactivated', changed: expect.any(Boolean) as unknown }),
+  },
+  {
+    // D-120. An active company: a no-op.
+    name: 'reactivateCompany',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId }),
+    ok: () => result({ status: 'active', changed: false }),
+  },
 ];
 OPERATIONS.push(...MEMBER_OPERATIONS);
 

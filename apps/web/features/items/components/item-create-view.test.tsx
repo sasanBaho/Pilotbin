@@ -71,6 +71,7 @@ const entitlement = (accessMode: 'full' | 'read_only'): EntitlementState => ({
   state: 'ready',
   value: {
     accessMode,
+    readOnlyReason: accessMode === 'read_only' ? ('trial' as const) : null,
     subscriptionStatus: 'trialing',
     trialEndsAt: Date.now(),
     showTrialBanner: false,

@@ -31,6 +31,7 @@ const SPEC: Record<Capability, { employee: boolean; manager: boolean }> = {
   request_confirmations: { employee: false, manager: true },
   leave_company: { employee: false, manager: true },
   manage_settings: { employee: false, manager: true },
+  deactivate_company: { employee: false, manager: true },
   view_audit_log: { employee: false, manager: true },
   manage_billing: { employee: false, manager: true },
   delete_company: { employee: false, manager: true },

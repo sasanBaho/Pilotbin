@@ -1,6 +1,8 @@
 export { ping } from './features/health/handlers/ping';
 export { createCompany } from './features/company/handlers/create-company';
 export { updateCompany } from './features/company/handlers/update-company';
+export { deactivateCompany } from './features/company/handlers/deactivate-company';
+export { reactivateCompany } from './features/company/handlers/reactivate-company';
 export { ensureProfile } from './features/profile/handlers/ensure-profile';
 export { updateCompanySettings } from './features/company/handlers/update-company-settings';
 export { getEntitlement } from './features/entitlement/handlers/get-entitlement';

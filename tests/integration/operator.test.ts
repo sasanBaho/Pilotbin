@@ -226,6 +226,26 @@ describe('suspend-company and unsuspend-company --apply', () => {
     expect(await list('operatorAuditLog')).toHaveLength(2);
   });
 
+  it('a deactivated company stays read-only after unsuspend, even in a running trial (D-120)', async () => {
+    await asAdmin(env, async (db) => {
+      await updateDoc(doc(db, SUB), {
+        status: 'trialing',
+        trialEndsAt: Timestamp.fromMillis(Date.now() + 5 * 86_400_000),
+      });
+      await updateDoc(doc(db, `companies/${COMPANY_A}`), {
+        status: 'deactivated',
+        deactivation: { by: actors.alice.uid, at: Timestamp.now() },
+      });
+    });
+    expect(await runOperator(args('suspend-company', '--apply'), io())).toBe(0);
+    expect((await read(`companies/${COMPANY_A}`))?.['accessMode']).toBe('blocked');
+    expect(await runOperator(args('unsuspend-company', '--apply'), io())).toBe(0);
+    expect(subscriptionDocSchema.parse(await read(SUB)).status).toBe('trialing');
+    // The company's own status counts: deactivated, so the hint is read-only, not full.
+    expect((await read(`companies/${COMPANY_A}`))?.['accessMode']).toBe('read_only');
+    expect((await read(`companies/${COMPANY_A}`))?.['status']).toBe('deactivated');
+  });
+
   it('suspending twice writes once', async () => {
     await runOperator(args('suspend-company', '--apply'), io());
     expect(await runOperator(args('suspend-company', '--apply'), io())).toBe(0);

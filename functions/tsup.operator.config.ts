@@ -12,6 +12,7 @@ export default defineConfig({
     'cloud-check-trials': 'src/operator/cloud-check-trials.ts',
     'cloud-check-items': 'src/operator/cloud-check-items.ts',
     'cloud-check-photos': 'src/operator/cloud-check-photos.ts',
+    'cloud-check-lifecycle': 'src/operator/cloud-check-lifecycle.ts',
   },
   outDir: '../scripts/operator/dist',
   format: ['esm'],

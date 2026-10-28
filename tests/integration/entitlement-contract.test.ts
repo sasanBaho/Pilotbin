@@ -1,6 +1,6 @@
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import type { AccessMode, OperationClass } from '@pilotbin/shared';
-import { collection, doc, getDoc, getDocs, Timestamp } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, Timestamp, updateDoc } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { OPERATION_MANIFEST } from '../../functions/src/core/operation-manifest';
@@ -51,6 +51,8 @@ const INPUTS: Record<string, () => unknown> = {
   removeMember: () => ({ companyId: COMPANY_A, uid: actors.bob.uid }),
   leaveCompany: () => ({ companyId: COMPANY_A }),
   getEntitlement: () => ({ companyId: COMPANY_A }),
+  deactivateCompany: () => ({ companyId: COMPANY_A }),
+  reactivateCompany: () => ({ companyId: COMPANY_A }),
   createReferenceEntry: () => ({
     companyId: COMPANY_A,
     requestId: crypto.randomUUID(),
@@ -172,6 +174,7 @@ const ALLOWED_IN: Record<OperationClass, readonly AccessMode[]> = {
   billing: ['full', 'read_only'],
   export: ['full', 'read_only', 'blocked'],
   account: ['full', 'read_only', 'blocked'],
+  lifecycle: ['full', 'read_only'],
 };
 const REFUSAL: Record<AccessMode, string | null> = {
   full: null,
@@ -264,6 +267,47 @@ describe.each(cases)('%s in %s mode', (name, mode) => {
         expect(code ?? 'ok').not.toMatch(/^ENTITLEMENT_/);
       } else {
         expect(code).toBe(REFUSAL[mode]);
+        expect(await snapshot()).toBe(before);
+      }
+    },
+  );
+});
+
+/**
+ * A deactivated company (D-120) is read-only whatever its subscription says: with a running
+ * trial, every operation behaves as in read-only mode.
+ */
+describe.each(companyScoped)('%s in a deactivated company (D-120)', (name) => {
+  beforeEach(async () => {
+    await env.clearFirestore();
+    await seedConfig(env);
+    await seedTenants(env, actors);
+    await seedSubscription(env, COMPANY_A, MODES.full);
+    await asAdmin(env, async (db) => {
+      await updateDoc(doc(db, `companies/${COMPANY_A}`), {
+        status: 'deactivated',
+        deactivation: { by: actors.alice.uid, at: Timestamp.now() },
+      });
+    });
+  });
+
+  const operationClass = OPERATION_MANIFEST[name].operationClass;
+  const allowed = ALLOWED_IN[operationClass].includes('read_only');
+
+  it(
+    allowed
+      ? `${operationClass}: passes the entitlement step`
+      : `${operationClass}: refused with ENTITLEMENT_READ_ONLY, nothing written`,
+    async () => {
+      const before = await snapshot();
+      const input = INPUTS[name];
+      if (input === undefined) throw new Error(`no input for ${name}`);
+      const res = await call(name, input(), actors.alice.idToken);
+      const code = res.body.error?.message;
+      if (allowed) {
+        expect(code ?? 'ok').not.toMatch(/^ENTITLEMENT_/);
+      } else {
+        expect(code).toBe('ENTITLEMENT_READ_ONLY');
         expect(await snapshot()).toBe(before);
       }
     },

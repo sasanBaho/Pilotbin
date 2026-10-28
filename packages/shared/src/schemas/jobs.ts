@@ -15,7 +15,14 @@ import { companyIdSchema } from './ids';
 
 /** `item.low_stock` is the only stock event: it carries the quantity, so "out of stock" is a
  * dispatcher wording, not a second event (D-083). */
-export const EVENT_TYPES = ['trial.expired', 'item.low_stock', 'stock.confirm_requested'] as const;
+export const EVENT_TYPES = [
+  'trial.expired',
+  'item.low_stock',
+  'stock.confirm_requested',
+  /** A manager deactivated or reactivated the company (D-120), for the other managers later. */
+  'company.deactivated',
+  'company.reactivated',
+] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
 /**
@@ -44,6 +51,11 @@ export const eventDocSchema = z
     error: 'Only a confirm request event names an audience (D-111).',
   });
 export type EventDoc = z.infer<typeof eventDocSchema>;
+
+/** One event per deactivation or reactivation (D-120), keyed by when it happened. */
+export function companyLifecycleEventId(kind: 'deactivated' | 'reactivated', atMs: number): string {
+  return `company_${kind}_${String(atMs)}`;
+}
 
 /** One event per trial end: a second sweep of the same expiry finds it and writes nothing. */
 export function trialExpiredEventId(trialEndsAtMs: number): string {

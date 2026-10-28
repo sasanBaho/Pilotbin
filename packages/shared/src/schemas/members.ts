@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { MEMBER_ROLES } from '../constants/members';
 import { uidSchema } from './common';
+import { READ_ONLY_REASONS } from '../entitlement/resolve';
 import { followUpSettingsSchema, INVITE_ID_PATTERN, SUBSCRIPTION_STATUSES } from './documents';
 import { companyIdSchema } from './ids';
 
@@ -118,6 +119,8 @@ export type GetEntitlementInput = z.input<typeof getEntitlementInputSchema>;
  */
 export const getEntitlementResultSchema = z.strictObject({
   accessMode: z.enum(['full', 'read_only', 'blocked']),
+  /** Why it is read-only (D-120), so each message names the cause; null when not read-only. */
+  readOnlyReason: z.enum(READ_ONLY_REASONS).nullable(),
   subscriptionStatus: z.enum(SUBSCRIPTION_STATUSES),
   trialEndsAt: z.number().int(),
   showTrialBanner: z.boolean(),

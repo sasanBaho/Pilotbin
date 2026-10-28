@@ -63,6 +63,18 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'leave_company' },
   },
+  /** Deactivate the company: read-only for everyone, off the company list (D-120). */
+  deactivateCompany: {
+    operationClass: 'lifecycle',
+    auth: 'required',
+    company: { capability: 'deactivate_company' },
+  },
+  /** Reactivate it; refused while an operator has suspended it (D-120). */
+  reactivateCompany: {
+    operationClass: 'lifecycle',
+    auth: 'required',
+    company: { capability: 'deactivate_company' },
+  },
   /** Units, negative stock, follow-up timing; managers only (D-067). */
   updateCompanySettings: {
     operationClass: 'write',

@@ -22,6 +22,7 @@ const CHECKS = [
   'scripts/operator/dist/cloud-check-trials.mjs',
   'scripts/operator/dist/cloud-check-items.mjs',
   'scripts/operator/dist/cloud-check-photos.mjs',
+  'scripts/operator/dist/cloud-check-lifecycle.mjs',
 ] as const;
 const CID = '0123456789abcdef0123456789abcdef';
 
@@ -224,80 +225,82 @@ describe.each(CHECKS)('%s refuses before any network use (D-069, D-081)', (CHECK
   }
 });
 
-describe.each(['cloud-check-trials', 'cloud-check-items', 'cloud-check-photos'])(
-  'functions/src/operator/%s.ts output discipline',
-  (name) => {
-    const source = readRepoFile(`functions/src/operator/${name}.ts`);
+describe.each([
+  'cloud-check-trials',
+  'cloud-check-items',
+  'cloud-check-photos',
+  'cloud-check-lifecycle',
+])('functions/src/operator/%s.ts output discipline', (name) => {
+  const source = readRepoFile(`functions/src/operator/${name}.ts`);
 
-    it('prints only PASS lines, allowlisted FAIL lines and refusals', () => {
-      expect(source).not.toMatch(/console\.\w+\(|stdout\.write\(/);
-      expect((source.match(/\bsay\([\s\S]*?\);/g) ?? []).sort()).toEqual(
-        [
-          "say(error instanceof Refusal ? error.message : failLine('setup', exceptionDetail(step, error)));",
-          'say(ok ? `PASS ${name}` : failLine(name, detail));',
-          ...(name === 'cloud-check-trials'
+  it('prints only PASS lines, allowlisted FAIL lines and refusals', () => {
+    expect(source).not.toMatch(/console\.\w+\(|stdout\.write\(/);
+    expect((source.match(/\bsay\([\s\S]*?\);/g) ?? []).sort()).toEqual(
+      [
+        "say(error instanceof Refusal ? error.message : failLine('setup', exceptionDetail(step, error)));",
+        'say(ok ? `PASS ${name}` : failLine(name, detail));',
+        ...(name === 'cloud-check-trials'
+          ? [
+              "say('… forcing a second run and waiting for it to log');",
+              "say('… waiting for sweepTrials');",
+              "say('… waiting for the ending run to log');",
+            ]
+          : name === 'cloud-check-items'
             ? [
-                "say('… forcing a second run and waiting for it to log');",
-                "say('… waiting for sweepTrials');",
-                "say('… waiting for the ending run to log');",
+                "say('… waiting for integrityCheck (a minute or more)');",
+                // Leftover and left-behind lines (D-113), built only by check-sweep-rules.ts.
+                'say(line);',
+                'say(line);',
               ]
-            : name === 'cloud-check-items'
-              ? [
-                  "say('… waiting for integrityCheck (a minute or more)');",
-                  // Leftover and left-behind lines (D-113), built only by check-sweep-rules.ts.
-                  'say(line);',
-                  'say(line);',
-                ]
-              : []),
-        ].sort(),
-      );
-    });
+            : []),
+      ].sort(),
+    );
+  });
 
-    it('never prints an error message, and checks return details only from the helpers', () => {
-      expect(source).toMatch(
-        /} catch \(error\) \{\n\s+result = exceptionDetail\(step, error\);\n\s+}/,
-      );
-      expect(source).not.toContain("fixedDetail('exception')");
-      expect(source).not.toMatch(/return [\w.?]+\.(body|message|error)[\w.?]*\s*;/);
-      expect(source).not.toMatch(/return\s+['`"]/);
-      expect(source).not.toMatch(/\|\|[ \t]*['`"]/);
-    });
+  it('never prints an error message, and checks return details only from the helpers', () => {
+    expect(source).toMatch(
+      /} catch \(error\) \{\n\s+result = exceptionDetail\(step, error\);\n\s+}/,
+    );
+    expect(source).not.toContain("fixedDetail('exception')");
+    expect(source).not.toMatch(/return [\w.?]+\.(body|message|error)[\w.?]*\s*;/);
+    expect(source).not.toMatch(/return\s+['`"]/);
+    expect(source).not.toMatch(/\|\|[ \t]*['`"]/);
+  });
 
-    it('every step it can report is in the step allowlist (its CHECKS keys and its sub-steps)', () => {
-      const block = /export const CHECKS = \{([\s\S]*?)\} as const;/.exec(source)?.[1] ?? '';
-      const keys = [...block.matchAll(/^ {2}([A-Za-z]+):/gm)].map((m) => stepOf(m[1]));
-      const subSteps = [...source.matchAll(/step = '([^']+)';/g)].map((m) => m[1]);
-      expect(keys.length).toBeGreaterThan(3);
-      for (const step of [...keys, ...subSteps]) expect(EXCEPTION_STEPS, step).toContain(step);
-    });
+  it('every step it can report is in the step allowlist (its CHECKS keys and its sub-steps)', () => {
+    const block = /export const CHECKS = \{([\s\S]*?)\} as const;/.exec(source)?.[1] ?? '';
+    const keys = [...block.matchAll(/^ {2}([A-Za-z]+):/gm)].map((m) => stepOf(m[1]));
+    const subSteps = [...source.matchAll(/step = '([^']+)';/g)].map((m) => m[1]);
+    expect(keys.length).toBeGreaterThan(3);
+    for (const step of [...keys, ...subSteps]) expect(EXCEPTION_STEPS, step).toContain(step);
+  });
 
-    it('every label and count name it uses is in the allowlist (else it would print `unlisted`)', () => {
-      const labels = [...source.matchAll(/fixedDetail\('([^']+)'\)/g)].map((m) => m[1]);
-      const counts = [...source.matchAll(/countDetail\('([^']+)'/g)].map((m) => m[1]);
-      expect(labels.length).toBeGreaterThan(0);
-      for (const label of labels) expect(FIXED_LABELS, label).toContain(label);
-      for (const count of counts) expect(COUNT_NAMES, count).toContain(count);
-      if (name === 'cloud-check-photos') {
-        // The verdicts it passes through fixedDetail(verdict) (photo-check-rules.ts).
-        for (const kind of [
-          'appcheck-not-enforced',
-          'control-refused',
-          'race-state',
-          'orphan-files',
-          'staging-left',
-        ]) {
-          expect(FIXED_LABELS).toContain(kind);
-        }
+  it('every label and count name it uses is in the allowlist (else it would print `unlisted`)', () => {
+    const labels = [...source.matchAll(/fixedDetail\('([^']+)'\)/g)].map((m) => m[1]);
+    const counts = [...source.matchAll(/countDetail\('([^']+)'/g)].map((m) => m[1]);
+    expect(labels.length).toBeGreaterThan(0);
+    for (const label of labels) expect(FIXED_LABELS, label).toContain(label);
+    for (const count of counts) expect(COUNT_NAMES, count).toContain(count);
+    if (name === 'cloud-check-photos') {
+      // The verdicts it passes through fixedDetail(verdict) (photo-check-rules.ts).
+      for (const kind of [
+        'appcheck-not-enforced',
+        'control-refused',
+        'race-state',
+        'orphan-files',
+        'staging-left',
+      ]) {
+        expect(FIXED_LABELS).toContain(kind);
       }
-      if (name === 'cloud-check-items') {
-        // The REST outcomes it passes through fixedDetail(outcome.kind).
-        for (const kind of ['index-building', 'index-missing']) {
-          expect(FIXED_LABELS).toContain(kind);
-        }
+    }
+    if (name === 'cloud-check-items') {
+      // The REST outcomes it passes through fixedDetail(outcome.kind).
+      for (const kind of ['index-building', 'index-missing']) {
+        expect(FIXED_LABELS).toContain(kind);
       }
-    });
-  },
-);
+    }
+  });
+});
 
 describe('scripts/operator/dist/cloud-check-photos.mjs: the bucket (D-094)', () => {
   const PHOTOS = 'scripts/operator/dist/cloud-check-photos.mjs';
