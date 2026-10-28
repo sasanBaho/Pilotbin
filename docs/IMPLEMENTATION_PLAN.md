@@ -216,9 +216,9 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 |---|---|---|---|---|---|
 | 1 | Quantity math, low-stock rule | `precision.test.ts`; shared `stock.test.ts` (1,000 small changes land exactly; low only on the step to low) | No randomised property tests; the 1,000-step loop stands in | Optional, XS | Claude |
 | 2 | `adjustStock` | Unit `stock.test.ts`, `adjust-stock.test.ts`; emulator `stock.test.ts`, `confirm-requests.test.ts` (answers mixed in); cloud line 15 | — | — | — |
-| 2b | `correctMovement` (D-091) | Unit `correction.test.ts`; emulator `stock.test.ts`, including two managers correcting one movement at once (exactly one wins, the other `ALREADY_CORRECTED`), added after the closeout; `correct-movement.test.ts`, `item-history.test.tsx`; E2E `journey-4-stock`; cloud line 16 | The by-hand Correct check (runbook §14.4) not reported | By hand, XS | Owner |
+| 2b | `correctMovement` (D-091) | Unit `correction.test.ts`; emulator `stock.test.ts`, including two managers correcting one movement at once (exactly one wins, the other `ALREADY_CORRECTED`), added after the closeout; `correct-movement.test.ts`, `item-history.test.tsx`; E2E `journey-4-stock`; cloud line 16 | — (the by-hand Correct check, runbook §14.4, done and passed, owner, 2026-10-27) | — | — |
 | 3 | Low-stock event | Unit (staying low, retries, re-crossing); emulator crossing race; cloud line 15 | No consumer until the Phase 9 dispatcher (skips events older than 24 h, D-069) | Deferred, Phase 9 | Phase 9 |
-| 4 | `integrityCheck` (D-092) | Unit, rotation and emulator tests; 11 mutants caught; cloud line 24 (one forced run each time the check runs) | No scheduled 03:15 run checked in the logs; neither alert set up (runbook §33); the missed-run alert as specified can't be built (a 23.5-hour absence limit, §33.4); scale and read cost unmeasured | Unrecorded, XS; alerts, XS; scale, Phase 10 | Owner (run and alerts; the missed-run design needs your answer); Phase 10 (scale) |
+| 4 | `integrityCheck` (D-092) | Unit, rotation and emulator tests; 11 mutants caught; cloud line 24 (one forced run each time the check runs) | No scheduled 03:15 run checked in the logs; neither alert set up (runbook §33); the missed-run alert as specified can't be built (a 23.5-hour absence limit, §33.4): decided, twice-daily runs with a 23.5-hour alert, deferred to Phase 10, and a weekly hand-check on `pilotbin-dev` until then; scale and read cost unmeasured | Unrecorded, XS; drift alert, XS; missed-run alert and scale, Deferred, Phase 10 | Owner (the 03:15 check, the drift alert, the weekly hand-check); Phase 10 (missed-run alert, scale) |
 | 5 | UI: Update dialog, History with paging, low-stock badge and filter | `stock-actions.test.tsx`, `item-history.test.tsx`, `history-pager.test.ts`, `describe-movement.test.ts`; E2E `journey-4-stock`, `journey-13-member-confirm`; screenshots; by hand §16.3–§21.4 and §30–§32 | §13.6 by hand reported only for Update, the note and History | By hand, XS | Owner |
 | 6 | Rules and indexes | Registry-driven `firestore-rules.test.ts` (members read movements, no client writes, `events` denied); coverage gate; R-06 guard; index guard tests; cloud line 6; 49 READY | The rules' billed read cost (D-060; and the request item's request read, D-111) | Optional, XS | Owner |
 | A1 | One movement per change, all fields | Strict schemas; emulator chain checks; cloud lines 6, 15 | — | — | — |
@@ -229,12 +229,12 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 | A6 | E2E journey 3, stock part | `journey-4-stock.e2e.test.ts` | — | — | — |
 
 **Open after Phase 4, with who closes each (updated 2026-10-27):**
-- **The integrity alerts and the scheduled run** (runbook §33): the drift alert and checking a 03:15 run, owner; the missed-run alert can't be built as written (§33.4), **needs your answer**.
-- **The 9-character sign-up refusal** (Terminal check, runbook §10): not reported. Owner, XS.
-- **The 9-character new password on a reset** (Firebase's hosted page, runbook §10): not reported. Owner, XS.
-- **The App Engine answer:** recorded in §11 as "the deploy did not ask for an App Engine app" from your words "for App Engine: I didn't ask"; that reading was never confirmed, and no later deploy's prompt was reported. Owner, XS.
-- **The stray project `pilotbin`** (not `pilotbin-dev`): not reported or documented anywhere; what it is, and whether to delete it. Owner, XS.
-- **The by-hand Correct check** (runbook §14.4): not reported. Owner, XS.
+- **The integrity alerts and the scheduled run** (runbook §33): the drift alert and checking a 03:15 run, owner; the missed-run alert can't be built as written (§33.4): **decided** (owner, 2026-10-27): twice-daily runs with an alert after 23.5 hours without a healthy run, in Phase 10; until then the weekly hand-check on `pilotbin-dev`.
+- ~~**The 9-character sign-up refusal** (Terminal check, runbook §10)~~ done and passed (owner, 2026-10-27).
+- ~~**The 9-character new password on a reset** (Firebase's hosted page, runbook §10)~~ done and passed (owner, 2026-10-27).
+- ~~**The App Engine answer**~~ confirmed (owner, 2026-10-27): the deploy never asked for an App Engine app; §11's record stands.
+- ~~**The stray project `pilotbin`**~~ closed (owner, 2026-10-27): a bare, unused project, kept and reserved for production. A duplicate reCAPTCHA key named like the dev key was found in it; the app never used it (`apps/web/.env.cloud.local` and App Check use `pilotbin-dev`'s key). The stray key was deleted and billing unlinked on 2026-10-27. What production needs from it is on the pre-launch list below.
+- ~~**The by-hand Correct check** (runbook §14.4)~~ done and passed (owner, 2026-10-27).
 - **Android HEIC** (§15.6): skipped, no Android phone. Owner, XS, before launch.
 - ~~Storage App Check, not isolated from the deny-all rules~~ closed 2026-10-24 by `cloud-check-photos` (control runs on an upload and a direct read).
 - **The rules' billed read cost** (D-060, and since D-111 a request item's read of its request): owner, XS (the checklist item above).
@@ -344,7 +344,7 @@ Mutation checks:
 
 ## Phase 10 — Hardening and private beta
 
-**Tasks:** enforce App Check; full CSP/security headers audit; rate-limit tuning; error reporting/monitoring/alerts/budgets; backup (PITR + scheduled) and **restore drill**; performance and read-cost review; accessibility audit incl. manual screen-reader pass; load/stress runs; staging smoke automation; privacy policy/terms drafts (U-005); runbooks; onboarding emails minimal (manual) ; feature flags; manual trial-extension procedure (U-002); dependency audit.
+**Tasks:** enforce App Check; full CSP/security headers audit; rate-limit tuning; error reporting/monitoring/alerts/budgets, including `integrityCheck` running twice a day with an alert after 23.5 hours without a healthy run (owner, 2026-10-27; runbook §33.4); backup (PITR + scheduled) and **restore drill**; performance and read-cost review; accessibility audit incl. manual screen-reader pass; load/stress runs; staging smoke automation; privacy policy/terms drafts (U-005); runbooks; onboarding emails minimal (manual) ; feature flags; manual trial-extension procedure (U-002); dependency audit.
 **Acceptance criteria:** all test suites green in CI; restore drill documented; monitoring/alerts live; no critical/high findings open; beta customers can use the product within trial limits.
 
 **Pre-launch checklist** (each item verified, not assumed):
@@ -362,8 +362,8 @@ Mutation checks:
 - [ ] No test-only entry point (probe callable) in any deployed bundle (D-032).
 - [ ] No App Check debug token in any build or hosting environment; staging's and production's debug-token lists empty (D-095, runbook §10).
 - [ ] 49 composite indexes `READY` and the `items.confirmRequestId` exemption in every cloud project; confirm requests' rules and indexes deployed before their functions (D-093, D-111, runbook §10).
-- [ ] The `integrityCheck` drift alert set up, and the missed-run alert decided and set up (runbook §33; the 36-hour design can't be built, §33.4).
-- [ ] The stray Firebase project `pilotbin` identified, nothing pointing at it, then deleted or labelled (runbook §10).
+- [ ] The `integrityCheck` drift alert set up (runbook §33.3); the missed-run alert built as decided (Phase 10: `integrityCheck` twice a day, an alert after 23.5 hours without a healthy run, §33.4).
+- [ ] The production project `pilotbin` (bare and unused, reserved for production; identified 2026-10-27): when it is set up, relink billing and create its own reCAPTCHA Enterprise key for App Check (runbook §10). Nothing points at it until then.
 - [ ] Firebase Auth password policy in every cloud project: **Require enforcement**, minimum length **10** (equal to `PASSWORD_MIN_LENGTH`; change both together). Verify that a 9-character sign-up is refused with `auth/password-does-not-meet-requirements` (runbook §10).
 - [ ] Trial-claim retention: a scheduled cleanup deletes `trialClaims` 3 years after `lastClaimedAt` (D-057).
 - [ ] Privacy policy describes trial claims: purpose, keyed hashing, kept after account deletion, 3-year retention, Canada (U-005, D-057).

@@ -478,8 +478,10 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
   - It must equal `PASSWORD_MIN_LENGTH` in `packages/shared` (the client validation and the on-screen rule); change both together.
   - Every new project (staging, production) needs the same setting.
   - **Check:** a 9-character sign-up is refused with `auth/password-does-not-meet-requirements`, which the app shows as "Choose a stronger password (at least 10 characters)". A 10-character one succeeds.
+    - **Done on `pilotbin-dev`:** passed (owner, 2026-10-27).
   - **Older accounts** with a shorter password are forced to upgrade at sign-in. The app says "Your password no longer meets our requirements… use 'Forgot your password?'".
   - **The new password on a reset** is typed on Firebase's hosted action page (D-041), which the app can't change. The app states the rule on `/reset-password/` first, and the policy is enforced server-side; whether Firebase's page shows the rule itself is unconfirmed (check once by hand).
+    - **Done on `pilotbin-dev`:** a 9-character new password on the reset page checked, passed (owner, 2026-10-27).
 - **`ensureProfile` returned HTTP 500 on the fresh project, and the first logs did not capture the cause:** `logUnexpected` logged only the error type. `logUnexpected` must log a safe error name and code, so cloud-only failures can be diagnosed.
   - This is now done (D-054): the name, code and a scrubbed message are logged.
   - With that logging the cause showed as `app/no-app`, and it was fixed in D-055. The cause was not the fresh database.
@@ -522,8 +524,8 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
     - **Not measured on dev (D-111), to watch after launch:** what the send's `count()` locks in production (look for `sendConfirmRequest` retries or slow sends in its logs); the banner's two aggregation reads on every Items view and again when the page comes back into view (part of the read-budget review); the rules' read of a request item's request (R-06, with the D-060 item in IMPLEMENTATION_PLAN).
   - **The cloud checks and the leftovers sweep (D-113):** every cloud check refuses any project but `pilotbin-dev`: never point one at staging or production. The sweep matches only the items check's own names. Before launch, confirm production holds no `cloud-check-…@example.com` account and no company named `Cloud check …`. The items check's output now names test company IDs and throwaway accounts' emails: keep it out of shared channels like any operator output.
   - **Photos:** the Android HEIC step of §15.6 was skipped on dev (no Android phone): pick, re-encode and upload a HEIC photo on a real Android phone in staging before launch.
-  - **New projects and App Engine:** a scheduled-function deploy to a new project must not ask to create an App Engine app (on `pilotbin-dev`, §11 records "the deploy did not ask", from wording the owner hasn't confirmed). If it asks, stop.
-  - **The stray Firebase project `pilotbin`** (not `pilotbin-dev`): find out what it is; make sure nothing points at it (`.firebaserc`, `apps/web/.env*`, CI secrets), then delete it or label it, so no deploy or check can target it by mistake.
+  - **New projects and App Engine:** a scheduled-function deploy to a new project must not ask to create an App Engine app (on `pilotbin-dev` the deploy never asked: confirmed by the owner, 2026-10-27). If it asks, stop.
+  - **The project `pilotbin`** (not `pilotbin-dev`; closed as an open item, owner, 2026-10-27): a bare, unused project, kept and reserved for production. A duplicate reCAPTCHA key named like the dev key was found in it; the app never used it (`apps/web/.env.cloud.local` and App Check use `pilotbin-dev`'s key). That key was deleted and billing unlinked on 2026-10-27. **When production is set up in it:** relink billing, and create production's own reCAPTCHA Enterprise key for App Check there (with production's domains only), then register it in App Check and in production's web config; never reuse the dev key.
 
 ## 11. Phase 2 task 7: `sweepTrials` and the operator scripts (D-069, 2026-10-21)
 
@@ -615,7 +617,7 @@ Run in this order, from the repo root. Nothing here changes a customer's access 
   - the audit trail.
 - **The check printed nine `PASS` lines:** eight checks plus cleanup. An earlier report of "ten" was a miscount (owner).
 - **The job (step 5):** `firebase-schedule-sweepTrials-northamerica-northeast2`, `5 * * * *` (UTC), `ENABLED`.
-- **App Engine (step 4):** the deploy did not ask for an App Engine app (owner).
+- **App Engine (step 4):** the deploy did not ask for an App Engine app (owner; confirmed 2026-10-27: it never asked).
 
 ## 12. Settings simplification: deploy, default units, migration (D-070, 2026-10-22)
 
@@ -998,7 +1000,7 @@ The two `integrityCheck` alerts of §10. Required in production, optional here; 
 - **Index (14.1):** `39 READY`.
 - **Functions (14.2):** 28 listed. The scheduler job `firebase-schedule-integrityCheck-northamerica-northeast2` is `ENABLED`, `15 3 * * *` (UTC).
 - **Items check (14.3):** 14 of 14 `PASS`, including line 12 (corrections) and line 13 (the forced integrity run: the seeded drift reported, nothing else in the test company, no failed company).
-- **By hand (14.4):** not reported yet.
+- **By hand (14.4):** done and passed (owner, 2026-10-27).
 - **Alerts (14.5):** not reported; required before production (§10).
 
 ## 15. Phase 3 slice 7 rollout: item photos (D-094)
@@ -1814,18 +1816,18 @@ Expect `schedule: 15 3 * * *`, `timeZone: UTC` (or absent: UTC is the default), 
    ```
 4. **See it fire:** run the items check (§13.5). Its line 24 seeds a drift in its own company and forces a run: one email within a few minutes. (On `pilotbin-dev` it fires at every check run; you can disable it there afterwards with `gcloud monitoring policies update <policy name> --no-enabled --project=pilotbin-dev`.)
 
-### 33.4 The missed-run alert: blocked, needs your answer
+### 33.4 The missed-run alert: decided, deferred to Phase 10 (owner, 2026-10-27)
 
 §10 specifies an alert when no healthy run line (INFO with `failed=0`) has been written for **36 hours**, as a metric-absence condition. **Cloud Monitoring caps a metric-absence window at 23.5 hours**, so it can't be built as written, and a 23.5-hour window on a daily job would fire between two normal runs. The options:
 1. **Run the job twice a day** (03:15 and 15:15 UTC) and alert on 23.5 hours without a healthy run: the documented mechanism, but a functions change (the schedule) and twice the job's reads.
 2. **Keep the daily run and check by hand** (33.2) on a set day each week, with no missed-run alert; the drift alert still covers what the job finds.
 3. **A rolling 36-hour count** of healthy run lines as a threshold condition (for example a PromQL or MQL condition): possibly possible, not yet checked against the docs or tried.
 
-Until you choose, 33.1 to 33.3 can be done.
+**Decided (owner, 2026-10-27): option 1, in Phase 10.** `integrityCheck` will run twice a day, with an alert after 23.5 hours without a healthy run line; the schedule change and the alert are built and set up in Phase 10. **Until then, on `pilotbin-dev`: the weekly hand-check** (option 2): once a week, run 33.1 and 33.2 and confirm a healthy 03:15 run line for each day since the last check. 33.1 to 33.3 can be done now.
 
 ### 33.5 Then tell me
 
-The job's `describe` line, the scheduled run's line (33.2 step 2), anything 33.2 step 3 showed at 03:15, whether the drift alert emailed, and your choice for 33.4.
+The job's `describe` line, the scheduled run's line (33.2 step 2), anything 33.2 step 3 showed at 03:15, whether the drift alert emailed. From then on, the weekly hand-check of 33.4.
 
 ## 34. Polish: order links, focus, Show password, the item page (D-114)
 
