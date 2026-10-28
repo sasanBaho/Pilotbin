@@ -240,13 +240,15 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (items 6a) on %s', (name, vi
     await page.waitForURL((url) => url.searchParams.get('q') === 'ink-');
     await list(page).waitFor();
 
-    // An item without a minimum: the hint on the row and on the page.
+    // An item without a minimum: the hint on the row; the page leaves the unset row out (D-119).
     await page.goto(`${site.url}/c/items/?company=${companyId}&q=laminate`);
     await list(page).getByText('No minimum', { exact: true }).filter({ visible: true }).waitFor();
     await list(page)
       .getByRole('link', { name: /Laminate film/ })
       .click();
-    await page.getByText('Low stock isn’t tracked for this item.').waitFor();
+    const details = page.getByRole('region', { name: 'Details' });
+    await details.getByText('Added', { exact: true }).waitFor();
+    expect(await details.getByText('Minimum', { exact: true }).count()).toBe(0);
     for (const list of blocked) expect(list).toEqual([]);
   });
 

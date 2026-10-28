@@ -1,14 +1,11 @@
 'use client';
 
 import { ITEM_PAGE_SIZE, MAX_ITEM_PAGES, type CompanyId } from '@pilotbin/shared';
-import { Plus } from 'lucide-react';
-import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
-import { Icon } from '../../../components/ui/icons';
 import { PageHeader } from '../../../components/ui/page-header';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
@@ -16,6 +13,10 @@ import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-co
 import { ConfirmBanner } from '../../confirm/components/confirm-banner';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
+import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
+import { changesEntitlement } from '../../members/member-errors';
+import { archiveItem } from '../api/items-client';
+import { itemStatusMessage } from '../item-errors';
 import {
   DEFAULT_PARAMS,
   listParamsQuery,
@@ -26,13 +27,14 @@ import {
 import { useReferenceNames } from '../queries/reference-names';
 import { useItemList } from '../queries/use-item-list';
 import { ItemFilters } from './item-filters';
-import { ItemRow, ROW_GRID } from './item-row';
+import { ADD_ITEM_MESSAGES, AddItemButton } from './add-item-button';
+import { DELETE_MESSAGES, ItemRow, ROW_GRID } from './item-row';
 import { ItemSearch } from './item-search';
 
 export const ITEMS_MESSAGES = {
   loadFailed: "We couldn't load the items. Check your connection and try again.",
   moreFailed: "We couldn't load more items. Try again.",
-  readOnly: 'Your trial has ended, so adding items is turned off. You can still view them.',
+  readOnly: ADD_ITEM_MESSAGES.readOnly,
   empty: 'No items yet.',
   noMatch: 'No items match.',
   capped: `Showing the first ${String(MAX_ITEM_PAGES * ITEM_PAGE_SIZE)}. Search or filter to narrow the list.`,
@@ -63,7 +65,18 @@ export function ItemsView() {
   const canAdd = writesAllowed(entitlement);
   const header = useCompanyHeader(companyId);
   const [asking, setAsking] = useState<AskTarget | null>(null);
-  const [notice, setNotice] = useState<{ tone: 'success' | 'info'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{
+    tone: 'success' | 'info' | 'error';
+    text: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState<ConfirmRequest | null>(null);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const [focusNotice, setFocusNotice] = useState(false);
+  useEffect(() => {
+    if (!focusNotice || deleting !== null) return;
+    noticeRef.current?.focus();
+    setFocusNotice(false);
+  }, [focusNotice, deleting, notice]);
 
   const navigate = useCallback(
     (next: ListParams) => {
@@ -93,20 +106,15 @@ export function ItemsView() {
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-5 pb-24 lg:pb-0">
       <div className="flex items-start justify-between gap-4">
         <PageHeader section="items" title="Items" />
-        {canAdd ? (
-          <Link
-            href={companyHref(companyId, 'newItem')}
-            className="hidden min-h-12 items-center gap-2 rounded-control bg-attention px-5 font-bold text-on-attention hover:bg-attention-hover lg:inline-flex"
-          >
-            <Icon icon={Plus} strokeWidth={2.4} />
-            Add item
-          </Link>
-        ) : null}
+        <AddItemButton companyId={companyId} canAdd={canAdd} />
       </div>
       <ConfirmBanner companyId={companyId} />
       <ItemSearch value={params.q} onSearch={onSearch} />
-      {!canAdd ? <FormAlert tone="warning">{ITEMS_MESSAGES.readOnly}</FormAlert> : null}
-      {notice !== null ? <FormAlert tone={notice.tone}>{notice.text}</FormAlert> : null}
+      {notice !== null ? (
+        <FormAlert ref={noticeRef} tone={notice.tone}>
+          {notice.text}
+        </FormAlert>
+      ) : null}
       <ItemFilters params={params} isManager={isManager} names={names} onChange={navigate} />
 
       <ItemList
@@ -118,6 +126,28 @@ export function ItemsView() {
         onAsk={(item) => {
           setNotice(null);
           setAsking({ kind: 'item', id: item.id, name: item.name });
+        }}
+        onDelete={(item) => {
+          setNotice(null);
+          setDeleting({
+            title: `Delete “${item.name}”?`,
+            body: DELETE_MESSAGES.body,
+            confirmLabel: 'Delete item',
+            busyLabel: 'Deleting…',
+            run: async () => {
+              try {
+                // An archive (FR-INV-08): the item and its history stay, restorable.
+                await archiveItem(companyId, item.id);
+                setNotice({ tone: 'success', text: DELETE_MESSAGES.done(item.name) });
+                retry();
+              } catch (error) {
+                if (changesEntitlement(error)) refresh();
+                setNotice({ tone: 'error', text: itemStatusMessage(error) });
+              }
+              // The row is gone (or the refusal said): focus the result, not a vanished row.
+              setFocusNotice(true);
+            },
+          });
         }}
         filtered={filtered}
         onLoadMore={loadMore}
@@ -141,17 +171,13 @@ export function ItemsView() {
         onEntitlementChange={refresh}
       />
 
-      {canAdd ? (
-        // Phones: above the bottom bar, and the list keeps room for it (pb-24) so it never
-        // covers the last row.
-        <Link
-          href={companyHref(companyId, 'newItem')}
-          aria-label="Add item"
-          className="fixed right-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-20 grid size-14 place-items-center rounded-full bg-attention text-on-attention shadow-lg hover:bg-attention-hover lg:hidden"
-        >
-          <Icon icon={Plus} className="size-7" strokeWidth={2.4} />
-        </Link>
-      ) : null}
+      {/* Cancel returns focus to the row's "⋯" button (the dialog's opener). */}
+      <ConfirmDialog
+        request={deleting}
+        onClose={() => {
+          setDeleting(null);
+        }}
+      />
     </main>
   );
 }
@@ -163,6 +189,7 @@ function ItemList({
   isManager,
   canWrite,
   onAsk,
+  onDelete,
   filtered,
   onLoadMore,
   onRetry,
@@ -175,6 +202,7 @@ function ItemList({
   /** The company can write: Duplicate (every member, D-098) and Ask to confirm (managers). */
   canWrite: boolean;
   onAsk: Parameters<typeof ItemRow>[0]['onAsk'];
+  onDelete: Parameters<typeof ItemRow>[0]['onDelete'];
   filtered: boolean;
   onLoadMore: () => void;
   onRetry: () => void;
@@ -247,6 +275,7 @@ function ItemList({
               isManager={isManager}
               canWrite={canWrite}
               onAsk={onAsk}
+              onDelete={onDelete}
               linkRef={(element) => {
                 links.current[index] = element;
               }}

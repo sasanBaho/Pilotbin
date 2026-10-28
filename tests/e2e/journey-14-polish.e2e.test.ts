@@ -205,7 +205,9 @@ describe.each(Object.entries(DEVICES))('journey 14 (polish, D-114) at %s', (name
           .count(),
       ).toBe(0);
       const update = page.getByRole('button', { name: 'Update', exact: true });
-      expect(await update.innerText()).toMatch(/^±\s*Update$/);
+      // "+ / −" before it (D-119): an icon, so the text is "Update".
+      expect(await update.innerText()).toMatch(/^\s*Update$/);
+      expect(await update.locator('svg[data-icon="plus-slash-minus"]').count()).toBe(1);
       await checkAndShoot(page, `item-header-${who}`);
     }
 

@@ -55,3 +55,26 @@ export function newCategoryMessage(error: unknown, name: string) {
       return itemSaveMessage(error, { sku: '', unit: '' });
   }
 }
+
+/** An item that doesn't exist, or that this person can't see (the item page says the same). */
+const ITEM_MISSING = "This item doesn't exist, or you can't see it.";
+
+/** Messages for a refused archive or restore (the item page, and Delete on Items, D-119). */
+export function itemStatusMessage(error: unknown): string {
+  switch (callableErrorCode(error)) {
+    case 'PLAN_LIMIT_EXCEEDED':
+      return "Your plan's item limit is reached. Archive another item first.";
+    case 'SKU_TAKEN':
+      return 'Another item now uses this SKU. Change that item’s SKU first.';
+    case 'ENTRY_NOT_FOUND':
+      return ITEM_MISSING;
+    case 'PERMISSION_DENIED':
+      return MEMBER_MESSAGES.denied;
+    case 'ENTITLEMENT_READ_ONLY':
+      return MEMBER_MESSAGES.readOnly;
+    case 'ENTITLEMENT_BLOCKED':
+      return MEMBER_MESSAGES.blocked;
+    default:
+      return MEMBER_MESSAGES.retry;
+  }
+}

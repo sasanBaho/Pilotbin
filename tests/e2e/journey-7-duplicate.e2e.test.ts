@@ -195,7 +195,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 7 (duplicate, D-098) on %s', (
     await page.keyboard.press('Escape');
     expect(await page.getByRole('menu').count()).toBe(0);
     await page.locator('button:focus').and(more).waitFor();
-    // Arrow Up opens the menu on its last item: Duplicate (after Ask to confirm, D-111).
+    // Arrow Up opens the menu on its last item, Delete item (D-119); once more: Duplicate.
+    await page.keyboard.press('ArrowUp');
+    await page.locator('[role="menuitem"]:focus', { hasText: 'Delete item' }).waitFor();
     await page.keyboard.press('ArrowUp');
     await page.locator('[role="menuitem"]:focus', { hasText: 'Duplicate' }).waitFor();
     await page.keyboard.press('Enter');
@@ -204,9 +206,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 7 (duplicate, D-098) on %s', (
     const nameField = page.getByLabel('Name', { exact: true });
     await page.locator('input:focus').and(nameField).waitFor();
     expect(await nameField.inputValue()).toBe('Black ink 700 ml (copy)');
-    expect(await page.getByLabel('SKU (optional)').inputValue()).toBe('');
+    expect(await page.getByLabel('SKU', { exact: true }).inputValue()).toBe('');
     expect(await page.getByLabel('Starting quantity').inputValue()).toBe('0');
-    expect(await page.getByLabel('Order link (optional)').inputValue()).toBe(
+    expect(await page.getByLabel('Order link', { exact: true }).inputValue()).toBe(
       'https://www.amazon.ca/dp/B0123',
     );
     expect(await page.getByLabel(/^Minimum/).inputValue()).toBe('2');
@@ -242,7 +244,12 @@ describe.each(Object.entries(VIEWPORTS))('journey 7 (duplicate, D-098) on %s', (
       const scope = globalThis as unknown as {
         document: { querySelector: (s: string) => { value: string } | null };
       };
-      return scope.document.querySelector('main form input')?.value.endsWith('(copy 2)') ?? false;
+      // The first input after the photo tile's file input (D-119): the name.
+      return (
+        scope.document
+          .querySelector('main form input:not([type="file"])')
+          ?.value.endsWith('(copy 2)') ?? false
+      );
     });
     for (const list of blocked) expect(list).toEqual([]);
   }, 120_000);

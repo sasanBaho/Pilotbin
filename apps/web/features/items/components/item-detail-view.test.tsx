@@ -108,7 +108,6 @@ vi.mock('../api/items-client', () => ({
 
 import { LIST_QUERY_KEY } from './items-view';
 import { STOCK_MESSAGES } from '../stock-adjust';
-import { DETAILS_MESSAGES } from './item-details';
 import { DETAIL_MESSAGES, ItemDetailView } from './item-detail-view';
 
 function itemDoc(extra: Record<string, unknown> = {}) {
@@ -165,6 +164,8 @@ const row = (label: string) => {
   const term = screen.getByText(label, { selector: 'dt' });
   return term.nextElementSibling?.textContent ?? '';
 };
+/** Whether Details has a row for this field: an unset one is left out (D-119). */
+const hasRow = (label: string) => screen.queryByText(label, { selector: 'dt' }) !== null;
 
 beforeEach(() => {
   state.search = new URLSearchParams({ company: C, item: ID });
@@ -198,12 +199,13 @@ beforeEach(() => {
 });
 
 describe('what an item is', () => {
-  it('an item without a category, supplier or location says "Not set" (D-099)', async () => {
+  it('an item without a category, supplier or location leaves those rows out (D-119)', async () => {
     state.item = itemDoc({ categoryId: null });
     await renderView();
-    expect(row('Category')).toBe('Not set');
-    expect(row('Supplier')).toBe('Not set');
-    expect(row('Location')).toBe('Not set');
+    expect(hasRow('Category')).toBe(false);
+    expect(hasRow('Supplier')).toBe(false);
+    expect(hasRow('Location')).toBe(false);
+    expect(screen.queryByText('Not set')).toBeNull();
   });
 
   it('quantity, status, details and custom values; an archived option or category says so', async () => {
@@ -213,9 +215,10 @@ describe('what an item is', () => {
     expect(stock.textContent).toContain('3 each');
     expect(within(stock).queryByText('Low stock')).toBeNull();
     expect(row('Category')).toBe('Ink (archived)');
-    expect(row('Supplier')).toBe('Not set');
-    expect(row('Location')).toBe('Not set');
-    expect(row('Order link')).toBe('Not set');
+    // Unset: no row at all (D-119).
+    expect(hasRow('Supplier')).toBe(false);
+    expect(hasRow('Location')).toBe(false);
+    expect(hasRow('Order link')).toBe(false);
     expect(row('Minimum')).toBe('4 each');
     expect(row('Reorder up to')).toBe('12 each');
     expect(row('Finish')).toBe('Gloss (archived)');
@@ -223,26 +226,26 @@ describe('what an item is', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('no minimum: "Not set", and managers are told low stock isn\'t tracked', async () => {
+  it('no minimum: no Minimum row, for managers and employees (D-119)', async () => {
     state.item = itemDoc({ minQuantity: null, lowStock: false });
     const manager = await renderView('manager');
-    expect(row('Minimum')).toBe(`Not set${DETAILS_MESSAGES.noMinimumHint}`);
+    expect(hasRow('Minimum')).toBe(false);
     manager.unmount();
     await renderView('employee');
-    expect(row('Minimum')).toBe('Not set');
+    expect(hasRow('Minimum')).toBe(false);
   });
 
-  it('an unset reorder level is "Not set", never a quantity; a stored 0 shows as stored', async () => {
+  it('an unset reorder level has no row, never a quantity; a stored 0 shows as stored', async () => {
     state.item = itemDoc({ reorderTarget: undefined });
     const unset = await renderView();
-    expect(row('Reorder up to')).toBe('Not set');
+    expect(hasRow('Reorder up to')).toBe(false);
     unset.unmount();
     state.item = itemDoc({ reorderTarget: 0 });
     await renderView();
     expect(row('Reorder up to')).toBe('0 each');
   });
 
-  it('custom fields (D-115): on all items, an empty one reads "—"; on some, only with a value', async () => {
+  it('custom fields: only with a value, on all items too (D-119, amending D-115\'s "—")', async () => {
     const text = (id: string, label: string, order: number, extra: Record<string, unknown>) => ({
       id,
       data: {
@@ -266,7 +269,8 @@ describe('what an item is', () => {
     ];
     state.item = itemDoc({ custom: { wattsAAAAAAAAAAAAAA1: '60', binAAAAAAAAAAAAAAAA1: 'B4' } });
     const { container } = await renderView('employee');
-    expect(row('Colour')).toBe('—Not filled in');
+    expect(hasRow('Colour')).toBe(false);
+    expect(screen.queryByText('—')).toBeNull();
     expect(screen.queryByText('Voltage', { selector: 'dt' })).toBeNull();
     expect(row('Watts')).toBe('60');
     expect(row('Bin')).toBe('B4');
@@ -277,11 +281,9 @@ describe('what an item is', () => {
     await renderView();
     const details = screen.getByRole('region', { name: 'Details' });
     const rows = [...details.querySelectorAll('dl > div')];
+    // The fixture has no supplier, location or order link: those rows are left out (D-119).
     expect(rows.map((r) => r.querySelector('dt')?.textContent)).toEqual([
       'Category',
-      'Supplier',
-      'Location',
-      'Order link',
       'Minimum',
       'Reorder up to',
       'Description',
@@ -330,7 +332,12 @@ describe('what an item is', () => {
     const primary = [...document.querySelectorAll('main a, main button')].filter((el) =>
       el.className.includes('bg-primary'),
     );
-    expect(primary.map((el) => el.textContent)).toEqual(['±Update']);
+    expect(primary.map((el) => el.textContent)).toEqual(['Update']);
+    // "+ / −" before it (D-119): decorative, so the name stays "Update".
+    const icon = primary[0]?.querySelector('svg[data-icon="plus-slash-minus"]');
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    expect(icon?.querySelectorAll('path')).toHaveLength(3);
+    expect(screen.getByRole('button', { name: 'Update' })).toBe(primary[0]);
     expect(screen.getByRole('link', { name: 'Edit' }).className).toContain('border-border-strong');
     expect(screen.getByRole('button', { name: 'Archive' }).className).not.toContain('bg-primary');
   });
@@ -436,9 +443,9 @@ describe('the order link (D-097)', () => {
     expect(screen.getByRole('link', { name: /amazon\.ca/ })).toBeTruthy();
   });
 
-  it('without one: "Not set" and no button, even when low', async () => {
+  it('without one: no row and no button, even when low (D-119)', async () => {
     await renderView();
-    expect(row('Order link')).toBe('Not set');
+    expect(hasRow('Order link')).toBe(false);
     expect(screen.queryByRole('link', { name: /Where to order|opens in a new tab/ })).toBeNull();
     expect(where().queryByRole('link')).toBeNull();
   });

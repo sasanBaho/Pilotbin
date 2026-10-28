@@ -1958,3 +1958,28 @@ The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No funct
 ### 38.2 Then tell me
 
 Anything from 38.1 that looked wrong.
+
+## 39. Items polish 2 (D-119)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change.** Delete item uses the existing `archiveItem`; the photo on Add item uses the existing photo flow.
+
+### 39.1 The items check
+
+Run §13.5: still twenty-six lines, unchanged (Add item sends what it sent before; a new item's precision is its unit's, as when Decimals was left alone).
+
+### 39.2 By hand, on a phone (and once on a desktop)
+
+1. **Row menu, as a manager:** Items → "⋯" on an active item: Ask to confirm, Duplicate, **Delete item**. Choose it: "Delete “…”?" with the history-kept sentence. Cancel: back on the "⋯". Delete: "Deleted “…”…", the row goes; Items → Archived shows it, and Restore on its page brings it back with its history.
+2. **As an employee:** the "⋯" has Duplicate only.
+3. **Read-only company** (if you have one): Delete item greyed with why; Add item greyed with why on Items and on the dashboard.
+4. **Item page:** an item with no supplier, location, order link, reorder level or description shows none of those rows; an empty custom field shows nothing. Edit still shows every field.
+5. **Add item:** the photo tile first (a small square, "Choose a photo"); tap it: the camera and library offer; the photo fills the tile; save: the item opens with its photo. The red asterisk on Name (and on a required custom field). No "(optional)" on Order link, SKU, Description or custom fields; no Decimals.
+6. **Remove a field (×):** it goes; **Add field** lists it and puts it back. Leave Add item and come back: still removed on this phone; on another phone or as another person, all fields show. A private/incognito tab: all fields show.
+7. **Duplicate** an item with a description after removing Description: the copy still shows the description; Decimals is there.
+8. **Update buttons:** "+ / −" before Update on the item page and on the dashboard's low-stock list; with VoiceOver/TalkBack it is read as "Update" (or "Update <item>").
+9. **Dashboard:** Add item in the header (desktop) or the round + (phone), as on Items.
+10. **Dark mode** for all of the above, and no sideways scrolling.
+
+### 39.3 Then tell me
+
+The items check's twenty-six lines, and anything from 39.2 that looked wrong.

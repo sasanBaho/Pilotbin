@@ -125,6 +125,15 @@ describe('saving', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('Black ink 700 ml');
     expect(screen.getByLabelText<HTMLInputElement>(/^Minimum/).value).toBe('4');
     expect(screen.queryByLabelText('Starting quantity')).toBeNull();
+    // Edit keeps every field (D-119): no ×, no "Add field", Decimals still here; no "(optional)"
+    // on the item's fields, and Name marked required.
+    expect(screen.queryByRole('button', { name: /^Remove / })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add field' })).toBeNull();
+    expect(screen.getByLabelText('Decimals')).toBeTruthy();
+    for (const label of ['Order link', 'SKU', 'Description']) {
+      expect(screen.getByLabelText(label)).toBeTruthy();
+    }
+    expect(screen.getByLabelText('Name').getAttribute('aria-required')).toBe('true');
     await expectNoAxeViolations(container);
     await save();
     expect(state.update).not.toHaveBeenCalled();
@@ -151,7 +160,7 @@ describe('saving', () => {
     state.update.mockResolvedValue({ version: 6, changed: true });
     state.data = ready({ orderLink: 'https://www.amazon.ca/dp/B0123' });
     const changed = renderView();
-    const field = screen.getByLabelText<HTMLInputElement>('Order link (optional)');
+    const field = screen.getByLabelText<HTMLInputElement>('Order link');
     expect(field.value).toBe('https://www.amazon.ca/dp/B0123');
     fireEvent.change(field, { target: { value: 'https://shop.example.com/ink' } });
     await save();
@@ -164,7 +173,7 @@ describe('saving', () => {
     );
     changed.unmount();
     renderView();
-    fireEvent.change(screen.getByLabelText('Order link (optional)'), { target: { value: ' ' } });
+    fireEvent.change(screen.getByLabelText('Order link'), { target: { value: ' ' } });
     await save();
     expect(state.update).toHaveBeenLastCalledWith(C, ID, 5, { orderLink: null }, false);
   });
@@ -204,7 +213,7 @@ describe('saving', () => {
   ])('%s: a plain message', async (code, message) => {
     state.update.mockRejectedValue(new Error(`${code} [409]`));
     renderView();
-    fireEvent.change(screen.getByLabelText('SKU (optional)'), { target: { value: 'INK-BK2' } });
+    fireEvent.change(screen.getByLabelText('SKU'), { target: { value: 'INK-BK2' } });
     await save();
     expect(screen.getByRole('alert').textContent).toBe(message);
     expect(state.replace).not.toHaveBeenCalled();

@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../../components/ui/button';
 import { Dialog } from '../../../components/ui/dialog';
 import { FormAlert } from '../../../components/ui/form-alert';
-import { Icon } from '../../../components/ui/icons';
+import { Icon, PlusMinusIcon } from '../../../components/ui/icons';
 import { ErrorIcon } from '../../../components/ui/text-field';
 import { callableErrorCode } from '../../../lib/errors/callable-error';
 import { newRequestId } from '../../../lib/ids';
@@ -179,10 +179,8 @@ export function StockActions({
         setOpen(true);
       }}
     >
-      {/* D-114: "± Update"; the ± is decorative, so the name stays "Update". */}
-      <span aria-hidden="true" className="mr-1.5 text-lg leading-none font-bold">
-        ±
-      </span>
+      {/* D-119: "+ / −  Update"; the icon is decorative, so the name stays "Update". */}
+      <PlusMinusIcon className="mr-1.5 h-4 w-8 flex-none" />
       Update
     </Button>
   );

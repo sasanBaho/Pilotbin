@@ -343,7 +343,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 5 (item photos) on %s', (name,
     await page.goto(`${site.url}/c/items/new/?company=${s.companyId}`);
     await page.getByLabel('Name').fill('Cannoli');
     await pickFile(page, 'cake.jpg', 'image/jpeg', LANDSCAPE);
-    await page.getByRole('img', { name: 'The chosen photo' }).waitFor();
+    // The chosen photo fills the tile, which then says "Change photo" (D-119).
+    await page.locator('[data-photo-tile] img').waitFor();
+    await page.getByRole('button', { name: 'Change photo' }).waitFor();
     expect(await axeViolations(page)).toEqual([]);
 
     // Storage refuses the upload (as when it can't be reached); reads still work.

@@ -1,7 +1,58 @@
-import { useId, type InputHTMLAttributes, type Ref } from 'react';
+import { useId, type InputHTMLAttributes, type ReactNode, type Ref } from 'react';
 
-interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
+/** What every labelled field takes besides its own control's attributes. */
+export interface FieldLabelProps {
   label: string;
+  /**
+   * A required field (D-119): a red asterisk after the label, "required" for screen readers,
+   * and aria-required on the control. Optional fields say nothing.
+   */
+  requiredMark?: boolean;
+  /** Beside the label, at its end: the item form's "Remove …" button (D-119). */
+  labelAside?: ReactNode;
+}
+
+/**
+ * A field's label row. The asterisk is the error-red token (4.5:1 on the surfaces, checked by
+ * theme-contrast.test.ts) and decorative. It and the hidden word "required" sit beside the label,
+ * not in it, so the field's name stays its label and aria-required says "required" once.
+ */
+export function FieldLabel({
+  id,
+  label,
+  hideLabel = false,
+  requiredMark = false,
+  labelAside,
+}: FieldLabelProps & { id: string; hideLabel?: boolean }) {
+  const text = (
+    <label htmlFor={id} className={hideLabel ? 'sr-only' : 'text-sm font-semibold text-fg'}>
+      {label}
+    </label>
+  );
+  if (!requiredMark && labelAside === undefined) return text;
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className="flex items-baseline gap-0.5">
+        {text}
+        {requiredMark ? (
+          <>
+            <span
+              aria-hidden="true"
+              data-required-mark=""
+              className="text-sm font-bold text-danger"
+            >
+              *
+            </span>
+            <span className="sr-only">required</span>
+          </>
+        ) : null}
+      </span>
+      {labelAside}
+    </div>
+  );
+}
+
+interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement>, FieldLabelProps {
   error?: string | undefined;
   hint?: string;
   /** Keeps the label for screen readers only, where a visible column header names the field. */
@@ -15,6 +66,8 @@ export function TextField({
   error,
   hint,
   hideLabel = false,
+  requiredMark = false,
+  labelAside,
   ref,
   ...inputProps
 }: TextFieldProps) {
@@ -25,9 +78,13 @@ export function TextField({
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className={hideLabel ? 'sr-only' : 'text-sm font-semibold text-fg'}>
-        {label}
-      </label>
+      <FieldLabel
+        id={id}
+        label={label}
+        hideLabel={hideLabel}
+        requiredMark={requiredMark}
+        labelAside={labelAside}
+      />
       {hint ? (
         <p id={hintId} className="text-sm text-fg-muted">
           {hint}
@@ -38,6 +95,7 @@ export function TextField({
         ref={ref}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy || undefined}
+        aria-required={requiredMark ? true : undefined}
         className="min-h-12 w-full min-w-0 rounded-control border border-control-border bg-surface p-3 text-base text-fg read-only:bg-surface-sunken disabled:bg-disabled-bg disabled:text-disabled-fg aria-invalid:border-2 aria-invalid:border-danger"
         {...inputProps}
       />

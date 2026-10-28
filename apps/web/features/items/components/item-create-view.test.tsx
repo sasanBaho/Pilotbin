@@ -193,7 +193,7 @@ describe('errors', () => {
     state.createItem.mockRejectedValue(new Error(`${code} [400]`));
     renderView();
     type('Name', 'Primer');
-    type('SKU (optional)', 'PR-1');
+    type('SKU', 'PR-1');
     type(/^Width/, '1');
     await save();
     const alert = screen.getByRole('alert');
@@ -230,11 +230,12 @@ describe('errors', () => {
 describe('the order link (D-097)', () => {
   it('directly under Name, optional, saying what it is for', () => {
     const { container } = renderView('employee');
-    const inputs = [...container.querySelectorAll('input')].map(
+    // The photo's file input (D-119, first on the form) has no visible label.
+    const inputs = [...container.querySelectorAll('input:not([type="file"])')].map(
       (input) => container.querySelector(`label[for="${input.id}"]`)?.textContent,
     );
-    expect(inputs.slice(0, 3)).toEqual(['Name', 'Order link (optional)', 'SKU (optional)']);
-    const field = screen.getByLabelText('Order link (optional)');
+    expect(inputs.slice(0, 3)).toEqual(['Name', 'Order link', 'SKU']);
+    const field = screen.getByLabelText('Order link');
     expect(field.getAttribute('type')).toBe('url');
     expect(field.getAttribute('maxlength')).toBeNull();
     expect(screen.getByText(/Where to order this when it runs out/).id).toBe(
@@ -246,7 +247,7 @@ describe('the order link (D-097)', () => {
     state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
     renderView('employee');
     type('Name', 'Primer');
-    type('Order link (optional)', 'https://www.amazon.ca/dp/B0123');
+    type('Order link', 'https://www.amazon.ca/dp/B0123');
     type(/^Width/, '1');
     await save();
     expect(state.createItem).toHaveBeenCalledWith(
@@ -259,7 +260,7 @@ describe('the order link (D-097)', () => {
   it('a javascript: address is refused under the field, with focus; nothing is sent', async () => {
     renderView();
     type('Name', 'Primer');
-    type('Order link (optional)', 'javascript:alert(1)');
+    type('Order link', 'javascript:alert(1)');
     type(/^Width/, '1');
     await save();
     expect(state.createItem).not.toHaveBeenCalled();
@@ -269,7 +270,7 @@ describe('the order link (D-097)', () => {
       ),
     ).toBeTruthy();
     await waitFor(() => {
-      expect(document.activeElement).toBe(screen.getByLabelText('Order link (optional)'));
+      expect(document.activeElement).toBe(screen.getByLabelText('Order link'));
     });
   });
 });
@@ -299,10 +300,18 @@ describe('the unit and the category', () => {
     });
   });
 
-  it('picking a unit fills in its decimals', () => {
+  it("no Decimals on a new item: it takes its unit's precision (D-119)", async () => {
+    state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
     renderView();
+    expect(screen.queryByLabelText(/^Decimals/)).toBeNull();
     fireEvent.change(screen.getByLabelText('Unit'), { target: { value: 'kg' } });
-    expect(screen.getByLabelText<HTMLSelectElement>(/^Decimals/).value).toBe('3');
+    type('Name', 'Sand');
+    type(/^Width/, '1');
+    await save();
+    expect(state.createItem.mock.calls[0]?.[2]).toMatchObject({
+      unit: { label: 'kg' },
+      precision: 3,
+    });
   });
 
   it('archived categories are not offered', () => {

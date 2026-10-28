@@ -10,11 +10,6 @@ import { formatShortDate } from '../../../lib/format/dates';
 import type { ReferenceNames } from '../queries/reference-names';
 import { OrderLinkText } from './order-link';
 
-export const DETAILS_MESSAGES = {
-  notSet: 'Not set',
-  noMinimumHint: 'Low stock isn’t tracked for this item.',
-} as const;
-
 const KINDS: Array<[ReferenceKind, 'categoryId' | 'supplierId' | 'locationId', string]> = [
   ['category', 'categoryId', 'Category'],
   ['supplier', 'supplierId', 'Supplier'],
@@ -25,20 +20,19 @@ const KINDS: Array<[ReferenceKind, 'categoryId' | 'supplierId' | 'locationId', s
  * The item's details as a two-column table (slice D, D-099): label and value on one row at every
  * width, a thin divider between rows, each row at least 44 px. Labels are smaller and muted
  * (still AA); values darker and a little heavier, wrapping within their own column (long words
- * and links break). An empty value is a muted "Not set": an unset minimum or reorder level is
- * never shown as a quantity. Decimals live in Edit, not here. Custom fields are more rows.
+ * and links break). A field with no value is left out (D-119; it was a muted "Not set", and an
+ * empty custom field "—"); Edit still shows every field. Decimals live in Edit, not here. Custom
+ * fields are more rows. "Added" is always set.
  */
 export function ItemDetails({
   item,
   shown,
   names,
-  isManager,
   timeZone,
 }: {
   item: ItemDoc;
   shown: ShownCustomValue[];
   names: ReferenceNames | null;
-  isManager: boolean;
   timeZone: string | null;
 }) {
   const amount = (value: number) => `${formatQuantity(value, item.precision)} ${item.unit}`;
@@ -51,61 +45,44 @@ export function ItemDetails({
         Details
       </h2>
       <dl className="flex flex-col divide-y divide-border border-t border-border">
+        {/* D-119: an unset field is left out; Edit still shows every field. */}
         {KINDS.map(([kind, field, label]) => {
           const ref = item[field];
-          const entry = ref === null ? undefined : names?.[kind][ref];
+          if (ref === null) return null;
+          const entry = names?.[kind][ref];
           return (
             <Row key={kind} label={label}>
-              {ref === null ? (
-                <NotSet />
-              ) : entry === undefined ? (
-                '…'
-              ) : (
-                `${entry.name}${entry.status === 'archived' ? ' (archived)' : ''}`
-              )}
+              {entry === undefined
+                ? '…'
+                : `${entry.name}${entry.status === 'archived' ? ' (archived)' : ''}`}
             </Row>
           );
         })}
-        <Row label="Order link">
-          {item.orderLink === undefined ? <NotSet /> : <OrderLinkText orderLink={item.orderLink} />}
-        </Row>
-        <Row label="Minimum">
-          {item.minQuantity === null ? (
-            <>
-              <NotSet />
-              {isManager ? (
-                <span className="block text-sm font-normal text-fg-muted">
-                  {DETAILS_MESSAGES.noMinimumHint}
-                </span>
-              ) : null}
-            </>
-          ) : (
-            amount(item.minQuantity)
-          )}
-        </Row>
-        <Row label="Reorder up to">
-          {item.reorderTarget === undefined ? <NotSet /> : amount(item.reorderTarget)}
-        </Row>
+        {item.orderLink !== undefined ? (
+          <Row label="Order link">
+            <OrderLinkText orderLink={item.orderLink} />
+          </Row>
+        ) : null}
+        {item.minQuantity !== null ? <Row label="Minimum">{amount(item.minQuantity)}</Row> : null}
+        {item.reorderTarget !== undefined ? (
+          <Row label="Reorder up to">{amount(item.reorderTarget)}</Row>
+        ) : null}
         {item.description !== undefined ? (
           <Row label="Description">
             <span className="whitespace-pre-line">{item.description}</span>
           </Row>
         ) : null}
-        {/* D-115: the custom fields under the description, in order; an empty "all" field "—". */}
-        {shown.map((value) => (
-          <Row key={value.fieldId} label={value.label}>
-            {value.value === undefined ? (
-              <>
-                <span aria-hidden="true" className="font-normal text-fg-muted">
-                  —
-                </span>
-                <span className="sr-only">Not filled in</span>
-              </>
-            ) : (
-              customText(value)
-            )}
-          </Row>
-        ))}
+        {/* The custom fields under the description, in order (D-115); an empty one is left out,
+            "all items" fields too (D-119, amending D-115's "—"). */}
+        {shown.flatMap((value) =>
+          value.value === undefined
+            ? []
+            : [
+                <Row key={value.fieldId} label={value.label}>
+                  {customText(value)}
+                </Row>,
+              ],
+        )}
         <Row label="Added">
           {formatShortDate(item.createdAt.toMillis(), timeZone)}
           {item.createdByName !== '' ? ` by ${item.createdByName}` : ''}
@@ -113,10 +90,6 @@ export function ItemDetails({
       </dl>
     </section>
   );
-}
-
-function NotSet() {
-  return <span className="font-normal text-fg-muted">{DETAILS_MESSAGES.notSet}</span>;
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {

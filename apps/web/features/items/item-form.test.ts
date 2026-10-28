@@ -2,6 +2,10 @@ import type { CustomFieldDoc, FieldWithId, ItemDoc } from '@pilotbin/shared';
 import { describe, expect, it } from 'vitest';
 
 import {
+  blankHidden,
+  customKey,
+  filledKeys,
+  hiddenFields,
   checkDraft,
   draftFromItem,
   emptyDraft,
@@ -272,5 +276,31 @@ describe('the order link (D-097)', () => {
     expect(draftFromItem(withLink, []).orderLink).toBe(LINK);
     const without = { ...stored, minQuantity: null } as unknown as ItemDoc;
     expect(draftFromItem(without, []).orderLink).toBe('');
+  });
+});
+
+describe('fields taken off Add item (D-119)', () => {
+  const removed = new Set(['sku', 'description', customKey(FINISH.id), customKey(SIZE.id)]);
+
+  it('hides what was removed, except a required field and what a copy filled in', () => {
+    const kept = filledKeys(draft({ description: 'Copied text', sku: ' ' }));
+    // The draft helper fills Width too.
+    expect([...kept]).toEqual(['description', customKey(SIZE.id)]);
+    expect(hiddenFields(removed, kept, FIELDS)).toEqual(new Set(['sku', customKey(FINISH.id)]));
+  });
+
+  it('a hidden field is blank, so it is never sent', () => {
+    const d = draft({
+      sku: 'PR-1',
+      orderLink: 'shop.example.com',
+      custom: { [FINISH.id]: 'gloss', [SIZE.id]: '4' },
+    });
+    const sent = toCreateItem(blankHidden(d, new Set(['sku', customKey(FINISH.id)])), {
+      fields: FIELDS,
+      canSetLevels: true,
+    });
+    expect(sent).not.toHaveProperty('sku');
+    expect(sent.orderLink).toBe('https://shop.example.com');
+    expect(Object.keys(sent.custom)).toEqual([SIZE.id]);
   });
 });

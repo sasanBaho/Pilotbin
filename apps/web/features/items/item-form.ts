@@ -331,3 +331,50 @@ export function toItemChanges(
   if (!sameCustom) changes['custom'] = customValues(draft, fields);
   return Object.keys(changes).length > 0 ? changes : null;
 }
+
+/**
+ * Fields a person may take off Add item (D-119): Order link, SKU, Description, and custom fields
+ * that aren't required. Name and required fields stay. Keys: the draft field, or `custom:<id>`.
+ */
+export const REMOVABLE_FIXED = [
+  ['orderLink', 'Order link'],
+  ['sku', 'SKU'],
+  ['description', 'Description'],
+] as const;
+export type FixedRemovable = (typeof REMOVABLE_FIXED)[number][0];
+export const customKey = (id: string) => `custom:${id}`;
+
+/**
+ * What Add item hides: the fields this person removed, except a required custom field (never
+ * removable) and the fields a copy filled in (`kept`: Duplicate shows what it copied).
+ */
+export function hiddenFields(
+  removed: ReadonlySet<string>,
+  kept: ReadonlySet<string>,
+  fields: readonly FieldWithId[],
+): Set<string> {
+  const required = new Set(fields.filter((e) => e.field.required).map((e) => customKey(e.id)));
+  return new Set([...removed].filter((key) => !kept.has(key) && !required.has(key)));
+}
+
+/** The keys a draft has a value for (Duplicate's copied fields stay shown). */
+export function filledKeys(draft: ItemDraft): Set<string> {
+  const keys: string[] = REMOVABLE_FIXED.flatMap(([key]) =>
+    draft[key].trim() === '' ? [] : [key],
+  );
+  for (const [id, text] of Object.entries(draft.custom)) {
+    if (text.trim() !== '') keys.push(customKey(id));
+  }
+  return new Set(keys);
+}
+
+/** The draft with every hidden field blank, so a removed field is never sent. */
+export function blankHidden(draft: ItemDraft, hidden: ReadonlySet<string>): ItemDraft {
+  const custom = Object.fromEntries(
+    Object.entries(draft.custom).map(([id, text]) => [id, hidden.has(customKey(id)) ? '' : text]),
+  );
+  const fixed = Object.fromEntries(
+    REMOVABLE_FIXED.flatMap(([key]) => (hidden.has(key) ? [[key, '']] : [])),
+  ) as Partial<Record<FixedRemovable, string>>;
+  return { ...draft, ...fixed, custom };
+}

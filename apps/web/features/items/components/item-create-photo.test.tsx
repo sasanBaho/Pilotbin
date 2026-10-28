@@ -121,9 +121,14 @@ describe('the optional photo on Add item', () => {
   it('chosen: a preview; saved: the item first, then the photo, then the item’s page', async () => {
     state.upload.mockResolvedValue({ applied: true, replaced: false, photo: PHOTO });
     const { container } = renderView();
-    expect(screen.getByText(CHOOSER_TEXT.hint)).toBeTruthy();
+    // The tile (D-119): first on the form, square, a quarter of its width, "Choose a photo" only.
+    const tile = screen.getByRole('button', { name: CHOOSER_TEXT.choose });
+    expect(container.querySelector('form')?.firstElementChild?.contains(tile)).toBe(true);
+    expect(tile.className).toMatch(/\baspect-square\b.*\bw-1\/4\b.*\bmin-w-28\b/);
+    expect(tile.textContent).toBe(CHOOSER_TEXT.choose);
     await choosePhoto(container);
-    expect(screen.getByRole<HTMLImageElement>('img', { name: CHOOSER_TEXT.preview }).src).toBe(
+    // Chosen: the photo fills the tile, which says "Change photo".
+    expect(container.querySelector<HTMLImageElement>('[data-photo-tile] img')?.src).toBe(
       'blob:preview',
     );
     expect(screen.getByRole('button', { name: CHOOSER_TEXT.change })).toBeTruthy();
@@ -159,7 +164,7 @@ describe('the optional photo on Add item', () => {
     const { container } = renderView();
     await choosePhoto(container);
     fireEvent.click(screen.getByRole('button', { name: CHOOSER_TEXT.clear }));
-    expect(screen.queryByRole('img', { name: CHOOSER_TEXT.preview })).toBeNull();
+    expect(container.querySelector('[data-photo-tile] img')).toBeNull();
     await save();
     expect(state.upload).not.toHaveBeenCalled();
   });

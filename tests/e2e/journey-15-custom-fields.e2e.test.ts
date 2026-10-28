@@ -229,18 +229,18 @@ describe.each(Object.entries(DEVICES))(
       await manager.getByRole('button', { name: 'Save changes' }).click();
       await manager.getByRole('heading', { level: 1, name: 'Desk lamp' }).waitFor();
 
-      // The lamp's page: Voltage and Serial number with values, Colour "—".
+      // The lamp's page: Voltage and Serial number with values; Colour, empty, left out (D-119).
       const details = manager.getByRole('region', { name: 'Details' });
       await details.getByText('SN-0042').waitFor();
       expect(await details.getByText('230 V').count()).toBe(1);
-      expect(await details.getByText('Not filled in').count()).toBe(1);
+      expect(await details.getByText('Colour', { exact: true }).count()).toBe(0);
       await checkAndShoot(manager, 'item-page');
 
-      // The cable: only Colour ("—"); no Voltage, no Serial number. On its form, both to add.
+      // The cable: no empty Colour (D-119), no Voltage, no Serial number. On its form, both to add.
       await manager.goto(itemUrl(CABLE));
       await manager.getByRole('heading', { level: 1, name: 'Extension cable' }).waitFor();
       const cable = manager.getByRole('region', { name: 'Details' });
-      expect(await cable.getByText('Colour', { exact: true }).count()).toBe(1);
+      expect(await cable.getByText('Colour', { exact: true }).count()).toBe(0);
       expect(await cable.getByText('Voltage', { exact: true }).count()).toBe(0);
       expect(await cable.getByText('Serial number', { exact: true }).count()).toBe(0);
       await manager.goto(`${site.url}/c/items/edit/?item=${CABLE}&company=${companyId}`);

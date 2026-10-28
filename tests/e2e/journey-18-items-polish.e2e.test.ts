@@ -1,0 +1,290 @@
+import { mkdirSync } from 'node:fs';
+
+import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { doc, getDoc, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
+import type { Browser, BrowserContext, Locator, Page } from 'playwright-core';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { asAdmin } from '../support/actors';
+import { clearAuth } from '../support/auth-emulator';
+import { seedConfig } from '../support/config';
+import {
+  assertProjectIsDemo,
+  emulators,
+  PROJECT_ID,
+  readRepoFile,
+  REPO_ROOT,
+} from '../support/emulators';
+import { itemDoc } from '../support/items';
+import { guardNetwork, launchChrome } from './support/browser';
+import {
+  axeViolations,
+  inviteAndAccept,
+  managerWithCompany,
+  pageWidths,
+  reviewShot,
+} from './support/journey';
+import { serveStaticSite } from './support/static-site';
+
+/**
+ * E2E journey 18: items polish 2 (D-119), at 390 px (touch) and 1280 px, light and dark. The row
+ * menu's Delete item (managers only; a confirmation; an archive, restorable; Cancel back on "⋯");
+ * an item page leaving unset fields out; Add item with the square photo tile first, the × on
+ * removable fields, "Add field", the red asterisks and no Decimals, the removal remembered; the
+ * "+ / −" Update icon; the dashboard's Add item, off with why in a read-only company.
+ */
+const DEVICES = {
+  phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+  desktop: { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false },
+} as const;
+const DAY = 86_400_000;
+const TAPE = 'polishTapeAAAAAAAAA1';
+const GLUE = 'polishGlueAAAAAAAAA1';
+
+let env: RulesTestEnvironment;
+let site: { url: string; close: () => Promise<void> };
+let browser: Browser;
+
+beforeAll(async () => {
+  assertProjectIsDemo();
+  env = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: { ...emulators.firestore, rules: readRepoFile('firebase/firestore.rules') },
+  });
+  site = await serveStaticSite();
+  browser = await launchChrome();
+});
+
+afterAll(async () => {
+  await browser.close();
+  await site.close();
+  await env.cleanup();
+});
+
+describe.each(Object.entries(DEVICES))(
+  'journey 18 (items polish 2, D-119) at %s',
+  (name, device) => {
+    const contexts: BrowserContext[] = [];
+    const pages: Page[] = [];
+    let blocked: string[][] = [];
+    const width = name === 'phone' ? '390' : '1280';
+
+    async function newPage(): Promise<Page> {
+      const context = await browser.newContext(device);
+      blocked.push(await guardNetwork(context));
+      contexts.push(context);
+      const page = await context.newPage();
+      pages.push(page);
+      return page;
+    }
+
+    beforeEach(async () => {
+      await env.clearFirestore();
+      await clearAuth();
+      await seedConfig(env);
+      blocked = [];
+    });
+
+    afterEach(async (testContext) => {
+      if (testContext.task.result?.state === 'fail') {
+        mkdirSync(`${REPO_ROOT}coverage/e2e`, { recursive: true });
+        for (const [i, page] of pages.entries()) {
+          await page.screenshot({
+            path: `${REPO_ROOT}coverage/e2e/${name}-${testContext.task.name.replace(/\W+/g, '-')}-${String(i)}.png`,
+            fullPage: true,
+          });
+        }
+      }
+      for (const context of contexts.splice(0)) await context.close();
+      pages.length = 0;
+    });
+
+    /** No sideways scroll, no axe violation, and the review shots in light and dark. */
+    async function checkAndShoot(page: Page, label: string) {
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme });
+        const [scrollWidth, clientWidth] = await pageWidths(page);
+        expect(scrollWidth, label).toBe(clientWidth);
+        expect(await axeViolations(page), label).toEqual([]);
+        await reviewShot(page, `polish2-${label}-${width}-${colorScheme}`);
+      }
+      await page.emulateMedia({ colorScheme: 'light' });
+    }
+
+    const tap = async (target: Locator) => {
+      if (name === 'phone') await target.tap();
+      else await target.click();
+    };
+    const box = async (target: Locator) =>
+      (await target.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+
+    it('delete from the row, unset fields hidden, Add item’s tile and fields, the dashboard button', async () => {
+      const manager = await newPage();
+      const { companyId } = await managerWithCompany(
+        manager,
+        site.url,
+        `polish2-${name}@example.com`,
+        'Harbour Lights',
+      );
+      const at = (page: string, extra = '') =>
+        `${site.url}/c/${page}/?company=${companyId}${extra}`;
+      await manager.goto(at('members'));
+      const employee = await newPage();
+      await inviteAndAccept(manager, employee, `polish2-staff-${name}@example.com`, 'Sam Staff');
+      await asAdmin(env, async (db) => {
+        // Tape: no supplier, location, order link, reorder level or description.
+        await setDoc(
+          doc(db, `companies/${companyId}/items/${TAPE}`),
+          itemDoc({ name: 'Tape', quantity: 9, minQuantity: null }),
+        );
+        await setDoc(
+          doc(db, `companies/${companyId}/items/${GLUE}`),
+          itemDoc({ name: 'Glue', quantity: 2, minQuantity: 5 }),
+        );
+        // As if added through the app: the company counts its active items (plan limit).
+        await updateDoc(doc(db, `companies/${companyId}/meta/usage`), { itemCount: 2 });
+      });
+
+      // The row menu: Delete item for a manager, never for an employee.
+      await manager.goto(at('items'));
+      const more = manager.getByRole('button', { name: 'More actions for Tape' });
+      await tap(more);
+      expect(await manager.getByRole('menuitem').allInnerTexts()).toEqual([
+        'Ask to confirm',
+        'Duplicate',
+        'Delete item',
+      ]);
+      await checkAndShoot(manager, 'row-menu-manager');
+      await employee.goto(at('items'));
+      await tap(employee.getByRole('button', { name: 'More actions for Tape' }));
+      expect(await employee.getByRole('menuitem').allInnerTexts()).toEqual(['Duplicate']);
+      await checkAndShoot(employee, 'row-menu-employee');
+
+      // The confirmation; Cancel returns to "⋯"; Delete archives (the item and its history stay).
+      await tap(manager.getByRole('menuitem', { name: 'Delete item' }));
+      const dialog = manager.getByRole('dialog', { name: 'Delete “Tape”?' });
+      await dialog
+        .getByText(
+          'This removes the item from your lists. Its history is kept, and a manager can restore it from Archived.',
+        )
+        .waitFor();
+      await checkAndShoot(manager, 'delete-confirm');
+      await tap(dialog.getByRole('button', { name: 'Cancel' }));
+      await more.and(manager.locator(':focus')).waitFor();
+      await tap(more);
+      await tap(manager.getByRole('menuitem', { name: 'Delete item' }));
+      await tap(dialog.getByRole('button', { name: 'Delete item' }));
+      await manager.getByText('Deleted “Tape”. A manager can restore it from Archived.').waitFor();
+      await manager.getByRole('button', { name: 'More actions for Tape' }).waitFor({
+        state: 'detached',
+      });
+      await asAdmin(env, async (db) => {
+        const tape = await getDoc(doc(db, `companies/${companyId}/items/${TAPE}`));
+        expect(tape.exists()).toBe(true);
+        expect(tape.get('status')).toBe('archived');
+      });
+      await manager.goto(at('items', '&show=archived'));
+      await manager.getByRole('link', { name: /^Tape/ }).waitFor();
+
+      // The item page: unset fields are left out.
+      await manager.goto(`${site.url}/c/items/item/?item=${GLUE}&company=${companyId}`);
+      const details = manager.getByRole('region', { name: 'Details' });
+      await details.getByText('Minimum', { exact: true }).waitFor();
+      for (const unset of ['Supplier', 'Location', 'Order link', 'Reorder up to', 'Description']) {
+        expect(await details.getByText(unset, { exact: true }).count(), unset).toBe(0);
+      }
+      expect(await details.getByText('Not set').count()).toBe(0);
+      // "+ / −" on Update; its name is "Update".
+      const update = manager.getByRole('button', { name: 'Update', exact: true });
+      expect(await update.locator('svg[data-icon="plus-slash-minus"]').count()).toBe(1);
+      await checkAndShoot(manager, 'item-unset-hidden');
+
+      // Add item: the photo tile first, square and the form's width; asterisks; no Decimals.
+      await manager.goto(at('items/new'));
+      const tile = manager.getByRole('button', { name: 'Choose a photo' });
+      await tile.waitFor();
+      expect((await tile.innerText()).trim()).toBe('Choose a photo');
+      // Square, a quarter of the form's width (owner, 2026-10-28), at least 7rem for its words.
+      const [t, f] = [await box(tile), await box(manager.locator('main form'))];
+      expect(Math.abs(t.width - t.height)).toBeLessThanOrEqual(1);
+      expect(t.width).toBeCloseTo(Math.max(f.width / 4, 112), 0);
+      expect(t.y).toBeLessThanOrEqual(f.y + 1);
+      const fits = await tile.evaluate((el) => {
+        const e = el as unknown as {
+          scrollWidth: number;
+          clientWidth: number;
+          scrollHeight: number;
+          clientHeight: number;
+        };
+        return e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight;
+      });
+      expect(fits).toBe(true);
+      expect(await manager.getByLabel('Decimals').count()).toBe(0);
+      for (const label of ['Order link', 'SKU', 'Description']) {
+        const remove = manager.getByRole('button', { name: `Remove ${label}` });
+        const r = await box(remove);
+        expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(44);
+      }
+      expect(await manager.getByRole('button', { name: 'Remove Name' }).count()).toBe(0);
+      const mark = manager.locator('[data-required-mark]');
+      expect(await mark.count()).toBe(1);
+      expect(await manager.getByLabel('Name', { exact: true }).getAttribute('aria-required')).toBe(
+        'true',
+      );
+      await checkAndShoot(manager, 'add-item');
+
+      // Take SKU off: "Add field" lists it; it stays off on this device after a reload.
+      await tap(manager.getByRole('button', { name: 'Remove SKU' }));
+      expect(await manager.getByLabel('SKU', { exact: true }).count()).toBe(0);
+      const addField = manager.getByRole('button', { name: 'Add field' });
+      await addField.and(manager.locator(':focus')).waitFor();
+      await tap(addField);
+      expect(await manager.getByRole('menuitem').allInnerTexts()).toEqual(['SKU']);
+      await manager.getByRole('menuitem', { name: 'SKU' }).scrollIntoViewIfNeeded();
+      await checkAndShoot(manager, 'add-field-menu');
+      await manager.keyboard.press('Escape');
+      await manager.reload();
+      await manager.getByRole('button', { name: 'Choose a photo' }).waitFor();
+      expect(await manager.getByLabel('SKU', { exact: true }).count()).toBe(0);
+      // Save without it: nothing for SKU is sent, and the item opens.
+      await manager.getByLabel('Name', { exact: true }).fill('Brush');
+      await manager.getByRole('button', { name: 'Add item' }).click();
+      await manager.getByRole('heading', { level: 1, name: 'Brush' }).waitFor();
+
+      // The dashboard's Add item: the Items page's own button.
+      await manager.goto(at('dashboard'));
+      await manager.getByRole('link', { name: /^\d+ Active items?$/ }).waitFor();
+      const add = manager
+        .getByRole('link', { name: 'Add item' })
+        .and(manager.locator(name === 'phone' ? '.fixed' : ':not(.fixed)'));
+      expect(await add.first().isVisible()).toBe(true);
+      await checkAndShoot(manager, 'dashboard-add-item');
+
+      // Read-only: off, with why.
+      await asAdmin(env, async (db) => {
+        await updateDoc(doc(db, `companies/${companyId}/billing/subscription`), {
+          status: 'trial_expired',
+          trialEndsAt: Timestamp.fromMillis(Date.now() - DAY),
+        });
+      });
+      await manager.goto(at('dashboard'));
+      const off = manager.getByRole('button', { name: 'Add item' });
+      await off.waitFor();
+      expect(await off.isDisabled()).toBe(true);
+      expect(await manager.getByRole('link', { name: 'Add item' }).count()).toBe(0);
+      await manager
+        .getByText('Your trial has ended, so adding items is turned off. You can still view them.')
+        .first()
+        .waitFor();
+      await checkAndShoot(manager, 'dashboard-add-item-read-only');
+      // And the row menu: Delete item off, with why.
+      await manager.goto(at('items'));
+      await tap(manager.getByRole('button', { name: 'More actions for Glue' }));
+      const del = manager.getByRole('menuitem', { name: /^Delete item/ });
+      expect(await del.getAttribute('aria-disabled')).toBe('true');
+      expect(await del.innerText()).toContain('deleting items is turned off');
+
+      for (const list of blocked) expect(list).toEqual([]);
+    }, 300_000);
+  },
+);

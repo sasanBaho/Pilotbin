@@ -359,6 +359,7 @@ describe.each(Object.entries(DEVICES))(
       expect(await page.getByRole('menuitem').allInnerTexts()).toEqual([
         'Ask to confirm',
         'Duplicate',
+        'Delete item',
       ]);
       await menuOnScreen(page);
       await checkAndShoot(page, 'items-menu-manager');
@@ -510,7 +511,11 @@ describe.each(Object.entries(DEVICES))(
       const rowAsk = page.getByRole('menuitem', { name: /Ask to confirm/ });
       expect(await rowAsk.getAttribute('aria-disabled')).toBe('true');
       await rowAsk.getByText('Your trial has ended, so requests are turned off.').waitFor();
-      expect(await page.getByRole('menuitem').count()).toBe(1);
+      // And Delete item (D-119), off with why too.
+      expect(await page.getByRole('menuitem').count()).toBe(2);
+      expect(
+        await page.getByRole('menuitem', { name: /^Delete item/ }).getAttribute('aria-disabled'),
+      ).toBe('true');
       await menuOnScreen(page);
       await checkAndShoot(page, 'items-menu-read-only');
 

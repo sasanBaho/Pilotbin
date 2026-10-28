@@ -150,8 +150,8 @@ describe('Duplicate (D-098)', () => {
   it('pre-fills a copy: "(copy)", no SKU, quantity 0, the rest kept; focus on the name', async () => {
     const { container } = await renderView();
     expect(value('Name')).toBe('Black ink 700 ml (copy)');
-    expect(value('SKU (optional)')).toBe('');
-    expect(value('Order link (optional)')).toBe('https://www.amazon.ca/dp/B0123');
+    expect(value('SKU')).toBe('');
+    expect(value('Order link')).toBe('https://www.amazon.ca/dp/B0123');
     expect(value('Category (optional)')).toBe(CAT);
     expect(value('Supplier (optional)')).toBe(SUP);
     expect(value('Unit')).toBe('litre');

@@ -181,7 +181,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
     expect(await axeViolations(page)).toEqual([]);
 
     await page.getByLabel('Name', { exact: true }).fill('Matte vinyl 54 in');
-    await page.getByLabel('SKU (optional)').fill('VIN-MT-54');
+    await page.getByLabel('SKU', { exact: true }).fill('VIN-MT-54');
     await page.getByLabel('Category (optional)').selectOption('__new__');
     await dialog(page).getByLabel('Category name').fill('Vinyl');
     await dialog(page).getByRole('button', { name: 'Add category' }).click();
@@ -235,7 +235,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
     const page = await newPage();
     await login(page, staff);
     await openForm(page);
-    const field = page.getByLabel('Order link (optional)');
+    const field = page.getByLabel('Order link', { exact: true });
     await page.getByLabel('Name', { exact: true }).fill('Black ink 700 ml');
     await field.fill('javascript:alert(1)');
     await page.getByLabel('Starting quantity').fill('0');
@@ -285,7 +285,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
     await boss.getByRole('link', { name: 'Edit' }).click();
     await boss.getByRole('heading', { level: 1, name: 'Edit item' }).waitFor();
     await reviewShot(boss, `order-link-${name}-edit`);
-    await boss.getByLabel('Order link (optional)').fill('');
+    await boss.getByLabel('Order link', { exact: true }).fill('');
     await boss.getByRole('button', { name: 'Save changes' }).click();
     await boss.getByRole('heading', { level: 1, name: 'Black ink 700 ml' }).waitFor();
     expect(await boss.getByRole('link', { name: /Where to order|amazon/ }).count()).toBe(0);
@@ -330,7 +330,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
     await login(page, email);
     await openForm(page);
     await page.getByLabel('Name', { exact: true }).fill('New toner');
-    await page.getByLabel('SKU (optional)').fill('ton-1');
+    await page.getByLabel('SKU', { exact: true }).fill('ton-1');
     await page.getByRole('button', { name: 'Add item' }).click();
     await page
       .getByRole('alert')
@@ -338,7 +338,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
       .waitFor();
     expect(await axeViolations(page)).toEqual([]);
 
-    await page.getByLabel('SKU (optional)').fill('TON-2');
+    await page.getByLabel('SKU', { exact: true }).fill('TON-2');
     await page.getByRole('button', { name: 'Add item' }).dblclick();
     await page.getByRole('heading', { level: 1, name: 'New toner' }).waitFor();
     const items = await adminList(`companies/${companyId}/items`);

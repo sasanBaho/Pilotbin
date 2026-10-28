@@ -223,10 +223,8 @@ describe.each(Object.entries(DEVICES))(
       // The low-stock list (D-117): lowest first, "Out" at 0, See all with the card's number.
       const low = manager.getByRole('list', { name: 'Low-stock items' });
       expect(await low.getByRole('listitem').allInnerTexts()).toEqual([
-        expect.stringMatching(
-          /^Black ink\s+0 each · minimum 3 each\s+Out\s+±\s+Update\s+Black ink$/,
-        ),
-        expect.stringMatching(/^Cyan ink\s+2 each · minimum 5 each\s+Low\s+±\s+Update\s+Cyan ink$/),
+        expect.stringMatching(/^Black ink\s+0 each · minimum 3 each\s+Out\s+Update\s+Black ink$/),
+        expect.stringMatching(/^Cyan ink\s+2 each · minimum 5 each\s+Low\s+Update\s+Cyan ink$/),
       ]);
       for (const row of await low.getByRole('link').all()) {
         expect(await height(row)).toBeGreaterThanOrEqual(44);

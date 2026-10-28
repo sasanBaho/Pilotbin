@@ -1,9 +1,8 @@
 import { useId, type Ref, type SelectHTMLAttributes } from 'react';
 
-import { ErrorIcon } from './text-field';
+import { ErrorIcon, FieldLabel, type FieldLabelProps } from './text-field';
 
-interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
-  label: string;
+interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement>, FieldLabelProps {
   error?: string | undefined;
   hint?: string;
   /** Keeps the label for screen readers only, where a visible column header names the field. */
@@ -17,6 +16,8 @@ export function SelectField({
   error,
   hint,
   hideLabel = false,
+  requiredMark = false,
+  labelAside,
   ref,
   children,
   ...selectProps
@@ -28,9 +29,13 @@ export function SelectField({
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className={hideLabel ? 'sr-only' : 'text-sm font-semibold text-fg'}>
-        {label}
-      </label>
+      <FieldLabel
+        id={id}
+        label={label}
+        hideLabel={hideLabel}
+        requiredMark={requiredMark}
+        labelAside={labelAside}
+      />
       {hint ? (
         <p id={hintId} className="text-sm text-fg-muted">
           {hint}
@@ -41,6 +46,7 @@ export function SelectField({
         ref={ref}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy || undefined}
+        aria-required={requiredMark ? true : undefined}
         className="min-h-12 w-full rounded-control border border-control-border bg-surface p-3 text-base text-fg disabled:bg-disabled-bg disabled:text-disabled-fg aria-invalid:border-2 aria-invalid:border-danger"
         {...selectProps}
       >

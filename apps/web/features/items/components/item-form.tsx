@@ -15,11 +15,12 @@ import { FormAlert } from '../../../components/ui/form-alert';
 import { SelectField } from '../../../components/ui/select-field';
 import { TextArea } from '../../../components/ui/text-area';
 import { TextField } from '../../../components/ui/text-field';
-import type { ItemDraft, ItemErrors } from '../item-form';
+import { customKey, REMOVABLE_FIXED, type ItemDraft, type ItemErrors } from '../item-form';
 import type { ReferenceNames } from '../queries/reference-names';
 import { AddFieldPanel } from './add-field-panel';
 import { CategoryPicker } from './category-picker';
 import { CustomFieldInput } from './custom-field-input';
+import { AddFieldMenu, RemoveFieldButton } from './removable-fields';
 import { UnitPicker } from './unit-picker';
 
 export function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -42,6 +43,12 @@ const filled = (custom: Record<string, string> | undefined) =>
  * Custom fields sit under the description (D-115): every field on all items, plus a field that only
  * some items have once the item has a value for it or a manager adds it here. A field stays while
  * its value is cleared. Managers get "Add custom field" (`addField`); employees never see it.
+ *
+ * D-119: no "(optional)" on the item's fields; Name and a required custom field (when creating)
+ * carry a red asterisk. On Add item (`removable`), Order link, SKU, Description and the custom
+ * fields that aren't required have a × that takes them off, and "Add field" lists those taken
+ * off; Edit keeps every field. Decimals (`showPrecision`) is left off a new item, which takes its
+ * unit's precision; Edit and Duplicate keep it. The photo (Add item) comes first.
  */
 export function ItemForm({
   companyId,
@@ -59,6 +66,8 @@ export function ItemForm({
   cancelHref,
   photo,
   addField,
+  removable,
+  showPrecision = true,
   onEdit,
   onSubmit,
 }: {
@@ -84,6 +93,14 @@ export function ItemForm({
         onEntitlementChange: () => void;
       }
     | undefined;
+  /** Add item only (D-119): the hidden fields, and taking one off or putting it back. */
+  removable?: {
+    hidden: ReadonlySet<string>;
+    onRemove: (key: string) => void;
+    onRestore: (key: string) => void;
+  };
+  /** Decimals: Edit and Duplicate; not a new item (D-119). */
+  showPrecision?: boolean;
   onEdit: (patch: Partial<ItemDraft>) => void;
   onSubmit: () => void;
 }) {
@@ -106,10 +123,43 @@ export function ItemForm({
       ?.focus();
     setFocusOn(null);
   }, [panelOpen, focusOn]);
-  const shown = formFields(
+  const listed = formFields(
     fields,
     new Set([...filled(previous?.custom), ...filled(draft.custom), ...added]),
   );
+  const hidden = removable?.hidden ?? new Set<string>();
+  const shown = listed.filter((entry) => !hidden.has(customKey(entry.id)));
+  const addRef = useRef<HTMLButtonElement>(null);
+  /** After a ×: focus moves to "Add field"; after putting one back: to that field. */
+  const [focusAfter, setFocusAfter] = useState<string | null>(null);
+  useEffect(() => {
+    if (focusAfter === null) return;
+    if (focusAfter === 'add') addRef.current?.focus();
+    else
+      document
+        .querySelector<HTMLElement>(
+          `[data-field="${focusAfter}"] input, [data-field="${focusAfter}"] textarea, [data-field="${focusAfter}"] select`,
+        )
+        ?.focus();
+    setFocusAfter(null);
+  }, [focusAfter]);
+  const aside = (key: string, label: string, patch: Partial<ItemDraft>) =>
+    removable === undefined ? undefined : (
+      <RemoveFieldButton
+        label={label}
+        onRemove={() => {
+          onEdit(patch);
+          removable.onRemove(key);
+          setFocusAfter('add');
+        }}
+      />
+    );
+  const removedList = [
+    ...REMOVABLE_FIXED.filter(([key]) => hidden.has(key)).map(([key, label]) => ({ key, label })),
+    ...listed
+      .filter((entry) => hidden.has(customKey(entry.id)))
+      .map((entry) => ({ key: customKey(entry.id), label: entry.field.label })),
+  ];
   const keep = (id: string) => {
     setAdded((current) => (current.has(id) ? current : new Set([...current, id])));
   };
@@ -160,40 +210,71 @@ export function ItemForm({
         onSubmit();
       }}
     >
+      {/* Add item: the photo first (D-119). */}
+      {photo}
       {failure !== null ? (
         <FormAlert ref={alertRef} tone="error">
           {failure}
         </FormAlert>
       ) : null}
       <Card title="Item">
-        <TextField
-          label="Name"
-          required
-          aria-required
-          maxLength={120}
-          autoComplete="off"
-          {...text('name')}
-        />
-        <TextField
-          label="Order link (optional)"
-          hint="Where to order this when it runs out, such as the shop’s page for it, like shop.example.com/item."
-          type="url"
-          inputMode="url"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          {...text('orderLink')}
-        />
-        <TextField label="SKU (optional)" maxLength={64} autoComplete="off" {...text('sku')} />
-        <TextArea label="Description (optional)" maxLength={2000} {...text('description')} />
+        <TextField label="Name" requiredMark maxLength={120} autoComplete="off" {...text('name')} />
+        {hidden.has('orderLink') ? null : (
+          <div data-field="orderLink" className="flex flex-col">
+            <TextField
+              label="Order link"
+              labelAside={aside('orderLink', 'Order link', { orderLink: '' })}
+              hint="Where to order this when it runs out, such as the shop’s page for it, like shop.example.com/item."
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              {...text('orderLink')}
+            />
+          </div>
+        )}
+        {hidden.has('sku') ? null : (
+          <div data-field="sku" className="flex flex-col">
+            <TextField
+              label="SKU"
+              labelAside={aside('sku', 'SKU', { sku: '' })}
+              maxLength={64}
+              autoComplete="off"
+              {...text('sku')}
+            />
+          </div>
+        )}
+        {hidden.has('description') ? null : (
+          <div data-field="description" className="flex flex-col">
+            <TextArea
+              label="Description"
+              labelAside={aside('description', 'Description', { description: '' })}
+              maxLength={2000}
+              {...text('description')}
+            />
+          </div>
+        )}
         {shown.map((entry) => (
-          <div key={entry.id} data-custom-field={entry.id} className="flex flex-col">
+          <div
+            key={entry.id}
+            data-custom-field={entry.id}
+            data-field={customKey(entry.id)}
+            className="flex flex-col"
+          >
             <CustomFieldInput
               entry={entry}
               value={draft.custom[entry.id] ?? ''}
               previous={previous?.custom[entry.id]}
               error={errors.custom?.[entry.id]}
               creating={creating}
+              labelAside={
+                entry.field.required
+                  ? undefined
+                  : aside(customKey(entry.id), entry.field.label, {
+                      custom: { ...draft.custom, [entry.id]: '' },
+                    })
+              }
               onChange={(value) => {
                 keep(entry.id);
                 onEdit({ custom: { ...draft.custom, [entry.id]: value } });
@@ -201,6 +282,17 @@ export function ItemForm({
             />
           </div>
         ))}
+        {removable !== undefined ? (
+          <AddFieldMenu
+            fields={removedList}
+            buttonRef={addRef}
+            onRestore={(key) => {
+              removable.onRestore(key);
+              if (key.startsWith('custom:')) keep(key.slice('custom:'.length));
+              setFocusAfter(key);
+            }}
+          />
+        ) : null}
         {addField !== undefined ? (
           <>
             <Button
@@ -215,7 +307,7 @@ export function ItemForm({
             <AddFieldPanel
               open={panelOpen}
               companyId={companyId}
-              addable={addableFields(fields, shown)}
+              addable={addableFields(fields, listed)}
               onUse={(id) => {
                 keep(id);
                 setFocusOn(id);
@@ -251,21 +343,23 @@ export function ItemForm({
             onEdit({ unit, precision: String(precision) });
           }}
         />
-        <SelectField
-          label="Decimals"
-          hint="How precisely this item is counted. Changing the unit fills this in."
-          value={draft.precision}
-          error={errors.precision}
-          onChange={(event) => {
-            onEdit({ precision: event.target.value });
-          }}
-        >
-          {['0', '1', '2', '3'].map((d) => (
-            <option key={d} value={d}>
-              {d}
-            </option>
-          ))}
-        </SelectField>
+        {showPrecision ? (
+          <SelectField
+            label="Decimals"
+            hint="How precisely this item is counted. Changing the unit fills this in."
+            value={draft.precision}
+            error={errors.precision}
+            onChange={(event) => {
+              onEdit({ precision: event.target.value });
+            }}
+          >
+            {['0', '1', '2', '3'].map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </SelectField>
+        ) : null}
         {creating ? (
           <TextField
             label="Starting quantity"
@@ -292,7 +386,6 @@ export function ItemForm({
           </>
         ) : null}
       </Card>
-      {photo}
       <div className="flex flex-col gap-2 sm:flex-row-reverse sm:justify-start">
         <Button
           type="submit"

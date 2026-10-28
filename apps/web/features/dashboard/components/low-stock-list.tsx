@@ -5,6 +5,7 @@ import { TrendingDown } from 'lucide-react';
 import Link from 'next/link';
 import { useId } from 'react';
 
+import { PlusMinusIcon } from '../../../components/ui/icons';
 import { companyHref } from '../../../lib/routes/company-href';
 import type { ListedItem } from '../../items/queries/item-pages';
 import { STOCK_MESSAGES } from '../../items/stock-adjust';
@@ -26,7 +27,7 @@ export const seeAllText = (count: number | null) =>
  * The low-stock list (FR-DASH-02, D-117): the 10 lowest active low items, lowest first. Each row
  * opens the item, with its name, quantity and unit, its minimum, and a chip: "Out" at 0 or below,
  * else "Low" (D-118); beside
- * it "± Update" opens the Update dialog for any member, off in a read-only company with why. "See
+ * it "+ / − Update" (D-119) opens the Update dialog for any member, off in a read-only company with why. "See
  * all N" opens Items → Low stock, N being the Low-stock card's number. No "Report low stock" yet
  * (Phase 6).
  */
@@ -152,9 +153,7 @@ function LowRow({
         }}
         className="inline-flex min-h-11 flex-none items-center rounded-control border border-border-strong bg-surface px-3 text-sm font-semibold text-fg hover:enabled:bg-surface-sunken disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-fg"
       >
-        <span aria-hidden="true" className="mr-1 font-bold">
-          ±
-        </span>
+        <PlusMinusIcon className="mr-1.5 h-3.5 w-7 flex-none" />
         Update <span className="sr-only">{item.name}</span>
       </button>
     </li>

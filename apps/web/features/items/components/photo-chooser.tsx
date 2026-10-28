@@ -8,7 +8,6 @@ import { Icon } from '../../../components/ui/icons';
 import { ErrorIcon } from '../../../components/ui/text-field';
 import type { EncodedPhoto } from '../photos/encode-photo';
 import type { UploadSession } from '../photos/upload-photo';
-import { Card } from './item-form';
 
 /** The photo chosen on Add item (D-094): encoded as soon as it is picked, sent after the save. */
 export type ChosenPhoto =
@@ -18,16 +17,17 @@ export type ChosenPhoto =
   | { state: 'error'; message: string };
 
 export const CHOOSER_TEXT = {
-  hint: 'Added after the item is saved. Any photo works: it is resized here before it is sent.',
   choose: 'Choose a photo',
   change: 'Change photo',
   clear: 'Don’t add a photo',
-  preview: 'The chosen photo',
 } as const;
 
 /**
- * "Photo (optional)" on Add item. On a phone the picker offers the camera and the library. A
- * picture that can't be used says why at once, before anything is saved.
+ * "Choose a photo" (D-119): the first thing on Add item, a square tile a quarter of the form's
+ * width (at least 7rem), with that and nothing else on it. On a phone the picker offers the camera and the library. A
+ * chosen photo fills the tile, which then says "Change photo"; "Don’t add a photo" sits under it.
+ * A picture that can't be used says why at once, before anything is saved; it is sent after the
+ * item is saved (D-094).
  */
 export function PhotoChooser({
   chosen,
@@ -57,28 +57,10 @@ export function PhotoChooser({
       URL.revokeObjectURL(url);
     };
   }, [encoded]);
+  const preparing = chosen.state === 'preparing';
 
   return (
-    <Card title="Photo (optional)">
-      <p className="text-sm text-fg-muted">{CHOOSER_TEXT.hint}</p>
-      {preview !== null ? (
-        <img
-          src={preview}
-          alt={CHOOSER_TEXT.preview}
-          width={96}
-          height={96}
-          className="size-24 rounded-control border border-border bg-surface-sunken object-cover"
-        />
-      ) : null}
-      {chosen.state === 'error' ? (
-        <p className="flex items-start gap-1 text-sm font-medium text-danger">
-          <ErrorIcon />
-          {chosen.message}
-        </p>
-      ) : null}
-      <p role="status" aria-live="polite" className="text-sm text-fg-muted empty:hidden">
-        {chosen.state === 'preparing' ? 'Preparing the photo…' : status}
-      </p>
+    <div className="flex flex-col gap-2">
       <input
         ref={input}
         type="file"
@@ -91,23 +73,49 @@ export function PhotoChooser({
           if (file !== undefined) onPick(file);
         }}
       />
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <button
+        type="button"
+        data-photo-tile=""
+        disabled={disabled || preparing}
+        aria-busy={preparing || undefined}
+        onClick={() => input.current?.click()}
+        // A quarter of the form's width (owner, 2026-10-28), never under 7rem, so its words fit
+        // at the form's font size.
+        className="relative flex aspect-square w-1/4 min-w-28 flex-col items-center justify-center gap-1 overflow-hidden rounded-control border border-border-strong bg-surface p-2 text-center text-base leading-tight font-semibold text-fg hover:enabled:bg-surface-sunken disabled:bg-disabled-bg disabled:text-disabled-fg"
+      >
+        {preview !== null ? (
+          <>
+            <img src={preview} alt="" className="absolute inset-0 size-full object-cover" />
+            <span className="relative mt-auto self-center rounded-full bg-surface px-2 py-1 text-xs shadow-md">
+              {CHOOSER_TEXT.change}
+            </span>
+          </>
+        ) : (
+          <>
+            <Icon icon={ImagePlus} className="size-7 flex-none" />
+            {CHOOSER_TEXT.choose}
+          </>
+        )}
+      </button>
+      {chosen.state === 'error' ? (
+        <p className="flex items-start gap-1 text-sm font-medium text-danger">
+          <ErrorIcon />
+          {chosen.message}
+        </p>
+      ) : null}
+      <p role="status" aria-live="polite" className="text-sm text-fg-muted empty:hidden">
+        {preparing ? 'Preparing the photo…' : status}
+      </p>
+      {chosen.state === 'ready' ? (
         <Button
-          variant="secondary"
-          className="sm:w-auto"
-          busy={chosen.state === 'preparing'}
+          variant="link"
+          className="sm:w-auto sm:self-start"
           disabled={disabled}
-          onClick={() => input.current?.click()}
+          onClick={onClear}
         >
-          {chosen.state === 'preparing' ? null : <Icon icon={ImagePlus} />}
-          {chosen.state === 'ready' ? CHOOSER_TEXT.change : CHOOSER_TEXT.choose}
+          {CHOOSER_TEXT.clear}
         </Button>
-        {chosen.state === 'ready' ? (
-          <Button variant="link" className="sm:w-auto" disabled={disabled} onClick={onClear}>
-            {CHOOSER_TEXT.clear}
-          </Button>
-        ) : null}
-      </div>
-    </Card>
+      ) : null}
+    </div>
   );
 }

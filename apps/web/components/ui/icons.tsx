@@ -88,3 +88,27 @@ export function SectionTile({
     </span>
   );
 }
+
+/**
+ * "+ / −" (D-119): a plus, a slash and a minus, evenly spaced and bold, on the Update buttons.
+ * Decorative, like every icon here: the button's name stays "Update".
+ */
+export function PlusMinusIcon({ className = 'h-4 w-8' }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      viewBox="0 0 32 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.6}
+      strokeLinecap="round"
+      data-icon="plus-slash-minus"
+      className={className}
+    >
+      <path d="M2 8h8M6 4v8" />
+      <path d="M14 13l4-10" />
+      <path d="M22 8h8" />
+    </svg>
+  );
+}

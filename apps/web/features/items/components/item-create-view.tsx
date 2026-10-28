@@ -18,15 +18,19 @@ import { createItem } from '../api/items-client';
 import { duplicateDraft, leftOutText, type LeftOut } from '../duplicate';
 import { itemSaveMessage } from '../item-errors';
 import {
+  blankHidden,
   checkDraft,
   emptyDraft,
+  filledKeys,
   hasErrors,
+  hiddenFields,
   toCreateItem,
   unitLabelOf,
   type ItemDraft,
   type ItemErrors,
 } from '../item-form';
 import { useDuplicateSource } from '../queries/use-duplicate-source';
+import { useRemovedFields } from '../queries/use-removed-fields';
 import { useItemFormData } from '../queries/use-item-form-data';
 import { useReferenceNames } from '../queries/reference-names';
 import type { EncodedPhoto } from '../photos/encode-photo';
@@ -64,6 +68,10 @@ export function copyNotice(name: string, leftOut: readonly LeftOut[]): string {
  * duplicateDraft), focus on the name, and a notice saying what wasn't copied. Nothing is saved
  * until Add item, and the normal create rules apply.
  *
+ * D-119: fields taken off here (×) stay off for this person and company on this device, and are
+ * never sent; a copy shows what it copied even so. Decimals isn't asked for a new item (its
+ * unit's precision); a copy keeps the field and the source's precision.
+ *
  * An optional photo (D-094) is prepared when it is picked and sent after the item is saved. If
  * sending it fails, the item stays saved: "Item saved, photo failed, try again", with the same
  * photo kept for the retry, and a way to the item without it.
@@ -92,6 +100,9 @@ export function ItemCreateView() {
     message: string;
   } | null>(null);
   const photos = usePhotoUpload(companyId);
+  const removable = useRemovedFields(companyId);
+  /** A copy's filled fields: shown even when this person removed them (D-119). */
+  const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
 
   // A copy: fill the form once, when the item, the form data and the names are in.
   useEffect(() => {
@@ -105,10 +116,11 @@ export function ItemCreateView() {
       canSetLevels,
     });
     setDraft(copy.draft);
+    setKept(filledKeys(copy.draft));
     setCopied({ name: source.item.name, leftOut: copy.leftOut });
-    // The form's first field is the name.
+    // The form's first field is the name (after the photo tile's hidden file input, D-119).
     setTimeout(() => {
-      document.querySelector<HTMLInputElement>('main form input')?.focus();
+      document.querySelector<HTMLInputElement>('main form input:not([type="file"])')?.focus();
     });
   }, [draft, source, data, names, canSetLevels]);
 
@@ -154,7 +166,9 @@ export function ItemCreateView() {
       </Main>
     );
   }
-  const current = draft ?? emptyDraft(data.units[0]);
+  const hidden = hiddenFields(removable.removed, kept, data.fields);
+  // A removed field is never sent, nor checked (D-119).
+  const current = blankHidden(draft ?? emptyDraft(data.units[0]), hidden);
   const options = { fields: data.fields, canSetLevels };
 
   async function pickPhoto(file: File) {
@@ -236,6 +250,8 @@ export function ItemCreateView() {
         submitLabel="Add item"
         cancelHref={companyHref(companyId, 'items')}
         addField={role === 'manager' ? { read: addField, onEntitlementChange: refresh } : undefined}
+        removable={{ hidden, onRemove: removable.remove, onRestore: removable.restore }}
+        showPrecision={copied !== null}
         photo={
           <PhotoChooser
             chosen={chosen}

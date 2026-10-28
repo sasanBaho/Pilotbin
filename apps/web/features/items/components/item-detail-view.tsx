@@ -9,7 +9,6 @@ import { useEffect, useId, useState } from 'react';
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { Icon } from '../../../components/ui/icons';
-import { callableErrorCode } from '../../../lib/errors/callable-error';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
@@ -19,8 +18,9 @@ import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-co
 import { useItemRequest } from '../../confirm/queries/use-item-request';
 import { CONFIRM_MESSAGES } from '../../confirm/confirm-messages';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
-import { changesEntitlement, MEMBER_MESSAGES } from '../../members/member-errors';
+import { changesEntitlement } from '../../members/member-errors';
 import { archiveItem, restoreItem } from '../api/items-client';
+import { itemStatusMessage as statusMessage } from '../item-errors';
 import { useReferenceNames } from '../queries/reference-names';
 import { STOCK_MESSAGES } from '../stock-adjust';
 import { useAuth } from '../../auth/auth-provider';
@@ -295,7 +295,6 @@ export function ItemDetailView() {
             item={loaded.item}
             shown={shownCustomValues(loaded.fields, loaded.item.custom)}
             names={names.state === 'ready' ? names.names : null}
-            isManager={isManager}
             timeZone={header.timeZone}
           />
         </>
@@ -336,24 +335,4 @@ export function ItemDetailView() {
       />
     </main>
   );
-}
-
-/** Messages for a refused archive or restore. */
-function statusMessage(error: unknown): string {
-  switch (callableErrorCode(error)) {
-    case 'PLAN_LIMIT_EXCEEDED':
-      return "Your plan's item limit is reached. Archive another item first.";
-    case 'SKU_TAKEN':
-      return 'Another item now uses this SKU. Change that item’s SKU first.';
-    case 'ENTRY_NOT_FOUND':
-      return DETAIL_MESSAGES.missing;
-    case 'PERMISSION_DENIED':
-      return MEMBER_MESSAGES.denied;
-    case 'ENTITLEMENT_READ_ONLY':
-      return MEMBER_MESSAGES.readOnly;
-    case 'ENTITLEMENT_BLOCKED':
-      return MEMBER_MESSAGES.blocked;
-    default:
-      return MEMBER_MESSAGES.retry;
-  }
 }

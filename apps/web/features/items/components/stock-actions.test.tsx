@@ -80,9 +80,16 @@ describe('the button and the dialog', () => {
     const { container } = renderActions();
     const update = screen.getByRole('button', { name: 'Update' });
     expect(update.className).toContain('min-h-12');
-    // "± Update" (D-114): the ± is decorative; the accessible name is exactly "Update".
-    expect(update.textContent).toBe('±Update');
-    expect(update.querySelector('[aria-hidden="true"]')?.textContent).toBe('±');
+    // "+ / − Update" (D-119, was "±"): the icon is decorative; the name is exactly "Update".
+    expect(update.textContent).toBe('Update');
+    const icon = update.querySelector('svg[data-icon="plus-slash-minus"]');
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    // A plus, a slash and a minus.
+    expect([...(icon?.querySelectorAll('path') ?? [])].map((p) => p.getAttribute('d'))).toEqual([
+      'M2 8h8M6 4v8',
+      'M14 13l4-10',
+      'M22 8h8',
+    ]);
     expect(screen.queryByRole('button', { name: 'Used' })).toBeNull();
     await expectNoAxeViolations(container);
     open();

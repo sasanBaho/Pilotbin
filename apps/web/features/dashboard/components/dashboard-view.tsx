@@ -10,6 +10,7 @@ import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { useNotifications } from '../../notifications/notifications-context';
 import { StockSavedNotice } from './stock-saved-notice';
+import { AddItemButton } from '../../items/components/add-item-button';
 import { UpdateStockDialog } from '../../items/components/stock-actions';
 import type { ListedItem } from '../../items/queries/item-pages';
 import { resultNotice } from '../../items/stock-adjust';
@@ -32,7 +33,7 @@ export const ANNOUNCE_GATHER_MS = 400;
  * /c/dashboard/ (FR-DASH-01, D-116), every member. Stock: active, low-stock and out-of-stock
  * items, each a `count()` and a link to that Items list. Inventory check requests (D-118): items to confirm (the
  * banner's two sums, every member) and, for managers, the open requests with the soonest due
- * date. Under the stock cards, the 10 lowest low items with "± Update" (D-117); last, recent
+ * date. Under the stock cards, the 10 lowest low items with "+ / − Update" (D-117, D-119); last, recent
  * activity. Each part loads, fails and retries on its own; all read again when the page comes
  * back into view. Pending reports and Ordered/overdue items wait for Phase 6 (D-116).
  */
@@ -98,8 +99,13 @@ export function DashboardView() {
   const empty = active.state.status === 'ready' && active.state.value === 0 && canWrite;
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-      <PageHeader section="home" title="Dashboard" />
+    // pb-24: room on phones for the round Add item button (as on Items).
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-24 lg:pb-0">
+      <div className="flex items-start justify-between gap-4">
+        <PageHeader section="home" title="Dashboard" />
+        {/* The Items page's own button, same rules (D-119). */}
+        <AddItemButton companyId={companyId} canAdd={canWrite} />
+      </div>
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>

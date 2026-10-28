@@ -44,6 +44,7 @@ const renderRow = (photo?: ItemDoc['photo']) =>
         isManager={false}
         canWrite={false}
         onAsk={() => undefined}
+        onDelete={() => undefined}
       />
     </ul>,
   );

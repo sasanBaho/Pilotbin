@@ -110,6 +110,8 @@ shows the outline. The preview shows it on:
 
 **Accents (D-118, 2026-10-28):** each dashboard box and each navigation section has its own hue, as tokens in `apps/web/app/globals.css` (`box-*`, `tile-*`), light and dark, checked by `theme-contrast.test.ts` (text 4.5:1, icons and borders 3:1 on their tints). Red (rose) only for out of stock and errors. The current navigation entry is bold, its tile filled, with an edge bar and `aria-current`, never colour alone.
 
+**Required fields (D-119, 2026-10-28):** a required field has a red asterisk (the `danger` token) beside its label, with `aria-required` and a visually hidden "required"; optional fields say nothing on the item form (Category, Supplier, Location, Minimum and Reorder up to still say "(optional)" until the owner decides).
+
 ## 4. Components and states
 
 - **Button:** primary / secondary / link. States: hover, keyboard focus, disabled, busy (disabled

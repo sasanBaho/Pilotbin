@@ -25,6 +25,7 @@ const state = vi.hoisted(() => {
     retry: vi.fn(),
     requests: [] as unknown[],
     names,
+    archive: vi.fn<(companyId: string, id: string) => Promise<unknown>>(),
   };
 });
 
@@ -39,6 +40,8 @@ vi.mock('../queries/use-item-list', () => ({
     return { state: state.list, loadMore: state.loadMore, retry: state.retry };
   },
 }));
+// Delete item archives through the existing action (D-119); never anything else.
+vi.mock('../api/items-client', () => ({ archiveItem: state.archive }));
 vi.mock('../queries/reference-names', () => ({
   useReferenceNames: () => ({ state: 'ready', names: state.names }),
 }));
@@ -71,6 +74,7 @@ vi.mock('../../confirm/components/ask-confirm-sheet', () => ({
 
 import { OUT_SEARCH_NOTE, OUT_SORT_NOTE, SEARCH_SORT_NOTE } from './item-filters';
 import { SEARCH_DELAY_MS } from './item-search';
+import { DELETE_MESSAGES } from './item-row';
 import { ITEMS_MESSAGES, ItemsView } from './items-view';
 
 const ts = { toMillis: () => 0, seconds: 0, nanoseconds: 0 };
@@ -269,7 +273,7 @@ describe('Ask to confirm from a row (D-111)', () => {
   it('managers: Ask to confirm, then Duplicate; it opens the sheet for that item, focus back on "⋯" first', async () => {
     const { container } = renderView('manager');
     const items = await open('Item 1');
-    expect(items.map((m) => m.textContent)).toEqual(['Ask to confirm', 'Duplicate']);
+    expect(items.map((m) => m.textContent)).toEqual(['Ask to confirm', 'Duplicate', 'Delete item']);
     await expectNoAxeViolations(container);
     fireEvent.click(items[0] as HTMLElement);
     expect(document.activeElement).toBe(moreFor('Item 1'));
@@ -299,8 +303,89 @@ describe('Ask to confirm from a row (D-111)', () => {
     const items = await open('Item 1');
     expect(items.map((m) => m.textContent)).toEqual([
       'Ask to confirmYour trial has ended, so requests are turned off.',
+      `Delete item${DELETE_MESSAGES.readOnly}`,
     ]);
     expect(items[0]?.getAttribute('aria-disabled')).toBe('true');
+    // Delete item off, with why (D-119): choosing it does nothing.
+    expect(items[1]?.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(items[1] as HTMLElement);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(state.archive).not.toHaveBeenCalled();
+  });
+});
+
+describe('Delete item from a row (D-119)', () => {
+  const moreFor = (name: string) =>
+    screen.getByRole('button', { name: `More actions for ${name}` });
+  const choose = async (name: string, label: string) => {
+    fireEvent.click(moreFor(name));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByRole('menuitem', { name: label }));
+  };
+
+  beforeEach(() => {
+    state.archive.mockReset();
+  });
+
+  it('employees never see it', async () => {
+    renderView('employee');
+    fireEvent.click(moreFor('Item 1'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Duplicate']);
+  });
+
+  it('asks first; Cancel leaves the item and returns focus to "⋯"', async () => {
+    const { container } = renderView('manager');
+    await choose('Item 1', 'Delete item');
+    const dialog = screen.getByRole('dialog', { name: 'Delete “Item 1”?' });
+    expect(within(dialog).getByText(DELETE_MESSAGES.body)).toBeTruthy();
+    expect(DELETE_MESSAGES.body).toBe(
+      'This removes the item from your lists. Its history is kept, and a manager can restore it from Archived.',
+    );
+    await expectNoAxeViolations(container);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(moreFor('Item 1'));
+    expect(state.archive).not.toHaveBeenCalled();
+  });
+
+  it('confirmed: archives it (never a hard delete), says so, reads the list again', async () => {
+    state.archive.mockResolvedValue({ status: 'archived' });
+    renderView('manager');
+    const reads = state.retry.mock.calls.length;
+    await choose('Item 1', 'Delete item');
+    const dialog = screen.getByRole('dialog', { name: 'Delete “Item 1”?' });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete item' }));
+      await Promise.resolve();
+    });
+    expect(state.archive).toHaveBeenCalledExactlyOnceWith(C, listed(1).id);
+    const notice = await screen.findByText(DELETE_MESSAGES.done('Item 1'));
+    expect(state.retry.mock.calls.length).toBe(reads + 1);
+    // The row is gone: focus goes to the result.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(document.activeElement).toBe(notice.closest('[tabindex="-1"]'));
+  });
+
+  it('refused: the reason, and the list as it was', async () => {
+    state.archive.mockRejectedValue(new Error('ENTITLEMENT_READ_ONLY [403]'));
+    renderView('manager');
+    const reads = state.retry.mock.calls.length;
+    await choose('Item 1', 'Delete item');
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete item' }),
+      );
+      await Promise.resolve();
+    });
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(state.retry.mock.calls.length).toBe(reads);
   });
 });
 
@@ -457,13 +542,17 @@ describe('states', () => {
     expect(lastUrl()).toBe(`/c/items/?sort=quantity&company=${C}`);
   });
 
-  it('add item for every member; none when changes are off', async () => {
+  it('add item for every member; off with why when changes are off (D-119)', async () => {
     const employee = renderView('employee');
     expect(screen.getAllByRole('link', { name: 'Add item' })).toHaveLength(2);
     employee.unmount();
     const { container } = renderView('manager', entitlement('read_only'));
     expect(screen.queryByRole('link', { name: 'Add item' })).toBeNull();
-    expect(screen.getByRole('alert').textContent).toBe(ITEMS_MESSAGES.readOnly);
+    const off = screen.getByRole('button', { name: 'Add item' });
+    expect(off.matches(':disabled')).toBe(true);
+    expect(document.getElementById(off.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      ITEMS_MESSAGES.readOnly,
+    );
     await expectNoAxeViolations(container);
   });
 });

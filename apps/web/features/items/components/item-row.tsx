@@ -31,7 +31,18 @@ export const ROW_GRID =
  * can write, else shown off with why (archived, or read-only). Employees get no menu where
  * Duplicate isn't offered. The button is outside the link, so tapping the row still opens the
  * item.
+ *
+ * Delete item (D-119), managers, on an active item: archives it through the archive action after
+ * a confirmation (the item and its history are kept; it can be restored from Archived). Off with
+ * why in a read-only company. Never offered to employees, and never a hard delete (FR-INV-08).
+ * An archived row gets nothing new.
  */
+export const DELETE_MESSAGES = {
+  body: 'This removes the item from your lists. Its history is kept, and a manager can restore it from Archived.',
+  readOnly: 'Your trial has ended, so deleting items is turned off.',
+  done: (name: string) => `Deleted “${name}”. A manager can restore it from Archived.`,
+} as const;
+
 export function rowActions({
   companyId,
   id,
@@ -39,6 +50,7 @@ export function rowActions({
   isManager,
   canWrite,
   onAsk,
+  onDelete,
 }: {
   companyId: CompanyId;
   id: string;
@@ -46,6 +58,7 @@ export function rowActions({
   isManager: boolean;
   canWrite: boolean;
   onAsk: () => void;
+  onDelete: () => void;
 }): MenuAction[] {
   const actions: MenuAction[] = [];
   if (isManager) {
@@ -60,6 +73,13 @@ export function rowActions({
   if (active && canWrite) {
     actions.push({ label: 'Duplicate', href: companyHref(companyId, 'newItem', { from: id }) });
   }
+  if (isManager && active) {
+    actions.push(
+      canWrite
+        ? { label: 'Delete item', onSelect: onDelete, tone: 'danger' }
+        : { label: 'Delete item', disabledReason: DELETE_MESSAGES.readOnly },
+    );
+  }
   return actions;
 }
 
@@ -70,6 +90,7 @@ export function ItemRow({
   isManager,
   canWrite,
   onAsk,
+  onDelete,
   linkRef,
 }: {
   companyId: CompanyId;
@@ -80,6 +101,8 @@ export function ItemRow({
   canWrite: boolean;
   /** Ask to confirm about this item (managers, D-111). */
   onAsk: (item: { id: string; name: string }) => void;
+  /** Delete (archive) this item, after a confirmation (managers, D-119). */
+  onDelete: (item: { id: string; name: string }) => void;
   linkRef?: Ref<HTMLAnchorElement>;
 }) {
   const { id, item } = listed;
@@ -95,6 +118,9 @@ export function ItemRow({
     canWrite,
     onAsk: () => {
       onAsk({ id, name: item.name });
+    },
+    onDelete: () => {
+      onDelete({ id, name: item.name });
     },
   });
   const menu = actions.length > 0;

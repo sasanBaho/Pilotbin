@@ -26,6 +26,7 @@ vi.mock('../../company/queries/use-company-name', () => ({
 }));
 
 import { CARD_MESSAGES } from './dashboard-card';
+import { ADD_ITEM_MESSAGES } from '../../items/components/add-item-button';
 import { CHECKS_HEADING } from './inventory-checks';
 import {
   ANNOUNCE_GATHER_MS,
@@ -203,13 +204,39 @@ describe('the stock cards (FR-DASH-01, D-116)', () => {
     await settle();
     expect(screen.getByRole('link', { name: '0 Active items' })).toBeTruthy();
     expect(screen.getByText(DASHBOARD_MESSAGES.noItems)).toBeTruthy();
-    expect(href('Add item')).toBe(`/c/items/new?company=${C}`);
+    // The empty state's, the header's and the phone's round one (D-119): all to Add item.
+    const adds = screen.getAllByRole('link', { name: 'Add item' });
+    expect(adds).toHaveLength(3);
+    for (const add of adds) {
+      expect(add.getAttribute('href')?.replace('/?', '?')).toBe(`/c/items/new?company=${C}`);
+    }
     await expectNoAxeViolations(container);
     cleanup();
     renderView('employee', entitlement('read_only'));
     await settle();
     expect(screen.queryByText(DASHBOARD_MESSAGES.noItems)).toBeNull();
     expect(screen.queryByRole('link', { name: 'Add item' })).toBeNull();
+  });
+
+  it('"Add item" in the header, as on Items (D-119): the same button, off with why when read-only', async () => {
+    renderView('employee');
+    await settle();
+    // Beside the page title, as on Items (the same component).
+    const title = screen.getByRole('heading', { level: 1, name: 'Dashboard' });
+    const row = title.parentElement?.parentElement?.parentElement as HTMLElement;
+    const [desktop, round] = within(row).getAllByRole('link', { name: 'Add item' });
+    expect(round?.className).toMatch(/\bfixed\b.*\blg:hidden\b/);
+    expect(desktop?.className).toMatch(/\bhidden\b.*\blg:inline-flex\b/);
+    expect(desktop?.className).toContain('bg-attention');
+    cleanup();
+    const { container } = renderView('employee', entitlement('read_only'));
+    await settle();
+    const off = screen.getByRole('button', { name: 'Add item' });
+    expect(off.matches(':disabled')).toBe(true);
+    expect(document.getElementById(off.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      ADD_ITEM_MESSAGES.readOnly,
+    );
+    await expectNoAxeViolations(container);
   });
 });
 
