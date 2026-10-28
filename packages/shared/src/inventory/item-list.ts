@@ -267,3 +267,20 @@ export function itemCountWhere(kind: ItemCountKind): WhereClause[] {
   const [spec] = itemQuerySpecs(itemListRequestSchema.parse(ITEM_COUNTS[kind]));
   return spec?.where ?? [];
 }
+
+/**
+ * The dashboard's low-stock list (FR-DASH-02, D-117): the Low stock list in "Lowest stock first"
+ * order, cut to its first 10. The same query shape as that list, so the same index.
+ */
+export const LOW_LIST_SIZE = 10;
+
+export function lowStockListSpec(): ItemQuerySpec {
+  const [spec] = itemQuerySpecs(
+    itemListRequestSchema.parse({ lowStockOnly: true, sort: 'quantity' }),
+  );
+  if (spec === undefined) throw new Error('The low-stock list has no query.');
+  return { ...spec, limit: LOW_LIST_SIZE };
+}
+
+/** The dashboard's recent activity (FR-DASH-03, D-117): the company's latest stock movements. */
+export const RECENT_MOVEMENTS_SIZE = 10;

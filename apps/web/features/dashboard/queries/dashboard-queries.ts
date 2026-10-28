@@ -1,9 +1,22 @@
-import { confirmRequestDocSchema, type CompanyId, type ItemCountKind } from '@pilotbin/shared';
-import { getCountFromServer, getDocs } from 'firebase/firestore';
+import {
+  confirmRequestDocSchema,
+  itemDocSchema,
+  stockMovementDocSchema,
+  type CompanyId,
+  type ItemCountKind,
+  type StockMovementDoc,
+} from '@pilotbin/shared';
+import { doc, getCountFromServer, getDoc, getDocs } from 'firebase/firestore';
 
 import { getDb } from '../../../lib/firebase/client';
 import { memberRequestsApi } from '../../confirm/api/member-requests';
-import { itemCountQuery, openRequestsQuery } from './dashboard-query';
+import type { ListedItem } from '../../items/queries/item-pages';
+import {
+  itemCountQuery,
+  lowStockListQuery,
+  openRequestsQuery,
+  recentMovementsQuery,
+} from './dashboard-query';
 
 export interface OpenRequests {
   count: number;
@@ -28,17 +41,53 @@ async function openRequests(companyId: CompanyId): Promise<OpenRequests> {
   return { count: snapshot.size, soonestDueMs };
 }
 
+/** The low-stock list; a document that doesn't parse is left out. */
+async function lowStockList(companyId: CompanyId): Promise<ListedItem[]> {
+  const snapshot = await getDocs(lowStockListQuery(getDb(), companyId));
+  return snapshot.docs.flatMap((d) => {
+    const parsed = itemDocSchema.safeParse(d.data());
+    return parsed.success ? [{ id: d.id, item: parsed.data }] : [];
+  });
+}
+
+export interface RecentMovement {
+  id: string;
+  movement: StockMovementDoc;
+}
+
+/**
+ * The latest movements. Names come from what each movement stores (`performedByName`,
+ * `itemName`), never from the member list, which employees can't read.
+ */
+async function recentActivity(companyId: CompanyId): Promise<RecentMovement[]> {
+  const snapshot = await getDocs(recentMovementsQuery(getDb(), companyId));
+  return snapshot.docs.flatMap((d) => {
+    const parsed = stockMovementDocSchema.safeParse(d.data());
+    return parsed.success ? [{ id: d.id, movement: parsed.data }] : [];
+  });
+}
+
+/** One item's quantity now (one read): only after the Update dialog met a conflict. */
+async function itemQuantity(companyId: CompanyId, itemId: string): Promise<number> {
+  const snapshot = await getDoc(doc(getDb(), 'companies', companyId, 'items', itemId));
+  return itemDocSchema.parse(snapshot.data()).quantity;
+}
+
 /** The dashboard's reads (component tests replace this module, or Firestore under it). */
 export const dashboardApi = {
   countItems,
   openRequests,
+  lowStockList,
+  recentActivity,
+  itemQuantity,
   /** The banner's own reads (D-111): two `sum(remaining)`, one per audience key. */
   itemsToConfirm: memberRequestsApi.itemsToConfirm,
 };
 
 /**
- * Queries one load of the dashboard issues (D-116; DATABASE_SCHEMA §7): the three item counts
- * and the two to-confirm sums, all aggregations; a manager adds the one open-requests list. The
- * same again each time the page comes back into view. A test holds the page to these numbers.
+ * Queries one load of the dashboard issues (D-116, D-117; DATABASE_SCHEMA §7.1): the three item
+ * counts and the two to-confirm sums (aggregations), the low-stock list and recent activity (10
+ * each at most); a manager adds the one open-requests list. The same again each time the page
+ * comes back into view. A test holds the page to these numbers.
  */
-export const DASHBOARD_QUERIES = { employee: 5, manager: 6 } as const;
+export const DASHBOARD_QUERIES = { employee: 7, manager: 8 } as const;

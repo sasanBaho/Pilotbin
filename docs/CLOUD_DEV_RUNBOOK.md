@@ -807,7 +807,7 @@ pnpm dev:web:cloud
       - the search "pr", whose name branch and SKU branch each find their own item.
 
       Each must return exactly the expected items, in order.
-   5. **Every list shape:** all 52 list shapes the app can ask for (64 queries) run under the real indexes; from §36 also the dashboard's queries (D-116): the three item counts and the two to-confirm sums as the employee and as the manager, and the open-requests list as the manager.
+   5. **Every list shape:** all 52 list shapes the app can ask for (64 queries) run under the real indexes; from §36 also the dashboard's queries (D-116): the three item counts and the two to-confirm sums as the employee and as the manager, and the open-requests list as the manager; from §37 also the low-stock list and recent activity as both (D-117).
    6. **The initial movement:**
       - it exists;
       - the employee and the manager read it;
@@ -1913,3 +1913,28 @@ The dashboard has no menu entry yet: open it by its address, `/c/dashboard/?comp
 ### 36.3 Then tell me
 
 The items check's twenty-six lines, anything from 36.2 that looked wrong, and the console's read numbers if you compared them.
+
+## 37. Home first, the low-stock list and recent activity (D-117)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change.** Both new lists run on indexes that are already READY (the low-stock "Lowest stock first" index, and `createdAt`'s automatic index).
+
+### 37.1 The items check
+
+Run §13.5. Still **twenty-six** lines; line 5 now also runs the low-stock list and recent activity as both users. `index-missing` there: tell me before creating anything.
+
+### 37.2 By hand, on a phone (and once on a desktop)
+
+1. **Sign in:** you land on **Home** (the dashboard), as a manager and as an employee. Pick a company from the company list, and accept an invite: both open Home too.
+2. **The phone bar, as a manager:** Home, Items, Catalog, Activity, More, on one line, nothing scrolling sideways. Tap **More**: Members and Settings open above the bar. Open Settings: More looks current (bold, filled) and, opened again, marks Settings. With VoiceOver or TalkBack: More reads "More, menu button" (or "More, Settings open"); swipe through the menu; Escape (or the back gesture) returns to More.
+3. **As an employee:** Home and Items only.
+4. **Desktop, as a manager:** Home, Items, Catalog, Activity, Members, Settings in the sidebar; no More.
+5. **Low stock:** the 10 lowest low items, lowest first, each with its minimum, "Out" at 0 or below. Tap a row: the item opens. **See all N**: Items with Low stock on, N matching the card. Tap **± Update** on a row: the Update dialog; save; the result is shown, the row and the counts change, and the change is at the top of Recent activity.
+6. **Read-only company** (if you have one): ± Update is greyed, with the reason above the list.
+7. **Recent activity:** the latest changes with who, what, the item, from → to and when; a correction and a confirm answer read as on the item's History. Tap a row: the item opens. A manager sees **See all in Activity**; an employee doesn't.
+8. **Empty states:** a new company says "Nothing is low right now." and "No stock changes yet."
+9. **Dark mode**, and no sideways scrolling.
+10. **Usage tab:** compare a load's reads with DATABASE_SCHEMA §7.1 (7 to 25 for an employee, 8 to 125 for a manager).
+
+### 37.3 Then tell me
+
+The items check's twenty-six lines, and anything from 37.2 that looked wrong.

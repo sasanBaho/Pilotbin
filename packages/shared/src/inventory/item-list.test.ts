@@ -7,6 +7,8 @@ import {
   ITEM_COUNT_KINDS,
   ITEM_PAGE_SIZE,
   itemCountWhere,
+  LOW_LIST_SIZE,
+  lowStockListSpec,
   itemListRequestSchema,
   itemQuerySpecs,
   maxReadsPerPage,
@@ -162,6 +164,24 @@ describe('the dashboard counts (FR-DASH-01, D-116)', () => {
       { field: 'status', op: '==', value: 'active' },
       { field: 'quantity', op: '<=', value: 0 },
     ]);
+  });
+});
+
+describe('the dashboard low-stock list (FR-DASH-02, D-117)', () => {
+  it('active low items, lowest first, the first 10: the Low stock list, cut short', () => {
+    expect(LOW_LIST_SIZE).toBe(10);
+    expect(lowStockListSpec()).toEqual({
+      branch: 'list',
+      where: [
+        { field: 'status', op: '==', value: 'active' },
+        { field: 'lowStock', op: '==', value: true },
+      ],
+      orderBy: [
+        { field: 'quantity', direction: 'asc' },
+        { field: '__name__', direction: 'asc' },
+      ],
+      limit: 10,
+    });
   });
 });
 

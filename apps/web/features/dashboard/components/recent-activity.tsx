@@ -1,0 +1,107 @@
+'use client';
+
+import { formatQuantity, type CompanyId, type StockMovementDoc } from '@pilotbin/shared';
+import Link from 'next/link';
+
+import { formatDateTime } from '../../../lib/format/dates';
+import { companyHref } from '../../../lib/routes/company-href';
+import { describeMovement } from '../../items/history/describe-movement';
+import type { RecentMovement } from '../queries/dashboard-queries';
+import type { CardState } from '../queries/use-card-value';
+import { CARD_MESSAGES } from './dashboard-card';
+
+export const RECENT_MESSAGES = {
+  empty: 'No stock changes yet.',
+  loading: 'Loading recent activity…',
+  seeAll: 'See all in Activity',
+} as const;
+
+const qty = (n: number) => formatQuantity(n, 3);
+
+/** Where the stock went: "14 → 11 box", or "Started at 12 box" for a new item. */
+export function fromTo(m: StockMovementDoc): string {
+  if (m.source.type === 'initial') return `Started at ${qty(m.newQuantity)} ${m.unit}`;
+  return `${qty(m.previousQuantity)} → ${qty(m.newQuantity)} ${m.unit}`;
+}
+
+/**
+ * Recent activity (FR-DASH-03, D-117): the company's latest 10 stock changes, newest first, in
+ * History's words (the same describer, so corrections and confirm answers read alike): who, what,
+ * then the item, from and to, and when. Names are the ones each movement stores, never the
+ * member list (employees can't read it). Each row opens the item. Managers get "See all in
+ * Activity"; employees don't (Activity is managers only).
+ */
+export function RecentActivity({
+  companyId,
+  state,
+  onRetry,
+  isManager,
+  timeZone,
+}: {
+  companyId: CompanyId;
+  state: CardState<RecentMovement[]>;
+  onRetry: () => void;
+  isManager: boolean;
+  timeZone: string | null;
+}) {
+  return (
+    <section aria-labelledby="dashboard-recent" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="dashboard-recent" className="text-lg font-bold text-fg">
+          Recent activity
+        </h2>
+        {isManager ? (
+          <Link
+            href={companyHref(companyId, 'activity')}
+            className="inline-flex min-h-11 items-center rounded-control px-2 font-semibold text-link hover:bg-surface-sunken"
+          >
+            {RECENT_MESSAGES.seeAll}
+          </Link>
+        ) : null}
+      </div>
+      {state.status === 'loading' ? (
+        <p className="text-fg-muted">{RECENT_MESSAGES.loading}</p>
+      ) : state.status === 'error' ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-fg-muted">{CARD_MESSAGES.failed}</p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="min-h-11 rounded-control border border-border-strong bg-surface px-3 text-sm font-semibold text-fg hover:bg-surface-sunken"
+          >
+            {CARD_MESSAGES.retry} <span className="sr-only">(Recent activity)</span>
+          </button>
+        </div>
+      ) : state.value.length === 0 ? (
+        <p className="rounded-card border border-dashed border-border-strong bg-surface p-4 text-fg">
+          {RECENT_MESSAGES.empty}
+        </p>
+      ) : (
+        <ul
+          aria-label="Recent stock changes"
+          className="flex flex-col divide-y divide-border rounded-card border border-border bg-surface"
+        >
+          {state.value.map(({ id, movement }) => {
+            const { actor, text } = describeMovement(movement, { timeZone });
+            return (
+              <li key={id} className="p-1.5">
+                <Link
+                  href={companyHref(companyId, 'item', { item: movement.itemId })}
+                  className="flex min-h-11 flex-col justify-center gap-0.5 rounded-control px-2 py-1.5 hover:bg-surface-sunken"
+                >
+                  <span className="text-fg">
+                    <strong className="font-semibold">{actor}</strong> {text}
+                  </span>
+                  <span className="text-sm text-fg-muted">
+                    {movement.itemName} · {fromTo(movement)} ·{' '}
+                    {formatDateTime(movement.createdAt.toMillis(), timeZone)}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}

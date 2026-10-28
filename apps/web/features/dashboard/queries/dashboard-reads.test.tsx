@@ -1,6 +1,8 @@
 import {
   CONFIRM_REQUEST_MAX_OPEN,
   ITEM_COUNT_KINDS,
+  LOW_LIST_SIZE,
+  RECENT_MOVEMENTS_SIZE,
   itemCountWhere,
   itemQuerySpecs,
 } from '@pilotbin/shared';
@@ -18,6 +20,7 @@ interface Recorded {
   path: string;
   where: Array<[string, string, unknown]>;
   limit: number | null;
+  order?: Array<[string, string]>;
 }
 const fs = vi.hoisted(() => ({ reads: [] as Recorded[], listed: [] as unknown[] }));
 
@@ -34,20 +37,34 @@ vi.mock('firebase/firestore', () => {
     path: string;
     where: Array<[string, string, unknown]>;
     limit: number | null;
+    order: Array<[string, string]>;
   }
-  type Part = { where?: [string, string, unknown]; limit?: number };
+  type Part = { where?: [string, string, unknown]; limit?: number; order?: [string, string] };
   const record = (kind: Recorded['kind'], q: Q) => {
-    fs.reads.push({ kind, path: q.path, where: q.where, limit: q.limit });
+    fs.reads.push({
+      kind,
+      path: q.path,
+      where: q.where,
+      limit: q.limit,
+      ...(kind === 'list' ? { order: q.order } : {}),
+    });
   };
   return {
     collection: (_db: unknown, ...path: string[]): Q => ({
       path: path.join('/'),
       where: [],
       limit: null,
+      order: [],
     }),
-    doc: (_db: unknown, ...path: string[]): Q => ({ path: path.join('/'), where: [], limit: null }),
+    doc: (_db: unknown, ...path: string[]): Q => ({
+      path: path.join('/'),
+      where: [],
+      limit: null,
+      order: [],
+    }),
     where: (field: string, op: string, value: unknown): Part => ({ where: [field, op, value] }),
-    orderBy: () => ({}),
+    orderBy: (field: string, direction: string): Part => ({ order: [field, direction] }),
+    startAfter: () => ({}),
     limit: (n: number): Part => ({ limit: n }),
     documentId: () => '__name__',
     sum: (field: string) => ({ sum: field }),
@@ -55,6 +72,7 @@ vi.mock('firebase/firestore', () => {
       path: base.path,
       where: [...base.where, ...parts.flatMap((p) => (p.where === undefined ? [] : [p.where]))],
       limit: parts.reduce<number | null>((n, p) => p.limit ?? n, base.limit),
+      order: [...base.order, ...parts.flatMap((p) => (p.order === undefined ? [] : [p.order]))],
     }),
     getCountFromServer: (q: Q) => {
       record('count', q);
@@ -149,16 +167,56 @@ describe('the dashboard read budget (D-116)', () => {
 
   it('a manager adds one list of the open requests, bounded by the open cap', async () => {
     await load('manager');
-    const lists = fs.reads.filter((r) => r.kind === 'list');
+    const lists = fs.reads.filter((r) => r.kind === 'list' && r.path.endsWith('/confirmRequests'));
     expect(lists).toEqual([
       {
         kind: 'list',
         path: `companies/${C}/confirmRequests`,
         where: [['status', '==', 'open']],
         limit: CONFIRM_REQUEST_MAX_OPEN,
+        order: [['createdAt', 'desc']],
       },
     ]);
   });
+
+  it.each(['employee', 'manager'] as const)(
+    'as %s: the low-stock list and recent activity, 10 each at most, in order',
+    async (role) => {
+      await load(role);
+      const lists = fs.reads.filter(
+        (r) => r.kind === 'list' && !r.path.endsWith('/confirmRequests'),
+      );
+      expect(lists).toEqual([
+        {
+          kind: 'list',
+          path: `companies/${C}/items`,
+          where: [
+            ['status', '==', 'active'],
+            ['lowStock', '==', true],
+          ],
+          limit: LOW_LIST_SIZE,
+          order: [
+            ['quantity', 'asc'],
+            ['__name__', 'asc'],
+          ],
+        },
+        {
+          kind: 'list',
+          path: `companies/${C}/stockMovements`,
+          where: [],
+          limit: RECENT_MOVEMENTS_SIZE,
+          order: [
+            ['createdAt', 'desc'],
+            ['__name__', 'desc'],
+          ],
+        },
+      ]);
+      expect(LOW_LIST_SIZE).toBe(10);
+      expect(RECENT_MOVEMENTS_SIZE).toBe(10);
+      // Names come from the movements: the member list is never read.
+      expect(fs.reads.some((r) => r.path.includes('/members'))).toBe(false);
+    },
+  );
 
   it('coming back into view costs one load again, no more', async () => {
     await load('manager');

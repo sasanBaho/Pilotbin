@@ -163,7 +163,7 @@ describe.each(Object.entries(DEVICES))(
       else await target.click();
     };
     const card = (page: Page, accessibleName: string | RegExp) =>
-      page.getByRole('link', { name: accessibleName });
+      page.getByRole('link', { name: accessibleName, exact: typeof accessibleName === 'string' });
     const height = async (target: Locator) => (await target.boundingBox())?.height ?? 0;
 
     it('a manager and an employee read the counts; each card opens its list', async () => {
@@ -185,6 +185,9 @@ describe.each(Object.entries(DEVICES))(
       await manager.goto(dashboard);
       await card(manager, '0 Active items').waitFor();
       await manager.getByText('No items yet.').waitFor();
+      // The lists' empty states (D-117).
+      await manager.getByText('Nothing is low right now.').waitFor();
+      await manager.getByText('No stock changes yet.').waitFor();
       await card(manager, '0 Items to confirm').waitFor();
       await card(manager, '0 Open requests').waitFor();
       await checkAndShoot(manager, 'empty');
@@ -213,7 +216,37 @@ describe.each(Object.entries(DEVICES))(
       } else {
         expect(new Set([a?.y, l?.y, o?.y]).size).toBe(1);
       }
+      // The low-stock list (D-117): lowest first, "Out" at 0, See all with the card's number.
+      const low = manager.getByRole('list', { name: 'Low-stock items' });
+      expect(await low.getByRole('listitem').allInnerTexts()).toEqual([
+        expect.stringMatching(
+          /^Black ink\s+0 each · minimum 3 each\s+Out\s+±\s+Update\s+Black ink$/,
+        ),
+        expect.stringMatching(/^Cyan ink\s+2 each · minimum 5 each\s+±\s+Update\s+Cyan ink$/),
+      ]);
+      for (const row of await low.getByRole('link').all()) {
+        expect(await height(row)).toBeGreaterThanOrEqual(44);
+      }
+      await manager.getByRole('link', { name: 'See all 2 low-stock items' }).waitFor();
+      await manager.getByRole('link', { name: 'See all in Activity' }).waitFor();
       await checkAndShoot(manager, 'manager');
+
+      // ± Update from the list: the item page's dialog; the result said; the list and recent
+      // activity read again.
+      await tap(manager.getByRole('button', { name: 'Update Cyan ink' }));
+      const dialog = manager.getByRole('dialog', { name: 'Update stock' });
+      await dialog.waitFor();
+      expect(await dialog.getByLabel('Quantity').inputValue()).toBe('2');
+      await checkAndShoot(manager, 'update-dialog');
+      await tap(dialog.getByRole('button', { name: 'One less' }));
+      await tap(dialog.getByRole('button', { name: 'Save' }));
+      await manager.getByRole('status').filter({ hasText: 'Now 1 each' }).waitFor();
+      await low.getByText('1 each · minimum 5 each').waitFor();
+      const recent = manager.getByRole('list', { name: 'Recent stock changes' });
+      await recent.getByText('Morgan Manager used 1 each of “Cyan ink”').waitFor();
+      expect(await recent.getByRole('link').first().getAttribute('href')).toContain(
+        'item=dashLowAAAAAAAAAAAA1',
+      );
 
       // Each card opens its list, with as many rows as it says.
       await tap(card(manager, '2 Low-stock items'));
@@ -262,8 +295,61 @@ describe.each(Object.entries(DEVICES))(
       await card(employee, '4 Active items').waitFor();
       await card(employee, '2 Items to confirm').waitFor();
       expect(await employee.getByText(/Open request/).count()).toBe(0);
+      // Recent activity with the manager's name from the movement; no See all for employees.
+      await employee
+        .getByRole('list', { name: 'Recent stock changes' })
+        .getByText('Morgan Manager used 1 each of “Cyan ink”')
+        .waitFor();
+      expect(await employee.getByRole('link', { name: 'See all in Activity' }).count()).toBe(0);
       expect(await employee.getByRole('status').filter({ hasText: /\S/ }).count()).toBe(0);
       await checkAndShoot(employee, 'employee');
+
+      // The navigation (D-117): Home first and current. On phones a manager's bar holds Home,
+      // Items, Catalog, Activity and More; More opens Members and Settings, and shows when one
+      // of them is open. Desktop: all six inline.
+      const bar = manager.getByRole('navigation', { name: 'Company' });
+      await manager.goto(dashboard);
+      expect(await bar.getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBe(
+        'page',
+      );
+      if (name === 'phone') {
+        expect(await bar.getByRole('link').allInnerTexts()).toEqual([
+          'Home',
+          'Items',
+          'Catalog',
+          'Activity',
+        ]);
+        const more = bar.getByRole('button', { name: 'More' });
+        expect(await height(more)).toBeGreaterThanOrEqual(44);
+        await checkAndShoot(manager, 'bar-closed');
+        await tap(more);
+        const menu = manager.getByRole('menu', { name: 'More' });
+        expect(await menu.getByRole('menuitem').allInnerTexts()).toEqual(['Members', 'Settings']);
+        for (const item of await menu.getByRole('menuitem').all()) {
+          expect(await height(item)).toBeGreaterThanOrEqual(44);
+        }
+        await checkAndShoot(manager, 'bar-more-open');
+        await tap(menu.getByRole('menuitem', { name: 'Settings' }));
+        await manager.getByRole('heading', { level: 1, name: 'Settings' }).waitFor();
+        const current = bar.getByRole('button', { name: 'More, Settings open' });
+        await current.waitFor();
+        await tap(current);
+        expect(
+          await manager.getByRole('menuitem', { name: 'Settings' }).getAttribute('aria-current'),
+        ).toBe('page');
+        await checkAndShoot(manager, 'bar-settings');
+        await manager.keyboard.press('Escape');
+      } else {
+        expect(await bar.getByRole('link').allInnerTexts()).toEqual([
+          'Home',
+          'Items',
+          'Catalog',
+          'Activity',
+          'Members',
+          'Settings',
+        ]);
+        expect(await bar.getByRole('button', { name: /^More/ }).isVisible()).toBe(false);
+      }
 
       // A change, read again when the page comes back into view, is said politely.
       await asAdmin(env, async (db) => {

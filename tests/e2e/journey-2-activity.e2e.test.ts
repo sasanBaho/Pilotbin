@@ -16,7 +16,13 @@ import {
   REPO_ROOT,
 } from '../support/emulators';
 import { guardNetwork, launchChrome, VIEWPORTS } from './support/browser';
-import { axeViolations, inviteAndAccept, managerWithCompany, pageWidths } from './support/journey';
+import {
+  axeViolations,
+  inviteAndAccept,
+  managerWithCompany,
+  pageWidths,
+  openSection,
+} from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
@@ -98,7 +104,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (activity) on %s', (name, vi
     const invitee = `pat-${name}@example.com`;
 
     // Rename, and allow negative stock.
-    await nav(manager).getByRole('link', { name: 'Settings' }).click();
+    await openSection(manager, 'Settings');
     const profile = manager.getByRole('region', { name: 'Company profile' });
     await profile.getByLabel('Company name').fill('Harbour Supply Co');
     await profile.getByRole('button', { name: 'Save' }).click();
@@ -109,7 +115,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (activity) on %s', (name, vi
     await stock.getByText('Saved.').waitFor();
 
     // Invite, then revoke.
-    await nav(manager).getByRole('link', { name: 'Members' }).click();
+    await openSection(manager, 'Members');
     await manager.getByLabel('Email').fill(invitee);
     await manager.getByRole('button', { name: 'Create invite link' }).click();
     await manager.getByRole('button', { name: 'Copy link' }).click();
@@ -202,12 +208,12 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (activity) on %s', (name, vi
       `boss-${name}@example.com`,
       'Notice Co',
     );
-    await nav(manager).getByRole('link', { name: 'Members' }).click();
+    await openSection(manager, 'Members');
     const employee = await newPage();
     await inviteAndAccept(manager, employee, `staff-${name}@example.com`, 'Sam Staff');
     await employee.getByRole('link', { name: /^Open / }).click();
     await nav(employee).getByRole('link', { name: 'Items' }).waitFor();
-    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual(['Items']);
+    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual(['Home', 'Items']);
 
     await employee.goto(`${site.url}/c/activity/?company=${companyId}`);
     await employee.getByText('Only managers can see the activity log.').waitFor();

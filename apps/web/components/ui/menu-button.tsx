@@ -15,7 +15,11 @@ import {
 import { Icon } from './icons';
 
 export type MenuAction =
-  | { label: string; href: string }
+  /**
+   * `current`: the page it opens is the one on show; `fullLoad`: a plain link that loads the page,
+   * like the navigation's own entries (the phone bar's More, D-117).
+   */
+  | { label: string; href: string; current?: boolean; fullLoad?: boolean }
   | { label: string; onSelect: () => void; tone?: 'danger' }
   /** Shown but off, with why under it (a read-only company, D-109); choosing it does nothing. */
   | { label: string; disabledReason: string };
@@ -30,7 +34,8 @@ export type MenuAction =
  * With `text`, the button shows that word (a small text button, like the item page's "Photo",
  * D-099) instead of "⋯"; its accessible name still starts with it. `align` puts the menu under
  * the button's start or end edge. With `face`, the button shows that instead (the account menu's
- * initials, D-105), styled by `faceClassName`.
+ * initials, D-105), styled by `faceClassName`. `placement="above"` opens the menu over the button
+ * (the phone bar's More, D-117); a link item that is `current` carries `aria-current="page"`.
  */
 export function MenuButton({
   label,
@@ -43,6 +48,7 @@ export function MenuButton({
   buttonRef,
   face,
   faceClassName,
+  placement = 'below',
 }: {
   label: string;
   actions: readonly MenuAction[];
@@ -55,6 +61,7 @@ export function MenuButton({
   /** What the button shows, instead of "⋯" or `text`; its accessible name stays `label`. */
   face?: ReactNode;
   faceClassName?: string;
+  placement?: 'below' | 'above';
 }) {
   const [open, setOpen] = useState(false);
   const [first, setFirst] = useState<'first' | 'last'>('first');
@@ -158,7 +165,7 @@ export function MenuButton({
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKey}
-          className={`absolute top-full ${align === 'end' ? 'right-0' : 'left-0'} z-20 mt-1 flex min-w-44 flex-col rounded-control border border-border bg-surface p-1 shadow-lg`}
+          className={`absolute ${placement === 'above' ? 'bottom-full mb-1' : 'top-full mt-1'} ${align === 'end' ? 'right-0' : 'left-0'} z-20 flex min-w-44 flex-col rounded-control border border-border bg-surface p-1 shadow-lg`}
         >
           {actions.map((action, index) =>
             'disabledReason' in action ? (
@@ -179,21 +186,41 @@ export function MenuButton({
                 </span>
               </div>
             ) : 'href' in action ? (
-              <Link
-                key={action.label}
-                ref={(element) => {
-                  items.current[index] = element;
-                }}
-                role="menuitem"
-                tabIndex={-1}
-                href={action.href}
-                onClick={() => {
-                  setOpen(false);
-                }}
-                className={itemClass(false)}
-              >
-                {action.label}
-              </Link>
+              action.fullLoad === true ? (
+                <a
+                  key={action.label}
+                  ref={(element) => {
+                    items.current[index] = element;
+                  }}
+                  role="menuitem"
+                  tabIndex={-1}
+                  href={action.href}
+                  aria-current={action.current === true ? 'page' : undefined}
+                  onClick={() => {
+                    setOpen(false);
+                  }}
+                  className={`${itemClass(false)} ${action.current === true ? 'bg-tint font-bold text-tint-fg' : ''}`}
+                >
+                  {action.label}
+                </a>
+              ) : (
+                <Link
+                  key={action.label}
+                  ref={(element) => {
+                    items.current[index] = element;
+                  }}
+                  role="menuitem"
+                  tabIndex={-1}
+                  href={action.href}
+                  aria-current={action.current === true ? 'page' : undefined}
+                  onClick={() => {
+                    setOpen(false);
+                  }}
+                  className={`${itemClass(false)} ${action.current === true ? 'bg-tint font-bold text-tint-fg' : ''}`}
+                >
+                  {action.label}
+                </Link>
+              )
             ) : (
               <button
                 key={action.label}

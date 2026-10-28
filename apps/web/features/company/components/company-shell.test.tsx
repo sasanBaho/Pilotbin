@@ -162,57 +162,98 @@ describe('the header (D-105)', () => {
   });
 });
 
-describe('company navigation (D-068 decision 11)', () => {
-  it('links Items and Members for this company, marking the current page (D-079)', async () => {
-    state.pathname = '/c/members/';
+describe('company navigation (D-068 decision 11, D-117)', () => {
+  const nav = () => screen.getByRole('navigation', { name: 'Company' });
+  const linkTexts = () =>
+    within(nav())
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+
+  it('Home first, the dashboard, current on it; Items next (D-117, superseding D-079)', async () => {
     const { container } = renderShell();
-    const nav = screen.getByRole('navigation', { name: 'Company' });
-    expect(within(nav).getByRole('link', { name: 'Items' }).getAttribute('href')).toBe(
+    const home = within(nav()).getByRole('link', { name: 'Home' });
+    expect(home.getAttribute('href')).toBe(`/c/dashboard/?company=${C}`);
+    expect(home.getAttribute('aria-current')).toBe('page');
+    expect(within(nav()).getByRole('link', { name: 'Items' }).getAttribute('href')).toBe(
       `/c/items/?company=${C}`,
     );
-    const members = within(nav).getByRole('link', { name: 'Members' });
-    expect(members.getAttribute('href')).toBe(`/c/members/?company=${C}`);
-    expect(members.getAttribute('aria-current')).toBe('page');
-    expect(
-      within(nav).getByRole('link', { name: 'Items' }).getAttribute('aria-current'),
-    ).toBeNull();
-    // No Dashboard link until Phase 5 (D-079).
-    expect(within(nav).queryByRole('link', { name: 'Dashboard' })).toBeNull();
+    expect(linkTexts()[0]).toBe('Home');
+    // Nothing in More is open: it says just "More".
+    expect(within(nav()).getByRole('button', { name: 'More' })).toBeTruthy();
     await screen.findByText('entitlement: ready');
     await expectNoAxeViolations(container);
   });
-  it('Catalog, Settings, Activity and Members are linked for managers only (D-096); Settings is current on its page', async () => {
-    state.pathname = '/c/settings/';
-    const manager = renderShell('manager');
-    const settings = within(screen.getByRole('navigation', { name: 'Company' })).getByRole('link', {
-      name: 'Settings',
-    });
-    expect(settings.getAttribute('href')).toBe(`/c/settings/?company=${C}`);
-    expect(settings.getAttribute('aria-current')).toBe('page');
-    const managerNav = screen.getByRole('navigation', { name: 'Company' });
+
+  it('managers: all six inline from 1024 px; on phones Members and Settings are in More', async () => {
+    renderShell('manager');
+    expect(linkTexts()).toEqual(['Home', 'Items', 'Catalog', 'Activity', 'Members', 'Settings']);
+    for (const name of ['Members', 'Settings']) {
+      expect(within(nav()).getByRole('link', { name }).closest('li')?.className).toBe(
+        'hidden lg:block',
+      );
+    }
+    for (const name of ['Home', 'Items', 'Catalog', 'Activity']) {
+      expect(within(nav()).getByRole('link', { name }).closest('li')?.className).not.toMatch(
+        /hidden/,
+      );
+    }
+    const more = within(nav()).getByRole('button', { name: 'More' });
+    expect(more.closest('li')?.className).toMatch(/lg:hidden/);
+    expect(more.className).toMatch(/min-h-14/);
+    fireEvent.click(more);
+    const menu = screen.getByRole('menu', { name: 'More' });
     expect(
-      within(managerNav)
-        .getAllByRole('link')
-        .map((link) => link.textContent),
-    ).toEqual(['Items', 'Catalog', 'Activity', 'Members', 'Settings']);
-    expect(within(managerNav).getByRole('link', { name: 'Catalog' }).getAttribute('href')).toBe(
-      `/c/catalog/?company=${C}`,
+      within(menu)
+        .getAllByRole('menuitem')
+        // Plain links that load the page, like the inline entries (Next's Link would drop the slash).
+        .map((item) => [item.textContent, item.getAttribute('href')]),
+    ).toEqual([
+      ['Members', `/c/members/?company=${C}`],
+      ['Settings', `/c/settings/?company=${C}`],
+    ]);
+    await screen.findByText('entitlement: ready');
+  });
+
+  it.each([
+    ['/c/members/', 'Members'],
+    ['/c/settings/', 'Settings'],
+  ])('on %s, More shows it is open, and the menu marks the page', async (path, label) => {
+    state.pathname = path;
+    const { container } = renderShell('manager');
+    const more = within(nav()).getByRole('button', { name: `More, ${label} open` });
+    expect(more.className).toMatch(/font-bold/);
+    // Its pill fills like a current tab's tile.
+    expect(more.querySelector('span')?.className).toMatch(/bg-primary/);
+    expect(within(nav()).getByRole('link', { name: label }).getAttribute('aria-current')).toBe(
+      'page',
     );
-    expect(within(managerNav).getByRole('link', { name: 'Activity' }).getAttribute('href')).toBe(
-      `/c/activity/?company=${C}`,
+    fireEvent.click(more);
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
+    expect(items.map((item) => item.getAttribute('aria-current'))).toEqual(
+      label === 'Members' ? ['page', null] : [null, 'page'],
     );
     await screen.findByText('entitlement: ready');
-    manager.unmount();
+    await expectNoAxeViolations(container);
+  });
 
+  it('More by keyboard: as the menu button (arrows, Escape back to it)', async () => {
+    renderShell('manager');
+    const more = within(nav()).getByRole('button', { name: 'More' });
+    fireEvent.keyDown(more, { key: 'ArrowDown' });
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(more);
+    await screen.findByText('entitlement: ready');
+  });
+
+  it('employees: Home and Items only, and no More', async () => {
     renderShell('employee');
-    const nav = screen.getByRole('navigation', { name: 'Company' });
-    expect(within(nav).queryByRole('link', { name: 'Settings' })).toBeNull();
-    expect(
-      within(nav)
-        .getAllByRole('link')
-        .map((link) => link.textContent),
-    ).toEqual(['Items']);
-    expect(within(nav).queryByRole('link', { name: 'Members' })).toBeNull();
+    expect(linkTexts()).toEqual(['Home', 'Items']);
+    expect(within(nav()).queryByRole('button', { name: /^More/ })).toBeNull();
     await screen.findByText('entitlement: ready');
   });
 });

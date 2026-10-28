@@ -16,7 +16,13 @@ import {
   REPO_ROOT,
 } from '../support/emulators';
 import { guardNetwork, launchChrome, VIEWPORTS } from './support/browser';
-import { axeViolations, inviteAndAccept, managerWithCompany, pageWidths } from './support/journey';
+import {
+  axeViolations,
+  inviteAndAccept,
+  managerWithCompany,
+  openSection,
+  pageWidths,
+} from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
@@ -202,7 +208,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (catalog) on %s', (name, vie
     expect(text.replace(/[^0-9]/g, '')).not.toContain('6475550187');
 
     // An employee: no Catalog link; the page itself shows only the notice.
-    await nav(manager).getByRole('link', { name: 'Members' }).click();
+    await openSection(manager, 'Members');
     const employee = await newPage();
     await inviteAndAccept(manager, employee, `catalog-staff-${name}@example.com`, 'Sky Staff');
     await employee.getByRole('link', { name: /^Open / }).click();

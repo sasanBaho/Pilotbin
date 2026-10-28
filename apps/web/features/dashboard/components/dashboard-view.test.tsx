@@ -5,12 +5,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { expectNoAxeViolations } from '../../../test-support/axe';
 import { CompanyContext } from '../../company/company-context';
 import { EntitlementContext, type EntitlementState } from '../../company/entitlement-context';
-import type { OpenRequests } from '../queries/dashboard-queries';
+import type { ListedItem } from '../../items/queries/item-pages';
+import type { OpenRequests, RecentMovement } from '../queries/dashboard-queries';
 
 const api = vi.hoisted(() => ({
   countItems: vi.fn<(companyId: string, kind: ItemCountKind) => Promise<number>>(),
   itemsToConfirm: vi.fn<(companyId: string, uid: string) => Promise<number>>(),
   openRequests: vi.fn<(companyId: string) => Promise<OpenRequests>>(),
+  lowStockList: vi.fn<(companyId: string) => Promise<ListedItem[]>>(),
+  recentActivity: vi.fn<(companyId: string) => Promise<RecentMovement[]>>(),
+  itemQuantity: vi.fn<(companyId: string, itemId: string) => Promise<number>>(),
 }));
 vi.mock('../queries/dashboard-queries', () => ({ dashboardApi: api }));
 vi.mock('../../auth/auth-provider', () => ({
@@ -60,7 +64,12 @@ const comeBack = async () => {
   document.dispatchEvent(new Event('visibilitychange'));
   await settle();
 };
-const live = () => screen.getByRole('status');
+/** The page's polite region (the Update result has its own). */
+const live = () => {
+  const region = screen.getAllByRole('status').find((e) => e.classList.contains('sr-only'));
+  if (region === undefined) throw new Error('no live region');
+  return region;
+};
 /** Waits out the gathering of changes into one announcement. */
 const gathered = () =>
   act(async () => {
@@ -74,6 +83,10 @@ beforeEach(() => {
   api.countItems.mockReset();
   api.itemsToConfirm.mockReset();
   api.openRequests.mockReset();
+  api.lowStockList.mockReset();
+  api.recentActivity.mockReset();
+  api.lowStockList.mockResolvedValue([]);
+  api.recentActivity.mockResolvedValue([]);
   api.countItems.mockImplementation((_c, kind) => Promise.resolve(COUNTS[kind]));
   api.itemsToConfirm.mockResolvedValue(4);
   api.openRequests.mockResolvedValue({ count: 2, soonestDueMs: Date.now() + 3 * DAY });

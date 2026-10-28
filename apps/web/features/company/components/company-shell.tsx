@@ -1,9 +1,11 @@
 'use client';
 
+import { MoreHorizontal } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 
-import { SectionTile, type Section } from '../../../components/ui/icons';
+import { Icon, SectionTile, type Section } from '../../../components/ui/icons';
+import { MenuButton } from '../../../components/ui/menu-button';
 import { BrandMark } from '../../../components/ui/page-frame';
 import { ROUTES } from '../../../lib/routes/app-routes';
 import {
@@ -22,22 +24,34 @@ import { BlockedScreen } from './blocked-screen';
 import { TrialBanner } from './trial-banner';
 
 /**
- * Items first and the landing page (D-079); Catalog, Activity, Members and Settings for managers
- * only (D-068 decision 11, D-069 decision 10, D-073, D-096); the pages and the server check again. Five
- * entries at most, for the phone bar. The Dashboard keeps its address but has no link until
- * Phase 5.
+ * Home (the dashboard) first and the landing page for every role (D-117, superseding D-079's Items
+ * first), then Items; Catalog, Activity, Members and Settings for managers only (D-068 decision
+ * 11, D-069 decision 10, D-073, D-096); the pages and the server check again. On phones the bar
+ * holds at most five: a manager's Members and Settings move into More (`inMore`).
  */
-const NAV: Array<{ page: CompanyPage; label: string; section: Section; managersOnly?: true }> = [
+const NAV: Array<{
+  page: CompanyPage;
+  label: string;
+  section: Section;
+  managersOnly?: true;
+  inMore?: true;
+}> = [
+  { page: 'dashboard', label: 'Home', section: 'home' },
   { page: 'items', label: 'Items', section: 'items' },
   { page: 'catalog', label: 'Catalog', section: 'catalog', managersOnly: true },
   { page: 'activity', label: 'Activity', section: 'activity', managersOnly: true },
-  { page: 'members', label: 'Members', section: 'members', managersOnly: true },
-  { page: 'settings', label: 'Settings', section: 'settings', managersOnly: true },
+  { page: 'members', label: 'Members', section: 'members', managersOnly: true, inMore: true },
+  { page: 'settings', label: 'Settings', section: 'settings', managersOnly: true, inMore: true },
 ];
 
 /** Items is current on the list and on every item page. */
 const isCurrent = (pathname: string | null, page: CompanyPage) =>
   page === 'items' ? isWithinCompanyPage(pathname, page) : isCompanyPage(pathname, page);
+
+const entryClass = (current: boolean) =>
+  `flex min-h-14 flex-col items-center justify-center gap-1 rounded-card px-1 text-xs lg:min-h-13 lg:flex-row lg:justify-start lg:gap-3 lg:px-2.5 lg:text-[15px] ${
+    current ? 'font-bold text-tint-fg lg:bg-tint' : 'font-medium text-fg hover:bg-surface-sunken'
+  }`;
 
 /** Where a page may put header content (the item search, D-079); hidden while empty. */
 export const HEADER_SLOT_ID = 'company-header-slot';
@@ -65,6 +79,8 @@ export function CompanyShell({ children }: { children: ReactNode }) {
   const onMembers = role === 'manager' && isCompanyPage(pathname, 'members');
 
   const items = NAV.filter((item) => role === 'manager' || item.managersOnly !== true);
+  const more = items.filter((item) => item.inMore === true);
+  const moreCurrent = more.find((item) => isCurrent(pathname, item.page));
 
   return (
     <EntitlementContext value={entitlement}>
@@ -88,18 +104,18 @@ export function CompanyShell({ children }: { children: ReactNode }) {
             className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface px-1.5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:static lg:w-60 lg:flex-none lg:border-t-0 lg:border-r lg:px-3.5 lg:py-5"
           >
             <ul className="flex justify-around lg:flex-col lg:justify-start lg:gap-1.5">
-              {items.map(({ page, label, section }) => {
+              {items.map(({ page, label, section, inMore }) => {
                 const current = isCurrent(pathname, page);
                 return (
-                  <li key={page} className="flex-1 lg:flex-none">
+                  // In More on phones; inline from 1024 px.
+                  <li
+                    key={page}
+                    className={inMore ? 'hidden lg:block' : 'min-w-0 flex-1 lg:flex-none'}
+                  >
                     <a
                       href={companyHref(companyId, page)}
                       aria-current={current ? 'page' : undefined}
-                      className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-card px-1 text-xs lg:min-h-13 lg:flex-row lg:justify-start lg:gap-3 lg:px-2.5 lg:text-[15px] ${
-                        current
-                          ? 'font-bold text-tint-fg lg:bg-tint'
-                          : 'font-medium text-fg hover:bg-surface-sunken'
-                      }`}
+                      className={entryClass(current)}
                     >
                       <SectionTile
                         section={section}
@@ -111,6 +127,37 @@ export function CompanyShell({ children }: { children: ReactNode }) {
                   </li>
                 );
               })}
+              {more.length > 0 ? (
+                <li className="min-w-0 flex-1 lg:hidden">
+                  <MenuButton
+                    label={moreCurrent === undefined ? 'More' : `More, ${moreCurrent.label} open`}
+                    placement="above"
+                    className="relative flex"
+                    faceClassName={`w-full ${entryClass(moreCurrent !== undefined)}`}
+                    face={
+                      <>
+                        <span
+                          className={`grid h-7 w-11 place-items-center rounded-full ${
+                            moreCurrent !== undefined
+                              ? 'bg-primary text-on-primary'
+                              : 'bg-surface-sunken'
+                          }`}
+                        >
+                          <Icon icon={MoreHorizontal} className="size-5" />
+                        </span>
+                        More
+                      </>
+                    }
+                    actions={more.map(({ page, label }) => ({
+                      label,
+                      href: companyHref(companyId, page),
+                      current: isCurrent(pathname, page),
+                      // Like the inline entries: the page loads (and reads the entitlement).
+                      fullLoad: true,
+                    }))}
+                  />
+                </li>
+              ) : null}
             </ul>
           </nav>
           {/* Phones: room under the last card for the fixed bar and the home indicator (D-099). */}

@@ -1,5 +1,6 @@
 import {
   CONFIRM_REQUEST_MAX_OPEN,
+  RECENT_MOVEMENTS_SIZE,
   type ItemQuerySpec,
   type SourcePlan,
   type WhereClause,
@@ -162,6 +163,23 @@ export function openRequestsBody(): Record<string, unknown> {
       },
       orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
       limit: CONFIRM_REQUEST_MAX_OPEN,
+    },
+  };
+}
+
+/**
+ * The dashboard's recent activity (D-117): the company's latest movements, newest first
+ * (`createdAt`'s automatic index, `__name__` breaking ties), at most 10.
+ */
+export function recentMovementsBody(): Record<string, unknown> {
+  return {
+    structuredQuery: {
+      from: [{ collectionId: 'stockMovements' }],
+      orderBy: [
+        { field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' },
+        { field: { fieldPath: '__name__' }, direction: 'DESCENDING' },
+      ],
+      limit: RECENT_MOVEMENTS_SIZE,
     },
   };
 }

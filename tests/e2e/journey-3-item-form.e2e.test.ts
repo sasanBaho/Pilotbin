@@ -61,6 +61,12 @@ async function login(page: Page, email: string) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
+  // A company opens on Home (D-117); Items is one tap from there.
+  await page.waitForURL((url) => url.pathname === '/c/dashboard/');
+  await page
+    .getByRole('navigation', { name: 'Company' })
+    .getByRole('link', { name: 'Items' })
+    .click();
   await page.waitForURL((url) => url.pathname === '/c/items/');
 }
 

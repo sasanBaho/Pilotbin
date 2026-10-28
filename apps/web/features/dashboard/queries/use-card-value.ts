@@ -18,6 +18,8 @@ export function useCardValue<T>(
 ): {
   state: CardState<T>;
   retry: () => void;
+  /** Reads again keeping what's on show (after a stock change made on the page). */
+  reload: () => void;
 } {
   const [state, setState] = useState<CardState<T>>({ status: 'loading' });
   const latest = useRef(0);
@@ -53,5 +55,5 @@ export function useCardValue<T>(
     read();
   }, [read]);
 
-  return { state, retry };
+  return { state, retry, reload: read };
 }

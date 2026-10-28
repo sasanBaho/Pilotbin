@@ -23,12 +23,14 @@ import {
 } from '../../apps/web/features/items/history/history-sources';
 import {
   itemCountQuery,
+  lowStockListQuery,
   openRequestsQuery,
+  recentMovementsQuery,
 } from '../../apps/web/features/dashboard/queries/dashboard-query';
 import { copyNamesQuery } from '../../apps/web/features/items/queries/copy-names-query';
 import { USAGE_SUMS, usageQuery } from '../../apps/web/features/items/queries/usage-query';
 import { itemQuery } from '../../apps/web/features/items/queries/item-pages';
-import { COMPANY_A, createActors, seedTenants, type Actors } from '../support/actors';
+import { COMPANY_A, COMPANY_B, createActors, seedTenants, type Actors } from '../support/actors';
 import { clearAuth } from '../support/auth-emulator';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
 import { itemId, seedItems } from '../support/items';
@@ -222,6 +224,51 @@ describe('the dashboard counts are company-scoped and count what the lists show 
     expect(listed.docs.map((d) => d.id)).toContain('dashOpen1');
     for (const other of [actors.bob.uid, actors.carol.uid, actors.eve.uid, actors.dave.uid, null]) {
       await expect(getDocs(openRequestsQuery(db(other), COMPANY_A))).rejects.toMatchObject({
+        code: 'permission-denied',
+      });
+    }
+  });
+
+  it('the low-stock list: active low items only, lowest first; members only', async () => {
+    for (const member of [actors.alice.uid, actors.bob.uid]) {
+      const listed = await getDocs(lowStockListQuery(db(member), COMPANY_A));
+      expect(listed.docs.map((d): unknown => d.get('name'))).toEqual([
+        'Dash out with a minimum',
+        'Dash low',
+      ]);
+    }
+    for (const outsider of [actors.carol.uid, actors.eve.uid, actors.dave.uid, null]) {
+      await expect(getDocs(lowStockListQuery(db(outsider), COMPANY_A))).rejects.toMatchObject({
+        code: 'permission-denied',
+      });
+    }
+  });
+
+  it("recent activity: this company's latest 10 movements, newest first; members only", async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      const admin = context.firestore();
+      for (let i = 0; i < 12; i += 1) {
+        await setDoc(
+          doc(admin, `companies/${COMPANY_A}/stockMovements/dashMove${String(i).padStart(2, '0')}`),
+          {
+            itemId: 'x',
+            createdAt: Timestamp.fromMillis(Date.UTC(2026, 9, 2) + i * 60_000),
+          },
+        );
+      }
+      await setDoc(doc(admin, `companies/${COMPANY_B}/stockMovements/otherCompanyMove`), {
+        itemId: 'x',
+        createdAt: Timestamp.fromMillis(Date.UTC(2027, 0, 1)),
+      });
+    });
+    for (const member of [actors.alice.uid, actors.bob.uid]) {
+      const listed = await getDocs(recentMovementsQuery(db(member), COMPANY_A));
+      expect(listed.docs.map((d) => d.id)).toEqual(
+        Array.from({ length: 10 }, (_, i) => `dashMove${String(11 - i).padStart(2, '0')}`),
+      );
+    }
+    for (const outsider of [actors.carol.uid, actors.eve.uid, actors.dave.uid, null]) {
+      await expect(getDocs(recentMovementsQuery(db(outsider), COMPANY_A))).rejects.toMatchObject({
         code: 'permission-denied',
       });
     }

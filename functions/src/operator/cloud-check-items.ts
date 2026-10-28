@@ -40,6 +40,7 @@ import {
   itemCountWhere,
   itemDocSchema,
   itemListRequestSchema,
+  lowStockListSpec,
   itemQuerySpecs,
   locationDocSchema,
   memberDocSchema,
@@ -79,6 +80,7 @@ import {
   itemCountBody,
   openRequestsBody,
   readAggregationResponse,
+  recentMovementsBody,
   readQueryResponse,
   readSumResponse,
   runQueryBody,
@@ -123,7 +125,7 @@ export const CHECKS = {
   lists:
     'list queries as the employee: name, quantity and updated sorts, a facet, low stock, archived, a search with both branches',
   shapes:
-    "every list shape the app can ask for, and the dashboard's counts (D-116), run under the real indexes",
+    "every list shape the app can ask for, and the dashboard's counts and lists (D-116, D-117), run under the real indexes",
   movement:
     'the initial movement exists; members read it; no client creates, updates or deletes one',
   race: 'two parallel creates at the item limit, three rounds: exactly one wins each round',
@@ -505,8 +507,9 @@ async function main(): Promise<void> {
           if (outcome.kind !== 'ok') return fixedDetail(outcome.kind);
         }
       }
-      // D-116: the dashboard's queries. The three counts and the two to-confirm sums as the
-      // employee and the manager (every member runs them); the open-requests list as the manager.
+      // D-116, D-117: the dashboard's queries. The three counts, the two to-confirm sums, the
+      // low-stock list and recent activity as the employee and the manager (every member runs
+      // them); the open-requests list as the manager.
       const read = async (user: User, path: string, body: Record<string, unknown>) => {
         const res = await fetch(`${FIRESTORE}/${companyPath(companies.a)}${path}`, {
           method: 'POST',
@@ -535,6 +538,12 @@ async function main(): Promise<void> {
           const outcome = readSumResponse(res.status, res.body, alias);
           if (outcome.kind === 'refused') return countDetail('httpStatus', outcome.status);
           if (outcome.kind !== 'sum') return fixedDetail(outcome.kind);
+        }
+        for (const body of [runQueryBody(lowStockListSpec()), recentMovementsBody()]) {
+          const res = await read(user, ':runQuery', body);
+          const listed = readQueryResponse(res.status, res.body);
+          if (listed.kind === 'refused') return countDetail('httpStatus', listed.status);
+          if (listed.kind !== 'ok') return fixedDetail(listed.kind);
         }
       }
       const open = await read(users.manager, ':runQuery', openRequestsBody());

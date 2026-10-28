@@ -26,6 +26,7 @@ import {
   signUpAndVerify,
   staleAuthTimeOnce,
   verifyInEmulator,
+  openSection,
 } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
@@ -113,10 +114,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (invite) on %s', (name, view
     const employeeEmail = `employee-${name}@example.com`;
 
     // Members, through the company navigation.
-    await manager
-      .getByRole('navigation', { name: 'Company' })
-      .getByRole('link', { name: 'Members' })
-      .click();
+    await openSection(manager, 'Members');
     await manager.getByRole('heading', { level: 1, name: 'Members' }).waitFor();
     expect(await axeViolations(manager)).toEqual([]);
 
@@ -188,7 +186,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (invite) on %s', (name, view
     // The employee view: Items only; Members is for managers (D-096).
     const nav = employee.getByRole('navigation', { name: 'Company' });
     await nav.getByRole('link', { name: 'Items' }).waitFor();
-    expect(await nav.getByRole('link').allInnerTexts()).toEqual(['Items']);
+    expect(await nav.getByRole('link').allInnerTexts()).toEqual(['Home', 'Items']);
     // No Settings link; opening the page anyway shows the notice and no form.
     await employee.goto(`${site.url}/c/settings/?company=${companyId}`);
     await employee.getByText('Only managers can change company settings.').waitFor();

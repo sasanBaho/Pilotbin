@@ -117,7 +117,7 @@ describe('/onboarding/ (automatic routing)', () => {
   it('one company: straight into it', async () => {
     state.memberships = ready([maple]);
     const { container } = render(<OnboardingPage />);
-    expect(state.replace).toHaveBeenCalledWith(`/c/items/?company=${A}`);
+    expect(state.replace).toHaveBeenCalledWith(`/c/dashboard/?company=${A}`);
     expect(screen.getByRole('status').textContent).toBe('Opening Maple Hardware…');
     await expectNoAxeViolations(container);
   });
@@ -128,8 +128,8 @@ describe('/onboarding/ (automatic routing)', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Choose a company');
     const links = screen.getAllByRole('link');
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      `/c/items/?company=${B}`,
-      `/c/items/?company=${A}`,
+      `/c/dashboard/?company=${B}`,
+      `/c/dashboard/?company=${A}`,
     ]);
     expect(links[0]?.textContent).toContain('Employee');
     expect(state.replace).not.toHaveBeenCalled();
@@ -160,7 +160,7 @@ describe('/companies/ (the switcher)', () => {
     render(<CompaniesPage />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Choose a company');
     expect(screen.getByRole('link', { name: /Maple Hardware/ }).getAttribute('href')).toBe(
-      `/c/items/?company=${A}`,
+      `/c/dashboard/?company=${A}`,
     );
     expect(state.replace).not.toHaveBeenCalled();
   });

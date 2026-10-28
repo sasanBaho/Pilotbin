@@ -113,8 +113,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (names copy) on %s', (name, 
 
   it('Catalog changes reach Add item and Filter by at once: new, renamed and archived entries', async () => {
     const page = await newPage();
-    // Lands on Items, which reads the (empty) names: the copy the bug left stale.
+    // Items reads the (empty) names: the copy the bug left stale. (A company opens on Home, D-117.)
     await managerWithCompany(page, site.url, `names-${name}@example.com`, 'Maple Hardware');
+    await nav(page).getByRole('link', { name: 'Items' }).click();
     await page.getByRole('heading', { level: 1, name: 'Items' }).waitFor();
 
     await nav(page).getByRole('link', { name: 'Catalog' }).click();
@@ -193,6 +194,12 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (names copy) on %s', (name, 
     await page.getByLabel('Email').fill(`names-clock-${name}@example.com`);
     await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
+    // A company opens on Home (D-117); Items is one tap from there.
+    await page.waitForURL((url) => url.pathname === '/c/dashboard/');
+    await page
+      .getByRole('navigation', { name: 'Company' })
+      .getByRole('link', { name: 'Items' })
+      .click();
     await page.waitForURL((url) => url.pathname === '/c/items/');
     await page.getByRole('heading', { level: 1, name: 'Items' }).waitFor();
 

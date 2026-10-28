@@ -1,58 +1,39 @@
 'use client';
 
 import type { CompanyId, ItemCountKind } from '@pilotbin/shared';
-import { Plus } from 'lucide-react';
-import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { Icon } from '../../../components/ui/icons';
 import { PageHeader } from '../../../components/ui/page-header';
-import { formatShortDate } from '../../../lib/format/dates';
-import { companyHref } from '../../../lib/routes/company-href';
 import { useAuth } from '../../auth/auth-provider';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
-import { DEFAULT_PARAMS, listParamsQuery, type ItemShow } from '../../items/list-params';
-import { dashboardApi, type OpenRequests } from '../queries/dashboard-queries';
+import { StockSavedNotice } from './stock-saved-notice';
+import { UpdateStockDialog } from '../../items/components/stock-actions';
+import type { ListedItem } from '../../items/queries/item-pages';
+import { resultNotice } from '../../items/stock-adjust';
+import { dashboardApi } from '../queries/dashboard-queries';
 import { useCardValue } from '../queries/use-card-value';
-import { DashboardCard, type CardTone } from './dashboard-card';
+import { InventoryChecks } from './inventory-checks';
+import { LowStockList } from './low-stock-list';
+import { RecentActivity } from './recent-activity';
+import { StockCards } from './stock-cards';
 
-export const DASHBOARD_MESSAGES = {
-  noItems: 'No items yet.',
-} as const;
+export { soonestDueText } from './inventory-checks';
+export { ITEM_CARDS } from './stock-cards';
+
+export { DASHBOARD_MESSAGES } from './stock-cards';
 
 /** Changes that arrive this close together (one re-read) are said together, once. */
 export const ANNOUNCE_GATHER_MS = 400;
-
-/** "1 active item", "12 active items". */
-const plural = (n: number, one: string, many: string) => ({
-  number: String(n),
-  words: n === 1 ? one : many,
-});
-
-/** Each count card: its words, and the Items list it opens (the list its count filters). */
-export const ITEM_CARDS: Record<
-  ItemCountKind,
-  { one: string; many: string; show: ItemShow; tone: CardTone }
-> = {
-  active: { one: 'Active item', many: 'Active items', show: 'all', tone: 'plain' },
-  low: { one: 'Low-stock item', many: 'Low-stock items', show: 'low', tone: 'low' },
-  out: { one: 'Out-of-stock item', many: 'Out-of-stock items', show: 'out', tone: 'out' },
-};
-
-/** "Next due Thu 29 Oct", or "Overdue · was due Tue 27 Oct": in words, not colour alone. */
-export function soonestDueText(dueMs: number, nowMs: number, timeZone: string | null): string {
-  const due = formatShortDate(dueMs, timeZone);
-  return dueMs < nowMs ? `Overdue · was due ${due}` : `Next due ${due}`;
-}
 
 /**
  * /c/dashboard/ (FR-DASH-01, D-116), every member. Stock: active, low-stock and out-of-stock
  * items, each a `count()` and a link to that Items list. Inventory checks: items to confirm (the
  * banner's two sums, every member) and, for managers, the open requests with the soonest due
- * date. Each card loads, fails and retries on its own; all read again when the page comes back
- * into view. Pending reports and Ordered/overdue items wait for Phase 6 (D-116).
+ * date. Under the stock cards, the 10 lowest low items with "± Update" (D-117); last, recent
+ * activity. Each part loads, fails and retries on its own; all read again when the page comes
+ * back into view. Pending reports and Ordered/overdue items wait for Phase 6 (D-116).
  */
 export function DashboardView() {
   const { companyId, role } = useActiveCompany();
@@ -60,7 +41,10 @@ export function DashboardView() {
   const auth = useAuth();
   const uid = auth.status === 'signed_in' ? auth.user.uid : null;
   const { timeZone } = useCompanyHeader(companyId);
-  const { entitlement } = useCompanyEntitlement();
+  const { entitlement, refresh } = useCompanyEntitlement();
+  const canWrite = writesAllowed(entitlement);
+  const [updating, setUpdating] = useState<ListedItem | null>(null);
+  const [saved, setSaved] = useState('');
   const [announcement, setAnnouncement] = useState('');
   const gathered = useRef<string[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -91,9 +75,15 @@ export function DashboardView() {
     useCallback(() => dashboardApi.openRequests(companyId), [companyId]),
     isManager,
   );
-  const counts = { active, low, out };
-  const empty =
-    active.state.status === 'ready' && active.state.value === 0 && writesAllowed(entitlement);
+  const lowList = useCardValue(
+    useCallback(() => dashboardApi.lowStockList(companyId), [companyId]),
+    true,
+  );
+  const recent = useCardValue(
+    useCallback(() => dashboardApi.recentActivity(companyId), [companyId]),
+    true,
+  );
+  const empty = active.state.status === 'ready' && active.state.value === 0 && canWrite;
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6">
@@ -102,83 +92,69 @@ export function DashboardView() {
         {announcement}
       </p>
 
-      <section aria-labelledby="dashboard-stock" className="flex flex-col gap-3">
-        <h2 id="dashboard-stock" className="text-lg font-bold text-fg">
-          Stock
-        </h2>
-        <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-          {(Object.keys(ITEM_CARDS) as ItemCountKind[]).map((kind) => {
-            const card = ITEM_CARDS[kind];
-            const { state, retry } = counts[kind];
-            return (
-              <li key={kind} className={kind === 'active' ? 'col-span-2 lg:col-span-1' : ''}>
-                <DashboardCard
-                  href={companyHref(
-                    companyId,
-                    'items',
-                    listParamsQuery({ ...DEFAULT_PARAMS, show: card.show }),
-                  )}
-                  title={card.many}
-                  state={state}
-                  text={(n) => plural(n, card.one, card.many)}
-                  tone={(n) => (n > 0 ? card.tone : 'plain')}
-                  onRetry={retry}
-                  announce={announce}
-                />
-              </li>
-            );
-          })}
-        </ul>
-        {empty ? (
-          <div className="flex flex-wrap items-center gap-3 rounded-card border border-dashed border-border-strong bg-surface p-4">
-            <p className="text-fg">{DASHBOARD_MESSAGES.noItems}</p>
-            <Link
-              href={companyHref(companyId, 'newItem')}
-              className="inline-flex min-h-11 items-center gap-2 rounded-control bg-attention px-4 font-bold text-on-attention hover:bg-attention-hover"
-            >
-              <Icon icon={Plus} strokeWidth={2.4} />
-              Add item
-            </Link>
-          </div>
-        ) : null}
-      </section>
+      <StockCards
+        companyId={companyId}
+        counts={{ active, low, out }}
+        empty={empty}
+        announce={announce}
+      />
 
-      <section aria-labelledby="dashboard-checks" className="flex flex-col gap-3">
-        <h2 id="dashboard-checks" className="text-lg font-bold text-fg">
-          Inventory checks
-        </h2>
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <li>
-            <DashboardCard
-              href={companyHref(companyId, 'toConfirm')}
-              title="Items to confirm"
-              state={toConfirm.state}
-              text={(n: number) => plural(n, 'Item to confirm', 'Items to confirm')}
-              tone={(n) => (n > 0 ? 'attention' : 'plain')}
-              onRetry={toConfirm.retry}
-              announce={announce}
-            />
-          </li>
-          {isManager ? (
-            <li>
-              <DashboardCard
-                href={companyHref(companyId, 'activity', { view: 'requests' })}
-                title="Open requests"
-                state={open.state}
-                text={(r: OpenRequests) => ({
-                  ...plural(r.count, 'Open request', 'Open requests'),
-                  ...(r.soonestDueMs === null
-                    ? {}
-                    : { detail: soonestDueText(r.soonestDueMs, Date.now(), timeZone) }),
-                })}
-                tone={() => 'plain'}
-                onRetry={open.retry}
-                announce={announce}
-              />
-            </li>
-          ) : null}
-        </ul>
-      </section>
+      <StockSavedNotice text={saved} />
+      <LowStockList
+        companyId={companyId}
+        state={lowList.state}
+        onRetry={lowList.retry}
+        lowCount={low.state.status === 'ready' ? low.state.value : null}
+        canWrite={canWrite}
+        onUpdate={(listed) => {
+          setSaved('');
+          setUpdating(listed);
+        }}
+      />
+
+      <InventoryChecks
+        companyId={companyId}
+        isManager={isManager}
+        timeZone={timeZone}
+        toConfirm={toConfirm}
+        open={open}
+        announce={announce}
+      />
+
+      <RecentActivity
+        companyId={companyId}
+        state={recent.state}
+        onRetry={recent.retry}
+        isManager={isManager}
+        timeZone={timeZone}
+      />
+
+      <UpdateStockDialog
+        companyId={companyId}
+        item={
+          updating === null
+            ? null
+            : {
+                id: updating.id,
+                name: updating.item.name,
+                unit: updating.item.unit,
+                precision: updating.item.precision,
+                quantity: updating.item.quantity,
+              }
+        }
+        onCancel={() => {
+          setUpdating(null);
+        }}
+        onDone={({ result }) => {
+          const item = updating?.item;
+          setUpdating(null);
+          if (item !== undefined) setSaved(resultNotice(result, item.precision, item.unit));
+          // What changed: the list, the counts and recent activity are read again.
+          for (const part of [lowList, recent, active, low, out]) part.reload();
+        }}
+        onRefresh={() => dashboardApi.itemQuantity(companyId, updating?.id ?? '')}
+        onEntitlementChange={refresh}
+      />
     </main>
   );
 }

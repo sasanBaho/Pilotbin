@@ -23,8 +23,8 @@ const COMPANY_PAGES = {
 
 export type CompanyPage = keyof typeof COMPANY_PAGES;
 
-/** Where a company opens: the item list (D-079). */
-export const COMPANY_HOME: CompanyPage = 'items';
+/** Where a company opens, for every role: Home, the dashboard (D-117; was Items, D-079). */
+export const COMPANY_HOME: CompanyPage = 'dashboard';
 
 /** `extra` adds page parameters (an item ID, list filters); it can't replace the company. */
 export function companyHref(

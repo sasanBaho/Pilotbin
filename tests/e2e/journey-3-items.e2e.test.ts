@@ -56,6 +56,12 @@ async function login(page: Page, email: string) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
+  // A company opens on Home (D-117); Items is one tap from there.
+  await page.waitForURL((url) => url.pathname === '/c/dashboard/');
+  await page
+    .getByRole('navigation', { name: 'Company' })
+    .getByRole('link', { name: 'Items' })
+    .click();
   await page.waitForURL((url) => url.pathname === '/c/items/');
 }
 
@@ -180,13 +186,12 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (items 6a) on %s', (name, vi
     const page = await newPage();
     await login(page, email);
     await page.getByRole('heading', { level: 1, name: 'Items' }).waitFor();
-    expect(await nav(page).getByRole('link').allInnerTexts()).toEqual([
-      'Items',
-      'Catalog',
-      'Activity',
-      'Members',
-      'Settings',
-    ]);
+    // Home first (D-117); on phones Members and Settings are in More.
+    expect(await nav(page).getByRole('link').allInnerTexts()).toEqual(
+      name === 'phone'
+        ? ['Home', 'Items', 'Catalog', 'Activity']
+        : ['Home', 'Items', 'Catalog', 'Activity', 'Members', 'Settings'],
+    );
     await list(page).waitFor();
     expect(await list(page).getByRole('link').count()).toBe(25);
     expect(await page.getByRole('status').filter({ hasText: 'items shown' }).innerText()).toBe(
@@ -251,7 +256,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (items 6a) on %s', (name, vi
     const page = await newPage();
     await login(page, email);
     await list(page).waitFor();
-    expect(await nav(page).getByRole('link').allInnerTexts()).toEqual(['Items']);
+    expect(await nav(page).getByRole('link').allInnerTexts()).toEqual(['Home', 'Items']);
     expect(await page.getByRole('button', { name: 'Archived' }).count()).toBe(0);
     expect(await page.getByText('No minimum', { exact: true }).count()).toBe(0);
 

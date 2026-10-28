@@ -22,6 +22,7 @@ import {
   managerWithCompany,
   pageWidths,
   signIn,
+  openSection,
 } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
@@ -82,10 +83,8 @@ function countCalls(page: Page, callable: string): () => number {
 }
 
 async function openSettings(page: Page): Promise<void> {
-  await page
-    .getByRole('navigation', { name: 'Company' })
-    .getByRole('link', { name: 'Settings' })
-    .click();
+  // On phones Settings is in More (D-117).
+  await openSection(page, 'Settings');
   await page.getByRole('heading', { level: 1, name: 'Settings' }).waitFor();
   await page.getByLabel('Company name').waitFor();
 }
@@ -237,10 +236,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
       `owner-${name}@example.com`,
       'Lakeside Cafe',
     );
-    await manager
-      .getByRole('navigation', { name: 'Company' })
-      .getByRole('link', { name: 'Members' })
-      .click();
+    await openSection(manager, 'Members');
     await manager.getByRole('heading', { level: 1, name: 'Members' }).waitFor();
     const employee = await newPage();
     await inviteAndAccept(manager, employee, `staff-${name}@example.com`, 'Sky Staff');
@@ -284,10 +280,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
       await held;
       await route.continue();
     });
-    await manager
-      .getByRole('navigation', { name: 'Company' })
-      .getByRole('link', { name: 'Members' })
-      .click();
+    await openSection(manager, 'Members');
     await manager.getByRole('heading', { level: 1, name: 'Members' }).waitFor();
     const createLink = manager.getByRole('button', { name: 'Create invite link' });
     expect(await createLink.isDisabled()).toBe(false);

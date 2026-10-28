@@ -207,33 +207,62 @@ export function StockActions({
       ) : (
         layout(update, status, confirmRow)
       )}
-      <Dialog
-        open={open}
-        title="Update stock"
-        placement="sheet"
+      <UpdateStockDialog
+        companyId={companyId}
+        item={open ? item : null}
+        answering={entry === null ? null : askedBy(entry.request)}
         onCancel={() => {
           setOpen(false);
         }}
-      >
-        {open ? (
-          <UpdateForm
-            companyId={companyId}
-            item={item}
-            answering={entry === null ? null : askedBy(entry.request)}
-            onCancel={() => {
-              setOpen(false);
-            }}
-            onDone={(saved) => {
-              setOpen(false);
-              setConfirmFailure(null);
-              void finish(saved);
-            }}
-            onRefresh={onRefresh}
-            onEntitlementChange={onEntitlementChange}
-          />
-        ) : null}
-      </Dialog>
+        onDone={(saved) => {
+          setOpen(false);
+          setConfirmFailure(null);
+          void finish(saved);
+        }}
+        onRefresh={onRefresh}
+        onEntitlementChange={onEntitlementChange}
+      />
     </>
+  );
+}
+
+/**
+ * The Update dialog on its own (D-087): open while `item` is set. The item page opens it from its
+ * stock card; the dashboard's low-stock list from a row (D-117).
+ */
+export function UpdateStockDialog({
+  companyId,
+  item,
+  answering = null,
+  onCancel,
+  onDone,
+  onRefresh,
+  onEntitlementChange,
+}: {
+  companyId: CompanyId;
+  item: StockItem | null;
+  /** Who asked, when saving answers a confirm request meant for this person (D-109). */
+  answering?: string | null;
+  onCancel: () => void;
+  onDone: (saved: StockSaved) => void;
+  /** Re-reads the item (one read) after a conflict; resolves to its quantity. */
+  onRefresh: () => Promise<number>;
+  onEntitlementChange: () => void;
+}) {
+  return (
+    <Dialog open={item !== null} title="Update stock" placement="sheet" onCancel={onCancel}>
+      {item !== null ? (
+        <UpdateForm
+          companyId={companyId}
+          item={item}
+          answering={answering}
+          onCancel={onCancel}
+          onDone={onDone}
+          onRefresh={onRefresh}
+          onEntitlementChange={onEntitlementChange}
+        />
+      ) : null}
+    </Dialog>
   );
 }
 

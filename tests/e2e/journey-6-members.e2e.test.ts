@@ -17,7 +17,7 @@ import {
   REPO_ROOT,
 } from '../support/emulators';
 import { guardNetwork, launchChrome, VIEWPORTS } from './support/browser';
-import { axeViolations, pageWidths, PASSWORD, reviewShot } from './support/journey';
+import { axeViolations, openSection, pageWidths, PASSWORD, reviewShot } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
@@ -55,6 +55,12 @@ async function login(page: Page, email: string) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
+  // A company opens on Home (D-117); Items is one tap from there.
+  await page.waitForURL((url) => url.pathname === '/c/dashboard/');
+  await page
+    .getByRole('navigation', { name: 'Company' })
+    .getByRole('link', { name: 'Items' })
+    .click();
   await page.waitForURL((url) => url.pathname === '/c/items/');
 }
 
@@ -177,15 +183,14 @@ describe.each(Object.entries(VIEWPORTS))('journey 6 (members, D-096) on %s', (na
     const s = await setUp(name);
     const manager = await newPage();
     await login(manager, s.managerEmail);
-    await nav(manager).getByRole('link', { name: 'Members' }).waitFor();
-    expect(await nav(manager).getByRole('link').allInnerTexts()).toEqual([
-      'Items',
-      'Catalog',
-      'Activity',
-      'Members',
-      'Settings',
-    ]);
-    await nav(manager).getByRole('link', { name: 'Members' }).click();
+    await nav(manager).getByRole('link', { name: 'Home' }).waitFor();
+    // Home first (D-117); on phones Members and Settings are in More.
+    expect(await nav(manager).getByRole('link').allInnerTexts()).toEqual(
+      name === 'phone'
+        ? ['Home', 'Items', 'Catalog', 'Activity']
+        : ['Home', 'Items', 'Catalog', 'Activity', 'Members', 'Settings'],
+    );
+    await openSection(manager, 'Members');
     const team = manager.getByRole('region', { name: 'Team' });
     await team.getByText('Erin Employee').waitFor();
     await team.getByText(s.employeeEmail).waitFor();
@@ -195,7 +200,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 6 (members, D-096) on %s', (na
     const employee = await newPage();
     await login(employee, s.employeeEmail);
     await nav(employee).getByRole('link', { name: 'Items' }).waitFor();
-    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual(['Items']);
+    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual(['Home', 'Items']);
     await reviewShot(employee, `members-${name}-employee-nav`);
 
     // The address typed in: the notice only, from the first paint on.
@@ -206,7 +211,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 6 (members, D-096) on %s', (na
     const main = employee.locator('main');
     expect(await main.getByRole('button').count()).toBe(0);
     expect(await main.innerText()).not.toMatch(/Erin|Morgan|@example\.com|Leave/);
-    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual(['Items']);
+    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual(['Home', 'Items']);
     const [scrollWidth, clientWidth] = await pageWidths(employee);
     expect(scrollWidth).toBe(clientWidth);
     expect(await axeViolations(employee)).toEqual([]);
@@ -224,7 +229,8 @@ describe.each(Object.entries(VIEWPORTS))('journey 6 (members, D-096) on %s', (na
       .click();
     await manager.getByText('Erin Employee is now a manager.').waitFor();
     await employee.getByRole('region', { name: 'Team' }).getByText('Morgan Manager').waitFor();
-    await nav(employee).getByRole('link', { name: 'Members' }).waitFor();
+    // Catalog is shown at every width (Members is in More on phones).
+    await nav(employee).getByRole('link', { name: 'Catalog' }).waitFor();
 
     for (const list of blocked) expect(list).toEqual([]);
   }, 120_000);

@@ -1,6 +1,7 @@
 import {
   itemCountWhere,
   itemListRequestSchema,
+  lowStockListSpec,
   itemQuerySpecs,
   type ItemQuerySpec,
 } from '@pilotbin/shared';
@@ -14,6 +15,7 @@ import {
   itemCountBody,
   openRequestsBody,
   readQueryResponse,
+  recentMovementsBody,
   readSumResponse,
   runQueryBody,
   stringField,
@@ -288,6 +290,33 @@ describe('the dashboard (D-116)', () => {
         },
         orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
         limit: 100,
+      },
+    });
+  });
+});
+
+describe('the dashboard lists (D-117)', () => {
+  it('the low-stock list: low and active, lowest first, 10', () => {
+    const body = runQueryBody(lowStockListSpec()) as {
+      structuredQuery: { limit: number; orderBy: unknown[] };
+    };
+    expect(body.structuredQuery.limit).toBe(10);
+    expect(JSON.stringify(body)).toContain('"fieldPath":"lowStock"');
+    expect(body.structuredQuery.orderBy[0]).toEqual({
+      field: { fieldPath: 'quantity' },
+      direction: 'ASCENDING',
+    });
+  });
+
+  it('recent activity: no filter, newest first, 10', () => {
+    expect(recentMovementsBody()).toEqual({
+      structuredQuery: {
+        from: [{ collectionId: 'stockMovements' }],
+        orderBy: [
+          { field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' },
+          { field: { fieldPath: '__name__' }, direction: 'DESCENDING' },
+        ],
+        limit: 10,
       },
     });
   });

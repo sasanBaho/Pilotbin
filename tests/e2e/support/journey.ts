@@ -16,7 +16,8 @@ const AXE = readRepoFile(
 const AUTH = `http://${emulators.auth.host}:${String(emulators.auth.port)}`;
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 export const PASSWORD = 'correct-horse-battery';
-export const COMPANY_URL = /\/c\/items\/\?company=[0-9a-f]{32}$/;
+/** Where a company opens, for every role: Home, the dashboard (D-117). */
+export const COMPANY_URL = /\/c\/dashboard\/\?company=[0-9a-f]{32}$/;
 
 /**
  * Waits for every running CSS transition and finite animation to finish. Buttons animate their colours,
@@ -218,4 +219,21 @@ export async function reviewShot(page: Page, label: string): Promise<void> {
   await settleAnimations(page);
   mkdirSync(`${REPO_ROOT}coverage/e2e/shots`, { recursive: true });
   await page.screenshot({ path: `${REPO_ROOT}coverage/e2e/shots/${label}.png`, fullPage: true });
+}
+
+/**
+ * Opens a company section from the navigation (D-117): inline on desktop; on phones a manager's
+ * Members and Settings sit in More, so it opens More first when the link isn't shown.
+ */
+export async function openSection(page: Page, name: string): Promise<void> {
+  const nav = page.getByRole('navigation', { name: 'Company' });
+  // Home is shown at every width: once it is, the rest of the bar is too.
+  await nav.getByRole('link', { name: 'Home', exact: true }).waitFor();
+  const link = nav.getByRole('link', { name, exact: true });
+  if (await link.isVisible()) {
+    await link.click();
+    return;
+  }
+  await nav.getByRole('button', { name: /^More/ }).click();
+  await page.getByRole('menuitem', { name, exact: true }).click();
 }

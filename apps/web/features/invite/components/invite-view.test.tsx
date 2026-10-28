@@ -177,7 +177,7 @@ describe('signed in', () => {
     expect(await screen.findByRole('heading', { name: "You've joined Acme Signs" })).toBeTruthy();
     expect(screen.getByText("You're an employee of Acme Signs.")).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Open Acme Signs' }).getAttribute('href')).toBe(
-      `/c/items/?company=${C}`,
+      `/c/dashboard/?company=${C}`,
     );
     expect(state.accept).toHaveBeenCalledWith({ companyId: C, inviteId: I, token: T });
     expect(readPendingInvite()).toBeNull();

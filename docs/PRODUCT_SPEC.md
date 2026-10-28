@@ -181,8 +181,8 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 | ID | Requirement | Pri |
 |---|---|---|
 | FR-DASH-01 | Show counts: active items, low-stock items, out-of-stock items, pending low-stock reports, items currently Ordered/overdue. **Built (D-116):** active, low-stock (the stored flag, as the Low stock list shows it) and out-of-stock (0 or below) items, each a card linking to that Items list; and Inventory checks: items to confirm (every member) and open requests with the soonest due date (managers). **Pending reports and Ordered/overdue wait for Phase 6**, which brings that data (a deviation from the Phase 5 plan, D-116). | M |
-| FR-DASH-02 | Low-stock list (top N) with quick-adjust and quick-request actions. | M |
-| FR-DASH-03 | Recent activity (latest movements). | M |
+| FR-DASH-02 | Low-stock list (top N) with quick-adjust and quick-request actions. **Built (D-117):** the 10 lowest active low items with "± Update" (the Update dialog, any member) and "See all N"; quick-request ("Report low stock") comes with Phase 6. | M |
+| FR-DASH-03 | Recent activity (latest movements). **Built (D-117):** the latest 10 stock movements in History's words, each opening the item; "See all in Activity" for managers. | M |
 | FR-DASH-04 | Dashboard numbers must be cheap to compute (`count()` aggregation queries and bounded lists, not counters on hot documents; see DATABASE_SCHEMA §7 and §9). | M |
 
 ### 5.4 Inventory items
