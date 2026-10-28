@@ -1,4 +1,9 @@
-import type { ItemQuerySpec, SourcePlan } from '@pilotbin/shared';
+import {
+  CONFIRM_REQUEST_MAX_OPEN,
+  type ItemQuerySpec,
+  type SourcePlan,
+  type WhereClause,
+} from '@pilotbin/shared';
 
 /**
  * The client side of the items cloud check (D-081): Firestore reads as a signed-in member would
@@ -6,10 +11,30 @@ import type { ItemQuerySpec, SourcePlan } from '@pilotbin/shared';
  * functions only; the check does the requests.
  */
 
-const OPS = { '==': 'EQUAL', '>=': 'GREATER_THAN_OR_EQUAL', '<': 'LESS_THAN' } as const;
+const OPS = {
+  '==': 'EQUAL',
+  '>=': 'GREATER_THAN_OR_EQUAL',
+  '<': 'LESS_THAN',
+  '<=': 'LESS_THAN_OR_EQUAL',
+} as const;
 
-function value(v: string | boolean): Record<string, string | boolean> {
-  return typeof v === 'boolean' ? { booleanValue: v } : { stringValue: v };
+function value(v: string | boolean | number): Record<string, string | boolean | number> {
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') {
+    return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  }
+  return { stringValue: v };
+}
+
+function itemsWhere(where: readonly WhereClause[]) {
+  return {
+    compositeFilter: {
+      op: 'AND',
+      filters: where.map((w) => ({
+        fieldFilter: { field: { fieldPath: w.field }, op: OPS[w.op], value: value(w.value) },
+      })),
+    },
+  };
 }
 
 /** A list spec (packages/shared item-list.ts) as a REST `runQuery` body on `items`. */
@@ -17,14 +42,7 @@ export function runQueryBody(spec: ItemQuerySpec): Record<string, unknown> {
   return {
     structuredQuery: {
       from: [{ collectionId: 'items' }],
-      where: {
-        compositeFilter: {
-          op: 'AND',
-          filters: spec.where.map((w) => ({
-            fieldFilter: { field: { fieldPath: w.field }, op: OPS[w.op], value: value(w.value) },
-          })),
-        },
-      },
+      where: itemsWhere(spec.where),
       orderBy: spec.orderBy.map((o) => ({
         field: { fieldPath: o.field },
         direction: o.direction === 'asc' ? 'ASCENDING' : 'DESCENDING',
@@ -117,6 +135,37 @@ export function usageAggregationBody(itemId: string, from: number, to: number) {
   };
 }
 
+/** A dashboard count (D-116): `count()` over the items with a list's filter (itemCountWhere). */
+export function itemCountBody(where: readonly WhereClause[]): Record<string, unknown> {
+  return {
+    structuredAggregationQuery: {
+      structuredQuery: { from: [{ collectionId: 'items' }], where: itemsWhere(where) },
+      aggregations: [{ alias: 'count', count: {} }],
+    },
+  };
+}
+
+/**
+ * The dashboard's open requests (managers, D-116): every open one, newest first, at most 100
+ * (the open cap), on the Requests list's index (status, createdAt desc).
+ */
+export function openRequestsBody(): Record<string, unknown> {
+  return {
+    structuredQuery: {
+      from: [{ collectionId: 'confirmRequests' }],
+      where: {
+        fieldFilter: {
+          field: { fieldPath: 'status' },
+          op: 'EQUAL',
+          value: { stringValue: 'open' },
+        },
+      },
+      orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
+      limit: CONFIRM_REQUEST_MAX_OPEN,
+    },
+  };
+}
+
 /**
  * A member's open confirm requests for one audience key (D-111), as the app asks: the key, open,
  * newest first, one page of 25 (the index `audienceKeys CONTAINS, status, createdAt desc`).
@@ -175,10 +224,14 @@ function audienceWhere(key: string, [field, equals]: [string, string]) {
   };
 }
 
-/** Reads a one-sum `runAggregationQuery` response (alias `remaining`), or why there is none. */
+/**
+ * Reads a one-value `runAggregationQuery` response (the banner's `remaining` sum, or a
+ * dashboard `count`), or why there is none.
+ */
 export function readSumResponse(
   status: number,
   body: unknown,
+  alias: 'remaining' | 'count' = 'remaining',
 ):
   | { kind: 'sum'; value: number }
   | { kind: 'index-building' }
@@ -191,7 +244,7 @@ export function readSumResponse(
     .map(
       (p) =>
         (p as { result?: { aggregateFields?: Record<string, Record<string, unknown>> } } | null)
-          ?.result?.aggregateFields?.['remaining'],
+          ?.result?.aggregateFields?.[alias],
     )
     .find((f) => f !== undefined);
   if (field === undefined) return { kind: 'refused', status };

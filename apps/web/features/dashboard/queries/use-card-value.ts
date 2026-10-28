@@ -1,0 +1,57 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+export type CardState<T> =
+  { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error' };
+
+/**
+ * One dashboard card's value (D-116): read on arrival, and again whenever the page comes back
+ * into view, as the banner does (aggregations aren't live). A re-read keeps the number on show
+ * until its answer arrives. A failure belongs to this card alone; `retry` reads it again. Only
+ * the newest read's answer counts. Not `enabled` (a card the role doesn't show, or no signed-in
+ * user yet): no read at all, and it stays loading.
+ */
+export function useCardValue<T>(
+  load: () => Promise<T>,
+  enabled: boolean,
+): {
+  state: CardState<T>;
+  retry: () => void;
+} {
+  const [state, setState] = useState<CardState<T>>({ status: 'loading' });
+  const latest = useRef(0);
+
+  const read = useCallback(() => {
+    if (!enabled) return;
+    const id = ++latest.current;
+    load().then(
+      (value) => {
+        if (latest.current === id) setState({ status: 'ready', value });
+      },
+      () => {
+        if (latest.current === id) setState({ status: 'error' });
+      },
+    );
+  }, [load, enabled]);
+
+  useEffect(() => {
+    read();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') read();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      // A read still on its way when the page leaves is ignored.
+      latest.current += 1;
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [read]);
+
+  const retry = useCallback(() => {
+    setState({ status: 'loading' });
+    read();
+  }, [read]);
+
+  return { state, retry };
+}

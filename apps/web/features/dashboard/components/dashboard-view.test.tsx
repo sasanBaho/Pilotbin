@@ -1,0 +1,262 @@
+import type { GetEntitlementResult, ItemCountKind } from '@pilotbin/shared';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { expectNoAxeViolations } from '../../../test-support/axe';
+import { CompanyContext } from '../../company/company-context';
+import { EntitlementContext, type EntitlementState } from '../../company/entitlement-context';
+import type { OpenRequests } from '../queries/dashboard-queries';
+
+const api = vi.hoisted(() => ({
+  countItems: vi.fn<(companyId: string, kind: ItemCountKind) => Promise<number>>(),
+  itemsToConfirm: vi.fn<(companyId: string, uid: string) => Promise<number>>(),
+  openRequests: vi.fn<(companyId: string) => Promise<OpenRequests>>(),
+}));
+vi.mock('../queries/dashboard-queries', () => ({ dashboardApi: api }));
+vi.mock('../../auth/auth-provider', () => ({
+  useAuth: () => ({ status: 'signed_in', user: { uid: 'bobUid' }, emailVerified: true }),
+}));
+// The company's time zone comes from the shell's listener on the company document.
+vi.mock('../../company/queries/use-company-name', () => ({
+  useCompanyHeader: () => ({ name: 'Harbour Lights', timeZone: 'UTC' }),
+}));
+
+import { CARD_MESSAGES } from './dashboard-card';
+import {
+  ANNOUNCE_GATHER_MS,
+  DASHBOARD_MESSAGES,
+  DashboardView,
+  soonestDueText,
+} from './dashboard-view';
+
+const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const DAY = 86_400_000;
+const COUNTS: Record<ItemCountKind, number> = { active: 12, low: 3, out: 1 };
+
+const entitlement = (accessMode: 'full' | 'read_only'): EntitlementState => ({
+  state: 'ready',
+  value: {
+    accessMode,
+    subscriptionStatus: 'trialing',
+    trialEndsAt: Date.now(),
+    showTrialBanner: false,
+  } satisfies GetEntitlementResult,
+});
+
+const renderView = (role: 'manager' | 'employee' = 'manager', ent = entitlement('full')) =>
+  render(
+    <CompanyContext value={{ companyId: C, role }}>
+      <EntitlementContext value={{ entitlement: ent, refresh: vi.fn() }}>
+        <DashboardView />
+      </EntitlementContext>
+    </CompanyContext>,
+  );
+const settle = () =>
+  act(async () => {
+    for (let i = 0; i < 4; i += 1) await Promise.resolve();
+  });
+const comeBack = async () => {
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+  document.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+};
+const live = () => screen.getByRole('status');
+/** Waits out the gathering of changes into one announcement. */
+const gathered = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ANNOUNCE_GATHER_MS + 50));
+  });
+/** A link's address; Next's Link drops the page's trailing slash in tests. */
+const href = (name: string | RegExp) =>
+  screen.getByRole('link', { name }).getAttribute('href')?.replace('/?', '?');
+
+beforeEach(() => {
+  api.countItems.mockReset();
+  api.itemsToConfirm.mockReset();
+  api.openRequests.mockReset();
+  api.countItems.mockImplementation((_c, kind) => Promise.resolve(COUNTS[kind]));
+  api.itemsToConfirm.mockResolvedValue(4);
+  api.openRequests.mockResolvedValue({ count: 2, soonestDueMs: Date.now() + 3 * DAY });
+});
+
+describe('the stock cards (FR-DASH-01, D-116)', () => {
+  it('each a link named by its number and words, opening the matching Items list', async () => {
+    const { container } = renderView('employee');
+    await settle();
+    expect(href('12 Active items')).toBe(`/c/items?company=${C}`);
+    expect(href('3 Low-stock items')).toBe(`/c/items?show=low&company=${C}`);
+    expect(href('1 Out-of-stock item')).toBe(`/c/items?show=out&company=${C}`);
+    // A 44 px target at least (min-h-28 is 112 px).
+    expect(screen.getByRole('link', { name: '12 Active items' }).className).toMatch(/min-h-28/);
+    expect(api.countItems.mock.calls.map(([, kind]) => kind).sort()).toEqual([
+      'active',
+      'low',
+      'out',
+    ]);
+    await expectNoAxeViolations(container);
+  });
+
+  it('low and out are tinted only when there are some; the words say it either way', async () => {
+    renderView();
+    await settle();
+    expect(screen.getByRole('link', { name: '3 Low-stock items' }).className).toMatch(/bg-low-bg/);
+    expect(screen.getByRole('link', { name: '1 Out-of-stock item' }).className).toMatch(
+      /bg-out-bg/,
+    );
+    cleanup();
+    api.countItems.mockResolvedValue(0);
+    renderView();
+    await settle();
+    expect(screen.getByRole('link', { name: '0 Low-stock items' }).className).not.toMatch(
+      /bg-low-bg/,
+    );
+    expect(screen.getByRole('link', { name: '0 Out-of-stock items' }).className).not.toMatch(
+      /bg-out-bg/,
+    );
+  });
+
+  it('loading: a placeholder, said as loading, still a link', async () => {
+    api.countItems.mockReturnValue(new Promise(() => undefined));
+    const { container } = renderView();
+    await settle();
+    expect(href('Loading Active items')).toBe(`/c/items?company=${C}`);
+    expect(screen.getByRole('link', { name: 'Loading Low-stock items' })).toBeTruthy();
+    expect(container.querySelectorAll('.animate-pulse')).toHaveLength(3);
+    await expectNoAxeViolations(container);
+  });
+
+  it('a failed card says so quietly, on that card only, and Try again reads it again', async () => {
+    api.countItems.mockImplementation((_c, kind) =>
+      kind === 'low' ? Promise.reject(new Error('offline')) : Promise.resolve(COUNTS[kind]),
+    );
+    const { container } = renderView();
+    await settle();
+    expect(screen.getAllByText(CARD_MESSAGES.failed)).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: /Low-stock/ })).toBeNull();
+    expect(screen.getByRole('link', { name: '12 Active items' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: '1 Out-of-stock item' })).toBeTruthy();
+    // Not an alert: nothing is shouted.
+    expect(screen.queryByRole('alert')).toBeNull();
+    await expectNoAxeViolations(container);
+
+    api.countItems.mockImplementation((_c, kind) => Promise.resolve(COUNTS[kind]));
+    const retry = screen.getByRole('button', { name: 'Try again (Low-stock items)' });
+    expect(retry.className).toMatch(/min-h-11/);
+    const before = api.countItems.mock.calls.length;
+    fireEvent.click(retry);
+    await settle();
+    expect(api.countItems.mock.calls.slice(before).map(([, kind]) => kind)).toEqual(['low']);
+    expect(screen.getByRole('link', { name: '3 Low-stock items' })).toBeTruthy();
+    expect(screen.queryByText(CARD_MESSAGES.failed)).toBeNull();
+  });
+
+  it('a company with no items: zeros, and "No items yet" with Add item when it can write', async () => {
+    api.countItems.mockResolvedValue(0);
+    const { container } = renderView('employee');
+    await settle();
+    expect(screen.getByRole('link', { name: '0 Active items' })).toBeTruthy();
+    expect(screen.getByText(DASHBOARD_MESSAGES.noItems)).toBeTruthy();
+    expect(href('Add item')).toBe(`/c/items/new?company=${C}`);
+    await expectNoAxeViolations(container);
+    cleanup();
+    renderView('employee', entitlement('read_only'));
+    await settle();
+    expect(screen.queryByText(DASHBOARD_MESSAGES.noItems)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Add item' })).toBeNull();
+  });
+});
+
+describe('re-reading and the live region', () => {
+  it('reads again when the page comes back into view; only changes are announced', async () => {
+    renderView('employee');
+    await settle();
+    expect(live().getAttribute('aria-live')).toBe('polite');
+    expect(live().textContent).toBe('');
+    expect(api.countItems).toHaveBeenCalledTimes(3);
+
+    api.countItems.mockImplementation((_c, kind) =>
+      Promise.resolve(kind === 'active' ? 13 : COUNTS[kind]),
+    );
+    await comeBack();
+    expect(api.countItems).toHaveBeenCalledTimes(6);
+    expect(api.itemsToConfirm).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('link', { name: '13 Active items' })).toBeTruthy();
+    await gathered();
+    expect(live().textContent).toBe('13 Active items.');
+
+    // The same numbers again: nothing new to say.
+    await comeBack();
+    await gathered();
+    expect(live().textContent).toBe('13 Active items.');
+  });
+
+  it('changes from one re-read are said together, once', async () => {
+    renderView('employee');
+    await settle();
+    api.countItems.mockImplementation((_c, kind) =>
+      Promise.resolve(kind === 'out' ? 2 : kind === 'low' ? 4 : COUNTS[kind]),
+    );
+    api.itemsToConfirm.mockResolvedValue(0);
+    await comeBack();
+    expect(live().textContent).toBe('');
+    await gathered();
+    expect(live().textContent).toBe('4 Low-stock items. 2 Out-of-stock items. 0 Items to confirm.');
+  });
+
+  it('a re-read keeps the number on show until its answer arrives', async () => {
+    renderView('employee');
+    await settle();
+    api.countItems.mockReturnValue(new Promise(() => undefined));
+    await comeBack();
+    expect(screen.getByRole('link', { name: '12 Active items' })).toBeTruthy();
+  });
+});
+
+describe('inventory checks (D-093, D-111, D-116)', () => {
+  it('every member: items to confirm, with the banner sums, linking to To confirm', async () => {
+    renderView('employee');
+    await settle();
+    expect(href('4 Items to confirm')).toBe(`/c/items/confirm?company=${C}`);
+    expect(api.itemsToConfirm).toHaveBeenCalledWith(C, 'bobUid');
+    expect(screen.getByRole('link', { name: '4 Items to confirm' }).className).toMatch(
+      /bg-attention-tint/,
+    );
+  });
+
+  it('an employee never sees, or reads, the open requests', async () => {
+    renderView('employee');
+    await settle();
+    expect(screen.queryByRole('link', { name: /Open request/ })).toBeNull();
+    expect(screen.queryByText('Open requests')).toBeNull();
+    expect(api.openRequests).not.toHaveBeenCalled();
+  });
+
+  it('a manager: open requests with the soonest due date, linking to Activity → Requests', async () => {
+    const due = Date.now() + 3 * DAY;
+    api.openRequests.mockResolvedValue({ count: 2, soonestDueMs: due });
+    const { container } = renderView('manager');
+    await settle();
+    const checks = within(screen.getByRole('region', { name: 'Inventory checks' }));
+    const link = checks.getByRole('link', { name: /^2 Open requests/ });
+    expect(link.getAttribute('href')?.replace('/?', '?')).toBe(
+      `/c/activity?view=requests&company=${C}`,
+    );
+    expect(link.textContent).toContain(soonestDueText(due, Date.now(), 'UTC'));
+    expect(checks.getByRole('link', { name: '4 Items to confirm' })).toBeTruthy();
+    expect(api.openRequests).toHaveBeenCalledWith(C);
+    await expectNoAxeViolations(container);
+  });
+
+  it('none open: the number alone; overdue is said in words', async () => {
+    api.openRequests.mockResolvedValue({ count: 0, soonestDueMs: null });
+    renderView('manager');
+    await settle();
+    expect(screen.getByRole('link', { name: '0 Open requests' })).toBeTruthy();
+    expect(soonestDueText(Date.UTC(2026, 9, 27), Date.UTC(2026, 9, 28), 'UTC')).toBe(
+      'Overdue · was due Tue 27 Oct',
+    );
+    expect(soonestDueText(Date.UTC(2026, 9, 29), Date.UTC(2026, 9, 28), 'UTC')).toBe(
+      'Next due Thu 29 Oct',
+    );
+  });
+});

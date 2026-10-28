@@ -1,0 +1,286 @@
+import { mkdirSync } from 'node:fs';
+
+import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { confirmRequestDocSchema } from '@pilotbin/shared';
+import { doc, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
+import type { Browser, BrowserContext, Locator, Page } from 'playwright-core';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { asAdmin } from '../support/actors';
+import { clearAuth } from '../support/auth-emulator';
+import { seedConfig } from '../support/config';
+import {
+  assertProjectIsDemo,
+  emulators,
+  PROJECT_ID,
+  readRepoFile,
+  REPO_ROOT,
+} from '../support/emulators';
+import { itemDoc } from '../support/items';
+import { guardNetwork, launchChrome } from './support/browser';
+import {
+  axeViolations,
+  inviteAndAccept,
+  managerWithCompany,
+  pageWidths,
+  reviewShot,
+} from './support/journey';
+import { serveStaticSite } from './support/static-site';
+
+/**
+ * E2E journey 16: the dashboard (D-116), at 390 px (touch) and 1280 px, light and dark. A new
+ * company's zeros and "No items yet"; then the counts (archived items in none), each card opening
+ * its Items list with the same number of rows; loading; one failed card with Try again; the
+ * manager's open requests and an employee's view without them; a change said politely after a
+ * re-read. Every card is at least 44 px tall; nothing scrolls sideways.
+ */
+const DEVICES = {
+  phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+  desktop: { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false },
+} as const;
+const DAY = 86_400_000;
+const OK = 'dashOkAAAAAAAAAAAAA1';
+const REQUEST = 'dashRequestAAAAAAAA1';
+
+let env: RulesTestEnvironment;
+let site: { url: string; close: () => Promise<void> };
+let browser: Browser;
+
+beforeAll(async () => {
+  assertProjectIsDemo();
+  env = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: { ...emulators.firestore, rules: readRepoFile('firebase/firestore.rules') },
+  });
+  site = await serveStaticSite();
+  browser = await launchChrome();
+});
+
+afterAll(async () => {
+  await browser.close();
+  await site.close();
+  await env.cleanup();
+});
+
+/** 4 active (1 fine, 1 low, 2 out: one with a minimum, one without), 1 archived and low. */
+async function seed(companyId: string, managerUid: string) {
+  const base = `companies/${companyId}`;
+  const at = Timestamp.fromMillis(Date.now() - DAY);
+  await asAdmin(env, async (db) => {
+    await setDoc(
+      doc(db, `${base}/items/${OK}`),
+      itemDoc({ name: 'Brush', quantity: 9, minQuantity: 2 }),
+    );
+    await setDoc(
+      doc(db, `${base}/items/dashLowAAAAAAAAAAAA1`),
+      itemDoc({ name: 'Cyan ink', quantity: 2, minQuantity: 5 }),
+    );
+    await setDoc(
+      doc(db, `${base}/items/dashOutMinAAAAAAAAA1`),
+      itemDoc({ name: 'Black ink', quantity: 0, minQuantity: 3 }),
+    );
+    await setDoc(
+      doc(db, `${base}/items/dashOutAAAAAAAAAAAA1`),
+      itemDoc({ name: 'Tape', quantity: 0 }),
+    );
+    await setDoc(
+      doc(db, `${base}/items/dashOldAAAAAAAAAAAA1`),
+      itemDoc({ name: 'Old toner', quantity: 1, minQuantity: 5, status: 'archived' }),
+    );
+    await setDoc(
+      doc(db, `${base}/confirmRequests/${REQUEST}`),
+      confirmRequestDocSchema.parse({
+        message: 'Shelf count before Friday, please.',
+        scope: { kind: 'items' },
+        itemCount: 2,
+        remaining: 2,
+        status: 'open',
+        dueAt: Timestamp.fromMillis(Date.now() + 3 * DAY),
+        createdBy: managerUid,
+        createdByName: 'Morgan Manager',
+        createdAt: at,
+        updatedAt: at,
+        audience: { kind: 'everyone' },
+        audienceKeys: ['everyone'],
+        confirmRequestId: REQUEST,
+      }),
+    );
+  });
+}
+
+describe.each(Object.entries(DEVICES))(
+  'journey 16 (the dashboard, D-116) at %s',
+  (name, device) => {
+    const contexts: BrowserContext[] = [];
+    const pages: Page[] = [];
+    let blocked: string[][] = [];
+    const width = name === 'phone' ? '390' : '1280';
+
+    async function newPage(): Promise<Page> {
+      const context = await browser.newContext(device);
+      blocked.push(await guardNetwork(context));
+      contexts.push(context);
+      const page = await context.newPage();
+      pages.push(page);
+      return page;
+    }
+
+    beforeEach(async () => {
+      await env.clearFirestore();
+      await clearAuth();
+      await seedConfig(env);
+      blocked = [];
+    });
+
+    afterEach(async (testContext) => {
+      if (testContext.task.result?.state === 'fail') {
+        mkdirSync(`${REPO_ROOT}coverage/e2e`, { recursive: true });
+        for (const [i, page] of pages.entries()) {
+          await page.screenshot({
+            path: `${REPO_ROOT}coverage/e2e/${name}-${testContext.task.name.replace(/\W+/g, '-')}-${String(i)}.png`,
+            fullPage: true,
+          });
+        }
+      }
+      for (const context of contexts.splice(0)) await context.close();
+      pages.length = 0;
+    });
+
+    /** No sideways scroll, no axe violation, and the review shots in light and dark. */
+    async function checkAndShoot(page: Page, label: string) {
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme });
+        const [scrollWidth, clientWidth] = await pageWidths(page);
+        expect(scrollWidth, label).toBe(clientWidth);
+        expect(await axeViolations(page), label).toEqual([]);
+        await reviewShot(page, `dashboard-${label}-${width}-${colorScheme}`);
+      }
+      await page.emulateMedia({ colorScheme: 'light' });
+    }
+
+    const tap = async (target: Locator) => {
+      if (name === 'phone') await target.tap();
+      else await target.click();
+    };
+    const card = (page: Page, accessibleName: string | RegExp) =>
+      page.getByRole('link', { name: accessibleName });
+    const height = async (target: Locator) => (await target.boundingBox())?.height ?? 0;
+
+    it('a manager and an employee read the counts; each card opens its list', async () => {
+      const manager = await newPage();
+      const { uid, companyId } = await managerWithCompany(
+        manager,
+        site.url,
+        `dash-${name}@example.com`,
+        'Harbour Lights',
+      );
+      const dashboard = `${site.url}/c/dashboard/?company=${companyId}`;
+      // The employee joins first: every full page load asks for the entitlement, and the many
+      // loads below would meet the per-user rate limit before an invite.
+      await manager.goto(`${site.url}/c/members/?company=${companyId}`);
+      const employee = await newPage();
+      await inviteAndAccept(manager, employee, `dash-staff-${name}@example.com`, 'Sam Staff');
+
+      // A new company: zeros, and "No items yet" with Add item.
+      await manager.goto(dashboard);
+      await card(manager, '0 Active items').waitFor();
+      await manager.getByText('No items yet.').waitFor();
+      await card(manager, '0 Items to confirm').waitFor();
+      await card(manager, '0 Open requests').waitFor();
+      await checkAndShoot(manager, 'empty');
+
+      await seed(companyId, uid);
+      await manager.reload();
+      const active = card(manager, '4 Active items');
+      await active.waitFor();
+      for (const label of ['2 Low-stock items', '2 Out-of-stock items', '2 Items to confirm']) {
+        await card(manager, label).waitFor();
+      }
+      const open = card(manager, /^1 Open request\b/);
+      await open.waitFor();
+      expect(await open.innerText()).toMatch(/Next due \w{3} \d{1,2} \w{3}/);
+      expect(await manager.getByText('No items yet.').count()).toBe(0);
+      for (const target of [active, open]) expect(await height(target)).toBeGreaterThanOrEqual(44);
+      // Phones: a grid (Active across, Low and Out side by side); desktop: one row of three.
+      const [a, l, o] = await Promise.all(
+        ['4 Active items', '2 Low-stock items', '2 Out-of-stock items'].map(
+          async (label) => (await card(manager, label).boundingBox()) ?? { x: 0, y: 0 },
+        ),
+      );
+      if (name === 'phone') {
+        expect(l?.y).toBe(o?.y);
+        expect(a?.y).toBeLessThan(l?.y ?? 0);
+      } else {
+        expect(new Set([a?.y, l?.y, o?.y]).size).toBe(1);
+      }
+      await checkAndShoot(manager, 'manager');
+
+      // Each card opens its list, with as many rows as it says.
+      await tap(card(manager, '2 Low-stock items'));
+      await manager.waitForURL(/\/c\/items\/\?show=low&/);
+      await manager.getByText('2 items shown').waitFor();
+      await manager.goBack();
+      await tap(card(manager, '2 Out-of-stock items'));
+      await manager.waitForURL(/\/c\/items\/\?show=out&/);
+      await manager.getByText('2 items shown').waitFor();
+      expect(
+        await manager.getByRole('button', { name: 'Out of stock' }).getAttribute('aria-pressed'),
+      ).toBe('true');
+      await checkAndShoot(manager, 'out-list');
+      await manager.goBack();
+      await tap(card(manager, '2 Items to confirm'));
+      await manager.waitForURL(/\/c\/items\/confirm\/\?/);
+      await manager.goBack();
+      await tap(card(manager, /^1 Open request/));
+      await manager.waitForURL(/\/c\/activity\/\?view=requests&/);
+
+      // Loading: the aggregations held back.
+      await manager.route('**/*:runAggregationQuery*', () => undefined);
+      await manager.goto(dashboard);
+      await card(manager, 'Loading Active items').waitFor();
+      await checkAndShoot(manager, 'loading');
+      await manager.unrouteAll({ behavior: 'ignoreErrors' });
+
+      // One failed card: the low-stock count can't be read. The others still show.
+      await manager.route('**/*:runAggregationQuery*', async (route) => {
+        if ((route.request().postData() ?? '').includes('lowStock')) await route.abort('failed');
+        else await route.fallback();
+      });
+      await manager.goto(dashboard);
+      const retry = manager.getByRole('button', { name: 'Try again (Low-stock items)' });
+      await retry.waitFor();
+      expect(await manager.getByText("Couldn't load").count()).toBe(1);
+      await card(manager, '4 Active items').waitFor();
+      expect(await height(retry)).toBeGreaterThanOrEqual(44);
+      await checkAndShoot(manager, 'failed');
+      await manager.unrouteAll({ behavior: 'ignoreErrors' });
+      await tap(retry);
+      await card(manager, '2 Low-stock items').waitFor();
+
+      // An employee: the counts and items to confirm; no open requests.
+      await employee.goto(dashboard);
+      await card(employee, '4 Active items').waitFor();
+      await card(employee, '2 Items to confirm').waitFor();
+      expect(await employee.getByText(/Open request/).count()).toBe(0);
+      expect(await employee.getByRole('status').filter({ hasText: /\S/ }).count()).toBe(0);
+      await checkAndShoot(employee, 'employee');
+
+      // A change, read again when the page comes back into view, is said politely.
+      await asAdmin(env, async (db) => {
+        await updateDoc(doc(db, `companies/${companyId}/items/${OK}`), {
+          quantity: 0,
+          lowStock: true,
+        });
+      });
+      await employee.evaluate(() => {
+        (
+          globalThis as unknown as { document: { dispatchEvent: (e: unknown) => void } }
+        ).document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await card(employee, '3 Out-of-stock items').waitFor();
+      await employee.getByRole('status').filter({ hasText: '3 Out-of-stock items' }).waitFor();
+
+      for (const list of blocked) expect(list).toEqual([]);
+    }, 300_000);
+  },
+);

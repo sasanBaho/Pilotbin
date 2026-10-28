@@ -40,4 +40,18 @@ describe('the list in the page address (D-079)', () => {
       sort: 'quantity',
     });
   });
+
+  it('out of stock for every member (D-116); off while a search is typed, back after', () => {
+    expect(read('show=out', false).show).toBe('out');
+    expect(toRequest(read('show=out&sort=name'))).toMatchObject({
+      status: 'active',
+      lowStockOnly: false,
+      outOfStockOnly: true,
+    });
+    expect(toRequest(read('show=out&q=ink'))).toMatchObject({
+      search: 'ink',
+      outOfStockOnly: false,
+    });
+    expect(toRequest(read('show=out&q=%20%20'))).toMatchObject({ outOfStockOnly: true });
+  });
 });

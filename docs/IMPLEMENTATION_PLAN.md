@@ -256,6 +256,8 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 **Acceptance:** numbers match fixtures; page within read-cost budget; responsive/accessible.
 **Tests:** integration for queries/rules (aggregations allowed to members), component tests, E2E.
 
+**Status (2026-10-27):** **Slice 1 built (D-116), not deployed:** the dashboard's count cards (active, low-stock, out-of-stock items; `count()` over each Items list's filter, linking to it), the Items list's Out of stock filter, the Inventory checks cards (items to confirm for every member; open requests with the soonest due date for managers), the read budget (DATABASE_SCHEMA §7.1, held by a test) and the reads per page load for every screen (§7.2). **Deviation:** the pending-report and Ordered/overdue cards wait for Phase 6, which brings their data; no "Ask to confirm" shortcut (the sheet has no whole-company scope). Rollout: runbook §36 (the web app only). **Next:** the low-stock list with quick actions (FR-DASH-02) and recent activity (FR-DASH-03).
+
 ---
 
 ## Phase 6 — Low-stock reports, ordering, and receiving

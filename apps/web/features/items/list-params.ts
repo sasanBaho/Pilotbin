@@ -2,13 +2,14 @@ import {
   ITEM_FACETS,
   ITEM_SORTS,
   itemListRequestSchema,
+  searchPrefix,
   type ItemFacet,
   type ItemListRequest,
   type ItemSort,
 } from '@pilotbin/shared';
 
-/** What the list shows: everything active, low stock only, or archived (managers). */
-export type ItemShow = 'all' | 'low' | 'archived';
+/** What the list shows: everything active, low or out of stock only, or archived (managers). */
+export type ItemShow = 'all' | 'low' | 'out' | 'archived';
 
 /** The list's state as page parameters (D-079), so going back from an item restores it. */
 export interface ListParams {
@@ -31,7 +32,7 @@ export function readListParams(
   const field = facet?.[1] as ItemFacet | undefined;
   return {
     q: (search.get('q') ?? '').slice(0, 200),
-    show: show === 'low' || (show === 'archived' && isManager) ? show : 'all',
+    show: show === 'low' || show === 'out' || (show === 'archived' && isManager) ? show : 'all',
     facet:
       field !== undefined && ITEM_FACETS.includes(field) && facet?.[2] !== undefined
         ? { field, id: facet[2] }
@@ -50,12 +51,20 @@ export function listParamsQuery(params: ListParams): Record<string, string> {
   return out;
 }
 
+/** Whether the address holds a search (the same test as the list's queries). */
+export const isSearching = (params: ListParams) => searchPrefix(params.q).prefix !== null;
+
+/**
+ * The list request. Out of stock is never searched (D-116): while a search is typed it is off,
+ * like the sort, and comes back when the search is cleared.
+ */
 export function toRequest(params: ListParams): ItemListRequest {
   return itemListRequestSchema.parse({
     status: params.show === 'archived' ? 'archived' : 'active',
     search: params.q,
     facet: params.facet,
     lowStockOnly: params.show === 'low',
+    outOfStockOnly: params.show === 'out' && !isSearching(params),
     sort: params.sort,
   });
 }

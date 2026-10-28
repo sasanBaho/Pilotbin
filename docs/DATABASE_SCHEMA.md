@@ -338,7 +338,7 @@ Defined in `firebase/firestore.indexes.json`. All collection-scoped unless noted
 
 | Collection | Fields | Supports |
 |---|---|---|
-| `items` | **32 indexes, derived from the 48 list shapes (D-076):** `status ↑` [, one of `categoryId` / `supplierId` / `locationId` ↑] [, `lowStock ↑`], then `nameLower ↑`, `skuLower ↑`, `quantity ↑` or `updatedAt ↓` | the item list, its facets, low-stock filter, sorts and prefix search; checked both ways against the shapes by `packages/shared/src/inventory/item-list.test.ts` |
+| `items` | **32 indexes, derived from the 52 list shapes (D-076; out of stock, D-116, adds four shapes and no index):** `status ↑` [, one of `categoryId` / `supplierId` / `locationId` ↑] [, `lowStock ↑`], then `nameLower ↑`, `skuLower ↑`, `quantity ↑` or `updatedAt ↓` | the item list, its facets, low-stock and out-of-stock filters, sorts and prefix search; the dashboard's counts (D-116); checked both ways against the shapes by `packages/shared/src/inventory/item-list.test.ts` |
 | `stockMovements` | `itemId ↑, createdAt ↓` | item History (deployed with Phase 4a, D-083) |
 | `stockMovements` | `createdAt ↓` (single-field, auto) | recent activity |
 | `stockMovements` | `source.refId ↑, createdAt ↓` | movements of an import or delivery (request) |
@@ -393,11 +393,13 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 |---|---|---|
 | My companies | `users/{uid}/memberships` where `status=='active'` | 1 query |
 | Item list (D-076) | `items` where `status == active|archived` [and one facet `==`] [and `lowStock == true`] order by `nameLower ↑` / `quantity ↑` / `updatedAt ↓`, `__name__`; limit 25 + `startAfter` | ≤ 25 reads a page, ≤ 8 pages (200 reads) a screen; one-time gets, no listener |
+| Out of stock list (D-116) | `items` where `status == active` [and one facet `==`] and `quantity <= 0` order by `quantity ↑`, `__name__`; limit 25 + `startAfter`; never with a search | as the item list; the "Lowest stock first" indexes (no new index) |
 | Name search | `items` where `status=='active'` and `nameLower >= q` and `nameLower <= q+''` order by `nameLower` | prefix only (D-013) |
 | SKU lookup | `items` where `skuLower == q` (or prefix) | exact first |
 | Copy names (Duplicate, D-098) | `items` where `nameLower >= "base (copy"` and `nameLower <= "base (copy" + U+10FFFF`, limit 100; active and archived | one-time, at most 100 reads per Duplicate; automatic single-field index on `nameLower` |
 | Low-stock list | the item list with `lowStock == true` (active only) | as the item list |
-| Dashboard counts | `count()` aggregation on: active items; `lowStock==true`; `quantity<=0`; pending requests; items `ordered`; items overdue | ~1 read per 1,000 index entries; **no maintained counters on hot docs** |
+| Dashboard counts (D-116) | `count()` on `items`, each with the filter of the list its card opens (`itemCountWhere`): `status==active`; and `lowStock==true`; and `quantity<=0`. Pending reports and Ordered/overdue items come with Phase 6 | ~1 read per 1,000 index entries, at least 1 each; **no maintained counters on hot docs**; see §7.1 |
+| Dashboard inventory checks (D-116) | every member: the banner's two `sum(remaining)` (below); managers: `confirmRequests` where `status=='open'` order by `createdAt desc` limit 100 (the open cap, D-110), the Requests list's index, for the number and the soonest `dueAt` | 2 reads for the sums; the list max(1, open requests) ≤ 100; see §7.1 |
 | Item history | `stockMovements` where `itemId==X` order by `createdAt desc` limit 25 + cursor | |
 | Usage (D-101) | sum aggregation of `usage.used`, `usage.received`, `usage.countedLower`, `usage.countedHigher` over `stockMovements` where `itemId==X` and `usage.at` in [from, to), one query per period (this month, last month, this year) | 3 aggregation queries per page view, each 1 read per 1,000 movements it covers (min 1); one composite index `(itemId, usage.at, usage.countedHigher, usage.countedLower, usage.received, usage.used)`, all four sums always asked (46 indexes in all) |
 | History filters (D-100) | movements: `itemId==X` [and `source.type in [manual, delivery, import, initial]` or `== correction`] [and `performedBy==uid`] [and `createdAt` in a range]; audit (managers): `targetType=='item'`, `targetId==X` [and `action in [...]`] [and `actorUid==uid`] [and `createdAt` in a range]; order by `createdAt desc`, `__name__ desc`, limit 25 + cursor | ≤ 25 reads per source per page (All for managers ≤ 50); 8 pages per filter; six composite indexes (45 in all) |
@@ -417,6 +419,46 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 | Export (server) | paged reads by `__name__` per collection | uses Admin SDK; off-peak |
 
 Rules must make permitted queries obviously safe: every member-readable collection is readable in full by any active member of that company, so no query-shape restrictions are needed beyond the company path (notifications still require `recipientUid == uid`).
+
+### 7.1 The dashboard's read budget (D-116)
+
+One load of `/c/dashboard/`. The page reads again, at the same cost, each time it comes back into view (aggregations aren't live). A test (`apps/web/features/dashboard/queries/dashboard-reads.test.tsx`) runs the real page over a recording Firestore and fails if it issues more queries than below (`DASHBOARD_QUERIES`), any listener or document read, or a list without a limit.
+
+| Card | Who | Query | Reads per load |
+|---|---|---|---|
+| Active items | every member | `count()`, `items` `status=='active'` | 1 per 1,000 active items, at least 1 |
+| Low-stock items | every member | `count()`, `items` `status=='active'`, `lowStock==true` | 1 per 1,000 low items, at least 1 |
+| Out-of-stock items | every member | `count()`, `items` `status=='active'`, `quantity<=0` | 1 per 1,000 out items, at least 1 |
+| Items to confirm | every member | two `sum(remaining)`, `confirmRequests` `audienceKeys` contains `'everyone'` / the uid, `status=='open'` | 2 (at most 100 open requests, so never more) |
+| Open requests | managers | one list, `confirmRequests` `status=='open'` order by `createdAt desc`, limit 100 | one per open request, at least 1; at most 100 |
+| **The page** | employee | 5 queries | **5** for a company under 1,000 items |
+| | manager | 6 queries | **5 + the open requests (at least 1)**; at most 105 under 1,000 items |
+
+Not counted above: each query's Security Rules `get()` of the member document (one dependent read per request, D-060; *estimated* until the billed counts are confirmed), and the shell's reads (§7.2), which the dashboard shares and doesn't repeat. An index on `confirmRequests (status, dueAt)` would make the open-requests card 2 reads (a `count()` and the soonest one), but it is a new index and wasn't added (D-116).
+
+### 7.2 Reads per page load, every screen (D-116)
+
+For the Firebase usage check: what one load of each screen reads, from the code. "Shell" is the signed-in company frame, read once per full page load and kept while moving between pages in the app. *Est.* marks numbers that could only be estimated (server-side reads inside callables, rules `get()`s, and listener re-reads); compare them with the console's usage tab. N = the number of documents the query returns.
+
+| Screen | Reads on load | Notes |
+|---|---|---|
+| Sign in, Sign up, Reset password, Check email | 0 client reads; `ensureProfile` once per sign-in (*est.* 2–3 server reads) | profile and invite checks on the server |
+| Shell (every `/c/…` page, once per full load) | member document listener 1; company document listener 1; your memberships listener N (one per company you belong to); `getEntitlement` (*est.* 3 server reads: member, subscription, rate-limit counter; the platform config at most once a minute per instance) | + 1 read per later change of a listened document |
+| Companies (`/companies/`) | memberships listener N | |
+| Onboarding | 0 client reads; `createCompany` (*est.* 10–15 server reads in its transaction) | once |
+| Invite (`/invite/`) | 0 client reads; the invite callables (*est.* 3–5 server reads each) | |
+| Dashboard | employee 5, manager 5 + open requests (§7.1) | + rules `get()` per query (*est.*) |
+| Items | one page: 25 (a search 50); names copy: categories, suppliers, locations, N each (≤ 500 each), once per session per company; the banner's two sums: 2 | Load more: 25 (50) a page, at most 8 pages |
+| Items → To confirm | two lists of open requests, one per key, N each (≤ 100 each); a request's items when opened: 25 a page | |
+| Item page | the item 1; custom fields N (≤ 100); names copy (shared with Items); History: movements 25 (managers also audit entries 25); Usage: 3 aggregations (1 each per 1,000 movements); its open request when the item has one: 1–2 queries, N ≤ 1 | Load more History: 25 (50) |
+| Add item | company document 1; custom fields N (≤ 100); names copy (shared); Duplicate adds the source item 1 and the copy-name lookup N (≤ 100) | Add custom field (D-115): the new field 1 |
+| Edit item | company document 1; custom fields N (≤ 100); the item 1; names copy (shared) | |
+| Catalog | the open tab's listener N (≤ 500; Custom fields ≤ 100) | each tab when first opened |
+| Activity (managers) | audit log 25; invite emails for invite entries on the page, ≤ 25 single reads | Load more: 25 a page |
+| Activity → Requests (managers) | requests 25; members listener N; a request's items when opened: 25 a page | |
+| Members (managers) | members listener N; pending invites listener N; usage document 1 | |
+| Settings (managers) | company document listener 1 | |
+| Ask to confirm sheet (managers) | members listener N; for a category or location, one `count()` (1) | when opened |
 
 ---
 

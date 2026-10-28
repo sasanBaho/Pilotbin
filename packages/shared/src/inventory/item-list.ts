@@ -31,10 +31,18 @@ export const itemListRequestSchema = z
       .nullable()
       .default(null),
     lowStockOnly: z.boolean().default(false),
+    /** At 0 or below (D-116): a range on quantity, so always in quantity order and never searched. */
+    outOfStockOnly: z.boolean().default(false),
     sort: z.enum(ITEM_SORTS).default('name'),
   })
   .refine((r) => !(r.lowStockOnly && r.status === 'archived'), {
     error: 'Low stock applies to active items only.',
+  })
+  .refine((r) => !(r.outOfStockOnly && (r.status === 'archived' || r.lowStockOnly)), {
+    error: 'Out of stock applies to active items only, and not with low stock.',
+  })
+  .refine((r) => !(r.outOfStockOnly && searchPrefix(r.search).prefix !== null), {
+    error: 'Out of stock is not searched.',
   });
 export type ItemListRequest = z.output<typeof itemListRequestSchema>;
 
@@ -59,8 +67,8 @@ export function searchPrefix(search: string): { prefix: string | null; tooLong: 
 
 export interface WhereClause {
   field: string;
-  op: '==' | '>=' | '<';
-  value: string | boolean;
+  op: '==' | '>=' | '<' | '<=';
+  value: string | boolean | number;
 }
 export interface OrderClause {
   field: string;
@@ -93,6 +101,22 @@ export function itemQuerySpecs(request: ItemListRequest): ItemQuerySpec[] {
     equality.push({ field: request.facet.field, op: '==', value: request.facet.id });
   }
   if (request.lowStockOnly) equality.push({ field: 'lowStock', op: '==', value: true });
+
+  if (request.outOfStockOnly) {
+    // D-116: the range is on quantity, so quantity must lead the order (any other sort would
+    // need an index of its own). It uses the "Lowest stock first" indexes, facets included.
+    return [
+      {
+        branch: 'list',
+        where: [...equality, { field: 'quantity', op: '<=', value: 0 }],
+        orderBy: [
+          { field: 'quantity', direction: 'asc' },
+          { field: '__name__', direction: 'asc' },
+        ],
+        limit: ITEM_PAGE_SIZE,
+      },
+    ];
+  }
 
   const { prefix, tooLong } = searchPrefix(request.search);
   if (tooLong) return [];
@@ -161,7 +185,8 @@ export function requiredIndex(spec: ItemQuerySpec): CompositeIndex {
 
 /**
  * Every request shape the UI can produce, with a placeholder search and facet ID: statuses ×
- * no facet or one of three × low-stock or not (active only) × three sorts, or a search.
+ * no facet or one of three × low-stock or not (active only) × three sorts, or a search; and
+ * out of stock (active only) with each facet, in its one order.
  */
 export function allItemListShapes(): ItemListRequest[] {
   const facets: Array<ItemListRequest['facet']> = [
@@ -173,9 +198,26 @@ export function allItemListShapes(): ItemListRequest[] {
     for (const facet of facets) {
       for (const lowStockOnly of status === 'active' ? [false, true] : [false]) {
         for (const sort of ITEM_SORTS) {
-          shapes.push({ status, search: '', facet, lowStockOnly, sort });
+          shapes.push({ status, search: '', facet, lowStockOnly, outOfStockOnly: false, sort });
         }
-        shapes.push({ status, search: 'pr', facet, lowStockOnly, sort: 'name' });
+        shapes.push({
+          status,
+          search: 'pr',
+          facet,
+          lowStockOnly,
+          outOfStockOnly: false,
+          sort: 'name',
+        });
+      }
+      if (status === 'active') {
+        shapes.push({
+          status,
+          search: '',
+          facet,
+          lowStockOnly: false,
+          outOfStockOnly: true,
+          sort: 'quantity',
+        });
       }
     }
   }
@@ -204,4 +246,24 @@ export function mergeSearchPage<T extends { id: string }>(
     items.push(item);
   }
   return { items, seen: next };
+}
+
+/**
+ * The dashboard's item counts (FR-DASH-01, FR-DASH-04, D-116): each is a `count()` over the
+ * filter of the Items list its card opens (All, Low stock, Out of stock), never a counter on a
+ * document. Low stock is the stored flag, as the list shows it, so an item at 0 that has a
+ * minimum is in both Low and Out; one at 0 with no minimum is only in Out.
+ */
+export const ITEM_COUNTS = {
+  active: {},
+  low: { lowStockOnly: true },
+  out: { outOfStockOnly: true },
+} as const satisfies Record<string, z.input<typeof itemListRequestSchema>>;
+export type ItemCountKind = keyof typeof ITEM_COUNTS;
+export const ITEM_COUNT_KINDS = Object.keys(ITEM_COUNTS) as ItemCountKind[];
+
+/** A count's filter: the list query's where clauses, without its order or limit. */
+export function itemCountWhere(kind: ItemCountKind): WhereClause[] {
+  const [spec] = itemQuerySpecs(itemListRequestSchema.parse(ITEM_COUNTS[kind]));
+  return spec?.where ?? [];
 }

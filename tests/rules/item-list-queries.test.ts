@@ -1,6 +1,19 @@
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { allItemListShapes, itemListRequestSchema, itemQuerySpecs } from '@pilotbin/shared';
-import { getAggregateFromServer, getDocs, type Firestore } from 'firebase/firestore';
+import {
+  allItemListShapes,
+  ITEM_COUNT_KINDS,
+  itemListRequestSchema,
+  itemQuerySpecs,
+} from '@pilotbin/shared';
+import {
+  doc,
+  getAggregateFromServer,
+  getCountFromServer,
+  getDocs,
+  setDoc,
+  Timestamp,
+  type Firestore,
+} from 'firebase/firestore';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
@@ -8,6 +21,10 @@ import {
   historyPlan,
   historyQuery,
 } from '../../apps/web/features/items/history/history-sources';
+import {
+  itemCountQuery,
+  openRequestsQuery,
+} from '../../apps/web/features/dashboard/queries/dashboard-query';
 import { copyNamesQuery } from '../../apps/web/features/items/queries/copy-names-query';
 import { USAGE_SUMS, usageQuery } from '../../apps/web/features/items/queries/usage-query';
 import { itemQuery } from '../../apps/web/features/items/queries/item-pages';
@@ -57,7 +74,7 @@ const db = (uid: string | null) =>
 
 describe('item list queries are company-scoped (D-076)', () => {
   it(`covers every shape (${String(specs.length)} queries)`, () => {
-    expect(specs.length).toBeGreaterThanOrEqual(48);
+    expect(specs.length).toBeGreaterThanOrEqual(52);
   });
 
   it.each(specs)('$label', async ({ spec }) => {
@@ -139,6 +156,74 @@ describe('the usage sums are company-scoped (D-101)', () => {
           USAGE_SUMS,
         ),
       ).rejects.toMatchObject({ code: 'permission-denied' });
+    }
+  });
+});
+
+/**
+ * The dashboard (D-116): every member runs the three item counts, built by the web's own
+ * builder, and gets the fixtures' numbers; the open-requests list is the manager's alone; nobody
+ * outside the company runs any.
+ */
+describe('the dashboard counts are company-scoped and count what the lists show (D-116)', () => {
+  beforeAll(async () => {
+    // With x1 (Primer, 10, no minimum): 6 active, 2 low (one of them at 0), 3 out (0, 0 and
+    // below 0). Archived ones, low and out, count nowhere.
+    await seedItems(env, COMPANY_A, [
+      { id: itemId('dashOk'), name: 'Dash ok', quantity: 9, minQuantity: 2 },
+      { id: itemId('dashLow'), name: 'Dash low', quantity: 2, minQuantity: 5 },
+      { id: itemId('dashOutMin'), name: 'Dash out with a minimum', quantity: 0, minQuantity: 3 },
+      { id: itemId('dashOutNoMin'), name: 'Dash out, no minimum', quantity: 0 },
+      { id: itemId('dashBelow'), name: 'Dash below zero', quantity: -2 },
+      {
+        id: itemId('dashOld1'),
+        name: 'Dash old low',
+        quantity: 1,
+        minQuantity: 5,
+        status: 'archived',
+      },
+      { id: itemId('dashOld2'), name: 'Dash old out', quantity: 0, status: 'archived' },
+    ]);
+    await env.withSecurityRulesDisabled(async (context) => {
+      const at = Timestamp.fromMillis(Date.UTC(2026, 9, 1));
+      await setDoc(doc(context.firestore(), `companies/${COMPANY_A}/confirmRequests/dashOpen1`), {
+        status: 'open',
+        remaining: 1,
+        createdAt: at,
+        confirmRequestId: 'dashOpen1',
+        audienceKeys: ['everyone'],
+      });
+    });
+  });
+
+  it("a manager and an employee get the fixtures' numbers", async () => {
+    for (const member of [actors.alice.uid, actors.bob.uid]) {
+      const counts: Record<string, number> = {};
+      for (const kind of ITEM_COUNT_KINDS) {
+        const snapshot = await getCountFromServer(itemCountQuery(db(member), COMPANY_A, kind));
+        counts[kind] = snapshot.data().count;
+      }
+      expect(counts).toEqual({ active: 6, low: 2, out: 3 });
+    }
+  });
+
+  it('nobody outside the company counts', async () => {
+    for (const outsider of [actors.carol.uid, actors.eve.uid, actors.dave.uid, null]) {
+      for (const kind of ITEM_COUNT_KINDS) {
+        await expect(
+          getCountFromServer(itemCountQuery(db(outsider), COMPANY_A, kind)),
+        ).rejects.toMatchObject({ code: 'permission-denied' });
+      }
+    }
+  });
+
+  it('the open requests: the manager lists them; the employee and outsiders are refused', async () => {
+    const listed = await getDocs(openRequestsQuery(db(actors.alice.uid), COMPANY_A));
+    expect(listed.docs.map((d) => d.id)).toContain('dashOpen1');
+    for (const other of [actors.bob.uid, actors.carol.uid, actors.eve.uid, actors.dave.uid, null]) {
+      await expect(getDocs(openRequestsQuery(db(other), COMPANY_A))).rejects.toMatchObject({
+        code: 'permission-denied',
+      });
     }
   });
 });

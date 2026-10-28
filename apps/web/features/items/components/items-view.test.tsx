@@ -69,7 +69,7 @@ vi.mock('../../confirm/components/ask-confirm-sheet', () => ({
     ),
 }));
 
-import { SEARCH_SORT_NOTE } from './item-filters';
+import { OUT_SEARCH_NOTE, OUT_SORT_NOTE, SEARCH_SORT_NOTE } from './item-filters';
 import { SEARCH_DELAY_MS } from './item-search';
 import { ITEMS_MESSAGES, ItemsView } from './items-view';
 
@@ -329,6 +329,32 @@ describe('search and sort (D-076, D-079)', () => {
     expect(group.className).not.toMatch(/overflow-x-auto/);
     expect(screen.getByText(SEARCH_SORT_NOTE)).toBeTruthy();
     expect(state.requests.at(-1)).toMatchObject({ search: 'ink' });
+  });
+
+  it('out of stock (D-116): one tap for any member; lowest first, the sort off, with a note', () => {
+    renderView('employee');
+    fireEvent.click(screen.getByRole('button', { name: 'Out of stock' }));
+    expect(lastUrl()).toBe(`/c/items/?show=out&company=${C}`);
+    cleanup();
+    state.search = new URLSearchParams({ company: C, show: 'out' });
+    renderView('employee');
+    expect(screen.getByRole('button', { name: 'Out of stock' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    for (const button of within(screen.getByRole('group', { name: 'Sort by' })).getAllByRole(
+      'button',
+    ))
+      expect(button.matches(':disabled')).toBe(true);
+    expect(screen.getByText(OUT_SORT_NOTE)).toBeTruthy();
+    expect(state.requests.at(-1)).toMatchObject({ outOfStockOnly: true, lowStockOnly: false });
+  });
+
+  it('out of stock is off while searching, and the page says so', () => {
+    state.search = new URLSearchParams({ company: C, show: 'out', q: 'ink' });
+    renderView();
+    expect(screen.getByRole('button', { name: 'Out of stock' }).matches(':disabled')).toBe(true);
+    expect(screen.getByText(`${SEARCH_SORT_NOTE} ${OUT_SEARCH_NOTE}`)).toBeTruthy();
+    expect(state.requests.at(-1)).toMatchObject({ search: 'ink', outOfStockOnly: false });
   });
 
   it('lowest stock first is one tap', () => {

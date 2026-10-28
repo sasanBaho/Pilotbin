@@ -807,7 +807,7 @@ pnpm dev:web:cloud
       - the search "pr", whose name branch and SKU branch each find their own item.
 
       Each must return exactly the expected items, in order.
-   5. **Every list shape:** all 48 list shapes the app can ask for (60 queries) run under the real indexes.
+   5. **Every list shape:** all 52 list shapes the app can ask for (64 queries) run under the real indexes; from §36 also the dashboard's queries (D-116): the three item counts and the two to-confirm sums as the employee and as the manager, and the open-requests list as the manager.
    6. **The initial movement:**
       - it exists;
       - the employee and the manager read it;
@@ -1886,3 +1886,30 @@ Run §13.5. It now prints **twenty-six** lines; line 24 is new: a manager create
 ### 35.5 Then tell me
 
 The deploy's function count, any prompt you answered No to, the items check's twenty-six lines, and anything from 35.4 that looked wrong. Delete the fields you made in 35.4 if you don't want them (archive them in Catalog; there is no delete).
+
+## 36. The dashboard: counts, inventory checks, the Out of stock filter (D-116)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change.** The dashboard's queries run on indexes that are already READY.
+
+### 36.1 The items check
+
+Run §13.5 (rebuild the operator scripts first, as there). Still **twenty-six** lines; line 5 now also runs the dashboard's counts and sums as both users and the open-requests list as the manager. A `FAIL` on line 5 with `index-missing` or `index-building` names a missing index: tell me before creating one; `httpStatus=403` means a member was refused a dashboard query.
+
+### 36.2 By hand, on a phone (and once on a desktop)
+
+The dashboard has no menu entry yet: open it by its address, `/c/dashboard/?company=<your company ID>` (the ID is in any company page's address).
+
+1. **As a manager:** five cards. Active items, Low-stock items and Out-of-stock items under **Stock**; Items to confirm and Open requests (with "Next due …" or "Overdue · was due …") under **Inventory checks**. Low and Out are tinted only when above 0.
+2. **Each card opens its list, with as many rows as it says:** Low-stock → Items with **Low stock** on; Out-of-stock → Items with **Out of stock** on, lowest first, the sort greyed with "Out of stock lists the lowest stock first."; Items to confirm → To confirm; Open requests → Activity → Requests.
+3. **Out of stock and search:** with Out of stock on, type a search: Out of stock greys out and the note says it's off while you search; clear the search: it's back.
+4. **Compare with the console:** the three numbers match what you count in Items (an item at 0 that has a minimum is in both Low and Out; archived items are in neither).
+5. **Come back to the page:** change an item's stock in another tab, switch back: the numbers change without a reload. With VoiceOver or TalkBack on, the change is read once, politely ("3 Out-of-stock items."); the first numbers, on arrival, are not.
+6. **Offline:** turn on airplane mode and reload from the browser's cache, or switch away and back with the network off: each card says "Couldn't load" with Try again; network on, Try again brings the number back.
+7. **As an employee:** four cards, no Open requests.
+8. **A company with no items:** zeros, and "No items yet." with **Add item**.
+9. **Dark mode**, and no sideways scrolling on the phone; each card is easy to tap.
+10. **Usage tab (your read check):** load the dashboard a few times and compare the console's reads with DATABASE_SCHEMA §7.1 and §7.2 (rows marked *est.* are estimates).
+
+### 36.3 Then tell me
+
+The items check's twenty-six lines, anything from 36.2 that looked wrong, and the console's read numbers if you compared them.

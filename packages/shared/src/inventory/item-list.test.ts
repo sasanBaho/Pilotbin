@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   allItemListShapes,
+  ITEM_COUNT_KINDS,
   ITEM_PAGE_SIZE,
+  itemCountWhere,
   itemListRequestSchema,
   itemQuerySpecs,
   maxReadsPerPage,
@@ -63,8 +65,9 @@ describe('firestore.indexes.json matches the query shapes exactly (D-076)', () =
     expect(unused).toEqual([]);
   });
 
-  it('32 item indexes for 48 shapes (well under the 200-index limit)', () => {
-    expect(allItemListShapes()).toHaveLength(48);
+  it('32 item indexes for 52 shapes (well under the 200-index limit)', () => {
+    // Out of stock (D-116) adds four shapes and no index: it runs on "Lowest stock first"'s.
+    expect(allItemListShapes()).toHaveLength(52);
     expect(needed.size).toBe(32);
   });
 });
@@ -106,6 +109,59 @@ describe('query specs', () => {
       { field: '__name__', direction: 'desc' },
     ]);
     expect(itemListRequestSchema.safeParse({ facet: [{}, {}] }).success).toBe(false);
+  });
+});
+
+describe('out of stock (D-116)', () => {
+  it('active items at 0 or below, lowest first whatever the sort, with a facet', () => {
+    for (const sort of ['name', 'quantity', 'updated'] as const) {
+      expect(itemQuerySpecs(request({ outOfStockOnly: true, sort }))).toEqual([
+        {
+          branch: 'list',
+          where: [
+            { field: 'status', op: '==', value: 'active' },
+            { field: 'quantity', op: '<=', value: 0 },
+          ],
+          orderBy: [
+            { field: 'quantity', direction: 'asc' },
+            { field: '__name__', direction: 'asc' },
+          ],
+          limit: ITEM_PAGE_SIZE,
+        },
+      ]);
+    }
+    const [faceted] = itemQuerySpecs(
+      request({ outOfStockOnly: true, facet: { field: 'locationId', id: 'locationAAAAAAAAAAA1' } }),
+    );
+    expect(faceted?.where.map((w) => w.field)).toEqual(['status', 'locationId', 'quantity']);
+  });
+
+  it('never archived, never with low stock, never searched (that would need an index)', () => {
+    for (const input of [
+      { outOfStockOnly: true, status: 'archived' },
+      { outOfStockOnly: true, lowStockOnly: true },
+      { outOfStockOnly: true, search: 'pr' },
+    ]) {
+      expect(itemListRequestSchema.safeParse(input).success).toBe(false);
+    }
+    expect(itemListRequestSchema.safeParse({ outOfStockOnly: true, search: '  ' }).success).toBe(
+      true,
+    );
+  });
+});
+
+describe('the dashboard counts (FR-DASH-01, D-116)', () => {
+  it('each is the filter of the list its card opens: active, low stock, out of stock', () => {
+    expect(ITEM_COUNT_KINDS).toEqual(['active', 'low', 'out']);
+    expect(itemCountWhere('active')).toEqual([{ field: 'status', op: '==', value: 'active' }]);
+    expect(itemCountWhere('low')).toEqual([
+      { field: 'status', op: '==', value: 'active' },
+      { field: 'lowStock', op: '==', value: true },
+    ]);
+    expect(itemCountWhere('out')).toEqual([
+      { field: 'status', op: '==', value: 'active' },
+      { field: 'quantity', op: '<=', value: 0 },
+    ]);
   });
 });
 

@@ -1,4 +1,9 @@
-import { itemListRequestSchema, itemQuerySpecs, type ItemQuerySpec } from '@pilotbin/shared';
+import {
+  itemCountWhere,
+  itemListRequestSchema,
+  itemQuerySpecs,
+  type ItemQuerySpec,
+} from '@pilotbin/shared';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -6,6 +11,8 @@ import {
   audienceListBody,
   audienceSumBody,
   forgedTokens,
+  itemCountBody,
+  openRequestsBody,
   readQueryResponse,
   readSumResponse,
   runQueryBody,
@@ -216,6 +223,73 @@ describe('the audience reads (D-111)', () => {
       status: 403,
     });
     expect(readSumResponse(200, [{}])).toEqual({ kind: 'refused', status: 200 });
+  });
+});
+
+describe('the dashboard (D-116)', () => {
+  it('out of stock: quantity at or below an integer 0, in quantity order', () => {
+    const [out] = spec({ outOfStockOnly: true });
+    const body = JSON.stringify(runQueryBody(out));
+    expect(body).toContain(
+      '{"fieldFilter":{"field":{"fieldPath":"quantity"},"op":"LESS_THAN_OR_EQUAL","value":{"integerValue":"0"}}}',
+    );
+    expect(body).toContain('"orderBy":[{"field":{"fieldPath":"quantity"},"direction":"ASCENDING"}');
+  });
+
+  it('a count is count() over the items with the list filter, and nothing else', () => {
+    expect(itemCountBody(itemCountWhere('low'))).toEqual({
+      structuredAggregationQuery: {
+        structuredQuery: {
+          from: [{ collectionId: 'items' }],
+          where: {
+            compositeFilter: {
+              op: 'AND',
+              filters: [
+                {
+                  fieldFilter: {
+                    field: { fieldPath: 'status' },
+                    op: 'EQUAL',
+                    value: { stringValue: 'active' },
+                  },
+                },
+                {
+                  fieldFilter: {
+                    field: { fieldPath: 'lowStock' },
+                    op: 'EQUAL',
+                    value: { booleanValue: true },
+                  },
+                },
+              ],
+            },
+          },
+        },
+        aggregations: [{ alias: 'count', count: {} }],
+      },
+    });
+    expect(
+      readSumResponse(
+        200,
+        [{ result: { aggregateFields: { count: { integerValue: '12' } } } }],
+        'count',
+      ),
+    ).toEqual({ kind: 'sum', value: 12 });
+  });
+
+  it('the open requests: open, newest first, at most 100', () => {
+    expect(openRequestsBody()).toEqual({
+      structuredQuery: {
+        from: [{ collectionId: 'confirmRequests' }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: 'status' },
+            op: 'EQUAL',
+            value: { stringValue: 'open' },
+          },
+        },
+        orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
+        limit: 100,
+      },
+    });
   });
 });
 

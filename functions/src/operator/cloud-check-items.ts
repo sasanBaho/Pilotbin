@@ -36,6 +36,8 @@ import {
   chipsFor,
   FUNCTIONS_REGION,
   historyPlan,
+  ITEM_COUNT_KINDS,
+  itemCountWhere,
   itemDocSchema,
   itemListRequestSchema,
   itemQuerySpecs,
@@ -74,6 +76,8 @@ import {
   audienceByIdBody,
   audienceListBody,
   audienceSumBody,
+  itemCountBody,
+  openRequestsBody,
   readAggregationResponse,
   readQueryResponse,
   readSumResponse,
@@ -118,7 +122,8 @@ export const CHECKS = {
   sku: 'SKU clash: a live SKU is SKU_TAKEN, an archived one SKU_TAKEN_ARCHIVED, in any case',
   lists:
     'list queries as the employee: name, quantity and updated sorts, a facet, low stock, archived, a search with both branches',
-  shapes: 'every list shape the app can ask for runs under the real indexes',
+  shapes:
+    "every list shape the app can ask for, and the dashboard's counts (D-116), run under the real indexes",
   movement:
     'the initial movement exists; members read it; no client creates, updates or deletes one',
   race: 'two parallel creates at the item limit, three rounds: exactly one wins each round',
@@ -500,7 +505,42 @@ async function main(): Promise<void> {
           if (outcome.kind !== 'ok') return fixedDetail(outcome.kind);
         }
       }
-      return true;
+      // D-116: the dashboard's queries. The three counts and the two to-confirm sums as the
+      // employee and the manager (every member runs them); the open-requests list as the manager.
+      const read = async (user: User, path: string, body: Record<string, unknown>) => {
+        const res = await fetch(`${FIRESTORE}/${companyPath(companies.a)}${path}`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${user.idToken ?? ''}`,
+            'X-Firebase-AppCheck': appCheck,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        });
+        return { status: res.status, body: await res.json().catch((): unknown => ({})) };
+      };
+      for (const user of [users.employee, users.manager]) {
+        const aggregations = [
+          ...ITEM_COUNT_KINDS.map((kind) => ({
+            body: itemCountBody(itemCountWhere(kind)),
+            alias: 'count' as const,
+          })),
+          ...['everyone', user.uid ?? ''].map((key) => ({
+            body: audienceSumBody(key),
+            alias: 'remaining' as const,
+          })),
+        ];
+        for (const { body, alias } of aggregations) {
+          const res = await read(user, ':runAggregationQuery', body);
+          const outcome = readSumResponse(res.status, res.body, alias);
+          if (outcome.kind === 'refused') return countDetail('httpStatus', outcome.status);
+          if (outcome.kind !== 'sum') return fixedDetail(outcome.kind);
+        }
+      }
+      const open = await read(users.manager, ':runQuery', openRequestsBody());
+      const listed = readQueryResponse(open.status, open.body);
+      if (listed.kind === 'refused') return countDetail('httpStatus', listed.status);
+      return listed.kind === 'ok' || fixedDetail(listed.kind);
     });
 
     await check(CHECKS.movement, async () => {
