@@ -1897,6 +1897,8 @@ Run §13.5 (rebuild the operator scripts first, as there). Still **twenty-six** 
 
 ### 36.2 By hand, on a phone (and once on a desktop)
 
+**Done 2026-10-28.**
+
 The dashboard has no menu entry yet: open it by its address, `/c/dashboard/?company=<your company ID>` (the ID is in any company page's address).
 
 1. **As a manager:** five cards. Active items, Low-stock items and Out-of-stock items under **Stock**; Items to confirm and Open requests (with "Next due …" or "Overdue · was due …") under **Inventory checks**. Low and Out are tinted only when above 0.
@@ -1924,6 +1926,8 @@ Run §13.5. Still **twenty-six** lines; line 5 now also runs the low-stock list 
 
 ### 37.2 By hand, on a phone (and once on a desktop)
 
+**Done 2026-10-28.**
+
 1. **Sign in:** you land on **Home** (the dashboard), as a manager and as an employee. Pick a company from the company list, and accept an invite: both open Home too.
 2. **The phone bar, as a manager:** Home, Items, Catalog, Activity, More, on one line, nothing scrolling sideways. Tap **More**: Members and Settings open above the bar. Open Settings: More looks current (bold, filled) and, opened again, marks Settings. With VoiceOver or TalkBack: More reads "More, menu button" (or "More, Settings open"); swipe through the menu; Escape (or the back gesture) returns to More.
 3. **As an employee:** Home and Items only.
@@ -1944,6 +1948,8 @@ The items check's twenty-six lines, and anything from 37.2 that looked wrong.
 The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change.** The one new query, a manager's `count()` of the open requests (`status == 'open'`), uses Firestore's automatic single-field index; if the browser console ever shows a "requires an index" error for it, tell me before creating anything.
 
 ### 38.1 By hand, on a phone (and once on a desktop)
+
+**Done 2026-10-28.**
 
 1. **Dashboard:** each box in its colour (Active green, Low amber, Out rose, Items to confirm blue, Open requests violet) with a 2 px border and an icon; the three stock cards are small squares in one row; the number readable, the label not cut off. Try the smallest phone you have (320 px if possible).
 2. **Headings:** icons on Stock, Low stock, **Inventory check requests** (renamed) and Recent activity. Low-stock rows show **Out** or **Low**; recent activity rows show +N / −N / 0.
@@ -1968,6 +1974,8 @@ The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No funct
 Run §13.5: still twenty-six lines, unchanged (Add item sends what it sent before; a new item's precision is its unit's, as when Decimals was left alone).
 
 ### 39.2 By hand, on a phone (and once on a desktop)
+
+**Done 2026-10-28.**
 
 1. **Row menu, as a manager:** Items → "⋯" on an active item: Ask to confirm, Duplicate, **Delete item**. Choose it: "Delete “…”?" with the history-kept sentence. Cancel: back on the "⋯". Delete: "Deleted “…”…", the row goes; Items → Archived shows it, and Restore on its page brings it back with its history.
 2. **As an employee:** the "⋯" has Duplicate only.
