@@ -47,6 +47,20 @@ export function contrast(a: string, b: string): number {
 const TEXT = 4.5;
 const LARGE = 3;
 
+/** HSL saturation (0–1) of a #rrggbb colour: low for greys and slates, high for reds and oranges. */
+function saturation(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [
+    number,
+    number,
+    number,
+  ];
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const light = (max + min) / 2;
+  if (max === min) return 0;
+  return (max - min) / (1 - Math.abs(2 * light - 1));
+}
+
 /** [foreground token, background token, minimum]. */
 const PAIRS: Array<[string, string, number]> = [
   ['fg', 'bg', TEXT],
@@ -124,6 +138,21 @@ describe.each(Object.entries(THEMES))('%s theme', (_name, theme) => {
     expect(best).toBeGreaterThanOrEqual(LARGE);
   });
 
+  it.each(['bg', 'surface', 'surface-sunken'])(
+    'the focus ring’s outer ring alone is ≥ 3:1 on %s (D-114)',
+    (surface) => {
+      expect(contrast(theme['focus-outer'] ?? '', theme[surface] ?? '')).toBeGreaterThanOrEqual(
+        LARGE,
+      );
+    },
+  );
+
+  it('the focus ring is a neutral grey, never mistaken for an error (D-114)', () => {
+    const outer = theme['focus-outer'] ?? '';
+    expect(saturation(outer), outer).toBeLessThanOrEqual(0.3);
+    expect(outer.toLowerCase()).not.toBe((theme['danger'] ?? '').toLowerCase());
+  });
+
   it('no text colour is darker than #1E2530', () => {
     const darker = TEXT_TOKENS.filter((t) => luminance(theme[t] ?? '') < luminance(INK) - 1e-9);
     expect(darker.map((t) => `${t} ${String(theme[t])}`)).toEqual([]);
@@ -155,5 +184,11 @@ describe('the Dusk palette (D-078)', () => {
     const light = Object.keys(tokens(themeBlock)).concat(Object.keys(tokens(rootBlock)));
     const dark = new Set(Object.keys(tokens(darkBlock)));
     expect(light.filter((t) => !dark.has(t))).toEqual([]);
+  });
+});
+
+describe('red only for an invalid field (D-114)', () => {
+  it("the browser's own :user-invalid glow is cleared, keeping the focus ring", () => {
+    expect(css).toMatch(/:user-invalid:not\(:focus-visible\)\s*\{\s*box-shadow:\s*none;\s*\}/);
   });
 });

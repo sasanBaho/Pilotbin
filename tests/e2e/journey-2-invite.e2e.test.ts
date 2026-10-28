@@ -211,7 +211,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (invite) on %s', (name, view
     const reauth = manager.getByRole('dialog', { name: "Confirm it's you" });
     await reauth.waitFor();
     expect(await axeViolations(manager)).toEqual([]);
-    await reauth.getByLabel('Password').fill(PASSWORD);
+    await reauth.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await reauth.getByRole('button', { name: 'Confirm' }).click();
     await manager.getByText('Erin Employee is now a manager.').waitFor();
     expect([stale.rewritten(), stale.calls()]).toEqual([1, 2]);
@@ -254,7 +254,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (invite) on %s', (name, view
     await other.goto(link);
     await other.getByRole('link', { name: 'Sign in' }).click();
     await other.getByLabel('Email').fill(otherEmail);
-    await other.getByLabel('Password').fill(PASSWORD);
+    await other.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await other.getByRole('button', { name: 'Sign in' }).click();
     await other.waitForURL((url) => url.pathname === '/invite/');
     await other.getByRole('button', { name: 'Accept invitation' }).click();
@@ -328,7 +328,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (invite) on %s', (name, view
     await first.waitForURL((url) => url.pathname === '/signup/');
     await first.getByLabel('Your name').fill('Sam Spam');
     await first.getByLabel('Email').fill(invitedEmail);
-    await first.getByLabel('Password').fill(PASSWORD);
+    await first.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await first.getByRole('button', { name: 'Create account' }).click();
     await first.waitForURL((url) => url.pathname === '/check-email/');
     const main = first.locator('main');
@@ -369,7 +369,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (invite) on %s', (name, view
     const other = await newPage();
     await other.goto(`${site.url}/login/`);
     await other.getByLabel('Email').fill(invitedEmail);
-    await other.getByLabel('Password').fill(PASSWORD);
+    await other.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await other.getByRole('button', { name: 'Sign in' }).click();
     await other.waitForURL((url) => url.pathname === '/onboarding/');
     await other.getByRole('heading', { level: 1, name: 'Create your company' }).waitFor();
@@ -495,7 +495,7 @@ describe('journey 2 (invite): Copy link without the Clipboard API (D-103)', () =
       await insecure(page, false);
       await page.goto(`${site.url}/login/`);
       await page.getByLabel('Email').fill('manager-copy@example.com');
-      await page.getByLabel('Password').fill(PASSWORD);
+      await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
       await page.getByRole('button', { name: 'Sign in' }).click();
       await page.waitForURL(COMPANY_URL);
       await invite(page, `manual-${String(phone)}-${scheme}@example.com`);

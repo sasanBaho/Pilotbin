@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  completeOrderLink,
   normalizeOrderLink,
   ORDER_LINK_MAX,
   ORDER_LINK_MESSAGES,
@@ -130,5 +131,66 @@ describe('orderLinkHost', () => {
     ['https://wwwshop.example/', 'wwwshop.example'],
   ])('%s shows as %s', (href, host) => {
     expect(orderLinkHost(href)).toBe(host);
+  });
+});
+
+describe('completeOrderLink (D-114): what a person types, completed for the strict check', () => {
+  const sent = (typed: string) => normalizeOrderLink(completeOrderLink(typed));
+
+  it.each([
+    ['shop.example.com/item', 'https://shop.example.com/item'],
+    ['  www.amazon.ca/dp/B0XXXX  ', 'https://www.amazon.ca/dp/B0XXXX'],
+    ['http://shop.example.com/item', 'https://shop.example.com/item'],
+    ['HTTP://Shop.Example.com', 'https://Shop.Example.com'],
+    ['https://shop.example.com', 'https://shop.example.com'],
+    ['//shop.example.com/x', 'https://shop.example.com/x'],
+    ['shop.example.com:8443/x', 'https://shop.example.com:8443/x'],
+    ['', ''],
+  ])('%j → %j', (typed, completed) => {
+    expect(completeOrderLink(typed)).toBe(completed);
+  });
+
+  it('a bare domain and an http:// link are then accepted, as https', () => {
+    expect(sent('shop.example.com')).toEqual({ ok: true, href: 'https://shop.example.com/' });
+    expect(sent('http://shop.example.com/a?b=1')).toEqual({
+      ok: true,
+      href: 'https://shop.example.com/a?b=1',
+    });
+  });
+
+  it.each([
+    ['javascript:alert(1)', 'notHttps'],
+    ['JavaScript:alert(1)', 'notHttps'],
+    ['data:text/html,<b>x</b>', 'notHttps'],
+    ['vbscript:msgbox', 'notHttps'],
+    ['ftp://files.example.com/a', 'notHttps'],
+    ['mailto:shop@example.com', 'notHttps'],
+    ['tel:+15555550100', 'notHttps'],
+    ['file:///etc/passwd', 'notHttps'],
+    ['ws://shop.example.com', 'notHttps'],
+  ])('any other scheme stays refused: %j', (typed, problem) => {
+    expect(completeOrderLink(typed)).toBe(typed);
+    expect(sent(typed)).toEqual({ ok: false, problem });
+  });
+
+  it('credentials, spaces and length stay refused, each with its own words', () => {
+    expect(sent('user:pass@shop.example.com')).toEqual({ ok: false, problem: 'credentials' });
+    expect(sent('http://user@shop.example.com')).toEqual({ ok: false, problem: 'credentials' });
+    expect(sent('shop.example.com/a b')).toEqual({ ok: false, problem: 'spaces' });
+    expect(sent(`shop.example.com/${'a'.repeat(500)}`)).toEqual({ ok: false, problem: 'tooLong' });
+  });
+
+  it('the server stays strict: what it is sent must already be https', () => {
+    expect(normalizeOrderLink('shop.example.com')).toEqual({ ok: false, problem: 'notHttps' });
+    expect(normalizeOrderLink('http://shop.example.com')).toEqual({
+      ok: false,
+      problem: 'notHttps',
+    });
+  });
+
+  it('the refusal says what to type, not "missing http"', () => {
+    expect(ORDER_LINK_MESSAGES.notHttps).toBe(
+      'Use a web address, like shop.example.com/item. Other kinds of links can’t be used.',
+    );
   });
 });

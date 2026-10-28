@@ -179,6 +179,10 @@ export function StockActions({
         setOpen(true);
       }}
     >
+      {/* D-114: "± Update"; the ± is decorative, so the name stays "Update". */}
+      <span aria-hidden="true" className="mr-1.5 text-lg leading-none font-bold">
+        ±
+      </span>
       Update
     </Button>
   );

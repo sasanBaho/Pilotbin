@@ -5,6 +5,8 @@ import {
   ITEM_NAME_MAX,
   MAX_QUANTITY,
   multilineTextSchema,
+  completeOrderLink,
+  normalizeOrderLink,
   orderLinkInputSchema,
   selectableOptions,
   SKU_MAX,
@@ -190,7 +192,11 @@ export function checkDraft(
   const name = firstIssue(nameSchema.safeParse(draft.name));
   if (name !== undefined) errors.name = name === 'Required.' ? 'Give the item a name.' : name;
   if (draft.orderLink.trim() !== '') {
-    const orderLink = firstIssue(orderLinkInputSchema.safeParse(draft.orderLink));
+    // D-114: completed first (no scheme gets https://, http:// becomes https://), then checked
+    // exactly as the server checks it.
+    const orderLink = firstIssue(
+      orderLinkInputSchema.safeParse(completeOrderLink(draft.orderLink)),
+    );
     if (orderLink !== undefined) errors.orderLink = orderLink;
   }
   if (draft.sku.trim() !== '') {
@@ -270,7 +276,7 @@ export function toCreateItem(
   const target = parseNumber(draft.reorderTarget);
   return {
     name: draft.name,
-    ...(draft.orderLink.trim() === '' ? {} : { orderLink: draft.orderLink }),
+    ...(draft.orderLink.trim() === '' ? {} : { orderLink: completeOrderLink(draft.orderLink) }),
     ...(draft.sku.trim() === '' ? {} : { sku: draft.sku }),
     ...(draft.description.trim() === '' ? {} : { description: draft.description }),
     categoryId: draft.categoryId === '' ? null : draft.categoryId,
@@ -298,7 +304,13 @@ export function toItemChanges(
     changes[field] = draft[field].trim() === '' ? null : draft[field];
   };
   if (draft.name.trim() !== stored.name.trim()) changes['name'] = draft.name;
-  text('orderLink');
+  // The link as it would be sent (D-114), against the stored one: "shop.example.com" is no change
+  // to a stored "https://shop.example.com/".
+  const link = completeOrderLink(draft.orderLink);
+  const linkNow = normalizeOrderLink(link);
+  if (link !== stored.orderLink.trim() && !(linkNow.ok && linkNow.href === stored.orderLink)) {
+    changes['orderLink'] = link === '' ? null : link;
+  }
   text('sku');
   text('description');
   for (const field of ['categoryId', 'supplierId', 'locationId'] as const) {

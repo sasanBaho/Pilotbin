@@ -18,8 +18,9 @@ export function ItemTitle({ item }: { item: ItemDoc }) {
 }
 
 /**
- * The stock card (D-099): the quantity with its unit, the status, and the Update button (the
- * page's one primary action) in one card; on one row on desktop, wrapping on a phone. When the
+ * The stock card (D-099): the quantity with its unit and the Update button (the page's one
+ * primary action) in one card; the status is under the item's name only (D-114: the second badge
+ * beside Update said the same thing twice); on one row on desktop, wrapping on a phone. When the
  * item is Low or Out of stock and has an order link, "Where to order" is in the card too
  * (D-097). `update` is the StockActions button (absent on an archived item or without write
  * access); `status` its result's live region; `below` anything under the row (a notice).
@@ -51,7 +52,6 @@ export function StockCard({
             <span className="text-lg font-semibold sm:text-xl">{item.unit}</span>
           </span>
         </div>
-        <StatusPill status={state} />
         {update !== null || order !== null ? (
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
             {update}

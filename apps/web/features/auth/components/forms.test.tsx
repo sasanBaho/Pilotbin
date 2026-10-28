@@ -1,5 +1,5 @@
 import { PASSWORD_MIN_LENGTH } from '@pilotbin/shared';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../../test-support/axe';
@@ -41,7 +41,7 @@ describe('SignInForm', () => {
     api.signInWithEmail.mockRejectedValue({ code: 'auth/user-not-found' });
     render(<SignInForm />);
     type(/email/i, '  Ada@Example.COM ');
-    type(/password/i, 'whatever');
+    type(/^password$/i, 'whatever');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect((await screen.findByRole('alert')).textContent).toBe(AUTH_MESSAGES.badCredentials);
     expect(api.signInWithEmail).toHaveBeenCalledWith({
@@ -59,7 +59,7 @@ describe('SignInForm', () => {
     );
     render(<SignInForm />);
     type(/email/i, 'ada@example.com');
-    type(/password/i, 'whatever');
+    type(/^password$/i, 'whatever');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     const busy = await screen.findByRole('button', { name: 'Signing in…' });
     expect((busy as HTMLButtonElement).disabled).toBe(true);
@@ -173,5 +173,31 @@ describe('ResetPasswordForm', () => {
     type(/email/i, 'someone@example.com');
     fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
     expect((await screen.findByRole('alert')).textContent).toBe(AUTH_MESSAGES.network);
+  });
+});
+
+describe('red only for a real error (D-114)', () => {
+  it('a field you focus and leave untouched is not red; after a submit attempt it is, with words', async () => {
+    render(<SignInForm />);
+    const email = await screen.findByLabelText(/email/i);
+    fireEvent.focus(email);
+    fireEvent.blur(email);
+    // Let any validation on blur run (react-hook-form validates asynchronously).
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(email.getAttribute('aria-invalid')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(email.getAttribute('aria-invalid')).toBe('true');
+    });
+    const message = document.getElementById(
+      (email.getAttribute('aria-describedby') ?? '').split(' ').at(-1) ?? '',
+    );
+    expect(message?.textContent).not.toBe('');
   });
 });

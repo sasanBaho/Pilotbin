@@ -214,11 +214,14 @@ describe('the order link (D-097)', () => {
     expect(check(draft({ orderLink: '   ' })).orderLink).toBeUndefined();
     expect(check(draft({ orderLink: LINK })).orderLink).toBeUndefined();
     expect(check(draft({ orderLink: 'javascript:alert(1)' })).orderLink).toBe(
-      'Use a full web address starting with https://',
+      'Use a web address, like shop.example.com/item. Other kinds of links can’t be used.',
     );
-    expect(check(draft({ orderLink: 'amazon.ca/dp/1' })).orderLink).toBe(
-      'Use a full web address starting with https://',
-    );
+    // D-114: no scheme gets https://, and http:// becomes https://: neither is an error now.
+    expect(check(draft({ orderLink: 'amazon.ca/dp/1' })).orderLink).toBeUndefined();
+    expect(check(draft({ orderLink: 'http://amazon.ca/dp/1' })).orderLink).toBeUndefined();
+    for (const other of ['data:text/html,x', 'ftp://shop.ca/a', 'mailto:me@shop.ca']) {
+      expect(check(draft({ orderLink: other })).orderLink, other).toMatch(/^Use a web address/);
+    }
     expect(check(draft({ orderLink: 'https://a b.ca' })).orderLink).toBe(
       'Remove the spaces from the address.',
     );
@@ -228,6 +231,23 @@ describe('the order link (D-097)', () => {
     expect(check(draft({ orderLink: `https://shop.ca/${'a'.repeat(500)}` })).orderLink).toBe(
       'Use at most 500 characters.',
     );
+  });
+
+  it('sent as completed (D-114): a bare address and http:// go out as https://', () => {
+    const fields = { fields: FIELDS, canSetLevels: true };
+    expect(toCreateItem(draft({ orderLink: ' amazon.ca/dp/1 ' }), fields).orderLink).toBe(
+      'https://amazon.ca/dp/1',
+    );
+    expect(toCreateItem(draft({ orderLink: 'http://amazon.ca/dp/1' }), fields).orderLink).toBe(
+      'https://amazon.ca/dp/1',
+    );
+    const stored = draft({ orderLink: 'https://amazon.ca/dp/1' });
+    // Typing the stored link without its scheme is no change; another address is.
+    expect(toItemChanges(draft({ orderLink: 'amazon.ca/dp/1' }), stored, FIELDS)).toBeNull();
+    expect(toItemChanges(draft({ orderLink: 'amazon.ca/dp/2' }), stored, FIELDS)).toEqual({
+      orderLink: 'https://amazon.ca/dp/2',
+    });
+    expect(toItemChanges(draft({ orderLink: '' }), stored, FIELDS)).toEqual({ orderLink: null });
   });
 
   it('sent on create when filled in, left out when blank', () => {

@@ -80,6 +80,9 @@ describe('the button and the dialog', () => {
     const { container } = renderActions();
     const update = screen.getByRole('button', { name: 'Update' });
     expect(update.className).toContain('min-h-12');
+    // "± Update" (D-114): the ± is decorative; the accessible name is exactly "Update".
+    expect(update.textContent).toBe('±Update');
+    expect(update.querySelector('[aria-hidden="true"]')?.textContent).toBe('±');
     expect(screen.queryByRole('button', { name: 'Used' })).toBeNull();
     await expectNoAxeViolations(container);
     open();

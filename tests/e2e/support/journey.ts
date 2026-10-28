@@ -80,7 +80,7 @@ export async function verifyInEmulator(email: string): Promise<string> {
 export async function signUpAndVerify(page: Page, name: string, email: string): Promise<string> {
   await page.getByLabel('Your name').fill(name);
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.waitForURL((url) => url.pathname === '/check-email/');
   const uid = await verifyInEmulator(email);
@@ -167,7 +167,7 @@ export async function staleAuthTimeOnce(
 export async function signIn(page: Page, siteUrl: string, email: string): Promise<void> {
   await page.goto(`${siteUrl}/login/`);
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL(COMPANY_URL);
 }

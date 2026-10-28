@@ -59,7 +59,7 @@ const dialog = (page: Page) => page.getByRole('dialog');
 async function login(page: Page, email: string) {
   await page.goto(`${site.url}/login/`);
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL((url) => url.pathname === '/c/items/');
 }
@@ -234,12 +234,23 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
     await field.fill('javascript:alert(1)');
     await page.getByLabel('Starting quantity').fill('0');
     await page.getByRole('button', { name: 'Add item' }).click();
-    await page.getByText('Use a full web address starting with https://').waitFor();
+    await page
+      .getByText(
+        'Use a web address, like shop.example.com/item. Other kinds of links can’t be used.',
+      )
+      .waitFor();
     // Focus moves to the field with the error (the only url field on the form).
     await page.locator('input[type="url"]:focus').waitFor();
     expect(await axeViolations(page)).toEqual([]);
     await reviewShot(page, `order-link-${name}-form-error`);
-    await field.fill('https://www.amazon.ca/dp/B0123');
+    // D-114: a bare address is fine; it goes out (and is stored) as https://.
+    await field.fill('www.amazon.ca/dp/B0123');
+    await field.blur();
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await reviewShot(page, `order-link-${name}-bare-domain-${colorScheme}`);
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
     await page.getByRole('button', { name: 'Add item' }).click();
     await page.getByRole('heading', { level: 1, name: 'Black ink 700 ml' }).waitFor();
 

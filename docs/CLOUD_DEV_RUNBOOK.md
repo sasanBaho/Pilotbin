@@ -1826,3 +1826,21 @@ Until you choose, 33.1 to 33.3 can be done.
 ### 33.5 Then tell me
 
 The job's `describe` line, the scheduled run's line (33.2 step 2), anything 33.2 step 3 showed at 03:15, whether the drift alert emailed, and your choice for 33.4.
+
+## 34. Polish: order links, focus, Show password, the item page (D-114)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change.**
+
+### 34.1 By hand, on a phone (and once on a desktop)
+
+1. **Add item → Order link:** type `shop.example.com/item` (no `https://`) and save: no error; the item's Details show `example.com` as a link that opens `https://shop.example.com/item`. Edit it to `http://shop.example.com/x`: saved as `https://…`. Type `javascript:alert(1)`: refused, "Use a web address, like shop.example.com/item…".
+2. **Focus:** tap into any text field (sign-in, Add item, Settings): the ring is grey/slate, never red or orange, in light and dark.
+3. **Red only when wrong:** on sign-in, tap Email, then Password, without typing: nothing red. Tap **Sign in** with both empty: both red, each with its message.
+4. **Show password:** on sign-in, type a password, tap the eye: it shows; tap again: hidden. Show it, then tap **Sign in**: masked again. Show it, switch to another app and back: masked. With VoiceOver or TalkBack it reads "Show password, toggle button" and then "Hide password, toggle button, pressed".
+5. **Password managers:** sign in with iCloud Keychain (iPhone) or Google Password Manager (Android/Chrome) filling the field; create an account and check the manager offers to save the password; both with the password shown and hidden.
+6. **The item page** of a low item, as a manager and as an employee: "Low stock" once, under the name; none beside the button; the button reads "± Update", and VoiceOver reads it as "Update, button".
+7. **Dark mode**, and no sideways scrolling on the phone.
+
+### 34.2 Then tell me
+
+Anything from 34.1 that looked wrong.

@@ -263,7 +263,11 @@ describe('the order link (D-097)', () => {
     type(/^Width/, '1');
     await save();
     expect(state.createItem).not.toHaveBeenCalled();
-    expect(screen.getByText('Use a full web address starting with https://')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Use a web address, like shop.example.com/item. Other kinds of links can’t be used.',
+      ),
+    ).toBeTruthy();
     await waitFor(() => {
       expect(document.activeElement).toBe(screen.getByLabelText('Order link (optional)'));
     });

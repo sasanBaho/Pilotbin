@@ -142,7 +142,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 1 on %s', (name, viewport) => 
     await page.goto(`${site.url}/signup/`);
     await page.getByLabel('Your name').fill('Sam Owner');
     await page.getByLabel('Email').fill(email);
-    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Create account' }).click();
     await page.waitForURL((url) => url.pathname === '/check-email/');
     expect(await axeViolations(page)).toEqual([]);
@@ -199,7 +199,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 1 on %s', (name, viewport) => 
     await page.goto(`${site.url}/signup/`);
     await page.getByLabel('Your name').fill('Sam Owner');
     await page.getByLabel('Email').fill(email);
-    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Create account' }).click();
     await page.waitForURL((url) => url.pathname === '/check-email/');
     const uid = await verifyInEmulator(email);

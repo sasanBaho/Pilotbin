@@ -69,7 +69,7 @@ it is at least 5.17:1 at every point of the light gradient and at least 6.70:1 o
 Status colours never come from the brand. Info moved from blue to neutral slate, so an
 information message can't be mistaken for a brand element or a link.
 
-**Focus ring: two-tone.** It is a 2 px inner ring in the page colour, then a 3 px outer ring:
+**Focus ring: two-tone, neutral (D-114, 2026-10-27: the outer ring is slate, `#334155` light and `#CBD5E1` dark; the burnt orange below read as the error red on a focused field).** It is a 2 px inner ring in the page colour, then a 3 px outer ring:
 - **Light:** white inside, near-black `#0F172A` outside.
 - **Dark:** near-black inside, amber `#FCD34D` outside.
 

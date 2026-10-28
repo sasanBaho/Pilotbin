@@ -6,7 +6,7 @@ import { useCallback, useRef, useState, type SyntheticEvent } from 'react';
 import { Button } from '../../components/ui/button';
 import { Dialog } from '../../components/ui/dialog';
 import { FormAlert } from '../../components/ui/form-alert';
-import { TextField } from '../../components/ui/text-field';
+import { PasswordField } from '../../components/ui/password-field';
 import { callableErrorCode } from '../../lib/errors/callable-error';
 import {
   reauthenticateWithGoogle,
@@ -147,9 +147,8 @@ function ReauthDialog({
       {message ? <FormAlert tone="error">{message}</FormAlert> : null}
       {methods.password || !methods.google ? (
         <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-          <TextField
+          <PasswordField
             label="Password"
-            type="password"
             autoComplete="current-password"
             value={password}
             onChange={(event) => {

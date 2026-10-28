@@ -132,7 +132,7 @@ export function ItemForm({
         />
         <TextField
           label="Order link (optional)"
-          hint="Where to order this when it runs out, such as the shop’s page for it. Starts with https://"
+          hint="Where to order this when it runs out, such as the shop’s page for it, like shop.example.com/item."
           type="url"
           inputMode="url"
           autoComplete="off"

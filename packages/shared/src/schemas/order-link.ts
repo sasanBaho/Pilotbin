@@ -1,18 +1,20 @@
 import { z } from 'zod';
 
 /**
- * An item's order link (D-097): where to order it when it runs out, such as a shop's product page.
- * One definition for the form and the server. Only an `https://` address of at most 500
- * characters, with no spaces and no username or password in it, parsed and normalised by the URL
- * parser; everything else (`javascript:`, `data:`, `http:`, …) is refused. The app never fetches
- * it: it is only ever rendered as a link.
+ * An item's order link (D-097, D-114): where to order it when it runs out, such as a shop's
+ * product page. The server (and `orderLinkInputSchema`) accepts only an `https://` address of at
+ * most 500 characters, with no spaces and no username or password in it, parsed and normalised by
+ * the URL parser; everything else (`javascript:`, `data:`, `http:`, …) is refused. The app never
+ * fetches it: it is only ever rendered as a link. Before checking and sending, the forms complete
+ * what a person types (`completeOrderLink`, D-114): a bare address gets `https://`, and `http://`
+ * becomes `https://`.
  */
 export const ORDER_LINK_MAX = 500;
 
 export const ORDER_LINK_MESSAGES = {
   tooLong: `Use at most ${String(ORDER_LINK_MAX)} characters.`,
   spaces: 'Remove the spaces from the address.',
-  notHttps: 'Use a full web address starting with https://',
+  notHttps: 'Use a web address, like shop.example.com/item. Other kinds of links can’t be used.',
   credentials: 'Remove the username or password from the address.',
 } as const;
 
@@ -43,6 +45,42 @@ export function normalizeOrderLink(
   if (url.href.length > ORDER_LINK_MAX) return { ok: false, problem: 'tooLong' };
   return { ok: true, href: url.href };
 }
+
+/**
+ * What a person typed, completed into what the server takes (D-114), before it is checked: trimmed;
+ * `http://` becomes `https://`; an address with no scheme (`shop.example.com/item`, `//shop…`) gets
+ * `https://`. Anything with another scheme is left as typed, so the strict check still refuses it:
+ * a scheme followed by `//` (`ftp://…`), or a known non-web one without (`javascript:`, `data:`,
+ * `mailto:`, `tel:`, …). Anything else before a `:` is a host: `shop.example.com:8443`, and
+ * `user:pass@shop.example.com`, which then gets the clearer "username or password" refusal.
+ */
+export function completeOrderLink(input: string): string {
+  const raw = input.trim();
+  if (raw === '' || /^https:\/\//i.test(raw)) return raw;
+  if (/^http:\/\//i.test(raw)) return `https://${raw.slice('http://'.length)}`;
+  if (raw.startsWith('//')) return `https:${raw}`;
+  const scheme = /^([a-z][a-z0-9+.-]*):(\/\/)?/i.exec(raw);
+  if (scheme !== null) {
+    const name = (scheme[1] ?? '').toLowerCase();
+    if (scheme[2] !== undefined || NON_WEB_SCHEMES.has(name)) return raw;
+  }
+  return `https://${raw}`;
+}
+
+/** Schemes written without `//` that are never a web address (left as typed, then refused). */
+const NON_WEB_SCHEMES = new Set([
+  'javascript',
+  'vbscript',
+  'data',
+  'blob',
+  'file',
+  'about',
+  'mailto',
+  'tel',
+  'sms',
+  'intent',
+  'view-source',
+]);
 
 /** What a form or callable sends: checked, then stored as the normalised address. */
 export const orderLinkInputSchema = z.string().transform((value, ctx) => {

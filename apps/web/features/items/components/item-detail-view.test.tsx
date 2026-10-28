@@ -211,7 +211,7 @@ describe('what an item is', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Black ink 700 ml' })).toBeTruthy();
     const stock = screen.getByRole('region', { name: 'Stock' });
     expect(stock.textContent).toContain('3 each');
-    expect(within(stock).getByText('Low stock')).toBeTruthy();
+    expect(within(stock).queryByText('Low stock')).toBeNull();
     expect(row('Category')).toBe('Ink (archived)');
     expect(row('Supplier')).toBe('Not set');
     expect(row('Location')).toBe('Not set');
@@ -269,22 +269,37 @@ describe('what an item is', () => {
     expect(rows[0]?.querySelector('dd')?.className).toContain('[overflow-wrap:anywhere]');
   });
 
-  it('the top: the name, SKU and status beside the photo; the stock card holds quantity, status and Update', async () => {
+  it('the top: the name, SKU and status beside the photo; the stock card holds quantity and Update', async () => {
     await renderView('employee');
     const heading = screen.getByRole('heading', { level: 1, name: 'Black ink 700 ml' });
     expect(heading.parentElement?.textContent).toContain('INK-BK');
     expect(heading.parentElement?.textContent).toContain('Low stock');
     const stock = within(screen.getByRole('region', { name: 'Stock' }));
-    expect(stock.getByText('Low stock')).toBeTruthy();
+    expect(stock.queryByText('Low stock')).toBeNull();
     expect(stock.getByRole('button', { name: 'Update' })).toBeTruthy();
   });
+
+  it.each(['employee', 'manager'] as const)(
+    'a low or out-of-stock item says so under its name, once, for %s (D-114)',
+    async (role) => {
+      const low = await renderView(role);
+      const name = () => screen.getByRole('heading', { level: 1, name: 'Black ink 700 ml' });
+      expect(within(name().parentElement as HTMLElement).getByText('Low stock')).toBeTruthy();
+      expect(screen.getAllByText('Low stock')).toHaveLength(1);
+      low.unmount();
+      state.item = itemDoc({ quantity: 0 });
+      await renderView(role);
+      expect(within(name().parentElement as HTMLElement).getByText('Out of stock')).toBeTruthy();
+      expect(screen.getAllByText('Out of stock')).toHaveLength(1);
+    },
+  );
 
   it('Update is the one primary action; Edit and Archive are secondary (managers)', async () => {
     await renderView('manager');
     const primary = [...document.querySelectorAll('main a, main button')].filter((el) =>
       el.className.includes('bg-primary'),
     );
-    expect(primary.map((el) => el.textContent)).toEqual(['Update']);
+    expect(primary.map((el) => el.textContent)).toEqual(['±Update']);
     expect(screen.getByRole('link', { name: 'Edit' }).className).toContain('border-border-strong');
     expect(screen.getByRole('button', { name: 'Archive' }).className).not.toContain('bg-primary');
   });
@@ -503,8 +518,14 @@ describe('stock (D-084, D-087)', () => {
       lowStock: false,
     });
     await renderView('employee');
+    // The status pill is under the name (D-114: not repeated in the stock card).
+    const title = () =>
+      within(
+        screen.getByRole('heading', { level: 1, name: 'Black ink 700 ml' })
+          .parentElement as HTMLElement,
+      );
     expect(inStock().textContent).toContain('3 each');
-    expect(within(inStock()).getByText('Low stock')).toBeTruthy();
+    expect(title().getByText('Low stock')).toBeTruthy();
     const reads = state.reads;
     fireEvent.click(screen.getByRole('button', { name: 'Update' }));
     const dialog = within(screen.getByRole('dialog'));
@@ -514,9 +535,9 @@ describe('stock (D-084, D-087)', () => {
       await Promise.resolve();
     });
     expect(inStock().textContent).toContain('8 each');
-    // The pill: "Low stock" is gone, and "In stock" now appears twice (the caption and the pill).
-    expect(within(inStock()).queryByText('Low stock')).toBeNull();
-    expect(within(inStock()).getAllByText('In stock')).toHaveLength(2);
+    // The pill: "Low stock" is gone, and it says "In stock".
+    expect(title().queryByText('Low stock')).toBeNull();
+    expect(title().getByText('In stock')).toBeTruthy();
     expect(screen.getByText('Added 5 each. Now 8 each.')).toBeTruthy();
     expect(state.reads).toBe(reads);
     const history = screen.getByRole('region', { name: 'History (stub)' });

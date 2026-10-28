@@ -191,7 +191,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (names copy) on %s', (name, 
     await page.clock.install();
     await page.goto(`${site.url}/login/`);
     await page.getByLabel('Email').fill(`names-clock-${name}@example.com`);
-    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await page.waitForURL((url) => url.pathname === '/c/items/');
     await page.getByRole('heading', { level: 1, name: 'Items' }).waitFor();
