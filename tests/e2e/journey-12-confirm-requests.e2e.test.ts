@@ -276,11 +276,11 @@ describe.each(Object.entries(DEVICES))(
       await update.getByRole('button', { name: 'Save' }).click();
       await update.waitFor({ state: 'hidden' });
 
-      // The request: the answer, and Waiting.
+      // The request: the answer (what it did, from its movement, D-121), and Waiting.
       await page.goto(`${site.url}/c/activity/?view=requests&company=${companyId}`);
       await page.getByRole('link', { name: /View 3 items/ }).click();
       const items = page.getByRole('list', { name: 'Items in this request' });
-      await items.getByText(/^9 each · Morgan Manager, /).waitFor();
+      await items.getByText(/^Updated \S+ → 9 each · Morgan Manager, /).waitFor();
       expect(await items.getByText('Waiting').count()).toBe(2);
       await page.getByText('1 answered · 2 remaining').waitFor();
       await checkAndShoot(page, 'request');
@@ -296,7 +296,7 @@ describe.each(Object.entries(DEVICES))(
         .getByText('Request cancelled. Items not answered yet are no longer waiting.')
         .waitFor();
       await items.getByText('Not answered').first().waitFor();
-      await items.getByText(/^9 each · Morgan Manager, /).waitFor();
+      await items.getByText(/^Updated \S+ → 9 each · Morgan Manager, /).waitFor();
       expect(await page.getByRole('button', { name: 'Cancel request' }).count()).toBe(0);
 
       for (const list of blocked) expect(list).toEqual([]);
