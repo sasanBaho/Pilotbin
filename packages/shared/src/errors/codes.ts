@@ -61,7 +61,7 @@ export const ERROR_CODES = [
   'NEGATIVE_STOCK_NOT_ALLOWED',
   /** A count whose expected quantity no longer matches: someone changed it meanwhile (D-083). */
   'QUANTITY_CHANGED',
-  /** correctMovement on a delivery, an import or a correction (D-091). */
+  /** correctMovement on an import or a correction (D-091); a delivery has its own code (D-125). */
   'MOVEMENT_NOT_CORRECTABLE',
   /** correctMovement on a movement that already has its one correction (D-091). */
   'ALREADY_CORRECTED',
@@ -90,6 +90,14 @@ export const ERROR_CODES = [
   'FOLLOW_UPS_OFF',
   /** archiveItem on an item that is on order: receive or cancel the order first (D-125). */
   'ITEM_ON_ORDER',
+  /** An arrival date before today or more than 365 days ahead, in the company's zone (D-125). */
+  'ARRIVAL_DATE_INVALID',
+  /** An 11th arrival-date change on one order (D-125). */
+  'ARRIVAL_CHANGE_LIMIT_REACHED',
+  /** A partial 20th delivery: the 20th must complete or close the order (D-125). */
+  'RECEIPT_LIMIT_REACHED',
+  /** correctMovement on a delivery: "use Update to fix the quantity" (D-125). */
+  'DELIVERY_NOT_CORRECTABLE',
   'INTERNAL',
 ] as const;
 

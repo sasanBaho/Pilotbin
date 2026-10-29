@@ -312,6 +312,17 @@ describe('one correction per movement', () => {
     expect(await code(correct(`mv_${'Z'.repeat(20)}`, 0))).toBe('ENTRY_NOT_FOUND');
     expect(store.committed).toHaveLength(writes); // the copy above was seeded, not committed
   });
+
+  it('a delivery is DELIVERY_NOT_CORRECTABLE (D-125: fixed with Update), writing nothing', async () => {
+    const added = await adjust({ mode: 'delta', delta: 5 });
+    const writes = store.committed.length;
+    store.docs.set(`${base}/stockMovements/mv_${'D'.repeat(20)}`, {
+      ...movement(added),
+      source: { type: 'delivery', refId: 'reqAAAAAAAAAAAAAAAA1' },
+    });
+    expect(await code(correct(`mv_${'D'.repeat(20)}`, 0))).toBe('DELIVERY_NOT_CORRECTABLE');
+    expect(store.committed).toHaveLength(writes);
+  });
 });
 
 describe('refusals write nothing', () => {

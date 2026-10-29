@@ -28,3 +28,8 @@ export function historyEntryRef(
 export function entryByOp(context: CompanyContext, id: string, opId: string): Query {
   return historyOf(context, id).where('opId', '==', opId).limit(1);
 }
+
+/** companies/{cid}/purchaseOrders/{id}: an order group, written once (D-125). */
+export function purchaseOrderRef(context: CompanyContext, id: string): DocumentReference {
+  return companyCollection(context, 'purchaseOrders').doc(id);
+}

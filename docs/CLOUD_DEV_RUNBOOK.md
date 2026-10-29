@@ -2134,3 +2134,61 @@ Run §13.5 (the items check) and the lifecycle check (§40.2): `archiveItem` and
 ### 43.6 Then tell me
 
 The `52 READY` line, the config dry run's two sides (values only), the function count, the restock check's lines, and the items and lifecycle checks' results.
+
+## 44. Restock, slice 2: ordering and receiving on the server (D-125)
+
+Functions and the config check only: **no rules or index change** (slice 1's three indexes serve slice 2) and **no web change**. Until slices 3 and 4, only the cloud check reaches the three new callables, in its own throwaway company. Run from the repo root after the commit is pushed, in an **interactive terminal**; credentials as in §11 step 1.
+
+### 44.1 Config: the rate limits (dry run first)
+
+Slice 2's three keys (`markOrderedPerHourPerUser` 60, `updateExpectedArrivalPerHourPerUser` 60, `receiveItemPerHourPerUser` 120) were seeded in §43.2. Confirm they are there:
+
+```bash
+node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
+```
+- **Expected:** the dry run shows the left side equal to the right side: all eleven keys, with `markOrderedPerHourPerUser` 60, `updateExpectedArrivalPerHourPerUser` 60 and `receiveItemPerHourPerUser` 120. Then there is nothing to apply.
+- **If the left side lacks any of the three** (and every other value equals the right side), apply it:
+  ```bash
+  node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits --apply
+  ```
+  Until a key is set, its callable refuses with `INTERNAL`.
+- **If anything else differs,** stop and tell me: `--set` replaces the whole map.
+
+### 44.2 Functions
+
+```bash
+pnpm build:functions
+pnpm exec firebase deploy --project dev --only functions
+```
+- **New callables (3):** `markOrdered`, `updateExpectedArrival`, `receiveItem`.
+- **Changed:** `cancelPurchaseRequest` (a manager may now cancel an order), `correctMovement` (a delivery is `DELIVERY_NOT_CORRECTABLE`); every function is redeployed.
+- **Deletion prompt:** answer **No**, and tell me what it lists.
+- **List them:** `pnpm exec firebase functions:list --project dev` should list **42 functions** (39 before, plus the three), all in `northamerica-northeast2`.
+
+### 44.3 The restock check
+
+`pnpm --filter @pilotbin/functions build:operator`, then, with `apps/web/.env.cloud.local` sourced and `APP_CHECK_DEBUG_TOKEN` set (§9):
+
+```bash
+node scripts/operator/dist/cloud-check-restock.mjs --project pilotbin-dev
+```
+
+**Twenty-one lines,** all `PASS`: the setup (now three items), slice 1's nine, then slice 2's ten, then the cleanup:
+1. an employee's Mark as ordered is refused;
+2. a manager orders with a date: the item Ordered with `overdueFrom`, its `updatedAt` and version unchanged;
+3. the arrival date changes, and the item's `overdueFrom` follows;
+4. **archiving an item on order is `ITEM_ON_ORDER`** and changes nothing;
+5. a partial delivery: a `delivery` movement, the quantity, received so far;
+6. a delivery is `DELIVERY_NOT_CORRECTABLE`;
+7. the complete delivery: received, the item cleared;
+8. a second complete is refused;
+9. an item nobody reported, ordered for earlier today: the overdue count finds it;
+10. a manager cancels that order: cancelled, the item cleared, the overdue count back to 0.
+
+### 44.4 The other checks
+
+Run the items check (§13.5): `correctMovement` changed, and it must still pass.
+
+### 44.5 Then tell me
+
+The config dry run (values only), the function count, the restock check's lines and the items check's result.

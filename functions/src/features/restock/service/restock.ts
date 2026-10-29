@@ -65,9 +65,9 @@ export interface RestockDeps {
 }
 
 const defaultDeps: RestockDeps = { clock: systemClock, writeAudit };
-const NO_REQUEST = { state: 'none' } as const;
+export const NO_REQUEST = { state: 'none' } as const;
 
-const nameOf = (context: CompanyContext) => (context.displayName ?? '').slice(0, 80);
+export const nameOf = (context: CompanyContext) => (context.displayName ?? '').slice(0, 80);
 
 /** The request a report creates: derived from the submission, so a retry finds it (D-073). */
 export function purchaseRequestIdFor(context: CompanyContext, requestId: string): string {
@@ -80,11 +80,11 @@ export function opIdFor(context: CompanyContext, operation: string, requestId: s
 }
 
 /** Lower case, as the event schema requires (request IDs are mixed case). */
-function dedupeKey(prefix: string, id: string): string {
+export function dedupeKey(prefix: string, id: string): string {
   return `${prefix}_${createHash('sha256').update(id).digest('hex').slice(0, 40)}`;
 }
 
-async function reverify(tx: Transaction, context: CompanyContext, deps: RestockDeps) {
+export async function reverify(tx: Transaction, context: CompanyContext, deps: RestockDeps) {
   await reverifyInTransaction(tx, context);
   await reverifyEntitlementInTransaction(tx, context, 'write', deps.clock);
 }
@@ -101,20 +101,25 @@ function parseItem(data: unknown): ItemDoc {
   return parsed.data;
 }
 
-async function readRequest(tx: Transaction, context: CompanyContext, id: string) {
+export async function readRequest(tx: Transaction, context: CompanyContext, id: string) {
   const snapshot = await tx.get(purchaseRequestRef(context, id));
   if (!snapshot.exists) throw new AppError('ENTRY_NOT_FOUND');
   return parseRequest(snapshot.data());
 }
 
-async function readItem(tx: Transaction, context: CompanyContext, id: string) {
+export async function readItem(tx: Transaction, context: CompanyContext, id: string) {
   const snapshot = await tx.get(itemRef(context, id));
   if (!snapshot.exists) throw new AppError('ENTRY_NOT_FOUND');
   return parseItem(snapshot.data());
 }
 
 /** The entry an earlier attempt of this call wrote, if any (a retry with the same requestId). */
-async function earlierEntry(tx: Transaction, context: CompanyContext, id: string, opId: string) {
+export async function earlierEntry(
+  tx: Transaction,
+  context: CompanyContext,
+  id: string,
+  opId: string,
+) {
   const found = await tx.get(entryByOp(context, id, opId));
   const [first] = found.docs;
   if (first === undefined) return null;
@@ -128,7 +133,7 @@ async function earlierEntry(tx: Transaction, context: CompanyContext, id: string
  * write, so a refused call counts nothing. Fails closed (INTERNAL) until the project's config has
  * the key (seed-config --set rateLimits).
  */
-async function countCall(
+export async function countCall(
   tx: Transaction,
   context: CompanyContext,
   limit: RateLimitName,
@@ -497,7 +502,12 @@ async function closePending(
         };
       }
       const reason = call.decide(request);
-      const action = reason === 'rejected' ? 'reject' : 'withdraw';
+      const action =
+        reason === 'rejected'
+          ? 'reject'
+          : request.status === 'ordered'
+            ? 'cancel_order'
+            : 'withdraw';
       if (nextRequestStatus(request.status, action) === null) {
         throw new AppError(transitionRefusal(action));
       }
@@ -518,14 +528,18 @@ async function closePending(
       if (itemSnapshot.exists && itemSnapshot.get('procurement.requestId') === rid) {
         tx.update(itemSnapshot.ref, { procurement: NO_REQUEST });
       }
+      const order = action === 'cancel_order';
       deps.writeAudit(tx, context, {
-        ...CLOSE_AUDIT[reason],
+        ...(order
+          ? { action: 'purchase_request.cancelled', summary: 'Cancelled an order' }
+          : CLOSE_AUDIT[reason]),
         targetType: 'purchase_request',
         targetId: rid,
         // Whether a reason was given, never the reason (D-086).
         metadata: {
           itemId: request.itemId,
           itemName: request.itemName,
+          ...(order ? { order: true, receivedQuantity: request.receivedQuantity } : {}),
           ...(call.note === undefined ? {} : { reasonGiven: true }),
         },
         requestId: call.requestId,
@@ -541,10 +555,10 @@ async function closePending(
 }
 
 /**
- * cancelPurchaseRequest, slice 1 (FR-PUR-06): withdraw a pending report, class `write`. Its
- * reporter withdraws it (`withdrawn`); a manager may cancel anyone's (`cancelled`, with an
- * optional reason). Anyone else is PERMISSION_DENIED, and so is a reason from an employee. An
- * order isn't cancelled here until slice 2 (REQUEST_NOT_PENDING).
+ * cancelPurchaseRequest (FR-PUR-06), class `write`. A pending report: its reporter withdraws it
+ * (`withdrawn`); a manager may cancel anyone's (`cancelled`, with an optional reason). An order:
+ * managers only (`cancelled`, optional reason; deliveries so far stay in stock), slice 2. Anyone
+ * else is PERMISSION_DENIED, and so is a reason from an employee.
  */
 export function cancelPurchaseRequest(
   context: CompanyContext,
@@ -563,6 +577,10 @@ export function cancelPurchaseRequest(
       reason: 'cancelled',
       note: input.note,
       decide: (request) => {
+        if (request.status === 'ordered') {
+          if (isManager) return 'cancelled';
+          throw new AppError('PERMISSION_DENIED', 'orders_managers_only');
+        }
         if (request.requestedBy === context.uid) return 'withdrawn';
         if (isManager) return 'cancelled';
         throw new AppError('PERMISSION_DENIED', 'not_reporter_or_manager');

@@ -66,6 +66,8 @@ export async function correctMovement(
 
     const original = await readMovement(tx, context, input.movementId);
     if (original === null) throw new AppError('ENTRY_NOT_FOUND');
+    // A delivery is fixed with Update, not corrected (D-125): its order's totals stay true.
+    if (original.source.type === 'delivery') throw new AppError('DELIVERY_NOT_CORRECTABLE');
     if (!CORRECTABLE.has(original.source.type)) throw new AppError('MOVEMENT_NOT_CORRECTABLE');
 
     const itemSnapshot = await tx.get(itemRef(context, original.itemId));

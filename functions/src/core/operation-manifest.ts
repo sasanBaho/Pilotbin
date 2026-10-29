@@ -220,6 +220,25 @@ export const OPERATION_MANIFEST = {
     company: { capability: 'manage_purchasing' },
   },
   /**
+   * Restock, slice 2 (D-125): managers order (one or many, or an item nobody reported) and change
+   * arrival dates; every member receives deliveries.
+   */
+  markOrdered: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_purchasing' },
+  },
+  updateExpectedArrival: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_purchasing' },
+  },
+  receiveItem: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'receive_items' },
+  },
+  /**
    * Item photos (D-094): every member, on an active item. An intent pre-authorizes one upload of
    * two files (D-023); attach checks, strips and stores them; remove deletes them.
    */

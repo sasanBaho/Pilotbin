@@ -7,16 +7,19 @@ import {
   HISTORY_MAX,
   historyEntryId,
   MARK_ORDERED_MAX,
+  markOrderedInputSchema,
   MAX_ARRIVAL_CHANGES,
   MAX_RECEIPTS,
   purchaseOrderDocSchema,
   purchaseRequestDocSchema,
   purchaseRequestHistoryDocSchema,
+  receiveItemInputSchema,
   rejectPurchaseRequestInputSchema,
   reportLowStockInputSchema,
   RESTOCK_NOTE_MAX,
   restockEventId,
   sendFollowUpInputSchema,
+  updateExpectedArrivalInputSchema,
 } from './purchase-requests';
 import { validDocs } from './test-fixtures';
 
@@ -210,6 +213,72 @@ describe('callable inputs (slice 1)', () => {
     expect(ok(rejectPurchaseRequestInputSchema, { ...base, note: 'Discontinued.' })).toBe(true);
     expect(ok(rejectPurchaseRequestInputSchema, base)).toBe(false);
     expect(ok(rejectPurchaseRequestInputSchema, { ...base, note: 'x'.repeat(201) })).toBe(false);
+  });
+});
+
+describe('callable inputs (slice 2)', () => {
+  const companyId = '0123456789abcdef0123456789abcdef';
+  const requestId = '8f14e45f-ceea-467a-9575-0a0a0a0a0a0a';
+  const rid = (i: number) => `req${String(i).padStart(17, '0')}`;
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => ({ purchaseRequestId: rid(i) }));
+  const order = (target: unknown, extra: Record<string, unknown> = {}) => ({
+    companyId,
+    requestId,
+    target,
+    expectedArrivalDate: '2026-11-05',
+    ...extra,
+  });
+
+  it('markOrdered: 1–50 distinct reports, or one item; a date is required; a time is HH:MM', () => {
+    expect(ok(markOrderedInputSchema, order({ kind: 'requests', lines: lines(1) }))).toBe(true);
+    expect(ok(markOrderedInputSchema, order({ kind: 'requests', lines: lines(50) }))).toBe(true);
+    expect(
+      ok(
+        markOrderedInputSchema,
+        order(
+          { kind: 'item', itemId: 'itemAAAAAAAAAAAAAAA1', orderedQuantity: 12 },
+          {
+            expectedArrivalTime: '14:30',
+            supplierId: 'supplierAAAAAAAAAAA1',
+          },
+        ),
+      ),
+    ).toBe(true);
+    for (const bad of [
+      order({ kind: 'requests', lines: [] }),
+      order({ kind: 'requests', lines: lines(51) }),
+      order({ kind: 'requests', lines: [...lines(1), ...lines(1)] }),
+      order({ kind: 'requests', lines: [{ purchaseRequestId: rid(0), orderedQuantity: 0 }] }),
+      order({ kind: 'requests', lines: lines(1) }, { expectedArrivalDate: '2026-02-30' }),
+      order({ kind: 'requests', lines: lines(1) }, { expectedArrivalTime: '9:00' }),
+      { companyId, requestId, target: { kind: 'requests', lines: lines(1) } },
+      order({ kind: 'item', itemId: 'itemAAAAAAAAAAAAAAA1', lines: lines(1) }),
+    ]) {
+      expect(ok(markOrderedInputSchema, bad), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it('updateExpectedArrival and receiveItem', () => {
+    const base = { companyId, purchaseRequestId: rid(0), requestId };
+    expect(
+      ok(updateExpectedArrivalInputSchema, { ...base, expectedArrivalDate: '2026-11-05' }),
+    ).toBe(true);
+    expect(ok(updateExpectedArrivalInputSchema, base)).toBe(false);
+    const receive = { ...base, quantity: 6, complete: false };
+    expect(ok(receiveItemInputSchema, receive)).toBe(true);
+    expect(ok(receiveItemInputSchema, { ...receive, quantity: 0, complete: true })).toBe(true);
+    expect(
+      ok(receiveItemInputSchema, { ...receive, expectedQuantity: 4, note: 'Box 1 of 2.' }),
+    ).toBe(true);
+    expect(ok(receiveItemInputSchema, { ...receive, quantity: -1 })).toBe(false);
+    expect(ok(receiveItemInputSchema, { ...base, quantity: 6 })).toBe(false);
+    expect(ok(receiveItemInputSchema, { ...receive, note: 'x'.repeat(201) })).toBe(false);
+  });
+
+  it('event IDs for ordering, date changes and deliveries', () => {
+    expect(restockEventId.ordered('abc')).toBe('request_ordered_abc');
+    expect(restockEventId.etaChanged('abc', 4)).toBe('request_eta_abc_4');
+    expect(restockEventId.received('abc', 5)).toBe('request_received_abc_5');
   });
 });
 

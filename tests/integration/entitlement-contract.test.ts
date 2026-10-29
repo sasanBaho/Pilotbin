@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import type { AccessMode, OperationClass } from '@pilotbin/shared';
+import { addDays, zonedDayKey, type AccessMode, type OperationClass } from '@pilotbin/shared';
 import { collection, doc, getDoc, getDocs, Timestamp, updateDoc } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -17,6 +17,8 @@ import { call } from '../support/callables';
 import { seedConfig } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
 
+/** An arrival date the server accepts: a week ahead in the seeded companies' zone (D-125). */
+const NEXT_WEEK = addDays(zonedDayKey(Date.now(), 'America/Toronto'), 7);
 /**
  * The entitlement contract over the whole operation manifest (IMPLEMENTATION_PLAN Phase 2 "Tests
  * required"; D-059): every company-scoped operation, called by a manager of the company over the
@@ -173,6 +175,25 @@ const INPUTS: Record<string, () => unknown> = {
     purchaseRequestId: 'contractEntry0000001',
     requestId: crypto.randomUUID(),
     note: 'Contract',
+  }),
+  markOrdered: () => ({
+    companyId: COMPANY_A,
+    requestId: crypto.randomUUID(),
+    target: { kind: 'requests', lines: [{ purchaseRequestId: 'contractEntry0000001' }] },
+    expectedArrivalDate: NEXT_WEEK,
+  }),
+  updateExpectedArrival: () => ({
+    companyId: COMPANY_A,
+    purchaseRequestId: 'contractEntry0000001',
+    requestId: crypto.randomUUID(),
+    expectedArrivalDate: NEXT_WEEK,
+  }),
+  receiveItem: () => ({
+    companyId: COMPANY_A,
+    purchaseRequestId: 'contractEntry0000001',
+    requestId: crypto.randomUUID(),
+    quantity: 1,
+    complete: false,
   }),
 };
 

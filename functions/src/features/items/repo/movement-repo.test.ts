@@ -124,6 +124,8 @@ describe('every movement writer passes usage', () => {
       ['features/items/service/correction.ts', true],
       ['features/items/service/items.ts', true],
       ['features/items/service/stock.ts', true],
+      // Deliveries (D-125).
+      ['features/restock/service/orders.ts', true],
     ]);
   });
 });

@@ -84,6 +84,10 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'FOLLOW_UP_LIMIT_REACHED':
     case 'FOLLOW_UPS_OFF':
     case 'ITEM_ON_ORDER':
+    case 'ARRIVAL_DATE_INVALID':
+    case 'ARRIVAL_CHANGE_LIMIT_REACHED':
+    case 'RECEIPT_LIMIT_REACHED':
+    case 'DELIVERY_NOT_CORRECTABLE':
     case 'INTERNAL':
     case null:
       return { kind: 'message', text: CREATE_COMPANY_MESSAGES.retry };
