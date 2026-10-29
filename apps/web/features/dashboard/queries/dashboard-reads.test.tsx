@@ -96,6 +96,7 @@ vi.mock('firebase/firestore', () => {
       record('listen', q);
       return () => undefined;
     },
+    Timestamp: { fromMillis: (ms: number) => ({ ms }) },
   };
 });
 
@@ -153,7 +154,7 @@ describe('the dashboard read budget (D-116)', () => {
 
   it('the counts are aggregations over the items, one per card, with its list filter', async () => {
     await load('employee');
-    const counts = fs.reads.filter((r) => r.kind === 'count');
+    const counts = fs.reads.filter((r) => r.kind === 'count' && r.path.endsWith('/items'));
     expect(counts.map((r) => r.where)).toEqual(
       ITEM_COUNT_KINDS.map((kind) => itemCountWhere(kind).map((w) => [w.field, w.op, w.value])),
     );
@@ -165,6 +166,20 @@ describe('the dashboard read budget (D-116)', () => {
       'bobUid',
     ]);
   });
+
+  it.each(['employee', 'manager'] as const)(
+    'as %s: Restock is three counts on the reports, pending, ordered, overdue (D-126)',
+    async (role) => {
+      await load(role);
+      const restock = fs.reads.filter((r) => r.path === `companies/${C}/purchaseRequests`);
+      expect(restock.map((r) => [r.kind, r.where.map(([f, op]) => `${f} ${op}`)])).toEqual([
+        ['count', ['status ==']],
+        ['count', ['status ==']],
+        ['count', ['status ==', 'overdueFrom <=']],
+      ]);
+      expect(restock.map((r) => r.where[0]?.[2])).toEqual(['pending', 'ordered', 'ordered']);
+    },
+  );
 
   it('a manager adds one list of the open requests, bounded by the open cap', async () => {
     await load('manager');

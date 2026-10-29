@@ -441,12 +441,13 @@ One load of `/c/dashboard/` (D-116, D-117). The page reads again, at the same co
 | Open requests | managers | one list, `confirmRequests` `status=='open'` order by `createdAt desc`, limit 100 | one per open request, at least 1; at most 100 |
 | Low-stock list | every member | one list, `items` `status=='active'`, `lowStock==true` order by `quantity`, limit 10 | one per item listed, at least 1; at most 10 |
 | Recent activity | every member | one list, `stockMovements` order by `createdAt desc`, limit 10 | one per movement listed, at least 1; at most 10 |
-| **The page** | employee | 7 queries | **7 to 25** for a company under 1,000 items |
-| | manager | 8 queries | **8 to 125** under 1,000 items (the open requests up to 100) |
+| Restock (D-126) | every member | three `count()`s on `purchaseRequests`: `status=='pending'`; `status=='ordered'`; `status=='ordered'`, `overdueFrom<=now` (the `(status, overdueFrom)` index) | 1 each per 1,000 matches, at least 1 each |
+| **The page** | employee | 10 queries | **10 to 28** for a company under 1,000 items |
+| | manager | 11 queries | **11 to 128** under 1,000 items (the open requests up to 100) |
 
-After a save from the low-stock list's ± Update, the list, the three counts and recent activity are read again (5 queries); a conflict in the dialog reads the item once.
+After a save from the low-stock list's ± Update, the list, the three counts and recent activity are read again (5 queries); a conflict in the dialog reads the item once. After a report or a follow-up from the list's "⋯" (D-126), the list and the Reported count are read again (2 queries).
 
-Since D-118 the two to-confirm sums above are read by the shell (for the bell) and shared with the page, and the bell's open-requests number on Home is this list's: the bell adds **nothing** to Home's load, which stays 7 and 8 queries.
+Since D-118 the two to-confirm sums above are read by the shell (for the bell) and shared with the page, and the bell's open-requests number on Home is this list's: the bell adds **nothing** to Home's load, which is 10 and 11 queries (D-126: the managers' restock lines are the Restock section's own counts).
 
 **The bell (D-118), on every other page:** the shell reads the two to-confirm sums (2 aggregations, every member) and, for a manager, one `count()` of `confirmRequests` `status=='open'` (automatic single-field index; about 1 read, at least 1). The banner on Items and Activity uses the shell's sums, so those pages add only the managers' count. Per page load: Home +0; Items and Activity +0 (employee) or +1 (manager); any other page +2 (employee) or +3 (manager). **Since D-121 a manager's bell also counts the requests updated since they last opened Requests on this device:** one more `count()` of `confirmRequests` `updatedAt > since` (automatic index; about 1 read) on every page, Home included (none the first time on a device). The same again when the page comes back into view. `BELL_QUERIES` (2 and 4) is held by `apps/web/features/notifications/bell-reads.test.tsx`, which runs the real shell and pages over a recording Firestore.
 
@@ -464,8 +465,8 @@ For the Firebase usage check: what one load of each screen reads, from the code.
 | Onboarding | 0 client reads; `createCompany` (*est.* 10–15 server reads in its transaction) | once |
 | Invite (`/invite/`) | 0 client reads; the invite callables (*est.* 3–5 server reads each) | |
 | Entitlement checks (every company-scoped callable, D-120) | the company document as well as the subscription: +1 read per check, so +2 per write callable (wrapper and transaction), +1 per `getEntitlement` | server-side reads |
-| The bell (every `/c/…` page, D-118, D-121) | the two to-confirm sums 2 (shared with the banner and the dashboard); managers + open-requests `count()` 1, except on Home, + requests-with-new-answers `count()` 1 | Home +0 / +1 (manager); Items and Activity +0 / +2 (manager); other pages +2 / +4 (manager); §7.1 |
-| Dashboard | employee 7 to 25, manager 8 to 125 (§7.1) | + rules `get()` per query (*est.*); a save from the low-stock list re-reads 5 queries |
+| The bell (every `/c/…` page, D-118, D-121, D-126) | the two to-confirm sums 2 (shared with the banner and the dashboard); managers + open-requests `count()` 1, except on Home, + requests-with-new-answers `count()` 1, + pending low-stock reports and overdue orders `count()`s 2, except on Home (D-126) | Home +0 / +1 (manager); Items and Activity +0 / +4 (manager); other pages +2 / +6 (manager); §7.1 |
+| Dashboard | employee 10 to 28, manager 11 to 128 (§7.1) | + rules `get()` per query (*est.*); a save from the low-stock list re-reads 5 queries |
 | Items | one page: 25 (a search 50); names copy: categories, suppliers, locations, N each (≤ 500 each), once per session per company; the banner's two sums: the shell's (the bell's), not read again | Load more: 25 (50) a page, at most 8 pages |
 | Items → To confirm | two lists of open requests, one per key, N each (≤ 100 each); a request's items when opened: 25 a page | |
 | Item page | the item 1; custom fields N (≤ 100); names copy (shared with Items); History: movements 25 (managers also audit entries 25); Usage: 3 aggregations (1 each per 1,000 movements); its open request when the item has one: 1–2 queries, N ≤ 1 | Load more History: 25 (50) |

@@ -10,6 +10,7 @@ import { doc, getCountFromServer, getDoc, getDocs } from 'firebase/firestore';
 
 import { getDb } from '../../../lib/firebase/client';
 import { memberRequestsApi } from '../../confirm/api/member-requests';
+import { countRestock } from '../../restock/queries/restock-counts';
 import type { ListedItem } from '../../items/queries/item-pages';
 import {
   itemCountQuery,
@@ -76,6 +77,8 @@ async function itemQuantity(companyId: CompanyId, itemId: string): Promise<numbe
 /** The dashboard's reads (component tests replace this module, or Firestore under it). */
 export const dashboardApi = {
   countItems,
+  /** Restock's three counts (D-126). */
+  countRestock,
   openRequests,
   lowStockList,
   recentActivity,
@@ -87,7 +90,8 @@ export const dashboardApi = {
 /**
  * Queries one load of the dashboard issues (D-116, D-117; DATABASE_SCHEMA §7.1): the three item
  * counts and the two to-confirm sums (aggregations), the low-stock list and recent activity (10
- * each at most); a manager adds the one open-requests list. The same again each time the page
- * comes back into view. A test holds the page to these numbers.
+ * each at most); a manager adds the one open-requests list; Restock's three counts (D-126:
+ * pending, ordered, overdue), for every member. The same again each time the page comes back into
+ * view. A test holds the page to these numbers.
  */
-export const DASHBOARD_QUERIES = { employee: 7, manager: 8 } as const;
+export const DASHBOARD_QUERIES = { employee: 10, manager: 11 } as const;

@@ -2192,3 +2192,25 @@ Run the items check (§13.5): `correctMovement` changed, and it must still pass.
 ### 44.5 Then tell me
 
 The config dry run (values only), the function count, the restock check's lines and the items check's result.
+
+## 45. Restock, slice 3: the report screens (D-126)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change.** It needs slice 1's functions and indexes, deployed in §43 (done). Slice 2 (§44) can go before or after: until it is deployed nobody can order, so the Ordered and Overdue states and the "orders overdue" bell line stay empty.
+
+### 45.1 By hand, on a phone (and once on a desktop)
+
+Use a test company with a few items, one with a reorder level ("Reorder up to"), and an employee as well as a manager.
+1. **Item page, as the employee:** under the stock card, **Restock** says "Not reported." Report low stock: the sheet asks how many (prefilled with reorder-up-to minus the quantity), a note with its counter, and "Everyone in the company can read this.". Report: the card shows "Reported by <you>, <when>", the amount and the note; **Follow up** is off with "You can follow up from …"; **Withdraw report** is there.
+2. **Items:** the row shows **Reported**. Another row's "⋯" has **Report low stock** (beside Duplicate); report it from there. On a reported row the "⋯" has **Follow up**; tapping it now says "You can follow up from …".
+3. **Home:** the **Restock** section shows Reported with the count. In **Low stock**, the "⋯" beside Update reports an item, or follows up one already reported; the rows show their badges.
+4. **A second report:** on a second phone (or a second browser), open Items as the manager before the employee reports an item; after the employee reports it, report it again from the manager's list: "“…” already has a low-stock report." with **See the report**, which opens its card.
+5. **The bell, as the manager**, on any page but Home: "N low-stock reports" (and "N orders overdue" once slice 2 has an overdue order). Tapping it opens Home's Restock section. **As the employee:** no restock line.
+6. **Withdraw:** as the reporter (or a manager), Withdraw report, confirm: "Report withdrawn.", and the card offers Report low stock again.
+7. **Settings → Follow-up timing** (manager): "Wait before allowing a follow-up (days)" with its sentence. Set it to 1; after a day, the employee's Follow up is on, and sends "Follow-up sent to the managers.".
+8. **Archive** (manager) a reported item: the confirmation adds "Its low-stock report will be cancelled.".
+9. **Read-only:** in a deactivated test company (Settings → Deactivate company), the Restock buttons and menu entries are off with "This company is deactivated, so restocking is turned off.". Reactivate afterwards.
+10. **Dark mode**, no sideways scrolling, and VoiceOver/TalkBack reads the sheet's note hint and the "You can follow up from …" line with the button.
+
+### 45.2 Then tell me
+
+Anything from 45.1 that looked wrong.

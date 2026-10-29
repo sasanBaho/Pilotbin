@@ -15,6 +15,9 @@ import type { ReferenceNames } from '../queries/reference-names';
 import { PhotoThumb } from './photo-thumb';
 import { useReadOnlyText } from '../../company/entitlement-context';
 import { readOnlyText, type ReadOnlyEffect } from '../../company/read-only-text';
+import { RestockBadgeView } from '../../restock/components/restock-badge';
+import { restockMenuAction } from '../../restock/restock-flow';
+import { restockBadge } from '../../restock/restock-messages';
 
 /** Shared by the rows and the desktop column header. */
 export const ROW_GRID =
@@ -38,10 +41,17 @@ export const ROW_GRID =
  * a confirmation (the item and its history are kept; it can be restored from Archived). Off with
  * why in a read-only company. Never offered to employees, and never a hard delete (FR-INV-08).
  * An archived row gets nothing new.
+ *
+ * Restock (D-126), every member, on an active item: Report low stock, or Follow up while it is
+ * reported (nothing while on order: the badge says it); off with why in a read-only company. The
+ * row shows the item's restock badge ("Reported", "Ordered · Thu 5 Nov", "Overdue · …") from the
+ * item document, with no read.
  */
 export const DELETE_MESSAGES = {
   body: 'This removes the item from your lists. Its history is kept, and a manager can restore it from Archived.',
   readOnly: readOnlyText('trial', 'deleting'),
+  /** Deleting a reported item cancels its report (D-125). */
+  reported: 'Its low-stock report will be cancelled.',
   done: (name: string) => `Deleted “${name}”. A manager can restore it from Archived.`,
 } as const;
 
@@ -54,6 +64,7 @@ export function rowActions({
   onAsk,
   onDelete,
   readOnly,
+  restock = null,
 }: {
   companyId: CompanyId;
   id: string;
@@ -62,6 +73,8 @@ export function rowActions({
   canWrite: boolean;
   onAsk: () => void;
   onDelete: () => void;
+  /** Report low stock or Follow up (D-126), for every member; null when none applies. */
+  restock?: MenuAction | null;
   /** The read-only notice, naming why (D-120). */
   readOnly: (effect: ReadOnlyEffect) => string;
 }): MenuAction[] {
@@ -75,6 +88,7 @@ export function rowActions({
           : { label: 'Ask to confirm', onSelect: onAsk },
     );
   }
+  if (restock !== null) actions.push(restock);
   if (active && canWrite) {
     actions.push({ label: 'Duplicate', href: companyHref(companyId, 'newItem', { from: id }) });
   }
@@ -96,6 +110,8 @@ export function ItemRow({
   canWrite,
   onAsk,
   onDelete,
+  onReport,
+  onFollowUp,
   linkRef,
 }: {
   companyId: CompanyId;
@@ -107,7 +123,10 @@ export function ItemRow({
   /** Ask to confirm about this item (managers, D-111). */
   onAsk: (item: { id: string; name: string }) => void;
   /** Delete (archive) this item, after a confirmation (managers, D-119). */
-  onDelete: (item: { id: string; name: string }) => void;
+  onDelete: (item: { id: string; name: string; reported: boolean }) => void;
+  /** Report low stock, or follow up its report (D-126). */
+  onReport: (listed: ListedItem) => void;
+  onFollowUp: (listed: ListedItem) => void;
   linkRef?: Ref<HTMLAnchorElement>;
 }) {
   const readOnly = useReadOnlyText();
@@ -126,10 +145,22 @@ export function ItemRow({
       onAsk({ id, name: item.name });
     },
     onDelete: () => {
-      onDelete({ id, name: item.name });
+      onDelete({ id, name: item.name, reported: item.procurement.state === 'reported' });
     },
     readOnly,
+    restock: restockMenuAction({
+      listed,
+      canWrite,
+      readOnly,
+      onReport: () => {
+        onReport(listed);
+      },
+      onFollowUp: () => {
+        onFollowUp(listed);
+      },
+    }),
   });
+  const badge = restockBadge(item, Date.now());
   const menu = actions.length > 0;
   return (
     <li className="relative lg:last:[&>a]:rounded-b-card">
@@ -149,6 +180,7 @@ export function ItemRow({
             </span>
             <span className="flex flex-wrap items-center gap-2 lg:hidden">
               <StatusPill status={status} />
+              {badge === null ? null : <RestockBadgeView badge={badge} />}
               {noMinimum ? <NoMinimum /> : null}
             </span>
           </span>
@@ -171,6 +203,7 @@ export function ItemRow({
         </span>
         <span className="hidden flex-wrap items-center gap-2 lg:flex">
           <StatusPill status={status} />
+          {badge === null ? null : <RestockBadgeView badge={badge} />}
           {noMinimum ? <NoMinimum /> : null}
         </span>
         {/* The last column: the chevron, or the space the "⋯" button sits over. */}

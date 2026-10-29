@@ -49,6 +49,7 @@ vi.mock('../../notifications/queries/notification-queries', () => ({
     itemsToConfirm: () => Promise.resolve(0),
     openRequestCount: () => Promise.resolve(0),
     requestAnswersCount: () => Promise.resolve(0),
+    restockCount: () => Promise.resolve(0),
   },
 }));
 vi.mock('../../../lib/env', () => ({

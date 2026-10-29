@@ -233,20 +233,33 @@ describe('duplicate from a row (D-098)', () => {
     expect(duplicate.getAttribute('href')).toMatch(
       new RegExp(`^/c/items/new/?\\?from=${listed(1).id}&company=${C}$`),
     );
-    expect(document.activeElement).toBe(duplicate);
+    // The menu opens on its first item: Report low stock (D-126), every member.
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Report low stock' }));
     await expectNoAxeViolations(container);
   });
 
-  it('employees: Duplicate only, and no menu when changes are off', async () => {
+  it('employees: Report low stock and Duplicate; when changes are off, Report low stock off with why', async () => {
     renderView('employee');
     fireEvent.click(moreFor('Item 1') as HTMLElement);
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Duplicate']);
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
+      'Report low stock',
+      'Duplicate',
+    ]);
     cleanup();
     renderView('employee', entitlement('read_only'));
-    expect(moreFor('Item 1')).toBeNull();
+    fireEvent.click(moreFor('Item 1') as HTMLElement);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const [only, ...rest] = screen.getAllByRole('menuitem');
+    expect(rest).toEqual([]);
+    expect(only?.textContent).toBe(
+      'Report low stockYour trial has ended, so restocking is turned off.',
+    );
+    expect(only?.getAttribute('aria-disabled')).toBe('true');
   });
 });
 
@@ -274,7 +287,12 @@ describe('Ask to confirm from a row (D-111)', () => {
   it('managers: Ask to confirm, then Duplicate; it opens the sheet for that item, focus back on "⋯" first', async () => {
     const { container } = renderView('manager');
     const items = await open('Item 1');
-    expect(items.map((m) => m.textContent)).toEqual(['Ask to confirm', 'Duplicate', 'Delete item']);
+    expect(items.map((m) => m.textContent)).toEqual([
+      'Ask to confirm',
+      'Report low stock',
+      'Duplicate',
+      'Delete item',
+    ]);
     await expectNoAxeViolations(container);
     fireEvent.click(items[0] as HTMLElement);
     expect(document.activeElement).toBe(moreFor('Item 1'));
@@ -304,12 +322,14 @@ describe('Ask to confirm from a row (D-111)', () => {
     const items = await open('Item 1');
     expect(items.map((m) => m.textContent)).toEqual([
       'Ask to confirmYour trial has ended, so requests are turned off.',
+      'Report low stockYour trial has ended, so restocking is turned off.',
       `Delete item${DELETE_MESSAGES.readOnly}`,
     ]);
     expect(items[0]?.getAttribute('aria-disabled')).toBe('true');
-    // Delete item off, with why (D-119): choosing it does nothing.
     expect(items[1]?.getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(items[1] as HTMLElement);
+    // Delete item off, with why (D-119): choosing it does nothing.
+    expect(items[2]?.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(items[2] as HTMLElement);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(state.archive).not.toHaveBeenCalled();
   });
@@ -336,7 +356,10 @@ describe('Delete item from a row (D-119)', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Duplicate']);
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
+      'Report low stock',
+      'Duplicate',
+    ]);
   });
 
   it('asks first; Cancel leaves the item and returns focus to "⋯"', async () => {

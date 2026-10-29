@@ -33,12 +33,20 @@ import { ItemTitle, StockCard } from './item-summary';
 import { StockActions } from './stock-actions';
 import { UsageCard } from './usage-card';
 import { useReadOnlyText } from '../../company/entitlement-context';
+import { RestockCard } from '../../restock/components/restock-card';
 
 export const DETAIL_MESSAGES = {
   missing: "This item doesn't exist, or you can't see it.",
   loadFailed: "We couldn't load this item. Check your connection and try again.",
   archived: 'This item is archived. It keeps its history and its SKU; restore it to use it again.',
 } as const;
+
+/** The archive confirmation; a pending low-stock report is cancelled with it (D-125). */
+export function archiveBody(state: 'none' | 'reported' | 'ordered'): string {
+  const base =
+    'It leaves the item list and keeps its history. Its SKU stays reserved. You can restore it.';
+  return state === 'reported' ? `${base} Its low-stock report will be cancelled.` : base;
+}
 
 function listHref(companyId: CompanyId): string {
   let saved = '';
@@ -200,6 +208,19 @@ export function ItemDetailView() {
               }
             />
           )}
+          <RestockCard
+            companyId={companyId}
+            itemId={id ?? ''}
+            item={loaded.item}
+            uid={uid}
+            isManager={isManager}
+            canWrite={writesAllowed(entitlement)}
+            readOnlyText={readOnly('restock')}
+            timeZone={header.timeZone}
+            followUp={header.followUp ?? null}
+            onChanged={() => void refetch().catch(() => undefined)}
+            onEntitlementChange={refresh}
+          />
           {isManager && writesAllowed(entitlement) ? (
             <div className="flex flex-col gap-2 sm:flex-row">
               {loaded.item.status === 'active' ? (
@@ -216,7 +237,7 @@ export function ItemDetailView() {
                     onClick={() => {
                       setConfirm({
                         title: `Archive “${loaded.item.name}”?`,
-                        body: 'It leaves the item list and keeps its history. Its SKU stays reserved. You can restore it.',
+                        body: archiveBody(loaded.item.procurement.state),
                         confirmLabel: 'Archive',
                         busyLabel: 'Archiving…',
                         run: () =>

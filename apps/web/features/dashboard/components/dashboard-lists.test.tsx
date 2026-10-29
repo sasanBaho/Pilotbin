@@ -21,6 +21,9 @@ import type { OpenRequests, RecentMovement } from '../queries/dashboard-queries'
  */
 const api = vi.hoisted(() => ({
   countItems: vi.fn<(companyId: string, kind: ItemCountKind) => Promise<number>>(),
+  countRestock: vi.fn<(companyId: string, kind: string) => Promise<number>>(() =>
+    Promise.resolve(0),
+  ),
   itemsToConfirm: vi.fn<(companyId: string, uid: string) => Promise<number>>(),
   openRequests: vi.fn<(companyId: string) => Promise<OpenRequests>>(),
   lowStockList: vi.fn<(companyId: string) => Promise<ListedItem[]>>(),
@@ -28,6 +31,15 @@ const api = vi.hoisted(() => ({
   itemQuantity: vi.fn<(companyId: string, itemId: string) => Promise<number>>(),
 }));
 const adjust = vi.hoisted(() => vi.fn<() => Promise<AdjustStockResult>>());
+const restock = vi.hoisted(() => ({
+  restockApi: {
+    reportLowStock: vi.fn(),
+    sendFollowUp: vi.fn(),
+    withdrawReport: vi.fn(),
+    readReport: vi.fn(),
+  },
+}));
+vi.mock('../../restock/api/restock-client', () => restock);
 vi.mock('../queries/dashboard-queries', () => ({ dashboardApi: api }));
 vi.mock('../../items/api/items-client', () => ({ adjustStock: adjust }));
 vi.mock('../../auth/auth-provider', () => ({
@@ -128,6 +140,10 @@ beforeEach(() => {
   api.openRequests.mockResolvedValue({ count: 0, soonestDueMs: null });
   api.lowStockList.mockResolvedValue(LOW);
   api.recentActivity.mockResolvedValue([]);
+  api.countRestock.mockImplementation((_c, kind) =>
+    Promise.resolve({ pending: 2, ordered: 1, overdue: 0 }[kind] ?? 0),
+  );
+  for (const fn of Object.values(restock.restockApi)) fn.mockReset();
 });
 
 describe('the low-stock list (FR-DASH-02, D-117)', () => {
@@ -294,6 +310,8 @@ describe('headings', () => {
     await settle();
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'Stock',
+      // Restock (D-126), every member.
+      'Restock',
       'Low stock',
       // Renamed (D-118).
       'Inventory check requests',
@@ -303,5 +321,81 @@ describe('headings', () => {
     for (const heading of screen.getAllByRole('heading', { level: 2 })) {
       expect(heading.querySelector('svg')?.closest('[aria-hidden="true"]')).not.toBeNull();
     }
+  });
+});
+
+describe('Restock on the dashboard (D-126)', () => {
+  it.each(['employee', 'manager'] as const)(
+    '%s: Reported, On order and Overdue, each its number and words (not links until Items → Restock)',
+    async (role) => {
+      const { container } = renderView(role);
+      await settle();
+      const section = screen.getByRole('region', { name: 'Restock' });
+      expect(
+        within(section)
+          .getAllByRole('listitem')
+          .map((li) => li.textContent),
+      ).toEqual(['2 Reported', '1 On order', '0 Overdue']);
+      expect(within(section).queryAllByRole('link')).toEqual([]);
+      await expectNoAxeViolations(container);
+    },
+  );
+
+  it('a low row: "⋯" beside Update with Report low stock, which opens the sheet for that item', async () => {
+    renderView('employee');
+    await settle();
+    const row = within(lowList()).getAllByRole('listitem')[2] as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'More actions for Cyan ink' }));
+    await settle();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Report low stock' }));
+    expect(screen.getByRole('dialog', { name: 'Report low stock: “Cyan ink”' })).toBeTruthy();
+  });
+
+  it('a reported row: its badge, and Follow up; too soon says from when', async () => {
+    api.lowStockList.mockResolvedValue([
+      listed(INK, {
+        name: 'Cyan ink',
+        procurement: {
+          state: 'reported',
+          requestId: 'reqAAAAAAAAAAAAAAAA1',
+          reportedAt: ts(1),
+        },
+      }),
+    ]);
+    restock.restockApi.sendFollowUp.mockRejectedValue(
+      Object.assign(new Error('FOLLOW_UP_TOO_SOON [400]'), {
+        details: { availableAtMs: Date.UTC(2030, 0, 3, 9) },
+      }),
+    );
+    renderView('employee');
+    await settle();
+    const row = within(lowList()).getByRole('listitem');
+    expect(within(row).getByText('Reported')).toBeTruthy();
+    fireEvent.click(within(row).getByRole('button', { name: 'More actions for Cyan ink' }));
+    await settle();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Follow up' }));
+      await Promise.resolve();
+    });
+    await settle();
+    expect(restock.restockApi.sendFollowUp).toHaveBeenCalledWith(
+      C,
+      expect.any(String),
+      'reqAAAAAAAAAAAAAAAA1',
+    );
+    expect(screen.getByText('You can follow up from Thu 3 Jan, 09:00.')).toBeTruthy();
+  });
+
+  it('read-only: Report low stock off, with why', async () => {
+    renderView('employee', entitlement('read_only'));
+    await settle();
+    const row = within(lowList()).getAllByRole('listitem')[0] as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'More actions for Tape' }));
+    await settle();
+    const item = screen.getByRole('menuitem', { name: /Report low stock/ });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    expect(item.textContent).toBe(
+      'Report low stockYour trial has ended, so restocking is turned off.',
+    );
   });
 });

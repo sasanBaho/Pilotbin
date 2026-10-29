@@ -29,6 +29,16 @@ export interface Notifications {
   requestAnswers: CardState<number> | null;
   /** Activity → Requests is on show: answers so far are seen, on this device. */
   markRequestsSeen: () => void;
+  /** A manager's pending low-stock reports and overdue orders (D-126; null for employees). */
+  lowStockReports: CardState<number> | null;
+  ordersOverdue: CardState<number> | null;
+  /** On Home: the dashboard passes on its own Restock counts, so the bell reads none. */
+  reportRestock: Dispatch<SetStateAction<RestockShared>>;
+}
+
+export interface RestockShared {
+  pending: CardState<number>;
+  overdue: CardState<number>;
 }
 
 const NotificationsContext = createContext<Notifications | null>(null);
@@ -43,6 +53,8 @@ export function useNotifications(): Notifications | null {
  * comes back into view: the to-confirm sums for every member (the banner and the dashboard use
  * these, never reading their own), and for managers one `count()` of the open requests, except
  * where the page already lists them (`openRequestsFromPage`, Home), which reports its number.
+ * Managers' restock lines (D-126): the pending reports' and the overdue orders' `count()`s, except
+ * on Home, whose Restock section reports them.
  */
 export function NotificationsProvider({
   companyId,
@@ -99,9 +111,42 @@ export function NotificationsProvider({
       ? { status: 'ready', value: 0 }
       : answers.state;
 
+  // Restock (D-126): managers only; Home shares the dashboard's counts (+0 reads there).
+  const ownReports = useCardValue(
+    useCallback(() => notificationsApi.restockCount(companyId, 'pending'), [companyId]),
+    isManager && !openRequestsFromPage,
+  );
+  const ownOverdue = useCardValue(
+    useCallback(() => notificationsApi.restockCount(companyId, 'overdue'), [companyId]),
+    isManager && !openRequestsFromPage,
+  );
+  const [restockShared, reportRestock] = useState<RestockShared>({
+    pending: { status: 'loading' },
+    overdue: { status: 'loading' },
+  });
+  const lowStockReports = !isManager
+    ? null
+    : openRequestsFromPage
+      ? restockShared.pending
+      : ownReports.state;
+  const ordersOverdue = !isManager
+    ? null
+    : openRequestsFromPage
+      ? restockShared.overdue
+      : ownOverdue.state;
+
   const value = useMemo(
-    () => ({ toConfirm, openRequests, reportOpenRequests, requestAnswers, markRequestsSeen }),
-    [toConfirm, openRequests, requestAnswers, markRequestsSeen],
+    () => ({
+      toConfirm,
+      openRequests,
+      reportOpenRequests,
+      requestAnswers,
+      markRequestsSeen,
+      lowStockReports,
+      ordersOverdue,
+      reportRestock,
+    }),
+    [toConfirm, openRequests, requestAnswers, markRequestsSeen, lowStockReports, ordersOverdue],
   );
   return <NotificationsContext value={value}>{children}</NotificationsContext>;
 }

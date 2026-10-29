@@ -10,6 +10,9 @@ import type { OpenRequests, RecentMovement } from '../queries/dashboard-queries'
 
 const api = vi.hoisted(() => ({
   countItems: vi.fn<(companyId: string, kind: ItemCountKind) => Promise<number>>(),
+  countRestock: vi.fn<(companyId: string, kind: string) => Promise<number>>(() =>
+    Promise.resolve(0),
+  ),
   itemsToConfirm: vi.fn<(companyId: string, uid: string) => Promise<number>>(),
   openRequests: vi.fn<(companyId: string) => Promise<OpenRequests>>(),
   lowStockList: vi.fn<(companyId: string) => Promise<ListedItem[]>>(),

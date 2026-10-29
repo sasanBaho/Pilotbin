@@ -45,6 +45,8 @@ const renderRow = (photo?: ItemDoc['photo']) =>
         canWrite={false}
         onAsk={() => undefined}
         onDelete={() => undefined}
+        onReport={() => undefined}
+        onFollowUp={() => undefined}
       />
     </ul>,
   );

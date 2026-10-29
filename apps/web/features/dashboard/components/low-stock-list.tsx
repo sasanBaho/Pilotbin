@@ -6,6 +6,9 @@ import Link from 'next/link';
 import { useId } from 'react';
 
 import { PlusMinusIcon } from '../../../components/ui/icons';
+import { MenuButton, type MenuAction } from '../../../components/ui/menu-button';
+import { RestockBadgeView } from '../../restock/components/restock-badge';
+import { restockBadge } from '../../restock/restock-messages';
 import { companyHref } from '../../../lib/routes/company-href';
 import type { ListedItem } from '../../items/queries/item-pages';
 import { STOCK_MESSAGES } from '../../items/stock-adjust';
@@ -26,8 +29,8 @@ export const LOW_LIST_MESSAGES = {
  * else "Low" (D-118); beside
  * it "+ / − Update" (D-119) opens the Update dialog for any member, off in a read-only company with why. "See
  * all" opens Items → Low stock (no number since D-121: the card counts in-stock low items only,
- * this list and that one show out-of-stock items too, marked Out). No "Report low stock" yet
- * (Phase 6).
+ * this list and that one show out-of-stock items too, marked Out). Restock (D-126): each row has
+ * its restock badge, and a "⋯" beside Update with Report low stock, or Follow up while reported.
  */
 export function LowStockList({
   companyId,
@@ -35,12 +38,15 @@ export function LowStockList({
   onRetry,
   canWrite,
   onUpdate,
+  restockAction,
 }: {
   companyId: CompanyId;
   state: CardState<ListedItem[]>;
   onRetry: () => void;
   canWrite: boolean;
   onUpdate: (listed: ListedItem) => void;
+  /** Report low stock or Follow up for the row (D-126), or null when neither applies. */
+  restockAction: (listed: ListedItem) => MenuAction | null;
 }) {
   const readOnly = useReadOnlyText();
   const why = useId();
@@ -97,6 +103,7 @@ export function LowStockList({
                 canWrite={canWrite}
                 why={why}
                 onUpdate={onUpdate}
+                restock={restockAction(listed)}
               />
             ))}
           </ul>
@@ -112,14 +119,17 @@ function LowRow({
   canWrite,
   why,
   onUpdate,
+  restock,
 }: {
   companyId: CompanyId;
   listed: ListedItem;
   canWrite: boolean;
   why: string;
   onUpdate: (listed: ListedItem) => void;
+  restock: MenuAction | null;
 }) {
   const { item } = listed;
+  const badge = restockBadge(item, Date.now());
   const amount = (n: number) => `${formatQuantity(n, item.precision)} ${item.unit}`;
   const out = item.quantity <= 0;
   return (
@@ -140,6 +150,7 @@ function LowRow({
           ) : (
             <StatusChip accent="low">Low</StatusChip>
           )}
+          {badge === null ? null : <RestockBadgeView badge={badge} />}
         </span>
       </Link>
       <button
@@ -154,6 +165,9 @@ function LowRow({
         <PlusMinusIcon className="mr-1.5 h-3.5 w-7 flex-none" />
         Update <span className="sr-only">{item.name}</span>
       </button>
+      {restock === null ? null : (
+        <MenuButton label={`More actions for ${item.name}`} actions={[restock]} />
+      )}
     </li>
   );
 }

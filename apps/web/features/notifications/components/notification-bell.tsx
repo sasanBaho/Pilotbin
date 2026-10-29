@@ -16,7 +16,8 @@ const FACE =
 /**
  * The header's bell (D-118), beside the account menu, only when there is something to act on: the
  * items this person has to confirm and, for a manager, the open requests and the requests with
- * new answers since they last looked (D-121). A badge shows the total
+ * new answers since they last looked (D-121), and a manager's low-stock reports and overdue
+ * orders (D-126). A badge shows the total
  * in text (at most "99+"); the button's name says each count and kind. One kind: a link straight
  * to its page; more: a small menu with each. Unknown counts (still loading, or failed) are left
  * out. A change after the first load is said in a polite live region; the first is not. Hidden
@@ -27,14 +28,22 @@ export function NotificationBell({ companyId }: { companyId: CompanyId }) {
   const toConfirm = shared?.toConfirm.state ?? { status: 'loading' as const };
   const open = shared?.openRequests ?? null;
   const answers = shared?.requestAnswers ?? null;
+  const reports = shared?.lowStockReports ?? null;
+  const overdue = shared?.ordersOverdue ?? null;
   const entries = bellEntries(companyId, {
     toConfirm: toConfirm.status === 'ready' ? toConfirm.value : null,
     openRequests: open?.status === 'ready' ? open.value : null,
     requestAnswers: answers?.status === 'ready' ? answers.value : null,
+    lowStockReports: reports?.status === 'ready' ? reports.value : null,
+    ordersOverdue: overdue?.status === 'ready' ? overdue.value : null,
   });
   // Settled once every source it waits for has answered (or failed).
   const settled =
-    toConfirm.status !== 'loading' && open?.status !== 'loading' && answers?.status !== 'loading';
+    toConfirm.status !== 'loading' &&
+    open?.status !== 'loading' &&
+    answers?.status !== 'loading' &&
+    reports?.status !== 'loading' &&
+    overdue?.status !== 'loading';
   const said = settled ? bellAnnouncement(entries) : null;
 
   const [announcement, setAnnouncement] = useState('');

@@ -151,13 +151,17 @@ describe.each(Object.entries(DEVICES))(
       await tap(more);
       expect(await manager.getByRole('menuitem').allInnerTexts()).toEqual([
         'Ask to confirm',
+        'Report low stock',
         'Duplicate',
         'Delete item',
       ]);
       await checkAndShoot(manager, 'row-menu-manager');
       await employee.goto(at('items'));
       await tap(employee.getByRole('button', { name: 'More actions for Tape' }));
-      expect(await employee.getByRole('menuitem').allInnerTexts()).toEqual(['Duplicate']);
+      expect(await employee.getByRole('menuitem').allInnerTexts()).toEqual([
+        'Report low stock',
+        'Duplicate',
+      ]);
       await checkAndShoot(employee, 'row-menu-employee');
 
       // The confirmation; Cancel returns to "⋯"; Delete archives (the item and its history stay).

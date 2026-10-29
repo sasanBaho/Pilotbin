@@ -6,7 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { PageHeader } from '../../../components/ui/page-header';
 import { useAuth } from '../../auth/auth-provider';
 import { useActiveCompany } from '../../company/company-context';
-import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
+import {
+  useCompanyEntitlement,
+  useReadOnlyText,
+  writesAllowed,
+} from '../../company/entitlement-context';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { useNotifications } from '../../notifications/notifications-context';
 import { StockSavedNotice } from './stock-saved-notice';
@@ -18,6 +22,9 @@ import { dashboardApi } from '../queries/dashboard-queries';
 import { useCardValue } from '../queries/use-card-value';
 import { InventoryChecks } from './inventory-checks';
 import { LowStockList } from './low-stock-list';
+import { RestockCards } from '../../restock/components/restock-cards';
+import type { RestockCountKind } from '../../restock/queries/restock-counts';
+import { RestockNoticeView, restockMenuAction, useRestockFlow } from '../../restock/restock-flow';
 import { RecentActivity } from './recent-activity';
 import { StockCards } from './stock-cards';
 
@@ -35,7 +42,8 @@ export const ANNOUNCE_GATHER_MS = 400;
  * banner's two sums, every member) and, for managers, the open requests with the soonest due
  * date. Under the stock cards, the 10 lowest low items with "+ / − Update" (D-117, D-119); last, recent
  * activity. Each part loads, fails and retries on its own; all read again when the page comes
- * back into view. Pending reports and Ordered/overdue items wait for Phase 6 (D-116).
+ * back into view. Restock (D-126): reported, on order and overdue, each a `count()`, for every
+ * member; the low-stock list's rows have Report low stock or Follow up beside Update.
  */
 export function DashboardView() {
   const { companyId, role } = useActiveCompany();
@@ -98,6 +106,25 @@ export function DashboardView() {
   );
   const empty = active.state.status === 'ready' && active.state.value === 0 && canWrite;
 
+  // Restock (D-126): three counts for every member; the managers' bell shares two of them here.
+  const pending = useRestockCount(companyId, 'pending');
+  const ordered = useRestockCount(companyId, 'ordered');
+  const overdue = useRestockCount(companyId, 'overdue');
+  const reportRestock = shared?.reportRestock;
+  useEffect(() => {
+    if (reportRestock === undefined || !isManager) return;
+    reportRestock({ pending: pending.state, overdue: overdue.state });
+  }, [reportRestock, isManager, pending.state, overdue.state]);
+  const readOnly = useReadOnlyText();
+  const restock = useRestockFlow({
+    companyId,
+    timeZone,
+    onChanged: () => {
+      for (const part of [lowList, pending]) part.reload();
+    },
+    onEntitlementChange: refresh,
+  });
+
   return (
     // pb-24: room on phones for the round Add item button (as on Items).
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-24 lg:pb-0">
@@ -117,7 +144,12 @@ export function DashboardView() {
         announce={announce}
       />
 
+      <RestockCards counts={{ pending, ordered, overdue }} />
+
       <StockSavedNotice text={saved} />
+      {restock.notice === null ? null : (
+        <RestockNoticeView companyId={companyId} notice={restock.notice} />
+      )}
       <LowStockList
         companyId={companyId}
         state={lowList.state}
@@ -125,9 +157,26 @@ export function DashboardView() {
         canWrite={canWrite}
         onUpdate={(listed) => {
           setSaved('');
+          restock.clearNotice();
           setUpdating(listed);
         }}
+        restockAction={(listed) =>
+          restockMenuAction({
+            listed,
+            canWrite,
+            readOnly,
+            onReport: () => {
+              setSaved('');
+              restock.report(listed);
+            },
+            onFollowUp: () => {
+              setSaved('');
+              void restock.followUp(listed);
+            },
+          })
+        }
       />
+      {restock.sheet}
 
       <InventoryChecks
         companyId={companyId}
@@ -173,6 +222,13 @@ export function DashboardView() {
         onEntitlementChange={refresh}
       />
     </main>
+  );
+}
+
+function useRestockCount(companyId: CompanyId, kind: RestockCountKind) {
+  return useCardValue(
+    useCallback(() => dashboardApi.countRestock(companyId, kind), [companyId, kind]),
+    true,
   );
 }
 

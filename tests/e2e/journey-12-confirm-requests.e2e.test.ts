@@ -352,12 +352,13 @@ describe.each(Object.entries(DEVICES))(
         else await target.click();
       };
 
-      // The Items row menu: Ask to confirm, then Duplicate.
+      // The Items row menu: Ask to confirm, Report low stock (D-126), then Duplicate.
       await page.goto(`${site.url}/c/items/?company=${companyId}&q=black`);
       const more = page.getByRole('button', { name: 'More actions for Black ink' });
       await tap(more);
       expect(await page.getByRole('menuitem').allInnerTexts()).toEqual([
         'Ask to confirm',
+        'Report low stock',
         'Duplicate',
         'Delete item',
       ]);
@@ -469,7 +470,11 @@ describe.each(Object.entries(DEVICES))(
       await employee.waitForURL((url) => url.pathname.startsWith('/c/'));
       await employee.goto(`${site.url}/c/items/?company=${companyId}&q=black`);
       await tap(employee.getByRole('button', { name: 'More actions for Black ink' }));
-      expect(await employee.getByRole('menuitem').allInnerTexts()).toEqual(['Duplicate']);
+      // No Ask to confirm for employees; Report low stock (D-126) and Duplicate.
+      expect(await employee.getByRole('menuitem').allInnerTexts()).toEqual([
+        'Report low stock',
+        'Duplicate',
+      ]);
       await menuOnScreen(employee);
       await checkAndShoot(employee, 'items-menu-employee');
 
@@ -511,8 +516,13 @@ describe.each(Object.entries(DEVICES))(
       const rowAsk = page.getByRole('menuitem', { name: /Ask to confirm/ });
       expect(await rowAsk.getAttribute('aria-disabled')).toBe('true');
       await rowAsk.getByText('Your trial has ended, so requests are turned off.').waitFor();
-      // And Delete item (D-119), off with why too.
-      expect(await page.getByRole('menuitem').count()).toBe(2);
+      // And Report low stock (D-126) and Delete item (D-119), off with why too.
+      expect(await page.getByRole('menuitem').count()).toBe(3);
+      expect(
+        await page
+          .getByRole('menuitem', { name: /^Report low stock/ })
+          .getAttribute('aria-disabled'),
+      ).toBe('true');
       expect(
         await page.getByRole('menuitem', { name: /^Delete item/ }).getAttribute('aria-disabled'),
       ).toBe('true');

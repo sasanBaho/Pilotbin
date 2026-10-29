@@ -16,6 +16,9 @@ const state = vi.hoisted(() => ({
   toConfirm: vi.fn<() => Promise<number>>(),
   open: vi.fn<() => Promise<number>>(),
   answers: vi.fn<() => Promise<number>>(),
+  /** Managers' restock lines (D-126): 0 unless a test says otherwise. */
+  reports: vi.fn<() => Promise<number>>(() => Promise.resolve(0)),
+  overdue: vi.fn<() => Promise<number>>(() => Promise.resolve(0)),
   reason: null as 'deactivated' | null,
 }));
 
@@ -54,6 +57,8 @@ vi.mock('../queries/notification-queries', () => ({
     itemsToConfirm: state.toConfirm,
     openRequestCount: state.open,
     requestAnswersCount: state.answers,
+    restockCount: (_companyId: string, kind: 'pending' | 'overdue') =>
+      kind === 'pending' ? state.reports() : state.overdue(),
   },
 }));
 
@@ -108,6 +113,10 @@ beforeEach(() => {
   state.open.mockResolvedValue(0);
   state.answers.mockReset();
   state.answers.mockResolvedValue(0);
+  state.reports.mockReset();
+  state.reports.mockResolvedValue(0);
+  state.overdue.mockReset();
+  state.overdue.mockResolvedValue(0);
   state.reason = null;
   localStorage.clear();
 });
@@ -148,6 +157,26 @@ describe('the bell (D-118)', () => {
     expect(state.toConfirm).toHaveBeenCalledWith(C, 'alice');
     expect(state.open).not.toHaveBeenCalled();
     await expectNoAxeViolations(container);
+  });
+
+  it('restock (D-126): a manager gets low-stock reports and overdue orders; an employee neither, and reads neither', async () => {
+    state.reports.mockResolvedValue(2);
+    state.overdue.mockResolvedValue(1);
+    const { container, unmount } = renderShell('manager');
+    await settle();
+    const button = header().getByRole('button', {
+      name: 'Notifications, 2 low-stock reports, 1 order overdue',
+    });
+    expect(badge(button)).toBe('3');
+    await expectNoAxeViolations(container);
+    unmount();
+    state.reports.mockClear();
+    state.overdue.mockClear();
+    renderShell('employee');
+    await settle();
+    expect(bell()).toBeNull();
+    expect(state.reports).not.toHaveBeenCalled();
+    expect(state.overdue).not.toHaveBeenCalled();
   });
 
   it('a manager with open requests only: straight to Activity → Requests', async () => {

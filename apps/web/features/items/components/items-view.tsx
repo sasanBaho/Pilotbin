@@ -29,6 +29,7 @@ import { useItemList } from '../queries/use-item-list';
 import { ItemFilters } from './item-filters';
 import { ADD_ITEM_MESSAGES, AddItemButton } from './add-item-button';
 import { DELETE_MESSAGES, ItemRow, ROW_GRID } from './item-row';
+import { RestockNoticeView, useRestockFlow } from '../../restock/restock-flow';
 import { ItemSearch } from './item-search';
 
 export const ITEMS_MESSAGES = {
@@ -70,6 +71,13 @@ export function ItemsView() {
     text: string;
   } | null>(null);
   const [deleting, setDeleting] = useState<ConfirmRequest | null>(null);
+  // Restock (D-126): Report low stock and Follow up from each row's menu.
+  const restock = useRestockFlow({
+    companyId,
+    timeZone: header.timeZone,
+    onChanged: retry,
+    onEntitlementChange: refresh,
+  });
   const noticeRef = useRef<HTMLDivElement>(null);
   const [focusNotice, setFocusNotice] = useState(false);
   useEffect(() => {
@@ -115,6 +123,9 @@ export function ItemsView() {
           {notice.text}
         </FormAlert>
       ) : null}
+      {restock.notice !== null ? (
+        <RestockNoticeView companyId={companyId} notice={restock.notice} />
+      ) : null}
       <ItemFilters params={params} isManager={isManager} names={names} onChange={navigate} />
 
       <ItemList
@@ -123,15 +134,27 @@ export function ItemsView() {
         names={names.state === 'ready' ? names.names : null}
         isManager={isManager}
         canWrite={canAdd}
+        onReport={(listed) => {
+          setNotice(null);
+          restock.report(listed);
+        }}
+        onFollowUp={(listed) => {
+          setNotice(null);
+          void restock.followUp(listed);
+        }}
         onAsk={(item) => {
           setNotice(null);
+          restock.clearNotice();
           setAsking({ kind: 'item', id: item.id, name: item.name });
         }}
         onDelete={(item) => {
           setNotice(null);
+          restock.clearNotice();
           setDeleting({
             title: `Delete “${item.name}”?`,
-            body: DELETE_MESSAGES.body,
+            body: item.reported
+              ? `${DELETE_MESSAGES.body} ${DELETE_MESSAGES.reported}`
+              : DELETE_MESSAGES.body,
             confirmLabel: 'Delete item',
             busyLabel: 'Deleting…',
             run: async () => {
@@ -157,6 +180,7 @@ export function ItemsView() {
         }}
       />
 
+      {restock.sheet}
       <AskConfirmSheet
         companyId={companyId}
         target={asking}
@@ -190,6 +214,8 @@ function ItemList({
   canWrite,
   onAsk,
   onDelete,
+  onReport,
+  onFollowUp,
   filtered,
   onLoadMore,
   onRetry,
@@ -203,6 +229,8 @@ function ItemList({
   canWrite: boolean;
   onAsk: Parameters<typeof ItemRow>[0]['onAsk'];
   onDelete: Parameters<typeof ItemRow>[0]['onDelete'];
+  onReport: Parameters<typeof ItemRow>[0]['onReport'];
+  onFollowUp: Parameters<typeof ItemRow>[0]['onFollowUp'];
   filtered: boolean;
   onLoadMore: () => void;
   onRetry: () => void;
@@ -276,6 +304,8 @@ function ItemList({
               canWrite={canWrite}
               onAsk={onAsk}
               onDelete={onDelete}
+              onReport={onReport}
+              onFollowUp={onFollowUp}
               linkRef={(element) => {
                 links.current[index] = element;
               }}
