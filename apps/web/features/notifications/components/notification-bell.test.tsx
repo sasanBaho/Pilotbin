@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   toConfirm: vi.fn<() => Promise<number>>(),
   open: vi.fn<() => Promise<number>>(),
   answers: vi.fn<() => Promise<number>>(),
+  reason: null as 'deactivated' | null,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -38,8 +39,8 @@ vi.mock('../../company/queries/use-company-name', () => ({
 vi.mock('../../members/api/members-client', () => ({
   getEntitlement: () =>
     Promise.resolve({
-      accessMode: 'full',
-      readOnlyReason: null,
+      accessMode: state.reason === null ? 'full' : 'read_only',
+      readOnlyReason: state.reason,
       subscriptionStatus: 'trialing',
       trialEndsAt: Date.now(),
       showTrialBanner: false,
@@ -107,7 +108,20 @@ beforeEach(() => {
   state.open.mockResolvedValue(0);
   state.answers.mockReset();
   state.answers.mockResolvedValue(0);
+  state.reason = null;
   localStorage.clear();
+});
+
+describe('a deactivated company (D-120)', () => {
+  it('no bell, whatever the counts: nothing can be acted on', async () => {
+    state.reason = 'deactivated';
+    state.toConfirm.mockResolvedValue(3);
+    state.open.mockResolvedValue(2);
+    renderShell('manager');
+    await settle();
+    await settle();
+    expect(bell()).toBeNull();
+  });
 });
 
 describe('the bell (D-118)', () => {

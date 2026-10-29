@@ -54,6 +54,15 @@ describe('one sentence per action, from allowlisted fields only', () => {
       }),
       'Alice Manager | renamed the company from “Acme” to “Maple” and changed the time zone from America/Toronto to America/St Johns',
     ],
+    // D-120.
+    [
+      entry('company.deactivated', { accessModeTo: 'read_only' }),
+      'Alice Manager | deactivated the company',
+    ],
+    [
+      entry('company.reactivated', { accessModeTo: 'full' }),
+      'Alice Manager | reactivated the company',
+    ],
     // Phone and address were removed (D-070): old entries naming only them say this.
     [
       entry('company.updated', { changedFields: 'phone' }),

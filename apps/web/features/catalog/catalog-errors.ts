@@ -7,6 +7,7 @@ import {
 
 import { callableErrorCode, rateLimitedMessage } from '../../lib/errors/callable-error';
 import { MEMBER_MESSAGES } from '../members/member-errors';
+import { readOnlyText } from '../company/read-only-text';
 
 export interface Noun {
   one: string;
@@ -36,7 +37,7 @@ export const FIELD_NOUN: Noun = {
 
 export const CATALOG_MESSAGES = {
   managersOnly: 'Only managers can manage categories, suppliers, locations and custom fields.',
-  readOnly: 'Your trial has ended, so changes are turned off. You can still view these lists.',
+  readOnly: readOnlyText('trial', 'catalog'),
   loadFailed: "We couldn't load this list. Check your connection and reload the page.",
 } as const;
 

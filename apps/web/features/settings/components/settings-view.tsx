@@ -8,7 +8,11 @@ import { SelectField } from '../../../components/ui/select-field';
 import { Switch } from '../../../components/ui/switch';
 import { TextField } from '../../../components/ui/text-field';
 import { useActiveCompany } from '../../company/company-context';
-import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
+import {
+  readOnlyReasonOf,
+  useCompanyEntitlement,
+  writesAllowed,
+} from '../../company/entitlement-context';
 import {
   readCompanyFromServer,
   updateCompany,
@@ -37,14 +41,17 @@ import {
   type Versioned,
 } from '../settings-model';
 import { timeZoneLabel, timeZoneOptions } from '../time-zones';
+import { LifecycleSection } from './lifecycle-section';
 import { SectionFrame, useSection } from './section';
 import { PageHeader } from '../../../components/ui/page-header';
+import { useReadOnlyText } from '../../company/entitlement-context';
 
 /**
  * /c/settings/ (D-068 §5), managers only. Four sections, each its own form and Save: the company
  * profile (updateCompany), units, stock, and follow-up timing (updateCompanySettings). Every
  * save carries the version the section started from; see useSection and saveWithRebase. In a
- * read-only company the fields are disabled and Save is gone. The callables decide everything;
+ * read-only company the fields are disabled and Save is gone. Last, Deactivate (or, while
+ * deactivated, Reactivate; D-120). The callables decide everything;
  * an employee who reaches this page gets a notice and no form.
  */
 export function SettingsView() {
@@ -62,6 +69,7 @@ export function SettingsView() {
 }
 
 function Settings({ companyId }: { companyId: CompanyId }) {
+  const readOnly = useReadOnlyText();
   const company = useCompanySettings(companyId);
   const { entitlement, refresh } = useCompanyEntitlement();
   const canWrite = writesAllowed(entitlement);
@@ -92,10 +100,16 @@ function Settings({ companyId }: { companyId: CompanyId }) {
 
   return (
     <>
-      {!canWrite ? <FormAlert tone="warning">{SETTINGS_MESSAGES.readOnly}</FormAlert> : null}
+      {!canWrite ? <FormAlert tone="warning">{readOnly('settings')}</FormAlert> : null}
       <ProfileSection {...common} live={live('profile')} readServer={readServer('profile')} />
       <StockSection {...common} live={live('stock')} readServer={readServer('stock')} />
       <FollowUpSection {...common} live={live('followUp')} readServer={readServer('followUp')} />
+      <LifecycleSection
+        companyId={companyId}
+        name={values.profile.name}
+        deactivated={readOnlyReasonOf(entitlement) === 'deactivated'}
+        onChanged={refresh}
+      />
     </>
   );
 }

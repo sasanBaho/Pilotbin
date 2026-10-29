@@ -1,9 +1,10 @@
 import { callableErrorCode, rateLimitedMessage } from '../../lib/errors/callable-error';
 import { MEMBER_MESSAGES } from '../members/member-errors';
+import { readOnlyText } from '../company/read-only-text';
 
 export const SETTINGS_MESSAGES = {
   managersOnly: 'Only managers can change company settings.',
-  readOnly: 'Your trial has ended, so changes are turned off. You can still view the settings.',
+  readOnly: readOnlyText('trial', 'settings'),
   unchanged: 'No changes to save.',
   saved: 'Saved.',
   conflict: 'Another manager changed this while you were editing.',

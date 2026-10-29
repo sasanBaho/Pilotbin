@@ -11,6 +11,7 @@ import {
 
 import { callableErrorCode, rateLimitedMessage } from '../../lib/errors/callable-error';
 import { MEMBER_MESSAGES } from '../members/member-errors';
+import { readOnlyText } from '../company/read-only-text';
 
 /**
  * The item page's "Update" dialog (D-087): one Quantity field, prefilled with the quantity now.
@@ -114,7 +115,7 @@ export const NOTE_HINT = 'Visible to your team in History';
 export const noteCounter = (note: string) => `${String(note.length)}/${String(NOTE_MAX)}`;
 
 export const STOCK_MESSAGES = {
-  readOnly: 'Your trial has ended, so stock changes are turned off. You can still view the item.',
+  readOnly: readOnlyText('trial', 'stock'),
   changed: (name: string, now: string) =>
     `The stock of “${name}” changed to ${now} while you were updating it.`,
   refreshFailed: "We couldn't load the latest quantity. Check your connection and try again.",

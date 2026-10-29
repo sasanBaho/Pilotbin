@@ -10,6 +10,8 @@ export interface CompanyChoice {
   companyId: CompanyId;
   companyName: string;
   role: MemberRole;
+  /** Deactivated by a manager (D-120): off the list, unless a manager shows them. */
+  deactivated: boolean;
 }
 
 export type Memberships =
@@ -26,9 +28,9 @@ export function companiesFromMirrors(docs: Array<{ id: string; data: unknown }>)
   for (const doc of docs) {
     const parsed = membershipMirrorDocSchema.safeParse(doc.data);
     if (!parsed.success) continue;
-    const { companyId, companyName, role, status } = parsed.data;
+    const { companyId, companyName, role, status, companyStatus } = parsed.data;
     if (status !== 'active' || companyId !== doc.id) continue;
-    companies.push({ companyId, companyName, role });
+    companies.push({ companyId, companyName, role, deactivated: companyStatus === 'deactivated' });
   }
   return companies.sort((a, b) => a.companyName.localeCompare(b.companyName));
 }

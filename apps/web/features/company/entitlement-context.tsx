@@ -1,10 +1,11 @@
 'use client';
 
-import type { CompanyId, GetEntitlementResult } from '@pilotbin/shared';
+import type { CompanyId, GetEntitlementResult, ReadOnlyReason } from '@pilotbin/shared';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 import { callableErrorCode } from '../../lib/errors/callable-error';
 import { getEntitlement } from '../members/api/members-client';
+import { readOnlyText, type ReadOnlyEffect } from './read-only-text';
 
 export type EntitlementState =
   | { state: 'loading' }
@@ -69,4 +70,16 @@ export function useCompanyEntitlement(): CompanyEntitlement {
 export function writesAllowed(entitlement: EntitlementState): boolean {
   if (entitlement.state === 'blocked') return false;
   return entitlement.state !== 'ready' || entitlement.value.accessMode === 'full';
+}
+
+/** Why the company is read-only (D-120), or null while full, loading or unknown. */
+export function readOnlyReasonOf(entitlement: EntitlementState): ReadOnlyReason | null {
+  return entitlement.state === 'ready' ? entitlement.value.readOnlyReason : null;
+}
+
+/** The read-only notice for this company, naming its cause (D-120). */
+export function useReadOnlyText(): (effect: ReadOnlyEffect) => string {
+  const { entitlement } = useCompanyEntitlement();
+  const reason = readOnlyReasonOf(entitlement);
+  return useCallback((effect: ReadOnlyEffect) => readOnlyText(reason, effect), [reason]);
 }

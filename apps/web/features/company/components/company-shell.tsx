@@ -23,6 +23,7 @@ import { useCompanyHeader } from '../queries/use-company-name';
 import { useMemberships } from '../queries/use-memberships';
 import { AccountMenu } from './account-menu';
 import { BlockedScreen } from './blocked-screen';
+import { DeactivatedBanner } from './deactivated-banner';
 import { TrialBanner } from './trial-banner';
 
 /**
@@ -129,6 +130,13 @@ export function CompanyShell({ children }: { children: ReactNode }) {
             entitlement={entitlement.entitlement}
             role={role}
             timeZone={header.timeZone}
+          />
+          <DeactivatedBanner
+            companyId={companyId}
+            role={role}
+            entitlement={entitlement.entitlement}
+            header={header}
+            onReactivated={entitlement.refresh}
           />
           <div className="flex flex-1">
             {/* One navigation: a bottom bar on phones, a sidebar from 1024 px (D-078). */}

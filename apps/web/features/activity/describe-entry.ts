@@ -325,6 +325,11 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
       // them here, and say "updated the company details" when nothing else changed.
       return { actor, text: parts.length > 0 ? list(parts) : 'updated the company details' };
     }
+    // D-120.
+    case 'company.deactivated':
+      return { actor, text: 'deactivated the company' };
+    case 'company.reactivated':
+      return { actor, text: 'reactivated the company' };
     case 'company.settings_updated': {
       const fields = (str(m['changedFields']) ?? '').split(',');
       const parts: string[] = [];

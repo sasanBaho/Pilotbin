@@ -1,6 +1,6 @@
 # Deactivating and reactivating a company: design note (for review)
 
-Status: **approved 2026-10-28 with every recommended answer; recorded as D-120.** Slice A (server) built; slice B (web) next.
+Status: **approved 2026-10-28 with every recommended answer; recorded as D-120.** Slice A (server) deployed; slice B (web) built.
 Delete stays Phase 8 (IMPLEMENTATION_PLAN), and nothing here blocks it.
 
 ## 1. The approved behaviour

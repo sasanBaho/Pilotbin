@@ -26,10 +26,12 @@ import {
 import { useItemFormData } from '../queries/use-item-form-data';
 import { useReferenceNames } from '../queries/reference-names';
 import { ItemForm } from './item-form';
+import { useReadOnlyText } from '../../company/entitlement-context';
+import { readOnlyText } from '../../company/read-only-text';
 
 export const EDIT_MESSAGES = {
   managersOnly: 'Only managers can edit items.',
-  readOnly: 'Your trial has ended, so editing is turned off.',
+  readOnly: readOnlyText('trial', 'editing'),
   missing: "This item doesn't exist, or you can't see it.",
   archived: 'This item is archived. Restore it before editing.',
   loadFailed: "We couldn't load the item. Check your connection and reload the page.",
@@ -41,6 +43,7 @@ export const EDIT_MESSAGES = {
  * (FR-INV-09): quantities are not converted.
  */
 export function ItemEditView() {
+  const readOnly = useReadOnlyText();
   const { companyId, role } = useActiveCompany();
   const id = useSearchParams().get('item');
   const { entitlement, refresh } = useCompanyEntitlement();
@@ -65,7 +68,7 @@ export function ItemEditView() {
   if (role !== 'manager')
     return <Main notice={<FormAlert tone="info">{EDIT_MESSAGES.managersOnly}</FormAlert>} />;
   if (!writesAllowed(entitlement))
-    return <Main notice={<FormAlert tone="warning">{EDIT_MESSAGES.readOnly}</FormAlert>} />;
+    return <Main notice={<FormAlert tone="warning">{readOnly('editing')}</FormAlert>} />;
   if (data.state === 'loading') {
     return (
       <Main

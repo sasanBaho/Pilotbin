@@ -12,6 +12,7 @@ import { STOCK_MESSAGES } from '../../items/stock-adjust';
 import type { CardState } from '../queries/use-card-value';
 import { SectionHeading, StatusChip } from './accents';
 import { CARD_MESSAGES } from './dashboard-card';
+import { useReadOnlyText } from '../../company/entitlement-context';
 
 export const LOW_LIST_MESSAGES = {
   empty: 'Nothing is low right now.',
@@ -41,6 +42,7 @@ export function LowStockList({
   canWrite: boolean;
   onUpdate: (listed: ListedItem) => void;
 }) {
+  const readOnly = useReadOnlyText();
   const why = useId();
   const items = state.status === 'ready' ? state.value : [];
   return (
@@ -80,7 +82,7 @@ export function LowStockList({
         <>
           {!canWrite ? (
             <p id={why} className="text-sm text-fg-muted">
-              {LOW_LIST_MESSAGES.readOnly}
+              {readOnly('stock')}
             </p>
           ) : null}
           <ul

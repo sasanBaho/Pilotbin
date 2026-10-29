@@ -38,6 +38,11 @@ vi.mock('../../members/api/members-client', () => ({
   leaveCompany: state.leave,
 }));
 vi.mock('../../auth/api/auth-client', () => ({ signOutUser: vi.fn() }));
+const lifecycle = vi.hoisted(() => ({ reactivate: vi.fn() }));
+vi.mock('../api/lifecycle-client', () => ({
+  reactivateCompany: lifecycle.reactivate,
+  deactivateCompany: vi.fn(),
+}));
 // The bell's counts (D-118): nothing to act on here; notification-bell.test.tsx covers the bell.
 vi.mock('../../notifications/queries/notification-queries', () => ({
   notificationsApi: {
@@ -449,5 +454,53 @@ describe('the items entry (D-079)', () => {
       'page',
     );
     await screen.findByText('entitlement: ready');
+  });
+});
+
+describe('a deactivated company (D-120)', () => {
+  const deactivated = () =>
+    result({ accessMode: 'read_only', readOnlyReason: 'deactivated', showTrialBanner: false });
+
+  it('a manager: the banner says so, with Reactivate; no trial wording', async () => {
+    state.entitlement.mockResolvedValue(deactivated());
+    const { container } = renderShell('manager');
+    const banner = await screen.findByText(/is deactivated/);
+    expect(banner.textContent).toBe(
+      'Acme Signs is deactivated. Changes are turned off for everyone.',
+    );
+    expect(screen.queryByText(/trial/i)).toBeNull();
+    lifecycle.reactivate.mockResolvedValueOnce({ status: 'active', changed: true });
+    state.entitlement.mockResolvedValue(result({}));
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
+    await waitFor(() => {
+      expect(screen.queryByText(/is deactivated/)).toBeNull();
+    });
+    expect(lifecycle.reactivate).toHaveBeenCalledWith(C);
+    await expectNoAxeViolations(container);
+  });
+
+  it('suspended by Pilotbin: Reactivate is refused in words', async () => {
+    state.entitlement.mockResolvedValue(deactivated());
+    renderShell('manager');
+    await screen.findByText(/is deactivated/);
+    lifecycle.reactivate.mockRejectedValueOnce(new Error('ENTITLEMENT_BLOCKED [400]'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
+    await screen.findByText(/Pilotbin has suspended this company/);
+  });
+
+  it('an employee: the notice, and no Reactivate', async () => {
+    state.entitlement.mockResolvedValue(deactivated());
+    renderShell('employee');
+    const banner = await screen.findByText(/You can view it; changes are turned off/);
+    expect(banner.closest('[role="status"]')?.textContent).toContain('Acme Signs is deactivated.');
+    expect(screen.queryByRole('button', { name: 'Reactivate' })).toBeNull();
+  });
+
+  it('the trial banner says "subscription" when billing is why (D-120)', async () => {
+    state.entitlement.mockResolvedValue(
+      result({ accessMode: 'read_only', readOnlyReason: 'billing', showTrialBanner: true }),
+    );
+    renderShell();
+    expect((await findTrial()).textContent).toMatch(/^Your subscription has ended\./);
   });
 });

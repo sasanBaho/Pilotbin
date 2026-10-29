@@ -29,6 +29,7 @@ import {
   STATUS_LABELS,
   type RequestStatus,
 } from '../request-lines';
+import { useReadOnlyText } from '../../company/entitlement-context';
 
 export const REQUESTS_MESSAGES = {
   failed: "We couldn't load the requests. Check your connection and try again.",
@@ -334,6 +335,7 @@ function RequestDetail({
   names: ReadonlyMap<string, string> | null;
   onEntitlementChange: () => void;
 }) {
+  const readOnly = useReadOnlyText();
   const [request, setRequest] = useState<ConfirmRequestDoc | null | 'loading' | 'failed'>(
     'loading',
   );
@@ -464,7 +466,7 @@ function RequestDetail({
                 Cancel request
               </Button>
               <p id={`${whyId}-why`} className="text-sm text-fg-muted">
-                {CONFIRM_MESSAGES.readOnly}
+                {readOnly('requests')}
               </p>
             </div>
           )

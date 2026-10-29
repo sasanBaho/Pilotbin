@@ -10,7 +10,9 @@ import { PageFrame } from '../../../components/ui/page-frame';
 import { CREATE_COMPANY_MESSAGES } from '../create-company-errors';
 import type { CompanyChoice } from '../queries/use-memberships';
 import { AccountMenu } from './account-menu';
+import { LIFECYCLE_MESSAGES } from '../lifecycle-messages';
 import { CompanyPicker } from './company-picker';
+import { DeactivatedCompanies } from './deactivated-companies';
 import { CreateCompanyForm } from './create-company-form';
 
 // Neutral: a creator who already used a trial gets a shorter one or none (D-057).
@@ -36,6 +38,10 @@ export function CreateFirstCompany({ user }: { user: User }) {
  * One or more companies: the picker, with "Create another company" behind a disclosure, for
  * someone who manages a company (D-106). Someone who is only an employee gets no disclosure, and
  * if they open it anyway (`?create=1`), "Only managers can create a company." instead.
+ *
+ * Deactivated companies (D-120) are left off the picker. Someone who manages any of them gets
+ * "Show deactivated companies (N)", with Reactivate; an employee whose only companies are
+ * deactivated is told so instead.
  */
 export function CompanyChooser({ user, companies }: { user: User; companies: CompanyChoice[] }) {
   const allowed = mayCreateCompany(companies.map((company) => company.role));
@@ -52,9 +58,22 @@ export function CompanyChooser({ user, companies }: { user: User; companies: Com
     if (creating) headingRef.current?.focus();
   }, [creating]);
 
+  const active = companies.filter((company) => !company.deactivated);
+  const managedOff = companies.filter(
+    (company) => company.deactivated && company.role === 'manager',
+  );
+  const onlyOff = active.length === 0 && companies.some((company) => company.deactivated);
+
   return (
     <PageFrame title="Choose a company" headerEnd={<AccountMenu user={user} />}>
-      <CompanyPicker companies={companies} />
+      {active.length > 0 ? <CompanyPicker companies={active} /> : null}
+      {onlyOff && managedOff.length === 0 ? (
+        <FormAlert tone="info">{LIFECYCLE_MESSAGES.employeeOnly}</FormAlert>
+      ) : null}
+      {onlyOff && managedOff.length > 0 ? (
+        <p className="text-fg-muted">{LIFECYCLE_MESSAGES.noActive}</p>
+      ) : null}
+      <DeactivatedCompanies companies={managedOff} startOpen={active.length === 0} />
       {allowed ? (
         <>
           <Button

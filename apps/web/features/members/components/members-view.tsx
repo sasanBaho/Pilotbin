@@ -37,6 +37,7 @@ import { useMembers } from '../queries/use-members';
 import { ReauthCancelled, useRecentSignIn } from '../recent-sign-in';
 import { ConfirmDialog, type ConfirmRequest } from './confirm-dialog';
 import { PageHeader } from '../../../components/ui/page-header';
+import { useReadOnlyText } from '../../company/entitlement-context';
 
 const ROLE_LABEL = { manager: 'Manager', employee: 'Employee' } as const;
 type Notice = { tone: 'error' | 'success'; text: string };
@@ -434,6 +435,7 @@ function InviteSection({
   run: ReturnType<typeof useRecentSignIn>['run'];
   onEntitlementChange: () => void;
 }) {
+  const readOnly = useReadOnlyText();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<MemberRole>('employee');
   const [fieldError, setFieldError] = useState<string | undefined>(undefined);
@@ -508,7 +510,7 @@ function InviteSection({
       ) : (
         <form noValidate onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-4">
           {!canWrite ? (
-            <FormAlert tone="warning">{MEMBER_MESSAGES.readOnly}</FormAlert>
+            <FormAlert tone="warning">{readOnly('changes')}</FormAlert>
           ) : limitReached ? (
             <FormAlert tone="warning">{MEMBER_MESSAGES.limit}</FormAlert>
           ) : null}

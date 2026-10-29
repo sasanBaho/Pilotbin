@@ -10,6 +10,21 @@ export interface CompanyHeader {
   name: string | null;
   /** The company's IANA time zone; dates in the /c area are shown in it (D-068). */
   timeZone: string | null;
+  /** Who deactivated it and when (D-120); null while active, loading or unreadable. */
+  deactivation?: { byName: string | null; atMs: number } | null;
+}
+
+/** The company document's `deactivation`, if it is deactivated and well formed. */
+function deactivationOf(snapshot: { get: (field: string) => unknown }) {
+  if (snapshot.get('status') !== 'deactivated') return null;
+  const at = snapshot.get('deactivation.at');
+  const byName = snapshot.get('deactivation.byName');
+  const atMs =
+    typeof at === 'object' && at !== null && 'toMillis' in at
+      ? (at as { toMillis(): number }).toMillis()
+      : null;
+  if (atMs === null) return null;
+  return { byName: typeof byName === 'string' && byName !== '' ? byName : null, atMs };
 }
 
 /**
@@ -32,6 +47,7 @@ export function useCompanyHeader(companyId: CompanyId): CompanyHeader {
           setHeader({
             name: name.success ? name.data : null,
             timeZone: typeof zone === 'string' && isValidTimeZone(zone) ? zone : null,
+            deactivation: deactivationOf(snapshot),
           });
         },
         () => {

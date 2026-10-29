@@ -8,7 +8,6 @@ import { FormAlert } from '../../../components/ui/form-alert';
 import { MenuButton, type MenuAction } from '../../../components/ui/menu-button';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
-import { CONFIRM_MESSAGES } from '../../confirm/confirm-messages';
 import { rememberReferenceName } from '../../items/queries/reference-names';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
@@ -17,6 +16,7 @@ import { CATALOG_MESSAGES, catalogActionMessage, NOUNS } from '../catalog-errors
 import { useReferenceEntries, type ReferenceEntry } from '../queries/use-reference-entries';
 import { ArchivedSection, CatalogRow } from './catalog-rows';
 import { EntryDialog, type EntryDialogRequest } from './entry-dialog';
+import { useReadOnlyText } from '../../company/entitlement-context';
 
 type Notice = { tone: 'error' | 'success' | 'info'; text: string };
 
@@ -260,12 +260,13 @@ function RowActions({
   onAsk: () => void;
   onArchive: () => void;
 }) {
+  const readOnly = useReadOnlyText();
   const actions: MenuAction[] = canWrite
     ? [
         { label: 'Ask to confirm', onSelect: onAsk },
         { label: 'Archive', onSelect: onArchive },
       ]
-    : [{ label: 'Ask to confirm', disabledReason: CONFIRM_MESSAGES.readOnly }];
+    : [{ label: 'Ask to confirm', disabledReason: readOnly('requests') }];
   return (
     // Both columns on a phone, at the row's end: the menu opens leftwards from "⋯" and must
     // stay on screen.

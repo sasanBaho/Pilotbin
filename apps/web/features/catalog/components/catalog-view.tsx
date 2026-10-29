@@ -10,6 +10,7 @@ import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-
 import { CATALOG_MESSAGES, FIELD_NOUN, NOUNS } from '../catalog-errors';
 import { CustomFieldList } from './custom-field-list';
 import { ReferenceList } from './reference-list';
+import { useReadOnlyText } from '../../company/entitlement-context';
 
 /**
  * /c/catalog/ (D-073, D-074), managers only: categories, suppliers, locations and custom fields,
@@ -39,6 +40,7 @@ type Tab = (typeof TABS)[number];
 const tabTitle = (tab: Tab) => (tab === 'customField' ? FIELD_NOUN.title : NOUNS[tab].title);
 
 function Catalog() {
+  const readOnly = useReadOnlyText();
   const { companyId } = useActiveCompany();
   const { entitlement, refresh } = useCompanyEntitlement();
   const canWrite = writesAllowed(entitlement);
@@ -71,7 +73,7 @@ function Catalog() {
 
   return (
     <>
-      {!canWrite ? <FormAlert tone="warning">{CATALOG_MESSAGES.readOnly}</FormAlert> : null}
+      {!canWrite ? <FormAlert tone="warning">{readOnly('catalog')}</FormAlert> : null}
       <div
         role="tablist"
         aria-label="Catalog lists"

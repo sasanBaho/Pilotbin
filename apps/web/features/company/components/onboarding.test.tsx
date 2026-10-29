@@ -31,14 +31,29 @@ vi.mock('../api/company-client', () => ({
   deviceTimeZone: () => 'America/Toronto',
 }));
 vi.mock('../../auth/api/auth-client', () => ({ refreshUser: vi.fn(), signOutUser: vi.fn() }));
+const lifecycle = vi.hoisted(() => ({ reactivate: vi.fn() }));
+vi.mock('../api/lifecycle-client', () => ({
+  reactivateCompany: lifecycle.reactivate,
+  deactivateCompany: vi.fn(),
+}));
 
 import CompaniesPage from '../../../app/companies/page';
 import OnboardingPage from '../../../app/onboarding/page';
 
 const A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
-const maple: CompanyChoice = { companyId: A, companyName: 'Maple Hardware', role: 'manager' };
-const lakeside: CompanyChoice = { companyId: B, companyName: 'Lakeside Cafe', role: 'employee' };
+const maple: CompanyChoice = {
+  companyId: A,
+  companyName: 'Maple Hardware',
+  role: 'manager',
+  deactivated: false,
+};
+const lakeside: CompanyChoice = {
+  companyId: B,
+  companyName: 'Lakeside Cafe',
+  role: 'employee',
+  deactivated: false,
+};
 
 function signedIn(emailVerified: boolean): AuthState {
   return {
@@ -224,5 +239,56 @@ describe('/companies/ (the switcher)', () => {
       screen.getByRole('button', { name: 'Create another company' }).getAttribute('aria-expanded'),
     ).toBe('false');
     expect(screen.queryByLabelText('Company name')).toBeNull();
+  });
+});
+
+describe('deactivated companies (D-120)', () => {
+  const off = (company: CompanyChoice): CompanyChoice => ({ ...company, deactivated: true });
+
+  it('never opens one by itself: one active and one deactivated opens the active one', () => {
+    state.memberships = ready([off(maple), lakeside]);
+    render(<OnboardingPage />);
+    expect(state.replace).toHaveBeenCalledWith(`/c/dashboard/?company=${B}`);
+  });
+
+  it('left off the picker; a manager of one gets "Show deactivated companies (N)"', async () => {
+    state.memberships = ready([off(maple), lakeside]);
+    const { container } = render(<CompaniesPage />);
+    const picker = screen.getByRole('list', { name: 'Your companies' });
+    expect(picker.textContent).not.toContain('Maple Hardware');
+    expect(picker.textContent).toContain('Lakeside Cafe');
+    const show = screen.getByRole('button', { name: 'Show deactivated companies (1)' });
+    expect(show.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(show);
+    const list = screen.getByRole('list', { name: 'Deactivated companies' });
+    expect(list.textContent).toContain('Maple Hardware');
+    expect(list.textContent).toContain('Deactivated');
+    expect(
+      screen.getByRole('link', { name: 'Open Maple Hardware, read-only' }).getAttribute('href'),
+    ).toBe(`/c/dashboard/?company=${A}`);
+    await expectNoAxeViolations(container);
+  });
+
+  it('Reactivate: the callable, then the result said; a suspension is said in words', async () => {
+    state.memberships = ready([off(maple)]);
+    lifecycle.reactivate.mockResolvedValueOnce({ status: 'active', changed: true });
+    render(<CompaniesPage />);
+    // Nothing active: the list opens by itself.
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate Maple Hardware' }));
+    await screen.findByText('Maple Hardware is active again.');
+    expect(lifecycle.reactivate).toHaveBeenCalledWith(A);
+    lifecycle.reactivate.mockRejectedValueOnce(new Error('ENTITLEMENT_BLOCKED [400]'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate Maple Hardware' }));
+    await screen.findByText(/Pilotbin has suspended this company/);
+  });
+
+  it('an employee never sees them; with nothing else, a notice to ask a manager', () => {
+    state.memberships = ready([off(lakeside)]);
+    render(<CompaniesPage />);
+    expect(screen.queryByRole('button', { name: /^Show deactivated/ })).toBeNull();
+    expect(screen.queryByText('Lakeside Cafe')).toBeNull();
+    expect(
+      screen.getByText('Your company has been deactivated. Ask a manager if you need it back.'),
+    ).toBeTruthy();
   });
 });

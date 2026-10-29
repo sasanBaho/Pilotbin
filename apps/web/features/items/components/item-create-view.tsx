@@ -39,9 +39,11 @@ import { newUploadSession, type UploadSession } from '../photos/upload-photo';
 import { phaseText, usePhotoUpload } from '../photos/use-photo-upload';
 import { ItemForm } from './item-form';
 import { PhotoChooser, type ChosenPhoto } from './photo-chooser';
+import { useReadOnlyText } from '../../company/entitlement-context';
+import { readOnlyText } from '../../company/read-only-text';
 
 export const CREATE_MESSAGES = {
-  readOnly: 'Your trial has ended, so adding items is turned off.',
+  readOnly: readOnlyText('trial', 'adding'),
   loadFailed: "We couldn't load the form. Check your connection and reload the page.",
   copyArchived: 'Only active items can be duplicated, so the form is empty.',
   copyMissing: "We couldn't open the item to copy, so the form is empty.",
@@ -77,6 +79,7 @@ export function copyNotice(name: string, leftOut: readonly LeftOut[]): string {
  * photo kept for the retry, and a way to the item without it.
  */
 export function ItemCreateView() {
+  const readOnly = useReadOnlyText();
   const { companyId, role } = useActiveCompany();
   const { entitlement, refresh } = useCompanyEntitlement();
   const { data, addField } = useItemFormData(companyId);
@@ -146,7 +149,7 @@ export function ItemCreateView() {
   if (!writesAllowed(entitlement)) {
     return (
       <Main>
-        <FormAlert tone="warning">{CREATE_MESSAGES.readOnly}</FormAlert>
+        <FormAlert tone="warning">{readOnly('adding')}</FormAlert>
       </Main>
     );
   }

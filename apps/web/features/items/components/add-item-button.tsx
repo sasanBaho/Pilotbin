@@ -7,9 +7,11 @@ import { useId } from 'react';
 
 import { Icon } from '../../../components/ui/icons';
 import { companyHref } from '../../../lib/routes/company-href';
+import { useReadOnlyText } from '../../company/entitlement-context';
+import { readOnlyText } from '../../company/read-only-text';
 
 export const ADD_ITEM_MESSAGES = {
-  readOnly: 'Your trial has ended, so adding items is turned off. You can still view them.',
+  readOnly: readOnlyText('trial', 'addingList'),
 } as const;
 
 /**
@@ -20,6 +22,7 @@ export const ADD_ITEM_MESSAGES = {
  * says so).
  */
 export function AddItemButton({ companyId, canAdd }: { companyId: CompanyId; canAdd: boolean }) {
+  const readOnly = useReadOnlyText();
   const why = useId();
   if (!canAdd) {
     return (
@@ -34,7 +37,7 @@ export function AddItemButton({ companyId, canAdd }: { companyId: CompanyId; can
           Add item
         </button>
         <p id={why} className="text-sm text-fg-muted">
-          {ADD_ITEM_MESSAGES.readOnly}
+          {readOnly('addingList')}
         </p>
       </div>
     );

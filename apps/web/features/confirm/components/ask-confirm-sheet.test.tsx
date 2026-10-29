@@ -189,8 +189,9 @@ describe('AskConfirmSheet (D-093, D-109)', () => {
     await send();
     expect((await screen.findByRole('alert')).textContent).toMatch(/already 100 open requests/);
     await send();
+    // A refusal names no cause (D-120): the banner does.
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'Your trial has ended, so requests are turned off.',
+      'Changes are turned off for this company right now.',
     );
     expect(onEntitlementChange).toHaveBeenCalledTimes(1);
     const [first, second] = api.sendConfirmRequest.mock.calls;

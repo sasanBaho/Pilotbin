@@ -1,5 +1,6 @@
 import { callableErrorCode, rateLimitedMessage } from '../../lib/errors/callable-error';
 import { STILL_NOT_CONFIRMED } from './recent-sign-in';
+import { READ_ONLY_REFUSAL } from '../company/read-only-text';
 
 export const MEMBER_MESSAGES = {
   limit:
@@ -7,7 +8,8 @@ export const MEMBER_MESSAGES = {
   lastManager: 'A company needs at least one manager. Make someone else a manager first.',
   notFound: 'That person is no longer a member.',
   denied: 'You no longer have permission to do this.',
-  readOnly: 'Your trial has ended, so changes are turned off.',
+  /** A refusal (ENTITLEMENT_READ_ONLY): the cause isn't in it; the page's banner says why (D-120). */
+  readOnly: READ_ONLY_REFUSAL,
   blocked: 'Access to this company is suspended.',
   invalid: 'Check the details and try again.',
   signIn: 'Your session ended. Sign in again.',

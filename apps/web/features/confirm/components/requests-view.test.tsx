@@ -242,8 +242,9 @@ describe('one request (D-109)', () => {
       );
       await Promise.resolve();
     });
+    // A refusal names no cause (D-120): the banner does.
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'Your trial has ended, so requests are turned off.',
+      'Changes are turned off for this company right now.',
     );
     expect(onEntitlementChange).toHaveBeenCalled();
   });

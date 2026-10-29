@@ -25,8 +25,17 @@ describe('companiesFromMirrors', () => {
         mirror(B, { companyName: 'Acme' }),
       ]),
     ).toEqual([
-      { companyId: B, companyName: 'Acme', role: 'manager' },
-      { companyId: A, companyName: 'Zed Tools', role: 'employee' },
+      { companyId: B, companyName: 'Acme', role: 'manager', deactivated: false },
+      { companyId: A, companyName: 'Zed Tools', role: 'employee', deactivated: false },
+    ]);
+  });
+
+  it('keeps a deactivated company, marked (D-120)', () => {
+    expect(companiesFromMirrors([mirror(A, { companyStatus: 'deactivated' })])).toEqual([
+      expect.objectContaining({ companyId: A, deactivated: true }),
+    ]);
+    expect(companiesFromMirrors([mirror(A, { companyStatus: 'active' })])).toEqual([
+      expect.objectContaining({ deactivated: false }),
     ]);
   });
 

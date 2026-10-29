@@ -53,7 +53,7 @@ describe('sendErrorText (D-109)', () => {
     ['ENTRY_NOT_FOUND', CONFIRM_MESSAGES.notFound],
     ['ITEM_ARCHIVED', CONFIRM_MESSAGES.archived],
     ['MEMBER_NOT_FOUND', CONFIRM_MESSAGES.memberGone],
-    ['ENTITLEMENT_READ_ONLY', CONFIRM_MESSAGES.readOnly],
+    ['ENTITLEMENT_READ_ONLY', 'Changes are turned off for this company right now.'],
     ['INTERNAL', CONFIRM_MESSAGES.failed],
   ])('%s → its message, never the code', (code, text) => {
     expect(sendErrorText(failure(code), 'Inks', null)).toBe(text);

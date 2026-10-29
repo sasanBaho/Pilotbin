@@ -7,11 +7,12 @@ import {
 
 import { callableErrorCode, rateLimitedMessage } from '../../lib/errors/callable-error';
 import { MEMBER_MESSAGES } from '../members/member-errors';
+import { READ_ONLY_REFUSAL, readOnlyText } from '../company/read-only-text';
 
 /** "Please confirm quantity" (D-093, D-109): the manager's screens. */
 export const CONFIRM_MESSAGES = {
   defaultMessage: 'Please confirm quantity. Thanks!',
-  readOnly: 'Your trial has ended, so requests are turned off.',
+  readOnly: readOnlyText('trial', 'requests'),
   failed:
     "We couldn't send it. Check your connection and try again. Trying again won't send it twice.",
   limit: `There are already ${String(CONFIRM_REQUEST_MAX_OPEN)} open requests. Cancel one, or wait until some are answered, before sending another.`,
@@ -79,7 +80,8 @@ export function sendErrorText(error: unknown, name: string, count: number | null
     case 'MEMBER_NOT_FOUND':
       return CONFIRM_MESSAGES.memberGone;
     case 'ENTITLEMENT_READ_ONLY':
-      return CONFIRM_MESSAGES.readOnly;
+      // A refusal: the cause isn't in it; the page's banner says why (D-120).
+      return READ_ONLY_REFUSAL;
     case 'ENTITLEMENT_BLOCKED':
       return MEMBER_MESSAGES.blocked;
     case 'PERMISSION_DENIED':

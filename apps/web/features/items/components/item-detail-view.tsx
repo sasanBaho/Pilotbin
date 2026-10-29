@@ -16,13 +16,11 @@ import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { memberRequestsApi } from '../../confirm/api/member-requests';
 import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
 import { useItemRequest } from '../../confirm/queries/use-item-request';
-import { CONFIRM_MESSAGES } from '../../confirm/confirm-messages';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
 import { archiveItem, restoreItem } from '../api/items-client';
 import { itemStatusMessage as statusMessage } from '../item-errors';
 import { useReferenceNames } from '../queries/reference-names';
-import { STOCK_MESSAGES } from '../stock-adjust';
 import { useAuth } from '../../auth/auth-provider';
 import type { HistoryItem } from '../history/history-sources';
 import { justMade, madeCorrection } from '../history/just-made';
@@ -34,6 +32,7 @@ import { ItemDetails } from './item-details';
 import { ItemTitle, StockCard } from './item-summary';
 import { StockActions } from './stock-actions';
 import { UsageCard } from './usage-card';
+import { useReadOnlyText } from '../../company/entitlement-context';
 
 export const DETAIL_MESSAGES = {
   missing: "This item doesn't exist, or you can't see it.",
@@ -60,6 +59,7 @@ function listHref(companyId: CompanyId): string {
  * (D-080), and see when no minimum is set.
  */
 export function ItemDetailView() {
+  const readOnly = useReadOnlyText();
   const { companyId, role } = useActiveCompany();
   const id = useSearchParams().get('item');
   const { loaded, reload, patch, refetch } = useItem(companyId, id);
@@ -195,7 +195,7 @@ export function ItemDetailView() {
               status={null}
               below={
                 loaded.item.status === 'active' ? (
-                  <FormAlert tone="warning">{STOCK_MESSAGES.readOnly}</FormAlert>
+                  <FormAlert tone="warning">{readOnly('stock')}</FormAlert>
                 ) : null
               }
             />
@@ -267,7 +267,7 @@ export function ItemDetailView() {
                 Ask to confirm
               </Button>
               <p id={askWhyId} className="text-sm text-fg-muted">
-                {CONFIRM_MESSAGES.readOnly}
+                {readOnly('requests')}
               </p>
             </div>
           ) : null}

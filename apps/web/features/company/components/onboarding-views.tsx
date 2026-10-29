@@ -12,7 +12,7 @@ import { CompanyChooser, CreateFirstCompany } from './company-chooser';
 
 /**
  * /onboarding/ — routes a verified user automatically: no companies → create form; exactly one
- * → straight into it; several → the picker. Rendered only under RequireAuth (verified email),
+ * active company → straight into it; otherwise the picker (deactivated ones wait there, D-120). Rendered only under RequireAuth (verified email),
  * which is UX; the callable and the rules enforce verification themselves.
  */
 export function OnboardingView() {
@@ -22,10 +22,12 @@ export function OnboardingView() {
   // A pending invite comes first (D-068): a new user must not be offered "Create your company".
   const [toInvite] = useState(() => onboardingDestination());
   const memberships = useMemberships(toInvite === null ? uid : null);
-  const only =
-    memberships.state === 'ready' && memberships.companies.length === 1
-      ? memberships.companies[0]
-      : undefined;
+  // Deactivated companies (D-120) never open by themselves: they wait on the company list.
+  const active =
+    memberships.state === 'ready'
+      ? memberships.companies.filter((company) => !company.deactivated)
+      : [];
+  const only = active.length === 1 ? active[0] : undefined;
 
   useEffect(() => {
     if (toInvite !== null) router.replace(toInvite);

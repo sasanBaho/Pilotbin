@@ -1998,6 +1998,8 @@ The items check's twenty-six lines, and anything from 39.2 that looked wrong.
 
 ## 40. Deactivating a company, slice A: the server (D-120)
 
+**Done 2026-10-28** (the lifecycle check 8 of 8).
+
 Functions only; **no rules, index or data change, and no web change** (slice B brings the screens). Until slice B, nobody can deactivate a company except the cloud check, on its own throwaway company.
 
 ### 40.1 Deploy
@@ -2038,3 +2040,21 @@ The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No funct
 ### 41.2 Then tell me
 
 The items check's twenty-six lines, and anything from 41.1 that looked wrong.
+
+## 42. Deactivating a company, slice B: the web (D-120)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change** (slice A is deployed).
+
+### 42.1 By hand, on a phone (and once on a desktop)
+
+1. **Deactivate:** as a manager, Settings → **Deactivate company**: "Deactivate <company>?" with the sentence about nothing being deleted; no name to type. Deactivate: "… is deactivated."
+2. **The banner:** on every page, "… was deactivated by <you> on <date>. Changes are turned off for everyone." with **Reactivate**. The read-only notes say "This company is deactivated, so …", never "trial". No bell.
+3. **As an employee:** the company list no longer shows it ("Your company has been deactivated. Ask a manager…" if it was the only one); opened by its address, the banner says "You can view it; changes are turned off…", and there is no Reactivate. VoiceOver/TalkBack reads the banner.
+4. **The manager's company list:** "Show deactivated companies (1)" (open by itself if nothing else is active); **Reactivate** there; it goes back to the list.
+5. **Trial ended while deactivated** (if you can arrange it with the operator script on a test company): after reactivating, the notes say "Your trial has ended, so …".
+6. **Activity:** "deactivated the company", "reactivated the company".
+7. **Dark mode**, and no sideways scrolling.
+
+### 42.2 Then tell me
+
+Anything from 42.1 that looked wrong.

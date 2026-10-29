@@ -52,6 +52,11 @@ vi.mock('../queries/use-company-settings', () => ({
   },
 }));
 vi.mock('../api/settings-client', () => state.api);
+const lifecycle = vi.hoisted(() => ({ deactivate: vi.fn(), reactivate: vi.fn() }));
+vi.mock('../../company/api/lifecycle-client', () => ({
+  deactivateCompany: lifecycle.deactivate,
+  reactivateCompany: lifecycle.reactivate,
+}));
 
 import { SettingsView } from './settings-view';
 
@@ -134,6 +139,8 @@ describe('who sees the settings', () => {
       'profile-heading',
       'stock-heading',
       'follow-up-heading',
+      // Deactivate the company (D-120), last.
+      'settings-lifecycle',
     ]);
     expect(valueOf(screen.getByLabelText('Company name'))).toBe('Acme Signs');
     expect(valueOf(screen.getByLabelText('Time zone'))).toBe('America/Toronto');
@@ -172,8 +179,13 @@ describe('read-only company', () => {
     ]) {
       expect(isDisabled(field)).toBe(true);
     }
-    // No buttons at all remain enabled (none are offered once Save is gone).
-    for (const button of screen.queryAllByRole('button')) expect(isDisabled(button)).toBe(true);
+    // No buttons remain enabled (none are offered once Save is gone), except Deactivate: it runs
+    // in a read-only company too (D-120).
+    for (const button of screen.queryAllByRole('button')) {
+      expect(isDisabled(button), button.textContent).toBe(
+        button.textContent !== 'Deactivate company',
+      );
+    }
     fireEvent.submit(within(section('Stock')).getByRole('switch').closest('form') as HTMLElement);
     expect(state.api.updateCompanySettings).not.toHaveBeenCalled();
     await expectNoAxeViolations(container);
@@ -326,7 +338,7 @@ describe('saving and versions', () => {
   });
 
   it.each([
-    ['ENTITLEMENT_READ_ONLY', 'Your trial has ended, so changes are turned off.', true],
+    ['ENTITLEMENT_READ_ONLY', 'Changes are turned off for this company right now.', true],
     ['PERMISSION_DENIED', 'You no longer have permission to do this.', false],
     ['RATE_LIMITED', 'Too many attempts. Wait a minute and try again.', false],
     ['INTERNAL', "That didn't work. Check your connection and try again.", false],
@@ -413,5 +425,72 @@ describe('nothing sensitive is logged', () => {
     fireEvent.click(saveIn('Company profile'));
     await screen.findByRole('button', { name: 'Save mine anyway' });
     for (const spy of consoleSpies) expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe('deactivating the company (D-120)', () => {
+  const deactivated: EntitlementState = {
+    state: 'ready',
+    value: {
+      accessMode: 'read_only',
+      readOnlyReason: 'deactivated',
+      subscriptionStatus: 'trialing',
+      trialEndsAt: Date.now(),
+      showTrialBanner: false,
+    },
+  };
+
+  beforeEach(() => {
+    lifecycle.deactivate.mockReset();
+    lifecycle.reactivate.mockReset();
+  });
+
+  it('a plain confirm dialog naming the company; confirmed: the callable, then a re-read', async () => {
+    const { container } = renderView();
+    const section = screen.getByRole('region', { name: 'Deactivate the company' });
+    fireEvent.click(within(section).getByRole('button', { name: 'Deactivate company' }));
+    const dialog = screen.getByRole('dialog', { name: 'Deactivate Acme Signs?' });
+    expect(dialog.textContent).toContain(
+      'Everyone loses the ability to make changes, and it leaves the company list. Nothing is deleted. Any manager can reactivate it from “Show deactivated companies”.',
+    );
+    // No typed name.
+    expect(within(dialog).queryByRole('textbox')).toBeNull();
+    // Nothing happens until it is confirmed.
+    expect(lifecycle.deactivate).not.toHaveBeenCalled();
+    await expectNoAxeViolations(container);
+    lifecycle.deactivate.mockResolvedValue({ status: 'deactivated', changed: true });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
+      await Promise.resolve();
+    });
+    expect(lifecycle.deactivate).toHaveBeenCalledWith(C);
+    expect(state.refresh).toHaveBeenCalled();
+    await screen.findByText('Acme Signs is deactivated.');
+  });
+
+  it('the wording: "deactivated" while deactivated, "trial ended" once reactivated after the trial', () => {
+    const { rerender } = render(tree('manager', deactivated));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'This company is deactivated, so changes are turned off. You can still view the settings.',
+    );
+    expect(screen.getByRole('region', { name: 'Deactivated' })).toBeTruthy();
+    // Reactivated after its trial ended: read-only for the trial now.
+    rerender(tree('manager', entitlement('read_only')));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Your trial has ended, so changes are turned off. You can still view the settings.',
+    );
+  });
+
+  it('deactivated: Reactivate; a suspension is said in words', async () => {
+    render(tree('manager', deactivated));
+    lifecycle.reactivate.mockRejectedValueOnce(new Error('ENTITLEMENT_BLOCKED [400]'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
+    await screen.findByText(
+      'Pilotbin has suspended this company, so it can’t be deactivated or reactivated now. Contact support.',
+    );
+    lifecycle.reactivate.mockResolvedValueOnce({ status: 'active', changed: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
+    await screen.findByText('Acme Signs is active again.');
+    expect(state.refresh).toHaveBeenCalled();
   });
 });

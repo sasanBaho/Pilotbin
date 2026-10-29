@@ -13,6 +13,8 @@ import { CONFIRM_MESSAGES } from '../../confirm/confirm-messages';
 import type { ListedItem } from '../queries/item-pages';
 import type { ReferenceNames } from '../queries/reference-names';
 import { PhotoThumb } from './photo-thumb';
+import { useReadOnlyText } from '../../company/entitlement-context';
+import { readOnlyText, type ReadOnlyEffect } from '../../company/read-only-text';
 
 /** Shared by the rows and the desktop column header. */
 export const ROW_GRID =
@@ -39,7 +41,7 @@ export const ROW_GRID =
  */
 export const DELETE_MESSAGES = {
   body: 'This removes the item from your lists. Its history is kept, and a manager can restore it from Archived.',
-  readOnly: 'Your trial has ended, so deleting items is turned off.',
+  readOnly: readOnlyText('trial', 'deleting'),
   done: (name: string) => `Deleted “${name}”. A manager can restore it from Archived.`,
 } as const;
 
@@ -51,6 +53,7 @@ export function rowActions({
   canWrite,
   onAsk,
   onDelete,
+  readOnly,
 }: {
   companyId: CompanyId;
   id: string;
@@ -59,6 +62,8 @@ export function rowActions({
   canWrite: boolean;
   onAsk: () => void;
   onDelete: () => void;
+  /** The read-only notice, naming why (D-120). */
+  readOnly: (effect: ReadOnlyEffect) => string;
 }): MenuAction[] {
   const actions: MenuAction[] = [];
   if (isManager) {
@@ -66,7 +71,7 @@ export function rowActions({
       !active
         ? { label: 'Ask to confirm', disabledReason: CONFIRM_MESSAGES.archived }
         : !canWrite
-          ? { label: 'Ask to confirm', disabledReason: CONFIRM_MESSAGES.readOnly }
+          ? { label: 'Ask to confirm', disabledReason: readOnly('requests') }
           : { label: 'Ask to confirm', onSelect: onAsk },
     );
   }
@@ -77,7 +82,7 @@ export function rowActions({
     actions.push(
       canWrite
         ? { label: 'Delete item', onSelect: onDelete, tone: 'danger' }
-        : { label: 'Delete item', disabledReason: DELETE_MESSAGES.readOnly },
+        : { label: 'Delete item', disabledReason: readOnly('deleting') },
     );
   }
   return actions;
@@ -105,6 +110,7 @@ export function ItemRow({
   onDelete: (item: { id: string; name: string }) => void;
   linkRef?: Ref<HTMLAnchorElement>;
 }) {
+  const readOnly = useReadOnlyText();
   const { id, item } = listed;
   const status = itemStatus(item);
   const category = item.categoryId === null ? undefined : names?.category[item.categoryId]?.name;
@@ -122,6 +128,7 @@ export function ItemRow({
     onDelete: () => {
       onDelete({ id, name: item.name });
     },
+    readOnly,
   });
   const menu = actions.length > 0;
   return (

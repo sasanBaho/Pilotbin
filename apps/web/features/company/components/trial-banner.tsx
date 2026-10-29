@@ -40,7 +40,9 @@ export function TrialBanner({
   nowMs?: number;
 }) {
   if (entitlement.state !== 'ready') return null;
-  const { accessMode, showTrialBanner, trialEndsAt } = entitlement.value;
+  const { accessMode, showTrialBanner, trialEndsAt, readOnlyReason } = entitlement.value;
+  // Deactivated: DeactivatedBanner says so instead (D-120).
+  if (readOnlyReason === 'deactivated') return null;
   const email = role === 'manager' ? supportEmail() : undefined;
   const contact = email ? (
     <>
@@ -57,8 +59,12 @@ export function TrialBanner({
     return (
       <div role="status" className="border-b border-border bg-warning-bg px-4 py-3 text-warning-fg">
         <p className="mx-auto max-w-3xl">
-          <strong className="font-semibold">Your trial has ended.</strong> You can still view your
-          data, but changes are turned off.{contact}
+          <strong className="font-semibold">
+            {readOnlyReason === 'billing'
+              ? 'Your subscription has ended.'
+              : 'Your trial has ended.'}
+          </strong>{' '}
+          You can still view your data, but changes are turned off.{contact}
         </p>
       </div>
     );

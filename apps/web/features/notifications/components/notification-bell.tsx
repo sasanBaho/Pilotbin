@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../../components/ui/icons';
 import { MenuButton } from '../../../components/ui/menu-button';
 import { badgeText, bellAnnouncement, bellEntries, bellLabel } from '../bell-sources';
+import { readOnlyReasonOf, useCompanyEntitlement } from '../../company/entitlement-context';
 import { useNotifications } from '../notifications-context';
 
 const FACE =
@@ -18,7 +19,8 @@ const FACE =
  * new answers since they last looked (D-121). A badge shows the total
  * in text (at most "99+"); the button's name says each count and kind. One kind: a link straight
  * to its page; more: a small menu with each. Unknown counts (still loading, or failed) are left
- * out. A change after the first load is said in a polite live region; the first is not.
+ * out. A change after the first load is said in a polite live region; the first is not. Hidden
+ * while the company is deactivated (D-120): nothing in it can be acted on.
  */
 export function NotificationBell({ companyId }: { companyId: CompanyId }) {
   const shared = useNotifications();
@@ -55,13 +57,15 @@ export function NotificationBell({ companyId }: { companyId: CompanyId }) {
     </>
   );
   const [only] = entries;
+  // Nothing can be acted on in a deactivated company (D-120): no bell.
+  const hidden = readOnlyReasonOf(useCompanyEntitlement().entitlement) === 'deactivated';
 
   return (
     <div className="flex items-center">
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      {entries.length === 1 && only !== undefined ? (
+      {hidden ? null : entries.length === 1 && only !== undefined ? (
         <a href={only.href} aria-label={bellLabel(entries)} className={FACE}>
           {face}
         </a>
