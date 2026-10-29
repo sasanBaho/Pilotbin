@@ -1,9 +1,22 @@
 name: CI
 
+# D-123: a change to docs/** alone runs nothing. Markdown elsewhere still runs CI: Prettier checks
+# it (README.md, CLAUDE.md), and two docs are read by a test (the ports tables in
+# tests/integration/emulator-isolation.test.ts), so they are put back in. A later pattern wins.
 on:
   pull_request:
+    paths:
+      - '**'
+      - '!docs/**'
+      - 'docs/ENVIRONMENT_SETUP.md'
+      - 'docs/TEST_STRATEGY.md'
   push:
     branches: [main]
+    paths:
+      - '**'
+      - '!docs/**'
+      - 'docs/ENVIRONMENT_SETUP.md'
+      - 'docs/TEST_STRATEGY.md'
 
 permissions:
   contents: read
@@ -31,11 +44,15 @@ jobs:
       - run: pnpm -w test
       - run: pnpm -w build
 
-  emulators:
-    name: Emulator suite (rules + functions smoke)
+  # D-123: the emulator suite and the E2E journeys share one runner: one checkout, install, Java
+  # and emulator download instead of two. E2E still runs when the emulator suite fails, so a run
+  # reports both.
+  emulators-e2e:
+    name: Emulator suite, then E2E journeys
     runs-on: ubuntu-24.04
-    # Eight groups, each with fresh emulators (scripts/run-emulator-suite.mjs, D-088).
-    timeout-minutes: 30
+    # Emulator suite (eight groups, each with fresh emulators: scripts/run-emulator-suite.mjs,
+    # D-088), then E2E; each had its own 30 and 20 minutes.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
@@ -47,42 +64,37 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: pnpm install --frozen-lockfile
+      # The emulator JARs (about 190 MB) firebase-tools downloads on first start, kept across
+      # runs. Keyed on the pinned firebase-tools version, which decides the JAR versions.
+      - id: firebase-tools
+        run: echo "version=$(node -p "require('./package.json').devDependencies['firebase-tools']")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-${{ steps.firebase-tools.outputs.version }}
+      - id: install
+        run: pnpm install --frozen-lockfile
       - run: pnpm -w test:emulators
       # Firestore rules coverage from the emulator (TEST_STRATEGY §4, D-052). Uploaded even when
       # tests fail so a failing run can be inspected; only a passing run justifies "rules tested".
       - name: Upload Firestore rules coverage
-        if: always()
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: firestore-rules-coverage
           path: coverage/rules/
           if-no-files-found: error
           retention-days: 30
-
-  e2e:
-    name: E2E journeys (Chrome against the emulators)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - run: pnpm install --frozen-lockfile
       # playwright-core downloads no browsers (D-045); the runner image ships Google Chrome.
       # Printed so a failing run shows which Chrome it used (or that none was found).
-      - run: google-chrome --version || echo "no google-chrome on PATH"
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: google-chrome --version || echo "no google-chrome on PATH"
       # Builds the site for the TEST emulators only and refuses any non-demo project (run-e2e.mjs).
-      - run: pnpm -w test:e2e
+      - id: e2e
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm -w test:e2e
       - name: Upload E2E failure screenshots
-        if: failure()
+        if: ${{ !cancelled() && steps.e2e.outcome == 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-failure-screenshots

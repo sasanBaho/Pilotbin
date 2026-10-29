@@ -202,6 +202,7 @@ Use `--import/--export-on-exit` for reproducible seed state if desired (syntheti
 - `deploy-staging.yml` (push to `main`): authenticate with OIDC → deploy rules/indexes → deploy functions → run staging smoke → (Vercel preview/production handled by Vercel Git integration).
 - `deploy-prod.yml` (manual/tag, protected environment with reviewers): same steps to prod + prod smoke test.
 - Pin third-party Actions to commit SHAs; set minimal `permissions:`; cache pnpm store.
+- **As built (D-123):** `ci.yml` runs on pull requests and pushes to `main`, in two jobs: **checks** (install, typecheck, lint, format, unit tests, build) and **emulators-e2e** (the emulator suite, then the E2E journeys, on one runner; E2E runs even if the suite fails). It is skipped when a change touches only `docs/**`, except this file and TEST_STRATEGY.md (a test reads their ports tables). Cached across runs: the pnpm store (`setup-node`) and the Firebase emulator JARs (`actions/cache`, keyed on the firebase-tools version). No browser is downloaded: E2E uses the runner's Google Chrome (D-045). A newer run on the same branch cancels the older one.
 
 ---
 

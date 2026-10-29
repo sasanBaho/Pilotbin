@@ -82,7 +82,9 @@ pnpm -w test:e2e        # E2E journeys in system Chrome against the TEST emulato
 ```
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs all of these on every pull request
-and on pushes to `main`.
+and on pushes to `main`, in two jobs: the checks, and the emulator suite then E2E on one runner. A
+change to `docs/` alone runs nothing, except `docs/ENVIRONMENT_SETUP.md` and `docs/TEST_STRATEGY.md`,
+whose ports tables a test reads (D-123).
 
 ## Repository map
 
