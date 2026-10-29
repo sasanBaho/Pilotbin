@@ -27,6 +27,8 @@ describe('repository base helpers', () => {
       | 'customFields'
       | 'items'
       | 'stockMovements'
+      | 'purchaseRequests'
+      | 'purchaseOrders'
       | 'uniq'
       | 'uploadIntents'
       | 'confirmRequests'

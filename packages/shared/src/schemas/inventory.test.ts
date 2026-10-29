@@ -18,6 +18,7 @@ const supplier = validDocs['companies/{cid}/suppliers/{supplierId}'];
 const location = validDocs['companies/{cid}/locations/{locationId}'];
 const field = validDocs['companies/{cid}/customFields/{fieldId}'];
 const item = validDocs['companies/{cid}/items/{itemId}'];
+const at = item.createdAt;
 /** A copy of `value` without the given keys. */
 const without = (value: object, ...keys: string[]) =>
   Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)));
@@ -191,9 +192,40 @@ describe('items (FR-INV-01, FR-INV-02, FR-INV-04)', () => {
     expect(
       ok(itemDocSchema, {
         ...item,
-        procurement: { state: 'reported', requestId: 'requestAAAAAAAAAAAA1' },
+        procurement: { state: 'reported', requestId: 'requestAAAAAAAAAAAA1', reportedAt: at },
       }),
     ).toBe(true);
+  });
+
+  it('procurement (D-125): a report says when; only an order has its date and overdue time', () => {
+    const rid = 'requestAAAAAAAAAAAA1';
+    const ordered = {
+      state: 'ordered',
+      requestId: rid,
+      orderedAt: at,
+      expectedArrivalDate: '2026-11-05',
+      overdueFrom: at,
+    };
+    const cases: Array<[Record<string, unknown>, boolean]> = [
+      [{ state: 'reported', requestId: rid }, false],
+      [{ state: 'reported', requestId: rid, reportedAt: at, overdueFrom: at }, false],
+      [{ state: 'none', reportedAt: at }, false],
+      [ordered, true],
+      [{ ...ordered, reportedAt: at, expectedArrivalTime: '14:30', receivedSoFar: 6 }, true],
+      [without(ordered, 'overdueFrom'), false],
+      [without(ordered, 'expectedArrivalDate'), false],
+      [{ ...ordered, expectedArrivalDate: '2026-02-30' }, false],
+      [{ ...ordered, expectedArrivalTime: '24:00' }, false],
+      // The Phase 5 placeholder's fields are gone (D-125).
+      [{ ...ordered, expectedArrivalAt: at }, false],
+      [{ ...ordered, expectedArrivalHasTime: true }, false],
+    ];
+    for (const [procurement, valid] of cases) {
+      expect(
+        ok(itemDocSchema, { ...item, procurement }),
+        JSON.stringify(Object.keys(procurement)),
+      ).toBe(valid);
+    }
   });
 
   it('photos (D-094): JPEG files with download URLs, bounded size and dimensions', () => {

@@ -2058,3 +2058,79 @@ The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No funct
 ### 42.2 Then tell me
 
 Anything from 42.1 that looked wrong.
+
+## 43. Restock, slice 1: the server foundations (D-125)
+
+Rules, indexes, the config and functions; **no web change** (the screens come with slices 3 and 4). Until then, nobody reaches the four new callables except the cloud check, in its own throwaway company. Run in this exact order, from the repo root, after the commit is pushed, in an **interactive terminal**. Credentials as in §11 step 1 (`gcloud auth application-default login`, quota project `pilotbin-dev`).
+
+### 43.1 Rules and indexes, then wait until the indexes are built
+
+```bash
+pnpm exec firebase deploy --project dev --only firestore:rules,firestore:indexes
+```
+- **Rules:** every active member reads `purchaseRequests`, their `history` and `purchaseOrders`; no client writes them. Nothing else changes.
+- **Indexes:** three new composite indexes on `purchaseRequests`: `(status, createdAt ↓)`, `(status, overdueFrom)`, `(status, closedAt ↓)`; and two field exemptions, `purchaseRequests.note` and `.decisionNote`. **52 composite indexes in all** (49 before).
+- **Deletion prompt:** if the CLI offers to delete indexes or exemptions that aren't in `firebase/firestore.indexes.json`, answer **No**, and tell me what it lists.
+
+**Confirm they're built.** Run this until it prints exactly one line, `52 READY`:
+```bash
+gcloud firestore indexes composite list --project pilotbin-dev --format="value(state)" | sort | uniq -c
+```
+- **While building:** a second line such as `   3 CREATING`. Wait a minute and run it again (usually a few minutes on a small database).
+- **`NEEDS_REPAIR`, or a total other than 52:** stop, and tell me the lines.
+
+### 43.2 Config: the seven restock rate limits (dry run first)
+
+```bash
+node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
+```
+- **The preview should show one line,** `would set platformConfig/global.rateLimits: {…} → {…}`. The left side is what `pilotbin-dev` has now; the right side is the seed. The key order may differ.
+- **Apply only if** the left side's four values are `writesPerMinutePerUser` 60, `companyCreationsPerHourPerUser` 5, `invitesPerDayPerCompany` 20, `photoUploadsPerHourPerUser` 60, and the right side adds exactly these seven: `reportLowStockPerHourPerUser` 60, `sendFollowUpPerHourPerUser` 30, `cancelPurchaseRequestPerHourPerUser` 60, `rejectPurchaseRequestPerHourPerUser` 120, `markOrderedPerHourPerUser` 60, `updateExpectedArrivalPerHourPerUser` 60, `receiveItemPerHourPerUser` 120. If anything else differs, stop and tell me: `--set` replaces the whole map.
+- **Then:**
+  ```bash
+  node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits --apply
+  ```
+  It prints `set    platformConfig/global.rateLimits = {…}`.
+- **Why before the functions:** each restock callable refuses with `INTERNAL` until its key is set. Nothing else reads them. Slice 2's three callables use keys already set here.
+
+### 43.3 Functions
+
+```bash
+pnpm build:functions
+pnpm exec firebase deploy --project dev --only functions
+```
+- **New callables (4):** `reportLowStock`, `sendFollowUp`, `cancelPurchaseRequest`, `rejectPurchaseRequest`.
+- **Changed:** `archiveItem` (cancels a pending low-stock report, refuses an item on order with `ITEM_ON_ORDER`), and the error details every callable may send (D-125); every function is redeployed.
+- **Deletion prompt:** answer **No** to any function deletion, and tell me what it lists.
+- **List them:** `pnpm exec firebase functions:list --project dev` should list **39 functions** (35 before, plus the four), all in `northamerica-northeast2`.
+
+### 43.4 The restock check: `cloud-check-restock`
+
+`pnpm --filter @pilotbin/functions build:operator`, then, with `apps/web/.env.cloud.local` sourced and `APP_CHECK_DEBUG_TOKEN` set (§9):
+
+```bash
+node scripts/operator/dist/cloud-check-restock.mjs --project pilotbin-dev
+```
+
+It asks for one password (twice) for its two throwaway accounts. **Eleven lines,** all `PASS`:
+1. the setup (accounts, the invite, a company, two items);
+2. a member reports (pending, its first history entry, the item Reported, one audit entry and one event);
+3. a second report is refused and names the first;
+4. a follow-up too soon is refused with its time;
+5. a non-reporter's follow-up is allowed and counts in the same limit (the reporter is then too soon);
+6. the item's `updatedAt` and version are unchanged by the report and the follow-up;
+7. Don't order needs a reason; with one, the report is rejected and the item cleared;
+8. archiving cancels a pending report (`item_archived`) and clears the item;
+9. the three tabs and the three counts run for the employee, on their indexes;
+10. the history is in write order, and no note reaches history, audit entries or events;
+11. the cleanup.
+
+That is nine check lines between the setup and the cleanup. To reach a follow-up without waiting a day, the check moves its own report's `createdAt` two days back with the Admin SDK, in its throwaway company only. **An item on order refused by archive** is checked in slice 2, when an order can be made. `(index-building)` on line 9 means 43.1 isn't finished: wait, and run it again.
+
+### 43.5 The other checks, unchanged
+
+Run §13.5 (the items check) and the lifecycle check (§40.2): `archiveItem` and the error details changed, and both must still pass.
+
+### 43.6 Then tell me
+
+The `52 READY` line, the config dry run's two sides (values only), the function count, the restock check's lines, and the items and lifecycle checks' results.

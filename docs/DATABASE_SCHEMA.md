@@ -179,7 +179,7 @@ Access: **R(manager)**; **W server only** — no rule or callable allows clients
 | `reorderTarget?` | number | "order up to"; ≥ 0, fits `precision` |
 | `lowStock` | boolean | **derived**: `minQuantity != null && quantity <= minQuantity` (written with every quantity/min change) |
 | `status` | `'active'\|'archived'` | |
-| `procurement` | `{ state: 'none'\|'reported'\|'ordered', requestId?, reportedAt?, orderedAt?, expectedArrivalAt?, expectedArrivalHasTime?, receivedSoFar? }` | denormalized from the item's single open request; **visible to all members**; written only by request transactions. "Overdue" is derived at read time (`ordered` and `expectedArrivalAt < now`). |
+| `procurement` | `{ state: 'none'\|'reported'\|'ordered', requestId?, reportedAt?, orderedAt?, expectedArrivalDate? ('YYYY-MM-DD'), expectedArrivalTime? ('HH:MM'), overdueFrom?, receivedSoFar? }` (D-125) | denormalized from the item's single open request; **visible to all members**; written only by request transactions (and archiving's close), never with `updatedAt` or `version`; its `requestId` is the one-open-request guard. `none` carries nothing else; `reported` has `reportedAt`; only `ordered` has the date, `overdueFrom` and `receivedSoFar`. "Overdue" is derived at read time (`ordered` and `overdueFrom <= now`). |
 | `lastMovementAt?` | Timestamp | |
 | `usageFrom?` | Timestamp | when the item's usage began to be stored (D-101): its creation for a newer item, else its first movement after usage was introduced; set once, in the stock transaction |
 | `pendingConfirm?`, `confirmRequestId?` | `true`, auto ID | an open confirm request includes this item (D-093, D-109): **both or neither**; `pendingConfirm` is exactly `true` (cleared by removing both, never `false`). Set and cleared only by sending, answering, cancelling and archiving, which never change `updatedAt` or `version`; `updateItem` keeps them. The Items banner counts `pendingConfirm == true` (its automatic single-field index); `confirmRequestId` is never queried, so its single-field index is exempted |
@@ -205,31 +205,34 @@ Access: **R(member)**, **W server**. `quantity`/`lowStock` change **only** insid
 
 Access: **R(member)**, **W server create-only**. No update/delete path exists (D-008). Document ID: `init_{itemId}` for the initial movement (D-075); `mv_{hash(companyId|uid|requestId)}` for manual and delivery movements; `imp_{jobId}_{rowNo}` for imports. **Implemented (D-075):** strict `stockMovementDocSchema` in its full shape; rules (members read, no client writes); only `features/items/repo/movement-repo.ts` reaches the collection (ESLint).
 
-### 3.12 `purchaseRequests/{requestId}` (low-stock report → ordered → received)
+### 3.12 `purchaseRequests/{requestId}` (low-stock report → ordered → received; D-125)
+The design and every limit: `docs/design/phase-6-restock.md` §3. **Implemented in Phase 6 slice 1** (`purchaseRequestDocSchema`).
+
 | Field | Type | Notes |
 |---|---|---|
-| `itemId`, `itemName`, `unit` | string | snapshots at report time |
-| `suggestedQuantity?` | number | optional, from the reporter |
-| `note?` | string | ≤500 |
+| `itemId`, `itemName`, `unit`, `precision` | string, number | snapshots at report time |
 | `status` | `'pending'\|'ordered'\|'received'\|'rejected'\|'cancelled'` | |
 | `requestedBy`, `requestedByName`, `createdAt` | | the reporter |
-| `followUpCount`, `lastFollowUpAt?` | number, Timestamp | follow-up throttling (FR-LOW-03); max 5 |
-| `orderedBy?`, `orderedByName?`, `orderedAt?`, `orderedQuantity?`, `supplierId?`, `orderId?` | | set by "Mark as Ordered" |
-| `expectedArrivalAt?`, `expectedArrivalHasTime?` | Timestamp, boolean | arrival estimate (date, optional time); required when `ordered` |
-| `receivedQuantity` | number | running total of received quantity (default 0) |
+| `suggestedQuantity?` | number | > 0, fits `precision` |
+| `note?` | string | one line, 1–200 (D-086's rules); on the request only |
+| `followUpCount`, `lastFollowUpAt?`, `lastFollowUpBy?` | 0–20, Timestamp, uid | follow-ups by any active member, the limits shared by the report (FR-LOW-03, D-125) |
+| `orderedBy?`, `orderedByName?`, `orderedAt?`, `orderedQuantity?`, `supplierId?`, `supplierName?`, `orderId?` | | set by Mark as ordered |
+| `expectedArrivalDate?`, `expectedArrivalTime?`, `overdueFrom?` | `'YYYY-MM-DD'`, `'HH:MM'`, Timestamp | the estimate as typed in the company's zone, and when it becomes overdue; required when ordered |
+| `arrivalChangeCount` | 0–10 | date changes; the 11th is refused |
+| `receivedQuantity`, `receiptCount` | ≥ 0, 0–20 | deliveries; the 20th must complete or close the order |
 | `lastReceivedAt?`, `lastReceivedBy?`, `lastReceivedByName?` | | |
-| `completedAt?`, `completedBy?` | | when the user marked the order complete (`received`) |
-| `decisionNote?`, `decidedBy?`, `decidedAt?` | | rejection/cancel note |
-| `updatedAt`, `version` | | |
+| `closedAt?`, `closedBy?`, `closedByName?`, `closeReason?` | | `received`, `rejected`, `withdrawn`, `cancelled` or `item_archived` |
+| `decisionNote?` | string | Don't order's reason (required) or a manager's cancel (optional); one line, 1–200; on the request only |
+| `updatedAt`, `version` | | every write; `version` ≤ 52 |
 
-**One open request per item** (`pending` or `ordered`), enforced by a server-only guard `uniq/openreq_{itemId}` created at report time and removed when the request becomes `received`, `rejected`, or `cancelled`; the item's `procurement` field mirrors it.
+**One open request per item** (`pending` or `ordered`): **the item's `procurement.requestId` is the guard** (D-125; no `uniq/openreq_*` document). Every request transaction reads and writes the item, so two reports for one item conflict on it, and the loser re-runs and is refused with `REQUEST_ALREADY_OPEN`.
 
-Subcollection `history/{historyId}`: `{ type: 'created'|'follow_up'|'ordered'|'eta_changed'|'received_partial'|'received_complete'|'rejected'|'cancelled', fromStatus?, toStatus?, actorUid, actorName, quantity?, expectedArrivalAt?, at }` — **append-only**.
+Subcollection `history/{entryId}`: `{ type: 'reported'|'follow_up'|'ordered'|'arrival_changed'|'received_partial'|'received_complete'|'rejected'|'withdrawn'|'cancelled'|'item_archived', actorUid, actorName, at, opId, fromStatus?, toStatus, quantity?, expectedArrivalDate?, expectedArrivalTime?, followUpNumber? }` — **append-only**, never a note. ID `{version, 4 digits}_{type}` (e.g. `0007_ordered`), so ID order is write order; `opId` (derived from the caller and the submission) lets a retried call find its entry. At most 52 per request.
 
 Access: **R(active member)** — requests are visible to all members (transparency; D-026) — **W server**.
 
-### 3.13 `purchaseOrders/{orderId}` (group of requests marked Ordered together)
-`{ number (from meta/counters), requestIds: string[] (≤50), supplierId?, supplierName?, expectedArrivalAt?, orderedAt, orderedBy, orderedByName, status: 'ordered'|'completed'|'cancelled', note?, createdAt, updatedAt, version }`. Created by `markOrdered` when more than one request is selected (a single request may also get an order record for supplier/number). Per-request estimates remain authoritative. **R(member)**, **W server**.
+### 3.13 `purchaseOrders/{orderId}` (group of requests marked Ordered together; D-125)
+`{ requestIds: string[] (2–50, distinct), itemCount, supplierId?, supplierName?, expectedArrivalDate, expectedArrivalTime?, overdueFrom, orderedBy, orderedByName, orderedAt, createdAt }`. Created by `markOrdered` only when two or more requests are ordered together; written once, never updated. **No order number** (no per-company counter document). Per-request estimates remain authoritative. **R(member)**, **W server**.
 
 ### 3.14 (merged) Shortage reports
 Low-stock/shortage reports are `purchaseRequests` (§3.12); there is no separate collection.
@@ -296,7 +299,7 @@ Access (D-111): **managers read all; another active member reads a request only 
 
 ### 3.26 Global collections
 - **`plans/{planId}`:** `{ name, active, sortOrder, limits: { maxItems, maxMembers, maxImportRows, maxImportFileMb, maxStorageMb, maxCustomFields }, features: { importTemplates, notificationsSms, … }, stripe?: { productId, priceIds: {monthly,yearly} }, updatedAt, updatedBy }` — **no client access** (D-050; the UI gets plan details from callables), **W operator script only**. Seeded: `trial` (active; from `scripts/seed/config.json`, D-048; its limits are placeholders until confirmed) and the inactive placeholders `starter` and `business` (D-061; pricing is configuration, U-012). Limits are read from the plan named by `billing/subscription.planId`, with `limitOverrides` winning per key; a missing or malformed plan or subscription refuses the operation (D-061).
-- **`platformConfig/global`:** `{ trialDays: 30, repeatTrialDays: 0 (0–365, ≤ trialDays; D-057), rateLimits: { writesPerMinutePerUser: 60, companyCreationsPerHourPerUser: 5, invitesPerDayPerCompany: 20, photoUploadsPerHourPerUser: 60 (optional in the schema; createUploadIntent fails closed without it, D-094) } (D-062), inviteExpiryDays: 7 (D-063), recentSignInMinutes: 5 (D-064), trialBannerDays: 7 (D-065), maxCompaniesPerUser: 5, defaultUnits: { label, precision }[] (same rules as settings.units, D-049), defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...}, updatedAt, updatedBy }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `repeatTrialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031, D-057); Phase 2 adds `rateLimits` and the other keys above. **`rateLimits` is required** (D-066): a config without it makes every authenticated callable fail closed with `INTERNAL`. **`inviteExpiryDays`, `recentSignInMinutes` and `trialBannerDays` are required** from slice 3 (D-067).
+- **`platformConfig/global`:** `{ trialDays: 30, repeatTrialDays: 0 (0–365, ≤ trialDays; D-057), rateLimits: { writesPerMinutePerUser: 60, companyCreationsPerHourPerUser: 5, invitesPerDayPerCompany: 20, photoUploadsPerHourPerUser: 60 (optional in the schema; createUploadIntent fails closed without it, D-094), and one per restock callable, per user per hour (D-125, each optional, each callable failing closed without its own): reportLowStockPerHourPerUser: 60, sendFollowUpPerHourPerUser: 30, cancelPurchaseRequestPerHourPerUser: 60, rejectPurchaseRequestPerHourPerUser: 120, markOrderedPerHourPerUser: 60, updateExpectedArrivalPerHourPerUser: 60, receiveItemPerHourPerUser: 120 } (D-062), inviteExpiryDays: 7 (D-063), recentSignInMinutes: 5 (D-064), trialBannerDays: 7 (D-065), maxCompaniesPerUser: 5, defaultUnits: { label, precision }[] (same rules as settings.units, D-049), defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...}, updatedAt, updatedBy }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `repeatTrialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031, D-057); Phase 2 adds `rateLimits` and the other keys above. **`rateLimits` is required** (D-066): a config without it makes every authenticated callable fail closed with `INTERNAL`. **`inviteExpiryDays`, `recentSignInMinutes` and `trialBannerDays` are required** from slice 3 (D-067).
 - **`trialClaims/{claimId}`:** `{ kind: 'email'|'uid', keyVersion: 1, firstClaimedAt, lastClaimedAt, claimCount }`. The ID is `v1_e_<HMAC(normalized email)>` or `v1_u_<HMAC(uid)>` (key in Secret Manager). It never holds the email, the uid or a company ID. Written only in the `createCompany` transaction (D-057). It survives company and account deletion; retention is 3 years after `lastClaimedAt` (cleanup job later). **No client access.**
 - **`rateLimits/{limit}:{subject}:{windowIndex}`:** `{ limit, subject, windowStart, count, expiresAt }` (D-066). `subject` is `u:<uid>` or `c:<companyId>`, both verified on the server; `windowIndex = floor(now / windowMs)` with UTC-aligned windows (minute, hour, UTC day). `expiresAt` = window end + 1 day, deleted by a Firestore TTL policy. Written only by the server: the callable wrapper (per-user budget) and the business transactions (company creations, invites). Single-field indexes are exempted. **No client access.**
 - **`billingEvents/{providerEventId}`:** `{ type, receivedAt, processedAt?, companyId?, outcome }` — **no client access.**
@@ -344,10 +347,9 @@ Defined in `firebase/firestore.indexes.json`. All collection-scoped unless noted
 | `stockMovements` | `createdAt ↓` (single-field, auto) | recent activity |
 | `stockMovements` | `source.refId ↑, createdAt ↓` | movements of an import or delivery (request) |
 | `stockMovements` | `performedBy ↑, createdAt ↓` | "my activity" |
-| `purchaseRequests` | `status ↑, createdAt ↓` | request queue (all members read) |
-| `purchaseRequests` | `requestedBy ↑, createdAt ↓`; `itemId ↑, createdAt ↓` | "my reports"; item request history |
-| `purchaseOrders` | `status ↑, createdAt ↓` | order list |
-| `items` | `status ↑, procurement.state ↑, procurement.expectedArrivalAt ↑` | Ordered / overdue items |
+| `purchaseRequests` | `status ↑, createdAt ↓` | Restock's Reported tab; the pending count (D-125) |
+| `purchaseRequests` | `status ↑, overdueFrom ↑` | the On order tab, soonest first; the overdue count (D-125) |
+| `purchaseRequests` | `status ↑, closedAt ↓` | the Closed tab (`status in [received, rejected, cancelled]`), newest closed first (D-125) |
 | `members` | `status ↑, role ↑` | last-manager rule: active managers (D-067) |
 | `invites` | `email ↑, status ↑` | the pending invite a re-invite replaces (D-067) |
 | `invites` | `status ↑, expiresAt ↑` | overdue pending invites (lazy expiry, D-067) |
@@ -360,7 +362,6 @@ Defined in `firebase/firestore.indexes.json`. All collection-scoped unless noted
 | `confirmRequests` | `audienceKeys CONTAINS, status ↑, remaining ↑` | the banner: `sum('remaining')` over a member's open requests, per key (D-111) |
 | **Collection group** `billing` | `status ↑, trialEndsAt ↑` | `sweepTrials`: expired trials (server only; in `firestore.indexes.json` since D-069) |
 | **Collection group** `billing` | `status ↑, graceEndsAt ↑`; `status ↑, currentPeriodEnd ↑` | scheduler: grace/period sweeps |
-| **Collection group** `purchaseRequests` | `status ↑, expectedArrivalAt ↑` | scheduler: overdue-order notifications (server only) |
 | **Collection group** `notificationDeliveries` | `status ↑, nextAttemptAt ↑` | retry worker |
 | **Collection group** `exportJobs`/`importJobs` | `expiresAt ↑` | cleanup |
 
@@ -368,7 +369,7 @@ Defined in `firebase/firestore.indexes.json`. All collection-scoped unless noted
 
 The item page's `audienceKeys array-contains` with `confirmRequestId ==` (D-111) is expected to be served by merging the two automatic single-field indexes; the read-only probe of runbook §28 confirms it on `pilotbin-dev` before rollout.
 
-Single-field index exemptions: disable indexing on large/free-text fields (`description`, `note`, `rows.raw`, `payload`) to cut write cost and index storage. **In the file:** the `rateLimits` fields (D-066) and `items.confirmRequestId` (never queried, D-093).
+Single-field index exemptions: disable indexing on large/free-text fields (`description`, `note`, `rows.raw`, `payload`) to cut write cost and index storage. **In the file:** the `rateLimits` fields (D-066), `items.confirmRequestId` (never queried, D-093), and `purchaseRequests.note` and `.decisionNote` (never queried, D-125).
 
 ---
 
@@ -407,8 +408,12 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 | Usage (D-101) | sum aggregation of `usage.used`, `usage.received`, `usage.countedLower`, `usage.countedHigher` over `stockMovements` where `itemId==X` and `usage.at` in [from, to), one query per period (this month, last month, this year) | 3 aggregation queries per page view, each 1 read per 1,000 movements it covers (min 1); one composite index `(itemId, usage.at, usage.countedHigher, usage.countedLower, usage.received, usage.used)`, all four sums always asked (46 indexes in all) |
 | History filters (D-100) | movements: `itemId==X` [and `source.type in [manual, delivery, import, initial]` or `== correction`] [and `performedBy==uid`] [and `createdAt` in a range]; audit (managers): `targetType=='item'`, `targetId==X` [and `action in [...]`] [and `actorUid==uid`] [and `createdAt` in a range]; order by `createdAt desc`, `__name__ desc`, limit 25 + cursor | ≤ 25 reads per source per page (All for managers ≤ 50); 8 pages per filter; six composite indexes (45 in all) |
 | Recent activity (dashboard, D-117) | `stockMovements` order by `createdAt desc`, `__name__ desc` limit 10 | at most 10 reads, at least 1; the automatic single-field index on `createdAt`; any active member (names from each movement, never the member list) |
-| Manager request queue | `purchaseRequests` where `status=='pending'` order by `createdAt desc` | |
-| My reports | `purchaseRequests` where `requestedBy==uid` order by `createdAt desc` | any member may also list all requests |
+| Restock, Reported (D-125) | `purchaseRequests` where `status=='pending'` order by `createdAt desc` limit 25 + cursor | ≤ 25 reads a page; any active member |
+| Restock, On order (D-125) | `purchaseRequests` where `status=='ordered'` order by `overdueFrom` limit 25 + cursor | ≤ 25 reads a page |
+| Restock, Closed (D-125) | `purchaseRequests` where `status in [received, rejected, cancelled]` order by `closedAt desc` limit 25 + cursor | ≤ 25 reads a page |
+| Restock counts (D-125) | `count()` on `purchaseRequests`: `status=='pending'`; `status=='ordered'`; `status=='ordered' && overdueFrom<=now` | ~1 read each per 1,000; the dashboard (every member) and, on other pages, the managers' bell (pending and overdue, +2) |
+| A request's history (D-125) | `purchaseRequests/{id}/history` by ID | ≤ 52 reads |
+| Restock retry check (server, D-125) | `history` where `opId==X` limit 1, in the transaction | 1 read; automatic single-field index |
 | Catalog lists (managers, D-073) | `categories` / `suppliers` / `locations`, limit 500 (the per-kind cap); sorted in the browser | one listener per open tab; at most 500 reads per tab load |
 | Custom fields (managers; item forms later) | `customFields`, limit 100 (the cap); sorted by `order` in the browser | one listener; at most 100 reads |
 | Custom-field checks (server) | `customFields` limit 101 inside the transaction (labels, the 25 / 100 caps) | at most 101 reads per create, rename or restore |

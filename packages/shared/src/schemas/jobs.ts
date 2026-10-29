@@ -22,6 +22,19 @@ export const EVENT_TYPES = [
   /** A manager deactivated or reactivated the company (D-120), for the other managers later. */
   'company.deactivated',
   'company.reactivated',
+  /**
+   * Restock (D-125): written in the transaction that causes them, for Phase 9's notifications.
+   * Payloads are scalars (IDs, the item's name, quantities, dates), never a note.
+   */
+  'request.created',
+  'request.follow_up',
+  'request.ordered',
+  'request.eta_changed',
+  'request.received',
+  'request.rejected',
+  'request.cancelled',
+  /** Reserved for Phase 9 (D-125): no job writes it in Phase 6; overdue is derived at read time. */
+  'order.overdue',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

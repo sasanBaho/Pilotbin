@@ -1,4 +1,4 @@
-import type { ErrorCode, RateLimitName } from '@pilotbin/shared';
+import { AUTO_ID_PATTERN, type ErrorCode, type RateLimitName } from '@pilotbin/shared';
 import { HttpsError, type FunctionsErrorCode } from 'firebase-functions/v2/https';
 
 const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
@@ -37,10 +37,26 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   UPLOAD_EXPIRED: 'failed-precondition',
   CONFIRM_LIMIT_REACHED: 'failed-precondition',
   CONFIRM_TOO_MANY_ITEMS: 'failed-precondition',
+  REQUEST_ALREADY_OPEN: 'already-exists',
+  REQUEST_NOT_PENDING: 'failed-precondition',
+  REQUEST_NOT_ORDERED: 'failed-precondition',
+  FOLLOW_UP_TOO_SOON: 'failed-precondition',
+  FOLLOW_UP_LIMIT_REACHED: 'failed-precondition',
+  FOLLOW_UPS_OFF: 'failed-precondition',
+  ITEM_ON_ORDER: 'failed-precondition',
   LAST_MANAGER: 'failed-precondition',
   RECENT_SIGN_IN_REQUIRED: 'failed-precondition',
   INTERNAL: 'internal',
 };
+
+/**
+ * What an error may tell the client beyond its code, one shape per code (toHttpsError checks
+ * both): when to retry (RATE_LIMITED, D-066), the open report an item already has
+ * (REQUEST_ALREADY_OPEN, D-125: every member reads it on the item anyway), and when a follow-up
+ * becomes possible (FOLLOW_UP_TOO_SOON, D-125).
+ */
+export type ErrorDetails =
+  { retryAfterSeconds: number } | { purchaseRequestId: string } | { availableAtMs: number };
 
 /**
  * An expected failure with a stable code. Services throw these; the wrapper maps them.
@@ -51,8 +67,8 @@ export class AppError extends Error {
   constructor(
     readonly code: ErrorCode,
     readonly reason?: string,
-    /** Sent to the client only for RATE_LIMITED (D-066); see toHttpsError. */
-    readonly details?: { retryAfterSeconds: number },
+    /** Sent to the client only in its code's shape (ErrorDetails); see toHttpsError. */
+    readonly details?: ErrorDetails,
   ) {
     super(code);
   }
@@ -76,21 +92,34 @@ export class RateLimitedError extends AppError {
   }
 }
 
-/**
- * The only shape errors leave a callable in: Firebase code + stable machine code. The single
- * exception is RATE_LIMITED, which may carry `{ retryAfterSeconds }` (a whole number of seconds,
- * 1–86400) so the client can say when to retry; nothing else is ever sent.
- */
-export function toHttpsError(code: ErrorCode, details?: { retryAfterSeconds: number }): HttpsError {
-  const seconds = details?.retryAfterSeconds;
-  if (
-    code === 'RATE_LIMITED' &&
-    typeof seconds === 'number' &&
-    Number.isInteger(seconds) &&
-    seconds >= 1 &&
-    seconds <= 86_400
-  ) {
-    return new HttpsError(HTTPS_CODE[code], code, { retryAfterSeconds: seconds });
+/** The one detail each code may carry, checked at run time; anything else is dropped. */
+function allowedDetails(code: ErrorCode, details: ErrorDetails | undefined): ErrorDetails | null {
+  if (details === undefined) return null;
+  if (code === 'RATE_LIMITED' && 'retryAfterSeconds' in details) {
+    const seconds = details.retryAfterSeconds;
+    const ok = Number.isInteger(seconds) && seconds >= 1 && seconds <= 86_400;
+    return ok ? { retryAfterSeconds: seconds } : null;
   }
-  return new HttpsError(HTTPS_CODE[code], code);
+  if (code === 'REQUEST_ALREADY_OPEN' && 'purchaseRequestId' in details) {
+    const id = details.purchaseRequestId;
+    return typeof id === 'string' && AUTO_ID_PATTERN.test(id) ? { purchaseRequestId: id } : null;
+  }
+  if (code === 'FOLLOW_UP_TOO_SOON' && 'availableAtMs' in details) {
+    const ms = details.availableAtMs;
+    return Number.isSafeInteger(ms) && ms >= 0 ? { availableAtMs: ms } : null;
+  }
+  return null;
+}
+
+/**
+ * The only shape errors leave a callable in: Firebase code + stable machine code. Three codes may
+ * carry one detail each (ErrorDetails): RATE_LIMITED `{ retryAfterSeconds }` (whole seconds,
+ * 1–86400), REQUEST_ALREADY_OPEN `{ purchaseRequestId }` (an auto ID) and FOLLOW_UP_TOO_SOON
+ * `{ availableAtMs }`; nothing else is ever sent.
+ */
+export function toHttpsError(code: ErrorCode, details?: ErrorDetails): HttpsError {
+  const allowed = allowedDetails(code, details);
+  return allowed === null
+    ? new HttpsError(HTTPS_CODE[code], code)
+    : new HttpsError(HTTPS_CODE[code], code, allowed);
 }

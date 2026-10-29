@@ -43,6 +43,7 @@ describe('firestore.indexes.json matches the query shapes exactly (D-076)', () =
       'confirmRequests',
       "the Requests list (D-093, D-109); a member's open requests and banner (D-111)",
     ],
+    ['purchaseRequests', 'Restock: Reported, On order and Closed, and the overdue count (D-125)'],
   ]);
 
   const needed = new Map<string, string>();

@@ -68,6 +68,9 @@ describe('collection registry', () => {
       'companies/{cid}/uniq/{guardId}': 'none',
       'companies/{cid}/confirmRequests/{requestId}': 'audience',
       'companies/{cid}/confirmRequests/{requestId}/requestItems/{itemId}': 'parentAudience',
+      'companies/{cid}/purchaseRequests/{requestId}': 'member',
+      'companies/{cid}/purchaseRequests/{requestId}/history/{entryId}': 'member',
+      'companies/{cid}/purchaseOrders/{orderId}': 'member',
     });
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { addDays, zonedDayKey, zonedDayStart, zonedMonthStart } from './zoned';
+import { addDays, zonedDayKey, zonedDayStart, zonedMonthStart, zonedWallTime } from './zoned';
 
 const TORONTO = 'America/Toronto';
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -70,5 +70,39 @@ describe('zonedMonthStart', () => {
     expect(iso(zonedMonthStart(2026, 12, TORONTO))).toBe('2026-12-01T05:00:00.000Z');
     expect(iso(zonedMonthStart(2026, 13, TORONTO))).toBe('2027-01-01T05:00:00.000Z');
     expect(iso(zonedMonthStart(2027, 0, TORONTO))).toBe('2026-12-01T05:00:00.000Z');
+  });
+});
+
+describe('zonedWallTime (Phase 6 arrival times)', () => {
+  it('is the wall-clock time in the zone, as an instant', () => {
+    expect(zonedWallTime('2026-11-05', '14:30', 'America/Toronto')).toBe(
+      Date.UTC(2026, 10, 5, 19, 30),
+    );
+    expect(zonedWallTime('2026-07-01', '00:00', 'Asia/Kolkata')).toBe(
+      Date.UTC(2026, 5, 30, 18, 30),
+    );
+  });
+
+  it('a time that happens twice (clocks go back) is its first occurrence', () => {
+    // Toronto, 1 Nov 2026: 01:30 EDT (05:30 UTC) and again 01:30 EST (06:30 UTC).
+    expect(zonedWallTime('2026-11-01', '01:30', 'America/Toronto')).toBe(
+      Date.UTC(2026, 10, 1, 5, 30),
+    );
+  });
+
+  it('a time the clocks skip (they go forward) counts from the change', () => {
+    // Toronto, 8 Mar 2026: 02:00 EST jumps to 03:00 EDT, at 07:00 UTC.
+    expect(zonedWallTime('2026-03-08', '02:30', 'America/Toronto')).toBe(
+      Date.UTC(2026, 2, 8, 7, 0),
+    );
+    expect(zonedWallTime('2026-03-08', '03:00', 'America/Toronto')).toBe(
+      Date.UTC(2026, 2, 8, 7, 0),
+    );
+  });
+
+  it('refuses anything that is not HH:MM', () => {
+    for (const bad of ['24:00', '9:00', '12:60', '12:00:00', '']) {
+      expect(() => zonedWallTime('2026-11-05', bad, 'UTC'), bad).toThrow();
+    }
   });
 });

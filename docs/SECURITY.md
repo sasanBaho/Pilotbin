@@ -303,7 +303,7 @@ Practices: separate secrets per environment; rotate on suspicion or staff change
 | T-20 | Notification spoofing/spam | Forged events, loops | Server-only event creation, dedupe keys, rate caps |
 | T-21 | Enumeration of companies/users | Different error messages | Uniform errors for denied/not-found; no user lookup APIs |
 | T-22 | Webview/native risks (later) | Capacitor | Allow-listed navigation, secure storage, certificate validation, review of plugins, App Check native providers |
-| T-23 | Follow-up spam / harassment of managers | Repeated "Follow-up" messages | Server-enforced waiting periods (default 24 h), max 5 per request, reporter-only, pending-only, deterministic IDs per follow-up number, per-uid rate limits, no free text in MVP |
+| T-23 | Follow-up spam / harassment of managers | Repeated "Follow-up" messages | Server-enforced waiting periods (default 24 h), max 5 per request, shared by the report whoever sends (any active member may, D-125), pending-only, deterministic IDs per follow-up number, per-uid rate limits (`sendFollowUpPerHourPerUser`), no free text in MVP |
 | T-24 | False or mistaken "received" updates inflating stock | Any member can receive items and change quantities | Everything attributed and immutable in `stockMovements`; managers see request history and can post compensating corrections; optional future manager-confirmation setting; anomaly checks in `integrityCheck` (e.g. received quantity far above ordered) |
 | T-25 | Item procurement status tampering ("Ordered" shown falsely) | Client write to `items.procurement` | Field written only inside request transactions (server); rules deny client writes; test asserts consistency between item and open request |
 

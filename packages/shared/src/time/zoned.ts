@@ -92,3 +92,26 @@ export function zonedMonthStart(year: number, month: number, timeZone: string): 
   const d = new Date(Date.UTC(year, month - 1, 1));
   return zonedDayStart(`${pad(d.getUTCFullYear(), 4)}-${pad(d.getUTCMonth() + 1)}-01`, timeZone);
 }
+
+/**
+ * The instant a local date and wall-clock time ("HH:MM", 24-hour) mean in the zone (Phase 6's
+ * arrival estimate). A time that happens twice that day (the clocks go back) is its first
+ * occurrence; a time the clocks skip (they go forward) counts from the change.
+ */
+export function zonedWallTime(key: string, time: string, timeZone: string): number {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);
+  if (match === null) throw new Error(`Not a time: ${time}`);
+  const { year, month, day } = parseKey(key);
+  const wall = Date.UTC(year, month - 1, day, Number(match[1]), Number(match[2]));
+  // The zone's offsets a day either side: equal on most days, two around a change.
+  const candidates = [-1, 1].map((side) => wall - offsetAt(wall + side * 86_400_000, timeZone));
+  const exact = candidates.filter((ms) => ms + offsetAt(ms, timeZone) === wall);
+  if (exact.length > 0) return Math.min(...exact);
+  // Skipped: the change lies between the two readings; changes fall on a quarter hour.
+  const step = 15 * 60 * 1000;
+  const from = Math.min(...candidates);
+  const before = offsetAt(from, timeZone);
+  let at = Math.floor(from / step) * step;
+  for (let i = 0; i < 16 && offsetAt(at, timeZone) === before; i += 1) at += step;
+  return at;
+}

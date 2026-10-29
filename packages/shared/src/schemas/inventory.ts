@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { PHOTO_MAX_BYTES, PHOTO_MAX_SIDE } from '../constants/photos';
 import { fitsPrecision, MAX_QUANTITY, type Precision } from '../quantity/precision';
+import { arrivalDateSchema, arrivalTimeSchema } from './arrival';
 import { precisionSchema, timestampSchema, uidSchema, unitLabelSchema } from './common';
 import { boundedTextSchema } from './company-profile';
 import { orderLinkStoredSchema } from './order-link';
@@ -253,20 +254,55 @@ export const itemPhotoSchema = itemPhotoPublicSchema.extend({
 });
 export type ItemPhoto = z.infer<typeof itemPhotoSchema>;
 
-/** Denormalized from the item's single open purchase request (Phase 5; §3.10). */
+/**
+ * The item's restock state (Phase 6, D-125), mirroring its one open purchase request so every
+ * member's lists and the item page show Reported, Ordered and Overdue with no extra read. Written
+ * only inside the request transactions (AI guide rule 15c); never by item edits, and those
+ * writes never change the item's `updatedAt` or `version` (D-125, as D-109 for confirm requests).
+ * The request's ID is also the one-open-request-per-item guard.
+ */
 export const procurementSchema = z
   .strictObject({
     state: z.enum(['none', 'reported', 'ordered']),
     requestId: autoIdSchema.optional(),
     reportedAt: timestampSchema.optional(),
     orderedAt: timestampSchema.optional(),
-    expectedArrivalAt: timestampSchema.optional(),
-    expectedArrivalHasTime: z.boolean().optional(),
+    /** The estimate as typed, in the company's time zone, and when it becomes overdue. */
+    expectedArrivalDate: arrivalDateSchema.optional(),
+    expectedArrivalTime: arrivalTimeSchema.optional(),
+    overdueFrom: timestampSchema.optional(),
+    /** More than 0 after a partial delivery. */
     receivedSoFar: quantitySchema.optional(),
   })
   .refine((p) => (p.state === 'none') === (p.requestId === undefined), {
     error: 'An open request has an ID; no request has none.',
+  })
+  .refine((p) => p.state !== 'none' || Object.keys(p).length === 1, {
+    error: 'No open request, nothing else.',
+  })
+  .refine((p) => p.state !== 'reported' || p.reportedAt !== undefined, {
+    error: 'A report says when.',
+  })
+  .refine(
+    (p) =>
+      p.state === 'ordered'
+        ? p.orderedAt !== undefined &&
+          p.expectedArrivalDate !== undefined &&
+          p.overdueFrom !== undefined
+        : p.orderedAt === undefined &&
+          p.expectedArrivalDate === undefined &&
+          p.expectedArrivalTime === undefined &&
+          p.overdueFrom === undefined &&
+          p.receivedSoFar === undefined,
+    {
+      error:
+        'Only an order has its date, overdue time and deliveries; it always has the first two.',
+    },
+  )
+  .refine((p) => p.expectedArrivalTime === undefined || p.expectedArrivalDate !== undefined, {
+    error: 'A time goes with a date.',
   });
+export type Procurement = z.infer<typeof procurementSchema>;
 
 const optionalRefSchema = autoIdSchema.nullable();
 

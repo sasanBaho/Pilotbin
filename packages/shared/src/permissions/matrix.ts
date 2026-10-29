@@ -15,9 +15,9 @@ export const PERMISSION_MATRIX = {
   request_confirmations: ['manager'],
   report_low_stock: ['employee', 'manager'],
   view_procurement_status: ['employee', 'manager'],
-  /** Reporter only, while pending (service checks ownership and timing). */
+  /** Any active member, on a pending report; the service checks the shared throttle (D-125). */
   send_follow_up: ['employee', 'manager'],
-  /** Reporter only, while pending (service checks ownership). */
+  /** Withdraw a pending report: its reporter, or any manager (the service checks, D-125). */
   cancel_own_request: ['employee', 'manager'],
   receive_items: ['employee', 'manager'],
   view_own_notifications: ['employee', 'manager'],

@@ -262,24 +262,26 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 ## Phase 6 — Low-stock reports, ordering, and receiving
 
-**Goal:** the owner's flow end to end: any member reports low stock → manager marks **Ordered** with an **arrival estimate** visible to everyone → reporter can send a throttled **Follow-up** while pending → any member records items received and quantity updates.
+**Goal:** the owner's flow end to end: any member reports low stock → manager marks **Ordered** with an **arrival estimate** visible to everyone → any member can send a throttled **Follow-up** while pending (D-125) → any member records items received and quantity updates. Design: `docs/design/phase-6-restock.md` (approved, D-125), in four slices.
 
 **Tasks**
 1. Shared (pure, table-tested): request status machine, follow-up throttle rule, `procurement` derivation, overdue rule.
-2. Callables (ARCHITECTURE §6.4/§12): `reportLowStock`, `sendFollowUp`, `cancelPurchaseRequest`, `rejectPurchaseRequest`, `markOrdered` (one or many requests; arrival estimate **required**; order grouping when several), `updateExpectedArrival`, `receiveItem` (any member; partial or complete). Each runs in a transaction updating the request, `items.procurement`, the `uniq/openreq_{itemId}` guard, request history, and (for receiving) the stock movement.
-3. Events and in-app notifications: `request.created` and `request.follow_up` → managers; `request.ordered`, `request.eta_changed`, `request.received`, `request.rejected` → reporter; scheduled `notifyOverdueOrders` → managers once per overdue order.
+2. Callables (ARCHITECTURE §6.4/§12): `reportLowStock`, `sendFollowUp`, `cancelPurchaseRequest`, `rejectPurchaseRequest`, `markOrdered` (one or many requests; arrival estimate **required**; order grouping when several), `updateExpectedArrival`, `receiveItem` (any member; partial or complete). Each runs in a transaction updating the request, `items.procurement` (also the one-open-request guard, D-125), request history, and (for receiving) the stock movement.
+3. Events and in-app notifications: `request.created` and `request.follow_up` → managers; `request.ordered`, `request.eta_changed`, `request.received`, `request.rejected` → reporter (events in Phase 6; notifications in Phase 9). No overdue job in Phase 6 (D-125): `order.overdue` is reserved for Phase 9.
 4. UI: "Report low stock" on item and dashboard; item badges "Reported" / "Ordered · arrives <date>" / "Overdue" for all users; request queue for managers with multi-select "Mark as Ordered" (arrival-estimate picker, optional supplier/quantity); Follow-up button disabled until allowed (shows when it becomes available); "Receive" flow (quantity, "order complete?"); prompt "Mark order as received?" when a member increases an Ordered item's quantity.
 5. Rules/indexes: requests, history, and orders readable by all members; all client writes denied; indexes per DATABASE_SCHEMA §5.
 
 **Acceptance criteria**
 - Statuses and transitions follow FR-LOW-02/03 and FR-PUR-01..07; invalid transitions are rejected.
 - After **Mark as Ordered**, every member sees "Ordered" and the arrival estimate on the item, list, and dashboard; read-only companies cannot do any of these actions.
-- Follow-up: refused before the waiting period, for non-reporters, for non-pending requests, and beyond 5; succeeds otherwise and notifies all managers exactly once.
+- Follow-up: refused before the waiting period (shared by the report: anyone's follow-up restarts it, D-125), for non-pending requests, and beyond the company's maximum; any active member's succeeds otherwise and writes one event for managers.
 - Receiving updates quantity via a `delivery` movement attributed to the user; complete clears the Ordered status; partial keeps it with quantity received so far.
 - Only one open request per item, even under concurrent reports.
 - Employees cannot order, reject, or edit estimates.
 
 **Tests required:** integration batteries; state-machine tests (all valid/invalid transitions); follow-up throttling with an injected clock; concurrency (parallel reports for one item, parallel receives, receive vs adjust, double `markOrdered`); rules tests; E2E journey 4.
+
+**Status:** design approved (D-125). **Slice 1 built (server foundations), not deployed:** the shared schemas and rules, the rules and 3 indexes, `reportLowStock`, `sendFollowUp`, `cancelPurchaseRequest` (pending), `rejectPurchaseRequest`, the archive split, the seven rate-limit keys, `cloud-check-restock`; rollout runbook §43.
 
 ---
 

@@ -73,6 +73,23 @@ export const ERROR_CODES = [
   'CONFIRM_LIMIT_REACHED',
   /** sendConfirmRequest for a category or location with more than 200 active items (D-109). */
   'CONFIRM_TOO_MANY_ITEMS',
+  /**
+   * reportLowStock on an item that already has an open low-stock report or order (FR-LOW-02,
+   * D-125). Sent with `{ purchaseRequestId }`, the open one.
+   */
+  'REQUEST_ALREADY_OPEN',
+  /** A restock action that needs a pending report, on one that isn't (D-125). */
+  'REQUEST_NOT_PENDING',
+  /** A restock action that needs an order, on a request that isn't ordered (D-125). */
+  'REQUEST_NOT_ORDERED',
+  /** sendFollowUp before it is allowed (FR-LOW-03). Sent with `{ availableAtMs }`. */
+  'FOLLOW_UP_TOO_SOON',
+  /** sendFollowUp past the company's follow-ups per report (FR-LOW-03, D-070). */
+  'FOLLOW_UP_LIMIT_REACHED',
+  /** sendFollowUp while the company allows none (`maxPerRequest: 0`). */
+  'FOLLOW_UPS_OFF',
+  /** archiveItem on an item that is on order: receive or cancel the order first (D-125). */
+  'ITEM_ON_ORDER',
   'INTERNAL',
 ] as const;
 

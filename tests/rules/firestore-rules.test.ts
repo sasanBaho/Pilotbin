@@ -21,6 +21,7 @@ import {
   doc,
   documentId,
   getAggregateFromServer,
+  getCountFromServer,
   getDoc,
   getDocs,
   limit,
@@ -188,8 +189,23 @@ beforeEach(async () => {
         requestId: '00000000-0000-4000-8000-000000000000',
         createdAt: now(),
       });
-      // A path that exists in the schema but has no rules yet (default deny): Phase 5.
-      await setDoc(doc(db, `companies/${cid}/purchaseRequests/pr1`), { status: 'pending' });
+      // Restock (D-125): a pending report, an order, a closed one, a history entry, an order group.
+      await setDoc(doc(db, `companies/${cid}/purchaseRequests/pr1`), {
+        status: 'pending',
+        createdAt: now(),
+      });
+      await setDoc(doc(db, `companies/${cid}/purchaseRequests/pr2`), {
+        status: 'ordered',
+        overdueFrom: Timestamp.fromMillis(Date.now() - 60_000),
+      });
+      await setDoc(doc(db, `companies/${cid}/purchaseRequests/pr3`), {
+        status: 'rejected',
+        closedAt: now(),
+      });
+      await setDoc(doc(db, `companies/${cid}/purchaseRequests/pr1/history/0001_reported`), {
+        type: 'reported',
+      });
+      await setDoc(doc(db, `companies/${cid}/purchaseOrders/po1`), { itemCount: 2 });
       // Stock movements (D-075): members read; nobody writes.
       await setDoc(doc(db, `companies/${cid}/stockMovements/mv1`), { delta: 1 });
       // Rules v2 (D-067): managers read invites and meta/usage, never meta/counters.
@@ -324,6 +340,19 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
   ].flatMap((cid) =>
     Object.keys(AUDIENCE_KEYS).map((requestId) => ({ cid, requestId, itemId: 'entry1' })),
   ),
+  // D-125: every active member of the company reads restock documents; nobody writes them.
+  'companies/{cid}/purchaseRequests/{requestId}': [
+    { cid: COMPANY_A, requestId: 'pr1' },
+    { cid: COMPANY_B, requestId: 'pr1' },
+  ],
+  'companies/{cid}/purchaseRequests/{requestId}/history/{entryId}': [
+    { cid: COMPANY_A, requestId: 'pr1', entryId: '0001_reported' },
+    { cid: COMPANY_B, requestId: 'pr1', entryId: '0001_reported' },
+  ],
+  'companies/{cid}/purchaseOrders/{orderId}': [
+    { cid: COMPANY_A, orderId: 'po1' },
+    { cid: COMPANY_B, orderId: 'po1' },
+  ],
   'companies/{cid}/uniq/{guardId}': [
     { cid: COMPANY_A, guardId: `category_${'a'.repeat(64)}` },
     { cid: COMPANY_B, guardId: `category_${'a'.repeat(64)}` },
@@ -724,6 +753,9 @@ describe('list and collection-group queries cannot cross companies', () => {
     'users',
     'confirmRequests',
     'requestItems',
+    'purchaseRequests',
+    'history',
+    'purchaseOrders',
   ])(
     'collection-group query on %s is denied for everyone, even when filtered to yourself',
     async (group) => {
@@ -849,9 +881,76 @@ describe('confirm requests (D-093, D-109): the queries the app will run', () => 
   });
 });
 
+describe('restock (D-125): the queries the app will run', () => {
+  const requests = (name: string, cid: string = COMPANY_A) =>
+    collection((ACTORS[name] as Actor).context().firestore(), `companies/${cid}/purchaseRequests`);
+  /** Reported newest first; On order soonest first; Closed newest closed first; 25 a page. */
+  const tabs = (name: string, cid?: string) => [
+    query(
+      requests(name, cid),
+      where('status', '==', 'pending'),
+      orderBy('createdAt', 'desc'),
+      limit(25),
+    ),
+    query(requests(name, cid), where('status', '==', 'ordered'), orderBy('overdueFrom'), limit(25)),
+    query(
+      requests(name, cid),
+      where('status', 'in', ['received', 'rejected', 'cancelled']),
+      orderBy('closedAt', 'desc'),
+      limit(25),
+    ),
+  ];
+  /** The dashboard's and the bell's counts: pending, ordered, overdue. */
+  const counts = (name: string, cid?: string) => [
+    query(requests(name, cid), where('status', '==', 'pending')),
+    query(requests(name, cid), where('status', '==', 'ordered')),
+    query(
+      requests(name, cid),
+      where('status', '==', 'ordered'),
+      where('overdueFrom', '<=', Timestamp.now()),
+    ),
+  ];
+
+  it('every active member runs the three tabs and the three counts in their company', async () => {
+    for (const name of ['alice', 'bob']) {
+      const [reported, onOrder, closed] = await Promise.all(tabs(name).map((q) => getDocs(q)));
+      expect([reported, onOrder, closed].map((r) => r?.docs.map((d) => d.id))).toEqual([
+        ['pr1'],
+        ['pr2'],
+        ['pr3'],
+      ]);
+      const totals = await Promise.all(
+        counts(name).map(async (q) => (await getCountFromServer(q)).data().count),
+      );
+      expect(totals).toEqual([1, 1, 1]);
+    }
+  });
+
+  it('a request’s history, in ID order (zero-padded, D-125)', async () => {
+    const db = (ACTORS['bob'] as Actor).context().firestore();
+    const history = await getDocs(
+      query(
+        collection(db, `companies/${COMPANY_A}/purchaseRequests/pr1/history`),
+        orderBy(documentId()),
+      ),
+    );
+    expect(history.docs.map((d) => d.id)).toEqual(['0001_reported']);
+  });
+
+  it('outsiders, removed members and the other company are refused every one', async () => {
+    for (const name of ['carol', 'dave', 'eve', 'mallory', 'anon', 'bobUnverified']) {
+      for (const q of [...tabs(name), ...counts(name)]) {
+        await assertFails(getDocs(q));
+      }
+    }
+    for (const q of [...tabs('alice', COMPANY_B), ...counts('alice', COMPANY_B)]) {
+      await assertFails(getCountFromServer(q));
+    }
+  });
+});
+
 describe('default deny for paths without rules', () => {
   it.each([
-    `companies/${COMPANY_A}/purchaseRequests/pr1`,
     `companies/${COMPANY_A}/meta/counters`,
     // The old name of a request's items (D-109 renamed it to requestItems): no rule matches it.
     `companies/${COMPANY_A}/confirmRequests/req1/items/entry1`,

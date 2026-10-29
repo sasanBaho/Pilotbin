@@ -44,6 +44,13 @@ export const ERROR_CODES = Object.freeze([
   'UPLOAD_EXPIRED',
   'CONFIRM_LIMIT_REACHED',
   'CONFIRM_TOO_MANY_ITEMS',
+  'REQUEST_ALREADY_OPEN',
+  'REQUEST_NOT_PENDING',
+  'REQUEST_NOT_ORDERED',
+  'FOLLOW_UP_TOO_SOON',
+  'FOLLOW_UP_LIMIT_REACHED',
+  'FOLLOW_UPS_OFF',
+  'ITEM_ON_ORDER',
   'INTERNAL',
 ]);
 
@@ -72,6 +79,8 @@ export const COUNT_NAMES = Object.freeze([
   'counted',
   // Confirm requests (D-093, D-109).
   'remaining',
+  // Restock (D-125).
+  'followUps',
 ]);
 
 /** Fixed labels for failures that are neither a code nor a count. */
@@ -161,6 +170,14 @@ export const FIXED_LABELS = Object.freeze([
   'mirror-mismatch',
   'reason-mismatch',
   'reads-refused',
+  // Restock (D-125).
+  'not-reported',
+  'wrong-pointer',
+  'no-available-time',
+  'not-counted',
+  'not-rejected',
+  'not-archived',
+  'out-of-order',
 ]);
 
 /** What a value outside the allowlist turns into. */
@@ -243,6 +260,15 @@ export const EXCEPTION_STEPS = Object.freeze([
   'deactivate',
   'writes',
   'reactivate',
+  // Restock (D-125); 'history' is listed above.
+  'report',
+  'duplicate',
+  'too-soon',
+  'follow-up',
+  'untouched',
+  'reject',
+  'archive',
+  'queries',
 ]);
 
 const HTTP_STATUSES = [400, 401, 403, 404, 408, 409, 412, 429, 500, 502, 503, 504];

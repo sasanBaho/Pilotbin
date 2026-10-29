@@ -73,7 +73,7 @@ Related: [PRODUCT_SPEC](PRODUCT_SPEC.md) · [ARCHITECTURE](ARCHITECTURE.md) · [
 15. Don't delete customer data because of subscription state.
 15a. **Roles are only `employee` and `manager`.** Do not introduce admin roles, custom claims, admin callables, or admin UI (D-024); operator tasks are IAM-authenticated scripts.
 15b. **Movement notes** (D-086, replacing D-025): a stock movement may carry one optional `note` (plain single-line text, at most 200 characters). It is stored on the movement only: never copy it into audit entries, Activity, events or logs, and always render it as text. Add no other free-text field to movements.
-15c. **Procurement state** (`items.procurement`, request status, `uniq/openreq_*`, history, delivery movement) changes only inside the request transactions (`reportLowStock`, `markOrdered`, `receiveItem`, …); never write `items.procurement` elsewhere. Any member may receive and adjust stock; only managers order, reject, or edit arrival estimates.
+15c. **Procurement state** (`items.procurement`, request status, history, delivery movement) changes only inside the request transactions (`reportLowStock`, `markOrdered`, `receiveItem`, …, and `archiveItem`'s close); never write `items.procurement` elsewhere. The item's `procurement.requestId` is the one-open-request-per-item guard (D-125): every request transaction reads and writes the item. Any member may report, follow up, receive and adjust stock; only managers order, reject, or edit arrival estimates.
 
 ### Firestore discipline
 16. Every new query: check the index (`firestore.indexes.json`), the rule that permits it (queries must be provably allowed — rules are not filters), pagination, and expected read cost. Record the query pattern in DATABASE_SCHEMA §7.

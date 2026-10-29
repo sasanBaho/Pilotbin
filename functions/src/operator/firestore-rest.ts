@@ -365,3 +365,84 @@ export function forgedTokens(
     unsigned: `${base64url(JSON.stringify({ alg: 'none', typ: 'JWT' }))}.${forged}.`,
   };
 }
+
+const statusIs = (status: string) => ({
+  fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: { stringValue: status } },
+});
+
+/**
+ * Restock's three tabs (D-125), as a member runs them: Reported newest first, On order soonest
+ * first, Closed newest closed first; 25 a page. Each on its own composite index.
+ */
+export function restockTabBody(tab: 'reported' | 'onOrder' | 'closed'): Record<string, unknown> {
+  const from = [{ collectionId: 'purchaseRequests' }];
+  if (tab === 'reported') {
+    return {
+      structuredQuery: {
+        from,
+        where: statusIs('pending'),
+        orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
+        limit: 25,
+      },
+    };
+  }
+  if (tab === 'onOrder') {
+    return {
+      structuredQuery: {
+        from,
+        where: statusIs('ordered'),
+        orderBy: [{ field: { fieldPath: 'overdueFrom' }, direction: 'ASCENDING' }],
+        limit: 25,
+      },
+    };
+  }
+  return {
+    structuredQuery: {
+      from,
+      where: {
+        fieldFilter: {
+          field: { fieldPath: 'status' },
+          op: 'IN',
+          value: {
+            arrayValue: {
+              values: ['received', 'rejected', 'cancelled'].map((s) => ({ stringValue: s })),
+            },
+          },
+        },
+      },
+      orderBy: [{ field: { fieldPath: 'closedAt' }, direction: 'DESCENDING' }],
+      limit: 25,
+    },
+  };
+}
+
+/** The dashboard's and the bell's restock counts (D-125): pending, ordered, overdue at `nowIso`. */
+export function restockCountBody(
+  kind: 'pending' | 'ordered' | 'overdue',
+  nowIso: string,
+): Record<string, unknown> {
+  const where =
+    kind === 'overdue'
+      ? {
+          compositeFilter: {
+            op: 'AND',
+            filters: [
+              statusIs('ordered'),
+              {
+                fieldFilter: {
+                  field: { fieldPath: 'overdueFrom' },
+                  op: 'LESS_THAN_OR_EQUAL',
+                  value: { timestampValue: nowIso },
+                },
+              },
+            ],
+          },
+        }
+      : statusIs(kind);
+  return {
+    structuredAggregationQuery: {
+      structuredQuery: { from: [{ collectionId: 'purchaseRequests' }], where },
+      aggregations: [{ alias: 'count', count: {} }],
+    },
+  };
+}

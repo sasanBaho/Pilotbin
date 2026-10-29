@@ -335,6 +335,45 @@ const REFERENCE_OPERATIONS: Operation[] = [
     }),
     ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
   },
+  // D-125: every member reports low stock, follows up and withdraws (the service checks who);
+  // managers decide not to order. Here on a missing item or report.
+  {
+    name: 'reportLowStock',
+    managerOnly: false,
+    payload: (companyId) => ({ companyId, itemId: UNKNOWN_ENTRY, requestId: crypto.randomUUID() }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'sendFollowUp',
+    managerOnly: false,
+    payload: (companyId) => ({
+      companyId,
+      purchaseRequestId: UNKNOWN_ENTRY,
+      requestId: crypto.randomUUID(),
+    }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'cancelPurchaseRequest',
+    managerOnly: false,
+    payload: (companyId) => ({
+      companyId,
+      purchaseRequestId: UNKNOWN_ENTRY,
+      requestId: crypto.randomUUID(),
+    }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'rejectPurchaseRequest',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      purchaseRequestId: UNKNOWN_ENTRY,
+      requestId: crypto.randomUUID(),
+      note: 'Isolation',
+    }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
   // D-094: every member adds, replaces and removes item photos; here on a missing item or
   // upload. Outsiders, removed members and forged claims are denied like everywhere else.
   {

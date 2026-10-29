@@ -47,6 +47,7 @@ import { readCustomFields } from '../../catalog/repo/custom-field-repo';
 import { referenceEntryRef } from '../../catalog/repo/reference-repo';
 import { companyRef, itemRef } from '../repo/item-repo';
 import { createMovement, readItemMovements } from '../repo/movement-repo';
+import { assertNotOnOrder, closeForArchive, readOpenRestock } from '../../restock/service/restock';
 import { CLEAR_CONFIRM_FIELDS, readItemRequest, writeArchived } from './confirm-requests';
 
 type CreateInput = z.output<typeof createItemInputSchema>;
@@ -487,7 +488,9 @@ export async function updateItem(
 /**
  * archiveItem / restoreItem (FR-INV-08, D-072, D-075). Archiving also takes the item out of its
  * open confirm request (D-093): archived there, the request counting down (done at 0), and the
- * item's two request fields removed. `itemCount` counts active items: archive
+ * item's two request fields removed. It cancels the item's pending low-stock report
+ * (`item_archived`, D-125) and clears its `procurement`; an item on order is refused
+ * (ITEM_ON_ORDER) and nothing is written. `itemCount` counts active items: archive
  * takes one off (never below 0: that is a server fault, INTERNAL, nothing written), restore adds
  * one within `maxItems`. Archive keeps the SKU guard; restore re-checks it and recreates it only
  * if no other item holds the SKU (else SKU_TAKEN). Repeating either is a no-op.
@@ -507,6 +510,9 @@ export async function setItemStatus(
     // Archiving takes the item out of its open confirm request (D-093), in this transaction.
     const request =
       status === 'archived' ? await readItemRequest(tx, context, input.id, current) : null;
+    // ...and cancels its pending low-stock report; an item on order isn't archived (D-125).
+    const restock = status === 'archived' ? await readOpenRestock(tx, context, current) : null;
+    assertNotOnOrder(restock);
     let commitSku: () => void = noop;
     if (status === 'archived') {
       if (usage.itemCount < 1) throw new AppError('INTERNAL', 'item_count_underflow');
@@ -541,8 +547,12 @@ export async function setItemStatus(
       updatedBy: context.uid,
       version: current.version + 1,
       ...(request === null ? {} : CLEAR_CONFIRM_FIELDS),
+      ...(status === 'archived' && current.procurement.state !== 'none'
+        ? { procurement: { state: 'none' } }
+        : {}),
     });
     if (request !== null) writeArchived(tx, context, request, input.id, now);
+    closeForArchive(tx, context, restock, { requestId, now }, deps);
     writeUsage(tx, context, {
       ...usage,
       itemCount: usage.itemCount + (status === 'archived' ? -1 : 1),

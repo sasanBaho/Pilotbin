@@ -26,6 +26,13 @@ export const TEST_RATE_LIMITS = {
   companyCreationsPerHourPerUser: 100,
   invitesPerDayPerCompany: 1_000,
   photoUploadsPerHourPerUser: 1_000,
+  reportLowStockPerHourPerUser: 1_000,
+  sendFollowUpPerHourPerUser: 1_000,
+  cancelPurchaseRequestPerHourPerUser: 1_000,
+  rejectPurchaseRequestPerHourPerUser: 1_000,
+  markOrderedPerHourPerUser: 1_000,
+  updateExpectedArrivalPerHourPerUser: 1_000,
+  receiveItemPerHourPerUser: 1_000,
 };
 
 /** Seeds platformConfig/global and plans/trial, with optional overrides for one test. */

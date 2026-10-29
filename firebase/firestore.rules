@@ -144,6 +144,20 @@ service cloud.firestore {
         }
       }
 
+      // Restock (Phase 6, D-125): low-stock reports, their append-only history, and order
+      // groups. Every active member reads them (transparency, D-026); only the server writes.
+      match /purchaseRequests/{requestId} {
+        allow read: if activeMember(cid);
+
+        match /history/{entryId} {
+          allow read: if activeMember(cid);
+        }
+      }
+
+      match /purchaseOrders/{orderId} {
+        allow read: if activeMember(cid);
+      }
+
       // uniq/{guardId}: uniqueness guards (D-072); server-only, never readable or writable.
       match /uniq/{guardId} {
         allow read, write: if false;

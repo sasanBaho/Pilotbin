@@ -16,6 +16,18 @@ export const RATE_LIMITS = {
   invitesPerDayPerCompany: { windowMs: 86_400_000, subject: 'company' },
   /** Photo uploads a user starts (createUploadIntent; retries of the same requestId don't count, D-094). */
   photoUploadsPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
+  /**
+   * Restock (D-125): one per callable, each per user per hour. Each call that writes writes an
+   * event (Phase 9's notifications), so these bound what one person can make managers receive.
+   * Retries of the same requestId and refused calls don't count.
+   */
+  reportLowStockPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
+  sendFollowUpPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
+  cancelPurchaseRequestPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
+  rejectPurchaseRequestPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
+  markOrderedPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
+  updateExpectedArrivalPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
+  receiveItemPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
 } as const satisfies Record<string, { windowMs: number; subject: 'user' | 'company' }>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

@@ -195,6 +195,31 @@ export const OPERATION_MANIFEST = {
     company: { capability: 'request_confirmations' },
   },
   /**
+   * Restock, slice 1 (Phase 6, D-125): every member reports low stock and follows up on any
+   * pending report (the shared throttle); the reporter or a manager withdraws one; managers decide
+   * not to order. Each counts against its own per-user hourly limit.
+   */
+  reportLowStock: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'report_low_stock' },
+  },
+  sendFollowUp: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'send_follow_up' },
+  },
+  cancelPurchaseRequest: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'cancel_own_request' },
+  },
+  rejectPurchaseRequest: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_purchasing' },
+  },
+  /**
    * Item photos (D-094): every member, on an active item. An intent pre-authorizes one upload of
    * two files (D-023); attach checks, strips and stores them; remove deletes them.
    */

@@ -3,6 +3,11 @@ import type { z } from 'zod';
 import { rateLimitCounterDocSchema } from '../entitlement/rate-limits';
 import { confirmRequestDocSchema, confirmRequestItemDocSchema } from './confirm-requests';
 import { stockMovementDocSchema } from './movements';
+import {
+  purchaseOrderDocSchema,
+  purchaseRequestDocSchema,
+  purchaseRequestHistoryDocSchema,
+} from './purchase-requests';
 
 import {
   auditEntryDocSchema,
@@ -242,6 +247,29 @@ export const COLLECTION_REGISTRY = [
     read: 'parentAudience', // D-111: as their request
     clientWrite: 'none',
     phase: 4,
+  },
+  // D-125 (Phase 6): low-stock reports, their history and order groups. Every active member
+  // reads them (transparency, D-026); only the server writes.
+  {
+    path: 'companies/{cid}/purchaseRequests/{requestId}',
+    schema: purchaseRequestDocSchema,
+    read: 'member',
+    clientWrite: 'none',
+    phase: 6,
+  },
+  {
+    path: 'companies/{cid}/purchaseRequests/{requestId}/history/{entryId}',
+    schema: purchaseRequestHistoryDocSchema,
+    read: 'member', // append-only (FR-PUR-07)
+    clientWrite: 'none',
+    phase: 6,
+  },
+  {
+    path: 'companies/{cid}/purchaseOrders/{orderId}',
+    schema: purchaseOrderDocSchema,
+    read: 'member',
+    clientWrite: 'none',
+    phase: 6,
   },
 ] as const satisfies readonly CollectionEntry[];
 

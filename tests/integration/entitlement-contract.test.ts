@@ -153,6 +153,27 @@ const INPUTS: Record<string, () => unknown> = {
     requestId: crypto.randomUUID(),
     confirmRequestId: 'contractEntry0000001',
   }),
+  reportLowStock: () => ({
+    companyId: COMPANY_A,
+    itemId: 'contractEntry0000001',
+    requestId: crypto.randomUUID(),
+  }),
+  sendFollowUp: () => ({
+    companyId: COMPANY_A,
+    purchaseRequestId: 'contractEntry0000001',
+    requestId: crypto.randomUUID(),
+  }),
+  cancelPurchaseRequest: () => ({
+    companyId: COMPANY_A,
+    purchaseRequestId: 'contractEntry0000001',
+    requestId: crypto.randomUUID(),
+  }),
+  rejectPurchaseRequest: () => ({
+    companyId: COMPANY_A,
+    purchaseRequestId: 'contractEntry0000001',
+    requestId: crypto.randomUUID(),
+    note: 'Contract',
+  }),
 };
 
 /** How each mode is reached: the subscription, as billing or an operator would leave it. */
@@ -216,6 +237,7 @@ async function snapshot() {
         'stockMovements',
         'events',
         'meta',
+        'purchaseRequests',
       ].map(async (name) => (await getDocs(collection(db, `companies/${COMPANY_A}/${name}`))).size),
     );
     state = JSON.stringify({ company, members, invites, audit, reference });

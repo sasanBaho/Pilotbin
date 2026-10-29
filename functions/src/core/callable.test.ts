@@ -430,6 +430,36 @@ describe('per-user rate limit in the pipeline (D-066)', () => {
     const error = await rejection(ensureProfile.run(request({}, alice)));
     expect(error.details).toBeUndefined();
   });
+
+  it.each([
+    ['REQUEST_ALREADY_OPEN', { purchaseRequestId: 'reqAAAAAAAAAAAAAAAA1' }],
+    ['FOLLOW_UP_TOO_SOON', { availableAtMs: 1_793_000_000_000 }],
+  ] as const)('%s reaches the client with only its one detail (D-125)', async (code, details) => {
+    limiter.check.mockRejectedValue(new AppError(code, 'x', details));
+    const error = await rejection(ensureProfile.run(request({}, alice)));
+    expect([error.message, error.details]).toEqual([code, details]);
+  });
+
+  it.each([
+    ['another code’s detail', new AppError('REQUEST_ALREADY_OPEN', 'x', { availableAtMs: 1 })],
+    [
+      'a detail on the wrong code',
+      new AppError('ITEM_ON_ORDER', 'x', { purchaseRequestId: 'reqAAAAAAAAAAAAAAAA1' }),
+    ],
+    [
+      'an ID that isn’t an auto ID',
+      new AppError('REQUEST_ALREADY_OPEN', 'x', { purchaseRequestId: 'alice@example.com' }),
+    ],
+    [
+      'a time that isn’t a whole number',
+      new AppError('FOLLOW_UP_TOO_SOON', 'x', { availableAtMs: 1.5 }),
+    ],
+    ['seconds out of range', new AppError('RATE_LIMITED', 'count', { retryAfterSeconds: 86_401 })],
+  ])('drops %s (D-125)', async (_label, thrown) => {
+    limiter.check.mockRejectedValue(thrown);
+    const error = await rejection(ensureProfile.run(request({}, alice)));
+    expect(error.details).toBeUndefined();
+  });
 });
 
 describe('definition-time guards', () => {

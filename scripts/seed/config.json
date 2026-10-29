@@ -48,7 +48,14 @@
       "writesPerMinutePerUser": 60,
       "companyCreationsPerHourPerUser": 5,
       "invitesPerDayPerCompany": 20,
-      "photoUploadsPerHourPerUser": 60
+      "photoUploadsPerHourPerUser": 60,
+      "reportLowStockPerHourPerUser": 60,
+      "sendFollowUpPerHourPerUser": 30,
+      "cancelPurchaseRequestPerHourPerUser": 60,
+      "rejectPurchaseRequestPerHourPerUser": 120,
+      "markOrderedPerHourPerUser": 60,
+      "updateExpectedArrivalPerHourPerUser": 60,
+      "receiveItemPerHourPerUser": 120
     },
     "inviteExpiryDays": 7,
     "recentSignInMinutes": 5,

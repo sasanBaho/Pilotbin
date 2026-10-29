@@ -293,6 +293,17 @@ export const platformConfigDocSchema = z
        * configs keep working; createUploadIntent alone refuses without it.
        */
       photoUploadsPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+      /**
+       * Restock (D-125), one per callable. Optional like D-094's, so older configs keep working;
+       * each callable alone refuses (INTERNAL) until its key is set (seed --set rateLimits).
+       */
+      reportLowStockPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+      sendFollowUpPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+      cancelPurchaseRequestPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+      rejectPurchaseRequestPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+      markOrderedPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+      updateExpectedArrivalPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+      receiveItemPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
     }),
     /** Invitation link lifetime (D-063); required from slice 3 (D-067). */
     inviteExpiryDays: z.number().int().min(1).max(30),
