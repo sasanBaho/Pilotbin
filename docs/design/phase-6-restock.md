@@ -1,7 +1,8 @@
 # Phase 6, low-stock reports, ordering and receiving: design note
 
 Status: **approved by the owner on 2026-10-29, with the answers and fixes recorded in §16 (D-125).
-Slice 1 built, not deployed** (§17, rollout in CLOUD_DEV_RUNBOOK §43). Slices 2–4 to come.
+Slice 1 built and deployed to `pilotbin-dev` (restock check 11 of 11); slice 2 built, not
+deployed** (§17; rollouts in CLOUD_DEV_RUNBOOK §43 and §44). Slices 3 and 4 to come.
 Sources: PRODUCT_SPEC FR-LOW-01..04, FR-PUR-01..08, US-LOW-01..04, US-PUR-01..04; IMPLEMENTATION_PLAN
 Phase 6; ARCHITECTURE §6.4 and §12; DATABASE_SCHEMA §3.10, §3.12, §3.13, §5, §7; D-026, D-027, D-028,
 D-070, D-093, D-109, D-111, D-116–D-121; the owner's additions and answers of 2026-10-29.
@@ -357,7 +358,8 @@ so restocking is turned off.").
   - `ITEM_ARCHIVED`, `ITEM_ON_ORDER`;
   - slice 2: `ARRIVAL_DATE_INVALID`, `ARRIVAL_CHANGE_LIMIT_REACHED` (an 11th date change),
     `RECEIPT_LIMIT_REACHED` (a partial 20th delivery: it must complete or close the order),
-    `STOCK_CONFLICT` (receive with `expectedQuantity`); the supplier is `ENTRY_NOT_FOUND` or
+    `QUANTITY_CHANGED` (receive with `expectedQuantity`, the existing code of D-087), and
+    `DELIVERY_NOT_CORRECTABLE` (`correctMovement` on a delivery); the supplier is `ENTRY_NOT_FOUND` or
     `ENTRY_ARCHIVED` as everywhere.
   - **Error details:** until now only `RATE_LIMITED` carried a detail. The wrapper now sends exactly
     one allowed detail per code (checked at run time, else dropped): `retryAfterSeconds`,
@@ -492,7 +494,7 @@ IDs, the item's name, quantities, dates. Never a note.
 | `request.follow_up` | `request_follow_up_{rid}_{n}` | managers | 1 |
 | `request.ordered` | `request_ordered_{rid}` | the reporter | 2 |
 | `request.eta_changed` | `request_eta_{rid}_{version}` | the reporter | 2 |
-| `request.received` | `request_received_{rid}_{movementId}` (partial and complete; payload says which) | the reporter | 2 |
+| `request.received` | `request_received_{rid}_{version}` (partial and complete, and a close without stock, which has no movement; the payload says which, and names the movement when there is one) | the reporter | 2 |
 | `request.rejected` | `request_rejected_{rid}` | the reporter | 1 |
 | `request.cancelled` | `request_cancelled_{rid}` (withdrawn, cancelled or item_archived) | the reporter, unless they withdrew it | 1 |
 | `order.overdue` | reserved: nothing writes it in Phase 6 | managers | Phase 9 |
@@ -629,11 +631,29 @@ and screenshots at 390 and 1280 px in light and dark).
 | Slice | What | Estimate |
 |---|---|---|
 | **1. Server foundations (built)** | Shared: schemas (request, history, order, procurement, inputs), the status machine, `followUpAvailability`, `overdueFrom` and the arrival range, the event and audit types, the registry, the seven rate-limit keys. Rules, the 3 indexes and the exemptions. Callables `reportLowStock`, `sendFollowUp`, `cancelPurchaseRequest` (pending), `rejectPurchaseRequest`; the archive split; `updateItem` keeping `procurement`; error details. Batteries, the shared throttle, races (10 reports, follow-ups, archive against report, withdraw against Don't order). `cloud-check-restock` (9 check lines). | **3 days** |
-| **2. Ordering and receiving on the server** | `markOrdered` (one or many, orders, the item-without-report case), `updateExpectedArrival` (≤ 10), `receiveItem` (delivery movement, usage, partial/complete, ≤ 20, `expectedQuantity`, the low-stock event), cancelling an order; `correctMovement` refusing deliveries. Concurrency: parallel receives, receive versus adjust, double mark-ordered, archive races with orders; the integrity and usage suites with deliveries mixed in. | **3 days** |
+| **2. Ordering and receiving on the server (built)** | `markOrdered` (one or many, orders, the item-without-report case), `updateExpectedArrival` (≤ 10), `receiveItem` (delivery movement, usage, partial/complete, ≤ 20, `expectedQuantity`, the low-stock event), cancelling an order; `correctMovement` refusing deliveries. Concurrency: parallel receives, receive versus adjust, double mark-ordered, archive races with orders; the integrity and usage suites with deliveries mixed in. | **3 days** |
 | **3. Report screens** | The Report sheet from the item page, the row "⋯" menu and the dashboard list; badges on rows, the item page and the dashboard list; the restock card (Reported state, Follow up with "available from", Withdraw); the dashboard's Restock section; the managers' bell lines; the archive confirmation; read-only wording; the follow-up setting's label and helper; E2E for reporting and follow-up. | **3 days** |
 | **4. Manager and receiving screens** | Items → Restock (three tabs, select mode, Mark as ordered sheet, Don't order, Change arrival date, Cancel order); Receive delivery; the Update dialog's required "Is this the order arriving?"; no Correct button on deliveries; Activity wording; E2E journey 4 end to end (report → follow up → order → partial → complete) at 390 and 1280 px. | **4 days** |
 
 About **13 working days** in all, including the review rounds the earlier slices needed.
+
+### 17.1 Slice 2 as built
+
+- **`markOrdered`** takes `target`: `{ kind: 'requests', lines: [{ purchaseRequestId, orderedQuantity? }] }`
+  (1–50) or `{ kind: 'item', itemId, orderedQuantity? }` (an item nobody reported: its request is
+  created already ordered, history `0001_ordered`, no `request.created` event), with
+  `expectedArrivalDate`, `expectedArrivalTime?` and `supplierId?`. All or nothing. A retry finds the
+  first request's history entry (or the derived request) and returns the first result.
+- **`updateExpectedArrival`:** the same date and time again writes nothing (`changed: false`) and
+  doesn't count towards the 10.
+- **`receiveItem`:** the delivery's movement ID is a manual change's (`mv_…` from the submission);
+  `expectedQuantity` uses the existing `QUANTITY_CHANGED`; a close at 0 writes no movement and only
+  the item's `procurement`; the event is keyed by the request's version, since a close at 0 has no
+  movement.
+- **Cancelling an order:** managers only (the reporter too is refused); the deliveries so far stay
+  in stock; the audit entry says `order: true` and what had arrived.
+- **`correctMovement`:** a delivery is `DELIVERY_NOT_CORRECTABLE` (a new code, so slice 4's History
+  can say "Deliveries can't be corrected; use Update to fix the quantity.").
 
 ## 18. Tests and cloud-check lines
 

@@ -620,13 +620,13 @@ describe('withdraw and Don’t order (FR-PUR-06, D-125)', () => {
     expect(await state()).toBe(after);
   });
 
-  it('an order is not withdrawn, rejected or followed up in slice 1 (REQUEST_NOT_PENDING)', async () => {
+  it('an order is not withdrawn by its reporter, rejected or followed up (slice 2 lets managers cancel it)', async () => {
     const id = await newItem();
     const rid = await reported(id);
     await seedOrdered(id, rid);
     await ageReport(rid, 3);
     const before = await state();
-    expect(codeOf(await cancel(rid, actors.alice.idToken))).toBe('REQUEST_NOT_PENDING');
+    expect(codeOf(await cancel(rid, actors.bob.idToken))).toBe('PERMISSION_DENIED');
     expect(codeOf(await reject(rid))).toBe('REQUEST_NOT_PENDING');
     expect(codeOf(await followUp(rid, actors.bob.idToken))).toBe('REQUEST_NOT_PENDING');
     expect(await state()).toBe(before);

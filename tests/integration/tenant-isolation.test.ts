@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { auditEntryDocSchema, hasCapability } from '@pilotbin/shared';
+import { addDays, auditEntryDocSchema, hasCapability, zonedDayKey } from '@pilotbin/shared';
 import { collection, getDocs } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -27,6 +27,8 @@ import { call, type CallResult } from '../support/callables';
 import { seedConfig } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
 
+/** An arrival date the server accepts: a week ahead in the seeded companies' zone (D-125). */
+const NEXT_WEEK = addDays(zonedDayKey(Date.now(), 'America/Toronto'), 7);
 /**
  * Tenant isolation of the callable pipeline (SECURITY §3.1, §4; TEST_STRATEGY §4–5; D-047).
  * Every company-scoped operation is listed in OPERATIONS with a valid payload; until product
@@ -371,6 +373,41 @@ const REFERENCE_OPERATIONS: Operation[] = [
       purchaseRequestId: UNKNOWN_ENTRY,
       requestId: crypto.randomUUID(),
       note: 'Isolation',
+    }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  // D-125, slice 2: managers order and change dates; every member receives.
+  {
+    name: 'markOrdered',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      requestId: crypto.randomUUID(),
+      target: { kind: 'requests', lines: [{ purchaseRequestId: UNKNOWN_ENTRY }] },
+      expectedArrivalDate: NEXT_WEEK,
+    }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'updateExpectedArrival',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      purchaseRequestId: UNKNOWN_ENTRY,
+      requestId: crypto.randomUUID(),
+      expectedArrivalDate: NEXT_WEEK,
+    }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'receiveItem',
+    managerOnly: false,
+    payload: (companyId) => ({
+      companyId,
+      purchaseRequestId: UNKNOWN_ENTRY,
+      requestId: crypto.randomUUID(),
+      quantity: 1,
+      complete: false,
     }),
     ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
   },

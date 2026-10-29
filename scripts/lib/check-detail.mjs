@@ -51,6 +51,10 @@ export const ERROR_CODES = Object.freeze([
   'FOLLOW_UP_LIMIT_REACHED',
   'FOLLOW_UPS_OFF',
   'ITEM_ON_ORDER',
+  'ARRIVAL_DATE_INVALID',
+  'ARRIVAL_CHANGE_LIMIT_REACHED',
+  'RECEIPT_LIMIT_REACHED',
+  'DELIVERY_NOT_CORRECTABLE',
   'INTERNAL',
 ]);
 
@@ -178,6 +182,10 @@ export const FIXED_LABELS = Object.freeze([
   'not-rejected',
   'not-archived',
   'out-of-order',
+  // Restock, slice 2 (D-125).
+  'not-ordered',
+  'not-received',
+  'date-not-changed',
 ]);
 
 /** What a value outside the allowlist turns into. */
@@ -269,6 +277,16 @@ export const EXCEPTION_STEPS = Object.freeze([
   'reject',
   'archive',
   'queries',
+  // Restock, slice 2 (D-125); 'again' is listed above.
+  'employee-order',
+  'order',
+  'arrival',
+  'on-order',
+  'partial',
+  'no-correct',
+  'complete',
+  'overdue',
+  'cancel-order',
 ]);
 
 const HTTP_STATUSES = [400, 401, 403, 404, 408, 409, 412, 429, 500, 502, 503, 504];

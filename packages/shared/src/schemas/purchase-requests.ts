@@ -357,6 +357,105 @@ export const closePurchaseRequestResultSchema = z.strictObject({
 });
 export type ClosePurchaseRequestResult = z.infer<typeof closePurchaseRequestResultSchema>;
 
+// Callables (slice 2) -----------------------------------------------------------------------------
+
+const arrival = {
+  expectedArrivalDate: arrivalDateSchema,
+  expectedArrivalTime: arrivalTimeSchema.optional(),
+};
+
+/**
+ * markOrdered (FR-PUR-02, FR-PUR-03): managers only. Either pending reports (1–50, no repeats,
+ * each with an optional ordered quantity), or an item nobody reported, which is created already
+ * ordered (D-125, question 18). The arrival date is required; the time and the supplier are
+ * optional. Two or more requests make an order group. All or nothing.
+ */
+export const markOrderedInputSchema = z.strictObject({
+  companyId: companyIdSchema,
+  requestId: requestIdSchema,
+  target: z.discriminatedUnion('kind', [
+    z.strictObject({
+      kind: z.literal('requests'),
+      lines: z
+        .array(
+          z.strictObject({
+            purchaseRequestId: autoIdSchema,
+            orderedQuantity: positiveQuantity.optional(),
+          }),
+        )
+        .min(1)
+        .max(MARK_ORDERED_MAX)
+        .refine((lines) => new Set(lines.map((l) => l.purchaseRequestId)).size === lines.length, {
+          error: 'A request is listed twice.',
+        }),
+    }),
+    z.strictObject({
+      kind: z.literal('item'),
+      itemId: autoIdSchema,
+      orderedQuantity: positiveQuantity.optional(),
+    }),
+  ]),
+  ...arrival,
+  supplierId: autoIdSchema.optional(),
+});
+export type MarkOrderedInput = z.input<typeof markOrderedInputSchema>;
+
+/** The requests now ordered, in the order given; the group when there are two or more. */
+export const markOrderedResultSchema = z.strictObject({
+  purchaseRequestIds: z.array(autoIdSchema).min(1).max(MARK_ORDERED_MAX),
+  orderId: autoIdSchema.nullable(),
+  applied: z.boolean(),
+});
+export type MarkOrderedResult = z.infer<typeof markOrderedResultSchema>;
+
+/** updateExpectedArrival (FR-PUR-02): managers only, on an order; at most 10 changes. */
+export const updateExpectedArrivalInputSchema = z.strictObject({
+  companyId: companyIdSchema,
+  purchaseRequestId: autoIdSchema,
+  requestId: requestIdSchema,
+  ...arrival,
+});
+export type UpdateExpectedArrivalInput = z.input<typeof updateExpectedArrivalInputSchema>;
+
+/** `changed: false` when the date and time were already these; `applied: false` on a retry. */
+export const updateExpectedArrivalResultSchema = z.strictObject({
+  changed: z.boolean(),
+  applied: z.boolean(),
+});
+export type UpdateExpectedArrivalResult = z.infer<typeof updateExpectedArrivalResultSchema>;
+
+/**
+ * receiveItem (FR-PUR-04): any active member, on an order. `quantity` is what arrived (added to
+ * the stock as a `delivery` movement); 0 only with `complete` on an order that has received
+ * something ("the rest isn't coming"). `expectedQuantity` is the quantity the person saw: if it
+ * changed meanwhile, QUANTITY_CHANGED (the Update dialog's counted value, D-087). The note goes on
+ * the movement only (D-086).
+ */
+export const receiveItemInputSchema = z.strictObject({
+  companyId: companyIdSchema,
+  purchaseRequestId: autoIdSchema,
+  requestId: requestIdSchema,
+  quantity: z.number().min(0).max(MAX_QUANTITY),
+  complete: z.boolean(),
+  expectedQuantity: z.number().min(-MAX_QUANTITY).max(MAX_QUANTITY).optional(),
+  note: restockNoteSchema.optional(),
+});
+export type ReceiveItemInput = z.input<typeof receiveItemInputSchema>;
+
+/** The delivery (null for a close without stock) and the item and order as they are now. */
+export const receiveItemResultSchema = z.strictObject({
+  movementId: z
+    .string()
+    .regex(/^mv_[A-Za-z0-9]{20}$/)
+    .nullable(),
+  applied: z.boolean(),
+  quantity: z.number(),
+  lowStock: z.boolean(),
+  receivedQuantity: z.number().min(0),
+  status: z.enum(['ordered', 'received']),
+});
+export type ReceiveItemResult = z.infer<typeof receiveItemResultSchema>;
+
 // Events ------------------------------------------------------------------------------------------
 
 /** Deterministic event IDs (D-125, design note §13): a retried transaction can't write two. */
@@ -365,4 +464,9 @@ export const restockEventId = {
   followUp: (rid: string, n: number) => `request_follow_up_${rid}_${String(n)}`,
   rejected: (rid: string) => `request_rejected_${rid}`,
   cancelled: (rid: string) => `request_cancelled_${rid}`,
+  ordered: (rid: string) => `request_ordered_${rid}`,
+  /** One per change: the request's version after it. */
+  etaChanged: (rid: string, version: number) => `request_eta_${rid}_${String(version)}`,
+  /** One per delivery (or close without stock): the request's version after it. */
+  received: (rid: string, version: number) => `request_received_${rid}_${String(version)}`,
 } as const;
