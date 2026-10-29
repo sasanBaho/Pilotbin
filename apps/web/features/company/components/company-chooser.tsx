@@ -24,7 +24,7 @@ export const INVITE_AGAIN_NOTE = 'Joining an existing company? Open your invite 
 /** No companies yet: the create form is the whole page. */
 export function CreateFirstCompany({ user }: { user: User }) {
   return (
-    <PageFrame title="Create your company" headerEnd={<AccountMenu user={user} companies={[]} />}>
+    <PageFrame title="Create your company" headerEnd={<AccountMenu user={user} />}>
       <p className="text-fg">{INVITE_AGAIN_NOTE}</p>
       <p className="text-fg-muted">{TRIAL_NOTE}</p>
       <CreateCompanyForm user={user} hasCompanies={false} />
@@ -42,7 +42,8 @@ export function CompanyChooser({ user, companies }: { user: User; companies: Com
   const asked =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('create') === '1';
-  // "Create another company" in the account menu opens this page with the section open (D-105).
+  // `?create=1` opens this page with the section open (D-105; the account menu's link is gone,
+  // D-121, but the address still works).
   const [creating, setCreating] = useState(() => asked && allowed);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const sectionId = useId();
@@ -52,10 +53,7 @@ export function CompanyChooser({ user, companies }: { user: User; companies: Com
   }, [creating]);
 
   return (
-    <PageFrame
-      title="Choose a company"
-      headerEnd={<AccountMenu user={user} companies={companies} />}
-    >
+    <PageFrame title="Choose a company" headerEnd={<AccountMenu user={user} />}>
       <CompanyPicker companies={companies} />
       {allowed ? (
         <>

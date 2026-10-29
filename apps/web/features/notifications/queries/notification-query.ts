@@ -1,5 +1,5 @@
 import type { CompanyId } from '@pilotbin/shared';
-import { collection, query, where, type Firestore } from 'firebase/firestore';
+import { collection, query, Timestamp, where, type Firestore } from 'firebase/firestore';
 
 /**
  * Open requests, to count (managers, D-118): `status == 'open'` on
@@ -11,5 +11,18 @@ export function openRequestCountQuery(db: Firestore, companyId: CompanyId) {
   return query(
     collection(db, 'companies', companyId, 'confirmRequests'),
     where('status', '==', 'open'),
+  );
+}
+
+/**
+ * Requests updated since a time (managers, D-121): `updatedAt > since` on
+ * `companies/{cid}/confirmRequests`. Every answer updates its request, so this counts the
+ * requests with news since the manager last looked (a cancellation updates it too). The
+ * automatic single-field index; about one read, and at least one.
+ */
+export function requestAnswersCountQuery(db: Firestore, companyId: CompanyId, sinceMs: number) {
+  return query(
+    collection(db, 'companies', companyId, 'confirmRequests'),
+    where('updatedAt', '>', Timestamp.fromMillis(sinceMs)),
   );
 }

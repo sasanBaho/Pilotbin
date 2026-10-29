@@ -261,6 +261,14 @@ describe('the dashboard (D-116)', () => {
                     value: { booleanValue: true },
                   },
                 },
+                // Still in stock (D-121): an out-of-stock item counts only as out.
+                {
+                  fieldFilter: {
+                    field: { fieldPath: 'quantity' },
+                    op: 'GREATER_THAN',
+                    value: { integerValue: '0' },
+                  },
+                },
               ],
             },
           },

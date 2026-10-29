@@ -2022,3 +2022,19 @@ Run §13.5 (the items check, 26 lines) and the trials check (§11): every write 
 ### 40.4 Then tell me
 
 The eight lines, and the items and trials checks' results.
+
+## 41. Stock cards, answers for managers, Sign out only (D-121)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change.** Rebuild the operator bundle (`pnpm --filter @pilotbin/functions build:operator`) before the next items check: its line 5 now runs the Low-stock count with `quantity > 0`, on the existing low-stock index.
+
+### 41.1 By hand, on a phone (and once on a desktop)
+
+1. **Dashboard, stock cards:** numbers and words in dark grey (light grey in dark mode), borders softer.
+2. **Out of stock counted once:** an item at 0 with a minimum is in Out-of-stock only; the Low stock list still shows it, marked Out; "See all" opens Items → Low stock.
+3. **An answer:** as an employee, answer a quantity check from To confirm, once matching and once with a new count and a note. As a manager who had opened Activity → Requests before on that phone: the bell shows "N requests with new answers"; the request's items say "Confirmed …" / "Updated … → …" with the note under it. Open Requests: the bell stops counting them.
+4. **The account menu:** Sign out only.
+5. **Dark mode**, and no sideways scrolling.
+
+### 41.2 Then tell me
+
+The items check's twenty-six lines, and anything from 41.1 that looked wrong.

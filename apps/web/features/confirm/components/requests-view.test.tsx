@@ -4,10 +4,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { expectNoAxeViolations } from '../../../test-support/axe';
 
 const api = vi.hoisted(() => ({
-  requestsApi: { page: vi.fn(), request: vi.fn(), items: vi.fn() },
+  requestsApi: { page: vi.fn(), request: vi.fn(), items: vi.fn(), answers: vi.fn() },
   REQUESTS_PAGE_SIZE: 25,
 }));
 vi.mock('../api/requests-page', () => api);
+// The shell's notifications (D-121): opening Requests marks the answers seen on this device.
+const seen = vi.hoisted(() => vi.fn());
+vi.mock('../../notifications/notifications-context', () => ({
+  useNotifications: () => ({ markRequestsSeen: seen }),
+}));
 const client = vi.hoisted(() => ({ cancelConfirmRequest: vi.fn() }));
 vi.mock('../api/confirm-client', () => client);
 const roster = vi.hoisted(() => ({
@@ -83,6 +88,8 @@ beforeEach(() => {
   api.requestsApi.page.mockReset();
   api.requestsApi.request.mockReset();
   api.requestsApi.items.mockReset();
+  api.requestsApi.answers.mockReset();
+  api.requestsApi.answers.mockResolvedValue(new Map());
   client.cancelConfirmRequest.mockReset();
 });
 
@@ -299,5 +306,93 @@ describe('who it was sent to (D-111)', () => {
     api.requestsApi.items.mockResolvedValue(page(ITEMS));
     renderView(RID);
     expect(await screen.findByText('To: Gina Removed')).toBeTruthy();
+  });
+});
+
+describe('what each answer did (D-121)', () => {
+  const answered = (id: string, name: string, movementId: string, quantity: number) => ({
+    id,
+    item: {
+      itemName: name,
+      unit: 'box',
+      status: 'answered',
+      movementId,
+      answeredBy: 'bob',
+      answeredByName: 'Bob Employee',
+      answeredAt: ts(NOW - 3_600_000),
+      answeredQuantity: quantity,
+    },
+  });
+
+  it('"Confirmed" or "Updated from → to", who and when, and the note as plain text', async () => {
+    api.requestsApi.request.mockResolvedValue(request());
+    api.requestsApi.items.mockResolvedValue(
+      page([
+        answered('itemAAAAAAAAAAAAAAA1', 'Black ink', 'mv_same', 14),
+        answered('itemAAAAAAAAAAAAAAA2', 'Cyan ink', 'mv_changed', 12),
+        { id: 'itemAAAAAAAAAAAAAAA3', item: { itemName: 'Old ink', unit: 'box', status: 'open' } },
+      ]),
+    );
+    // Answered a little later than the items arrive, as over the network.
+    api.requestsApi.answers.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            resolve(movements);
+          }, 20);
+        }),
+    );
+    const movements = new Map([
+      ['mv_same', { previousQuantity: 14, newQuantity: 14, delta: 0, unit: 'box' }],
+      [
+        'mv_changed',
+        {
+          previousQuantity: 10,
+          newQuantity: 12,
+          delta: 2,
+          unit: 'box',
+          note: '<b>two</b> more found behind the shelf',
+        },
+      ],
+    ]);
+    const { container } = renderView(RID);
+    const list = await screen.findByRole('list', { name: 'Items in this request' });
+    await screen.findByText(/^Updated 10 → 12 box/);
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows[0]?.textContent).toMatch(/^Black inkConfirmed 14 box · Bob Employee, /);
+    expect(rows[1]?.textContent).toMatch(
+      /^Cyan inkUpdated 10 → 12 box · Bob Employee, .*Note: <b>two<\/b> more found behind the shelf$/,
+    );
+    // Shown as written, never as markup.
+    expect(rows[1]?.querySelector('b')).toBeNull();
+    expect(rows[2]?.textContent).toBe('Old inkWaiting');
+    // One read for the page's answered items, by their movement IDs only.
+    expect(api.requestsApi.answers).toHaveBeenCalledTimes(1);
+    expect(api.requestsApi.answers).toHaveBeenCalledWith(C, ['mv_same', 'mv_changed']);
+    await expectNoAxeViolations(container);
+  });
+
+  it("the movements can't be read: the answer in its plain words", async () => {
+    api.requestsApi.request.mockResolvedValue(request());
+    api.requestsApi.items.mockResolvedValue(
+      page([answered('itemAAAAAAAAAAAAAAA1', 'Black ink', 'mv_x', 14)]),
+    );
+    api.requestsApi.answers.mockRejectedValue(new Error('offline'));
+    renderView(RID);
+    const list = await screen.findByRole('list', { name: 'Items in this request' });
+    expect(within(list).getByRole('listitem').textContent).toMatch(
+      /^Black ink14 box · Bob Employee, /,
+    );
+    expect(screen.queryByText(/^Note:/)).toBeNull();
+  });
+});
+
+describe('the bell (D-121)', () => {
+  it('opening Requests marks the answers so far seen, once', async () => {
+    seen.mockReset();
+    api.requestsApi.page.mockResolvedValue(page([]));
+    renderView();
+    await screen.findByText(/^No requests yet/);
+    expect(seen).toHaveBeenCalledTimes(1);
   });
 });

@@ -2,6 +2,7 @@ import {
   CONFIRM_REQUEST_MAX_OPEN,
   ITEM_COUNT_KINDS,
   LOW_LIST_SIZE,
+  OUT_EXCLUDED,
   RECENT_MOVEMENTS_SIZE,
   itemCountWhere,
   itemQuerySpecs,
@@ -227,11 +228,17 @@ describe('the dashboard read budget (D-116)', () => {
   });
 });
 
-describe('each count is the filter of the list its card opens (D-116)', () => {
+describe('each count is the filter of the list its card opens (D-116, D-121)', () => {
   it.each(ITEM_COUNT_KINDS)('%s', (kind) => {
     const query = listParamsQuery({ ...DEFAULT_PARAMS, show: ITEM_CARDS[kind].show });
     const request = toRequest(readListParams(new URLSearchParams(query), false));
-    expect(itemQuerySpecs(request)[0]?.where).toEqual(itemCountWhere(kind));
+    // Low leaves out-of-stock items out (D-121): they count only in the Out-of-stock card; the
+    // Low stock list still shows them, marked Out.
+    expect(itemCountWhere(kind)).toEqual(
+      kind === 'low'
+        ? [...(itemQuerySpecs(request)[0]?.where ?? []), OUT_EXCLUDED]
+        : itemQuerySpecs(request)[0]?.where,
+    );
   });
 });
 

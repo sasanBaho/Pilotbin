@@ -93,15 +93,15 @@ describe.each(Object.entries(VIEWPORTS))('journey 11 (header, D-105) at %s', (na
   });
 
   /**
-   * The person's company list has loaded: until then the header shows the plain name and the
-   * menu only Sign out, whatever the list will hold (D-105). "My companies" appears in the menu
-   * once the list is in and not empty, so open the menu, wait for it, and close it again. On a
-   * slow runner the list can arrive well after the page (the CI failure of fe13b4b).
+   * The person's company list has loaded. The account menu no longer shows it (D-121: Sign out
+   * only), so open the company list page, where the list itself is shown, then come back.
    */
-  async function companiesLoaded(page: Page, account: ReturnType<Page['getByRole']>) {
-    await account.click();
-    await page.getByRole('menuitem', { name: 'My companies' }).waitFor();
-    await page.keyboard.press('Escape');
+  async function companiesLoaded(page: Page, company: string) {
+    const back = page.url();
+    await page.goto(`${site.url}/companies/`);
+    await page.getByRole('link', { name: new RegExp(company) }).waitFor();
+    await page.goto(back);
+    await page.getByRole('banner').getByText(company).first().waitFor();
   }
 
   /** No sideways scroll, no axe violation, and the review shots in light and dark. */
@@ -125,7 +125,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 11 (header, D-105) at %s', (na
     // only means something once the company list is in (before it, there is never one).
     await header.getByLabel('Company: Maple Hardware').waitFor();
     const account = header.getByRole('button', { name: 'Account: Morgan Manager' });
-    await companiesLoaded(page, account);
+    await companiesLoaded(page, 'Maple Hardware');
     expect(await header.getByRole('link').count()).toBe(0);
     expect(await header.getByText('Switch company').count()).toBe(0);
     expect(await header.getByRole('button', { name: 'Sign out' }).count()).toBe(0);
@@ -142,26 +142,15 @@ describe.each(Object.entries(VIEWPORTS))('journey 11 (header, D-105) at %s', (na
     const menu = page.getByRole('menu', { name: 'Account: Morgan Manager' });
     await menu.waitFor();
     expect(await account.getAttribute('aria-expanded')).toBe('true');
-    expect(await menu.getByRole('menuitem').allInnerTexts()).toEqual([
-      'My companies',
-      'Create another company',
-      'Sign out',
-    ]);
-    expect(await menu.getByRole('menuitem', { name: 'My companies' }).getAttribute('href')).toBe(
-      '/companies/',
-    );
-    expect(
-      await menu.getByRole('menuitem', { name: 'Create another company' }).getAttribute('href'),
-    ).toBe('/companies/?create=1');
+    // Sign out only (D-121): no My companies, no Create another company.
+    expect(await menu.getByRole('menuitem').allInnerTexts()).toEqual(['Sign out']);
     const focusedText = () =>
       page.evaluate(
         () =>
           (globalThis as unknown as { document: { activeElement: { textContent: string } | null } })
             .document.activeElement?.textContent ?? '',
       );
-    expect(await focusedText()).toBe('My companies');
-    await page.keyboard.press('ArrowDown');
-    expect(await focusedText()).toBe('Create another company');
+    expect(await focusedText()).toBe('Sign out');
     await checkAndShoot(page, 'menu-open');
     await page.keyboard.press('Escape');
     expect(await menu.count()).toBe(0);
@@ -174,11 +163,8 @@ describe.each(Object.entries(VIEWPORTS))('journey 11 (header, D-105) at %s', (na
       ),
     ).toBe(true);
 
-    // By tap or click: Create another company opens the list with the section open.
-    if (name === 'phone') await account.tap();
-    else await account.click();
-    await menu.getByRole('menuitem', { name: 'Create another company' }).click();
-    await page.waitForURL((url) => url.pathname === '/companies/');
+    // Create another company: the company list's address with the section open (no menu link).
+    await page.goto(`${site.url}/companies/?create=1`);
     await page.getByRole('heading', { name: 'Create another company' }).waitFor();
     await page.getByLabel('Company name').fill('Lakeside Cafe');
     await page.getByRole('button', { name: 'Create company' }).click();
@@ -203,7 +189,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 11 (header, D-105) at %s', (na
     for (const list of blocked) expect(list).toEqual([]);
   }, 180_000);
 
-  it('employee-only (D-106): no Create another company; opening it says only managers can', async () => {
+  it('employee-only (D-106): Sign out only; no Create another company; opening it says only managers can', async () => {
     const manager = await newPage();
     const { companyId } = await managerWithCompany(
       manager,
@@ -217,17 +203,12 @@ describe.each(Object.entries(VIEWPORTS))('journey 11 (header, D-105) at %s', (na
     await employee.getByRole('link', { name: 'Open Maple Hardware' }).click();
     await employee.waitForURL(COMPANY_URL);
 
-    // The menu: My companies and Sign out only, read once the company list is in (the menu
-    // offers My companies from then on; before, it holds only Sign out).
+    // The menu: Sign out only (D-121).
     const account = employee
       .getByRole('banner')
       .getByRole('button', { name: 'Account: Erin Employee' });
     await account.click();
-    await employee.getByRole('menuitem', { name: 'My companies' }).waitFor();
-    expect(await employee.getByRole('menuitem').allInnerTexts()).toEqual([
-      'My companies',
-      'Sign out',
-    ]);
+    expect(await employee.getByRole('menuitem').allInnerTexts()).toEqual(['Sign out']);
     await employee.keyboard.press('Escape');
 
     // The company list: no "Create another company".

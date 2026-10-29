@@ -156,9 +156,11 @@ describe('the dashboard counts (FR-DASH-01, D-116)', () => {
   it('each is the filter of the list its card opens: active, low stock, out of stock', () => {
     expect(ITEM_COUNT_KINDS).toEqual(['active', 'low', 'out']);
     expect(itemCountWhere('active')).toEqual([{ field: 'status', op: '==', value: 'active' }]);
+    // Low: the flag, and still in stock; an out-of-stock item counts only as out (D-121).
     expect(itemCountWhere('low')).toEqual([
       { field: 'status', op: '==', value: 'active' },
       { field: 'lowStock', op: '==', value: true },
+      { field: 'quantity', op: '>', value: 0 },
     ]);
     expect(itemCountWhere('out')).toEqual([
       { field: 'status', op: '==', value: 'active' },
@@ -168,7 +170,7 @@ describe('the dashboard counts (FR-DASH-01, D-116)', () => {
 });
 
 describe('the dashboard low-stock list (FR-DASH-02, D-117)', () => {
-  it('active low items, lowest first, the first 10: the Low stock list, cut short', () => {
+  it('active low items, out of stock too, lowest first, the first 10 (D-117, D-121)', () => {
     expect(LOW_LIST_SIZE).toBe(10);
     expect(lowStockListSpec()).toEqual({
       branch: 'list',

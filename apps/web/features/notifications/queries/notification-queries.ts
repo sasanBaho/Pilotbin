@@ -3,11 +3,17 @@ import { getCountFromServer } from 'firebase/firestore';
 
 import { getDb } from '../../../lib/firebase/client';
 import { memberRequestsApi } from '../../confirm/api/member-requests';
-import { openRequestCountQuery } from './notification-query';
+import { openRequestCountQuery, requestAnswersCountQuery } from './notification-query';
 
 /** A manager's open requests, counted (D-118): `count()`, never the list. */
 async function openRequestCount(companyId: CompanyId): Promise<number> {
   const snapshot = await getCountFromServer(openRequestCountQuery(getDb(), companyId));
+  return snapshot.data().count;
+}
+
+/** A manager's requests updated since they last looked (D-121): `count()`, never the list. */
+async function requestAnswersCount(companyId: CompanyId, sinceMs: number): Promise<number> {
+  const snapshot = await getCountFromServer(requestAnswersCountQuery(getDb(), companyId, sinceMs));
   return snapshot.data().count;
 }
 
@@ -16,12 +22,14 @@ export const notificationsApi = {
   /** The banner's two `sum(remaining)`, one per audience key (D-111). */
   itemsToConfirm: memberRequestsApi.itemsToConfirm,
   openRequestCount,
+  requestAnswersCount,
 };
 
 /**
- * Aggregations the shell issues on a page load for the bell (D-118; DATABASE_SCHEMA §7.1): the
- * two to-confirm sums (shared with the banner and the dashboard, which no longer read their own),
- * and a manager's open-requests count, except on Home, where the dashboard's own list of open
- * requests gives it. The same again whenever the page comes back into view.
+ * Aggregations the shell issues on a page load for the bell (D-118, D-121; DATABASE_SCHEMA §7.1):
+ * the two to-confirm sums (shared with the banner and the dashboard, which no longer read their
+ * own), a manager's open-requests count (except on Home, where the dashboard's own list gives
+ * it), and a manager's count of requests with new answers (none until a first look has been
+ * recorded on this device). The same again whenever the page comes back into view.
  */
-export const BELL_QUERIES = { employee: 2, manager: 3 } as const;
+export const BELL_QUERIES = { employee: 2, manager: 4 } as const;

@@ -10,29 +10,38 @@ import { Icon, type LucideIcon } from '../../../components/ui/icons';
  */
 export type Accent = 'active' | 'low' | 'out' | 'confirm' | 'requests';
 
-export const ACCENTS: Record<Accent, { box: string; icon: string; chip: string }> = {
+/**
+ * `soft`: the stock cards (D-121, owner): the tint, a 60% edge (decorative; the words and the
+ * number say everything) and neutral ink for the number and words.
+ */
+export const ACCENTS: Record<Accent, { box: string; soft: string; icon: string; chip: string }> = {
   active: {
     box: 'border-box-active-border bg-box-active-bg text-box-active-fg',
+    soft: 'border-box-active-border/60 bg-box-active-bg text-box-ink',
     icon: 'text-box-active-icon',
     chip: 'border-box-active-border bg-box-active-bg text-box-active-fg',
   },
   low: {
     box: 'border-box-low-border bg-box-low-bg text-box-low-fg',
+    soft: 'border-box-low-border/60 bg-box-low-bg text-box-ink',
     icon: 'text-box-low-icon',
     chip: 'border-box-low-border bg-box-low-bg text-box-low-fg',
   },
   out: {
     box: 'border-box-out-border bg-box-out-bg text-box-out-fg',
+    soft: 'border-box-out-border/60 bg-box-out-bg text-box-ink',
     icon: 'text-box-out-icon',
     chip: 'border-box-out-border bg-box-out-bg text-box-out-fg',
   },
   confirm: {
     box: 'border-box-confirm-border bg-box-confirm-bg text-box-confirm-fg',
+    soft: 'border-box-confirm-border/60 bg-box-confirm-bg text-box-ink',
     icon: 'text-box-confirm-icon',
     chip: 'border-box-confirm-border bg-box-confirm-bg text-box-confirm-fg',
   },
   requests: {
     box: 'border-box-requests-border bg-box-requests-bg text-box-requests-fg',
+    soft: 'border-box-requests-border/60 bg-box-requests-bg text-box-ink',
     icon: 'text-box-requests-icon',
     chip: 'border-box-requests-border bg-box-requests-bg text-box-requests-fg',
   },

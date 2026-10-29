@@ -43,6 +43,7 @@ vi.mock('../../notifications/queries/notification-queries', () => ({
   notificationsApi: {
     itemsToConfirm: () => Promise.resolve(0),
     openRequestCount: () => Promise.resolve(0),
+    requestAnswersCount: () => Promise.resolve(0),
   },
 }));
 vi.mock('../../../lib/env', () => ({
@@ -161,20 +162,13 @@ describe('the header (D-105)', () => {
     },
   );
 
-  it('the menu: My companies, Create another company, Sign out, by keyboard', () => {
+  it('the menu: Sign out only (D-121), by keyboard', () => {
     renderShell();
     const account = within(header()).getByRole('button', { name: 'Account: Alice Manager' });
     fireEvent.keyDown(account, { key: 'ArrowDown' });
     const menu = screen.getByRole('menu', { name: 'Account: Alice Manager' });
     const items = within(menu).getAllByRole('menuitem');
-    expect(items.map((item) => item.textContent)).toEqual([
-      'My companies',
-      'Create another company',
-      'Sign out',
-    ]);
-    // next/link drops the trailing slash under jsdom; the E2E journey checks the real addresses.
-    expect(items[0]?.getAttribute('href')).toMatch(/^\/companies\/?$/);
-    expect(items[1]?.getAttribute('href')).toMatch(/^\/companies\/?\?create=1$/);
+    expect(items.map((item) => item.textContent)).toEqual(['Sign out']);
     expect(document.activeElement).toBe(items[0]);
     fireEvent.keyDown(menu, { key: 'Escape' });
     expect(screen.queryByRole('menu')).toBeNull();

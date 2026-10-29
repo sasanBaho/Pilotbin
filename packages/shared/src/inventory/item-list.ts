@@ -67,7 +67,7 @@ export function searchPrefix(search: string): { prefix: string | null; tooLong: 
 
 export interface WhereClause {
   field: string;
-  op: '==' | '>=' | '<' | '<=';
+  op: '==' | '>' | '>=' | '<' | '<=';
   value: string | boolean | number;
 }
 export interface OrderClause {
@@ -251,8 +251,9 @@ export function mergeSearchPage<T extends { id: string }>(
 /**
  * The dashboard's item counts (FR-DASH-01, FR-DASH-04, D-116): each is a `count()` over the
  * filter of the Items list its card opens (All, Low stock, Out of stock), never a counter on a
- * document. Low stock is the stored flag, as the list shows it, so an item at 0 that has a
- * minimum is in both Low and Out; one at 0 with no minimum is only in Out.
+ * document. An out-of-stock item counts only as out (D-121, owner): the Low-stock card counts
+ * the stored flag with stock above 0 (`OUT_EXCLUDED`), on the Low stock list's own index
+ * (status, lowStock, quantity). The Items Low stock list itself still shows out items too.
  */
 export const ITEM_COUNTS = {
   active: {},
@@ -262,15 +263,23 @@ export const ITEM_COUNTS = {
 export type ItemCountKind = keyof typeof ITEM_COUNTS;
 export const ITEM_COUNT_KINDS = Object.keys(ITEM_COUNTS) as ItemCountKind[];
 
-/** A count's filter: the list query's where clauses, without its order or limit. */
+/** Out-of-stock items left out of the Low-stock card's count (D-121). */
+export const OUT_EXCLUDED: WhereClause = { field: 'quantity', op: '>', value: 0 };
+
+/**
+ * A count's filter: the list query's where clauses, without its order or limit; for `low`, also
+ * stock above 0 (D-121).
+ */
 export function itemCountWhere(kind: ItemCountKind): WhereClause[] {
   const [spec] = itemQuerySpecs(itemListRequestSchema.parse(ITEM_COUNTS[kind]));
-  return spec?.where ?? [];
+  const where = spec?.where ?? [];
+  return kind === 'low' ? [...where, OUT_EXCLUDED] : where;
 }
 
 /**
  * The dashboard's low-stock list (FR-DASH-02, D-117): the Low stock list in "Lowest stock first"
- * order, cut to its first 10. The same query shape as that list, so the same index.
+ * order, cut to its first 10. The same query shape as that list, so the same index. It shows
+ * out-of-stock items too, marked Out (owner, D-121), though the Low-stock card doesn't count them.
  */
 export const LOW_LIST_SIZE = 10;
 

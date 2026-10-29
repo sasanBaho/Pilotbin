@@ -14,13 +14,15 @@ import { companyHref } from '../../../lib/routes/company-href';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
 import { useMembers } from '../../members/queries/use-members';
+import { useNotifications } from '../../notifications/notifications-context';
 import { cancelConfirmRequest } from '../api/confirm-client';
 import { requestsApi, type RequestEntry, type RequestItemEntry } from '../api/requests-page';
 import { CONFIRM_MESSAGES, sendErrorText } from '../confirm-messages';
+import { useAnswerMovements } from '../queries/use-answer-movements';
 import {
+  answerLine,
   audienceLine,
   dueLine,
-  itemLine,
   progressLine,
   requestStatus,
   sentLine,
@@ -85,6 +87,11 @@ export function RequestsView({
         : null,
     [members],
   );
+  // Answers so far are seen, on this device (D-121): the bell stops counting them.
+  const markSeen = useNotifications()?.markRequestsSeen;
+  useEffect(() => {
+    markSeen?.();
+  }, [markSeen]);
   return requestId === null ? (
     <RequestList companyId={companyId} timeZone={timeZone} names={names} />
   ) : (
@@ -339,6 +346,7 @@ function RequestDetail({
     [companyId, requestId],
   );
   const items = usePages<RequestItemEntry>(loadItems);
+  const answers = useAnswerMovements(companyId, items.entries);
   const listRef = useRef<HTMLOListElement>(null);
   useFocusArrived(listRef, items.focusId, items.entries);
 
@@ -490,9 +498,23 @@ function RequestDetail({
               >
                 <span className="font-semibold break-words text-fg">{item.itemName}</span>
                 <span
-                  className={`text-sm break-words ${item.status === 'answered' ? 'text-fg' : 'text-fg-muted'}`}
+                  className={`flex flex-col gap-0.5 text-sm break-words sm:text-right ${item.status === 'answered' ? 'text-fg' : 'text-fg-muted'}`}
                 >
-                  {itemLine(item, cancelled, timeZone)}
+                  <span>
+                    {answerLine(
+                      item,
+                      item.movementId === undefined ? undefined : answers.get(item.movementId),
+                      cancelled,
+                      timeZone,
+                    )}
+                  </span>
+                  {/* The note, read from the answer's movement and shown as text (D-086, D-121). */}
+                  {item.movementId !== undefined &&
+                  answers.get(item.movementId)?.note !== undefined ? (
+                    <span className="text-fg-muted">
+                      Note: {answers.get(item.movementId)?.note}
+                    </span>
+                  ) : null}
                 </span>
               </li>
             ))}

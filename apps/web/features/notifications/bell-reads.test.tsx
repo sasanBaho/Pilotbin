@@ -76,6 +76,7 @@ vi.mock('firebase/firestore', () => {
     limit: (n: number): Part => ({ limit: n }),
     documentId: () => '__name__',
     sum: (field: string) => ({ sum: field }),
+    Timestamp: { fromMillis: (ms: number) => ({ ms }) },
     query: (q: Q, ...parts: Part[]): Q => ({
       path: q.path,
       where: [...q.where, ...parts.flatMap((p) => (p.where === undefined ? [] : [p.where]))],
@@ -151,6 +152,8 @@ const counted = () =>
 beforeEach(() => {
   fs.reads = [];
   fs.listed = [];
+  // The manager has looked at Requests on this device before (D-121): the answers count runs.
+  localStorage.setItem(`pilotbin.requestsSeen.bobUid.${C}`, '1000');
 });
 
 describe('the bell read budget (D-118)', () => {
@@ -164,7 +167,8 @@ describe('the bell read budget (D-118)', () => {
         [`companies/${C}/confirmRequests`, 'everyone'],
         [`companies/${C}/confirmRequests`, 'bobUid'],
       ]);
-      // A manager's one count() of every open request, never the list.
+      // A manager's one count() of every open request, never the list; and one of the requests
+      // updated since they last looked (D-121).
       expect(counted()).toEqual(
         role === 'manager'
           ? [
@@ -172,6 +176,12 @@ describe('the bell read budget (D-118)', () => {
                 kind: 'count',
                 path: `companies/${C}/confirmRequests`,
                 where: [['status', '==', 'open']],
+                limit: null,
+              },
+              {
+                kind: 'count',
+                path: `companies/${C}/confirmRequests`,
+                where: [['updatedAt', '>', expect.anything() as unknown]],
                 limit: null,
               },
             ]
@@ -190,13 +200,16 @@ describe('the bell read budget (D-118)', () => {
   );
 
   it.each(['employee', 'manager'] as const)(
-    'as %s on Home: exactly what the dashboard always read; the bell adds nothing',
+    'as %s on Home: what the dashboard always read, and for a manager the answers count',
     async (role) => {
       fs.listed = [openRequest, openRequest];
       await load(role, '/c/dashboard/', <DashboardView />);
-      expect(fs.reads).toHaveLength(DASHBOARD_QUERIES[role]);
+      // The open requests come from the dashboard's own list; the answers count is extra (D-121).
+      expect(fs.reads).toHaveLength(DASHBOARD_QUERIES[role] + (role === 'manager' ? 1 : 0));
       expect(summed()).toHaveLength(2);
-      expect(counted()).toEqual([]);
+      expect(counted().map((r) => r.where[0]?.[0])).toEqual(
+        role === 'manager' ? ['updatedAt'] : [],
+      );
       const bell = within(screen.getByRole('banner')).queryByRole('link', {
         name: /^Notifications/,
       });

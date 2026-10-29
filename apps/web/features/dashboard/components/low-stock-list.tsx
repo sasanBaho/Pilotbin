@@ -19,30 +19,25 @@ export const LOW_LIST_MESSAGES = {
   readOnly: STOCK_MESSAGES.readOnly,
 } as const;
 
-/** "See all 14", or "See all" until the Low-stock card has its number. */
-export const seeAllText = (count: number | null) =>
-  count === null ? 'See all' : `See all ${String(count)}`;
-
 /**
  * The low-stock list (FR-DASH-02, D-117): the 10 lowest active low items, lowest first. Each row
  * opens the item, with its name, quantity and unit, its minimum, and a chip: "Out" at 0 or below,
  * else "Low" (D-118); beside
  * it "+ / − Update" (D-119) opens the Update dialog for any member, off in a read-only company with why. "See
- * all N" opens Items → Low stock, N being the Low-stock card's number. No "Report low stock" yet
+ * all" opens Items → Low stock (no number since D-121: the card counts in-stock low items only,
+ * this list and that one show out-of-stock items too, marked Out). No "Report low stock" yet
  * (Phase 6).
  */
 export function LowStockList({
   companyId,
   state,
   onRetry,
-  lowCount,
   canWrite,
   onUpdate,
 }: {
   companyId: CompanyId;
   state: CardState<ListedItem[]>;
   onRetry: () => void;
-  lowCount: number | null;
   canWrite: boolean;
   onUpdate: (listed: ListedItem) => void;
 }) {
@@ -59,7 +54,8 @@ export function LowStockList({
             href={companyHref(companyId, 'items', { show: 'low' })}
             className="inline-flex min-h-11 items-center rounded-control px-2 font-semibold text-link hover:bg-surface-sunken"
           >
-            {seeAllText(lowCount)} <span className="sr-only">low-stock items</span>
+            {/* No number (D-121): the card counts in-stock low items, the list shows out ones too. */}
+            See all <span className="sr-only">low-stock items</span>
           </Link>
         ) : null}
       </div>

@@ -83,6 +83,29 @@ export function sentLine(request: ConfirmRequestDoc, timeZone: string | null): s
 const quantity = new Intl.NumberFormat('en-CA', { maximumFractionDigits: 3 });
 
 /**
+ * What an answer did (D-121), from its movement: "Confirmed 12 each" when the count matched,
+ * "Updated 10 → 12 each" when it changed; then who and when, as on `itemLine`. Without the
+ * movement (not read yet, or unreadable), `itemLine`.
+ */
+export function answerLine(
+  item: ConfirmRequestItemDoc,
+  movement:
+    { previousQuantity: number; newQuantity: number; delta: number; unit: string } | undefined,
+  requestCancelled: boolean,
+  timeZone: string | null,
+): string {
+  const plain = itemLine(item, requestCancelled, timeZone);
+  if (item.status !== 'answered' || movement === undefined) return plain;
+  const what =
+    movement.delta === 0
+      ? `Confirmed ${quantity.format(movement.newQuantity)} ${movement.unit}`
+      : `Updated ${quantity.format(movement.previousQuantity)} → ${quantity.format(movement.newQuantity)} ${movement.unit}`;
+  // itemLine is "<amount> · <who, when>": keep who and when after the new words.
+  const rest = plain.slice(plain.indexOf(' · '));
+  return `${what}${rest}`;
+}
+
+/**
  * One item's line: its answer (the quantity after it, who, when), "Waiting", "Not answered" in
  * a cancelled request, or "Archived".
  */

@@ -1,6 +1,7 @@
 import {
   confirmRequestDocSchema,
   confirmRequestItemDocSchema,
+  stockMovementDocSchema,
   type ConfirmRequestDoc,
   type ConfirmRequestItemDoc,
 } from '@pilotbin/shared';
@@ -18,6 +19,7 @@ import {
 } from 'firebase/firestore';
 
 import { getDb } from '../../../lib/firebase/client';
+import { ANSWER_IDS_PER_QUERY, answerMovementsQuery } from './answer-query';
 
 /** Requests and their items, 25 at a time (D-093, D-109). */
 export const REQUESTS_PAGE_SIZE = 25;
@@ -106,6 +108,47 @@ export async function fetchRequestItemsPage(
   });
 }
 
+/** What an answer did, from its stock movement (D-121): never copied anywhere. */
+export interface AnswerMovement {
+  previousQuantity: number;
+  newQuantity: number;
+  delta: number;
+  unit: string;
+  note?: string;
+}
+
+/**
+ * The movements that answered some of a request's items (D-121), by their IDs: one query on
+ * `companies/{cid}/stockMovements` (`__name__ in […]`, every member reads movements) per 30
+ * IDs, so one per page of items. A movement that doesn't parse is left out.
+ */
+export async function fetchAnswerMovements(
+  db: Firestore,
+  companyId: string,
+  movementIds: readonly string[],
+): Promise<Map<string, AnswerMovement>> {
+  const found = new Map<string, AnswerMovement>();
+  const ids = [...new Set(movementIds)];
+  for (let i = 0; i < ids.length; i += ANSWER_IDS_PER_QUERY) {
+    const snapshot = await getDocs(
+      answerMovementsQuery(db, companyId, ids.slice(i, i + ANSWER_IDS_PER_QUERY)),
+    );
+    for (const d of snapshot.docs) {
+      const parsed = stockMovementDocSchema.safeParse(d.data());
+      if (!parsed.success) continue;
+      const m = parsed.data;
+      found.set(d.id, {
+        previousQuantity: m.previousQuantity,
+        newQuantity: m.newQuantity,
+        delta: m.delta,
+        unit: m.unit,
+        ...(m.note === undefined ? {} : { note: m.note }),
+      });
+    }
+  }
+  return found;
+}
+
 /** The page's reads, bound to the app's Firestore (component tests replace this module). */
 export const requestsApi = {
   page: (companyId: string, after: QueryDocumentSnapshot | null) =>
@@ -113,4 +156,6 @@ export const requestsApi = {
   request: (companyId: string, id: string) => fetchRequest(getDb(), companyId, id),
   items: (companyId: string, id: string, after: QueryDocumentSnapshot | null) =>
     fetchRequestItemsPage(getDb(), companyId, id, after),
+  answers: (companyId: string, movementIds: readonly string[]) =>
+    fetchAnswerMovements(getDb(), companyId, movementIds),
 };

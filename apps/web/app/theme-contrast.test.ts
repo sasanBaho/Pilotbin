@@ -126,6 +126,8 @@ const PAIRS: Array<[string, string, number]> = [
   // Dashboard accents (D-118): text on the tint, and its icon and 2 px edge.
   ...BOX_ACCENTS.flatMap((a): Array<[string, string, number]> => [
     [`box-${a}-fg`, `box-${a}-bg`, TEXT],
+    // The stock cards' neutral ink on each tint (D-121).
+    ['box-ink', `box-${a}-bg`, TEXT],
     [`box-${a}-icon`, `box-${a}-bg`, LARGE],
     [`box-${a}-border`, `box-${a}-bg`, LARGE],
   ]),

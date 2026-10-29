@@ -27,8 +27,12 @@ import {
   openRequestsQuery,
   recentMovementsQuery,
 } from '../../apps/web/features/dashboard/queries/dashboard-query';
+import { answerMovementsQuery } from '../../apps/web/features/confirm/api/answer-query';
 import { copyNamesQuery } from '../../apps/web/features/items/queries/copy-names-query';
-import { openRequestCountQuery } from '../../apps/web/features/notifications/queries/notification-query';
+import {
+  openRequestCountQuery,
+  requestAnswersCountQuery,
+} from '../../apps/web/features/notifications/queries/notification-query';
 import { USAGE_SUMS, usageQuery } from '../../apps/web/features/items/queries/usage-query';
 import { itemQuery } from '../../apps/web/features/items/queries/item-pages';
 import { COMPANY_A, COMPANY_B, createActors, seedTenants, type Actors } from '../support/actors';
@@ -170,7 +174,8 @@ describe('the usage sums are company-scoped (D-101)', () => {
  */
 describe('the dashboard counts are company-scoped and count what the lists show (D-116)', () => {
   beforeAll(async () => {
-    // With x1 (Primer, 10, no minimum): 6 active, 2 low (one of them at 0), 3 out (0, 0 and
+    // With x1 (Primer, 10, no minimum): 6 active, 2 flagged low (one at 0, which counts only as
+    // out, D-121), 3 out (0, 0 and
     // below 0). Archived ones, low and out, count nowhere.
     await seedItems(env, COMPANY_A, [
       { id: itemId('dashOk'), name: 'Dash ok', quantity: 9, minQuantity: 2 },
@@ -193,6 +198,7 @@ describe('the dashboard counts are company-scoped and count what the lists show 
         status: 'open',
         remaining: 1,
         createdAt: at,
+        updatedAt: at,
         confirmRequestId: 'dashOpen1',
         audienceKeys: ['everyone'],
       });
@@ -206,7 +212,8 @@ describe('the dashboard counts are company-scoped and count what the lists show 
         const snapshot = await getCountFromServer(itemCountQuery(db(member), COMPANY_A, kind));
         counts[kind] = snapshot.data().count;
       }
-      expect(counts).toEqual({ active: 6, low: 2, out: 3 });
+      // The item at 0 with a minimum counts only as out (D-121).
+      expect(counts).toEqual({ active: 6, low: 1, out: 3 });
     }
   });
 
@@ -245,9 +252,26 @@ describe('the dashboard counts are company-scoped and count what the lists show 
     }
   });
 
-  it('the low-stock list: active low items only, lowest first; members only', async () => {
+  it("the bell's requests with new answers (D-121): the manager counts them; nobody else", async () => {
+    const counted = await getCountFromServer(
+      requestAnswersCountQuery(db(actors.alice.uid), COMPANY_A, Date.UTC(2026, 8, 1)),
+    );
+    expect(counted.data().count).toBeGreaterThanOrEqual(1);
+    const later = await getCountFromServer(
+      requestAnswersCountQuery(db(actors.alice.uid), COMPANY_A, Date.UTC(2030, 0, 1)),
+    );
+    expect(later.data().count).toBe(0);
+    for (const other of [actors.bob.uid, actors.carol.uid, actors.eve.uid, actors.dave.uid, null]) {
+      await expect(
+        getCountFromServer(requestAnswersCountQuery(db(other), COMPANY_A, 0)),
+      ).rejects.toMatchObject({ code: 'permission-denied' });
+    }
+  });
+
+  it('the low-stock list: active low items, out of stock too, lowest first; members only', async () => {
     for (const member of [actors.alice.uid, actors.bob.uid]) {
       const listed = await getDocs(lowStockListQuery(db(member), COMPANY_A));
+      // The out-of-stock one is listed too (marked Out), though the card counts it only as out.
       expect(listed.docs.map((d): unknown => d.get('name'))).toEqual([
         'Dash out with a minimum',
         'Dash low',
@@ -287,6 +311,19 @@ describe('the dashboard counts are company-scoped and count what the lists show 
       await expect(getDocs(recentMovementsQuery(db(outsider), COMPANY_A))).rejects.toMatchObject({
         code: 'permission-denied',
       });
+    }
+  });
+
+  it("a request's answers by movement ID (D-121): this company's only; members only", async () => {
+    const ids = ['dashMove03', 'dashMove07', 'otherCompanyMove'];
+    for (const member of [actors.alice.uid, actors.bob.uid]) {
+      const found = await getDocs(answerMovementsQuery(db(member), COMPANY_A, ids));
+      expect(found.docs.map((d) => d.id).sort()).toEqual(['dashMove03', 'dashMove07']);
+    }
+    for (const outsider of [actors.carol.uid, actors.eve.uid, actors.dave.uid, null]) {
+      await expect(
+        getDocs(answerMovementsQuery(db(outsider), COMPANY_A, ids)),
+      ).rejects.toMatchObject({ code: 'permission-denied' });
     }
   });
 });

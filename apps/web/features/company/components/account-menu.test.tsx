@@ -12,10 +12,7 @@ vi.mock('../../items/queries/reference-names', () => ({ clearReferenceNames: sta
 
 import { AccountMenu, initialsOf } from './account-menu';
 
-const ACME = { companyId: 'a'.repeat(32), companyName: 'Acme Signs', role: 'manager' as const };
 const PAT = { displayName: 'Pat Q. Jones', email: 'pat@example.com' };
-/** next/link drops the trailing slash under jsdom (the export's trailingSlash isn't loaded here). */
-const path = (href: string | null) => href?.replace(/\/(?=\?|$)/, '') ?? null;
 
 const open = () => {
   fireEvent.click(screen.getByRole('button', { name: /^Account: / }));
@@ -35,56 +32,28 @@ describe('initialsOf', () => {
   });
 });
 
-describe('AccountMenu (D-105)', () => {
+describe('AccountMenu (D-105, D-121)', () => {
   it('named by the person; shows their initials', () => {
-    render(<AccountMenu user={PAT} companies={[ACME]} />);
+    render(<AccountMenu user={PAT} />);
     const button = screen.getByRole('button', { name: 'Account: Pat Q. Jones' });
     expect(button.textContent).toContain('PQ');
   });
 
   it('without a name, the email names it', () => {
-    render(<AccountMenu user={{ displayName: null, email: 'sam@example.com' }} companies={[]} />);
+    render(<AccountMenu user={{ displayName: null, email: 'sam@example.com' }} />);
     expect(screen.getByRole('button', { name: 'Account: sam@example.com' })).toBeTruthy();
   });
 
-  it('with companies: My companies, Create another company, Sign out', () => {
-    render(<AccountMenu user={PAT} companies={[ACME]} />);
-    expect(open().map((item) => [item.textContent, path(item.getAttribute('href'))])).toEqual([
-      ['My companies', '/companies'],
-      ['Create another company', '/companies?create=1'],
+  it('only Sign out: no My companies, no Create another company (D-121)', () => {
+    render(<AccountMenu user={PAT} />);
+    expect(open().map((item) => [item.textContent, item.getAttribute('href')])).toEqual([
       ['Sign out', null],
     ]);
   });
 
-  it('employee-only (D-106): no Create another company', () => {
-    render(<AccountMenu user={PAT} companies={[{ ...ACME, role: 'employee' }]} />);
-    expect(open().map((item) => item.textContent)).toEqual(['My companies', 'Sign out']);
-  });
-
-  it('a manager anywhere (D-106): Create another company', () => {
-    render(
-      <AccountMenu
-        user={PAT}
-        companies={[
-          { ...ACME, role: 'employee' },
-          { ...ACME, companyId: 'b'.repeat(32), companyName: 'Other', role: 'manager' },
-        ]}
-      />,
-    );
-    expect(open().map((item) => item.textContent)).toContain('Create another company');
-  });
-
-  it.each([
-    ['no companies', []],
-    ['the list not known', null],
-  ])('%s: only Sign out', (_, companies) => {
-    render(<AccountMenu user={PAT} companies={companies} />);
-    expect(open().map((item) => item.textContent)).toEqual(['Sign out']);
-  });
-
   it('Sign out signs out, forgets the cached catalog names (D-079), and goes to sign-in', async () => {
-    render(<AccountMenu user={PAT} companies={[ACME]} />);
-    const signOut = open()[2];
+    render(<AccountMenu user={PAT} />);
+    const [signOut] = open();
     await act(async () => {
       fireEvent.click(signOut as HTMLElement);
       await Promise.resolve();

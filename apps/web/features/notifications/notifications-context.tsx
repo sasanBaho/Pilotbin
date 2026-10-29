@@ -5,6 +5,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type Dispatch,
@@ -15,6 +16,7 @@ import {
 import { useAuth } from '../auth/auth-provider';
 import { useCardValue, type CardState } from '../dashboard/queries/use-card-value';
 import { notificationsApi } from './queries/notification-queries';
+import { readRequestsSeen, writeRequestsSeen } from './requests-seen';
 
 export interface Notifications {
   /** Items left for this person to confirm: the banner's two sums, read once for the page. */
@@ -23,6 +25,10 @@ export interface Notifications {
   openRequests: CardState<number> | null;
   /** On Home: the dashboard passes on the number its own list of open requests read. */
   reportOpenRequests: Dispatch<SetStateAction<CardState<number>>>;
+  /** A manager's requests with new answers since they last looked (D-121; null for employees). */
+  requestAnswers: CardState<number> | null;
+  /** Activity → Requests is on show: answers so far are seen, on this device. */
+  markRequestsSeen: () => void;
 }
 
 const NotificationsContext = createContext<Notifications | null>(null);
@@ -63,9 +69,39 @@ export function NotificationsProvider({
   const [reported, reportOpenRequests] = useState<CardState<number>>({ status: 'loading' });
   const openRequests = !isManager ? null : openRequestsFromPage ? reported : counted.state;
 
+  // Requests with new answers (D-121): since this manager last looked, on this device. The first
+  // time, "now" is recorded and nothing is counted (no read).
+  const answers = useCardValue(
+    useCallback(() => {
+      if (uid === null) return Promise.resolve(0);
+      const since = readRequestsSeen(uid, companyId);
+      if (since === null) {
+        writeRequestsSeen(uid, companyId, Date.now());
+        return Promise.resolve(0);
+      }
+      return notificationsApi.requestAnswersCount(companyId, since);
+    }, [companyId, uid]),
+    isManager && uid !== null,
+  );
+  /** Looked at Requests: shown as 0 until the next read (which counts from now). */
+  const [answersSeen, setAnswersSeen] = useState(false);
+  useEffect(() => {
+    setAnswersSeen(false);
+  }, [answers.state]);
+  const markRequestsSeen = useCallback(() => {
+    if (uid === null) return;
+    writeRequestsSeen(uid, companyId, Date.now());
+    setAnswersSeen(true);
+  }, [companyId, uid]);
+  const requestAnswers: CardState<number> | null = !isManager
+    ? null
+    : answersSeen
+      ? { status: 'ready', value: 0 }
+      : answers.state;
+
   const value = useMemo(
-    () => ({ toConfirm, openRequests, reportOpenRequests }),
-    [toConfirm, openRequests],
+    () => ({ toConfirm, openRequests, reportOpenRequests, requestAnswers, markRequestsSeen }),
+    [toConfirm, openRequests, requestAnswers, markRequestsSeen],
   );
   return <NotificationsContext value={value}>{children}</NotificationsContext>;
 }

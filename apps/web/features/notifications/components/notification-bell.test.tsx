@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   pathname: '/c/catalog/',
   toConfirm: vi.fn<() => Promise<number>>(),
   open: vi.fn<() => Promise<number>>(),
+  answers: vi.fn<() => Promise<number>>(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -48,10 +49,25 @@ vi.mock('../../members/api/members-client', () => ({
 vi.mock('../../auth/api/auth-client', () => ({ signOutUser: vi.fn() }));
 vi.mock('../../../lib/env', () => ({ readPublicEnv: () => ({ supportEmail: undefined }) }));
 vi.mock('../queries/notification-queries', () => ({
-  notificationsApi: { itemsToConfirm: state.toConfirm, openRequestCount: state.open },
+  notificationsApi: {
+    itemsToConfirm: state.toConfirm,
+    openRequestCount: state.open,
+    requestAnswersCount: state.answers,
+  },
 }));
 
 import { CompanyShell } from '../../company/components/company-shell';
+import { useNotifications } from '../notifications-context';
+
+/** Stands in for Activity → Requests, which marks the answers seen when it opens (D-121). */
+function SeenButton() {
+  const shared = useNotifications();
+  return (
+    <button type="button" onClick={() => shared?.markRequestsSeen()}>
+      Look at Requests
+    </button>
+  );
+}
 
 const renderShell = (role: 'manager' | 'employee') =>
   render(
@@ -89,6 +105,9 @@ beforeEach(() => {
   state.open.mockReset();
   state.toConfirm.mockResolvedValue(0);
   state.open.mockResolvedValue(0);
+  state.answers.mockReset();
+  state.answers.mockResolvedValue(0);
+  localStorage.clear();
 });
 
 describe('the bell (D-118)', () => {
@@ -211,5 +230,77 @@ describe('the bell (D-118)', () => {
     await settle();
     expect(state.open).not.toHaveBeenCalled();
     expect(bell()?.getAttribute('aria-label')).toBe('Notifications, 2 items to confirm');
+  });
+});
+
+describe('requests with new answers (D-121)', () => {
+  const KEY = `pilotbin.requestsSeen.alice.${C}`;
+
+  it('the first time on this device: "now" is recorded and nothing is counted (no read)', async () => {
+    const before = Date.now();
+    renderShell('manager');
+    await settle();
+    expect(state.answers).not.toHaveBeenCalled();
+    expect(Number(localStorage.getItem(KEY))).toBeGreaterThanOrEqual(before);
+    expect(bell()).toBeNull();
+  });
+
+  it('after that: the requests updated since, to Activity → Requests', async () => {
+    localStorage.setItem(KEY, '1000');
+    state.answers.mockResolvedValue(2);
+    const { container } = renderShell('manager');
+    await settle();
+    expect(state.answers).toHaveBeenCalledWith(C, 1000);
+    const link = header().getByRole('link', { name: 'Notifications, 2 requests with new answers' });
+    expect(link.getAttribute('href')).toBe(`/c/activity/?view=requests&company=${C}`);
+    await expectNoAxeViolations(container);
+  });
+
+  it('with open requests and items to confirm too: a menu with all three', async () => {
+    localStorage.setItem(KEY, '1000');
+    state.toConfirm.mockResolvedValue(1);
+    state.open.mockResolvedValue(3);
+    state.answers.mockResolvedValue(1);
+    renderShell('manager');
+    await settle();
+    const button = header().getByRole('button', {
+      name: 'Notifications, 1 item to confirm, 3 open requests, 1 request with new answers',
+    });
+    expect(badge(button)).toBe('5');
+    fireEvent.click(button);
+    expect(
+      within(screen.getByRole('menu'))
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['1 item to confirm', '3 open requests', '1 request with new answers']);
+  });
+
+  it('looking at Requests marks them seen: the count goes, and the next read counts from now', async () => {
+    localStorage.setItem(KEY, '1000');
+    state.answers.mockResolvedValue(2);
+    render(
+      <CompanyContext value={{ companyId: C, role: 'manager' }}>
+        <CompanyShell>
+          <SeenButton />
+        </CompanyShell>
+      </CompanyContext>,
+    );
+    await settle();
+    expect(bell()).not.toBeNull();
+    const before = Date.now();
+    fireEvent.click(screen.getByRole('button', { name: 'Look at Requests' }));
+    await settle();
+    expect(bell()).toBeNull();
+    expect(Number(localStorage.getItem(KEY))).toBeGreaterThanOrEqual(before);
+    state.answers.mockResolvedValue(0);
+    await comeBack();
+    expect(state.answers).toHaveBeenLastCalledWith(C, Number(localStorage.getItem(KEY)));
+  });
+
+  it('employees: never counted', async () => {
+    localStorage.setItem(KEY, '1000');
+    renderShell('employee');
+    await settle();
+    expect(state.answers).not.toHaveBeenCalled();
   });
 });

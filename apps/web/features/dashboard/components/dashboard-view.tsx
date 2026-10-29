@@ -122,7 +122,6 @@ export function DashboardView() {
         companyId={companyId}
         state={lowList.state}
         onRetry={lowList.retry}
-        lowCount={low.state.status === 'ready' ? low.state.value : null}
         canWrite={canWrite}
         onUpdate={(listed) => {
           setSaved('');

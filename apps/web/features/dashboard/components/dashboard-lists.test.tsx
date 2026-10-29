@@ -152,10 +152,10 @@ describe('the low-stock list (FR-DASH-02, D-117)', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('"See all N": N is the Low-stock card\'s number; it opens Items → Low stock', async () => {
+  it('"See all" (no number, D-121): it opens Items → Low stock', async () => {
     renderView('employee');
     await settle();
-    const all = screen.getByRole('link', { name: 'See all 14 low-stock items' });
+    const all = screen.getByRole('link', { name: 'See all low-stock items' });
     expect(href(all)).toBe(`/c/items?show=low&company=${C}`);
   });
 

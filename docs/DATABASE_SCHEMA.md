@@ -430,7 +430,7 @@ One load of `/c/dashboard/` (D-116, D-117). The page reads again, at the same co
 | Card | Who | Query | Reads per load |
 |---|---|---|---|
 | Active items | every member | `count()`, `items` `status=='active'` | 1 per 1,000 active items, at least 1 |
-| Low-stock items | every member | `count()`, `items` `status=='active'`, `lowStock==true` | 1 per 1,000 low items, at least 1 |
+| Low-stock items | every member | `count()`, `items` `status=='active'`, `lowStock==true`, `quantity>0` (D-121: out-of-stock items count only as out) | 1 per 1,000 low items, at least 1 |
 | Out-of-stock items | every member | `count()`, `items` `status=='active'`, `quantity<=0` | 1 per 1,000 out items, at least 1 |
 | Items to confirm | every member | two `sum(remaining)`, `confirmRequests` `audienceKeys` contains `'everyone'` / the uid, `status=='open'` | 2 (at most 100 open requests, so never more) |
 | Open requests | managers | one list, `confirmRequests` `status=='open'` order by `createdAt desc`, limit 100 | one per open request, at least 1; at most 100 |
@@ -443,7 +443,7 @@ After a save from the low-stock list's ± Update, the list, the three counts and
 
 Since D-118 the two to-confirm sums above are read by the shell (for the bell) and shared with the page, and the bell's open-requests number on Home is this list's: the bell adds **nothing** to Home's load, which stays 7 and 8 queries.
 
-**The bell (D-118), on every other page:** the shell reads the two to-confirm sums (2 aggregations, every member) and, for a manager, one `count()` of `confirmRequests` `status=='open'` (automatic single-field index; about 1 read, at least 1). The banner on Items and Activity uses the shell's sums, so those pages add only the managers' count. Per page load: Home +0; Items and Activity +0 (employee) or +1 (manager); any other page +2 (employee) or +3 (manager). The same again when the page comes back into view. `BELL_QUERIES` (2 and 3) is held by `apps/web/features/notifications/bell-reads.test.tsx`, which runs the real shell and pages over a recording Firestore.
+**The bell (D-118), on every other page:** the shell reads the two to-confirm sums (2 aggregations, every member) and, for a manager, one `count()` of `confirmRequests` `status=='open'` (automatic single-field index; about 1 read, at least 1). The banner on Items and Activity uses the shell's sums, so those pages add only the managers' count. Per page load: Home +0; Items and Activity +0 (employee) or +1 (manager); any other page +2 (employee) or +3 (manager). **Since D-121 a manager's bell also counts the requests updated since they last opened Requests on this device:** one more `count()` of `confirmRequests` `updatedAt > since` (automatic index; about 1 read) on every page, Home included (none the first time on a device). The same again when the page comes back into view. `BELL_QUERIES` (2 and 4) is held by `apps/web/features/notifications/bell-reads.test.tsx`, which runs the real shell and pages over a recording Firestore.
 
 Not counted above: each query's Security Rules `get()` of the member document (one dependent read per request, D-060; *estimated* until the billed counts are confirmed), and the shell's reads (§7.2), which the dashboard shares and doesn't repeat. An index on `confirmRequests (status, dueAt)` would make the open-requests card 2 reads (a `count()` and the soonest one), but it is a new index and wasn't added (D-116).
 
@@ -459,7 +459,7 @@ For the Firebase usage check: what one load of each screen reads, from the code.
 | Onboarding | 0 client reads; `createCompany` (*est.* 10–15 server reads in its transaction) | once |
 | Invite (`/invite/`) | 0 client reads; the invite callables (*est.* 3–5 server reads each) | |
 | Entitlement checks (every company-scoped callable, D-120) | the company document as well as the subscription: +1 read per check, so +2 per write callable (wrapper and transaction), +1 per `getEntitlement` | server-side reads |
-| The bell (every `/c/…` page, D-118) | the two to-confirm sums 2 (shared with the banner and the dashboard); managers + open-requests `count()` 1, except on Home | Home +0; Items and Activity +0 / +1 (manager); other pages +2 / +3 (manager); §7.1 |
+| The bell (every `/c/…` page, D-118, D-121) | the two to-confirm sums 2 (shared with the banner and the dashboard); managers + open-requests `count()` 1, except on Home, + requests-with-new-answers `count()` 1 | Home +0 / +1 (manager); Items and Activity +0 / +2 (manager); other pages +2 / +4 (manager); §7.1 |
 | Dashboard | employee 7 to 25, manager 8 to 125 (§7.1) | + rules `get()` per query (*est.*); a save from the low-stock list re-reads 5 queries |
 | Items | one page: 25 (a search 50); names copy: categories, suppliers, locations, N each (≤ 500 each), once per session per company; the banner's two sums: the shell's (the bell's), not read again | Load more: 25 (50) a page, at most 8 pages |
 | Items → To confirm | two lists of open requests, one per key, N each (≤ 100 each); a request's items when opened: 25 a page | |
@@ -468,7 +468,7 @@ For the Firebase usage check: what one load of each screen reads, from the code.
 | Edit item | company document 1; custom fields N (≤ 100); the item 1; names copy (shared) | |
 | Catalog | the open tab's listener N (≤ 500; Custom fields ≤ 100) | each tab when first opened |
 | Activity (managers) | audit log 25; invite emails for invite entries on the page, ≤ 25 single reads | Load more: 25 a page |
-| Activity → Requests (managers) | requests 25; members listener N; a request's items when opened: 25 a page | |
+| Activity → Requests (managers) | requests 25; members listener N; a request's items when opened: 25 a page, and their answers' movements (D-121): one `__name__ in` query per page, ≤ 25 reads | |
 | Members (managers) | members listener N; pending invites listener N; usage document 1 | |
 | Settings (managers) | company document listener 1 | |
 | Ask to confirm sheet (managers) | members listener N; for a category or location, one `count()` (1) | when opened |

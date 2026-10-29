@@ -170,7 +170,8 @@ export type ConfirmRequestDoc = z.infer<typeof confirmRequestDocSchema>;
 /**
  * companies/{cid}/confirmRequests/{requestId}/requestItems/{itemId} — one per item asked about. The
  * answer's fields are snapshots (who, when, the quantity confirmed or counted), so the Requests
- * view reads neither members nor movements; `movementId` points to the answer's movement.
+ * view reads no members; `movementId` points to the answer's movement, which it reads for what
+ * the answer did and its note (D-121).
  */
 export const confirmRequestItemDocSchema = z
   .strictObject({

@@ -7,7 +7,7 @@ import { itemsToConfirmText } from '../confirm/member-lines';
  * What the header's bell can point to (D-118). Each kind says its count in words and where it
  * leads; Phase 6 purchase requests and Phase 9 notifications join here as more kinds.
  */
-export type BellKind = 'toConfirm' | 'openRequests';
+export type BellKind = 'toConfirm' | 'openRequests' | 'requestAnswers';
 
 export interface BellEntry {
   kind: BellKind;
@@ -21,16 +21,24 @@ export interface BellEntry {
 export const openRequestsText = (n: number) =>
   `${String(n)} open ${n === 1 ? 'request' : 'requests'}`;
 
+/** "1 request with new answers", "2 requests with new answers" (D-121). */
+export const requestAnswersText = (n: number) =>
+  `${String(n)} ${n === 1 ? 'request' : 'requests'} with new answers`;
+
 const KINDS: Record<BellKind, { text: (n: number) => string; href: (c: CompanyId) => string }> = {
   toConfirm: { text: itemsToConfirmText, href: (c) => companyHref(c, 'toConfirm') },
   openRequests: {
     text: openRequestsText,
     href: (c) => companyHref(c, 'activity', { view: 'requests' }),
   },
+  requestAnswers: {
+    text: requestAnswersText,
+    href: (c) => companyHref(c, 'activity', { view: 'requests' }),
+  },
 };
 
 /** The order entries are listed in: the person's own to-confirm first. */
-const ORDER: readonly BellKind[] = ['toConfirm', 'openRequests'];
+const ORDER: readonly BellKind[] = ['toConfirm', 'openRequests', 'requestAnswers'];
 
 /** The entries with something to act on; a count unknown (null) or 0 is left out. */
 export function bellEntries(

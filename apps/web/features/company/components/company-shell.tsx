@@ -121,7 +121,7 @@ export function CompanyShell({ children }: { children: ReactNode }) {
             {user === null ? null : (
               <div className="flex items-center gap-1">
                 <NotificationBell companyId={companyId} />
-                <AccountMenu user={user} companies={companies} />
+                <AccountMenu user={user} />
               </div>
             )}
           </header>

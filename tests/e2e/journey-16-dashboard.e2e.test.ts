@@ -196,7 +196,8 @@ describe.each(Object.entries(DEVICES))(
       await manager.reload();
       const active = card(manager, '4 Active items');
       await active.waitFor();
-      for (const label of ['2 Low-stock items', '2 Out-of-stock items', '2 Items to confirm']) {
+      // Black ink is at 0 with a minimum: it counts only as out of stock (D-121).
+      for (const label of ['1 Low-stock item', '2 Out-of-stock items', '2 Items to confirm']) {
         await card(manager, label).waitFor();
       }
       const open = card(manager, /^1 Open request\b/);
@@ -207,7 +208,7 @@ describe.each(Object.entries(DEVICES))(
       // Small squares (D-118): three in a row at every width, about half their old width (at
       // most 96 px on phones, 176 px on desktop).
       const boxes = await Promise.all(
-        ['4 Active items', '2 Low-stock items', '2 Out-of-stock items'].map(
+        ['4 Active items', '1 Low-stock item', '2 Out-of-stock items'].map(
           async (label) =>
             (await card(manager, label).boundingBox()) ?? { x: 0, y: 0, width: 0, height: 1 },
         ),
@@ -220,7 +221,8 @@ describe.each(Object.entries(DEVICES))(
       expect(new Set(boxes.map((box) => box.y)).size).toBe(1);
       // The section heading, renamed (D-118).
       await manager.getByRole('heading', { level: 2, name: 'Inventory check requests' }).waitFor();
-      // The low-stock list (D-117): lowest first, "Out" at 0, See all with the card's number.
+      // The low-stock list (D-117): lowest first, out-of-stock items too, marked Out (D-121),
+      // though the card counts them only as out; See all without a number.
       const low = manager.getByRole('list', { name: 'Low-stock items' });
       expect(await low.getByRole('listitem').allInnerTexts()).toEqual([
         expect.stringMatching(/^Black ink\s+0 each · minimum 3 each\s+Out\s+Update\s+Black ink$/),
@@ -229,7 +231,7 @@ describe.each(Object.entries(DEVICES))(
       for (const row of await low.getByRole('link').all()) {
         expect(await height(row)).toBeGreaterThanOrEqual(44);
       }
-      await manager.getByRole('link', { name: 'See all 2 low-stock items' }).waitFor();
+      await manager.getByRole('link', { name: 'See all low-stock items', exact: true }).waitFor();
       await manager.getByRole('link', { name: 'See all in Activity' }).waitFor();
       await checkAndShoot(manager, 'manager');
       // At 320 px, the narrowest phone: still squares, nothing spills out of a card, nothing
@@ -290,8 +292,9 @@ describe.each(Object.entries(DEVICES))(
         'item=dashLowAAAAAAAAAAAA1',
       );
 
-      // Each card opens its list, with as many rows as it says.
-      await tap(card(manager, '2 Low-stock items'));
+      // Each card opens its list. The Items Low stock list shows out-of-stock items too (Black
+      // ink, marked Out), as the dashboard's list does: 2 rows for the card's 1 (D-121).
+      await tap(card(manager, '1 Low-stock item'));
       await manager.waitForURL(/\/c\/items\/\?show=low&/);
       await manager.getByText('2 items shown').waitFor();
       await manager.goBack();
@@ -330,7 +333,7 @@ describe.each(Object.entries(DEVICES))(
       await checkAndShoot(manager, 'failed');
       await manager.unrouteAll({ behavior: 'ignoreErrors' });
       await tap(retry);
-      await card(manager, '2 Low-stock items').waitFor();
+      await card(manager, '1 Low-stock item').waitFor();
 
       // An employee: the counts and items to confirm; no open requests.
       await employee.goto(dashboard);

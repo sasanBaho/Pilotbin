@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { confirmRequestDocSchema } from '@pilotbin/shared';
+import { confirmRequestDocSchema, stockMovementDocSchema } from '@pilotbin/shared';
 import { doc, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 import type { Browser, BrowserContext, Locator, Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -260,6 +260,75 @@ describe.each(Object.entries(DEVICES))('journey 17 (the bell, D-118) at %s', (na
       .getByRole('status')
       .filter({ hasText: 'Notifications, 3 items to confirm.' })
       .waitFor();
+
+    // An answer with a note (D-121). The manager has looked at Requests on this device, so new
+    // answers count from then: the bell says so, the request shows what was done and the note,
+    // and looking at Requests clears it.
+    await manager.goto(`${site.url}/c/activity/?view=requests&company=${companyId}`);
+    await manager.getByRole('list', { name: 'Requests, newest first' }).waitFor();
+    const MOVE = 'mv_bellAnswerAAAAAAAAA1';
+    const answeredAt = Timestamp.now();
+    await asAdmin(env, async (db) => {
+      await setDoc(
+        doc(db, `companies/${companyId}/stockMovements/${MOVE}`),
+        stockMovementDocSchema.parse({
+          itemId: 'bellItemAAAAAAAAAAA1',
+          itemName: 'Cyan ink',
+          unit: 'each',
+          previousQuantity: 3,
+          newQuantity: 5,
+          delta: 2,
+          source: { type: 'manual' },
+          mode: 'set',
+          performedBy: employeeUid,
+          performedByName: 'Sam Staff',
+          requestId: crypto.randomUUID(),
+          note: 'Two more behind the shelf',
+          confirm: { requestId: 'bellStaffAAAAAAAAAA1' },
+          createdAt: answeredAt,
+        }),
+      );
+      await setDoc(
+        doc(
+          db,
+          `companies/${companyId}/confirmRequests/bellStaffAAAAAAAAAA1/requestItems/bellItemAAAAAAAAAAA1`,
+        ),
+        {
+          itemName: 'Cyan ink',
+          unit: 'each',
+          status: 'answered',
+          movementId: MOVE,
+          answeredBy: employeeUid,
+          answeredByName: 'Sam Staff',
+          answeredAt,
+          answeredQuantity: 5,
+        },
+      );
+      await updateDoc(doc(db, `companies/${companyId}/confirmRequests/bellStaffAAAAAAAAAA1`), {
+        updatedAt: Timestamp.now(),
+      });
+    });
+    await manager.goto(at('catalog'));
+    const answersBell = bellButton(manager);
+    await answersBell.waitFor();
+    expect(await answersBell.getAttribute('aria-label')).toMatch(/1 request with new answers$/);
+    await checkAndShoot(manager, 'answers');
+    await tap(answersBell);
+    await tap(manager.getByRole('menuitem', { name: '1 request with new answers' }));
+    await manager.waitForURL(/\/c\/activity\/\?view=requests&company=/);
+    await manager.getByRole('list', { name: 'Requests, newest first' }).waitFor();
+    // The request the answer belongs to.
+    await manager.goto(
+      `${site.url}/c/activity/?view=requests&request=bellStaffAAAAAAAAAA1&company=${companyId}`,
+    );
+    const answered = manager.getByRole('list', { name: 'Items in this request' });
+    await answered.getByText(/^Updated 3 → 5 each · Sam Staff, /).waitFor();
+    await answered.getByText('Note: Two more behind the shelf').waitFor();
+    await checkAndShoot(manager, 'answer-note');
+    // Looked at: the bell no longer counts it.
+    await manager.goto(at('catalog'));
+    await bellButton(manager).waitFor();
+    expect(await bellButton(manager).getAttribute('aria-label')).not.toMatch(/new answers/);
 
     // The navigation (D-118): each entry its hue; the current page bold, with an edge bar and
     // aria-current, not colour alone.

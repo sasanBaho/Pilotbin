@@ -127,7 +127,13 @@ describe('the stock cards (FR-DASH-01, D-116)', () => {
       await settle();
       const link = screen.getByRole('link', { name: new RegExp(`^${name}`) });
       expect(link.className).toMatch(/\bborder-2\b/);
-      expect(link.className).toContain(`border-box-${accent}-border bg-box-${accent}-bg`);
+      const stock = ['active', 'low', 'out'].includes(accent);
+      // The stock cards (D-121): a 60% edge and neutral ink; the others their accent's text.
+      expect(link.className).toContain(
+        stock
+          ? `border-box-${accent}-border/60 bg-box-${accent}-bg text-box-ink`
+          : `border-box-${accent}-border bg-box-${accent}-bg text-box-${accent}-fg`,
+      );
       const icon = link.querySelector('svg');
       expect(icon?.getAttribute('aria-hidden')).toBe('true');
       expect(icon?.getAttribute('class')).toContain(`text-box-${accent}-icon`);

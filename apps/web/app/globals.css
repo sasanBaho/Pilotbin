@@ -105,6 +105,8 @@
   --color-box-requests-border: #7c3aed;
   --color-box-requests-icon: #6d28d9;
   --color-box-requests-fg: #4c1d95;
+  /* The stock cards' number and words (D-121, owner): a neutral ink on every tint. */
+  --color-box-ink: #444444;
 
   --color-danger: #b91c1c;
   --color-danger-fg: #991b1b;
@@ -220,6 +222,7 @@
     --color-box-requests-border: #a78bfa;
     --color-box-requests-icon: #c4b5fd;
     --color-box-requests-fg: #ede9fe;
+    --color-box-ink: #e2e8f0;
 
     --color-focus-outer: #cbd5e1;
     --color-focus-inner: #0b1220;

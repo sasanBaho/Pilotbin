@@ -1,17 +1,12 @@
 'use client';
 
-import { mayCreateCompany } from '@pilotbin/shared';
 import type { User } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
 
-import { MenuButton, type MenuAction } from '../../../components/ui/menu-button';
+import { MenuButton } from '../../../components/ui/menu-button';
 import { ROUTES } from '../../../lib/routes/app-routes';
 import { signOutUser } from '../../auth/api/auth-client';
 import { clearReferenceNames } from '../../items/queries/reference-names';
-import type { CompanyChoice } from '../queries/use-memberships';
-
-/** Opens the "Create another company" section of the company list (D-105). */
-export const CREATE_COMPANY_HREF = `${ROUTES.companies}?create=1`;
 
 /** Up to two letters: the first of the first two words of the name, else of the email. */
 export function initialsOf(name: string | null, email: string | null): string {
@@ -23,18 +18,11 @@ export function initialsOf(name: string | null, email: string | null): string {
 
 /**
  * The account menu on the navy header (D-105): the person's initials (and, from 640 px, their
- * name) open a small menu with "My companies" and "Create another company" (with at least one
- * company, and only for someone who manages one, D-106; with none, the create form is the page
- * itself) and "Sign out". `companies` is null
- * while the list is loading or couldn't be read: then only Sign out is offered.
+ * name) open a small menu with **Sign out** only (D-121, owner: "My companies" and "Create
+ * another company" are gone; the company list stays reachable from the company name when the
+ * person has two or more companies, and creating another company from that list).
  */
-export function AccountMenu({
-  user,
-  companies,
-}: {
-  user: Pick<User, 'displayName' | 'email'>;
-  companies: readonly CompanyChoice[] | null;
-}) {
+export function AccountMenu({ user }: { user: Pick<User, 'displayName' | 'email'> }) {
   const router = useRouter();
   const name = user.displayName?.trim() || user.email || 'your account';
 
@@ -44,25 +32,17 @@ export function AccountMenu({
     router.replace(ROUTES.login);
   }
 
-  const actions: MenuAction[] = [];
-  if (companies !== null && companies.length > 0) {
-    actions.push({ label: 'My companies', href: ROUTES.companies });
-    // D-106: only someone who manages a company may create another.
-    if (mayCreateCompany(companies.map((company) => company.role))) {
-      actions.push({ label: 'Create another company', href: CREATE_COMPANY_HREF });
-    }
-  }
-  actions.push({
-    label: 'Sign out',
-    onSelect: () => {
-      void signOut();
-    },
-  });
-
   return (
     <MenuButton
       label={`Account: ${name}`}
-      actions={actions}
+      actions={[
+        {
+          label: 'Sign out',
+          onSelect: () => {
+            void signOut();
+          },
+        },
+      ]}
       face={
         <>
           <span
