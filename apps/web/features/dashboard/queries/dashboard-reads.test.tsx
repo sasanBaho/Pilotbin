@@ -167,19 +167,10 @@ describe('the dashboard read budget (D-116)', () => {
     ]);
   });
 
-  it.each(['employee', 'manager'] as const)(
-    'as %s: Restock is three counts on the reports, pending, ordered, overdue (D-126)',
-    async (role) => {
-      await load(role);
-      const restock = fs.reads.filter((r) => r.path === `companies/${C}/purchaseRequests`);
-      expect(restock.map((r) => [r.kind, r.where.map(([f, op]) => `${f} ${op}`)])).toEqual([
-        ['count', ['status ==']],
-        ['count', ['status ==']],
-        ['count', ['status ==', 'overdueFrom <=']],
-      ]);
-      expect(restock.map((r) => r.where[0]?.[2])).toEqual(['pending', 'ordered', 'ordered']);
-    },
-  );
+  it('no restock counts on the dashboard (D-126): the bell reads its own', async () => {
+    await load('manager');
+    expect(fs.reads.filter((r) => r.path.endsWith('/purchaseRequests'))).toEqual([]);
+  });
 
   it('a manager adds one list of the open requests, bounded by the open cap', async () => {
     await load('manager');

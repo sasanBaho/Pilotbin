@@ -100,6 +100,20 @@ export function restockBadge(
     : { kind: 'ordered', text: `Ordered · ${day}` };
 }
 
+/**
+ * The short restock chip of the dashboard's low-stock rows (D-126, owner): "Reported", "On order"
+ * or "Overdue", beside "Low" or "Out", from the item document alone. Null when nothing is open.
+ */
+export function restockChip(
+  item: Pick<ItemDoc, 'procurement'>,
+  nowMs: number,
+): { kind: RestockBadge['kind']; text: 'Reported' | 'On order' | 'Overdue' } | null {
+  const badge = restockBadge(item, nowMs);
+  if (badge === null) return null;
+  const text = { reported: 'Reported', ordered: 'On order', overdue: 'Overdue' } as const;
+  return { kind: badge.kind, text: text[badge.kind] };
+}
+
 /** Why Follow up is off, in words, or null when it is on. */
 export function followUpBlock(
   availability: FollowUpAvailability,

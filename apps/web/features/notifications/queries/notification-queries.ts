@@ -33,8 +33,8 @@ export const notificationsApi = {
  * the two to-confirm sums (shared with the banner and the dashboard, which no longer read their
  * own), a manager's open-requests count (except on Home, where the dashboard's own list gives
  * it), and a manager's count of requests with new answers (none until a first look has been
- * recorded on this device), and a manager's pending low-stock reports and overdue orders (D-126;
- * not on Home, whose Restock section counts them). The same again whenever the page comes back
+ * recorded on this device), and a manager's pending low-stock reports and overdue orders (D-126,
+ * on every page, Home too). The same again whenever the page comes back
  * into view.
  */
 export const BELL_QUERIES = { employee: 2, manager: 6 } as const;

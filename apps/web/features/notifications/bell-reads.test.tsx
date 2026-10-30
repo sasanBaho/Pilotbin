@@ -7,8 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * The bell's read budget (D-118, DATABASE_SCHEMA §7.1): the real shell and pages over a Firestore
  * recorder. The shell reads the two to-confirm sums once for the page (the banner and the
  * dashboard share them) and a manager's one `count()` of the open requests, except on Home, whose
- * own list gives that number; and a manager's two restock counts (D-126), except on Home, whose
- * Restock section shares them. So: Home costs what the dashboard always did, a page with the
+ * own list gives that number; and a manager's two restock counts (D-126), on every page. So: Home
+ * costs what the dashboard always did plus a manager's answers and restock counts, a page with the
  * banner adds at most the managers' counts, and any other page the bell's own queries, no more.
  */
 interface Recorded {
@@ -212,18 +212,18 @@ describe('the bell read budget (D-118)', () => {
   );
 
   it.each(['employee', 'manager'] as const)(
-    'as %s on Home: what the dashboard always read, and for a manager the answers count',
+    'as %s on Home: what the dashboard always read, and for a manager the answers and restock counts',
     async (role) => {
       fs.listed = [openRequest, openRequest];
       await load(role, '/c/dashboard/', <DashboardView />);
       // The open requests come from the dashboard's own list; the answers count is extra (D-121).
-      expect(fs.reads).toHaveLength(DASHBOARD_QUERIES[role] + (role === 'manager' ? 1 : 0));
+      expect(fs.reads).toHaveLength(DASHBOARD_QUERIES[role] + (role === 'manager' ? 3 : 0));
       expect(summed()).toHaveLength(2);
       expect(counted().map((r) => r.where[0]?.[0])).toEqual(
         role === 'manager' ? ['updatedAt'] : [],
       );
-      // Restock (D-126): the dashboard's three counts only; the bell shares two (+0 on Home).
-      expect(restockCounted()).toHaveLength(3);
+      // Restock (D-126): the dashboard has none; a manager's bell reads its two, on Home too.
+      expect(restockCounted()).toHaveLength(role === 'manager' ? 2 : 0);
       const bell = within(screen.getByRole('banner')).queryByRole('button', {
         name: /^Notifications/,
       });

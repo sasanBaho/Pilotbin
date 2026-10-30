@@ -35,9 +35,10 @@ export const ordersOverdueText = (n: number) =>
   `${String(n)} ${n === 1 ? 'order' : 'orders'} overdue`;
 
 /**
- * Where the restock lines lead until Items → Restock exists (slice 4): Home's Restock section.
+ * Where the restock lines lead until Items → Restock exists (slice 4): Items, whose rows show
+ * each item's restock badge.
  */
-const restockHref = (c: CompanyId) => `${companyHref(c, 'dashboard')}#dashboard-restock`;
+const restockHref = (c: CompanyId) => companyHref(c, 'items');
 
 const KINDS: Record<BellKind, { text: (n: number) => string; href: (c: CompanyId) => string }> = {
   toConfirm: { text: itemsToConfirmText, href: (c) => companyHref(c, 'toConfirm') },

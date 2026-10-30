@@ -310,8 +310,6 @@ describe('headings', () => {
     await settle();
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'Stock',
-      // Restock (D-126), every member.
-      'Restock',
       'Low stock',
       // Renamed (D-118).
       'Inventory check requests',
@@ -325,21 +323,54 @@ describe('headings', () => {
 });
 
 describe('Restock on the dashboard (D-126)', () => {
-  it.each(['employee', 'manager'] as const)(
-    '%s: Reported, On order and Overdue, each its number and words (not links until Items → Restock)',
-    async (role) => {
-      const { container } = renderView(role);
-      await settle();
-      const section = screen.getByRole('region', { name: 'Restock' });
-      expect(
-        within(section)
-          .getAllByRole('listitem')
-          .map((li) => li.textContent),
-      ).toEqual(['2 Reported', '1 On order', '0 Overdue']);
-      expect(within(section).queryAllByRole('link')).toEqual([]);
-      await expectNoAxeViolations(container);
-    },
-  );
+  it('no Restock section: the dashboard counts nothing of its own for restocking', async () => {
+    renderView('manager');
+    await settle();
+    expect(screen.queryByRole('region', { name: 'Restock' })).toBeNull();
+  });
+
+  it('a low row shows its restock state beside Low or Out, the same size, with an icon', async () => {
+    const day = 86_400_000;
+    const ordered = (overdueMs: number) => ({
+      state: 'ordered' as const,
+      requestId: 'reqAAAAAAAAAAAAAAAA1',
+      orderedAt: ts(1),
+      expectedArrivalDate: '2026-11-05',
+      overdueFrom: ts(overdueMs),
+    });
+    api.lowStockList.mockResolvedValue([
+      listed(TAPE, { name: 'Tape', quantity: 0, procurement: ordered(Date.now() - day) }),
+      listed(INK, { name: 'Cyan ink', procurement: ordered(Date.now() + day) }),
+      listed('glueAAAAAAAAAAAAAAA1', {
+        name: 'Glue',
+        procurement: { state: 'reported', requestId: 'reqAAAAAAAAAAAAAAAA2', reportedAt: ts(1) },
+      }),
+      listed('padsAAAAAAAAAAAAAAA1', { name: 'Pads' }),
+    ]);
+    const { container } = renderView('employee');
+    await settle();
+    const rows = within(lowList()).getAllByRole('listitem');
+    const chips = (row: HTMLElement) =>
+      within(row)
+        .getAllByText(/^(Low|Out|Reported|On order|Overdue)$/)
+        .map((chip) => chip.closest('span.rounded-full') as HTMLElement);
+    expect(rows.map((row) => chips(row).map((chip) => chip.textContent))).toEqual([
+      ['Out', 'Overdue'],
+      ['Low', 'On order'],
+      ['Low', 'Reported'],
+      ['Low'],
+    ]);
+    for (const row of rows.slice(0, 3)) {
+      const [state, restock] = chips(row);
+      // The same size: the same box classes as "Low" and "Out", only the hue differs.
+      const size = (el: HTMLElement | undefined) =>
+        el?.className.split(' ').filter((c) => /^(px-|py-|text-xs|leading-|rounded-full)/.test(c));
+      expect(size(restock)).toEqual(size(state));
+      // A decorative icon, hidden from screen readers.
+      expect(restock?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    }
+    await expectNoAxeViolations(container);
+  });
 
   it('a low row: "⋯" beside Update with Report low stock, which opens the sheet for that item', async () => {
     renderView('employee');

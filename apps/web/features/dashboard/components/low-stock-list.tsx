@@ -1,21 +1,30 @@
 'use client';
 
 import { formatQuantity, type CompanyId } from '@pilotbin/shared';
-import { TrendingDown } from 'lucide-react';
+import { AlarmClock, ClipboardList, TrendingDown, Truck } from 'lucide-react';
 import Link from 'next/link';
 import { useId } from 'react';
 
-import { PlusMinusIcon } from '../../../components/ui/icons';
+import { Icon, PlusMinusIcon, type LucideIcon } from '../../../components/ui/icons';
 import { MenuButton, type MenuAction } from '../../../components/ui/menu-button';
-import { RestockBadgeView } from '../../restock/components/restock-badge';
-import { restockBadge } from '../../restock/restock-messages';
+import { restockChip } from '../../restock/restock-messages';
 import { companyHref } from '../../../lib/routes/company-href';
 import type { ListedItem } from '../../items/queries/item-pages';
 import { STOCK_MESSAGES } from '../../items/stock-adjust';
 import type { CardState } from '../queries/use-card-value';
-import { SectionHeading, StatusChip } from './accents';
+import { SectionHeading, StatusChip, type Accent } from './accents';
 import { CARD_MESSAGES } from './dashboard-card';
 import { useReadOnlyText } from '../../company/entitlement-context';
+
+/**
+ * The restock chip's accent and icon (D-126): each state its own hue and a decorative icon
+ * (a clipboard, a truck, an alarm clock); the words say it.
+ */
+const CHIP: Record<'reported' | 'ordered' | 'overdue', { accent: Accent; icon: LucideIcon }> = {
+  reported: { accent: 'requests', icon: ClipboardList },
+  ordered: { accent: 'confirm', icon: Truck },
+  overdue: { accent: 'out', icon: AlarmClock },
+};
 
 export const LOW_LIST_MESSAGES = {
   empty: 'Nothing is low right now.',
@@ -29,8 +38,9 @@ export const LOW_LIST_MESSAGES = {
  * else "Low" (D-118); beside
  * it "+ / − Update" (D-119) opens the Update dialog for any member, off in a read-only company with why. "See
  * all" opens Items → Low stock (no number since D-121: the card counts in-stock low items only,
- * this list and that one show out-of-stock items too, marked Out). Restock (D-126): each row has
- * its restock badge, and a "⋯" beside Update with Report low stock, or Follow up while reported.
+ * this list and that one show out-of-stock items too, marked Out). Restock (D-126): beside "Low"
+ * or "Out", a chip of the same size says "Reported", "On order" or "Overdue" when one applies, and
+ * a "⋯" beside Update has Report low stock, or Follow up while reported.
  */
 export function LowStockList({
   companyId,
@@ -129,7 +139,7 @@ function LowRow({
   restock: MenuAction | null;
 }) {
   const { item } = listed;
-  const badge = restockBadge(item, Date.now());
+  const restockState = restockChip(item, Date.now());
   const amount = (n: number) => `${formatQuantity(n, item.precision)} ${item.unit}`;
   const out = item.quantity <= 0;
   return (
@@ -150,7 +160,16 @@ function LowRow({
           ) : (
             <StatusChip accent="low">Low</StatusChip>
           )}
-          {badge === null ? null : <RestockBadgeView badge={badge} />}
+          {restockState === null ? null : (
+            <StatusChip accent={CHIP[restockState.kind].accent}>
+              <Icon
+                icon={CHIP[restockState.kind].icon}
+                className="mr-1 size-3 flex-none"
+                strokeWidth={2.4}
+              />
+              {restockState.text}
+            </StatusChip>
+          )}
         </span>
       </Link>
       <button

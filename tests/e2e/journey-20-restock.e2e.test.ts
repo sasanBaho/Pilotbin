@@ -185,8 +185,13 @@ describe.each(Object.entries(DEVICES))('journey 20 (restock, D-126) at %s', (nam
   const card = (page: Page) => page.getByRole('region', { name: 'Restock' });
   const sheet = (page: Page) => page.getByRole('dialog', { name: /^Report low stock: / });
   const bell = (page: Page) => page.getByRole('banner').locator('[aria-label^="Notifications"]');
-  const restockCard = (page: Page, words: string) =>
-    page.getByRole('region', { name: 'Restock' }).getByRole('listitem').filter({ hasText: words });
+  /** A low-stock row's chips on the dashboard ("Low", then its restock state). */
+  const lowChips = (page: Page, item: string) =>
+    page
+      .getByRole('list', { name: 'Low-stock items' })
+      .getByRole('listitem')
+      .filter({ hasText: item })
+      .locator('span.rounded-full');
 
   it('report from three places, a second refused with a pointer, follow up, withdraw, the bell, read-only', async () => {
     const manager = await newPage();
@@ -252,8 +257,15 @@ describe.each(Object.entries(DEVICES))('journey 20 (restock, D-126) at %s', (nam
     await tap(employee.getByRole('menuitem', { name: 'Report low stock' }));
     await tap(sheet(employee).getByRole('button', { name: 'Report' }));
     await employee.getByText('Reported “A4 paper”. The managers can see it now.').waitFor();
-    await restockCard(employee, 'Reported').filter({ hasText: '3' }).waitFor();
-    await restockCard(employee, 'On order').filter({ hasText: '1' }).waitFor();
+    // No Restock section (owner); each low row shows its state beside "Low", the same size.
+    expect(await employee.getByRole('region', { name: 'Restock' }).count()).toBe(0);
+    await lowChips(employee, 'A4 paper').filter({ hasText: 'Reported' }).waitFor();
+    expect(await lowChips(employee, 'A4 paper').allInnerTexts()).toEqual(['Low', 'Reported']);
+    expect(await lowChips(employee, 'Glue sticks').allInnerTexts()).toEqual(['Low', 'On order']);
+    const [lowBox, stateBox] = await Promise.all(
+      [0, 1].map((i) => lowChips(employee, 'A4 paper').nth(i).boundingBox()),
+    );
+    expect(Math.abs((lowBox?.height ?? 0) - (stateBox?.height ?? -9))).toBeLessThanOrEqual(1);
     await checkAndShoot(employee, 'dashboard');
     // The employee's bell has no restock line (and nothing else to do): no bell.
     expect(await bell(employee).count()).toBe(0);
@@ -318,6 +330,10 @@ describe.each(Object.entries(DEVICES))('journey 20 (restock, D-126) at %s', (nam
       .getByText(/^Overdue · was due /)
       .waitFor();
     await checkAndShoot(employee, 'card-overdue');
+    await employee.goto(at('dashboard'));
+    await lowChips(employee, 'Glue sticks').filter({ hasText: 'Overdue' }).waitFor();
+    expect(await lowChips(employee, 'Glue sticks').allInnerTexts()).toEqual(['Low', 'Overdue']);
+    await checkAndShoot(employee, 'dashboard-overdue');
     await manager.goto(at('catalog'));
     await bell(manager).waitFor();
     expect(await bell(manager).getAttribute('aria-label')).toBe(

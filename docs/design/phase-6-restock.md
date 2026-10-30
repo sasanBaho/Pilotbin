@@ -461,8 +461,9 @@ It reads the open request (1 read) only when `procurement.requestId` is set.
 Reached from the dashboard's Restock cards, the bell, every badge, and a link on the Items page
 header ("Restock").
 
-**Dashboard: a new "Restock" section.** Three cards in the same compact row as Stock (D-124):
-**Reported**, **On order**, **Overdue**. Every member sees them, and each links to its tab.
+**Dashboard: no Restock section** (owner, 2026-10-29, D-126). Instead, each row of the low-stock
+list has a chip the same size as "Low" or "Out", beside it: **Reported**, **On order** or
+**Overdue**, each with an icon. The managers' bell keeps its two lines.
 
 **The archive confirmation** says "Its low-stock report will be cancelled." when the item has a
 pending one; on an item on order, Archive explains "This item is on order. Receive or cancel the
@@ -478,9 +479,8 @@ Owner's answer:
 - **Managers:** "N low-stock reports" (pending; `count()`, 1 read) and "N orders overdue" (the
   overdue count, 1 read). Both link to Items → Restock.
 - **Employees get no restock line.**
-- **Home** shares the dashboard's counts (+0).
-- **Cost on pages other than Home:** managers +2 (`BELL_QUERIES` for managers 4 → 6), employees +0
-  (2).
+- **Cost:** managers +2 on every page, Home too (`BELL_QUERIES` for managers 4 → 6; the dashboard
+  has no restock counts to share, D-126); employees +0 (2).
 - **Reporters' own updates** ("your report was ordered") wait for Phase 9's events.
 
 ## 13. Events for Phase 9
@@ -632,7 +632,7 @@ and screenshots at 390 and 1280 px in light and dark).
 |---|---|---|
 | **1. Server foundations (built)** | Shared: schemas (request, history, order, procurement, inputs), the status machine, `followUpAvailability`, `overdueFrom` and the arrival range, the event and audit types, the registry, the seven rate-limit keys. Rules, the 3 indexes and the exemptions. Callables `reportLowStock`, `sendFollowUp`, `cancelPurchaseRequest` (pending), `rejectPurchaseRequest`; the archive split; `updateItem` keeping `procurement`; error details. Batteries, the shared throttle, races (10 reports, follow-ups, archive against report, withdraw against Don't order). `cloud-check-restock` (9 check lines). | **3 days** |
 | **2. Ordering and receiving on the server (built)** | `markOrdered` (one or many, orders, the item-without-report case), `updateExpectedArrival` (≤ 10), `receiveItem` (delivery movement, usage, partial/complete, ≤ 20, `expectedQuantity`, the low-stock event), cancelling an order; `correctMovement` refusing deliveries. Concurrency: parallel receives, receive versus adjust, double mark-ordered, archive races with orders; the integrity and usage suites with deliveries mixed in. | **3 days** |
-| **3. Report screens (built, D-126)** | The Report sheet from the item page, the row "⋯" menu and the dashboard list; badges on rows, the item page and the dashboard list; the restock card (Reported state, Follow up with "available from", Withdraw); the dashboard's Restock section; the managers' bell lines; the archive confirmation; read-only wording; the follow-up setting's label and helper; E2E for reporting and follow-up. | **3 days** |
+| **3. Report screens (built, D-126)** | The Report sheet from the item page, the row "⋯" menu and the dashboard list; badges on rows, the item page and the dashboard list; the restock card (Reported state, Follow up with "available from", Withdraw); the low-stock rows' restock chips (no dashboard Restock section, owner); the managers' bell lines; the archive confirmation; read-only wording; the follow-up setting's label and helper; E2E for reporting and follow-up. | **3 days** |
 | **4. Manager and receiving screens** | Items → Restock (three tabs, select mode, Mark as ordered sheet, Don't order, Change arrival date, Cancel order); Receive delivery; the Update dialog's required "Is this the order arriving?"; no Correct button on deliveries; Activity wording; E2E journey 4 end to end (report → follow up → order → partial → complete) at 390 and 1280 px. | **4 days** |
 
 About **13 working days** in all, including the review rounds the earlier slices needed.
