@@ -62,7 +62,7 @@ interface Task {
 }
 
 /**
- * To do (D-126, carrying D-116/D-118's inventory checks): what needs the person now, most urgent
+ * To do (D-127, carrying D-116/D-118's inventory checks): what needs the person now, most urgent
  * first. Out-of-stock items, items to confirm (every member), open requests with the soonest due
  * date (managers), and low-stock items. A row shows only when there is something to do; each
  * loads and fails on its own, quietly, with Try again. A change in the items to confirm or the

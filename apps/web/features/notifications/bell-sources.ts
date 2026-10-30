@@ -5,9 +5,10 @@ import { itemsToConfirmText } from '../confirm/member-lines';
 
 /**
  * What the header's bell can point to (D-118). Each kind says its count in words and where it
- * leads; Phase 6 purchase requests and Phase 9 notifications join here as more kinds.
+ * leads; managers' restock lines joined in Phase 6 (D-126), Phase 9 notifications join later.
  */
-export type BellKind = 'toConfirm' | 'openRequests' | 'requestAnswers';
+export type BellKind =
+  'toConfirm' | 'openRequests' | 'requestAnswers' | 'lowStockReports' | 'ordersOverdue';
 
 export interface BellEntry {
   kind: BellKind;
@@ -25,6 +26,20 @@ export const openRequestsText = (n: number) =>
 export const requestAnswersText = (n: number) =>
   `${String(n)} ${n === 1 ? 'request' : 'requests'} with new answers`;
 
+/** "1 low-stock report", "3 low-stock reports" (managers, D-126). */
+export const lowStockReportsText = (n: number) =>
+  `${String(n)} low-stock ${n === 1 ? 'report' : 'reports'}`;
+
+/** "1 order overdue", "2 orders overdue" (managers, D-126). */
+export const ordersOverdueText = (n: number) =>
+  `${String(n)} ${n === 1 ? 'order' : 'orders'} overdue`;
+
+/**
+ * Where the restock lines lead until Items → Restock exists (slice 4): Items, whose rows show
+ * each item's restock badge.
+ */
+const restockHref = (c: CompanyId) => companyHref(c, 'items');
+
 const KINDS: Record<BellKind, { text: (n: number) => string; href: (c: CompanyId) => string }> = {
   toConfirm: { text: itemsToConfirmText, href: (c) => companyHref(c, 'toConfirm') },
   openRequests: {
@@ -35,10 +50,18 @@ const KINDS: Record<BellKind, { text: (n: number) => string; href: (c: CompanyId
     text: requestAnswersText,
     href: (c) => companyHref(c, 'activity', { view: 'requests' }),
   },
+  lowStockReports: { text: lowStockReportsText, href: restockHref },
+  ordersOverdue: { text: ordersOverdueText, href: restockHref },
 };
 
 /** The order entries are listed in: the person's own to-confirm first. */
-const ORDER: readonly BellKind[] = ['toConfirm', 'openRequests', 'requestAnswers'];
+const ORDER: readonly BellKind[] = [
+  'toConfirm',
+  'openRequests',
+  'requestAnswers',
+  'lowStockReports',
+  'ordersOverdue',
+];
 
 /** The entries with something to act on; a count unknown (null) or 0 is left out. */
 export function bellEntries(

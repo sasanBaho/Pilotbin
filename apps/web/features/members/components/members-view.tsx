@@ -552,12 +552,7 @@ function InviteSection({
               <p className="text-sm text-fg-muted">You may be asked to confirm your password.</p>
             ) : null}
           </fieldset>
-          <Button
-            type="submit"
-            variant="attention"
-            busy={busy}
-            disabled={!canWrite || limitReached}
-          >
+          <Button type="submit" variant="add" busy={busy} disabled={!canWrite || limitReached}>
             {busy ? 'Creating link…' : 'Create invite link'}
           </Button>
         </form>

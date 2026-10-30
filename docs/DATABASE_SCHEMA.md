@@ -444,9 +444,9 @@ One load of `/c/dashboard/` (D-116, D-117). The page reads again, at the same co
 | **The page** | employee | 7 queries | **7 to 25** for a company under 1,000 items |
 | | manager | 8 queries | **8 to 125** under 1,000 items (the open requests up to 100) |
 
-After a save from the low-stock list's ± Update, the list, the three counts and recent activity are read again (5 queries); a conflict in the dialog reads the item once.
+After a save from the low-stock list's ± Update, the list, the three counts and recent activity are read again (5 queries); a conflict in the dialog reads the item once. After a report or a follow-up from the list's "⋯" (D-126), the list is read again (1 query). The rows' restock chips come from the item documents (no read); the dashboard has no restock counts (owner, D-126).
 
-Since D-118 the two to-confirm sums above are read by the shell (for the bell) and shared with the page, and the bell's open-requests number on Home is this list's: the bell adds **nothing** to Home's load, which stays 7 and 8 queries.
+Since D-118 the two to-confirm sums above are read by the shell (for the bell) and shared with the page, and the bell's open-requests number on Home is this list's: the bell adds **nothing** to Home's load for these, which stays 7 and 8 queries; a manager's bell adds its requests-with-new-answers count and its two restock counts (D-126) on Home as on any page.
 
 **The bell (D-118), on every other page:** the shell reads the two to-confirm sums (2 aggregations, every member) and, for a manager, one `count()` of `confirmRequests` `status=='open'` (automatic single-field index; about 1 read, at least 1). The banner on Items and Activity uses the shell's sums, so those pages add only the managers' count. Per page load: Home +0; Items and Activity +0 (employee) or +1 (manager); any other page +2 (employee) or +3 (manager). **Since D-121 a manager's bell also counts the requests updated since they last opened Requests on this device:** one more `count()` of `confirmRequests` `updatedAt > since` (automatic index; about 1 read) on every page, Home included (none the first time on a device). The same again when the page comes back into view. `BELL_QUERIES` (2 and 4) is held by `apps/web/features/notifications/bell-reads.test.tsx`, which runs the real shell and pages over a recording Firestore.
 
@@ -464,7 +464,7 @@ For the Firebase usage check: what one load of each screen reads, from the code.
 | Onboarding | 0 client reads; `createCompany` (*est.* 10–15 server reads in its transaction) | once |
 | Invite (`/invite/`) | 0 client reads; the invite callables (*est.* 3–5 server reads each) | |
 | Entitlement checks (every company-scoped callable, D-120) | the company document as well as the subscription: +1 read per check, so +2 per write callable (wrapper and transaction), +1 per `getEntitlement` | server-side reads |
-| The bell (every `/c/…` page, D-118, D-121) | the two to-confirm sums 2 (shared with the banner and the dashboard); managers + open-requests `count()` 1, except on Home, + requests-with-new-answers `count()` 1 | Home +0 / +1 (manager); Items and Activity +0 / +2 (manager); other pages +2 / +4 (manager); §7.1 |
+| The bell (every `/c/…` page, D-118, D-121, D-126) | the two to-confirm sums 2 (shared with the banner and the dashboard); managers + open-requests `count()` 1, except on Home, + requests-with-new-answers `count()` 1, + pending low-stock reports and overdue orders `count()`s 2, on every page (D-126) | Home +0 / +3 (manager); Items and Activity +0 / +4 (manager); other pages +2 / +6 (manager); §7.1 |
 | Dashboard | employee 7 to 25, manager 8 to 125 (§7.1) | + rules `get()` per query (*est.*); a save from the low-stock list re-reads 5 queries |
 | Items | one page: 25 (a search 50); names copy: categories, suppliers, locations, N each (≤ 500 each), once per session per company; the banner's two sums: the shell's (the bell's), not read again | Load more: 25 (50) a page, at most 8 pages |
 | Items → To confirm | two lists of open requests, one per key, N each (≤ 100 each); a request's items when opened: 25 a page | |

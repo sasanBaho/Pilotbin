@@ -5,7 +5,7 @@ import { Icon } from './icons';
 import { LogoTile } from './logo';
 
 /**
- * The logo on the chrome (D-126): the Block P mark in its tangerine tile, the name, and the company. With
+ * The logo on the chrome (D-127): the Block P mark in its tangerine tile, the name, and the company. With
  * `switchHref` (two or more companies, D-105) the company name is itself the link to the company
  * list, with a chevron; with one company it is plain text.
  */
@@ -48,7 +48,7 @@ export function BrandMark({
 /**
  * Single-column page used by the home, sign-in and onboarding screens: the white chrome with the
  * logo (and optional account actions), then a white card on the page background. Full width on
- * phones; a centred card from 640 px (D-126).
+ * phones; a centred card from 640 px (D-127).
  */
 export function PageFrame({
   title,

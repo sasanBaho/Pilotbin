@@ -29,6 +29,9 @@ export interface Notifications {
   requestAnswers: CardState<number> | null;
   /** Activity → Requests is on show: answers so far are seen, on this device. */
   markRequestsSeen: () => void;
+  /** A manager's pending low-stock reports and overdue orders (D-126; null for employees). */
+  lowStockReports: CardState<number> | null;
+  ordersOverdue: CardState<number> | null;
 }
 
 const NotificationsContext = createContext<Notifications | null>(null);
@@ -43,6 +46,8 @@ export function useNotifications(): Notifications | null {
  * comes back into view: the to-confirm sums for every member (the banner and the dashboard use
  * these, never reading their own), and for managers one `count()` of the open requests, except
  * where the page already lists them (`openRequestsFromPage`, Home), which reports its number.
+ * Managers' restock lines (D-126): the pending reports' and the overdue orders' `count()`s, on
+ * every page.
  */
 export function NotificationsProvider({
   companyId,
@@ -99,9 +104,29 @@ export function NotificationsProvider({
       ? { status: 'ready', value: 0 }
       : answers.state;
 
+  // Restock (D-126): managers only, on every page (the dashboard has no counts of its own).
+  const reports = useCardValue(
+    useCallback(() => notificationsApi.restockCount(companyId, 'pending'), [companyId]),
+    isManager,
+  );
+  const overdue = useCardValue(
+    useCallback(() => notificationsApi.restockCount(companyId, 'overdue'), [companyId]),
+    isManager,
+  );
+  const lowStockReports = isManager ? reports.state : null;
+  const ordersOverdue = isManager ? overdue.state : null;
+
   const value = useMemo(
-    () => ({ toConfirm, openRequests, reportOpenRequests, requestAnswers, markRequestsSeen }),
-    [toConfirm, openRequests, requestAnswers, markRequestsSeen],
+    () => ({
+      toConfirm,
+      openRequests,
+      reportOpenRequests,
+      requestAnswers,
+      markRequestsSeen,
+      lowStockReports,
+      ordersOverdue,
+    }),
+    [toConfirm, openRequests, requestAnswers, markRequestsSeen, lowStockReports, ordersOverdue],
   );
   return <NotificationsContext value={value}>{children}</NotificationsContext>;
 }

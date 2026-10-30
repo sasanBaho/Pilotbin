@@ -10,7 +10,11 @@ import { Icon } from '../../../components/ui/icons';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useAuth } from '../../auth/auth-provider';
 import { useActiveCompany } from '../../company/company-context';
-import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
+import {
+  useCompanyEntitlement,
+  useReadOnlyText,
+  writesAllowed,
+} from '../../company/entitlement-context';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { useNotifications } from '../../notifications/notifications-context';
 import { StockSavedNotice } from './stock-saved-notice';
@@ -20,6 +24,7 @@ import type { ListedItem } from '../../items/queries/item-pages';
 import { resultNotice } from '../../items/stock-adjust';
 import { dashboardApi } from '../queries/dashboard-queries';
 import { useCardValue } from '../queries/use-card-value';
+import { RestockNoticeView, restockMenuAction, useRestockFlow } from '../../restock/restock-flow';
 import { LowStockList } from './low-stock-list';
 import { DASHBOARD_MESSAGES, OverviewCard } from './overview-card';
 import { RecentActivity } from './recent-activity';
@@ -37,7 +42,9 @@ export const ANNOUNCE_GATHER_MS = 400;
  * `count()` and a link to that Items list) beside To do (out of stock, items to confirm, a
  * manager's open requests, low stock). Under them the 10 lowest low items with "+ / − Update"
  * (D-117, D-119) and recent activity. Each part loads, fails and retries on its own; all read
- * again when the page comes back into view.
+ * again when the page comes back into view. Restock (D-126): Running low's rows show their
+ * restock state (Reported, On order, Overdue) and have Report low stock or Follow up beside
+ * Update; no counts of their own.
  */
 export function DashboardView() {
   const { companyId, role } = useActiveCompany();
@@ -101,6 +108,16 @@ export function DashboardView() {
   const empty = active.state.status === 'ready' && active.state.value === 0 && canWrite;
   const todo = { companyId, isManager, timeZone, out, low, toConfirm, open };
 
+  const readOnly = useReadOnlyText();
+  const restock = useRestockFlow({
+    companyId,
+    timeZone,
+    onChanged: () => {
+      lowList.reload();
+    },
+    onEntitlementChange: refresh,
+  });
+
   return (
     // pb-24: room on phones for the round Add item button (as on Items).
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 pb-24 lg:gap-8 lg:pb-0">
@@ -142,6 +159,9 @@ export function DashboardView() {
       </div>
 
       <StockSavedNotice text={saved} />
+      {restock.notice === null ? null : (
+        <RestockNoticeView companyId={companyId} notice={restock.notice} />
+      )}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-5">
         <LowStockList
           companyId={companyId}
@@ -150,8 +170,24 @@ export function DashboardView() {
           canWrite={canWrite}
           onUpdate={(listed) => {
             setSaved('');
+            restock.clearNotice();
             setUpdating(listed);
           }}
+          restockAction={(listed) =>
+            restockMenuAction({
+              listed,
+              canWrite,
+              readOnly,
+              onReport: () => {
+                setSaved('');
+                restock.report(listed);
+              },
+              onFollowUp: () => {
+                setSaved('');
+                void restock.followUp(listed);
+              },
+            })
+          }
         />
         <RecentActivity
           companyId={companyId}
@@ -161,6 +197,8 @@ export function DashboardView() {
           timeZone={timeZone}
         />
       </div>
+
+      {restock.sheet}
 
       <UpdateStockDialog
         companyId={companyId}

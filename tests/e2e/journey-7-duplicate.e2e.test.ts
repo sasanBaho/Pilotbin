@@ -181,8 +181,11 @@ describe.each(Object.entries(VIEWPORTS))('journey 7 (duplicate, D-098) on %s', (
     await page.keyboard.press('Enter');
     const duplicate = page.getByRole('menuitem', { name: 'Duplicate' });
     await duplicate.waitFor();
-    // A manager's menu opens on Ask to confirm (D-111); the arrow moves to Duplicate.
+    // A manager's menu opens on Ask to confirm (D-111); the arrow moves past Report low stock
+    // (D-126) to Duplicate.
     await page.locator('[role="menuitem"]:focus', { hasText: 'Ask to confirm' }).waitFor();
+    await page.keyboard.press('ArrowDown');
+    await page.locator('[role="menuitem"]:focus', { hasText: 'Report low stock' }).waitFor();
     await page.keyboard.press('ArrowDown');
     await page.locator('[role="menuitem"]:focus', { hasText: 'Duplicate' }).waitFor();
     expect(await more.getAttribute('aria-expanded')).toBe('true');

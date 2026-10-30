@@ -282,9 +282,15 @@ function StockSection({
 // Follow-up timing ----------------------------------------------------------------------------
 
 const FOLLOW_UP_LABELS: Record<FollowUpField, string> = {
-  minDaysBeforeFirst: 'Days before the first follow-up',
+  minDaysBeforeFirst: 'Wait before allowing a follow-up (days)',
   minDaysBetween: 'Days between follow-ups',
-  maxPerRequest: 'Follow-ups per request, at most',
+  maxPerRequest: 'Follow-ups per report, at most',
+};
+
+/** Said under a field, before its range (D-126). */
+const FOLLOW_UP_HELP: Partial<Record<FollowUpField, string>> = {
+  minDaysBeforeFirst:
+    'If a low-stock report has had no answer after this many days, any member can send a reminder to the managers.',
 };
 
 function describeFollowUp(values: SectionValues['followUp']): string[] {
@@ -317,7 +323,7 @@ function FollowUpSection({
       <SectionFrame
         id="follow-up"
         title="Follow-up timing"
-        description="Limits for reminders about open requests."
+        description="Limits for reminders about low-stock reports."
         canWrite={canWrite}
         controller={section}
         describe={describeFollowUp}
@@ -337,9 +343,9 @@ function FollowUpSection({
             <TextField
               key={field}
               label={FOLLOW_UP_LABELS[field]}
-              hint={`${String(FOLLOW_UP_RANGE[field][0])} to ${String(FOLLOW_UP_RANGE[field][1])}${
-                field === 'maxPerRequest' ? '' : ' days'
-              }.`}
+              hint={`${FOLLOW_UP_HELP[field] === undefined ? '' : `${FOLLOW_UP_HELP[field]} `}${String(
+                FOLLOW_UP_RANGE[field][0],
+              )} to ${String(FOLLOW_UP_RANGE[field][1])}${field === 'maxPerRequest' ? '' : ' days'}.`}
               inputMode="numeric"
               value={draft[field]}
               error={errors[field]}

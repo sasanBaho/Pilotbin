@@ -3,6 +3,7 @@ import { getCountFromServer } from 'firebase/firestore';
 
 import { getDb } from '../../../lib/firebase/client';
 import { memberRequestsApi } from '../../confirm/api/member-requests';
+import { countRestock } from '../../restock/queries/restock-counts';
 import { openRequestCountQuery, requestAnswersCountQuery } from './notification-query';
 
 /** A manager's open requests, counted (D-118): `count()`, never the list. */
@@ -23,6 +24,8 @@ export const notificationsApi = {
   itemsToConfirm: memberRequestsApi.itemsToConfirm,
   openRequestCount,
   requestAnswersCount,
+  /** Managers' restock lines (D-126): pending reports, overdue orders. */
+  restockCount: countRestock,
 };
 
 /**
@@ -30,6 +33,8 @@ export const notificationsApi = {
  * the two to-confirm sums (shared with the banner and the dashboard, which no longer read their
  * own), a manager's open-requests count (except on Home, where the dashboard's own list gives
  * it), and a manager's count of requests with new answers (none until a first look has been
- * recorded on this device). The same again whenever the page comes back into view.
+ * recorded on this device), and a manager's pending low-stock reports and overdue orders (D-126,
+ * on every page, Home too). The same again whenever the page comes back
+ * into view.
  */
-export const BELL_QUERIES = { employee: 2, manager: 4 } as const;
+export const BELL_QUERIES = { employee: 2, manager: 6 } as const;

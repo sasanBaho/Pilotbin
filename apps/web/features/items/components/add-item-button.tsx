@@ -46,7 +46,7 @@ export function AddItemButton({ companyId, canAdd }: { companyId: CompanyId; can
     <>
       <Link
         href={companyHref(companyId, 'newItem')}
-        className="hidden min-h-12 flex-none items-center gap-2 rounded-full bg-attention px-5 font-bold text-on-attention hover:bg-attention-hover lg:inline-flex"
+        className="hidden min-h-12 flex-none items-center gap-2 rounded-full bg-go px-5 font-bold text-on-go hover:bg-go-hover lg:inline-flex"
       >
         <Icon icon={Plus} strokeWidth={2.4} />
         Add item
@@ -55,7 +55,7 @@ export function AddItemButton({ companyId, canAdd }: { companyId: CompanyId; can
       <Link
         href={companyHref(companyId, 'newItem')}
         aria-label="Add item"
-        className="fixed right-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-20 grid size-14 place-items-center rounded-full bg-attention text-on-attention shadow-lg hover:bg-attention-hover lg:hidden"
+        className="fixed right-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-20 grid size-14 place-items-center rounded-full bg-go text-on-go shadow-lg hover:bg-go-hover lg:hidden"
       >
         <Icon icon={Plus} className="size-7" strokeWidth={2.4} />
       </Link>

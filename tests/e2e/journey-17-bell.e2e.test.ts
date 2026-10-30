@@ -27,7 +27,7 @@ import {
 import { serveStaticSite } from './support/static-site';
 
 /**
- * E2E journey 17: the header's bell and the navigation (D-118, restyled in D-126), at 390 px (touch) and
+ * E2E journey 17: the header's bell and the navigation (D-118, restyled in D-127), at 390 px (touch) and
  * 1280 px, light and dark. Nobody has anything to do: no bell. A request for the employee alone:
  * the employee's bell goes straight to To confirm, the manager's straight to Activity → Requests.
  * A request for everyone too: the manager's bell has two kinds and opens a menu with both. A
@@ -330,7 +330,7 @@ describe.each(Object.entries(DEVICES))('journey 17 (the bell, D-118) at %s', (na
     await bellButton(manager).waitFor();
     expect(await bellButton(manager).getAttribute('aria-label')).not.toMatch(/new answers/);
 
-    // The navigation (D-126): quiet grey entries; the current page bold, with a tangerine tile,
+    // The navigation (D-127): quiet grey entries; the current page bold, with a tangerine tile,
     // an edge bar and aria-current, not colour alone.
     await manager.goto(at('items'));
     const nav = manager.getByRole('navigation', { name: 'Company' });

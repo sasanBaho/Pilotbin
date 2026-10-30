@@ -2192,3 +2192,41 @@ Run the items check (§13.5): `correctMovement` changed, and it must still pass.
 ### 44.5 Then tell me
 
 The config dry run (values only), the function count, the restock check's lines and the items check's result.
+
+## 45. Restock, slice 3: the report screens (D-126)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change.** It needs slice 1's functions and indexes, deployed in §43 (done). Slice 2 (§44) can go before or after: until it is deployed nobody can order, so the Ordered and Overdue states and the "orders overdue" bell line stay empty.
+
+### 45.1 By hand, on a phone (and once on a desktop)
+
+Use a test company with a few items, one with a reorder level ("Reorder up to"), and an employee as well as a manager.
+1. **Item page, as the employee:** under the stock card, **Restock** says "Not reported." Report low stock: the sheet asks how many (prefilled with reorder-up-to minus the quantity), a note with its counter, and "Everyone in the company can read this.". Report: the card shows "Reported by <you>, <when>", the amount and the note; **Follow up** is off with "You can follow up from …"; **Withdraw report** is there.
+2. **Items:** the row shows **Reported**. Another row's "⋯" has **Report low stock** (beside Duplicate); report it from there. On a reported row the "⋯" has **Follow up**; tapping it now says "You can follow up from …".
+3. **Home:** no Restock section. In **Low stock**, each row with a report or an order shows a chip beside "Low"/"Out", the same size, with an icon: **Reported**, **On order** or **Overdue**. The "⋯" beside Update reports an item, or follows up one already reported.
+4. **A second report:** on a second phone (or a second browser), open Items as the manager before the employee reports an item; after the employee reports it, report it again from the manager's list: "“…” already has a low-stock report." with **See the report**, which opens its card.
+5. **The bell, as the manager**, on any page but Home: "N low-stock reports" (and "N orders overdue" once slice 2 has an overdue order), on Home too. Tapping it opens Items. **As the employee:** no restock line.
+6. **Withdraw:** as the reporter (or a manager), Withdraw report, confirm: "Report withdrawn.", and the card offers Report low stock again.
+7. **Settings → Follow-up timing** (manager): "Wait before allowing a follow-up (days)" with its sentence. Set it to 1; after a day, the employee's Follow up is on, and sends "Follow-up sent to the managers.".
+8. **Archive** (manager) a reported item: the confirmation adds "Its low-stock report will be cancelled.".
+9. **Read-only:** in a deactivated test company (Settings → Deactivate company), the Restock buttons and menu entries are off with "This company is deactivated, so restocking is turned off.". Reactivate afterwards.
+10. **Dark mode**, no sideways scrolling, and VoiceOver/TalkBack reads the sheet's note hint and the "You can follow up from …" line with the button.
+
+### 45.2 Then tell me
+
+Anything from 45.1 that looked wrong.
+
+## 46. The item page's top card, teal add buttons, the compact Stock row (D-122, D-124)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change.**
+
+### 46.1 By hand, on a phone (and once on a desktop)
+
+1. **An item page:** the photo, name, SKU and status, then the stock, all in **one white card** (dark: the card colour); on a desktop the stock sits to the right of the photo and name, with a hairline between. The quantity shows **once**, large, with no "In stock" label above it (the status pill says it). A notice after Update appears under the card.
+2. **Teal buttons:** Add item (the header button, the round + on a phone, and on an empty dashboard), Add on the item form, Add category/supplier/location, Add unit, Invite, Create company: teal with dark ink, in light and dark. No orange button is left (the bell's badge stays orange).
+3. **The Items header icon** is teal on Items, Add item, Edit item and To confirm; the sidebar and bottom-bar Items tile keep their green.
+4. **Home → Stock:** one compact row in a white card, three cells side by side (blue Active, indigo Low stock, violet Out of stock, colour only in the small icon tiles), each a link to its list, at least 44 px tall. At 0 the tile keeps its colour.
+5. **Dark mode**, no sideways scrolling, VoiceOver/TalkBack reads "Quantity:" before the number on the item page.
+
+### 46.2 Then tell me
+
+Anything from 46.1 that looked wrong.

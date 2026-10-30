@@ -1,10 +1,13 @@
 'use client';
 
 import { formatQuantity, type CompanyId } from '@pilotbin/shared';
+import { AlarmClock, ClipboardList, Truck } from 'lucide-react';
 import Link from 'next/link';
 import { useId } from 'react';
 
-import { PlusMinusIcon } from '../../../components/ui/icons';
+import { Icon, PlusMinusIcon, type LucideIcon } from '../../../components/ui/icons';
+import { MenuButton, type MenuAction } from '../../../components/ui/menu-button';
+import { restockChip } from '../../restock/restock-messages';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useReadOnlyText } from '../../company/entitlement-context';
 import type { ListedItem } from '../../items/queries/item-pages';
@@ -18,6 +21,16 @@ export const LOW_LIST_MESSAGES = {
   loading: 'Loading low-stock items…',
   readOnly: STOCK_MESSAGES.readOnly,
 } as const;
+
+/**
+ * The restock chip (D-126; colours D-127): beside "Low" or "Out", the same size, with a
+ * decorative icon (a clipboard, a truck, an alarm clock); the words say it.
+ */
+const CHIP: Record<'reported' | 'ordered' | 'overdue', { tone: string; icon: LucideIcon }> = {
+  reported: { tone: 'bg-tint text-tint-fg', icon: ClipboardList },
+  ordered: { tone: 'bg-success-bg text-success-fg', icon: Truck },
+  overdue: { tone: 'bg-attention-tint text-attention-tint-fg', icon: AlarmClock },
+};
 
 /** "Out" at 0 or below, else "Low": a word, with its tint (never colour alone). */
 export function StockChip({ out }: { out: boolean }) {
@@ -37,6 +50,8 @@ export function StockChip({ out }: { out: boolean }) {
  * the item, with its name, a Low/Out chip, its quantity against its minimum and a bar of how far
  * below it is (decorative: the numbers say it); beside it "+ / − Update" (D-119) opens the Update
  * dialog for any member, off in a read-only company with why. "See all" opens Items → Low stock.
+ * Restock (D-126): a chip says "Reported", "On order" or "Overdue" when one applies, and a "⋯"
+ * beside Update has Report low stock, or Follow up while reported.
  */
 export function LowStockList({
   companyId,
@@ -44,12 +59,15 @@ export function LowStockList({
   onRetry,
   canWrite,
   onUpdate,
+  restockAction,
 }: {
   companyId: CompanyId;
   state: CardState<ListedItem[]>;
   onRetry: () => void;
   canWrite: boolean;
   onUpdate: (listed: ListedItem) => void;
+  /** Report low stock or Follow up for the row (D-126), or null when neither applies. */
+  restockAction: (listed: ListedItem) => MenuAction | null;
 }) {
   const readOnly = useReadOnlyText();
   const why = useId();
@@ -99,6 +117,7 @@ export function LowStockList({
                 canWrite={canWrite}
                 why={why}
                 onUpdate={onUpdate}
+                restock={restockAction(listed)}
               />
             ))}
           </ul>
@@ -114,14 +133,17 @@ function LowRow({
   canWrite,
   why,
   onUpdate,
+  restock,
 }: {
   companyId: CompanyId;
   listed: ListedItem;
   canWrite: boolean;
   why: string;
   onUpdate: (listed: ListedItem) => void;
+  restock: MenuAction | null;
 }) {
   const { item } = listed;
+  const restockState = restockChip(item, Date.now());
   const amount = (n: number) => formatQuantity(n, item.precision);
   const out = item.quantity <= 0;
   const min = item.minQuantity;
@@ -138,6 +160,18 @@ function LowRow({
         <span className="truncate font-bold text-fg">{item.name}</span>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg-muted">
           <StockChip out={out} />
+          {restockState === null ? null : (
+            <span
+              className={`inline-flex flex-none items-center rounded-full px-2 text-xs leading-5 font-extrabold ${CHIP[restockState.kind].tone}`}
+            >
+              <Icon
+                icon={CHIP[restockState.kind].icon}
+                className="mr-1 size-3 flex-none"
+                strokeWidth={2.4}
+              />
+              {restockState.text}
+            </span>
+          )}
           <span className="tabular-nums">
             {min === null
               ? `${amount(item.quantity)} ${item.unit}`
@@ -166,6 +200,9 @@ function LowRow({
         <PlusMinusIcon className="mr-1.5 h-3.5 w-7 flex-none" />
         Update <span className="sr-only">{item.name}</span>
       </button>
+      {restock === null ? null : (
+        <MenuButton label={`More actions for ${item.name}`} actions={[restock]} />
+      )}
     </li>
   );
 }

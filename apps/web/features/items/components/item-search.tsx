@@ -11,7 +11,7 @@ import { HEADER_SLOT_ID } from '../../company/components/company-shell';
 export const SEARCH_DELAY_MS = 300;
 
 /**
- * The item search, in the shell's header (D-078 mock-ups, D-126): one field, put into the shell's header
+ * The item search, in the shell's header (D-078 mock-ups, D-127): one field, put into the shell's header
  * slot once it exists, inline otherwise. It reports a search after typing pauses.
  */
 export function ItemSearch({

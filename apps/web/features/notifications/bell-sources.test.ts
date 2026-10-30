@@ -6,7 +6,9 @@ import {
   bellAnnouncement,
   bellEntries,
   bellLabel,
+  lowStockReportsText,
   openRequestsText,
+  ordersOverdueText,
 } from './bell-sources';
 
 const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as CompanyId;
@@ -28,5 +30,17 @@ describe('bell sources (D-118)', () => {
     expect(badgeText(bellEntries(C, { toConfirm: 60, openRequests: 40 }))).toBe('99+');
     expect(openRequestsText(3)).toBe('3 open requests');
     expect(bellAnnouncement([])).toBe('No notifications.');
+  });
+
+  it('managers’ restock lines (D-126): after the count checks, to Items (until Items → Restock)', () => {
+    const entries = bellEntries(C, { ordersOverdue: 1, lowStockReports: 2, openRequests: 1 });
+    expect(entries.map((e) => [e.kind, e.text])).toEqual([
+      ['openRequests', '1 open request'],
+      ['lowStockReports', '2 low-stock reports'],
+      ['ordersOverdue', '1 order overdue'],
+    ]);
+    expect(entries[1]?.href).toBe(`/c/items/?company=${C}`);
+    expect(lowStockReportsText(1)).toBe('1 low-stock report');
+    expect(ordersOverdueText(3)).toBe('3 orders overdue');
   });
 });

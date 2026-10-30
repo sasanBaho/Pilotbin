@@ -4,7 +4,7 @@
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
   /*
-   * Design tokens: Graphite & tangerine (D-126; docs/design/graphite). Components use these
+   * Design tokens: Graphite & tangerine (D-127; docs/design/graphite). Components use these
    * through Tailwind utilities (bg-primary, text-fg-muted, …), never raw hex. Every token has a
    * dark value below. theme-contrast.test.ts checks the pairs in both themes (4.5:1 text, 3:1
    * large text, icons and control edges) and that no text token is darker than #1E2530;
@@ -48,6 +48,15 @@
   --color-on-attention: #262a30;
   --color-attention-tint: #fde4d6;
   --color-attention-tint-fg: #9c3a06;
+  /*
+   * Add and create buttons (`go`, D-124's name for them, kept): tangerine like the attention
+   * colour since D-127, no longer teal.
+   */
+  --color-go: #f26b1d;
+  --color-go-hover: #f5843d;
+  --color-on-go: #262a30;
+  /* The Items page-header icon (D-124): the shared tile ink since D-127, no longer teal. */
+  --color-items-header-icon: #353c45;
 
   /* Stock states: low is honey yellow, out is burnt tangerine; a word always goes with them. */
   --color-low-bg: #fdf0c4;
@@ -58,7 +67,7 @@
   --color-out-fg: #ffffff;
 
   /*
-   * Navigation and page-header tiles (D-126, replacing D-118's hue per section): one neutral
+   * Navigation and page-header tiles (D-127, replacing D-118's hue per section): one neutral
    * tile for every section; the current page's tile is tangerine, with bold text and
    * aria-current, never colour alone.
    */
@@ -141,6 +150,10 @@
     --color-on-attention: #262a30;
     --color-attention-tint: #3d2416;
     --color-attention-tint-fg: #ffc9a6;
+    --color-go: #f5843d;
+    --color-go-hover: #f79c5f;
+    --color-on-go: #262a30;
+    --color-items-header-icon: #e8eaed;
 
     --color-low-bg: #33290d;
     --color-low-border: #d9a520;

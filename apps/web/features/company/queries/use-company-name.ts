@@ -1,6 +1,12 @@
 'use client';
 
-import { companyNameSchema, isValidTimeZone, type CompanyId } from '@pilotbin/shared';
+import {
+  companyNameSchema,
+  followUpSettingsSchema,
+  isValidTimeZone,
+  type CompanyId,
+  type FollowUpSettings,
+} from '@pilotbin/shared';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 
@@ -12,6 +18,8 @@ export interface CompanyHeader {
   timeZone: string | null;
   /** Who deactivated it and when (D-120); null while active, loading or unreadable. */
   deactivation?: { byName: string | null; atMs: number } | null;
+  /** The follow-up limits (D-126: the restock card says when Follow up becomes possible). */
+  followUp?: FollowUpSettings | null;
 }
 
 /** The company document's `deactivation`, if it is deactivated and well formed. */
@@ -25,6 +33,11 @@ function deactivationOf(snapshot: { get: (field: string) => unknown }) {
       : null;
   if (atMs === null) return null;
   return { byName: typeof byName === 'string' && byName !== '' ? byName : null, atMs };
+}
+
+function followUpOf(value: unknown): FollowUpSettings | null {
+  const parsed = followUpSettingsSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 /**
@@ -48,6 +61,7 @@ export function useCompanyHeader(companyId: CompanyId): CompanyHeader {
             name: name.success ? name.data : null,
             timeZone: typeof zone === 'string' && isValidTimeZone(zone) ? zone : null,
             deactivation: deactivationOf(snapshot),
+            followUp: followUpOf(snapshot.get('settings.followUp')),
           });
         },
         () => {

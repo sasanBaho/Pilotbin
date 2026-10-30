@@ -131,7 +131,7 @@ function NewCategoryDialog({
             setError(undefined);
           }}
         />
-        <Button type="submit" variant="attention" busy={busy}>
+        <Button type="submit" variant="add" busy={busy}>
           {busy ? 'Adding…' : 'Add category'}
         </Button>
         <Button variant="secondary" disabled={busy} onClick={onCancel}>

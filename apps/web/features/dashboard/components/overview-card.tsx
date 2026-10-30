@@ -36,7 +36,7 @@ export const ITEM_CARDS: Record<
 };
 
 /**
- * The overview card (D-126, carrying D-116's stock counts): the one dark block on the page. Its
+ * The overview card (D-127, carrying D-116's stock counts): the one dark block on the page. Its
  * headline says how many things need the person (the To do list's rows; `needsYou` is null while
  * they load), and under it the active, low-stock and out-of-stock counts, each a `count()` and a
  * link to that Items list ("12 Active items"). Each count loads, fails and retries on its own.

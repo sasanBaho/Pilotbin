@@ -147,12 +147,12 @@ describe('who sees the settings', () => {
     // Removed in D-070: no units, phone or address on the page.
     expect(screen.queryByRole('region', { name: 'Units' })).toBeNull();
     expect(screen.queryByLabelText(/Unit|Phone|Address|City|Country/)).toBeNull();
-    expect(valueOf(screen.getByLabelText('Days before the first follow-up'))).toBe('1');
+    expect(valueOf(screen.getByLabelText('Wait before allowing a follow-up (days)'))).toBe('1');
     expect(valueOf(screen.getByLabelText('Days between follow-ups'))).toBe('1');
     expect(isChecked(screen.getByRole('switch', { name: 'Allow stock to go below zero' }))).toBe(
       false,
     );
-    expect(valueOf(screen.getByLabelText('Follow-ups per request, at most'))).toBe('5');
+    expect(valueOf(screen.getByLabelText('Follow-ups per report, at most'))).toBe('5');
     await expectNoAxeViolations(container);
   });
 
@@ -238,7 +238,7 @@ describe('saving and versions', () => {
     );
     expect(valueOf(screen.getByLabelText('Company name'))).toBe('Other Name');
     expect(valueOf(screen.getByLabelText('Days between follow-ups'))).toBe('3');
-    expect(valueOf(screen.getByLabelText('Days before the first follow-up'))).toBe('1');
+    expect(valueOf(screen.getByLabelText('Wait before allowing a follow-up (days)'))).toBe('1');
   });
 
   it('an edited section sends its base version even after the live version moved', async () => {
@@ -377,7 +377,7 @@ describe('stock and follow-up timing', () => {
   it('an out-of-range number is refused with its range; a valid one is sent', async () => {
     state.api.updateCompanySettings.mockResolvedValue({ version: 4, changed: true });
     renderView();
-    const first = screen.getByLabelText('Days before the first follow-up');
+    const first = screen.getByLabelText('Wait before allowing a follow-up (days)');
     expect(descriptionOf(first)).toMatch(/1 to 30 days\./);
     fireEvent.change(first, { target: { value: '31' } });
     fireEvent.click(saveIn('Follow-up timing'));
@@ -400,7 +400,7 @@ describe('stock and follow-up timing', () => {
     fireEvent.blur(between, { relatedTarget: saveIn('Follow-up timing') });
     expect(between.getAttribute('aria-invalid')).toBeNull();
     fireEvent.blur(between, {
-      relatedTarget: screen.getByLabelText('Days before the first follow-up'),
+      relatedTarget: screen.getByLabelText('Wait before allowing a follow-up (days)'),
     });
     expect(between.getAttribute('aria-invalid')).toBe('true');
   });

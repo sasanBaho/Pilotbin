@@ -66,6 +66,9 @@ export function itemStatusMessage(error: unknown): string {
       return "Your plan's item limit is reached. Archive another item first.";
     case 'SKU_TAKEN':
       return 'Another item now uses this SKU. Change that item’s SKU first.';
+    // Archiving an item on order (D-125).
+    case 'ITEM_ON_ORDER':
+      return 'This item is on order. Receive or cancel the order first.';
     case 'ENTRY_NOT_FOUND':
       return ITEM_MISSING;
     case 'PERMISSION_DENIED':

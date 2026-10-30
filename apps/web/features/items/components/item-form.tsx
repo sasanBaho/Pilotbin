@@ -390,7 +390,7 @@ export function ItemForm({
       <div className="flex flex-col gap-2 sm:flex-row-reverse sm:justify-start">
         <Button
           type="submit"
-          variant={creating ? 'attention' : 'primary'}
+          variant={creating ? 'add' : 'primary'}
           className="sm:w-auto"
           busy={busy}
         >

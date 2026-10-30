@@ -1,5 +1,5 @@
 /**
- * The Block P mark (D-126): nine rounded blocks on a 3 × 4 grid that read as a "P". Drawn in
+ * The Block P mark (D-127): nine rounded blocks on a 3 × 4 grid that read as a "P". Drawn in
  * `currentColor`, so it takes the colour of whatever holds it. Decorative: the name "Pilotbin"
  * always appears beside it, or the holder carries its own accessible name.
  */

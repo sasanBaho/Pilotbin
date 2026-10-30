@@ -33,12 +33,20 @@ import { ItemTitle, StockCard } from './item-summary';
 import { StockActions } from './stock-actions';
 import { UsageCard } from './usage-card';
 import { useReadOnlyText } from '../../company/entitlement-context';
+import { RestockCard } from '../../restock/components/restock-card';
 
 export const DETAIL_MESSAGES = {
   missing: "This item doesn't exist, or you can't see it.",
   loadFailed: "We couldn't load this item. Check your connection and try again.",
   archived: 'This item is archived. It keeps its history and its SKU; restore it to use it again.',
 } as const;
+
+/** The archive confirmation; a pending low-stock report is cancelled with it (D-125). */
+export function archiveBody(state: 'none' | 'reported' | 'ordered'): string {
+  const base =
+    'It leaves the item list and keeps its history. Its SKU stays reserved. You can restore it.';
+  return state === 'reported' ? `${base} Its low-stock report will be cancelled.` : base;
+}
 
 function listHref(companyId: CompanyId): string {
   let saved = '';
@@ -130,76 +138,102 @@ export function ItemDetailView() {
       ) : null}
       {loaded.state === 'ready' ? (
         <>
-          <ItemPhoto
-            key={id ?? ''}
-            companyId={companyId}
-            itemId={id ?? ''}
-            itemName={loaded.item.name}
-            photo={loaded.item.photo}
-            canChange={canChange}
-            beside={<ItemTitle item={loaded.item} />}
-            onEntitlementChange={refresh}
-          />
+          {/* D-122: one white card for the item's top: the photo and name, then the stock (beside
+              them on desktop, under them on a phone, a hairline between). Notices go under it. */}
+          <div className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4 sm:p-5 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:gap-0 lg:p-6">
+            <div className="lg:pr-6">
+              <ItemPhoto
+                key={id ?? ''}
+                companyId={companyId}
+                itemId={id ?? ''}
+                itemName={loaded.item.name}
+                photo={loaded.item.photo}
+                canChange={canChange}
+                beside={<ItemTitle item={loaded.item} />}
+                onEntitlementChange={refresh}
+              />
+            </div>
+            <div className="border-t border-border pt-4 lg:self-stretch lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6 lg:flex lg:flex-col lg:justify-center">
+              {canChange ? (
+                <StockActions
+                  companyId={companyId}
+                  item={{
+                    id: id ?? '',
+                    name: loaded.item.name,
+                    unit: loaded.item.unit,
+                    precision: loaded.item.precision,
+                    quantity: loaded.item.quantity,
+                  }}
+                  layout={(update, status, confirmRow) => (
+                    <StockCard
+                      item={loaded.item}
+                      update={update}
+                      status={status}
+                      below={confirmRow}
+                    />
+                  )}
+                  request={{
+                    entry: itemRequest,
+                    pending: loaded.item.pendingConfirm === true,
+                    answered: (movementId) => memberRequestsApi.answered(companyId, movementId),
+                    timeZone: header.timeZone,
+                  }}
+                  onSaved={({ result, mode, note, answered }) => {
+                    setNotice(null);
+                    patch({ quantity: result.quantity, lowStock: result.lowStock });
+                    if (result.applied) {
+                      setAdded((list) => [
+                        justMade(
+                          result,
+                          mode,
+                          note,
+                          loaded.item,
+                          id ?? '',
+                          uid,
+                          myName,
+                          answered === true ? loaded.item.confirmRequestId : undefined,
+                        ),
+                        ...list,
+                      ]);
+                    }
+                    // Answered: the item no longer waits. One read, in place, so the result stays
+                    // on screen and the request row goes.
+                    if (answered === true) void refetch().catch(() => undefined);
+                  }}
+                  onRefresh={async () => (await refetch()).quantity}
+                  onEntitlementChange={refresh}
+                />
+              ) : (
+                <StockCard
+                  item={loaded.item}
+                  update={null}
+                  status={null}
+                  below={
+                    loaded.item.status === 'active' ? (
+                      <FormAlert tone="warning">{readOnly('stock')}</FormAlert>
+                    ) : null
+                  }
+                />
+              )}
+            </div>
+          </div>
           {notice !== null ? <FormAlert tone={notice.tone}>{notice.text}</FormAlert> : null}
           {loaded.item.status === 'archived' ? (
             <FormAlert tone="info">{DETAIL_MESSAGES.archived}</FormAlert>
           ) : null}
-          {canChange ? (
-            <StockActions
-              companyId={companyId}
-              item={{
-                id: id ?? '',
-                name: loaded.item.name,
-                unit: loaded.item.unit,
-                precision: loaded.item.precision,
-                quantity: loaded.item.quantity,
-              }}
-              layout={(update, status, confirmRow) => (
-                <StockCard item={loaded.item} update={update} status={status} below={confirmRow} />
-              )}
-              request={{
-                entry: itemRequest,
-                pending: loaded.item.pendingConfirm === true,
-                answered: (movementId) => memberRequestsApi.answered(companyId, movementId),
-                timeZone: header.timeZone,
-              }}
-              onSaved={({ result, mode, note, answered }) => {
-                setNotice(null);
-                patch({ quantity: result.quantity, lowStock: result.lowStock });
-                if (result.applied) {
-                  setAdded((list) => [
-                    justMade(
-                      result,
-                      mode,
-                      note,
-                      loaded.item,
-                      id ?? '',
-                      uid,
-                      myName,
-                      answered === true ? loaded.item.confirmRequestId : undefined,
-                    ),
-                    ...list,
-                  ]);
-                }
-                // Answered: the item no longer waits. One read, in place, so the result stays
-                // on screen and the request row goes.
-                if (answered === true) void refetch().catch(() => undefined);
-              }}
-              onRefresh={async () => (await refetch()).quantity}
-              onEntitlementChange={refresh}
-            />
-          ) : (
-            <StockCard
-              item={loaded.item}
-              update={null}
-              status={null}
-              below={
-                loaded.item.status === 'active' ? (
-                  <FormAlert tone="warning">{readOnly('stock')}</FormAlert>
-                ) : null
-              }
-            />
-          )}
+          <RestockCard
+            companyId={companyId}
+            itemId={id ?? ''}
+            item={loaded.item}
+            uid={uid}
+            isManager={isManager}
+            canWrite={writesAllowed(entitlement)}
+            readOnlyText={readOnly('restock')}
+            timeZone={header.timeZone}
+            followUp={header.followUp ?? null}
+            onChanged={() => void refetch().catch(() => undefined)}
+            onEntitlementChange={refresh}
+          />
           {isManager && writesAllowed(entitlement) ? (
             <div className="flex flex-col gap-2 sm:flex-row">
               {loaded.item.status === 'active' ? (
@@ -216,7 +250,7 @@ export function ItemDetailView() {
                     onClick={() => {
                       setConfirm({
                         title: `Archive “${loaded.item.name}”?`,
-                        body: 'It leaves the item list and keeps its history. Its SKU stays reserved. You can restore it.',
+                        body: archiveBody(loaded.item.procurement.state),
                         confirmLabel: 'Archive',
                         busyLabel: 'Archiving…',
                         run: () =>

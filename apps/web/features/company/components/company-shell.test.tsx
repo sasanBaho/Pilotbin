@@ -49,6 +49,7 @@ vi.mock('../../notifications/queries/notification-queries', () => ({
     itemsToConfirm: () => Promise.resolve(0),
     openRequestCount: () => Promise.resolve(0),
     requestAnswersCount: () => Promise.resolve(0),
+    restockCount: () => Promise.resolve(0),
   },
 }));
 vi.mock('../../../lib/env', () => ({
@@ -240,7 +241,7 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
     state.pathname = path;
     const { container } = renderShell('manager');
     const more = within(nav()).getByRole('button', { name: `More, ${label} open` });
-    // Not by colour alone (D-126): bold, an edge bar, and its pill filled in tangerine.
+    // Not by colour alone (D-127): bold, an edge bar, and its pill filled in tangerine.
     expect(more.className).toMatch(/font-extrabold/);
     expect(more.querySelector('[data-edge-bar]')?.className).toContain('bg-tile-strong');
     expect(more.querySelector('span:not([data-edge-bar])')?.className).toContain(
@@ -272,7 +273,7 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
     await screen.findByText('entitlement: ready');
   });
 
-  it('only the current entry has a filled tangerine tile; the others are quiet grey (D-126)', async () => {
+  it('only the current entry has a filled tangerine tile; the others are quiet grey (D-127)', async () => {
     state.pathname = '/c/catalog/';
     renderShell('manager');
     const tiles = within(nav())
@@ -294,7 +295,7 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
     ['/c/items/item/', 'Items'],
     ['/c/activity/', 'Activity'],
   ])(
-    'on %s the current page shows without colour: bold, an edge bar, aria-current (D-126)',
+    'on %s the current page shows without colour: bold, an edge bar, aria-current (D-127)',
     async (path, label) => {
       state.pathname = path;
       renderShell('manager');

@@ -52,7 +52,7 @@ const isCurrent = (pathname: string | null, page: CompanyPage) =>
   page === 'items' ? isWithinCompanyPage(pathname, page) : isCompanyPage(pathname, page);
 
 /**
- * The navigation (D-126): quiet grey icons on the white chrome; the current page's icon sits in a
+ * The navigation (D-127): quiet grey icons on the white chrome; the current page's icon sits in a
  * tangerine pill. It never shows by colour alone: its label is bold, an edge bar marks it (above
  * on phones, at the left from 1024 px), and it carries aria-current.
  */
@@ -181,7 +181,7 @@ export function CompanyShell({ children }: { children: ReactNode }) {
                       faceClassName={`w-full ${entryClass(moreCurrent !== undefined)}`}
                       face={
                         <>
-                          {/* Marked like any current entry when the page it holds is open (D-126). */}
+                          {/* Marked like any current entry when the page it holds is open (D-127). */}
                           {moreCurrent !== undefined ? (
                             <EdgeBar section={moreCurrent.section} />
                           ) : null}

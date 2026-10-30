@@ -96,6 +96,7 @@ vi.mock('firebase/firestore', () => {
       record('listen', q);
       return () => undefined;
     },
+    Timestamp: { fromMillis: (ms: number) => ({ ms }) },
   };
 });
 
@@ -153,7 +154,7 @@ describe('the dashboard read budget (D-116)', () => {
 
   it('the counts are aggregations over the items, one per card, with its list filter', async () => {
     await load('employee');
-    const counts = fs.reads.filter((r) => r.kind === 'count');
+    const counts = fs.reads.filter((r) => r.kind === 'count' && r.path.endsWith('/items'));
     expect(counts.map((r) => r.where)).toEqual(
       ITEM_COUNT_KINDS.map((kind) => itemCountWhere(kind).map((w) => [w.field, w.op, w.value])),
     );
@@ -164,6 +165,11 @@ describe('the dashboard read budget (D-116)', () => {
       'everyone',
       'bobUid',
     ]);
+  });
+
+  it('no restock counts on the dashboard (D-126): the bell reads its own', async () => {
+    await load('manager');
+    expect(fs.reads.filter((r) => r.path.endsWith('/purchaseRequests'))).toEqual([]);
   });
 
   it('a manager adds one list of the open requests, bounded by the open cap', async () => {

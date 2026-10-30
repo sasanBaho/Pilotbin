@@ -10,6 +10,9 @@ import type { OpenRequests, RecentMovement } from '../queries/dashboard-queries'
 
 const api = vi.hoisted(() => ({
   countItems: vi.fn<(companyId: string, kind: ItemCountKind) => Promise<number>>(),
+  countRestock: vi.fn<(companyId: string, kind: string) => Promise<number>>(() =>
+    Promise.resolve(0),
+  ),
   itemsToConfirm: vi.fn<(companyId: string, uid: string) => Promise<number>>(),
   openRequests: vi.fn<(companyId: string) => Promise<OpenRequests>>(),
   lowStockList: vi.fn<(companyId: string) => Promise<ListedItem[]>>(),
@@ -96,7 +99,7 @@ beforeEach(() => {
   api.openRequests.mockResolvedValue({ count: 2, soonestDueMs: Date.now() + 3 * DAY });
 });
 
-describe('the overview card: stock counts (FR-DASH-01, D-116, D-126)', () => {
+describe('the overview card: stock counts (FR-DASH-01, D-116, D-127)', () => {
   it('each a link named by its number and words, opening the matching Items list', async () => {
     const { container } = renderView('employee');
     await settle();
@@ -223,7 +226,8 @@ describe('the overview card: stock counts (FR-DASH-01, D-116, D-126)', () => {
     const [desktop, round] = within(row).getAllByRole('link', { name: 'Add item' });
     expect(round?.className).toMatch(/\bfixed\b.*\blg:hidden\b/);
     expect(desktop?.className).toMatch(/\bhidden\b.*\blg:inline-flex\b/);
-    expect(desktop?.className).toContain('bg-attention');
+    // Teal (D-124; orange before).
+    expect(desktop?.className).toContain('bg-go');
     cleanup();
     const { container } = renderView('employee', entitlement('read_only'));
     await settle();
@@ -282,7 +286,7 @@ describe('re-reading and the live region', () => {
   });
 });
 
-describe('To do (D-093, D-111, D-116, D-126)', () => {
+describe('To do (D-093, D-111, D-116, D-127)', () => {
   const todo = () => within(screen.getByRole('region', { name: TODO_HEADING }));
 
   it('every member: items to confirm, with the banner sums, linking to To confirm', async () => {

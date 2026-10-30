@@ -28,7 +28,7 @@ import {
 import { serveStaticSite } from './support/static-site';
 
 /**
- * E2E journey 16: the dashboard (D-116; laid out in D-126), at 390 px (touch) and 1280 px, light and dark. A new
+ * E2E journey 16: the dashboard (D-116; laid out in D-127), at 390 px (touch) and 1280 px, light and dark. A new
  * company's zeros and "No items yet"; then the counts (archived items in none), each card opening
  * its Items list with the same number of rows; loading; one failed card with Try again; the
  * manager's open requests and an employee's view without them; a change said politely after a
@@ -188,7 +188,7 @@ describe.each(Object.entries(DEVICES))(
       // The lists' empty states (D-117).
       await manager.getByText('Nothing is low right now.').waitFor();
       await manager.getByText('No stock changes yet.').waitFor();
-      // Nothing to do (D-126): To do says so, and the overview card is all caught up.
+      // Nothing to do (D-127): To do says so, and the overview card is all caught up.
       await manager.getByText('Nothing needs you right now.').waitFor();
       await manager.getByText('All caught up').waitFor();
       await checkAndShoot(manager, 'empty');
@@ -201,14 +201,14 @@ describe.each(Object.entries(DEVICES))(
       for (const label of ['1 Low-stock item', '2 Out-of-stock items']) {
         await card(manager, label).waitFor();
       }
-      // To do (D-126): most urgent first, each row a link.
+      // To do (D-127): most urgent first, each row a link.
       await card(manager, /^2 items to confirm\b/).waitFor();
       const open = card(manager, /^1 open request\b/);
       await open.waitFor();
       expect(await open.innerText()).toMatch(/Next due \w{3} \d{1,2} \w{3}/);
       expect(await manager.getByText('No items yet.').count()).toBe(0);
       for (const target of [active, open]) expect(await height(target)).toBeGreaterThanOrEqual(44);
-      // The overview card (D-126): the three counts side by side at every width.
+      // The overview card (D-127): the three counts side by side at every width.
       const boxes = await Promise.all(
         ['4 Active items', '1 Low-stock item', '2 Out-of-stock items'].map(
           async (label) =>
@@ -260,10 +260,17 @@ describe.each(Object.entries(DEVICES))(
           await manager.setViewportSize({ width, height: 640 });
           const [wide, client] = await pageWidths(manager);
           expect(wide, `${String(width)} px`).toBe(client);
-          const ys = await Promise.all(
-            (await stock.all()).map(async (target) => (await target.boundingBox())?.y ?? -1),
-          );
-          expect(new Set(ys.map((y) => Math.round(y))).size, `${String(width)} px`).toBe(1);
+          const rows = new Set<number>();
+          for (const target of await stock.all()) {
+            const box = (await target.boundingBox()) ?? { y: 0 };
+            rows.add(Math.round(box.y));
+            const fits = await target.evaluate((el) => {
+              const e = el as unknown as { scrollWidth: number; clientWidth: number };
+              return e.scrollWidth <= e.clientWidth;
+            });
+            expect(fits, `${String(width)} px`).toBe(true);
+          }
+          expect(rows.size, `${String(width)} px`).toBe(1);
         }
         await reviewShot(manager, 'dashboard-manager-wide-font-light');
         await font.evaluate((el) => {

@@ -22,7 +22,7 @@ export function Icon({
 }
 
 /**
- * The app's sections and their icons. Every section shares one neutral tile (D-126, replacing
+ * The app's sections and their icons. Every section shares one neutral tile (D-127, replacing
  * D-118's hue per section); `strong` is the current page's tangerine tile and `bar` its edge bar.
  */
 const TILE = 'bg-tile text-tile-fg';
@@ -48,18 +48,25 @@ export function SectionTile({
   current = false,
   quiet = false,
   className = 'size-9 rounded-tile',
+  iconClassName,
 }: {
   section: Section;
   current?: boolean;
-  /** No tile behind the icon unless current (the navigation, D-126). */
+  /** No tile behind the icon unless current (the navigation, D-127). */
   quiet?: boolean;
   className?: string;
+  /** The icon's own colour, over the tile's (a page header, D-124). */
+  iconClassName?: string | undefined;
 }) {
   const { icon, tile, strong } = SECTIONS[section];
   const face = current ? strong : quiet ? 'text-on-chrome-muted' : tile;
   return (
     <span aria-hidden="true" className={`grid flex-none place-items-center ${face} ${className}`}>
-      <Icon icon={icon} />
+      {iconClassName === undefined ? (
+        <Icon icon={icon} />
+      ) : (
+        <Icon icon={icon} className={iconClassName} />
+      )}
     </span>
   );
 }

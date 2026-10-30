@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /**
- * The Graphite & tangerine tokens (D-126) in both themes: every pair the UI uses meets WCAG contrast (4.5:1
+ * The Graphite & tangerine tokens (D-127) in both themes: every pair the UI uses meets WCAG contrast (4.5:1
  * for text, 3:1 for large text, icons, control edges and the focus ring), and no text colour is
  * darker than #1E2530. Values are read from globals.css itself, so a changed token is checked.
  */
@@ -92,6 +92,9 @@ const PAIRS: Array<[string, string, number]> = [
   ['on-attention', 'attention', TEXT],
   ['on-attention', 'attention-hover', TEXT],
   ['attention-tint-fg', 'attention-tint', TEXT],
+  // The add and create buttons (D-124; tangerine since D-127): ink on it, and on its hover.
+  ['on-go', 'go', TEXT],
+  ['on-go', 'go-hover', TEXT],
   ['low-fg', 'low-bg', TEXT],
   ['out-fg', 'out-bg', TEXT],
   ['danger', 'surface', TEXT],
@@ -117,7 +120,7 @@ const PAIRS: Array<[string, string, number]> = [
   ['control-border', 'bg', LARGE],
   ['primary', 'surface', LARGE],
   ['primary', 'bg', LARGE],
-  // The current page's tangerine tile on the chrome, and the Add button on the page (D-126).
+  // The current page's tangerine tile on the chrome, and the Add button on the page (D-127).
   ['tile-strong', 'chrome', LARGE],
   ['attention', 'surface', LARGE],
   // The bell's badge on the chrome.
@@ -180,7 +183,7 @@ describe.each(Object.entries(THEMES))('%s theme', (_name, theme) => {
   });
 });
 
-describe('one accent: tangerine, and red only for errors (D-126)', () => {
+describe('one accent: tangerine, and red only for errors (D-127)', () => {
   const isRed = (hex: string) => {
     const h = hue(hex);
     return saturation(hex) > 0.3 && (h >= 345 || h <= 12);
@@ -209,7 +212,7 @@ describe('one accent: tangerine, and red only for errors (D-126)', () => {
   });
 });
 
-describe('the Graphite & tangerine palette (D-126)', () => {
+describe('the Graphite & tangerine palette (D-127)', () => {
   it('keeps the agreed light values', () => {
     expect(LIGHT).toMatchObject({
       bg: '#f3f4f6',

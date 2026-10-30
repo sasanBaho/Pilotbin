@@ -2,14 +2,16 @@ import type { ButtonHTMLAttributes, Ref } from 'react';
 
 import { Spinner } from './spinner';
 
-type Variant = 'primary' | 'attention' | 'secondary' | 'link';
+type Variant = 'primary' | 'attention' | 'add' | 'secondary' | 'link';
 
 const VARIANTS: Record<Variant, string> = {
   primary:
     'bg-primary text-on-primary hover:enabled:bg-primary-hover disabled:bg-disabled-bg disabled:text-disabled-fg',
-  /** Tangerine, for the one most important action on a screen (D-126): graphite text on it. */
+  /** Tangerine, for the one most important action on a screen (D-127): graphite text on it. */
   attention:
     'bg-attention text-on-attention hover:enabled:bg-attention-hover disabled:bg-disabled-bg disabled:text-disabled-fg',
+  /** Add and create actions (D-124's `go`): tangerine since D-127, graphite text on it. */
+  add: 'bg-go text-on-go hover:enabled:bg-go-hover disabled:bg-disabled-bg disabled:text-disabled-fg',
   secondary:
     'border border-border-strong bg-surface text-fg hover:enabled:bg-surface-sunken disabled:border-transparent disabled:bg-disabled-bg disabled:text-disabled-fg',
   link: 'font-medium text-link underline underline-offset-2 disabled:text-disabled-fg',

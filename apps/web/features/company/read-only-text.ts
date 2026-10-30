@@ -22,6 +22,8 @@ export const READ_ONLY_EFFECTS = {
   adding: 'adding items is turned off.',
   addingList: 'adding items is turned off. You can still view them.',
   deleting: 'deleting items is turned off.',
+  /** Restock (D-126): reporting low stock, following up and withdrawing. */
+  restock: 'restocking is turned off.',
 } as const;
 export type ReadOnlyEffect = keyof typeof READ_ONLY_EFFECTS;
 
