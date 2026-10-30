@@ -14,6 +14,8 @@ const COMPANY_PAGES = {
   editItem: '/c/items/edit/',
   /** The open confirm requests meant for this member (D-093, D-111): from the banner. */
   toConfirm: '/c/items/confirm/',
+  /** Items → Restock (D-128): low-stock reports, orders and what closed, for every member. */
+  restock: '/c/items/restock/',
   dashboard: '/c/dashboard/',
   members: '/c/members/',
   catalog: '/c/catalog/',

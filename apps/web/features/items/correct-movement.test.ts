@@ -41,6 +41,15 @@ describe('what can be corrected', () => {
       ),
     ).toBe(false);
   });
+
+  it('a delivery is never correctable in Phase 6 (D-125): History offers no Correct on it', () => {
+    expect(
+      isCorrectable(movement({ source: { type: 'delivery', refId: 'reqA' }, mode: undefined })),
+    ).toBe(false);
+    expect(
+      correctMessage(Object.assign(new Error('DELIVERY_NOT_CORRECTABLE [400]'), {}), 'Ink'),
+    ).toBe('Deliveries can’t be corrected; use Update to fix the quantity.');
+  });
 });
 
 describe('the intended change', () => {

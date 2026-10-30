@@ -82,6 +82,8 @@ export function correctMessage(error: unknown, name: string): string {
       return 'This change has already been corrected. Reload the page to see the correction.';
     case 'MOVEMENT_NOT_CORRECTABLE':
       return 'This kind of change can’t be corrected here.';
+    case 'DELIVERY_NOT_CORRECTABLE':
+      return 'Deliveries can’t be corrected; use Update to fix the quantity.';
     case 'NEGATIVE_STOCK_NOT_ALLOWED':
       return `This correction would take “${name}” below 0. Check the amount.`;
     case 'ITEM_ARCHIVED':

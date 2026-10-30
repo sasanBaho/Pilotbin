@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   arrivalLabel,
+  ORDER_MESSAGES,
   dayLabel,
   followUpBlock,
   openReportOf,
@@ -21,10 +22,18 @@ describe('Restock never says request, confirm or check (D-125, D-126)', () => {
     typeof value === 'string'
       ? [value]
       : typeof value === 'function'
-        ? [String((value as (...a: unknown[]) => unknown)('Ink', 'Thu 5 Nov', 3))]
-        : [];
+        ? [
+            String((value as (...a: unknown[]) => unknown)('Ink', 'Thu 5 Nov', 3)),
+            String((value as (...a: unknown[]) => unknown)(1, 'Ink')),
+            String((value as (...a: unknown[]) => unknown)(4, 'Ink')),
+          ]
+        : typeof value === 'object' && value !== null
+          ? Object.values(value).flatMap(sample)
+          : [];
   const texts = [
     ...Object.values(RESTOCK_MESSAGES).flatMap(sample),
+    // Items → Restock and the order screens (slice 4, D-128).
+    ...Object.values(ORDER_MESSAGES).flatMap(sample),
     ...[
       'REQUEST_ALREADY_OPEN',
       'FOLLOW_UP_TOO_SOON',
@@ -36,11 +45,44 @@ describe('Restock never says request, confirm or check (D-125, D-126)', () => {
       'INVALID_INPUT',
       'PERMISSION_DENIED',
       'INTERNAL',
+      // Slice 4's codes (D-128).
+      'REQUEST_NOT_ORDERED',
+      'QUANTITY_CHANGED',
+      'ITEM_ON_ORDER',
+      'DELIVERY_NOT_CORRECTABLE',
+      'ARRIVAL_DATE_INVALID',
+      'ARRIVAL_CHANGE_LIMIT_REACHED',
+      'RECEIPT_LIMIT_REACHED',
+      'ENTRY_ARCHIVED',
     ].map((code) => restockErrorText(failure(code, { availableAtMs: NOW }), 'Ink', 'UTC')),
   ];
 
   it.each(texts)('%s', (text) => {
     expect(text).not.toMatch(/request|confirm|check/i);
+  });
+
+  it('slice 4’s codes each have their own plain words (D-128)', () => {
+    const text = (code: string) => restockErrorText(failure(code), 'Ink', 'UTC');
+    expect(text('REQUEST_NOT_PENDING')).toBe(
+      'This report was ordered or closed meanwhile. Reload the page to see it.',
+    );
+    expect(text('REQUEST_NOT_ORDERED')).toBe(
+      'This order was received or cancelled meanwhile. Reload the page to see it.',
+    );
+    expect(text('QUANTITY_CHANGED')).toBe(
+      'The stock of “Ink” changed meanwhile. Look at the new quantity and try again.',
+    );
+    expect(text('ITEM_ON_ORDER')).toBe('This item is on order. Receive or cancel the order first.');
+    expect(text('DELIVERY_NOT_CORRECTABLE')).toBe(
+      'Deliveries can’t be corrected; use Update to fix the quantity.',
+    );
+    expect(
+      restockErrorText(failure('FOLLOW_UP_TOO_SOON', { availableAtMs: NOW }), 'Ink', 'UTC'),
+    ).toBe('You can follow up from Thu 29 Oct, 18:00.');
+    // PERMISSION_DENIED says what was refused where.
+    expect(restockErrorText(failure('PERMISSION_DENIED'), 'Ink', null, 'Only managers.')).toBe(
+      'Only managers.',
+    );
   });
 
   it('the note line says who can read it', () => {

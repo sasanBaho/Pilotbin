@@ -2,6 +2,7 @@ import type { AuditEntryDoc } from '@pilotbin/shared';
 
 import { formatShortDate } from '../../lib/format/dates';
 import { askedWho } from '../confirm/confirm-messages';
+import { arrivalLabel } from '../restock/restock-messages';
 
 /**
  * One audit entry as a sentence for the Activity page (D-069 task 6). Built only from the fields
@@ -215,6 +216,87 @@ function describeItem(verb: string, m: AuditEntryDoc['metadata']): string {
 const ITEM_ACTION =
   /^item\.(created|updated|archived|restored|photo_added|photo_replaced|photo_removed)$/;
 
+/** "“Cyan ink”", or "an item" when the entry has no name. */
+const theItem = (m: AuditEntryDoc['metadata']) => {
+  const name = str(m['itemName']);
+  return name === undefined ? 'an item' : `“${name}”`;
+};
+
+/** "6 box", or nothing without both. Quantities are recorded as numbers at the item's precision. */
+const amountIn = (m: AuditEntryDoc['metadata'], field: string) => {
+  const n = num(m[field]);
+  const unit = str(m['unit']);
+  return n === undefined ? undefined : unit === undefined ? String(n) : `${String(n)} ${unit}`;
+};
+
+/** "Thu 5 Nov" or "Thu 5 Nov, 14:30", from the date and time as typed. */
+const arrivalIn = (m: AuditEntryDoc['metadata'], date: string, time: string) => {
+  const d = str(m[date]);
+  if (d === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return undefined;
+  const t = str(m[time]);
+  return arrivalLabel(d, t !== undefined && /^\d{2}:\d{2}$/.test(t) ? t : undefined);
+};
+
+/**
+ * Restock (D-125, D-128), in Restock's own words (never "request", "confirm" or "check"). Built
+ * only from the item's name, quantities, unit, dates, counts and whether a reason was given;
+ * notes and reasons are never in the entry.
+ */
+function describeRestock(action: string, m: AuditEntryDoc['metadata']): string | undefined {
+  const item = theItem(m);
+  switch (action) {
+    case 'purchase_request.reported': {
+      const wanted = amountIn(m, 'suggestedQuantity');
+      return `reported low stock of ${item}${wanted === undefined ? '' : ` (asked for ${wanted})`}`;
+    }
+    case 'purchase_request.follow_up':
+      return `followed up the low-stock report of ${item}`;
+    case 'purchase_request.withdrawn':
+      return `withdrew the low-stock report of ${item}`;
+    case 'purchase_request.rejected':
+      return `decided not to order ${item} (with a reason)`;
+    case 'purchase_request.ordered': {
+      const count = num(m['itemCount']);
+      const names = str(m['itemNames']);
+      const what =
+        count !== undefined && count > 1
+          ? `${String(count)} items${names === undefined ? '' : ` (${names})`}`
+          : names === undefined
+            ? 'an item'
+            : `“${names}”`;
+      const when = arrivalIn(m, 'expectedArrivalDate', 'expectedArrivalTime');
+      const from = str(m['supplierName']);
+      return `ordered ${what}${from === undefined ? '' : ` from ${from}`}${when === undefined ? '' : `, arriving ${when}`}`;
+    }
+    case 'purchase_request.arrival_changed': {
+      const from = arrivalIn(m, 'fromDate', 'fromTime');
+      const to = arrivalIn(m, 'toDate', 'toTime');
+      return from !== undefined && to !== undefined
+        ? `changed the arrival date of ${item}: ${from} → ${to}`
+        : `changed the arrival date of ${item}`;
+    }
+    case 'purchase_request.received': {
+      const got = amountIn(m, 'quantity');
+      if (num(m['quantity']) === 0) return `closed the order for ${item}: nothing more is coming`;
+      const whole = m['complete'] === true ? ', and the order is complete' : '';
+      return got === undefined
+        ? `received a delivery of ${item}${whole}`
+        : `received ${got} of ${item}${whole}`;
+    }
+    case 'purchase_request.cancelled': {
+      if (m['closeReason'] === 'item_archived') {
+        return `cancelled the low-stock report of ${item}: the item was archived`;
+      }
+      const why = m['reasonGiven'] === true ? ' (with a reason)' : '';
+      return m['order'] === true
+        ? `cancelled the order for ${item}${why}`
+        : `cancelled the low-stock report of ${item}${why}`;
+    }
+    default:
+      return undefined;
+  }
+}
+
 const CUSTOM_FIELD_ACTION = /^custom_field\.(created|updated|archived|restored)$/;
 
 function actorOf(entry: AuditEntryDoc): string {
@@ -238,6 +320,9 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
 
   const itemAction = ITEM_ACTION.exec(entry.action);
   if (itemAction !== null) return { actor, text: describeItem(itemAction[1] ?? '', m) };
+
+  const restock = describeRestock(entry.action, m);
+  if (restock !== undefined) return { actor, text: restock };
 
   const customField = CUSTOM_FIELD_ACTION.exec(entry.action);
   if (customField !== null) {

@@ -505,6 +505,23 @@ describe('archive and restore (managers)', () => {
     expect(screen.getByRole('button', { name: 'Restore' })).toBeTruthy();
   });
 
+  it('an item on order can’t be archived: Archive is off, saying why (D-125 §8.5)', async () => {
+    state.item = itemDoc({
+      procurement: {
+        state: 'ordered',
+        requestId: 'reqAAAAAAAAAAAAAAAA1',
+        orderedAt: ts(),
+        expectedArrivalDate: '2026-11-05',
+        overdueFrom: ts(),
+      },
+    });
+    await renderView();
+    const archive = screen.getByRole<HTMLButtonElement>('button', { name: 'Archive' });
+    expect(archive.disabled).toBe(true);
+    const why = screen.getByText('This item is on order. Receive or cancel the order first.');
+    expect(archive.getAttribute('aria-describedby')).toBe(why.id);
+  });
+
   it.each([
     ['PLAN_LIMIT_EXCEEDED', "Your plan's item limit is reached. Archive another item first."],
     ['SKU_TAKEN', 'Another item now uses this SKU. Change that item’s SKU first.'],

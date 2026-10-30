@@ -41,6 +41,9 @@ export const DETAIL_MESSAGES = {
   archived: 'This item is archived. It keeps its history and its SKU; restore it to use it again.',
 } as const;
 
+/** Why Archive is off on an item on order (D-125 §8.5). */
+export const ON_ORDER = 'This item is on order. Receive or cancel the order first.';
+
 /** The archive confirmation; a pending low-stock report is cancelled with it (D-125). */
 export function archiveBody(state: 'none' | 'reported' | 'ordered'): string {
   const base =
@@ -83,6 +86,8 @@ export function ItemDetailView() {
   // D-111: the open request this item waits on, when it is meant for this person.
   const itemRequest = useItemRequest(companyId, loaded.state === 'ready' ? loaded.item : null);
   const askWhyId = useId();
+  const onOrderId = useId();
+  const onOrder = loaded.state === 'ready' && loaded.item.procurement.state === 'ordered';
   const isManager = role === 'manager';
   const auth = useAuth();
   const uid = auth.status === 'signed_in' ? auth.user.uid : '';
@@ -163,6 +168,10 @@ export function ItemDetailView() {
                     unit: loaded.item.unit,
                     precision: loaded.item.precision,
                     quantity: loaded.item.quantity,
+                    orderId:
+                      loaded.item.procurement.state === 'ordered'
+                        ? loaded.item.procurement.requestId
+                        : undefined,
                   }}
                   layout={(update, status, confirmRow) => (
                     <StockCard
@@ -178,7 +187,7 @@ export function ItemDetailView() {
                     answered: (movementId) => memberRequestsApi.answered(companyId, movementId),
                     timeZone: header.timeZone,
                   }}
-                  onSaved={({ result, mode, note, answered }) => {
+                  onSaved={({ result, mode, note, answered, delivery }) => {
                     setNotice(null);
                     patch({ quantity: result.quantity, lowStock: result.lowStock });
                     if (result.applied) {
@@ -192,10 +201,13 @@ export function ItemDetailView() {
                           uid,
                           myName,
                           answered === true ? loaded.item.confirmRequestId : undefined,
+                          delivery?.purchaseRequestId,
                         ),
                         ...list,
                       ]);
                     }
+                    // A delivery changed the order: the item's procurement and the card.
+                    if (delivery !== undefined) void refetch().catch(() => undefined);
                     // Answered: the item no longer waits. One read, in place, so the result stays
                     // on screen and the request row goes.
                     if (answered === true) void refetch().catch(() => undefined);
@@ -232,6 +244,14 @@ export function ItemDetailView() {
             timeZone={header.timeZone}
             followUp={header.followUp ?? null}
             onChanged={() => void refetch().catch(() => undefined)}
+            onReceived={(received) => {
+              setNotice(null);
+              patch(
+                received.kind === 'delivery'
+                  ? { quantity: received.result.quantity, lowStock: received.result.lowStock }
+                  : { quantity: received.quantity, lowStock: received.lowStock },
+              );
+            }}
             onEntitlementChange={refresh}
           />
           {isManager && writesAllowed(entitlement) ? (
@@ -247,6 +267,9 @@ export function ItemDetailView() {
                   <Button
                     variant="secondary"
                     className="sm:w-auto"
+                    // On order (D-125): archiving is refused, so it is off, with why.
+                    disabled={onOrder}
+                    aria-describedby={onOrder ? onOrderId : undefined}
                     onClick={() => {
                       setConfirm({
                         title: `Archive “${loaded.item.name}”?`,
@@ -273,6 +296,11 @@ export function ItemDetailView() {
                   >
                     Ask to confirm
                   </Button>
+                  {onOrder ? (
+                    <p id={onOrderId} className="text-sm text-fg-muted sm:self-center">
+                      {ON_ORDER}
+                    </p>
+                  ) : null}
                 </>
               ) : (
                 <Button

@@ -10,9 +10,26 @@ const api = vi.hoisted(() => ({
     sendFollowUp: vi.fn(),
     withdrawReport: vi.fn(),
     reportLowStock: vi.fn(),
+    markOrdered: vi.fn(),
+    rejectReport: vi.fn(),
+    cancelOrder: vi.fn(),
+    changeArrival: vi.fn(),
+    receiveDelivery: vi.fn(),
+    readItemSuppliers: vi.fn(),
+    readOrderSize: vi.fn(),
   },
 }));
 vi.mock('../api/restock-client', () => api);
+vi.mock('../../items/queries/reference-names', () => ({
+  useReferenceNames: () => ({
+    state: 'ready',
+    names: {
+      supplier: { supplierAAAAAAAAAAA1: { name: 'Northwind', status: 'active' } },
+      category: {},
+      location: {},
+    },
+  }),
+}));
 
 import { RestockCard } from './restock-card';
 
@@ -158,49 +175,206 @@ describe('the restock card (D-126)', () => {
     expect(screen.getByText('Report withdrawn.')).toBeTruthy();
   });
 
-  it('ordered: the date, the supplier and quantities, read-only for now; overdue says was due', async () => {
-    const order = {
-      status: 'ordered',
-      orderedBy: 'alice',
-      orderedByName: 'Alice Manager',
-      orderedAt: ts(Date.now() - DAY),
-      expectedArrivalDate: '2026-11-05',
-      supplierId: 'supplierAAAAAAAAAAA1',
-      supplierName: 'Northwind',
-      orderedQuantity: 10,
-      receivedQuantity: 4,
-      receiptCount: 1,
-      lastReceivedAt: ts(Date.now()),
-      lastReceivedBy: 'bob',
-      lastReceivedByName: 'Bob',
-    };
+  const order = {
+    status: 'ordered',
+    orderedBy: 'alice',
+    orderedByName: 'Alice Manager',
+    orderedAt: ts(Date.now() - DAY),
+    expectedArrivalDate: '2026-11-05',
+    supplierId: 'supplierAAAAAAAAAAA1',
+    supplierName: 'Northwind',
+    orderedQuantity: 10,
+    receivedQuantity: 4,
+    receiptCount: 1,
+    lastReceivedAt: ts(Date.now()),
+    lastReceivedBy: 'bob',
+    lastReceivedByName: 'Bob',
+  };
+  const ordered = item({
+    state: 'ordered',
+    requestId: RID,
+    orderedAt: ts(1),
+    expectedArrivalDate: '2026-11-05',
+    overdueFrom: ts(Date.now() + DAY),
+  });
+
+  it('ordered: the date, the supplier and quantities; Receive delivery for anyone, the order actions for managers only', async () => {
     api.restockApi.readReport.mockResolvedValue(
       request({ ...order, overdueFrom: ts(Date.now() + DAY) }),
     );
-    const ordered = item({
-      state: 'ordered',
-      requestId: RID,
-      orderedAt: ts(1),
-      expectedArrivalDate: '2026-11-05',
-      overdueFrom: ts(Date.now() + DAY),
-    });
-    const { unmount } = renderCard(ordered);
+    const { unmount, container } = renderCard(ordered);
     await settle();
     expect(screen.getByText('Arrives Thu 5 Nov')).toBeTruthy();
     expect(screen.getByText('Ordered · Thu 5 Nov')).toBeTruthy();
     expect(screen.getByText('From Northwind')).toBeTruthy();
     expect(screen.getByText('Ordered: 10 box')).toBeTruthy();
     expect(screen.getByText('Received so far: 4 box')).toBeTruthy();
-    expect(screen.queryByRole('button')).toBeNull();
+    // An employee receives; changing the date and cancelling are managers' (D-125).
+    expect(screen.getByRole('button', { name: 'Receive delivery' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Change arrival date' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel order' })).toBeNull();
+    // Not in an order group: no read of one.
+    expect(api.restockApi.readOrderSize).not.toHaveBeenCalled();
+    await expectNoAxeViolations(container);
     unmount();
 
     api.restockApi.readReport.mockResolvedValue(
       request({ ...order, overdueFrom: ts(Date.now() - 1) }),
     );
-    renderCard(item({ ...ordered.procurement, overdueFrom: ts(Date.now() - 1) }));
+    renderCard(item({ ...ordered.procurement, overdueFrom: ts(Date.now() - 1) }), {
+      isManager: true,
+    });
     await settle();
     expect(screen.getByText('Was due Thu 5 Nov')).toBeTruthy();
     expect(screen.getByText('Overdue · was due Thu 5 Nov')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Change arrival date' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancel order' })).toBeTruthy();
+  });
+
+  it('an order group: "Ordered with 3 other items", from one read of the group', async () => {
+    api.restockApi.readReport.mockResolvedValue(
+      request({ ...order, orderId: 'orderAAAAAAAAAAAAAA1', overdueFrom: ts(Date.now() + DAY) }),
+    );
+    api.restockApi.readOrderSize.mockResolvedValue(4);
+    renderCard(ordered);
+    await settle();
+    expect(api.restockApi.readOrderSize).toHaveBeenCalledWith(C, 'orderAAAAAAAAAAAAAA1');
+    expect(screen.getByText(/Ordered with 3 other items$/)).toBeTruthy();
+  });
+
+  it('Receive delivery: prefilled with what is left, says it can’t be corrected, then saves', async () => {
+    api.restockApi.readReport.mockResolvedValue(
+      request({ ...order, overdueFrom: ts(Date.now() + DAY) }),
+    );
+    api.restockApi.receiveDelivery.mockResolvedValue({
+      movementId: 'mv_AAAAAAAAAAAAAAAAAAAA',
+      applied: true,
+      quantity: 8,
+      lowStock: false,
+      receivedQuantity: 10,
+      status: 'received',
+    });
+    const onReceived = vi.fn();
+    render(
+      <RestockCard
+        companyId={C}
+        itemId="itemAAAAAAAAAAAAAAA1"
+        item={ordered}
+        uid="bobUid"
+        isManager={false}
+        canWrite
+        readOnlyText=""
+        timeZone="UTC"
+        followUp={FOLLOW_UP}
+        onChanged={vi.fn()}
+        onReceived={onReceived}
+        onEntitlementChange={vi.fn()}
+      />,
+    );
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Receive delivery' }));
+    const sheet = screen.getByRole('dialog', { name: 'Receive delivery: “Cyan ink”' });
+    expect(screen.getByLabelText<HTMLInputElement>('Quantity received').value).toBe('6');
+    // 4 + 6 reaches the 10 ordered: Yes by default.
+    expect(
+      screen.getByRole<HTMLInputElement>('radio', { name: 'Yes, everything has arrived' }).checked,
+    ).toBe(true);
+    const final = screen.getByText(
+      'A delivery can’t be corrected afterwards, so make sure the quantity is right.',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Save delivery' }).getAttribute('aria-describedby'),
+    ).toBe(final.id);
+    await expectNoAxeViolations(sheet);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save delivery' }));
+      for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    });
+    expect(api.restockApi.receiveDelivery).toHaveBeenCalledWith(C, expect.any(String), RID, {
+      quantity: 6,
+      complete: true,
+      note: undefined,
+    });
+    expect(screen.getByText('Received 6 box. The order is complete.')).toBeTruthy();
+    expect(onReceived).toHaveBeenCalledWith(expect.objectContaining({ kind: 'delivery' }));
+  });
+
+  it('managers: Mark as ordered and Don’t order on a report, Mark as ordered on an item nobody reported', async () => {
+    api.restockApi.readReport.mockResolvedValue(request());
+    renderCard(reported, { uid: 'managerUid', isManager: true });
+    await settle();
+    expect(screen.getByRole('button', { name: 'Mark as ordered' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Don’t order' }));
+    expect(screen.getByRole('dialog', { name: 'Don’t order “Cyan ink”?' })).toBeTruthy();
+  });
+
+  it('employees: no Mark as ordered or Don’t order, anywhere on the card', async () => {
+    api.restockApi.readReport.mockResolvedValue(request());
+    const { unmount } = renderCard(reported, { uid: 'bobUid' });
+    await settle();
+    expect(screen.queryByRole('button', { name: 'Mark as ordered' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Don’t order' })).toBeNull();
+    unmount();
+    renderCard(item({ state: 'none' }));
+    await settle();
+    expect(screen.queryByRole('button', { name: 'Mark as ordered' })).toBeNull();
+  });
+
+  it('a manager orders an item nobody reported: kind item, the item’s supplier prefilled', async () => {
+    api.restockApi.markOrdered.mockResolvedValue({
+      purchaseRequestIds: [RID],
+      orderId: null,
+      applied: true,
+    });
+    const none = { ...item({ state: 'none' }), supplierId: 'supplierAAAAAAAAAAA1' } as ItemDoc;
+    renderCard(none, { isManager: true });
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as ordered' }));
+    expect(screen.getByLabelText<HTMLSelectElement>('Supplier (optional)').value).toBe(
+      'supplierAAAAAAAAAAA1',
+    );
+    expect(api.restockApi.readItemSuppliers).not.toHaveBeenCalled();
+    expect(screen.getByLabelText<HTMLInputElement>('How many of “Cyan ink” (optional)').value).toBe(
+      '6',
+    );
+    // The date is required.
+    await act(async () => {
+      fireEvent.click(
+        screen.getAllByRole('button', { name: 'Mark as ordered' }).at(-1) as HTMLElement,
+      );
+      await Promise.resolve();
+    });
+    expect(screen.getByText('Choose the arrival date.')).toBeTruthy();
+    expect(api.restockApi.markOrdered).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Expected arrival date'), {
+      target: { value: '2099-01-01' },
+    });
+    // A new date clears the old error at once.
+    expect(screen.queryByText('Choose the arrival date.')).toBeNull();
+    await act(async () => {
+      fireEvent.click(
+        screen.getAllByRole('button', { name: 'Mark as ordered' }).at(-1) as HTMLElement,
+      );
+      await Promise.resolve();
+    });
+    // Over a year ahead is refused here too, before any call.
+    expect(screen.getByText('Choose a date within a year from today.')).toBeTruthy();
+    const soon = new Date(Date.now() + 3 * DAY).toISOString().slice(0, 10);
+    fireEvent.change(screen.getByLabelText('Expected arrival date'), { target: { value: soon } });
+    await act(async () => {
+      fireEvent.click(
+        screen.getAllByRole('button', { name: 'Mark as ordered' }).at(-1) as HTMLElement,
+      );
+      for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    });
+    expect(api.restockApi.markOrdered).toHaveBeenCalledWith(
+      C,
+      expect.any(String),
+      { kind: 'item', itemId: 'itemAAAAAAAAAAAAAAA1', orderedQuantity: 6 },
+      { date: soon, time: undefined },
+      'supplierAAAAAAAAAAA1',
+    );
+    expect(screen.getByText('Marked as ordered.')).toBeTruthy();
   });
 
   it('read-only (deactivated): the buttons are off, with why', async () => {

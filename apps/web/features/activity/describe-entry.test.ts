@@ -546,3 +546,104 @@ describe('inviteIdsToLookUp', () => {
     ).toEqual(['a1', 'b2', 'c3']);
   });
 });
+
+describe('Restock entries (D-125, D-128), in Restock’s words', () => {
+  const restock = (action: string, metadata: AuditEntryDoc['metadata']) =>
+    say(entry(action, { itemId: 'itemAAAAAAAAAAAAAAA1', itemName: 'Cyan ink', ...metadata }));
+
+  it.each([
+    [
+      'purchase_request.reported',
+      { suggestedQuantity: 6, unit: 'box' },
+      'Alice Manager | reported low stock of “Cyan ink” (asked for 6 box)',
+    ],
+    [
+      'purchase_request.follow_up',
+      { followUpNumber: 1, maxPerRequest: 5, reporter: false },
+      'Alice Manager | followed up the low-stock report of “Cyan ink”',
+    ],
+    [
+      'purchase_request.withdrawn',
+      {},
+      'Alice Manager | withdrew the low-stock report of “Cyan ink”',
+    ],
+    [
+      'purchase_request.rejected',
+      { reasonGiven: true },
+      'Alice Manager | decided not to order “Cyan ink” (with a reason)',
+    ],
+    [
+      'purchase_request.ordered',
+      {
+        itemCount: 1,
+        itemNames: 'Cyan ink',
+        expectedArrivalDate: '2026-11-05',
+        supplierName: 'Northwind',
+      },
+      'Alice Manager | ordered “Cyan ink” from Northwind, arriving Thu 5 Nov',
+    ],
+    [
+      'purchase_request.ordered',
+      {
+        itemCount: 3,
+        itemNames: 'Cyan ink, Toner, Paper',
+        expectedArrivalDate: '2026-11-05',
+        expectedArrivalTime: '14:30',
+      },
+      'Alice Manager | ordered 3 items (Cyan ink, Toner, Paper), arriving Thu 5 Nov, 14:30',
+    ],
+    [
+      'purchase_request.arrival_changed',
+      { fromDate: '2026-11-05', fromTime: null, toDate: '2026-11-09', toTime: '09:00' },
+      'Alice Manager | changed the arrival date of “Cyan ink”: Thu 5 Nov → Mon 9 Nov, 09:00',
+    ],
+    [
+      'purchase_request.received',
+      { quantity: 6, unit: 'box', complete: false, receivedQuantity: 6 },
+      'Alice Manager | received 6 box of “Cyan ink”',
+    ],
+    [
+      'purchase_request.received',
+      { quantity: 4, unit: 'box', complete: true, receivedQuantity: 10 },
+      'Alice Manager | received 4 box of “Cyan ink”, and the order is complete',
+    ],
+    [
+      'purchase_request.received',
+      { quantity: 0, unit: 'box', complete: true, receivedQuantity: 6 },
+      'Alice Manager | closed the order for “Cyan ink”: nothing more is coming',
+    ],
+    [
+      'purchase_request.cancelled',
+      { order: true, receivedQuantity: 2, reasonGiven: true },
+      'Alice Manager | cancelled the order for “Cyan ink” (with a reason)',
+    ],
+    [
+      'purchase_request.cancelled',
+      {},
+      'Alice Manager | cancelled the low-stock report of “Cyan ink”',
+    ],
+    [
+      'purchase_request.cancelled',
+      { closeReason: 'item_archived' },
+      'Alice Manager | cancelled the low-stock report of “Cyan ink”: the item was archived',
+    ],
+  ])('%s %j', (action, metadata, text) => {
+    expect(restock(action, metadata)).toBe(text);
+  });
+
+  it('never says request, confirm or check, and never shows a note', () => {
+    for (const action of [
+      'purchase_request.reported',
+      'purchase_request.follow_up',
+      'purchase_request.withdrawn',
+      'purchase_request.rejected',
+      'purchase_request.ordered',
+      'purchase_request.arrival_changed',
+      'purchase_request.received',
+      'purchase_request.cancelled',
+    ]) {
+      const text = restock(action, { note: 'SECRET NOTE', decisionNote: 'SECRET NOTE' });
+      expect(text).not.toMatch(/request|confirm|check|SECRET/i);
+    }
+  });
+});

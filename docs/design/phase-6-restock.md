@@ -1,8 +1,8 @@
 # Phase 6, low-stock reports, ordering and receiving: design note
 
 Status: **approved by the owner on 2026-10-29, with the answers and fixes recorded in §16 (D-125).
-Slice 1 deployed to `pilotbin-dev` (restock check 11 of 11); slice 2 approved; slice 3 built
-(D-126), not deployed** (§17; rollouts in CLOUD_DEV_RUNBOOK §43–§45). Slice 4 to come.
+Slices 1 and 2 deployed to `pilotbin-dev`; slice 3 built and approved (D-126); slice 4 built
+(D-128), not deployed** (§17; rollouts in CLOUD_DEV_RUNBOOK §43–§47).
 Sources: PRODUCT_SPEC FR-LOW-01..04, FR-PUR-01..08, US-LOW-01..04, US-PUR-01..04; IMPLEMENTATION_PLAN
 Phase 6; ARCHITECTURE §6.4 and §12; DATABASE_SCHEMA §3.10, §3.12, §3.13, §5, §7; D-026, D-027, D-028,
 D-070, D-093, D-109, D-111, D-116–D-121; the owner's additions and answers of 2026-10-29.
@@ -458,8 +458,12 @@ It reads the open request (1 read) only when `procurement.requestId` is set.
   date / Cancel order for managers.
 - **Closed:** received, rejected and cancelled, newest first, 25 a page.
 
-Reached from the dashboard's Restock cards, the bell, every badge, and a link on the Items page
-header ("Restock").
+Reached from the bell (each line its tab), a link on the Items page header ("Restock"), and the item
+page's card. **As built (D-128):** the Reported and On order tabs show counts ("On order 3 · 1
+overdue", owner); the arrival date stays required (owner); select mode orders 1–50 reports, two or
+more as one order; the supplier is prefilled by reading the selected items (≤ 50, when the sheet
+opens: a report doesn't carry its item's supplier); on this page the managers' bell takes the
+page's counts instead of reading its own.
 
 **Dashboard: no Restock section** (owner, 2026-10-29, D-126). Instead, each row of the low-stock
 list has a chip the same size as "Low" or "Out", beside it: **Reported**, **On order** or
@@ -477,7 +481,7 @@ order first."
 
 Owner's answer:
 - **Managers:** "N low-stock reports" (pending; `count()`, 1 read) and "N orders overdue" (the
-  overdue count, 1 read). Both link to Items → Restock.
+  overdue count, 1 read). They link to Items → Restock's Reported and On order tabs (D-128).
 - **Employees get no restock line.**
 - **Cost:** managers +2 on every page, Home too (`BELL_QUERIES` for managers 4 → 6; the dashboard
   has no restock counts to share, D-126); employees +0 (2).
@@ -556,14 +560,18 @@ Each slice's rollout has a runbook section and cloud-check lines (§18).
 
 | Screen / part | Reads | Notes |
 |---|---|---|
-| Dashboard, Restock cards (every member) | 3 `count()`s: `status=='pending'`; `status=='ordered'`; `status=='ordered' && overdueFrom<=now` | ~1 read each per 1,000; Home: employee 7 → 10 queries, manager 8 → 11 |
-| The bell, other pages | managers: pending `count()` + overdue `count()`; employees: none | managers +2 per page; Home +0 (shared) |
+| Dashboard, Restock cards | none: removed (owner, D-126); the low-stock rows' chips come from the item documents | Home stays 7 and 8 queries |
+| The bell | managers: pending `count()` + overdue `count()`; employees: none | managers +2 on every page, Home too (D-126); +0 on Items → Restock, which shares its counts (D-128) |
 | Items list, badges | 0 | from the item documents |
 | Item page, restock card | the open request 1, only when `procurement.requestId` is set | its history when opened: ≤ 52 |
+| Items → Restock, the tab counts (D-128) | 3 `count()`s: pending, ordered, overdue | ~1 read each per 1,000; the managers' bell takes its two from them on this page |
 | Items → Restock, Reported | 25 a page | Load more 25 |
 | Items → Restock, On order | 25 a page | soonest first |
 | Items → Restock, Closed | 25 a page | |
-| Report sheet / Mark as ordered sheet / Receive sheet | 0 (the names copy is shared with Items) | |
+| Report sheet / Receive sheet | 0 | |
+| Mark as ordered sheet | from the list: the selected items, 1 each (≤ 50), for the supplier prefill (D-128); from the item page: 0; the names copy is shared with Items | |
+| The Update dialog on an item on order | the order, 1 (D-128) | |
+| Item page, an order group's size | 1, only for a request in a group (D-128) | |
 | `reportLowStock` (server) | about 7: membership and entitlement 3, the request (retry check), the item, the config and the rate counter; + the open request when the item points to one | |
 | `sendFollowUp` (server) | about 8: membership and entitlement 3, the request, the history `opId` query (1), the company settings, the config and the rate counter | |
 | `cancelPurchaseRequest` / `rejectPurchaseRequest` (server) | about 8: as `sendFollowUp`, with the item in place of the settings | |
@@ -633,7 +641,7 @@ and screenshots at 390 and 1280 px in light and dark).
 | **1. Server foundations (built)** | Shared: schemas (request, history, order, procurement, inputs), the status machine, `followUpAvailability`, `overdueFrom` and the arrival range, the event and audit types, the registry, the seven rate-limit keys. Rules, the 3 indexes and the exemptions. Callables `reportLowStock`, `sendFollowUp`, `cancelPurchaseRequest` (pending), `rejectPurchaseRequest`; the archive split; `updateItem` keeping `procurement`; error details. Batteries, the shared throttle, races (10 reports, follow-ups, archive against report, withdraw against Don't order). `cloud-check-restock` (9 check lines). | **3 days** |
 | **2. Ordering and receiving on the server (built)** | `markOrdered` (one or many, orders, the item-without-report case), `updateExpectedArrival` (≤ 10), `receiveItem` (delivery movement, usage, partial/complete, ≤ 20, `expectedQuantity`, the low-stock event), cancelling an order; `correctMovement` refusing deliveries. Concurrency: parallel receives, receive versus adjust, double mark-ordered, archive races with orders; the integrity and usage suites with deliveries mixed in. | **3 days** |
 | **3. Report screens (built, D-126)** | The Report sheet from the item page, the row "⋯" menu and the dashboard list; badges on rows, the item page and the dashboard list; the restock card (Reported state, Follow up with "available from", Withdraw); the low-stock rows' restock chips (no dashboard Restock section, owner); the managers' bell lines; the archive confirmation; read-only wording; the follow-up setting's label and helper; E2E for reporting and follow-up. | **3 days** |
-| **4. Manager and receiving screens** | Items → Restock (three tabs, select mode, Mark as ordered sheet, Don't order, Change arrival date, Cancel order); Receive delivery; the Update dialog's required "Is this the order arriving?"; no Correct button on deliveries; Activity wording; E2E journey 4 end to end (report → follow up → order → partial → complete) at 390 and 1280 px. | **4 days** |
+| **4. Manager and receiving screens (built, D-128)** | Items → Restock (three tabs, select mode, Mark as ordered sheet, Don't order, Change arrival date, Cancel order); Receive delivery; the Update dialog's required "Is this the order arriving?"; no Correct button on deliveries; Activity wording; E2E journey 4 end to end (report → follow up → order → partial → complete) at 390 and 1280 px. | **4 days** |
 
 About **13 working days** in all, including the review rounds the earlier slices needed.
 

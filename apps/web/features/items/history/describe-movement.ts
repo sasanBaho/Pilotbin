@@ -69,7 +69,11 @@ export function describeMovement(
       text: `corrected ${who === 'someone' ? 'a' : who} change from ${when}: ${phrase(o.delta)} → ${phrase(intended)}`,
     };
   }
-  // Deliveries and imports have no writers yet (Phases 6, 7).
+  // A delivery for an order (D-125, D-128); never correctable, so History offers no Correct.
+  if (m.source.type === 'delivery') {
+    return { actor, text: `received a delivery of ${amount(m.delta)} of ${item}` };
+  }
+  // Imports have no writer yet (Phase 7).
   return { actor, text: `changed the stock of ${item}` };
 }
 

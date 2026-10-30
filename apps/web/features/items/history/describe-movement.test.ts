@@ -51,6 +51,17 @@ describe('describeMovement', () => {
       { previousQuantity: 1.5, newQuantity: 1.25, delta: -0.25, unit: 'kg' },
       'used 0.25 kg of “Tiramisu”',
     ],
+    // A delivery for an order (D-128).
+    [
+      {
+        source: { type: 'delivery' as const, refId: 'reqAAAAAAAAAAAAAAAA1' },
+        mode: undefined,
+        previousQuantity: 2,
+        newQuantity: 8,
+        delta: 6,
+      },
+      'received a delivery of 6 box of “Tiramisu”',
+    ],
   ])('%j', (extra, text) => {
     expect(describeMovement(movement(extra))).toEqual({ actor: 'Bob Employee', text });
   });
