@@ -260,12 +260,11 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
     await page.getByRole('button', { name: 'Add item' }).click();
     await page.getByRole('heading', { level: 1, name: 'Black ink 700 ml' }).waitFor();
 
-    // Out of stock: "Where to order" in the stock section; the host in Details.
+    // Out of stock: the host in Details; no order button on the item card (D-128).
     const stock = page.getByRole('region', { name: 'Stock', exact: true });
-    const where = stock.getByRole('link', { name: /Where to order/ });
-    await where.waitFor();
-    expect(await where.innerText()).toContain('amazon.ca');
-    for (const link of [where, page.getByRole('link', { name: /^amazon\.ca/ })]) {
+    await stock.getByRole('button', { name: 'Update' }).waitFor();
+    expect(await stock.getByRole('link').count()).toBe(0);
+    for (const link of [page.getByRole('link', { name: /^amazon\.ca/ })]) {
       expect(await link.getAttribute('href')).toBe('https://www.amazon.ca/dp/B0123');
       expect(await link.getAttribute('target')).toBe('_blank');
       expect(await link.getAttribute('rel')).toBe('noopener noreferrer nofollow');

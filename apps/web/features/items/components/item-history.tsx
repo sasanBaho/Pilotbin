@@ -29,6 +29,7 @@ import {
   type HistoryFilter,
   type HistoryItem,
 } from '../history/history-sources';
+import { changeChip, initials } from '../../dashboard/components/recent-activity';
 import { CorrectDialog, type CorrectTarget } from './correct-dialog';
 import { HistoryFilters, rangeInstants, type DayRange } from './history-filters';
 
@@ -237,176 +238,197 @@ export function ItemHistory({
   );
 
   return (
-    <section
-      aria-labelledby="history-heading"
-      className="flex flex-col gap-3 rounded-card border border-border bg-surface p-5"
-    >
-      <h2 id="history-heading" className="text-xl font-bold text-fg">
+    // D-128: the heading above a white card, as on Home; the rows read like Recent activity.
+    <section aria-labelledby="history-heading" className="flex flex-col gap-3">
+      <h2 id="history-heading" className="text-lg font-extrabold tracking-tight text-fg">
         History
       </h2>
-      <HistoryFilters
-        isManager={isManager}
-        filter={filter}
-        dayRange={dayRange}
-        timeZone={zone}
-        onChip={(chip: HistoryChip) => {
-          change({ chip });
-        }}
-        onMine={(on) => {
-          change({ mine: on ? uid : null });
-        }}
-        onRange={(range) => {
-          setDayRange(range);
-          change({ range: range === null ? null : rangeInstants(range, zone) });
-        }}
-      />
-      <p role="status" className="sr-only">
-        {status === 'loading' ? HISTORY_MESSAGES.loading : announcement}
-      </p>
-      {correctNotice !== '' ? (
-        // Seen here, heard through the status line above (one live region).
-        <p className="rounded-control border-l-4 border-current bg-success-bg px-4 py-3 text-base text-success-fg">
-          {correctNotice}
+      <div className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4 shadow-sm">
+        <HistoryFilters
+          isManager={isManager}
+          filter={filter}
+          dayRange={dayRange}
+          timeZone={zone}
+          onChip={(chip: HistoryChip) => {
+            change({ chip });
+          }}
+          onMine={(on) => {
+            change({ mine: on ? uid : null });
+          }}
+          onRange={(range) => {
+            setDayRange(range);
+            change({ range: range === null ? null : rangeInstants(range, zone) });
+          }}
+        />
+        <p role="status" className="sr-only">
+          {status === 'loading' ? HISTORY_MESSAGES.loading : announcement}
         </p>
-      ) : null}
-      {status === 'loading' ? (
-        <ul aria-hidden="true" className="flex flex-col gap-3">
-          {[0, 1, 2].map((i) => (
-            <li key={i} className="flex flex-col gap-2">
-              <span className="h-4 w-3/4 rounded bg-surface-sunken" />
-              <span className="h-3 w-1/3 rounded bg-surface-sunken" />
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {status === 'failed' ? (
-        <div className="flex flex-col gap-3">
-          <FormAlert tone="error">{HISTORY_MESSAGES.failed}</FormAlert>
+        {correctNotice !== '' ? (
+          // Seen here, heard through the status line above (one live region).
+          <p className="rounded-control border-l-4 border-current bg-success-bg px-4 py-3 text-base text-success-fg">
+            {correctNotice}
+          </p>
+        ) : null}
+        {status === 'loading' ? (
+          <ul aria-hidden="true" className="flex flex-col gap-3">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="flex flex-col gap-2">
+                <span className="h-4 w-3/4 rounded bg-surface-sunken" />
+                <span className="h-3 w-1/3 rounded bg-surface-sunken" />
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {status === 'failed' ? (
+          <div className="flex flex-col gap-3">
+            <FormAlert tone="error">{HISTORY_MESSAGES.failed}</FormAlert>
+            <Button
+              variant="secondary"
+              className="sm:w-auto sm:self-start"
+              onClick={() => void loadFirst()}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : null}
+        {status === 'ready' && shown.length === 0 ? (
+          isFiltered ? (
+            <div className="flex flex-col items-start gap-2">
+              <p className="text-fg-muted">{HISTORY_MESSAGES.emptyFiltered}</p>
+              <Button
+                variant="secondary"
+                className="sm:w-auto"
+                onClick={() => {
+                  setDayRange(null);
+                  filtered.current = true;
+                  setFilter(ALL_HISTORY);
+                }}
+              >
+                Clear filters
+              </Button>
+            </div>
+          ) : (
+            <p className="text-fg-muted">{HISTORY_MESSAGES.empty}</p>
+          )
+        ) : null}
+        {status === 'ready' && shown.length > 0 ? (
+          <div ref={listRef} className="flex flex-col gap-4">
+            {groupByDay(shown, zone, Date.now()).map((group) => (
+              <section
+                key={group.key}
+                aria-labelledby={`day-${group.key}`}
+                className="flex flex-col"
+              >
+                <h3
+                  id={`day-${group.key}`}
+                  className="border-b border-border pb-1.5 text-sm font-extrabold text-fg-muted"
+                >
+                  {group.label}
+                </h3>
+                <ol className="flex flex-col">
+                  {group.entries.map((entry) => {
+                    const described = sentence(entry, timeZone, targets);
+                    const targetId = entryTarget.get(entry.key);
+                    const target = targetId === undefined ? undefined : targets.get(targetId);
+                    const isCorrected = targetId !== undefined && corrected.has(targetId);
+                    const offerCorrect =
+                      canCorrect &&
+                      target !== undefined &&
+                      isCorrectable(target.movement) &&
+                      !isCorrected;
+                    return (
+                      <li
+                        key={entry.key}
+                        data-entry-key={entry.key}
+                        tabIndex={-1}
+                        className="flex items-start gap-3 border-b border-border py-3 last:border-b-0"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="mt-0.5 grid size-9 flex-none place-items-center rounded-full bg-tint text-xs font-extrabold text-tint-fg"
+                        >
+                          {initials(described.actor ?? '')}
+                        </span>
+                        <div className="flex min-w-0 flex-1 flex-col gap-1">
+                          <p className="break-words text-fg">
+                            {described.actor === undefined ? null : (
+                              <strong className="font-semibold">{described.actor} </strong>
+                            )}
+                            {described.text}
+                            {described.by === undefined ? null : (
+                              <span className="text-fg-muted"> · by {described.by}</span>
+                            )}
+                          </p>
+                          {entry.kind === 'movement' ? (
+                            <p className="text-sm text-fg-muted tabular-nums">
+                              {stockLine(entry.movement)}
+                            </p>
+                          ) : null}
+                          {entry.kind === 'movement' && entry.movement.note !== undefined ? (
+                            // A text node: whatever it contains is shown, never interpreted (D-086).
+                            <p className="break-words text-fg-muted">
+                              <span className="font-medium">Note:</span> {entry.movement.note}
+                            </p>
+                          ) : null}
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <time
+                              dateTime={new Date(entry.at).toISOString()}
+                              className="text-sm text-fg-muted"
+                            >
+                              {formatTime(entry.at, zone)}
+                            </time>
+                            {isCorrected ? (
+                              <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-sm font-medium text-fg">
+                                Corrected
+                              </span>
+                            ) : null}
+                            {offerCorrect ? (
+                              <button
+                                type="button"
+                                className="min-h-11 text-sm font-medium text-link underline underline-offset-2"
+                                aria-label={`Correct: ${described.actor ?? ''} ${described.text}`.trim()}
+                                onClick={() => {
+                                  setCorrectNotice('');
+                                  setCorrecting(target);
+                                }}
+                              >
+                                Correct
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                        {entry.kind === 'movement' ? (
+                          // The change again, as on Home; the line above says it in words.
+                          <span
+                            aria-hidden="true"
+                            className={`flex-none rounded-full px-2.5 py-0.5 text-sm font-extrabold tabular-nums ${changeChip(entry.movement).className}`}
+                          >
+                            {changeChip(entry.movement).text}
+                          </span>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            ))}
+          </div>
+        ) : null}
+        {moreFailed ? <FormAlert tone="error">{HISTORY_MESSAGES.moreFailed}</FormAlert> : null}
+        {status === 'ready' && more ? (
           <Button
             variant="secondary"
             className="sm:w-auto sm:self-start"
-            onClick={() => void loadFirst()}
+            busy={loadingMore}
+            onClick={() => void loadMore()}
           >
-            Try again
+            {loadingMore ? 'Loading…' : 'Load more'}
           </Button>
-        </div>
-      ) : null}
-      {status === 'ready' && shown.length === 0 ? (
-        isFiltered ? (
-          <div className="flex flex-col items-start gap-2">
-            <p className="text-fg-muted">{HISTORY_MESSAGES.emptyFiltered}</p>
-            <Button
-              variant="secondary"
-              className="sm:w-auto"
-              onClick={() => {
-                setDayRange(null);
-                filtered.current = true;
-                setFilter(ALL_HISTORY);
-              }}
-            >
-              Clear filters
-            </Button>
-          </div>
-        ) : (
-          <p className="text-fg-muted">{HISTORY_MESSAGES.empty}</p>
-        )
-      ) : null}
-      {status === 'ready' && shown.length > 0 ? (
-        <div ref={listRef} className="flex flex-col gap-4">
-          {groupByDay(shown, zone, Date.now()).map((group) => (
-            <section key={group.key} aria-labelledby={`day-${group.key}`} className="flex flex-col">
-              <h3
-                id={`day-${group.key}`}
-                className="border-b border-border pb-1.5 text-sm font-semibold text-fg-muted"
-              >
-                {group.label}
-              </h3>
-              <ol className="flex flex-col">
-                {group.entries.map((entry) => {
-                  const described = sentence(entry, timeZone, targets);
-                  const targetId = entryTarget.get(entry.key);
-                  const target = targetId === undefined ? undefined : targets.get(targetId);
-                  const isCorrected = targetId !== undefined && corrected.has(targetId);
-                  const offerCorrect =
-                    canCorrect &&
-                    target !== undefined &&
-                    isCorrectable(target.movement) &&
-                    !isCorrected;
-                  return (
-                    <li
-                      key={entry.key}
-                      data-entry-key={entry.key}
-                      tabIndex={-1}
-                      className="flex flex-col gap-1 border-b border-border py-3 last:border-b-0"
-                    >
-                      <p className="break-words text-fg">
-                        {described.actor === undefined ? null : (
-                          <strong className="font-semibold">{described.actor} </strong>
-                        )}
-                        {described.text}
-                        {described.by === undefined ? null : (
-                          <span className="text-fg-muted"> · by {described.by}</span>
-                        )}
-                      </p>
-                      {entry.kind === 'movement' ? (
-                        <p className="self-start rounded-control bg-surface-sunken px-2 py-0.5 text-sm font-semibold text-fg tabular-nums">
-                          {stockLine(entry.movement)}
-                        </p>
-                      ) : null}
-                      {entry.kind === 'movement' && entry.movement.note !== undefined ? (
-                        // A text node: whatever it contains is shown, never interpreted (D-086).
-                        <p className="break-words text-fg-muted">
-                          <span className="font-medium">Note:</span> {entry.movement.note}
-                        </p>
-                      ) : null}
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <time
-                          dateTime={new Date(entry.at).toISOString()}
-                          className="text-sm text-fg-muted"
-                        >
-                          {formatTime(entry.at, zone)}
-                        </time>
-                        {isCorrected ? (
-                          <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-sm font-medium text-fg">
-                            Corrected
-                          </span>
-                        ) : null}
-                        {offerCorrect ? (
-                          <button
-                            type="button"
-                            className="min-h-11 text-sm font-medium text-link underline underline-offset-2"
-                            aria-label={`Correct: ${described.actor ?? ''} ${described.text}`.trim()}
-                            onClick={() => {
-                              setCorrectNotice('');
-                              setCorrecting(target);
-                            }}
-                          >
-                            Correct
-                          </button>
-                        ) : null}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
-            </section>
-          ))}
-        </div>
-      ) : null}
-      {moreFailed ? <FormAlert tone="error">{HISTORY_MESSAGES.moreFailed}</FormAlert> : null}
-      {status === 'ready' && more ? (
-        <Button
-          variant="secondary"
-          className="sm:w-auto sm:self-start"
-          busy={loadingMore}
-          onClick={() => void loadMore()}
-        >
-          {loadingMore ? 'Loading…' : 'Load more'}
-        </Button>
-      ) : null}
-      {status === 'ready' && capped ? (
-        <p className="text-sm text-fg-muted">{HISTORY_MESSAGES.capped}</p>
-      ) : null}
+        ) : null}
+        {status === 'ready' && capped ? (
+          <p className="text-sm text-fg-muted">{HISTORY_MESSAGES.capped}</p>
+        ) : null}
+      </div>
       {item !== undefined && onCorrected !== undefined ? (
         <CorrectDialog
           companyId={companyId}

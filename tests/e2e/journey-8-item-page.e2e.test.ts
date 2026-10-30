@@ -20,7 +20,7 @@ import { serveStaticSite } from './support/static-site';
 
 /**
  * E2E journey 8: the item page's layout (D-099), at 390 px and 1280 px, light and dark. A photo
- * as a thumbnail beside the name, SKU and status, opening a viewer that keeps focus inside and
+ * as a thumbnail beside the name and status (the SKU in Details since D-128), opening a viewer that keeps focus inside and
  * returns it; the Photo menu by keyboard; the stock card (quantity, status, Update, and "Where to
  * order" when Low or Out); Details as label/value rows of at least 44 px; no photo controls on an
  * archived item; long names wrapping; nothing hidden under the phone bar; no text darker than
@@ -243,7 +243,8 @@ describe.each(Object.entries(VIEWPORTS))('journey 8 (item page, D-099) at %s', (
     await open(page, s.companyId, s.ids.plain, 'Laminate film');
     await page.getByText('No photo yet').waitFor();
     const thumb = await page.getByTestId('photo-placeholder').boundingBox();
-    expect(thumb?.width).toBe(name === 'phone' ? 88 : 120);
+    // The item card's thumbnail (D-128): 76 px on phones, 128 px on desktop.
+    expect(thumb?.width).toBe(name === 'phone' ? 76 : 128);
     expect(await page.getByRole('link', { name: /Where to order/ }).count()).toBe(0);
     await reviewShot(page, `item-${name}-no-photo`);
     await checkLayout(page);
@@ -262,10 +263,15 @@ describe.each(Object.entries(VIEWPORTS))('journey 8 (item page, D-099) at %s', (
     await page.getByRole('status').filter({ hasText: 'Photo added.' }).waitFor({ timeout: 30_000 });
     const view = page.getByRole('button', { name: 'View the photo of Black ink 700 ml' });
     const box = await view.boundingBox();
-    expect(box?.width).toBe(name === 'phone' ? 88 : 120);
+    expect(box?.width).toBe(name === 'phone' ? 76 : 128);
     const stock = page.getByRole('region', { name: 'Stock', exact: true });
     await stock.getByRole('button', { name: 'Update' }).waitFor();
-    await stock.getByRole('link', { name: /Where to order/ }).waitFor();
+    // No order button on the item card (D-128): the link is in Details.
+    expect(await stock.getByRole('link').count()).toBe(0);
+    await page
+      .getByRole('region', { name: 'Details' })
+      .getByRole('link', { name: /^amazon\.ca/ })
+      .waitFor();
     await reviewShot(page, `item-${name}-photo-low-order-link`);
     await checkLayout(page);
 
@@ -304,8 +310,8 @@ describe.each(Object.entries(VIEWPORTS))('journey 8 (item page, D-099) at %s', (
     // Out of stock.
     await open(page, s.companyId, s.ids.out, 'Cyan ink 700 ml');
     await page
-      .getByRole('region', { name: 'Stock', exact: true })
-      .getByRole('link', { name: /Where to order/ })
+      .getByRole('region', { name: 'Details' })
+      .getByRole('link', { name: /^amazon\.ca/ })
       .waitFor();
     await reviewShot(page, `item-${name}-out`);
     await checkLayout(page);

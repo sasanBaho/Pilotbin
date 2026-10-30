@@ -283,7 +283,9 @@ describe('what an item is', () => {
     const details = screen.getByRole('region', { name: 'Details' });
     const rows = [...details.querySelectorAll('dl > div')];
     // The fixture has no supplier, location or order link: those rows are left out (D-119).
+    // The SKU leads (D-128: no longer under the name).
     expect(rows.map((r) => r.querySelector('dt')?.textContent)).toEqual([
+      'SKU',
       'Category',
       'Minimum',
       'Reorder up to',
@@ -303,11 +305,18 @@ describe('what an item is', () => {
     expect(rows[0]?.querySelector('dd')?.className).toContain('[overflow-wrap:anywhere]');
   });
 
-  it('the top: the name, SKU and status beside the photo; the stock card holds quantity and Update', async () => {
+  it('the dark item card (D-128): the name and status beside the photo, no SKU; the stock with its minimum, a bar and Update', async () => {
     await renderView('employee');
     const heading = screen.getByRole('heading', { level: 1, name: 'Black ink 700 ml' });
-    expect(heading.parentElement?.textContent).toContain('INK-BK');
+    expect(heading.parentElement?.textContent).not.toContain('INK-BK');
     expect(heading.parentElement?.textContent).toContain('Low stock');
+    expect(heading.closest('[data-item-card]')?.className).toContain('bg-hero');
+    const region = screen.getByRole('region', { name: 'Stock' });
+    expect(region.textContent).toContain('Quantity: 3 each · minimum 4');
+    // The bar is decorative (the words say it): 3 of 4 is 75%.
+    const bar = region.querySelector<HTMLElement>('[data-stock-bar] > span');
+    expect(bar?.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(bar?.style.width).toBe('75%');
     const stock = within(screen.getByRole('region', { name: 'Stock' }));
     expect(stock.queryByText('Low stock')).toBeNull();
     expect(stock.getByRole('button', { name: 'Update' })).toBeTruthy();
@@ -328,10 +337,10 @@ describe('what an item is', () => {
     },
   );
 
-  it('Update is the one primary action; Edit and Archive are secondary (managers)', async () => {
+  it('Update is the one tangerine action; Edit, Ask to confirm and "⋯" are outlined (managers, D-128)', async () => {
     await renderView('manager');
     const primary = [...document.querySelectorAll('main a, main button')].filter((el) =>
-      el.className.includes('bg-primary'),
+      el.className.includes('bg-attention'),
     );
     expect(primary.map((el) => el.textContent)).toEqual(['Update']);
     // "+ / −" before it (D-119): decorative, so the name stays "Update".
@@ -340,7 +349,12 @@ describe('what an item is', () => {
     expect(icon?.querySelectorAll('path')).toHaveLength(3);
     expect(screen.getByRole('button', { name: 'Update' })).toBe(primary[0]);
     expect(screen.getByRole('link', { name: 'Edit' }).className).toContain('border-border-strong');
-    expect(screen.getByRole('button', { name: 'Archive' }).className).not.toContain('bg-primary');
+    expect(screen.getByRole('button', { name: 'Ask to confirm' }).className).toContain(
+      'border-border-strong',
+    );
+    // Archive is in "⋯", marked as the dangerous choice.
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Black ink 700 ml' }));
+    expect(screen.getByRole('menuitem', { name: 'Archive' })).toBeTruthy();
   });
 
   describe('Ask to confirm (D-093, D-109)', () => {
@@ -410,7 +424,7 @@ describe('the order link (D-097)', () => {
   const LINK = 'https://www.amazon.ca/dp/B0123';
   const where = () => within(screen.getByRole('region', { name: 'Stock' }));
 
-  it('Details shows the host as a link to a new tab; Low stock adds "Where to order"', async () => {
+  it('Details shows the host as a link to a new tab; the item card has no order button (D-128)', async () => {
     state.item = itemDoc({ orderLink: LINK });
     const { container } = await renderView('employee');
     const details = screen.getByText('Order link', { selector: 'dt' }).nextElementSibling;
@@ -419,19 +433,17 @@ describe('the order link (D-097)', () => {
     expect(link.getAttribute('href')).toBe(LINK);
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer nofollow');
-    const button = where().getByRole('link', { name: /Where to order/ });
-    expect(button.textContent).toBe('Where to order · amazon.ca (opens in a new tab)');
-    expect(button.getAttribute('href')).toBe(LINK);
-    expect(button.getAttribute('rel')).toBe('noopener noreferrer nofollow');
+    expect(where().queryByRole('link')).toBeNull();
     // The full address is never shown as text.
     expect(container.textContent).not.toContain('/dp/B0123');
     await expectNoAxeViolations(container);
   });
 
-  it('Out of stock shows the button too; In stock and archived items show only the Details link', async () => {
+  it('Out of stock, in stock and archived items: only the Details link (D-128)', async () => {
     state.item = itemDoc({ orderLink: LINK, quantity: 0, lowStock: true });
     const out = await renderView();
-    expect(where().getByRole('link', { name: /Where to order/ })).toBeTruthy();
+    expect(where().queryByRole('link')).toBeNull();
+    expect(screen.getByRole('link', { name: /amazon\.ca/ })).toBeTruthy();
     out.unmount();
     state.item = itemDoc({ orderLink: LINK, quantity: 10, lowStock: false });
     const ok = await renderView();
@@ -492,7 +504,8 @@ describe('archive and restore (managers)', () => {
   it('archiving asks first, then reloads the item', async () => {
     state.archive.mockResolvedValue({ changed: true });
     await renderView();
-    fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Black ink 700 ml' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/Its SKU stays reserved/)).toBeTruthy();
     state.item = itemDoc({ status: 'archived', version: 3 });

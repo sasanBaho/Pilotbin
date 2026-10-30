@@ -129,9 +129,9 @@ describe('showing the photo', () => {
   it('a photo: a fixed-size thumbnail; the menu offers Replace and Remove', async () => {
     const { container } = renderPhoto(PHOTO);
     expect(thumbSrc()).toBe(PHOTO.thumbUrl);
-    // The thumbnail's box is fixed (88 px, 120 px on desktop): the photo never takes more room.
-    expect(thumb().className).toContain('size-[88px]');
-    expect(thumb().className).toContain('lg:size-[120px]');
+    // The thumbnail's box is fixed (76 px, 128 px on desktop; D-128): the photo never takes more room.
+    expect(thumb().className).toContain('size-[76px]');
+    expect(thumb().className).toContain('lg:size-32');
     // The image inside is decorative: the button carries the name.
     expect(thumb().querySelector('img')?.getAttribute('alt')).toBe('');
     fireEvent.click(menuButton());

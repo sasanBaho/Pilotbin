@@ -143,10 +143,11 @@ export function ItemPhoto({
   }
 
   const progress = phase.kind === 'uploading' ? phase.percent : null;
-  const box = 'size-[88px] flex-none rounded-card border border-border lg:size-[120px]';
+  // On the dark item card (D-128): 76 px on phones, 128 px on desktop.
+  const box = 'size-[76px] flex-none rounded-card border border-hero-line lg:size-32';
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-start gap-4 lg:gap-5">
+      <div className="flex items-start gap-4 lg:items-center lg:gap-5">
         <div className="flex flex-none flex-col items-center gap-1">
           {shown !== undefined ? (
             <button
@@ -167,7 +168,7 @@ export function ItemPhoto({
           ) : (
             <div
               data-testid="photo-placeholder"
-              className={`${box} flex flex-col items-center justify-center gap-1 border-dashed bg-surface-sunken p-1 text-center text-xs text-fg-muted`}
+              className={`${box} flex flex-col items-center justify-center gap-1 border-dashed border-on-hero-muted bg-hero-line p-1 text-center text-xs text-on-hero-muted`}
             >
               <Icon icon={ImageIcon} className="size-6" />
               <span>No photo yet</span>
@@ -190,6 +191,7 @@ export function ItemPhoto({
               />
               <MenuButton
                 text="Photo"
+                buttonClassName="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-sm font-bold text-on-hero hover:bg-hero-line disabled:text-on-hero-muted"
                 align="start"
                 label={`Photo options for ${itemName}`}
                 disabled={busy}
@@ -207,7 +209,7 @@ export function ItemPhoto({
         </div>
         <div className="min-w-0 flex-1">{beside}</div>
       </div>
-      <p role="status" aria-live="polite" className="text-sm text-fg-muted empty:hidden">
+      <p role="status" aria-live="polite" className="text-sm text-on-hero-muted empty:hidden">
         {busy ? phaseText(phase) : status}
       </p>
       {progress !== null ? (

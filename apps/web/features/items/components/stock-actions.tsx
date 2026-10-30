@@ -173,6 +173,7 @@ export function StockActions({
     );
   const update = (
     <Button
+      variant="attention"
       className="sm:w-auto sm:px-8"
       onClick={() => {
         setNotice('');
