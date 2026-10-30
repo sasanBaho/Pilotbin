@@ -10,7 +10,10 @@ import {
 } from '@pilotbin/shared';
 import { useId, useRef, useState } from 'react';
 
+import { ClipboardList } from 'lucide-react';
+
 import { Button } from '../../../components/ui/button';
+import { Icon } from '../../../components/ui/icons';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { formatDateTime } from '../../../lib/format/dates';
 import { newRequestId } from '../../../lib/ids';
@@ -99,84 +102,87 @@ export function RestockCard({
 
   const off = canWrite ? undefined : why;
   return (
-    <section
-      id="restock"
-      aria-labelledby={`${why}-title`}
-      className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4 sm:p-5"
-    >
+    // D-128: the heading above a white card, as on Home.
+    <section id="restock" aria-labelledby={`${why}-title`} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 id={`${why}-title`} className="mr-auto text-lg font-bold text-fg">
+        <h2 id={`${why}-title`} className="mr-auto text-lg font-extrabold tracking-tight text-fg">
           {RESTOCK_MESSAGES.cardTitle}
         </h2>
         {badge === null ? null : <RestockBadgeView badge={badge} />}
       </div>
-
-      {item.procurement.state === 'none' ? (
-        <>
-          <p className="text-fg-muted">{RESTOCK_MESSAGES.none}</p>
-          <Button
-            variant="secondary"
-            className="sm:w-auto sm:self-start"
-            disabled={!canWrite}
-            aria-describedby={off}
-            onClick={() => {
-              setNotice(null);
-              setTarget(reportTargetOf({ id: itemId, item }));
+      <div className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4 shadow-sm">
+        {item.procurement.state === 'none' ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="grid size-11 flex-none place-items-center rounded-tile bg-tint text-tint-fg"
+            >
+              <Icon icon={ClipboardList} className="size-6" strokeWidth={2.2} />
+            </span>
+            <p className="min-w-0 flex-1 basis-48 text-fg-muted">{RESTOCK_MESSAGES.none}</p>
+            <Button
+              className="min-h-11 py-2 sm:w-auto"
+              disabled={!canWrite}
+              aria-describedby={off}
+              onClick={() => {
+                setNotice(null);
+                setTarget(reportTargetOf({ id: itemId, item }));
+              }}
+            >
+              {RESTOCK_MESSAGES.report}
+            </Button>
+          </div>
+        ) : report.state === 'loading' || report.state === 'none' ? (
+          <p role="status" className="text-fg-muted">
+            Loading…
+          </p>
+        ) : report.state === 'error' ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-fg-muted">{RESTOCK_MESSAGES.loadFailed}</p>
+            <Button variant="secondary" className="sm:w-auto" onClick={reload}>
+              {RESTOCK_MESSAGES.retry}
+            </Button>
+          </div>
+        ) : report.request.status === 'pending' ? (
+          <Reported
+            request={report.request}
+            timeZone={timeZone}
+            followUp={followUp}
+            canWrite={canWrite}
+            off={off}
+            busy={busy}
+            mayWithdraw={isManager || report.request.requestedBy === uid}
+            onFollowUp={() =>
+              void run(
+                () => restockApi.sendFollowUp(companyId, newRequestId(), report.id),
+                RESTOCK_MESSAGES.followedUp,
+              )
+            }
+            onWithdraw={() => {
+              setConfirm({
+                title: RESTOCK_MESSAGES.withdrawTitle,
+                body: RESTOCK_MESSAGES.withdrawBody,
+                confirmLabel: 'Withdraw',
+                busyLabel: 'Withdrawing…',
+                run: () =>
+                  run(
+                    () => restockApi.withdrawReport(companyId, newRequestId(), report.id),
+                    RESTOCK_MESSAGES.withdrawn,
+                  ),
+              });
             }}
-          >
-            {RESTOCK_MESSAGES.report}
-          </Button>
-        </>
-      ) : report.state === 'loading' || report.state === 'none' ? (
-        <p role="status" className="text-fg-muted">
-          Loading…
-        </p>
-      ) : report.state === 'error' ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="text-fg-muted">{RESTOCK_MESSAGES.loadFailed}</p>
-          <Button variant="secondary" className="sm:w-auto" onClick={reload}>
-            {RESTOCK_MESSAGES.retry}
-          </Button>
-        </div>
-      ) : report.request.status === 'pending' ? (
-        <Reported
-          request={report.request}
-          timeZone={timeZone}
-          followUp={followUp}
-          canWrite={canWrite}
-          off={off}
-          busy={busy}
-          mayWithdraw={isManager || report.request.requestedBy === uid}
-          onFollowUp={() =>
-            void run(
-              () => restockApi.sendFollowUp(companyId, newRequestId(), report.id),
-              RESTOCK_MESSAGES.followedUp,
-            )
-          }
-          onWithdraw={() => {
-            setConfirm({
-              title: RESTOCK_MESSAGES.withdrawTitle,
-              body: RESTOCK_MESSAGES.withdrawBody,
-              confirmLabel: 'Withdraw',
-              busyLabel: 'Withdrawing…',
-              run: () =>
-                run(
-                  () => restockApi.withdrawReport(companyId, newRequestId(), report.id),
-                  RESTOCK_MESSAGES.withdrawn,
-                ),
-            });
-          }}
-        />
-      ) : (
-        <Ordered request={report.request} timeZone={timeZone} />
-      )}
+          />
+        ) : (
+          <Ordered request={report.request} timeZone={timeZone} />
+        )}
 
-      {!canWrite && item.status === 'active' ? (
-        <p id={why} className="text-sm text-fg-muted">
-          {readOnlyText}
-        </p>
-      ) : null}
-      {notice === null ? null : <FormAlert tone={notice.tone}>{notice.text}</FormAlert>}
+        {!canWrite && item.status === 'active' ? (
+          <p id={why} className="text-sm text-fg-muted">
+            {readOnlyText}
+          </p>
+        ) : null}
+        {notice === null ? null : <FormAlert tone={notice.tone}>{notice.text}</FormAlert>}
+      </div>
 
       <ReportSheet
         companyId={companyId}

@@ -37,14 +37,14 @@ export function ItemDetails({
 }) {
   const amount = (value: number) => `${formatQuantity(value, item.precision)} ${item.unit}`;
   return (
-    <section
-      aria-labelledby="details-heading"
-      className="flex flex-col rounded-card border border-border bg-surface px-5 pt-4 pb-1"
-    >
-      <h2 id="details-heading" className="pb-2 text-xl font-bold text-fg">
+    // D-128: the heading above a white card, as on Home.
+    <section aria-labelledby="details-heading" className="flex flex-col gap-3">
+      <h2 id="details-heading" className="text-lg font-extrabold tracking-tight text-fg">
         Details
       </h2>
-      <dl className="flex flex-col divide-y divide-border border-t border-border">
+      <dl className="flex flex-col divide-y divide-border rounded-card border border-border bg-surface px-4 py-1 shadow-sm">
+        {/* D-128 (owner): the SKU is here, not under the name. */}
+        {item.sku !== undefined ? <Row label="SKU">{item.sku}</Row> : null}
         {/* D-119: an unset field is left out; Edit still shows every field. */}
         {KINDS.map(([kind, field, label]) => {
           const ref = item[field];

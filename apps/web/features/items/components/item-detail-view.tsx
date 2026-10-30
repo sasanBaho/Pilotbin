@@ -1,7 +1,7 @@
 'use client';
 
 import { shownCustomValues, type CompanyId } from '@pilotbin/shared';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, ClipboardCheck, Pencil } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
@@ -9,6 +9,7 @@ import { useEffect, useId, useState } from 'react';
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { Icon } from '../../../components/ui/icons';
+import { MenuButton } from '../../../components/ui/menu-button';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
@@ -62,7 +63,7 @@ function listHref(companyId: CompanyId): string {
 }
 
 /**
- * /c/items/item/?item=… (D-079): what an item is, for every member. Every member records stock
+ * /c/items/item/?item=… (D-079; laid out in D-128): what an item is, for every member. Every member records stock
  * used, added or counted (D-084), and adds, replaces or removes its photo (D-094). Managers also archive and restore it, open it for editing
  * (D-080), and see when no minimum is set.
  */
@@ -111,15 +112,83 @@ export function ItemDetailView() {
     }
   }
 
+  const ready = loaded.state === 'ready' ? loaded.item : null;
+  const managerActions = isManager && writesAllowed(entitlement) && ready !== null;
+  const pill =
+    'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-border-strong bg-surface px-3 font-bold text-fg hover:bg-surface-sunken lg:px-4';
+
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <Link
-        href={back}
-        className="inline-flex min-h-11 items-center gap-1 self-start font-medium text-link underline underline-offset-2"
-      >
-        <Icon icon={ChevronLeft} />
-        All items
-      </Link>
+    // D-128: as on Home, phone first. The dark item card, then Restock, Usage, History and Details
+    // (History beside the others from 1024 px). Managers' actions sit at the top right: icons with
+    // their names on a phone, pills on desktop, Archive in "⋯".
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 lg:gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link
+          href={back}
+          className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-surface pr-4 pl-2 font-bold text-fg hover:bg-surface-sunken"
+        >
+          <Icon icon={ChevronLeft} strokeWidth={2.4} />
+          All items
+        </Link>
+        {managerActions ? (
+          <div className="flex items-center gap-2">
+            {ready.status === 'active' ? (
+              <>
+                <Link
+                  href={companyHref(companyId, 'editItem', { item: id ?? '' })}
+                  className={pill}
+                >
+                  <Icon icon={Pencil} className="size-4" strokeWidth={2.2} />
+                  <span className="sr-only lg:not-sr-only">Edit</span>
+                </Link>
+                <button
+                  type="button"
+                  className={pill}
+                  onClick={() => {
+                    setNotice(null);
+                    setAsking({ kind: 'item', id: id ?? '', name: ready.name });
+                  }}
+                >
+                  <Icon icon={ClipboardCheck} className="size-4" strokeWidth={2.2} />
+                  <span className="sr-only lg:not-sr-only">Ask to confirm</span>
+                </button>
+                <MenuButton
+                  label={`More actions for ${ready.name}`}
+                  buttonClassName="grid size-11 place-items-center rounded-full border border-border-strong bg-surface text-fg hover:bg-surface-sunken"
+                  actions={[
+                    {
+                      label: 'Archive',
+                      tone: 'danger',
+                      onSelect: () => {
+                        setConfirm({
+                          title: `Archive “${ready.name}”?`,
+                          body: archiveBody(ready.procurement.state),
+                          confirmLabel: 'Archive',
+                          busyLabel: 'Archiving…',
+                          run: () =>
+                            act(
+                              () => archiveItem(companyId, id ?? ''),
+                              `Archived “${ready.name}”.`,
+                            ),
+                        });
+                      },
+                    },
+                  ]}
+                />
+              </>
+            ) : (
+              <Button
+                className="min-h-11 py-2 sm:w-auto"
+                onClick={() =>
+                  void act(() => restoreItem(companyId, id ?? ''), `Restored “${ready.name}”.`)
+                }
+              >
+                Restore
+              </Button>
+            )}
+          </div>
+        ) : null}
+      </div>
       {loaded.state === 'loading' ? (
         <p role="status" className="text-fg-muted">
           Loading the item…
@@ -138,9 +207,12 @@ export function ItemDetailView() {
       ) : null}
       {loaded.state === 'ready' ? (
         <>
-          {/* D-122: one white card for the item's top: the photo and name, then the stock (beside
-              them on desktop, under them on a phone, a hairline between). Notices go under it. */}
-          <div className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4 sm:p-5 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:gap-0 lg:p-6">
+          {/* D-122, D-128: the item's top in one dark card, as Home's overview: the photo, name and
+              status, then the stock (beside them on desktop, under them on a phone). */}
+          <div
+            data-item-card=""
+            className="flex flex-col gap-5 rounded-card bg-hero p-[18px] text-on-hero shadow-md lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-center lg:gap-0 lg:p-6"
+          >
             <div className="lg:pr-6">
               <ItemPhoto
                 key={id ?? ''}
@@ -153,7 +225,7 @@ export function ItemDetailView() {
                 onEntitlementChange={refresh}
               />
             </div>
-            <div className="border-t border-border pt-4 lg:self-stretch lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6 lg:flex lg:flex-col lg:justify-center">
+            <div className="border-t border-hero-line pt-4 lg:flex lg:flex-col lg:justify-center lg:self-stretch lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
               {canChange ? (
                 <StockActions
                   companyId={companyId}
@@ -221,74 +293,6 @@ export function ItemDetailView() {
           {loaded.item.status === 'archived' ? (
             <FormAlert tone="info">{DETAIL_MESSAGES.archived}</FormAlert>
           ) : null}
-          <RestockCard
-            companyId={companyId}
-            itemId={id ?? ''}
-            item={loaded.item}
-            uid={uid}
-            isManager={isManager}
-            canWrite={writesAllowed(entitlement)}
-            readOnlyText={readOnly('restock')}
-            timeZone={header.timeZone}
-            followUp={header.followUp ?? null}
-            onChanged={() => void refetch().catch(() => undefined)}
-            onEntitlementChange={refresh}
-          />
-          {isManager && writesAllowed(entitlement) ? (
-            <div className="flex flex-col gap-2 sm:flex-row">
-              {loaded.item.status === 'active' ? (
-                <>
-                  <Link
-                    href={companyHref(companyId, 'editItem', { item: id ?? '' })}
-                    className="inline-flex min-h-12 items-center justify-center rounded-full border border-border-strong bg-surface px-5 font-semibold text-fg hover:bg-surface-sunken"
-                  >
-                    Edit
-                  </Link>
-                  <Button
-                    variant="secondary"
-                    className="sm:w-auto"
-                    onClick={() => {
-                      setConfirm({
-                        title: `Archive “${loaded.item.name}”?`,
-                        body: archiveBody(loaded.item.procurement.state),
-                        confirmLabel: 'Archive',
-                        busyLabel: 'Archiving…',
-                        run: () =>
-                          act(
-                            () => archiveItem(companyId, id ?? ''),
-                            `Archived “${loaded.item.name}”.`,
-                          ),
-                      });
-                    }}
-                  >
-                    Archive
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    className="sm:w-auto"
-                    onClick={() => {
-                      setNotice(null);
-                      setAsking({ kind: 'item', id: id ?? '', name: loaded.item.name });
-                    }}
-                  >
-                    Ask to confirm
-                  </Button>
-                </>
-              ) : (
-                <Button
-                  className="sm:w-auto"
-                  onClick={() =>
-                    void act(
-                      () => restoreItem(companyId, id ?? ''),
-                      `Restored “${loaded.item.name}”.`,
-                    )
-                  }
-                >
-                  Restore
-                </Button>
-              )}
-            </div>
-          ) : null}
           {isManager && !writesAllowed(entitlement) && loaded.item.status === 'active' ? (
             // Read-only (D-109): shown, off, with why.
             <div className="flex flex-col gap-1">
@@ -305,6 +309,71 @@ export function ItemDetailView() {
               </p>
             </div>
           ) : null}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:grid-rows-[auto_auto_1fr] lg:items-start lg:gap-x-5">
+            <div className="lg:col-start-2 lg:row-start-1">
+              <RestockCard
+                companyId={companyId}
+                itemId={id ?? ''}
+                item={loaded.item}
+                uid={uid}
+                isManager={isManager}
+                canWrite={writesAllowed(entitlement)}
+                readOnlyText={readOnly('restock')}
+                timeZone={header.timeZone}
+                followUp={header.followUp ?? null}
+                onChanged={() => void refetch().catch(() => undefined)}
+                onEntitlementChange={refresh}
+              />
+            </div>
+            <div className="lg:col-start-2 lg:row-start-2">
+              <UsageCard
+                companyId={companyId}
+                itemId={id ?? ''}
+                item={loaded.item}
+                timeZone={header.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
+              />
+            </div>
+            {id !== null ? (
+              <div className="lg:col-start-1 lg:row-span-3 lg:row-start-1">
+                <ItemHistory
+                  companyId={companyId}
+                  itemId={id}
+                  uid={uid}
+                  isManager={isManager}
+                  timeZone={header.timeZone}
+                  added={added}
+                  canCorrect={
+                    isManager && writesAllowed(entitlement) && loaded.item.status === 'active'
+                  }
+                  item={{
+                    name: loaded.item.name,
+                    unit: loaded.item.unit,
+                    precision: loaded.item.precision,
+                    quantity: loaded.item.quantity,
+                  }}
+                  onCorrected={(result, target, note) => {
+                    setNotice(null);
+                    patch({ quantity: result.quantity, lowStock: result.lowStock });
+                    if (result.applied) {
+                      setAdded((list) => [
+                        madeCorrection(result, target.id, note, loaded.item, id, uid, myName),
+                        ...list,
+                      ]);
+                    }
+                  }}
+                  onEntitlementChange={refresh}
+                />
+              </div>
+            ) : null}
+            <div className="lg:col-start-2 lg:row-start-3">
+              <ItemDetails
+                item={loaded.item}
+                shown={shownCustomValues(loaded.fields, loaded.item.custom)}
+                names={names.state === 'ready' ? names.names : null}
+                timeZone={header.timeZone}
+              />
+            </div>
+          </div>
           <AskConfirmSheet
             companyId={companyId}
             target={asking}
@@ -319,47 +388,7 @@ export function ItemDetailView() {
             }}
             onEntitlementChange={refresh}
           />
-          <UsageCard
-            companyId={companyId}
-            itemId={id ?? ''}
-            item={loaded.item}
-            timeZone={header.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
-          />
-          <ItemDetails
-            item={loaded.item}
-            shown={shownCustomValues(loaded.fields, loaded.item.custom)}
-            names={names.state === 'ready' ? names.names : null}
-            timeZone={header.timeZone}
-          />
         </>
-      ) : null}
-      {loaded.state === 'ready' && id !== null ? (
-        <ItemHistory
-          companyId={companyId}
-          itemId={id}
-          uid={uid}
-          isManager={isManager}
-          timeZone={header.timeZone}
-          added={added}
-          canCorrect={isManager && writesAllowed(entitlement) && loaded.item.status === 'active'}
-          item={{
-            name: loaded.item.name,
-            unit: loaded.item.unit,
-            precision: loaded.item.precision,
-            quantity: loaded.item.quantity,
-          }}
-          onCorrected={(result, target, note) => {
-            setNotice(null);
-            patch({ quantity: result.quantity, lowStock: result.lowStock });
-            if (result.applied) {
-              setAdded((list) => [
-                madeCorrection(result, target.id, note, loaded.item, id, uid, myName),
-                ...list,
-              ]);
-            }
-          }}
-          onEntitlementChange={refresh}
-        />
       ) : null}
       <ConfirmDialog
         request={confirm}

@@ -48,6 +48,7 @@ export function MenuButton({
   buttonRef,
   face,
   faceClassName,
+  buttonClassName,
   placement = 'below',
 }: {
   label: string;
@@ -61,6 +62,8 @@ export function MenuButton({
   /** What the button shows, instead of "⋯" or `text`; its accessible name stays `label`. */
   face?: ReactNode;
   faceClassName?: string;
+  /** Restyles the button itself (the "⋯" or text button), e.g. on the dark item card (D-128). */
+  buttonClassName?: string;
   placement?: 'below' | 'above';
 }) {
   const [open, setOpen] = useState(false);
@@ -142,9 +145,11 @@ export function MenuButton({
         className={
           face !== undefined
             ? (faceClassName ?? 'inline-flex min-h-11 items-center gap-2 rounded-control px-1')
-            : text === undefined
-              ? 'grid size-11 place-items-center rounded-control text-fg-muted hover:bg-surface-sunken hover:text-fg'
-              : 'inline-flex min-h-11 items-center gap-1 rounded-control px-3 text-sm font-semibold text-link hover:bg-surface-sunken disabled:text-disabled-fg'
+            : buttonClassName !== undefined
+              ? buttonClassName
+              : text === undefined
+                ? 'grid size-11 place-items-center rounded-control text-fg-muted hover:bg-surface-sunken hover:text-fg'
+                : 'inline-flex min-h-11 items-center gap-1 rounded-control px-3 text-sm font-semibold text-link hover:bg-surface-sunken disabled:text-disabled-fg'
         }
       >
         {face !== undefined ? (
