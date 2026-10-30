@@ -52,22 +52,24 @@ const isCurrent = (pathname: string | null, page: CompanyPage) =>
   page === 'items' ? isWithinCompanyPage(pathname, page) : isCompanyPage(pathname, page);
 
 /**
- * Each entry has its section's hue (D-118). The current page never shows by colour alone: its
- * label is bold, its tile filled, an edge bar marks it (above on phones, at the left from
- * 1024 px), and it carries aria-current.
+ * The navigation (D-126): quiet grey icons on the white chrome; the current page's icon sits in a
+ * tangerine pill. It never shows by colour alone: its label is bold, an edge bar marks it (above
+ * on phones, at the left from 1024 px), and it carries aria-current.
  */
 const entryClass = (current: boolean) =>
-  `relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-card px-1 text-xs text-fg lg:min-h-13 lg:flex-row lg:justify-start lg:gap-3 lg:px-2.5 lg:text-[15px] ${
-    current ? 'font-bold lg:bg-surface-sunken' : 'font-medium hover:bg-surface-sunken'
+  `relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-card px-1 text-xs lg:min-h-12 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-full lg:px-2 lg:text-[15px] ${
+    current
+      ? 'font-extrabold text-on-chrome lg:bg-surface-sunken'
+      : 'font-semibold text-on-chrome-muted hover:bg-surface-sunken hover:text-on-chrome'
   }`;
 
-/** The current entry's edge bar, in its section's strong hue. */
+/** The current entry's edge bar, in tangerine. */
 function EdgeBar({ section }: { section: Section }) {
   return (
     <span
       aria-hidden="true"
       data-edge-bar=""
-      className={`absolute inset-x-3 -top-2 h-1 rounded-b-full lg:inset-x-auto lg:inset-y-2 lg:left-0 lg:h-auto lg:w-1 lg:rounded-r-full lg:rounded-b-none ${SECTIONS[section].bar}`}
+      className={`absolute inset-x-5 -top-2 h-1 rounded-b-full lg:inset-x-auto lg:inset-y-3 lg:-left-3.5 lg:h-auto lg:w-1 lg:rounded-r-full lg:rounded-b-none ${SECTIONS[section].bar}`}
     />
   );
 }
@@ -110,7 +112,7 @@ export function CompanyShell({ children }: { children: ReactNode }) {
         openRequestsFromPage={isCompanyPage(pathname, 'dashboard')}
       >
         <div className="flex min-h-screen flex-col">
-          <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-navy px-4 py-3 lg:px-7">
+          <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border bg-chrome px-4 py-3 lg:px-7">
             <BrandMark
               company={header.name}
               switchHref={companies !== null && companies.length > 1 ? ROUTES.companies : undefined}
@@ -142,9 +144,9 @@ export function CompanyShell({ children }: { children: ReactNode }) {
             {/* One navigation: a bottom bar on phones, a sidebar from 1024 px (D-078). */}
             <nav
               aria-label="Company"
-              className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-surface px-1.5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:static lg:w-60 lg:flex-none lg:border-t-0 lg:border-r lg:px-3.5 lg:py-5"
+              className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-chrome px-1.5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:static lg:w-60 lg:flex-none lg:border-t-0 lg:border-r lg:px-3.5 lg:py-5"
             >
-              <ul className="flex justify-around lg:flex-col lg:justify-start lg:gap-1.5">
+              <ul className="flex justify-around lg:flex-col lg:justify-start lg:gap-1">
                 {items.map(({ page, label, section, inMore }) => {
                   const current = isCurrent(pathname, page);
                   return (
@@ -162,7 +164,8 @@ export function CompanyShell({ children }: { children: ReactNode }) {
                         <SectionTile
                           section={section}
                           current={current}
-                          className="h-7 w-11 rounded-full lg:size-9 lg:rounded-tile"
+                          quiet
+                          className="h-8 w-13 rounded-full lg:size-9"
                         />
                         {label}
                       </a>
@@ -178,15 +181,15 @@ export function CompanyShell({ children }: { children: ReactNode }) {
                       faceClassName={`w-full ${entryClass(moreCurrent !== undefined)}`}
                       face={
                         <>
-                          {/* The hue of the page it holds, when that page is open (D-118). */}
+                          {/* Marked like any current entry when the page it holds is open (D-126). */}
                           {moreCurrent !== undefined ? (
                             <EdgeBar section={moreCurrent.section} />
                           ) : null}
                           <span
-                            className={`grid h-7 w-11 place-items-center rounded-full ${
+                            className={`grid h-8 w-13 place-items-center rounded-full ${
                               moreCurrent !== undefined
                                 ? SECTIONS[moreCurrent.section].strong
-                                : 'bg-surface-sunken'
+                                : 'text-on-chrome-muted'
                             }`}
                           >
                             <Icon icon={MoreHorizontal} className="size-5" />

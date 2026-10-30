@@ -7,7 +7,7 @@ type Variant = 'primary' | 'attention' | 'secondary' | 'link';
 const VARIANTS: Record<Variant, string> = {
   primary:
     'bg-primary text-on-primary hover:enabled:bg-primary-hover disabled:bg-disabled-bg disabled:text-disabled-fg',
-  /** Orange, for add actions (D-078): ink text on it. */
+  /** Tangerine, for the one most important action on a screen (D-126): graphite text on it. */
   attention:
     'bg-attention text-on-attention hover:enabled:bg-attention-hover disabled:bg-disabled-bg disabled:text-disabled-fg',
   secondary:
@@ -39,7 +39,7 @@ export function Button({
       type={type}
       disabled={disabled === true || busy}
       aria-busy={busy || undefined}
-      className={`inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-control px-4 py-3 text-base font-semibold transition-[background-color,border-color,color] disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-base font-bold transition-[background-color,border-color,color] disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
       {...props}
     >
       {busy ? <Spinner /> : null}

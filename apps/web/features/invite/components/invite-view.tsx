@@ -30,7 +30,7 @@ export const INVALID_BODY =
 const ROLE = { manager: 'a manager', employee: 'an employee' } as const;
 
 const linkButton =
-  'inline-flex min-h-12 w-full items-center justify-center rounded-control px-4 py-3 text-base font-semibold';
+  'inline-flex min-h-12 w-full items-center justify-center rounded-full px-5 py-3 text-base font-bold';
 const primaryLink = `${linkButton} bg-primary text-on-primary hover:bg-primary-hover`;
 const secondaryLink = `${linkButton} border border-border-strong bg-surface text-fg hover:bg-surface-sunken`;
 

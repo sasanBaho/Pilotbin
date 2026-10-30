@@ -89,7 +89,7 @@ export function DeactivatedCompanies({
                   </Button>
                   <a
                     href={companyHref(company.companyId, COMPANY_HOME)}
-                    className="inline-flex min-h-12 items-center justify-center rounded-control border border-border-strong bg-surface px-4 font-semibold text-fg hover:bg-surface-sunken"
+                    className="inline-flex min-h-12 items-center justify-center rounded-full border border-border-strong bg-surface px-4 font-semibold text-fg hover:bg-surface-sunken"
                   >
                     Open <span className="sr-only">{company.companyName}, read-only</span>
                   </a>

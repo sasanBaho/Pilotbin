@@ -1,134 +1,100 @@
 @import 'tailwindcss';
 
-/*
- * Design tokens: the Dusk direction (D-078; docs/design/dusk). Components use these through
- * Tailwind utilities (bg-primary, text-fg-muted, …), never raw hex. Every token has a dark value
- * below. theme-contrast.test.ts checks the pairs in both themes (4.5:1 text, 3:1 large text,
- * icons and control edges) and that no text token is darker than #1E2530; no-black.test.ts
- * fails on pure black anywhere in the web app.
- */
 @theme {
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
-  /* Surfaces and text. Text is never darker than #1E2530; there is no pure black. */
-  --color-bg: #f3f6fb;
+  /*
+   * Design tokens: Graphite & tangerine (D-126; docs/design/graphite). Components use these
+   * through Tailwind utilities (bg-primary, text-fg-muted, …), never raw hex. Every token has a
+   * dark value below. theme-contrast.test.ts checks the pairs in both themes (4.5:1 text, 3:1
+   * large text, icons and control edges) and that no text token is darker than #1E2530;
+   * no-black.test.ts fails on pure black anywhere in the web app.
+   */
+
+  /* Surfaces and text: cool light grey page, white cards, graphite text. */
+  --color-bg: #f3f4f6;
   --color-surface: #ffffff;
-  --color-surface-sunken: #eef2fa;
-  --color-fg: #1e2530;
-  --color-fg-muted: #4b5565;
-  --color-border: #dce3f0;
-  --color-border-strong: #c9d3e6;
-  /* A text field's edge needs 3:1 against the page (WCAG 1.4.11); the Dusk borders are lighter. */
-  --color-control-border: #6b778c;
-  --color-disabled-fg: #4b5565;
-  --color-disabled-bg: #e6eaf2;
+  --color-surface-sunken: #eef0f3;
+  --color-fg: #353c45;
+  --color-fg-muted: #5b6370;
+  --color-border: #e5e7eb;
+  --color-border-strong: #d1d5db;
+  /* A text field's edge needs 3:1 against the page (WCAG 1.4.11). */
+  --color-control-border: #7f8691;
+  --color-disabled-fg: #5b6370;
+  --color-disabled-bg: #e5e7eb;
 
-  /* Brand: navy header, blue primary. */
-  --color-navy: #172554;
-  --color-on-navy: #ffffff;
-  --color-on-navy-muted: #c7d4f5;
-  /* The logo tile on the navy header: white with the blue box, in both themes. */
-  --color-brand-tile: #ffffff;
-  --color-brand-tile-fg: #2563eb;
-  --color-primary: #2563eb;
-  --color-primary-hover: #1d4ed8;
+  /* The app's chrome (header, sidebar, phone tab bar): white, with graphite text. */
+  --color-chrome: #ffffff;
+  --color-on-chrome: #353c45;
+  --color-on-chrome-muted: #5b6370;
+  /* The Block P logo tile: graphite mark on tangerine, in both themes. */
+  --color-brand-tile: #f26b1d;
+  --color-brand-tile-fg: #262a30;
+
+  /* Primary: graphite buttons with white text (Save, Sign in, Start). */
+  --color-primary: #353c45;
+  --color-primary-hover: #262a30;
   --color-on-primary: #ffffff;
-  --color-link: #2563eb;
-  --color-tint: #dbeafe;
-  --color-tint-fg: #1e3a8a;
-  --color-accent-tint: #e0e7ff;
-  --color-accent-tint-fg: #3730a3;
+  --color-link: #9c3a06;
+  --color-tint: #eef0f3;
+  --color-tint-fg: #353c45;
+  --color-accent-tint: #fde4d6;
+  --color-accent-tint-fg: #9c3a06;
 
-  /* Attention: orange, for add actions, with ink text on it. */
-  --color-attention: #f97316;
-  --color-attention-hover: #fb923c;
-  --color-on-attention: #1e2530;
-  --color-attention-tint: #ffedd5;
-  --color-attention-tint-fg: #9a3412;
+  /* Attention: tangerine, for the one most important action on a screen (Add item, Review). */
+  --color-attention: #f26b1d;
+  --color-attention-hover: #f5843d;
+  --color-on-attention: #262a30;
+  --color-attention-tint: #fde4d6;
+  --color-attention-tint-fg: #9c3a06;
 
-  /* Stock states: a dot and a text label always go with the colour. */
-  --color-low-bg: #fff7ed;
-  --color-low-border: #fdba74;
-  --color-low-icon: #c2410c;
-  --color-low-fg: #7c2d12;
-  --color-out-bg: #9a3412;
+  /* Stock states: low is honey yellow, out is burnt tangerine; a word always goes with them. */
+  --color-low-bg: #fdf0c4;
+  --color-low-border: #b07d00;
+  --color-low-icon: #a87700;
+  --color-low-fg: #6b4a00;
+  --color-out-bg: #9c3a06;
   --color-out-fg: #ffffff;
 
   /*
-   * Section tiles (navigation and page headers, D-118): each section its own hue, a light chip with
-   * its icon; the current page's chip is filled (`-strong`, with `on-tile-strong` on it) and its
-   * edge bar is the same strong hue. Home blue, Items green, Catalog purple, Activity amber,
-   * Members teal, Settings slate.
+   * Navigation and page-header tiles (D-126, replacing D-118's hue per section): one neutral
+   * tile for every section; the current page's tile is tangerine, with bold text and
+   * aria-current, never colour alone.
    */
-  --color-tile-home: #dbeafe;
-  --color-tile-home-fg: #1d4ed8;
-  --color-tile-home-strong: #2563eb;
-  --color-tile-items: #d1fae5;
-  --color-tile-items-fg: #047857;
-  --color-tile-items-strong: #047857;
-  --color-tile-catalog: #ede9fe;
-  --color-tile-catalog-fg: #6d28d9;
-  --color-tile-catalog-strong: #7c3aed;
-  --color-tile-activity: #fef3c7;
-  --color-tile-activity-fg: #b45309;
-  --color-tile-activity-strong: #b45309;
-  --color-tile-members: #ccfbf1;
-  --color-tile-members-fg: #0f766e;
-  --color-tile-members-strong: #0f766e;
-  --color-tile-settings: #e2e8f0;
-  --color-tile-settings-fg: #475569;
-  --color-tile-settings-strong: #475569;
-  --color-on-tile-strong: #ffffff;
+  --color-tile: #eef0f3;
+  --color-tile-fg: #353c45;
+  --color-tile-strong: #f26b1d;
+  --color-on-tile-strong: #262a30;
 
-  /*
-   * Dashboard accents (D-118): each box its tint (`-bg`), 2 px edge (`-border`), icon (`-icon`)
-   * and text (`-fg`). Active green, low amber, out rose, to confirm blue, open requests violet. Red
-   * is only for out of stock (and errors).
-   */
-  --color-box-active-bg: #ecfdf5;
-  --color-box-active-border: #059669;
-  --color-box-active-icon: #047857;
-  --color-box-active-fg: #064e3b;
-  --color-box-low-bg: #fffbeb;
-  --color-box-low-border: #b45309;
-  --color-box-low-icon: #b45309;
-  --color-box-low-fg: #78350f;
-  --color-box-out-bg: #fff1f2;
-  --color-box-out-border: #e11d48;
-  --color-box-out-icon: #be123c;
-  --color-box-out-fg: #881337;
-  --color-box-confirm-bg: #eff6ff;
-  --color-box-confirm-border: #2563eb;
-  --color-box-confirm-icon: #1d4ed8;
-  --color-box-confirm-fg: #1e3a8a;
-  --color-box-requests-bg: #f5f3ff;
-  --color-box-requests-border: #7c3aed;
-  --color-box-requests-icon: #6d28d9;
-  --color-box-requests-fg: #4c1d95;
-  /* The stock cards' number and words (D-121, owner): a neutral ink on every tint. */
-  --color-box-ink: #444444;
+  /* The dashboard's overview card: the one dark block on a light page. */
+  --color-hero: #353c45;
+  --color-on-hero: #ffffff;
+  --color-on-hero-muted: #d3d7dd;
+  --color-hero-line: #4e5661;
 
-  --color-danger: #b91c1c;
-  --color-danger-fg: #991b1b;
-  --color-danger-bg: #fef2f2;
-  --color-success-fg: #166534;
-  --color-success-bg: #f0fdf4;
-  --color-warning-fg: #7c2d12;
-  --color-warning-bg: #fff7ed;
-  --color-info-fg: #1e3a8a;
-  --color-info-bg: #eef4ff;
+  --color-danger: #b42318;
+  --color-danger-fg: #912018;
+  --color-danger-bg: #fef3f2;
+  --color-success-fg: #1e6b3a;
+  --color-success-bg: #e3f4e8;
+  --color-warning-fg: #6b4a00;
+  --color-warning-bg: #fdf0c4;
+  --color-info-fg: #353c45;
+  --color-info-bg: #eef0f3;
 
-  /* The modal backdrop and shadows are navy-tinted, never black. */
-  --color-backdrop: rgb(23 37 84 / 0.6);
-  --shadow-sm: 0 1px 2px 0 rgb(23 37 84 / 0.08);
-  --shadow: 0 1px 3px 0 rgb(23 37 84 / 0.12), 0 1px 2px -1px rgb(23 37 84 / 0.12);
-  --shadow-md: 0 4px 6px -1px rgb(23 37 84 / 0.12), 0 2px 4px -2px rgb(23 37 84 / 0.12);
-  --shadow-lg: 0 10px 15px -3px rgb(23 37 84 / 0.14), 0 4px 6px -4px rgb(23 37 84 / 0.14);
-  --shadow-xl: 0 20px 25px -5px rgb(23 37 84 / 0.16), 0 8px 10px -6px rgb(23 37 84 / 0.16);
+  /* The modal backdrop and shadows are graphite-tinted, never black. */
+  --color-backdrop: rgb(38 42 48 / 0.6);
+  --shadow-sm: 0 1px 2px 0 rgb(53 60 69 / 0.06);
+  --shadow: 0 1px 3px 0 rgb(53 60 69 / 0.1), 0 1px 2px -1px rgb(53 60 69 / 0.1);
+  --shadow-md: 0 4px 6px -1px rgb(53 60 69 / 0.1), 0 2px 4px -2px rgb(53 60 69 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(53 60 69 / 0.12), 0 4px 6px -4px rgb(53 60 69 / 0.12);
+  --shadow-xl: 0 20px 25px -5px rgb(53 60 69 / 0.14), 0 8px 10px -6px rgb(53 60 69 / 0.14);
 
-  --radius-control: 12px;
-  --radius-card: 18px;
-  --radius-tile: 10px;
+  /* Soft and friendly: rounder cards and tiles; buttons are pills (Button). */
+  --radius-control: 14px;
+  --radius-card: 22px;
+  --radius-tile: 12px;
 }
 
 /*
@@ -137,114 +103,83 @@
  * defined in light mode and the ring fell back to the text colour (invisible on white).
  */
 :root {
-  --color-focus-outer: #334155;
+  --color-focus-outer: #353c45;
   --color-focus-inner: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --color-bg: #0b1220;
-    --color-surface: #141c2e;
-    --color-surface-sunken: #0f1726;
-    --color-fg: #e6ebf4;
-    --color-fg-muted: #aeb9cc;
-    --color-border: #26324a;
-    --color-border-strong: #34425e;
-    --color-control-border: #7a879e;
-    --color-disabled-fg: #aeb9cc;
-    --color-disabled-bg: #26324a;
+    --color-bg: #16181c;
+    --color-surface: #1f2328;
+    --color-surface-sunken: #1a1d21;
+    --color-fg: #e8eaed;
+    --color-fg-muted: #aeb4be;
+    --color-border: #2e333a;
+    --color-border-strong: #3b414a;
+    --color-control-border: #7d8590;
+    --color-disabled-fg: #aeb4be;
+    --color-disabled-bg: #2e333a;
 
-    --color-navy: #0f1a3d;
-    --color-on-navy: #ffffff;
-    --color-on-navy-muted: #c7d4f5;
-    --color-brand-tile: #ffffff;
-    --color-brand-tile-fg: #2563eb;
-    --color-primary: #60a5fa;
-    --color-primary-hover: #93c5fd;
-    --color-on-primary: #1e2530;
-    --color-link: #93c5fd;
-    --color-tint: #1e3a8a;
-    --color-tint-fg: #dbeafe;
-    --color-accent-tint: #312e81;
-    --color-accent-tint-fg: #e0e7ff;
+    --color-chrome: #1f2328;
+    --color-on-chrome: #e8eaed;
+    --color-on-chrome-muted: #aeb4be;
+    --color-brand-tile: #f5843d;
+    --color-brand-tile-fg: #262a30;
 
-    --color-attention: #fb923c;
-    --color-attention-hover: #fdba74;
-    --color-on-attention: #1e2530;
-    --color-attention-tint: #431407;
-    --color-attention-tint-fg: #fed7aa;
+    --color-primary: #e8eaed;
+    --color-primary-hover: #ffffff;
+    --color-on-primary: #262a30;
+    --color-link: #ffa66b;
+    --color-tint: #2e333a;
+    --color-tint-fg: #e8eaed;
+    --color-accent-tint: #3d2416;
+    --color-accent-tint-fg: #ffc9a6;
 
-    --color-low-bg: #2a1407;
-    --color-low-border: #c2410c;
-    --color-low-icon: #fdba74;
-    --color-low-fg: #fed7aa;
-    --color-out-bg: #9a3412;
+    --color-attention: #f5843d;
+    --color-attention-hover: #f79c5f;
+    --color-on-attention: #262a30;
+    --color-attention-tint: #3d2416;
+    --color-attention-tint-fg: #ffc9a6;
+
+    --color-low-bg: #33290d;
+    --color-low-border: #d9a520;
+    --color-low-icon: #f0c040;
+    --color-low-fg: #fbe3a0;
+    --color-out-bg: #c2410c;
     --color-out-fg: #ffffff;
 
-    --color-tile-home: #1e3a8a;
-    --color-tile-home-fg: #bfdbfe;
-    --color-tile-home-strong: #60a5fa;
-    --color-tile-items: #064e3b;
-    --color-tile-items-fg: #a7f3d0;
-    --color-tile-items-strong: #34d399;
-    --color-tile-catalog: #4c1d95;
-    --color-tile-catalog-fg: #ddd6fe;
-    --color-tile-catalog-strong: #a78bfa;
-    --color-tile-activity: #451a03;
-    --color-tile-activity-fg: #fcd34d;
-    --color-tile-activity-strong: #fbbf24;
-    --color-tile-members: #134e4a;
-    --color-tile-members-fg: #99f6e4;
-    --color-tile-members-strong: #2dd4bf;
-    --color-tile-settings: #26324a;
-    --color-tile-settings-fg: #cbd5e1;
-    --color-tile-settings-strong: #94a3b8;
-    --color-on-tile-strong: #1e2530;
+    --color-tile: #2e333a;
+    --color-tile-fg: #e8eaed;
+    --color-tile-strong: #f5843d;
+    --color-on-tile-strong: #262a30;
 
-    --color-box-active-bg: #052e22;
-    --color-box-active-border: #10b981;
-    --color-box-active-icon: #34d399;
-    --color-box-active-fg: #d1fae5;
-    --color-box-low-bg: #2d1f04;
-    --color-box-low-border: #f59e0b;
-    --color-box-low-icon: #fbbf24;
-    --color-box-low-fg: #fef3c7;
-    --color-box-out-bg: #3a0d1a;
-    --color-box-out-border: #fb7185;
-    --color-box-out-icon: #fda4af;
-    --color-box-out-fg: #ffe4e6;
-    --color-box-confirm-bg: #10213f;
-    --color-box-confirm-border: #60a5fa;
-    --color-box-confirm-icon: #93c5fd;
-    --color-box-confirm-fg: #dbeafe;
-    --color-box-requests-bg: #241848;
-    --color-box-requests-border: #a78bfa;
-    --color-box-requests-icon: #c4b5fd;
-    --color-box-requests-fg: #ede9fe;
-    --color-box-ink: #e2e8f0;
+    --color-hero: #2b3037;
+    --color-on-hero: #ffffff;
+    --color-on-hero-muted: #c3c8d0;
+    --color-hero-line: #444b55;
 
-    --color-focus-outer: #cbd5e1;
-    --color-focus-inner: #0b1220;
+    --color-focus-outer: #c3c8d0;
+    --color-focus-inner: #16181c;
 
-    --color-danger: #fca5a5;
-    --color-danger-fg: #fecaca;
-    --color-danger-bg: #450a0a;
-    --color-success-fg: #bbf7d0;
-    --color-success-bg: #052e16;
-    --color-warning-fg: #fed7aa;
-    --color-warning-bg: #2a1407;
-    --color-info-fg: #dbeafe;
-    --color-info-bg: #172554;
+    --color-danger: #fda29b;
+    --color-danger-fg: #fecdca;
+    --color-danger-bg: #3e1410;
+    --color-success-fg: #a6e3b9;
+    --color-success-bg: #10301c;
+    --color-warning-fg: #fbe3a0;
+    --color-warning-bg: #33290d;
+    --color-info-fg: #e8eaed;
+    --color-info-bg: #2e333a;
 
-    --color-backdrop: rgb(4 8 20 / 0.7);
+    --color-backdrop: rgb(8 9 11 / 0.7);
   }
 }
 
 /*
  * Two-tone focus ring, on every control: an inner ring in the page colour, then a neutral slate
  * outer ring (dark slate in the light theme, light slate in the dark one) that holds 3:1 on the
- * page by itself. On the navy header the inner ring carries it. The outline survives Windows
+ * page by itself. The outline survives Windows
  * high-contrast mode.
  *
  * Neutral on purpose (D-114): text fields match :focus-visible on every focus (a tap or a click

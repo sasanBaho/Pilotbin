@@ -27,7 +27,8 @@ vi.mock('../../company/queries/use-company-name', () => ({
 
 import { CARD_MESSAGES } from './dashboard-card';
 import { ADD_ITEM_MESSAGES } from '../../items/components/add-item-button';
-import { CHECKS_HEADING } from './inventory-checks';
+import { needsYouText } from './overview-card';
+import { TODO_HEADING, TODO_MESSAGES } from './todo-list';
 import {
   ANNOUNCE_GATHER_MS,
   DASHBOARD_MESSAGES,
@@ -95,17 +96,15 @@ beforeEach(() => {
   api.openRequests.mockResolvedValue({ count: 2, soonestDueMs: Date.now() + 3 * DAY });
 });
 
-describe('the stock cards (FR-DASH-01, D-116)', () => {
+describe('the overview card: stock counts (FR-DASH-01, D-116, D-126)', () => {
   it('each a link named by its number and words, opening the matching Items list', async () => {
     const { container } = renderView('employee');
     await settle();
     expect(href('12 Active items')).toBe(`/c/items?company=${C}`);
     expect(href('3 Low-stock items')).toBe(`/c/items?show=low&company=${C}`);
     expect(href('1 Out-of-stock item')).toBe(`/c/items?show=out&company=${C}`);
-    // Square (D-118), and a 44 px target at least: a square half the width of a 320 px phone.
-    expect(screen.getByRole('link', { name: '12 Active items' }).className).toMatch(
-      /\baspect-square\b/,
-    );
+    // A 44 px target at least.
+    expect(screen.getByRole('link', { name: '12 Active items' }).className).toMatch(/min-h-11/);
     expect(api.countItems.mock.calls.map(([, kind]) => kind).sort()).toEqual([
       'active',
       'low',
@@ -114,60 +113,45 @@ describe('the stock cards (FR-DASH-01, D-116)', () => {
     await expectNoAxeViolations(container);
   });
 
-  it.each([
-    ['12 Active items', 'active'],
-    ['3 Low-stock items', 'low'],
-    ['1 Out-of-stock item', 'out'],
-    ['4 Items to confirm', 'confirm'],
-    ['2 Open requests', 'requests'],
-  ])(
-    '"%s": its own accent, tint and 2 px edge, with a decorative icon (D-118)',
-    async (name, accent) => {
-      renderView('manager');
-      await settle();
-      const link = screen.getByRole('link', { name: new RegExp(`^${name}`) });
-      expect(link.className).toMatch(/\bborder-2\b/);
-      const stock = ['active', 'low', 'out'].includes(accent);
-      // The stock cards (D-121): a 60% edge and neutral ink; the others their accent's text.
-      expect(link.className).toContain(
-        stock
-          ? `border-box-${accent}-border/60 bg-box-${accent}-bg text-box-ink`
-          : `border-box-${accent}-border bg-box-${accent}-bg text-box-${accent}-fg`,
-      );
-      const icon = link.querySelector('svg');
-      expect(icon?.getAttribute('aria-hidden')).toBe('true');
-      expect(icon?.getAttribute('class')).toContain(`text-box-${accent}-icon`);
-    },
-  );
-
-  it('the three stock cards are square, every other box is not; nothing spans two columns', async () => {
+  it('the one dark card: three counts in a row, and how many things need you', async () => {
     renderView('manager');
     await settle();
-    const stock = within(screen.getByRole('region', { name: 'Stock' }));
-    const cards = stock.getAllByRole('link');
-    expect(cards).toHaveLength(3);
-    for (const card of cards) {
-      expect(card.className).toMatch(/\baspect-square\b/);
-      expect(card.closest('li')?.className).not.toMatch(/col-span/);
-    }
-    // Three small squares in a row at every width (D-118): at most 18rem wide on phones, 32rem
-    // from 1024 px.
-    expect(stock.getByRole('list').className).toMatch(
-      /\bmax-w-72\b.*\bgrid-cols-3\b.*\blg:max-w-lg\b/,
-    );
-    const checks = within(screen.getByRole('region', { name: CHECKS_HEADING }));
-    for (const card of checks.getAllByRole('link')) {
-      expect(card.className).not.toMatch(/aspect-square/);
-    }
+    const stock = screen.getByRole('region', { name: 'Stock' });
+    expect(stock.className).toContain('bg-hero');
+    const counts = within(stock).getAllByRole('link');
+    expect(counts).toHaveLength(3);
+    expect(within(stock).getByRole('list').className).toMatch(/\bgrid-cols-3\b/);
+    // Out of stock, items to confirm, open requests, low stock: four rows in To do.
+    expect(stock.textContent).toContain(needsYouText(4));
   });
 
-  it('the accent stays at 0: the words and the number say it', async () => {
-    api.countItems.mockResolvedValue(0);
+  it('the headline counts only rows with something to do, and is quiet while they load', async () => {
+    api.itemsToConfirm.mockResolvedValue(0);
+    api.openRequests.mockResolvedValue({ count: 0, soonestDueMs: null });
+    api.countItems.mockImplementation((_c, kind) =>
+      Promise.resolve(kind === 'out' ? 0 : COUNTS[kind]),
+    );
+    renderView('manager');
+    await settle();
+    expect(screen.getByRole('region', { name: 'Stock' }).textContent).toContain(needsYouText(1));
+    expect(needsYouText(0)).toBe('All caught up');
+    expect(needsYouText(1)).toBe('1 thing needs you');
+    cleanup();
+    api.itemsToConfirm.mockReturnValue(new Promise(() => undefined));
+    renderView('employee');
+    await settle();
+    expect(screen.getByRole('region', { name: 'Stock' }).textContent).toContain(
+      DASHBOARD_MESSAGES.loadingTodo,
+    );
+  });
+
+  it('the dots beside low and out are decorative: the words say it', async () => {
     renderView();
     await settle();
-    expect(screen.getByRole('link', { name: '0 Out-of-stock items' }).className).toContain(
-      'bg-box-out-bg',
-    );
+    for (const name of ['3 Low-stock items', '1 Out-of-stock item']) {
+      const dot = screen.getByRole('link', { name }).querySelector('[aria-hidden="true"]');
+      expect(dot?.className).toMatch(/rounded-full/);
+    }
   });
 
   it('loading: a placeholder, said as loading, still a link', async () => {
@@ -176,7 +160,11 @@ describe('the stock cards (FR-DASH-01, D-116)', () => {
     await settle();
     expect(href('Loading Active items')).toBe(`/c/items?company=${C}`);
     expect(screen.getByRole('link', { name: 'Loading Low-stock items' })).toBeTruthy();
-    expect(container.querySelectorAll('.animate-pulse')).toHaveLength(3);
+    expect(
+      within(screen.getByRole('region', { name: 'Stock' }))
+        .getAllByRole('link')
+        .filter((link) => link.querySelector('.animate-pulse') !== null),
+    ).toHaveLength(3);
     await expectNoAxeViolations(container);
   });
 
@@ -186,8 +174,9 @@ describe('the stock cards (FR-DASH-01, D-116)', () => {
     );
     const { container } = renderView();
     await settle();
-    expect(screen.getAllByText(CARD_MESSAGES.failed)).toHaveLength(1);
-    expect(screen.queryByRole('link', { name: /Low-stock/ })).toBeNull();
+    const stock = within(screen.getByRole('region', { name: 'Stock' }));
+    expect(stock.getByText(`Low-stock items: ${CARD_MESSAGES.failed}`)).toBeTruthy();
+    expect(stock.queryByRole('link', { name: /Low-stock/ })).toBeNull();
     expect(screen.getByRole('link', { name: '12 Active items' })).toBeTruthy();
     expect(screen.getByRole('link', { name: '1 Out-of-stock item' })).toBeTruthy();
     // Not an alert: nothing is shouted.
@@ -202,7 +191,7 @@ describe('the stock cards (FR-DASH-01, D-116)', () => {
     await settle();
     expect(api.countItems.mock.calls.slice(before).map(([, kind]) => kind)).toEqual(['low']);
     expect(screen.getByRole('link', { name: '3 Low-stock items' })).toBeTruthy();
-    expect(screen.queryByText(CARD_MESSAGES.failed)).toBeNull();
+    expect(screen.queryByText(new RegExp(CARD_MESSAGES.failed))).toBeNull();
   });
 
   it('a company with no items: zeros, and "No items yet" with Add item when it can write', async () => {
@@ -230,7 +219,7 @@ describe('the stock cards (FR-DASH-01, D-116)', () => {
     await settle();
     // Beside the page title, as on Items (the same component).
     const title = screen.getByRole('heading', { level: 1, name: 'Dashboard' });
-    const row = title.parentElement?.parentElement?.parentElement as HTMLElement;
+    const row = title.parentElement?.parentElement as HTMLElement;
     const [desktop, round] = within(row).getAllByRole('link', { name: 'Add item' });
     expect(round?.className).toMatch(/\bfixed\b.*\blg:hidden\b/);
     expect(desktop?.className).toMatch(/\bhidden\b.*\blg:inline-flex\b/);
@@ -293,22 +282,59 @@ describe('re-reading and the live region', () => {
   });
 });
 
-describe('inventory checks (D-093, D-111, D-116)', () => {
+describe('To do (D-093, D-111, D-116, D-126)', () => {
+  const todo = () => within(screen.getByRole('region', { name: TODO_HEADING }));
+
   it('every member: items to confirm, with the banner sums, linking to To confirm', async () => {
     renderView('employee');
     await settle();
-    expect(href('4 Items to confirm')).toBe(`/c/items/confirm?company=${C}`);
+    expect(href(/^4 items to confirm/)).toBe(`/c/items/confirm?company=${C}`);
     expect(api.itemsToConfirm).toHaveBeenCalledWith(C, 'bobUid');
-    expect(screen.getByRole('link', { name: '4 Items to confirm' }).className).toContain(
-      'bg-box-confirm-bg',
-    );
+  });
+
+  it('most urgent first: out of stock (tangerine Review), then to confirm (Start), then low', async () => {
+    const { container } = renderView('employee');
+    await settle();
+    const links = todo().getAllByRole('link');
+    expect(links.map((l) => l.textContent.split(',')[0]?.trim())).toEqual([
+      '1 item is out of stock',
+      '4 items to confirm',
+      '3 items are running low',
+    ]);
+    expect(href(/^1 item is out of stock/)).toBe(`/c/items?show=out&company=${C}`);
+    expect(href(/^3 items are running low/)).toBe(`/c/items?show=low&company=${C}`);
+    const review = within(links[0] as HTMLElement).getByText('Review');
+    expect(review.className).toContain('bg-attention');
+    expect(review.getAttribute('aria-hidden')).toBe('true');
+    expect(within(links[1] as HTMLElement).getByText('Start').className).toContain('bg-primary');
+    await expectNoAxeViolations(container);
+  });
+
+  it('a row shows only when there is something to do; nothing at all says so', async () => {
+    api.countItems.mockResolvedValue(0);
+    api.itemsToConfirm.mockResolvedValue(0);
+    renderView('employee');
+    await settle();
+    expect(todo().queryAllByRole('link')).toHaveLength(0);
+    expect(todo().getByText(TODO_MESSAGES.empty)).toBeTruthy();
+  });
+
+  it('a failed part fails on its own row, quietly, with Try again', async () => {
+    api.itemsToConfirm.mockRejectedValue(new Error('offline'));
+    renderView('employee');
+    await settle();
+    expect(todo().getByText(CARD_MESSAGES.failed)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    api.itemsToConfirm.mockResolvedValue(2);
+    fireEvent.click(todo().getByRole('button', { name: 'Try again (Items to confirm)' }));
+    await settle();
+    expect(href(/^2 items to confirm/)).toBe(`/c/items/confirm?company=${C}`);
   });
 
   it('an employee never sees, or reads, the open requests', async () => {
     renderView('employee');
     await settle();
-    expect(screen.queryByRole('link', { name: /Open request/ })).toBeNull();
-    expect(screen.queryByText('Open requests')).toBeNull();
+    expect(screen.queryByRole('link', { name: /open request/i })).toBeNull();
     expect(api.openRequests).not.toHaveBeenCalled();
   });
 
@@ -317,22 +343,25 @@ describe('inventory checks (D-093, D-111, D-116)', () => {
     api.openRequests.mockResolvedValue({ count: 2, soonestDueMs: due });
     const { container } = renderView('manager');
     await settle();
-    const checks = within(screen.getByRole('region', { name: CHECKS_HEADING }));
-    const link = checks.getByRole('link', { name: /^2 Open requests/ });
+    const link = todo().getByRole('link', { name: /^2 open requests/ });
     expect(link.getAttribute('href')?.replace('/?', '?')).toBe(
       `/c/activity?view=requests&company=${C}`,
     );
     expect(link.textContent).toContain(soonestDueText(due, Date.now(), 'UTC'));
-    expect(checks.getByRole('link', { name: '4 Items to confirm' })).toBeTruthy();
     expect(api.openRequests).toHaveBeenCalledWith(C);
     await expectNoAxeViolations(container);
   });
 
-  it('none open: the number alone; overdue is said in words', async () => {
+  it('overdue is said in words, and none open leaves the row out', async () => {
+    api.openRequests.mockResolvedValue({ count: 1, soonestDueMs: Date.now() - DAY });
+    renderView('manager');
+    await settle();
+    expect(todo().getByRole('link', { name: /^1 open request\W+Overdue/ })).toBeTruthy();
+    cleanup();
     api.openRequests.mockResolvedValue({ count: 0, soonestDueMs: null });
     renderView('manager');
     await settle();
-    expect(screen.getByRole('link', { name: '0 Open requests' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /open request/i })).toBeNull();
     expect(soonestDueText(Date.UTC(2026, 9, 27), Date.UTC(2026, 9, 28), 'UTC')).toBe(
       'Overdue · was due Tue 27 Oct',
     );

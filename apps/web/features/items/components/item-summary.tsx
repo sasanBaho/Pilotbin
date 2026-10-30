@@ -8,7 +8,7 @@ import { WhereToOrder } from './order-link';
 export function ItemTitle({ item }: { item: ItemDoc }) {
   return (
     <div className="flex min-w-0 flex-col items-start gap-1.5">
-      <h1 className="text-2xl leading-tight font-bold [overflow-wrap:anywhere] text-fg sm:text-3xl">
+      <h1 className="text-2xl leading-tight font-extrabold tracking-tight [overflow-wrap:anywhere] text-fg sm:text-3xl">
         {item.name}
       </h1>
       <p className="[overflow-wrap:anywhere] text-fg-muted">{item.sku ?? 'No SKU'}</p>

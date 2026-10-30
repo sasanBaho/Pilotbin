@@ -17,7 +17,7 @@ export function initialsOf(name: string | null, email: string | null): string {
 }
 
 /**
- * The account menu on the navy header (D-105): the person's initials (and, from 640 px, their
+ * The account menu on the chrome (D-105): the person's initials (and, from 640 px, their
  * name) open a small menu with **Sign out** only (D-121, owner: "My companies" and "Create
  * another company" are gone; the company list stays reachable from the company name when the
  * person has two or more companies, and creating another company from that list).
@@ -47,16 +47,16 @@ export function AccountMenu({ user }: { user: Pick<User, 'displayName' | 'email'
         <>
           <span
             aria-hidden="true"
-            className="grid size-9 flex-none place-items-center rounded-full bg-brand-tile text-sm font-bold text-brand-tile-fg"
+            className="grid size-9 flex-none place-items-center rounded-full bg-primary text-sm font-bold text-on-primary"
           >
             {initialsOf(user.displayName, user.email)}
           </span>
-          <span aria-hidden="true" className="hidden max-w-48 truncate text-on-navy sm:inline">
+          <span aria-hidden="true" className="hidden max-w-48 truncate text-on-chrome sm:inline">
             {name}
           </span>
         </>
       }
-      faceClassName="inline-flex min-h-11 min-w-11 items-center gap-2 rounded-full px-1 font-medium text-on-navy hover:bg-white/10 sm:pr-3"
+      faceClassName="inline-flex min-h-11 min-w-11 items-center gap-2 rounded-full px-1 font-semibold text-on-chrome hover:bg-surface-sunken sm:pr-3"
     />
   );
 }

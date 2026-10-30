@@ -41,7 +41,7 @@ export function WhereToOrder({ orderLink }: { orderLink: string | undefined }) {
     <a
       href={href}
       {...NEW_TAB}
-      className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-border-strong bg-surface px-5 font-semibold text-fg hover:bg-surface-sunken sm:w-auto"
+      className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-border-strong bg-surface px-5 font-semibold text-fg hover:bg-surface-sunken sm:w-auto"
     >
       <Icon icon={ExternalLink} className="size-5 flex-none" />
       <span>

@@ -31,7 +31,7 @@ export function AddItemButton({ companyId, canAdd }: { companyId: CompanyId; can
           type="button"
           disabled
           aria-describedby={why}
-          className="inline-flex min-h-12 cursor-not-allowed items-center gap-2 rounded-control bg-disabled-bg px-5 font-bold text-disabled-fg"
+          className="inline-flex min-h-12 cursor-not-allowed items-center gap-2 rounded-full bg-disabled-bg px-5 font-bold text-disabled-fg"
         >
           <Icon icon={Plus} strokeWidth={2.4} />
           Add item
@@ -46,7 +46,7 @@ export function AddItemButton({ companyId, canAdd }: { companyId: CompanyId; can
     <>
       <Link
         href={companyHref(companyId, 'newItem')}
-        className="hidden min-h-12 flex-none items-center gap-2 rounded-control bg-attention px-5 font-bold text-on-attention hover:bg-attention-hover lg:inline-flex"
+        className="hidden min-h-12 flex-none items-center gap-2 rounded-full bg-attention px-5 font-bold text-on-attention hover:bg-attention-hover lg:inline-flex"
       >
         <Icon icon={Plus} strokeWidth={2.4} />
         Add item
