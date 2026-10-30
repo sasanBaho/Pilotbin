@@ -36,6 +36,7 @@ const CHIP: Record<'reported' | 'ordered' | 'overdue', { tone: string; icon: Luc
 export function StockChip({ out }: { out: boolean }) {
   return (
     <span
+      data-chip=""
       className={`inline-flex flex-none items-center rounded-full px-2 text-xs leading-5 font-extrabold ${
         out ? 'bg-attention-tint text-attention-tint-fg' : 'bg-low-bg text-low-fg'
       }`}
@@ -162,6 +163,7 @@ function LowRow({
           <StockChip out={out} />
           {restockState === null ? null : (
             <span
+              data-chip=""
               className={`inline-flex flex-none items-center rounded-full px-2 text-xs leading-5 font-extrabold ${CHIP[restockState.kind].tone}`}
             >
               <Icon

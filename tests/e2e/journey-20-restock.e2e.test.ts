@@ -191,7 +191,8 @@ describe.each(Object.entries(DEVICES))('journey 20 (restock, D-126) at %s', (nam
       .getByRole('list', { name: 'Low-stock items' })
       .getByRole('listitem')
       .filter({ hasText: item })
-      .locator('span.rounded-full');
+      // The Low/Out and restock chips (D-127 marks them; the row's quantity bar is rounded too).
+      .locator('[data-chip]');
 
   it('report from three places, a second refused with a pointer, follow up, withdraw, the bell, read-only', async () => {
     const manager = await newPage();
