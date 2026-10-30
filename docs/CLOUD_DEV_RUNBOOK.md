@@ -2214,3 +2214,19 @@ Use a test company with a few items, one with a reorder level ("Reorder up to"),
 ### 45.2 Then tell me
 
 Anything from 45.1 that looked wrong.
+
+## 46. The item page's top card, teal add buttons, the compact Stock row (D-122, D-124)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change.**
+
+### 46.1 By hand, on a phone (and once on a desktop)
+
+1. **An item page:** the photo, name, SKU and status, then the stock, all in **one white card** (dark: the card colour); on a desktop the stock sits to the right of the photo and name, with a hairline between. The quantity shows **once**, large, with no "In stock" label above it (the status pill says it). A notice after Update appears under the card.
+2. **Teal buttons:** Add item (the header button, the round + on a phone, and on an empty dashboard), Add on the item form, Add category/supplier/location, Add unit, Invite, Create company: teal with dark ink, in light and dark. No orange button is left (the bell's badge stays orange).
+3. **The Items header icon** is teal on Items, Add item, Edit item and To confirm; the sidebar and bottom-bar Items tile keep their green.
+4. **Home → Stock:** one compact row in a white card, three cells side by side (blue Active, indigo Low stock, violet Out of stock, colour only in the small icon tiles), each a link to its list, at least 44 px tall. At 0 the tile keeps its colour.
+5. **Dark mode**, no sideways scrolling, VoiceOver/TalkBack reads "Quantity:" before the number on the item page.
+
+### 46.2 Then tell me
+
+Anything from 46.1 that looked wrong.

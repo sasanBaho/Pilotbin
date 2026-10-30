@@ -105,10 +105,8 @@ describe('the stock cards (FR-DASH-01, D-116)', () => {
     expect(href('12 Active items')).toBe(`/c/items?company=${C}`);
     expect(href('3 Low-stock items')).toBe(`/c/items?show=low&company=${C}`);
     expect(href('1 Out-of-stock item')).toBe(`/c/items?show=out&company=${C}`);
-    // Square (D-118), and a 44 px target at least: a square half the width of a 320 px phone.
-    expect(screen.getByRole('link', { name: '12 Active items' }).className).toMatch(
-      /\baspect-square\b/,
-    );
+    // A compact cell (D-124), and a 44 px target at least (min-h-14 is 56 px).
+    expect(screen.getByRole('link', { name: '12 Active items' }).className).toMatch(/\bmin-h-14\b/);
     expect(api.countItems.mock.calls.map(([, kind]) => kind).sort()).toEqual([
       'active',
       'low',
@@ -118,9 +116,6 @@ describe('the stock cards (FR-DASH-01, D-116)', () => {
   });
 
   it.each([
-    ['12 Active items', 'active'],
-    ['3 Low-stock items', 'low'],
-    ['1 Out-of-stock item', 'out'],
     ['4 Items to confirm', 'confirm'],
     ['2 Open requests', 'requests'],
   ])(
@@ -130,12 +125,8 @@ describe('the stock cards (FR-DASH-01, D-116)', () => {
       await settle();
       const link = screen.getByRole('link', { name: new RegExp(`^${name}`) });
       expect(link.className).toMatch(/\bborder-2\b/);
-      const stock = ['active', 'low', 'out'].includes(accent);
-      // The stock cards (D-121): a 60% edge and neutral ink; the others their accent's text.
       expect(link.className).toContain(
-        stock
-          ? `border-box-${accent}-border/60 bg-box-${accent}-bg text-box-ink`
-          : `border-box-${accent}-border bg-box-${accent}-bg text-box-${accent}-fg`,
+        `border-box-${accent}-border bg-box-${accent}-bg text-box-${accent}-fg`,
       );
       const icon = link.querySelector('svg');
       expect(icon?.getAttribute('aria-hidden')).toBe('true');
@@ -143,34 +134,53 @@ describe('the stock cards (FR-DASH-01, D-116)', () => {
     },
   );
 
-  it('the three stock cards are square, every other box is not; nothing spans two columns', async () => {
+  it.each([
+    ['12 Active items', 'confirm'],
+    ['3 Low-stock items', 'indigo'],
+    ['1 Out-of-stock item', 'requests'],
+  ])('"%s": a plain cell, its colour only in the icon tile (D-124: %s)', async (name, accent) => {
+    renderView('manager');
+    await settle();
+    const link = screen.getByRole('link', { name });
+    // No tint or edge of its own: the row's white card shows through.
+    expect(link.className).not.toMatch(/\bborder|\bbg-box-/);
+    const tile = link.querySelector('svg')?.parentElement;
+    expect(tile?.className).toContain(`border-box-${accent}-border/40 bg-box-${accent}-bg`);
+    const icon = link.querySelector('svg');
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    expect(icon?.getAttribute('class')).toContain(`text-box-${accent}-icon`);
+    // The number in the page's ink, the words muted.
+    expect(link.querySelector('.tabular-nums')?.className).toContain('text-fg');
+    expect(link.querySelector('.text-fg-muted')?.textContent).toBe(name.replace(/^\d+ /, ''));
+  });
+
+  it('the three counts are one compact row in a white card; the other boxes are cards', async () => {
     renderView('manager');
     await settle();
     const stock = within(screen.getByRole('region', { name: 'Stock' }));
     const cards = stock.getAllByRole('link');
     expect(cards).toHaveLength(3);
     for (const card of cards) {
-      expect(card.className).toMatch(/\baspect-square\b/);
-      expect(card.closest('li')?.className).not.toMatch(/col-span/);
+      expect(card.className).toMatch(/\bmin-h-14\b.*\blg:flex-row\b/);
+      expect(card.closest('li')?.className ?? '').not.toMatch(/col-span/);
     }
-    // Three small squares in a row at every width (D-118): at most 18rem wide on phones, 32rem
-    // from 1024 px.
+    // Three cells side by side at every width, divided, in one white card (D-124).
     expect(stock.getByRole('list').className).toMatch(
-      /\bmax-w-72\b.*\bgrid-cols-3\b.*\blg:max-w-lg\b/,
+      /\bgrid-cols-3\b.*\bdivide-x\b.*\brounded-card\b.*\bborder\b.*\bbg-surface\b/,
     );
     const checks = within(screen.getByRole('region', { name: CHECKS_HEADING }));
     for (const card of checks.getAllByRole('link')) {
-      expect(card.className).not.toMatch(/aspect-square/);
+      expect(card.className).toMatch(/\bborder-2\b/);
+      expect(card.className).not.toMatch(/\bmin-h-14\b/);
     }
   });
 
-  it('the accent stays at 0: the words and the number say it', async () => {
+  it('the colour stays at 0: the words and the number say it', async () => {
     api.countItems.mockResolvedValue(0);
     renderView();
     await settle();
-    expect(screen.getByRole('link', { name: '0 Out-of-stock items' }).className).toContain(
-      'bg-box-out-bg',
-    );
+    const out = screen.getByRole('link', { name: '0 Out-of-stock items' });
+    expect(out.querySelector('svg')?.parentElement?.className).toContain('bg-box-requests-bg');
   });
 
   it('loading: a placeholder, said as loading, still a link', async () => {
@@ -237,7 +247,8 @@ describe('the stock cards (FR-DASH-01, D-116)', () => {
     const [desktop, round] = within(row).getAllByRole('link', { name: 'Add item' });
     expect(round?.className).toMatch(/\bfixed\b.*\blg:hidden\b/);
     expect(desktop?.className).toMatch(/\bhidden\b.*\blg:inline-flex\b/);
-    expect(desktop?.className).toContain('bg-attention');
+    // Teal (D-124; orange before).
+    expect(desktop?.className).toContain('bg-go');
     cleanup();
     const { container } = renderView('employee', entitlement('read_only'));
     await settle();

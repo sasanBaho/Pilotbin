@@ -46,6 +46,13 @@
   --color-attention-tint: #ffedd5;
   --color-attention-tint-fg: #9a3412;
 
+  /* Go (D-124, owner): teal, the add and create buttons (once orange), with ink text on it. */
+  --color-go: #0ac5b2;
+  --color-go-hover: #2dd4bf;
+  --color-on-go: #1e2530;
+  /* The Items section's page-header icon (D-124, owner): teal. Decorative, beside the heading. */
+  --color-items-header-icon: #0ac5b2;
+
   /* Stock states: a dot and a text label always go with the colour. */
   --color-low-bg: #fff7ed;
   --color-low-border: #fdba74;
@@ -105,8 +112,11 @@
   --color-box-requests-border: #7c3aed;
   --color-box-requests-icon: #6d28d9;
   --color-box-requests-fg: #4c1d95;
-  /* The stock cards' number and words (D-121, owner): a neutral ink on every tint. */
-  --color-box-ink: #444444;
+  /* Indigo (D-124): low stock in the dashboard's Stock row, between blue and violet. */
+  --color-box-indigo-bg: #eef2ff;
+  --color-box-indigo-border: #4f46e5;
+  --color-box-indigo-icon: #4338ca;
+  --color-box-indigo-fg: #312e81;
 
   --color-danger: #b91c1c;
   --color-danger-fg: #991b1b;
@@ -175,6 +185,11 @@
     --color-attention-tint: #431407;
     --color-attention-tint-fg: #fed7aa;
 
+    --color-go: #0ac5b2;
+    --color-go-hover: #2dd4bf;
+    --color-on-go: #1e2530;
+    --color-items-header-icon: #0ac5b2;
+
     --color-low-bg: #2a1407;
     --color-low-border: #c2410c;
     --color-low-icon: #fdba74;
@@ -222,7 +237,10 @@
     --color-box-requests-border: #a78bfa;
     --color-box-requests-icon: #c4b5fd;
     --color-box-requests-fg: #ede9fe;
-    --color-box-ink: #e2e8f0;
+    --color-box-indigo-bg: #1a1b4b;
+    --color-box-indigo-border: #818cf8;
+    --color-box-indigo-icon: #a5b4fc;
+    --color-box-indigo-fg: #e0e7ff;
 
     --color-focus-outer: #cbd5e1;
     --color-focus-inner: #0b1220;

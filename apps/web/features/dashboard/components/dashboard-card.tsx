@@ -13,16 +13,14 @@ export const CARD_MESSAGES = {
 } as const;
 
 /**
- * A card's box (D-118): its accent's tint and 2 px edge. `square` (the stock cards) keeps it
- * square at every width, small (about 88 px on phones, 160 px on desktop); the number is the
- * largest thing in it, the words under it.
+ * A card's box (D-118): its accent's tint and 2 px edge. `compact` (the Stock row, D-124) has no
+ * box of its own: a cell of the row's white card, its colour only in the small icon tile; the
+ * number, then the words in muted ink (under it on a phone, beside it from 1024 px).
  */
-const box = (accent: Accent, square: boolean) =>
-  `flex flex-col justify-between rounded-card border-2 ${square ? ACCENTS[accent].soft : ACCENTS[accent].box} ${
-    // Phones: room for a three-line label in a wide font (Linux's DejaVu Sans) inside the
-    // 2 px border of a ~90 px square; journey 16 checks it with a wide font.
-    square ? 'aspect-square gap-0.5 px-2 py-1.5 lg:gap-1 lg:p-3' : 'min-h-28 gap-2 px-4 py-3.5'
-  }`;
+const box = (accent: Accent, compact: boolean) =>
+  compact
+    ? 'flex h-full min-h-14 flex-col justify-center gap-1 px-3 py-2 lg:flex-row lg:items-center lg:justify-start lg:gap-3'
+    : `flex flex-col justify-between rounded-card border-2 ${ACCENTS[accent].box} min-h-28 gap-2 px-4 py-3.5`;
 
 /** What a card says for its value: the number, its words, and an optional line under them. */
 export interface CardText {
@@ -45,7 +43,7 @@ export function DashboardCard<T>({
   text,
   accent,
   icon,
-  square = false,
+  compact = false,
   onRetry,
   announce,
 }: {
@@ -56,7 +54,7 @@ export function DashboardCard<T>({
   text: (value: T) => CardText;
   accent: Accent;
   icon: LucideIcon;
-  square?: boolean;
+  compact?: boolean;
   onRetry: () => void;
   announce: (message: string) => void;
 }) {
@@ -69,20 +67,24 @@ export function DashboardCard<T>({
     previous.current = said;
   }, [said, announce]);
 
-  const glyph = (
-    <Icon
-      icon={icon}
-      className={`flex-none ${square ? 'size-5' : 'size-6'} ${ACCENTS[accent].icon}`}
-    />
+  const glyph = compact ? (
+    <span
+      className={`grid size-8 flex-none place-items-center rounded-tile border ${ACCENTS[accent].tile}`}
+    >
+      <Icon icon={icon} className={`size-4 ${ACCENTS[accent].icon}`} />
+    </span>
+  ) : (
+    <Icon icon={icon} className={`size-6 flex-none ${ACCENTS[accent].icon}`} />
   );
-  const words = square ? 'text-xs leading-tight font-semibold lg:text-sm' : 'font-semibold';
+  const words = compact ? 'text-xs leading-tight text-fg-muted sm:text-sm' : 'font-semibold';
+  const hover = compact ? 'hover:bg-surface-sunken' : 'hover:brightness-95';
 
   if (state.status === 'error') {
     return (
-      <div className={box(accent, square)}>
+      <div className={box(accent, compact)}>
         <p className={`flex items-start justify-between gap-2 ${words}`}>
           {title}
-          {glyph}
+          {compact ? null : glyph}
         </p>
         <div className="flex flex-wrap items-center justify-between gap-1">
           <p className="text-sm">{CARD_MESSAGES.failed}</p>
@@ -99,11 +101,13 @@ export function DashboardCard<T>({
   }
   if (shown === null || state.status !== 'ready') {
     return (
-      <Link href={href} className={`${box(accent, square)} hover:brightness-95`}>
-        <span className="flex items-start justify-between gap-2">
+      <Link href={href} className={`${box(accent, compact)} ${hover}`}>
+        <span
+          className={`flex gap-2 ${compact ? 'flex-row-reverse items-center justify-end' : 'items-start justify-between'}`}
+        >
           <span
             aria-hidden="true"
-            className="block h-9 w-14 animate-pulse rounded-control bg-surface motion-reduce:animate-none"
+            className={`block animate-pulse rounded-control motion-reduce:animate-none ${compact ? 'h-6 w-8 bg-surface-sunken' : 'h-9 w-14 bg-surface'}`}
           />
           {glyph}
         </span>
@@ -114,10 +118,12 @@ export function DashboardCard<T>({
     );
   }
   return (
-    <Link href={href} className={`${box(accent, square)} hover:brightness-95`}>
-      <span className="flex items-start justify-between gap-2">
+    <Link href={href} className={`${box(accent, compact)} ${hover}`}>
+      <span
+        className={`flex gap-2 ${compact ? 'flex-row-reverse items-center justify-end' : 'items-start justify-between'}`}
+      >
         <span
-          className={`block leading-none font-bold tabular-nums ${square ? 'text-2xl lg:text-4xl' : 'text-3xl'}`}
+          className={`block leading-none font-bold tabular-nums ${compact ? 'text-xl text-fg' : 'text-3xl'}`}
         >
           {shown.number}
         </span>

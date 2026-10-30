@@ -2,14 +2,13 @@ import type { ButtonHTMLAttributes, Ref } from 'react';
 
 import { Spinner } from './spinner';
 
-type Variant = 'primary' | 'attention' | 'secondary' | 'link';
+type Variant = 'primary' | 'add' | 'secondary' | 'link';
 
 const VARIANTS: Record<Variant, string> = {
   primary:
     'bg-primary text-on-primary hover:enabled:bg-primary-hover disabled:bg-disabled-bg disabled:text-disabled-fg',
-  /** Orange, for add actions (D-078): ink text on it. */
-  attention:
-    'bg-attention text-on-attention hover:enabled:bg-attention-hover disabled:bg-disabled-bg disabled:text-disabled-fg',
+  /** Teal, for add and create actions (D-124; orange until then, D-078): ink text on it. */
+  add: 'bg-go text-on-go hover:enabled:bg-go-hover disabled:bg-disabled-bg disabled:text-disabled-fg',
   secondary:
     'border border-border-strong bg-surface text-fg hover:enabled:bg-surface-sunken disabled:border-transparent disabled:bg-disabled-bg disabled:text-disabled-fg',
   link: 'font-medium text-link underline underline-offset-2 disabled:text-disabled-fg',

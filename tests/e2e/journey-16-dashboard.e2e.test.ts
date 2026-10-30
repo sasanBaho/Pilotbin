@@ -205,8 +205,8 @@ describe.each(Object.entries(DEVICES))(
       expect(await open.innerText()).toMatch(/Next due \w{3} \d{1,2} \w{3}/);
       expect(await manager.getByText('No items yet.').count()).toBe(0);
       for (const target of [active, open]) expect(await height(target)).toBeGreaterThanOrEqual(44);
-      // Small squares (D-118): three in a row at every width, about half their old width (at
-      // most 96 px on phones, 176 px on desktop).
+      // One compact row (D-124): three cells side by side at every width, low (at most 84 px
+      // tall on phones, 64 px on desktop), each a 44 px target at least.
       const boxes = await Promise.all(
         ['4 Active items', '1 Low-stock item', '2 Out-of-stock items'].map(
           async (label) =>
@@ -214,9 +214,9 @@ describe.each(Object.entries(DEVICES))(
         ),
       );
       for (const box of boxes) {
-        expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(1);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeLessThanOrEqual(name === 'phone' ? 84 : 64);
         expect(box.width).toBeGreaterThanOrEqual(44);
-        expect(box.width).toBeLessThanOrEqual(name === 'phone' ? 96 : 176);
       }
       expect(new Set(boxes.map((box) => box.y)).size).toBe(1);
       // The section heading, renamed (D-118).
@@ -234,8 +234,8 @@ describe.each(Object.entries(DEVICES))(
       await manager.getByRole('link', { name: 'See all low-stock items', exact: true }).waitFor();
       await manager.getByRole('link', { name: 'See all in Activity' }).waitFor();
       await checkAndShoot(manager, 'manager');
-      // At 320 px, the narrowest phone: still squares, nothing spills out of a card, nothing
-      // scrolls sideways (D-118).
+      // At 320 px, the narrowest phone: nothing spills out of a cell, nothing scrolls sideways
+      // (D-118, D-124).
       if (name === 'phone') {
         await manager.setViewportSize({ width: 320, height: 640 });
         const [scrollWidth, clientWidth] = await pageWidths(manager);
@@ -252,21 +252,26 @@ describe.each(Object.entries(DEVICES))(
             return [e.scrollWidth <= e.clientWidth, e.scrollHeight <= e.clientHeight];
           });
           expect(fits).toEqual([true, true]);
-          const box = (await target.boundingBox()) ?? { width: 0, height: 1 };
-          expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(1);
         }
         await reviewShot(manager, 'dashboard-manager-320-light');
-        // A wide font (Verdana here; Linux CI has none and falls back to DejaVu Sans, where
-        // "Out-of-stock items" takes three lines): the cards stay square at 390 and 320 px.
+        // A wide font (Verdana here; Linux CI has none and falls back to DejaVu Sans): at 390
+        // and 320 px the words still fit their cell, and the cells stay in one row.
         const font = await manager.addStyleTag({
           content: 'html, body { font-family: Verdana, "DejaVu Sans", sans-serif !important; }',
         });
         for (const width of [390, 320]) {
           await manager.setViewportSize({ width, height: 640 });
+          const rows = new Set<number>();
           for (const target of await stock.all()) {
-            const box = (await target.boundingBox()) ?? { width: 0, height: 1 };
-            expect(Math.abs(box.width - box.height), `${String(width)} px`).toBeLessThanOrEqual(1);
+            const box = (await target.boundingBox()) ?? { y: 0 };
+            rows.add(Math.round(box.y));
+            const fits = await target.evaluate((el) => {
+              const e = el as unknown as { scrollWidth: number; clientWidth: number };
+              return e.scrollWidth <= e.clientWidth;
+            });
+            expect(fits, `${String(width)} px`).toBe(true);
           }
+          expect(rows.size, `${String(width)} px`).toBe(1);
         }
         await reviewShot(manager, 'dashboard-manager-wide-font-light');
         await font.evaluate((el) => {

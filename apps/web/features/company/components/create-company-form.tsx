@@ -127,7 +127,7 @@ export function CreateCompanyForm({ user, hasCompanies }: { user: User; hasCompa
         {...register('name')}
       />
       <p className="text-sm text-fg-muted">Time zone: {timeZone} (from this device)</p>
-      <Button type="submit" variant="attention" busy={pending}>
+      <Button type="submit" variant="add" busy={pending}>
         {pending ? 'Creating your company…' : 'Create company'}
       </Button>
     </form>

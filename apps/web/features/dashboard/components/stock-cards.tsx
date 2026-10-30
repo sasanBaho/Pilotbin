@@ -22,8 +22,8 @@ const plural = (n: number, one: string, many: string) => ({
 });
 
 /**
- * Each count card: its words, the Items list it opens (the list its count filters), and its
- * accent and icon (D-118).
+ * Each count: its words, the Items list it opens (the list its count filters), and its accent
+ * and icon (D-118); the Inventory check family since D-124 (owner): blue, indigo, violet.
  */
 export const ITEM_CARDS: Record<
   ItemCountKind,
@@ -33,21 +33,21 @@ export const ITEM_CARDS: Record<
     one: 'Active item',
     many: 'Active items',
     show: 'all',
-    accent: 'active',
+    accent: 'confirm',
     icon: Package,
   },
   low: {
     one: 'Low-stock item',
     many: 'Low-stock items',
     show: 'low',
-    accent: 'low',
+    accent: 'indigo',
     icon: TrendingDown,
   },
   out: {
     one: 'Out-of-stock item',
     many: 'Out-of-stock items',
     show: 'out',
-    accent: 'out',
+    accent: 'requests',
     icon: PackageX,
   },
 };
@@ -69,11 +69,11 @@ export function StockCards({
 }) {
   return (
     <section aria-labelledby="dashboard-stock" className="flex flex-col gap-3">
-      <SectionHeading id="dashboard-stock" accent="active" icon={Package}>
+      <SectionHeading id="dashboard-stock" accent="confirm" icon={Package}>
         Stock
       </SectionHeading>
-      {/* Small squares (D-118): three in a row at every width, half the width they once were. */}
-      <ul className="grid max-w-72 grid-cols-3 gap-2 lg:max-w-lg lg:gap-3">
+      {/* One compact row (D-124, owner): a white card, three cells side by side at every width. */}
+      <ul className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-card border border-border bg-surface">
         {(Object.keys(ITEM_CARDS) as ItemCountKind[]).map((kind) => {
           const card = ITEM_CARDS[kind];
           const { state, retry } = counts[kind];
@@ -90,7 +90,7 @@ export function StockCards({
                 text={(n) => plural(n, card.one, card.many)}
                 accent={card.accent}
                 icon={card.icon}
-                square
+                compact
                 onRetry={retry}
                 announce={announce}
               />
@@ -103,7 +103,7 @@ export function StockCards({
           <p className="text-fg">{DASHBOARD_MESSAGES.noItems}</p>
           <Link
             href={companyHref(companyId, 'newItem')}
-            className="inline-flex min-h-11 items-center gap-2 rounded-control bg-attention px-4 font-bold text-on-attention hover:bg-attention-hover"
+            className="inline-flex min-h-11 items-center gap-2 rounded-control bg-go px-4 font-bold text-on-go hover:bg-go-hover"
           >
             <Icon icon={Plus} strokeWidth={2.4} />
             Add item

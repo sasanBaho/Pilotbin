@@ -63,7 +63,7 @@ function saturation(hex: string): number {
 
 /** The navigation's sections and the dashboard's box accents, each with its own hue (D-118). */
 const SECTION_HUES = ['home', 'items', 'catalog', 'activity', 'members', 'settings'];
-const BOX_ACCENTS = ['active', 'low', 'out', 'confirm', 'requests'];
+const BOX_ACCENTS = ['active', 'low', 'out', 'confirm', 'requests', 'indigo'];
 
 /** HSL hue (0–360) of a #rrggbb colour. */
 function hue(hex: string): number {
@@ -96,6 +96,9 @@ const PAIRS: Array<[string, string, number]> = [
   ['on-attention', 'attention', TEXT],
   ['on-attention', 'attention-hover', TEXT],
   ['attention-tint-fg', 'attention-tint', TEXT],
+  // The add and create buttons (D-124): ink on teal, and on its hover.
+  ['on-go', 'go', TEXT],
+  ['on-go', 'go-hover', TEXT],
   ['low-fg', 'low-bg', TEXT],
   ['out-fg', 'out-bg', TEXT],
   ['on-navy', 'navy', TEXT],
@@ -126,8 +129,6 @@ const PAIRS: Array<[string, string, number]> = [
   // Dashboard accents (D-118): text on the tint, and its icon and 2 px edge.
   ...BOX_ACCENTS.flatMap((a): Array<[string, string, number]> => [
     [`box-${a}-fg`, `box-${a}-bg`, TEXT],
-    // The stock cards' neutral ink on each tint (D-121).
-    ['box-ink', `box-${a}-bg`, TEXT],
     [`box-${a}-icon`, `box-${a}-bg`, LARGE],
     [`box-${a}-border`, `box-${a}-bg`, LARGE],
   ]),

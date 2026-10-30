@@ -73,10 +73,13 @@ export function SectionTile({
   section,
   current = false,
   className = 'size-9 rounded-tile',
+  iconClassName,
 }: {
   section: Section;
   current?: boolean;
   className?: string;
+  /** The icon's own colour, over the tile's (a page header, D-124). */
+  iconClassName?: string | undefined;
 }) {
   const { icon, tile, strong } = SECTIONS[section];
   return (
@@ -84,7 +87,11 @@ export function SectionTile({
       aria-hidden="true"
       className={`grid flex-none place-items-center ${current ? strong : tile} ${className}`}
     >
-      <Icon icon={icon} />
+      {iconClassName === undefined ? (
+        <Icon icon={icon} />
+      ) : (
+        <Icon icon={icon} className={iconClassName} />
+      )}
     </span>
   );
 }
