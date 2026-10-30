@@ -35,8 +35,8 @@ const DEVICES = {
   phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
   desktop: { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false },
 } as const;
-/** The neutral focus ring (globals.css), as Chrome reports it. */
-const RING = { light: 'rgb(51, 65, 85)', dark: 'rgb(203, 213, 225)' } as const;
+/** The neutral focus ring (globals.css `--color-focus-outer`, D-127), as Chrome reports it. */
+const RING = { light: 'rgb(53, 60, 69)', dark: 'rgb(195, 200, 208)' } as const;
 const LOW = 'lowInkAAAAAAAAAAAAA1';
 
 let env: RulesTestEnvironment;
