@@ -211,15 +211,21 @@ export function DashboardView() {
                 unit: updating.item.unit,
                 precision: updating.item.precision,
                 quantity: updating.item.quantity,
+                orderId:
+                  updating.item.procurement.state === 'ordered'
+                    ? updating.item.procurement.requestId
+                    : undefined,
               }
         }
         onCancel={() => {
           setUpdating(null);
         }}
-        onDone={({ result }) => {
+        onDone={({ result, delivery }) => {
           const item = updating?.item;
           setUpdating(null);
-          if (item !== undefined) setSaved(resultNotice(result, item.precision, item.unit));
+          if (item !== undefined) {
+            setSaved(delivery?.text ?? resultNotice(result, item.precision, item.unit));
+          }
           // What changed: the list, the counts and recent activity are read again.
           for (const part of [lowList, recent, active, low, out]) part.reload();
         }}

@@ -143,7 +143,7 @@ export function ItemPhoto({
   }
 
   const progress = phase.kind === 'uploading' ? phase.percent : null;
-  // On the dark item card (D-128): 76 px on phones, 128 px on desktop.
+  // On the dark item card (D-129): 76 px on phones, 128 px on desktop.
   const box = 'size-[76px] flex-none rounded-card border border-hero-line lg:size-32';
   return (
     <div className="flex flex-col gap-3">

@@ -260,7 +260,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
     await page.getByRole('button', { name: 'Add item' }).click();
     await page.getByRole('heading', { level: 1, name: 'Black ink 700 ml' }).waitFor();
 
-    // Out of stock: the host in Details; no order button on the item card (D-128).
+    // Out of stock: the host in Details; no order button on the item card (D-129).
     const stock = page.getByRole('region', { name: 'Stock', exact: true });
     await stock.getByRole('button', { name: 'Update' }).waitFor();
     expect(await stock.getByRole('link').count()).toBe(0);

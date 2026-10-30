@@ -283,7 +283,7 @@ describe('what an item is', () => {
     const details = screen.getByRole('region', { name: 'Details' });
     const rows = [...details.querySelectorAll('dl > div')];
     // The fixture has no supplier, location or order link: those rows are left out (D-119).
-    // The SKU leads (D-128: no longer under the name).
+    // The SKU leads (D-129: no longer under the name).
     expect(rows.map((r) => r.querySelector('dt')?.textContent)).toEqual([
       'SKU',
       'Category',
@@ -305,7 +305,7 @@ describe('what an item is', () => {
     expect(rows[0]?.querySelector('dd')?.className).toContain('[overflow-wrap:anywhere]');
   });
 
-  it('the dark item card (D-128): the name and status beside the photo, no SKU; the stock with its minimum, a bar and Update', async () => {
+  it('the dark item card (D-129): the name and status beside the photo, no SKU; the stock with its minimum, a bar and Update', async () => {
     await renderView('employee');
     const heading = screen.getByRole('heading', { level: 1, name: 'Black ink 700 ml' });
     expect(heading.parentElement?.textContent).not.toContain('INK-BK');
@@ -337,7 +337,7 @@ describe('what an item is', () => {
     },
   );
 
-  it('Update is the one tangerine action; Edit, Ask to confirm and "⋯" are outlined (managers, D-128)', async () => {
+  it('Update is the one tangerine action; Edit, Ask to confirm and "⋯" are outlined (managers, D-129)', async () => {
     await renderView('manager');
     const primary = [...document.querySelectorAll('main a, main button')].filter((el) =>
       el.className.includes('bg-attention'),
@@ -424,7 +424,7 @@ describe('the order link (D-097)', () => {
   const LINK = 'https://www.amazon.ca/dp/B0123';
   const where = () => within(screen.getByRole('region', { name: 'Stock' }));
 
-  it('Details shows the host as a link to a new tab; the item card has no order button (D-128)', async () => {
+  it('Details shows the host as a link to a new tab; the item card has no order button (D-129)', async () => {
     state.item = itemDoc({ orderLink: LINK });
     const { container } = await renderView('employee');
     const details = screen.getByText('Order link', { selector: 'dt' }).nextElementSibling;
@@ -439,7 +439,7 @@ describe('the order link (D-097)', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('Out of stock, in stock and archived items: only the Details link (D-128)', async () => {
+  it('Out of stock, in stock and archived items: only the Details link (D-129)', async () => {
     state.item = itemDoc({ orderLink: LINK, quantity: 0, lowStock: true });
     const out = await renderView();
     expect(where().queryByRole('link')).toBeNull();
@@ -516,6 +516,25 @@ describe('archive and restore (managers)', () => {
     expect(state.archive).toHaveBeenCalledWith(C, ID);
     await screen.findByText(DETAIL_MESSAGES.archived);
     expect(screen.getByRole('button', { name: 'Restore' })).toBeTruthy();
+  });
+
+  it('an item on order can’t be archived: Archive is off, saying why (D-125 §8.5)', async () => {
+    state.item = itemDoc({
+      procurement: {
+        state: 'ordered',
+        requestId: 'reqAAAAAAAAAAAAAAAA1',
+        orderedAt: ts(),
+        expectedArrivalDate: '2026-11-05',
+        overdueFrom: ts(),
+      },
+    });
+    await renderView();
+    // Archive is in "⋯" (D-129): there, off, saying why.
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Black ink 700 ml' }));
+    const archive = screen.getByRole('menuitem', { name: /^Archive/ });
+    expect(archive.getAttribute('aria-disabled')).toBe('true');
+    const why = screen.getByText('This item is on order. Receive or cancel the order first.');
+    expect(archive.getAttribute('aria-describedby')).toBe(why.id);
   });
 
   it.each([

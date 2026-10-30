@@ -110,6 +110,7 @@ export function CompanyShell({ children }: { children: ReactNode }) {
         role={role}
         // Home lists the open requests itself and passes their number on (D-118).
         openRequestsFromPage={isCompanyPage(pathname, 'dashboard')}
+        restockFromPage={isCompanyPage(pathname, 'restock')}
       >
         <div className="flex min-h-screen flex-col">
           <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border bg-chrome px-4 py-3 lg:px-7">

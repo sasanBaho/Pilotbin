@@ -32,14 +32,15 @@ describe('bell sources (D-118)', () => {
     expect(bellAnnouncement([])).toBe('No notifications.');
   });
 
-  it('managers’ restock lines (D-126): after the count checks, to Items (until Items → Restock)', () => {
+  it('managers’ restock lines (D-126): after the count checks, each to its Restock tab (D-128)', () => {
     const entries = bellEntries(C, { ordersOverdue: 1, lowStockReports: 2, openRequests: 1 });
     expect(entries.map((e) => [e.kind, e.text])).toEqual([
       ['openRequests', '1 open request'],
       ['lowStockReports', '2 low-stock reports'],
       ['ordersOverdue', '1 order overdue'],
     ]);
-    expect(entries[1]?.href).toBe(`/c/items/?company=${C}`);
+    expect(entries[1]?.href).toBe(`/c/items/restock/?tab=reported&company=${C}`);
+    expect(entries[2]?.href).toBe(`/c/items/restock/?tab=on-order&company=${C}`);
     expect(lowStockReportsText(1)).toBe('1 low-stock report');
     expect(ordersOverdueText(3)).toBe('3 orders overdue');
   });

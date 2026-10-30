@@ -10,7 +10,7 @@ import {
 
 import { getDb } from '../../../lib/firebase/client';
 
-/** What the dashboard's Restock cards and the managers' bell count (D-126). */
+/** What the managers' bell (D-126) and the Restock tabs (D-128) count. */
 export type RestockCountKind = 'pending' | 'ordered' | 'overdue';
 export const RESTOCK_COUNT_KINDS: readonly RestockCountKind[] = ['pending', 'ordered', 'overdue'];
 

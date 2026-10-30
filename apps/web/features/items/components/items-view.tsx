@@ -1,11 +1,14 @@
 'use client';
 
 import { ITEM_PAGE_SIZE, MAX_ITEM_PAGES, type CompanyId } from '@pilotbin/shared';
+import { Truck } from 'lucide-react';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
+import { Icon } from '../../../components/ui/icons';
 import { PageHeader } from '../../../components/ui/page-header';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
@@ -30,6 +33,7 @@ import { ItemFilters } from './item-filters';
 import { ADD_ITEM_MESSAGES, AddItemButton } from './add-item-button';
 import { DELETE_MESSAGES, ItemRow, ROW_GRID } from './item-row';
 import { RestockNoticeView, useRestockFlow } from '../../restock/restock-flow';
+import { ORDER_MESSAGES } from '../../restock/restock-messages';
 import { ItemSearch } from './item-search';
 
 export const ITEMS_MESSAGES = {
@@ -112,9 +116,20 @@ export function ItemsView() {
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-5 pb-24 lg:pb-0">
-      <div className="flex items-start justify-between gap-4">
+      {/* Wraps on a phone when Add item is the read-only button with its reason (D-128). */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <PageHeader section="items" title="Items" />
-        <AddItemButton companyId={companyId} canAdd={canAdd} />
+        <div className="flex flex-wrap items-start justify-end gap-2">
+          {/* Items → Restock (D-128): reports, orders and deliveries, for every member. */}
+          <Link
+            href={companyHref(companyId, 'restock')}
+            className="inline-flex min-h-12 items-center gap-1.5 rounded-full border border-border-strong bg-surface px-4 font-semibold text-fg hover:bg-surface-sunken"
+          >
+            <Icon icon={Truck} className="size-4 flex-none" />
+            {ORDER_MESSAGES.link}
+          </Link>
+          <AddItemButton companyId={companyId} canAdd={canAdd} />
+        </div>
       </div>
       <ConfirmBanner companyId={companyId} />
       <ItemSearch value={params.q} onSearch={onSearch} />

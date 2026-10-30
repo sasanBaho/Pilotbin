@@ -32,6 +32,14 @@ export interface Notifications {
   /** A manager's pending low-stock reports and overdue orders (D-126; null for employees). */
   lowStockReports: CardState<number> | null;
   ordersOverdue: CardState<number> | null;
+  /** On Items → Restock: the page passes on the counts its tabs read (D-128). */
+  reportRestock: Dispatch<SetStateAction<RestockShared>>;
+}
+
+/** The two restock counts a page shares with the bell. */
+export interface RestockShared {
+  pending: CardState<number>;
+  overdue: CardState<number>;
 }
 
 const NotificationsContext = createContext<Notifications | null>(null);
@@ -47,17 +55,20 @@ export function useNotifications(): Notifications | null {
  * these, never reading their own), and for managers one `count()` of the open requests, except
  * where the page already lists them (`openRequestsFromPage`, Home), which reports its number.
  * Managers' restock lines (D-126): the pending reports' and the overdue orders' `count()`s, on
- * every page.
+ * every page except Items → Restock (`restockFromPage`, D-128), whose tabs count them and report
+ * them, so the bell follows every action there without a read of its own.
  */
 export function NotificationsProvider({
   companyId,
   role,
   openRequestsFromPage,
+  restockFromPage,
   children,
 }: {
   companyId: CompanyId;
   role: MemberRole;
   openRequestsFromPage: boolean;
+  restockFromPage: boolean;
   children: ReactNode;
 }) {
   const auth = useAuth();
@@ -104,17 +115,25 @@ export function NotificationsProvider({
       ? { status: 'ready', value: 0 }
       : answers.state;
 
-  // Restock (D-126): managers only, on every page (the dashboard has no counts of its own).
+  // Restock (D-126): managers only, on every page but Items → Restock, which reports its own.
   const reports = useCardValue(
     useCallback(() => notificationsApi.restockCount(companyId, 'pending'), [companyId]),
-    isManager,
+    isManager && !restockFromPage,
   );
   const overdue = useCardValue(
     useCallback(() => notificationsApi.restockCount(companyId, 'overdue'), [companyId]),
-    isManager,
+    isManager && !restockFromPage,
   );
-  const lowStockReports = isManager ? reports.state : null;
-  const ordersOverdue = isManager ? overdue.state : null;
+  const [restockShared, reportRestock] = useState<RestockShared>({
+    pending: { status: 'loading' },
+    overdue: { status: 'loading' },
+  });
+  const lowStockReports = !isManager
+    ? null
+    : restockFromPage
+      ? restockShared.pending
+      : reports.state;
+  const ordersOverdue = !isManager ? null : restockFromPage ? restockShared.overdue : overdue.state;
 
   const value = useMemo(
     () => ({
@@ -125,6 +144,7 @@ export function NotificationsProvider({
       markRequestsSeen,
       lowStockReports,
       ordersOverdue,
+      reportRestock,
     }),
     [toConfirm, openRequests, requestAnswers, markRequestsSeen, lowStockReports, ordersOverdue],
   );

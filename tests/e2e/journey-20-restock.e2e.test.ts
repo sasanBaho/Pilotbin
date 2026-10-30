@@ -32,7 +32,8 @@ import { serveStaticSite } from './support/static-site';
  * and dark. An employee reports low stock from the item page, an item row's "⋯" and the dashboard's
  * low-stock list; a second report is refused and points to the first; a follow-up is too soon,
  * then allowed; the reporter withdraws. The manager's bell counts the reports, the employee's has
- * no restock line. Ordered and overdue show read-only. Read-only and deactivated companies turn
+ * no restock line. Ordered and overdue show their date (their actions are journey 21's). Read-only
+ * and deactivated companies turn
  * every restock button off, with the reason.
  */
 const DEVICES = {
@@ -87,7 +88,7 @@ async function seedItems(companyId: string) {
   });
 }
 
-/** An order for the glue (slice 4 makes orders on screen): arriving, or `overdue`. */
+/** An order for the glue, seeded (journey 21 orders on screen): arriving, or `overdue`. */
 async function seedOrder(companyId: string, managerUid: string, overdue: boolean) {
   const at = Timestamp.fromMillis(Date.now() - 2 * DAY);
   const overdueFrom = Timestamp.fromMillis(Date.now() + (overdue ? -DAY : 6 * DAY));
@@ -315,7 +316,7 @@ describe.each(Object.entries(DEVICES))('journey 20 (restock, D-126) at %s', (nam
     await card(employee).getByText('Report withdrawn.').waitFor();
     await card(employee).getByRole('button', { name: 'Report low stock' }).waitFor();
 
-    // 8. Ordered and Overdue: read-only for now.
+    // 8. Ordered and Overdue: the date (the order actions are journey 21's).
     await employee.goto(itemPage(GLUE));
     await card(employee)
       .getByText(/^Arrives /)

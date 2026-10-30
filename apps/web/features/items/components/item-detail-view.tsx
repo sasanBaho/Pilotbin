@@ -42,6 +42,9 @@ export const DETAIL_MESSAGES = {
   archived: 'This item is archived. It keeps its history and its SKU; restore it to use it again.',
 } as const;
 
+/** Why Archive is off on an item on order (D-125 §8.5). */
+export const ON_ORDER = 'This item is on order. Receive or cancel the order first.';
+
 /** The archive confirmation; a pending low-stock report is cancelled with it (D-125). */
 export function archiveBody(state: 'none' | 'reported' | 'ordered'): string {
   const base =
@@ -63,7 +66,7 @@ function listHref(companyId: CompanyId): string {
 }
 
 /**
- * /c/items/item/?item=… (D-079; laid out in D-128): what an item is, for every member. Every member records stock
+ * /c/items/item/?item=… (D-079; laid out in D-129): what an item is, for every member. Every member records stock
  * used, added or counted (D-084), and adds, replaces or removes its photo (D-094). Managers also archive and restore it, open it for editing
  * (D-080), and see when no minimum is set.
  */
@@ -84,6 +87,7 @@ export function ItemDetailView() {
   // D-111: the open request this item waits on, when it is meant for this person.
   const itemRequest = useItemRequest(companyId, loaded.state === 'ready' ? loaded.item : null);
   const askWhyId = useId();
+  const onOrder = loaded.state === 'ready' && loaded.item.procurement.state === 'ordered';
   const isManager = role === 'manager';
   const auth = useAuth();
   const uid = auth.status === 'signed_in' ? auth.user.uid : '';
@@ -118,7 +122,7 @@ export function ItemDetailView() {
     'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-border-strong bg-surface px-3 font-bold text-fg hover:bg-surface-sunken lg:px-4';
 
   return (
-    // D-128: as on Home, phone first. The dark item card, then Restock, Usage, History and Details
+    // D-129: as on Home, phone first. The dark item card, then Restock, Usage, History and Details
     // (History beside the others from 1024 px). Managers' actions sit at the top right: icons with
     // their names on a phone, pills on desktop, Archive in "⋯".
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 lg:gap-6">
@@ -156,23 +160,26 @@ export function ItemDetailView() {
                   label={`More actions for ${ready.name}`}
                   buttonClassName="grid size-11 place-items-center rounded-full border border-border-strong bg-surface text-fg hover:bg-surface-sunken"
                   actions={[
-                    {
-                      label: 'Archive',
-                      tone: 'danger',
-                      onSelect: () => {
-                        setConfirm({
-                          title: `Archive “${ready.name}”?`,
-                          body: archiveBody(ready.procurement.state),
-                          confirmLabel: 'Archive',
-                          busyLabel: 'Archiving…',
-                          run: () =>
-                            act(
-                              () => archiveItem(companyId, id ?? ''),
-                              `Archived “${ready.name}”.`,
-                            ),
-                        });
-                      },
-                    },
+                    // On order (D-125): archiving is refused, so it is off, with why.
+                    onOrder
+                      ? { label: 'Archive', disabledReason: ON_ORDER }
+                      : {
+                          label: 'Archive',
+                          tone: 'danger',
+                          onSelect: () => {
+                            setConfirm({
+                              title: `Archive “${ready.name}”?`,
+                              body: archiveBody(ready.procurement.state),
+                              confirmLabel: 'Archive',
+                              busyLabel: 'Archiving…',
+                              run: () =>
+                                act(
+                                  () => archiveItem(companyId, id ?? ''),
+                                  `Archived “${ready.name}”.`,
+                                ),
+                            });
+                          },
+                        },
                   ]}
                 />
               </>
@@ -207,7 +214,7 @@ export function ItemDetailView() {
       ) : null}
       {loaded.state === 'ready' ? (
         <>
-          {/* D-122, D-128: the item's top in one dark card, as Home's overview: the photo, name and
+          {/* D-122, D-129: the item's top in one dark card, as Home's overview: the photo, name and
               status, then the stock (beside them on desktop, under them on a phone). */}
           <div
             data-item-card=""
@@ -235,6 +242,10 @@ export function ItemDetailView() {
                     unit: loaded.item.unit,
                     precision: loaded.item.precision,
                     quantity: loaded.item.quantity,
+                    orderId:
+                      loaded.item.procurement.state === 'ordered'
+                        ? loaded.item.procurement.requestId
+                        : undefined,
                   }}
                   layout={(update, status, confirmRow) => (
                     <StockCard
@@ -250,7 +261,7 @@ export function ItemDetailView() {
                     answered: (movementId) => memberRequestsApi.answered(companyId, movementId),
                     timeZone: header.timeZone,
                   }}
-                  onSaved={({ result, mode, note, answered }) => {
+                  onSaved={({ result, mode, note, answered, delivery }) => {
                     setNotice(null);
                     patch({ quantity: result.quantity, lowStock: result.lowStock });
                     if (result.applied) {
@@ -264,10 +275,13 @@ export function ItemDetailView() {
                           uid,
                           myName,
                           answered === true ? loaded.item.confirmRequestId : undefined,
+                          delivery?.purchaseRequestId,
                         ),
                         ...list,
                       ]);
                     }
+                    // A delivery changed the order: the item's procurement and the card.
+                    if (delivery !== undefined) void refetch().catch(() => undefined);
                     // Answered: the item no longer waits. One read, in place, so the result stays
                     // on screen and the request row goes.
                     if (answered === true) void refetch().catch(() => undefined);
@@ -322,6 +336,14 @@ export function ItemDetailView() {
                 timeZone={header.timeZone}
                 followUp={header.followUp ?? null}
                 onChanged={() => void refetch().catch(() => undefined)}
+                onReceived={(received) => {
+                  setNotice(null);
+                  patch(
+                    received.kind === 'delivery'
+                      ? { quantity: received.result.quantity, lowStock: received.result.lowStock }
+                      : { quantity: received.quantity, lowStock: received.lowStock },
+                  );
+                }}
                 onEntitlementChange={refresh}
               />
             </div>

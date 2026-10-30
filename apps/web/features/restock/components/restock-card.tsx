@@ -1,13 +1,6 @@
 'use client';
 
-import {
-  followUpAvailability,
-  formatQuantity,
-  type CompanyId,
-  type FollowUpSettings,
-  type ItemDoc,
-  type PurchaseRequestDoc,
-} from '@pilotbin/shared';
+import type { CompanyId, FollowUpSettings, ItemDoc } from '@pilotbin/shared';
 import { useId, useRef, useState } from 'react';
 
 import { ClipboardList } from 'lucide-react';
@@ -15,31 +8,36 @@ import { ClipboardList } from 'lucide-react';
 import { Button } from '../../../components/ui/button';
 import { Icon } from '../../../components/ui/icons';
 import { FormAlert } from '../../../components/ui/form-alert';
-import { formatDateTime } from '../../../lib/format/dates';
 import { newRequestId } from '../../../lib/ids';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
 import { restockApi } from '../api/restock-client';
+import { useOrderFlow } from '../order-flow';
+import { arrivalTargetOf, orderLineOf, receiveTargetOf } from '../order-targets';
 import { useOpenReport } from '../queries/use-open-report';
+import { useOrderSize } from '../queries/use-order-size';
 import {
-  arrivalLabel,
-  followUpBlock,
+  ORDER_MESSAGES,
   restockBadge,
   restockErrorText,
   RESTOCK_MESSAGES,
+  suggestedQuantity,
 } from '../restock-messages';
 import { reportTargetOf } from '../restock-flow';
+import type { Received } from './receive-sheet';
 import { ReportSheet, type ReportTarget } from './report-sheet';
 import { RestockBadgeView } from './restock-badge';
+import { Ordered, Reported } from './restock-card-states';
 
 /**
- * The item page's restock card (D-126), under the stock card, for every member:
- * - nothing open: Report low stock (any active item, low or not; FR-LOW-02);
- * - reported: who and when, how many they asked for, the note; Follow up for any member, off with
- *   "You can follow up from …" while too soon; Withdraw report for the reporter or a manager;
- * - ordered or overdue: the date, the supplier and quantities, read-only for now (receiving and
- *   the managers' order actions come with slice 4).
- * One read, only when the item points to a report. Off, with why, in a read-only company.
+ * The item page's restock card (D-126, D-128), under the stock card, for every member:
+ * - nothing open: Report low stock (any active item, low or not; FR-LOW-02); managers may also
+ *   Mark as ordered an item nobody reported (D-125, question 18);
+ * - reported: the report, Follow up, Withdraw report; for managers Mark as ordered, Don't order;
+ * - ordered or overdue: the order; Receive delivery for every member; for managers Change
+ *   arrival date and Cancel order.
+ * One read, only when the item points to a report (and one for an order group's size). Off, with
+ * why, in a read-only company.
  */
 export function RestockCard({
   companyId,
@@ -52,6 +50,7 @@ export function RestockCard({
   timeZone,
   followUp,
   onChanged,
+  onReceived,
   onEntitlementChange,
 }: {
   companyId: CompanyId;
@@ -63,12 +62,18 @@ export function RestockCard({
   readOnlyText: string;
   timeZone: string | null;
   followUp: FollowUpSettings | null;
-  /** The item changed (reported, withdrawn): read it again. */
+  /** The item changed (reported, ordered, received, closed): read it again. */
   onChanged: () => void;
+  /** A delivery, or an Add stock in its place: the quantity now, without a read. */
+  onReceived?: (received: Received) => void;
   onEntitlementChange: () => void;
 }) {
   const why = useId();
   const { report, reload } = useOpenReport(companyId, item.procurement.requestId);
+  const orderSize = useOrderSize(
+    companyId,
+    report.state === 'ready' ? (report.request.orderId ?? null) : null,
+  );
   const [target, setTarget] = useState<ReportTarget | null>(null);
   const [notice, setNotice] = useState<{ tone: 'success' | 'info' | 'error'; text: string } | null>(
     null,
@@ -76,6 +81,16 @@ export function RestockCard({
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+  const orders = useOrderFlow({
+    companyId,
+    timeZone,
+    onChanged: () => {
+      onChanged();
+      reload();
+    },
+    onReceived: (_, received) => onReceived?.(received),
+    onEntitlementChange,
+  });
   const badge = restockBadge(item, Date.now());
 
   if (item.status !== 'active' && item.procurement.state === 'none') return null;
@@ -85,6 +100,7 @@ export function RestockCard({
     inFlight.current = true;
     setBusy(true);
     setNotice(null);
+    orders.clearNotice();
     try {
       await action();
       setNotice({ tone: 'success', text: done });
@@ -101,8 +117,9 @@ export function RestockCard({
   }
 
   const off = canWrite ? undefined : why;
+  const shown = notice ?? orders.notice;
   return (
-    // D-128: the heading above a white card, as on Home.
+    // D-129: the heading above a white card, as on Home.
     <section id="restock" aria-labelledby={`${why}-title`} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <h2 id={`${why}-title`} className="mr-auto text-lg font-extrabold tracking-tight text-fg">
@@ -112,26 +129,57 @@ export function RestockCard({
       </div>
       <div className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4 shadow-sm">
         {item.procurement.state === 'none' ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <span
-              aria-hidden="true"
-              className="grid size-11 flex-none place-items-center rounded-tile bg-tint text-tint-fg"
-            >
-              <Icon icon={ClipboardList} className="size-6" strokeWidth={2.2} />
-            </span>
-            <p className="min-w-0 flex-1 basis-48 text-fg-muted">{RESTOCK_MESSAGES.none}</p>
-            <Button
-              className="min-h-11 py-2 sm:w-auto"
-              disabled={!canWrite}
-              aria-describedby={off}
-              onClick={() => {
-                setNotice(null);
-                setTarget(reportTargetOf({ id: itemId, item }));
-              }}
-            >
-              {RESTOCK_MESSAGES.report}
-            </Button>
-          </div>
+          <>
+            <div className="flex items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="grid size-11 flex-none place-items-center rounded-tile bg-tint text-tint-fg"
+              >
+                <Icon icon={ClipboardList} className="size-6" strokeWidth={2.2} />
+              </span>
+              <p className="min-w-0 flex-1 text-fg-muted">{RESTOCK_MESSAGES.none}</p>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <Button
+                className="min-h-11 py-2 sm:w-auto"
+                disabled={!canWrite}
+                aria-describedby={off}
+                onClick={() => {
+                  setNotice(null);
+                  orders.clearNotice();
+                  setTarget(reportTargetOf({ id: itemId, item }));
+                }}
+              >
+                {RESTOCK_MESSAGES.report}
+              </Button>
+              {isManager ? (
+                <Button
+                  variant="secondary"
+                  className="min-h-11 py-2 sm:w-auto"
+                  disabled={!canWrite}
+                  aria-describedby={off}
+                  onClick={() => {
+                    setNotice(null);
+                    orders.open.order({
+                      lines: [
+                        {
+                          purchaseRequestId: null,
+                          itemId,
+                          name: item.name,
+                          unit: item.unit,
+                          precision: item.precision,
+                          suggested: suggestedQuantity(item),
+                          supplierId: item.supplierId ?? null,
+                        },
+                      ],
+                    });
+                  }}
+                >
+                  {ORDER_MESSAGES.markOrdered}
+                </Button>
+              ) : null}
+            </div>
+          </>
         ) : report.state === 'loading' || report.state === 'none' ? (
           <p role="status" className="text-fg-muted">
             Loading…
@@ -152,6 +200,7 @@ export function RestockCard({
             off={off}
             busy={busy}
             mayWithdraw={isManager || report.request.requestedBy === uid}
+            isManager={isManager}
             onFollowUp={() =>
               void run(
                 () => restockApi.sendFollowUp(companyId, newRequestId(), report.id),
@@ -171,9 +220,51 @@ export function RestockCard({
                   ),
               });
             }}
+            onOrder={() => {
+              setNotice(null);
+              orders.open.order({
+                lines: [
+                  {
+                    ...orderLineOf(report.id, report.request),
+                    supplierId: item.supplierId ?? null,
+                  },
+                ],
+              });
+            }}
+            onDontOrder={() => {
+              setNotice(null);
+              orders.open.reason({
+                kind: 'dont-order',
+                purchaseRequestId: report.id,
+                name: item.name,
+              });
+            }}
           />
         ) : (
-          <Ordered request={report.request} timeZone={timeZone} />
+          <Ordered
+            request={report.request}
+            orderSize={orderSize}
+            timeZone={timeZone}
+            isManager={isManager}
+            canWrite={canWrite}
+            off={off}
+            onReceive={() => {
+              setNotice(null);
+              orders.open.receive(receiveTargetOf(report.id, report.request));
+            }}
+            onArrival={() => {
+              setNotice(null);
+              orders.open.arrival(arrivalTargetOf(report.id, report.request));
+            }}
+            onCancel={() => {
+              setNotice(null);
+              orders.open.reason({
+                kind: 'cancel-order',
+                purchaseRequestId: report.id,
+                name: item.name,
+              });
+            }}
+          />
         )}
 
         {!canWrite && item.status === 'active' ? (
@@ -181,7 +272,7 @@ export function RestockCard({
             {readOnlyText}
           </p>
         ) : null}
-        {notice === null ? null : <FormAlert tone={notice.tone}>{notice.text}</FormAlert>}
+        {shown === null ? null : <FormAlert tone={shown.tone}>{shown.text}</FormAlert>}
       </div>
 
       <ReportSheet
@@ -202,6 +293,7 @@ export function RestockCard({
         }}
         onEntitlementChange={onEntitlementChange}
       />
+      {orders.sheets}
       <ConfirmDialog
         request={confirm}
         onClose={() => {
@@ -209,152 +301,5 @@ export function RestockCard({
         }}
       />
     </section>
-  );
-}
-
-function Reported({
-  request,
-  timeZone,
-  followUp,
-  canWrite,
-  off,
-  busy,
-  mayWithdraw,
-  onFollowUp,
-  onWithdraw,
-}: {
-  request: PurchaseRequestDoc;
-  timeZone: string | null;
-  followUp: FollowUpSettings | null;
-  canWrite: boolean;
-  off: string | undefined;
-  busy: boolean;
-  mayWithdraw: boolean;
-  onFollowUp: () => void;
-  onWithdraw: () => void;
-}) {
-  const hint = useId();
-  const amount = (n: number) => `${formatQuantity(n, request.precision)} ${request.unit}`;
-  const availability =
-    followUp === null
-      ? null
-      : followUpAvailability(
-          {
-            status: request.status,
-            createdAtMs: request.createdAt.toMillis(),
-            followUpCount: request.followUpCount,
-            lastFollowUpAtMs: request.lastFollowUpAt?.toMillis() ?? null,
-          },
-          followUp,
-          Date.now(),
-        );
-  const blocked = availability === null ? null : followUpBlock(availability, timeZone);
-  const used = availability !== null && !availability.ok && availability.reason === 'limit_reached';
-  const off2 = [off, blocked === null ? undefined : hint].filter(Boolean).join(' ') || undefined;
-  return (
-    <div className="flex flex-col gap-3">
-      <dl className="flex flex-col gap-1 text-fg">
-        <dt className="sr-only">Reported</dt>
-        <dd>
-          {RESTOCK_MESSAGES.reportedBy(
-            request.requestedByName,
-            formatDateTime(request.createdAt.toMillis(), timeZone),
-          )}
-        </dd>
-        {request.suggestedQuantity === undefined ? null : (
-          <>
-            <dt className="sr-only">Amount</dt>
-            <dd>{RESTOCK_MESSAGES.wanted(amount(request.suggestedQuantity))}</dd>
-          </>
-        )}
-        {request.note === undefined ? null : (
-          <>
-            <dt className="sr-only">Note</dt>
-            {/* Plain text, as written (D-086). */}
-            <dd className="rounded-control bg-surface-sunken px-3 py-2 break-words">
-              {request.note}
-            </dd>
-          </>
-        )}
-        {request.followUpCount === 0 || request.lastFollowUpAt === undefined ? null : (
-          <>
-            <dt className="sr-only">Follow-ups</dt>
-            <dd className="text-sm text-fg-muted">
-              {RESTOCK_MESSAGES.followUps(
-                request.followUpCount,
-                formatDateTime(request.lastFollowUpAt.toMillis(), timeZone),
-              )}
-            </dd>
-          </>
-        )}
-      </dl>
-      {used ? (
-        <p className="text-sm text-fg-muted">
-          {RESTOCK_MESSAGES.followUpsUsed(request.followUpCount)}
-        </p>
-      ) : null}
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        {used ? null : (
-          <Button
-            className="sm:w-auto"
-            disabled={!canWrite || blocked !== null || busy}
-            aria-describedby={off2}
-            onClick={onFollowUp}
-          >
-            {RESTOCK_MESSAGES.followUp}
-          </Button>
-        )}
-        {mayWithdraw ? (
-          <Button
-            variant="secondary"
-            className="sm:w-auto"
-            disabled={!canWrite || busy}
-            aria-describedby={off}
-            onClick={onWithdraw}
-          >
-            {RESTOCK_MESSAGES.withdraw}
-          </Button>
-        ) : null}
-      </div>
-      {blocked === null ? null : (
-        <p id={hint} className="text-sm text-fg-muted">
-          {blocked}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function Ordered({ request, timeZone }: { request: PurchaseRequestDoc; timeZone: string | null }) {
-  const amount = (n: number) => `${formatQuantity(n, request.precision)} ${request.unit}`;
-  const date =
-    request.expectedArrivalDate === undefined
-      ? ''
-      : arrivalLabel(request.expectedArrivalDate, request.expectedArrivalTime);
-  const overdue = (request.overdueFrom?.toMillis() ?? Infinity) <= Date.now();
-  return (
-    <div className="flex flex-col gap-1 text-fg">
-      <p className="font-semibold">
-        {overdue ? RESTOCK_MESSAGES.wasDue(date) : RESTOCK_MESSAGES.arrives(date)}
-      </p>
-      {request.supplierName === undefined ? null : (
-        <p>{RESTOCK_MESSAGES.supplier(request.supplierName)}</p>
-      )}
-      {request.orderedQuantity === undefined ? null : (
-        <p>{RESTOCK_MESSAGES.orderedAmount(amount(request.orderedQuantity))}</p>
-      )}
-      {request.receivedQuantity > 0 ? (
-        <p>{RESTOCK_MESSAGES.receivedSoFar(amount(request.receivedQuantity))}</p>
-      ) : null}
-      {request.orderedAt === undefined ? null : (
-        <p className="text-sm text-fg-muted">
-          {RESTOCK_MESSAGES.orderedBy(
-            request.orderedByName ?? '',
-            formatDateTime(request.orderedAt.toMillis(), timeZone),
-          )}
-        </p>
-      )}
-      <p className="text-sm text-fg-muted">{RESTOCK_MESSAGES.ordersLater}</p>
-    </div>
   );
 }

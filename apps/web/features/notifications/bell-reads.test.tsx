@@ -24,6 +24,7 @@ vi.mock('../../lib/firebase/client', () => ({ getDb: () => ({}) }));
 vi.mock('next/navigation', () => ({
   usePathname: () => nav.pathname,
   useRouter: () => ({ replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('../auth/auth-provider', () => ({
   useAuth: () => ({
@@ -116,6 +117,8 @@ import { CompanyShell } from '../company/components/company-shell';
 import { ConfirmBanner } from '../confirm/components/confirm-banner';
 import { DashboardView } from '../dashboard/components/dashboard-view';
 import { DASHBOARD_QUERIES } from '../dashboard/queries/dashboard-queries';
+import { RestockView } from '../restock/components/restock-view';
+import { RESTOCK_PAGE_QUERIES, RESTOCK_PAGE_SIZE } from '../restock/queries/restock-pages';
 import { BELL_QUERIES } from './queries/notification-queries';
 
 const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -239,6 +242,35 @@ describe('the bell read budget (D-118)', () => {
       );
       expect(lists.map((r) => r.limit)).toEqual(
         role === 'manager' ? [CONFIRM_REQUEST_MAX_OPEN] : [],
+      );
+    },
+  );
+
+  it.each(['employee', 'manager'] as const)(
+    'as %s on Items → Restock (D-128): the page’s three counts and one page; the bell takes its restock counts from them',
+    async (role) => {
+      await load(role, '/c/items/restock/', <RestockView />);
+      // A manager's bell reads no restock counts of its own here: −2.
+      expect(fs.reads).toHaveLength(
+        BELL_QUERIES[role] - (role === 'manager' ? 2 : 0) + RESTOCK_PAGE_QUERIES,
+      );
+      const page = fs.reads.filter(
+        (r) => r.kind === 'list' && r.path.endsWith('/purchaseRequests'),
+      );
+      expect(page.map((r) => [r.where, r.limit])).toEqual([
+        [[['status', '==', 'pending']], RESTOCK_PAGE_SIZE],
+      ]);
+      expect(
+        restockCounted()
+          .filter((r) => r.kind === 'count')
+          .map((r) => r.where.map(([f, op]) => `${f}${op}`).join(' ')),
+      ).toEqual(['status==', 'status==', 'status== overdueFrom<=']);
+      // The manager's bell shows the page's counts (2 each in this recorder).
+      const bell = within(screen.getByRole('banner')).queryByRole('button', {
+        name: /^Notifications/,
+      });
+      expect(bell?.getAttribute('aria-label') ?? null).toBe(
+        role === 'manager' ? 'Notifications, 2 low-stock reports, 2 orders overdue' : null,
       );
     },
   );

@@ -238,7 +238,7 @@ export function ItemHistory({
   );
 
   return (
-    // D-128: the heading above a white card, as on Home; the rows read like Recent activity.
+    // D-129: the heading above a white card, as on Home; the rows read like Recent activity.
     <section aria-labelledby="history-heading" className="flex flex-col gap-3">
       <h2 id="history-heading" className="text-lg font-extrabold tracking-tight text-fg">
         History

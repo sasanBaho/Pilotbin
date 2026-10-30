@@ -19,6 +19,10 @@ import {
   type RequestEntry,
 } from '../../confirm/member-lines';
 import { changesEntitlement } from '../../members/member-errors';
+import { restockApi } from '../../restock/api/restock-client';
+import { useArriving } from '../../restock/components/arriving-choice';
+import { receivedNotice } from '../../restock/receive';
+import { ORDER_MESSAGES, restockErrorText } from '../../restock/restock-messages';
 import { adjustStock } from '../api/items-client';
 import {
   adjustMessage,
@@ -46,6 +50,8 @@ export interface StockItem {
   unit: string;
   precision: number;
   quantity: number;
+  /** The open order, when the item is on order: an increase asks whether it's the order (D-128). */
+  orderId?: string | undefined;
 }
 
 /** What a save did, for the page: the result, how it was sent, the note, and if it answered. */
@@ -55,6 +61,8 @@ export interface StockSaved {
   note?: string;
   /** It answered a confirm request: its movement records `confirm` (D-109). */
   answered?: boolean;
+  /** It was the order arriving (D-128): a delivery for this order, and its words. */
+  delivery?: { purchaseRequestId: string; text: string };
 }
 
 /** A confirm request on this item, meant for this person (D-111), and how to tell an answer. */
@@ -117,14 +125,17 @@ export function StockActions({
 
   /** After any save: whether it answered, the words for it, then the page. */
   async function finish(saved: StockSaved) {
+    // A delivery never answers a confirm request (D-093).
     const answered =
-      request?.pending === true && saved.result.applied
+      saved.delivery === undefined && request?.pending === true && saved.result.applied
         ? await request.answered(saved.result.movementId).catch(() => false)
         : false;
     setNotice(
-      answered
-        ? answerNotice(saved.result, item.unit, item.precision)
-        : resultNotice(saved.result, item.precision, item.unit),
+      saved.delivery !== undefined
+        ? saved.delivery.text
+        : answered
+          ? answerNotice(saved.result, item.unit, item.precision)
+          : resultNotice(saved.result, item.precision, item.unit),
     );
     onSaved({ ...saved, answered });
   }
@@ -359,6 +370,64 @@ function UpdateForm({
 
   const error = quantityError(text, precision);
   const typed = typedQuantity(text, precision);
+  const arriving = useArriving(companyId, item.orderId, openedAt, typed);
+
+  /** "Yes, record it as the delivery": receiveItem with the increase (D-125 §10). */
+  async function deliver(quantity: number, expected: number | undefined) {
+    const orderId = item.orderId;
+    const order = arriving.order;
+    if (saving.current || orderId === undefined || order === null) return;
+    saving.current = true;
+    setBusy(true);
+    setFailure(null);
+    const trimmed = note.trim();
+    try {
+      const result = await restockApi.receiveDelivery(companyId, requestId, orderId, {
+        quantity,
+        complete: arriving.complete,
+        expectedQuantity: expected,
+        note: trimmed === '' ? undefined : trimmed,
+      });
+      onDone({
+        result: {
+          movementId: result.movementId ?? '',
+          applied: result.applied,
+          previousQuantity: shifted(result.quantity, -quantity, precision),
+          newQuantity: result.quantity,
+          delta: quantity,
+          quantity: result.quantity,
+          lowStock: result.lowStock,
+        },
+        mode: 'delta',
+        ...(trimmed === '' ? {} : { note: trimmed }),
+        delivery: {
+          purchaseRequestId: orderId,
+          text: receivedNotice(quantity, arriving.complete, order),
+        },
+      });
+    } catch (caught) {
+      const code = callableErrorCode(caught);
+      if (code === 'QUANTITY_CHANGED') {
+        let now: number | null = null;
+        try {
+          now = await onRefresh();
+        } catch {
+          setFailure(STOCK_MESSAGES.refreshFailed);
+        }
+        setConflict({ now });
+      } else if (code === 'REQUEST_NOT_ORDERED') {
+        // Someone completed or cancelled it meanwhile: the same save is now an ordinary change.
+        arriving.markGone();
+        setFailure(`${ORDER_MESSAGES.goneMeanwhile} ${ORDER_MESSAGES.saveOrdinary}`);
+      } else {
+        if (changesEntitlement(caught)) onEntitlementChange();
+        setFailure(restockErrorText(caught, item.name, null));
+      }
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
 
   async function send(change: Change) {
     if (saving.current) return; // taps while saving are ignored
@@ -411,23 +480,32 @@ function UpdateForm({
             <p className="font-semibold text-fg">
               {changeLine(now, shifted(now, mine, precision), precision, unit)}
             </p>
-            <Button busy={busy} onClick={() => void send(toApplyChange(mine, note))}>
+            <Button
+              busy={busy}
+              onClick={() =>
+                void (arriving.delivering && mine > 0
+                  ? deliver(mine, undefined)
+                  : send(toApplyChange(mine, note)))
+              }
+            >
               Apply my change to the new quantity
             </Button>
           </div>
         ) : null}
-        <div className="flex flex-col gap-2 rounded-control border border-border p-3">
-          {now !== null ? (
-            <p className="font-semibold text-fg">{changeLine(now, typed, precision, unit)}</p>
-          ) : null}
-          <Button
-            variant={now !== null && mine !== 0 ? 'secondary' : 'primary'}
-            busy={busy}
-            onClick={() => void send(toKeepTotal(typed, note))}
-          >
-            Keep my total
-          </Button>
-        </div>
+        {arriving.delivering ? null : (
+          <div className="flex flex-col gap-2 rounded-control border border-border p-3">
+            {now !== null ? (
+              <p className="font-semibold text-fg">{changeLine(now, typed, precision, unit)}</p>
+            ) : null}
+            <Button
+              variant={now !== null && mine !== 0 ? 'secondary' : 'primary'}
+              busy={busy}
+              onClick={() => void send(toKeepTotal(typed, note))}
+            >
+              Keep my total
+            </Button>
+          </div>
+        )}
         <Button variant="link" className="sm:w-auto sm:self-end" onClick={onCancel}>
           Cancel
         </Button>
@@ -447,6 +525,11 @@ function UpdateForm({
           inputRef.current?.focus();
           return;
         }
+        if (arriving.blocksSave) return;
+        if (arriving.delivering) {
+          void deliver(difference(openedAt, typed, precision), openedAt);
+          return;
+        }
         void send(toCount(typed, openedAt, note));
       }}
     >
@@ -455,7 +538,9 @@ function UpdateForm({
       </p>
       {answering === null ? null : (
         <p className="rounded-control border-l-4 border-attention bg-attention-tint px-3 py-2 font-semibold text-attention-tint-fg">
-          Saving answers the request from {answering}
+          {arriving.delivering
+            ? ORDER_MESSAGES.stillAsked(answering)
+            : `Saving answers the request from ${answering}`}
         </p>
       )}
       <div className="flex flex-col gap-1">
@@ -537,6 +622,7 @@ function UpdateForm({
           </p>
         </div>
       </div>
+      {arriving.node}
       {failure !== null ? (
         <FormAlert ref={alertRef} tone="error">
           {failure}
@@ -546,8 +632,12 @@ function UpdateForm({
         <Button variant="secondary" className="sm:w-auto" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" className="sm:w-auto" busy={busy}>
-          {busy ? 'Saving…' : saveLabel(openedAt, typed)}
+        <Button type="submit" className="sm:w-auto" busy={busy} disabled={arriving.blocksSave}>
+          {busy
+            ? 'Saving…'
+            : arriving.delivering
+              ? ORDER_MESSAGES.saveDelivery
+              : saveLabel(openedAt, typed)}
         </Button>
       </div>
     </form>

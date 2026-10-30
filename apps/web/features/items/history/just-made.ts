@@ -17,6 +17,8 @@ export function justMade(
   name: string,
   /** The request it answered (D-109), so History labels it at once. */
   answeredRequestId?: string,
+  /** The order it was a delivery for (D-128): its movement is a `delivery`. */
+  deliveryFor?: string,
 ): HistoryItem {
   const at = Date.now();
   return {
@@ -31,8 +33,9 @@ export function justMade(
       previousQuantity: result.previousQuantity,
       newQuantity: result.newQuantity,
       delta: result.delta,
-      source: { type: 'manual' },
-      mode,
+      ...(deliveryFor === undefined
+        ? { source: { type: 'manual' as const }, mode }
+        : { source: { type: 'delivery' as const, refId: deliveryFor } }),
       ...(answeredRequestId === undefined ? {} : { confirm: { requestId: answeredRequestId } }),
       performedBy: uid,
       performedByName: name.slice(0, 80),

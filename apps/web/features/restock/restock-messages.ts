@@ -56,9 +56,114 @@ export const RESTOCK_MESSAGES = {
   supplier: (name: string) => `From ${name}`,
   orderedAmount: (amount: string) => `Ordered: ${amount}`,
   receivedSoFar: (amount: string) => `Received so far: ${amount}`,
-  ordersLater: 'Receiving a delivery comes in a later update; for now, add it with Update.',
   loadFailed: "Couldn't load the report.",
   retry: 'Try again',
+} as const;
+
+/**
+ * Items → Restock and the order screens (slice 4, D-128): the same family, under the same rule
+ * (the naming test reads these too).
+ */
+export const ORDER_MESSAGES = {
+  page: 'Restock',
+  intro: 'Low-stock reports, orders on the way, and what was received.',
+  tabs: { reported: 'Reported', 'on-order': 'On order', closed: 'Closed' },
+  overdueCount: (n: number) => `${String(n)} overdue`,
+  empty: {
+    reported: 'No low-stock reports right now.',
+    'on-order': 'Nothing is on order.',
+    closed: 'Nothing has closed yet.',
+  },
+  listFailed: "We couldn't load this list. Make sure you're online and try again.",
+  moreFailed: "We couldn't load more. Try again.",
+  loadMore: 'Load more',
+  managersOrder: 'Managers mark reports as ordered.',
+  select: 'Select to order',
+  doneSelecting: 'Done',
+  selected: (n: number) => `${String(n)} selected`,
+  selectMax: (n: number) => `You can order up to ${String(n)} at once.`,
+  markOrdered: 'Mark as ordered',
+  dontOrder: 'Don’t order',
+  receive: 'Receive delivery',
+  changeArrival: 'Change arrival date',
+  cancelOrder: 'Cancel order',
+  // Mark as ordered.
+  orderTitle: (n: number, name: string) =>
+    n === 1 ? `Mark as ordered: “${name}”` : `Mark ${String(n)} items as ordered`,
+  arrivalDate: 'Expected arrival date',
+  arrivalTime: 'Time (optional)',
+  arrivalHint: 'From today up to a year ahead.',
+  arrivalMissing: 'Choose the arrival date.',
+  arrivalPast: 'The arrival date can’t be in the past.',
+  arrivalTooFar: 'Choose a date within a year from today.',
+  supplier: 'Supplier (optional)',
+  noSupplier: 'No supplier',
+  orderedAmount: (name: string) => `How many of “${name}” (optional)`,
+  orderSaving: 'Saving…',
+  ordered: (n: number) =>
+    n === 1 ? 'Marked as ordered.' : `Marked ${String(n)} items as ordered.`,
+  staleSelection:
+    'Some of these were ordered or closed meanwhile, so nothing was saved. The list is up to date now.',
+  // Don't order and Cancel order.
+  dontOrderTitle: (name: string) => `Don’t order “${name}”?`,
+  dontOrderIntro: 'The report closes. The person who reported it sees your reason.',
+  reason: 'Reason',
+  reasonOptional: 'Reason (optional)',
+  reasonMissing: 'Say why it won’t be ordered.',
+  notOrdered: 'Closed without ordering.',
+  cancelTitle: (name: string) => `Cancel the order for “${name}”?`,
+  cancelIntro: 'The order closes. What has arrived so far stays in stock.',
+  keepOrder: 'Keep the order',
+  cancelled: 'Order cancelled.',
+  // Change arrival date.
+  arrivalTitle: (name: string) => `Change arrival date: “${name}”`,
+  changesLeft: (n: number) =>
+    n === 1 ? 'This date can change once more.' : `This date can change ${String(n)} more times.`,
+  arrivalChanged: 'Arrival date changed.',
+  arrivalSame: 'That was already the arrival date.',
+  arrivalLimit: 'This order’s arrival date has changed 10 times, the most allowed.',
+  // Receive delivery.
+  receiveTitle: (name: string) => `Receive delivery: “${name}”`,
+  received: 'Quantity received',
+  complete: 'Is the order complete?',
+  completeYes: 'Yes, everything has arrived',
+  completeNo: 'No, more is coming',
+  lastReceipt: 'This is the 20th delivery for this order, so it closes the order.',
+  zeroCloses: 'Nothing more is coming? Enter 0 and choose Yes to close the order.',
+  zeroNeedsYes: 'With 0, choose Yes: it closes the order without adding stock.',
+  zeroFirst: 'Enter what arrived, above 0.',
+  final: 'A delivery can’t be corrected afterwards, so make sure the quantity is right.',
+  saveDelivery: 'Save delivery',
+  receivedPart: (amount: string) => `Received ${amount}. More is coming.`,
+  receivedAll: (amount: string) => `Received ${amount}. The order is complete.`,
+  closedEmpty: 'The order is closed.',
+  goneMeanwhile:
+    'This order was completed or cancelled meanwhile, so the delivery wasn’t recorded.',
+  asStock: 'Add it to stock instead',
+  saveOrdinary: 'Save again to record it as an ordinary change.',
+  addedInstead: (amount: string) => `Added ${amount} to stock.`,
+  // The Update dialog (FR-PUR-04): asked before saving, nothing preselected.
+  arriving: 'Is this the order arriving?',
+  arrivingNo: 'No, an ordinary change',
+  arrivingYes: 'Yes, record it as the delivery',
+  arrivingPick: 'Choose whether this is the order arriving.',
+  onOrderSince: (when: string) => `This item is on order (arrives ${when}).`,
+  stillAsked: (who: string) => `A delivery doesn’t answer ${who}; that stays open.`,
+  // The lists' lines.
+  orderedWith: (others: number) =>
+    others === 1 ? 'Ordered with 1 other item' : `Ordered with ${String(others)} other items`,
+  receivedOf: (got: string, of: string) => `${got} of ${of} received`,
+  arrivesAt: (time: string) => `Expected at ${time}`,
+  closedLine: {
+    received: (when: string) => `Received ${when}`,
+    rejected: (when: string) => `Not ordered, ${when}`,
+    withdrawn: (when: string) => `Withdrawn, ${when}`,
+    cancelled: (when: string) => `Cancelled, ${when}`,
+    item_archived: (when: string) => `Cancelled when the item was archived, ${when}`,
+  },
+  by: (name: string) => `by ${name || 'a member'}`,
+  // Items' header link and the bell (D-128).
+  link: 'Restock',
 } as const;
 
 /** A date key ("2026-11-05", the company's calendar) as "Thu 5 Nov". */
@@ -132,8 +237,16 @@ export function followUpBlock(
   }
 }
 
-/** A refused restock call, in words; `name` is the item's. */
-export function restockErrorText(error: unknown, name: string, timeZone: string | null): string {
+/**
+ * A refused restock call, in words; `name` is the item's. `denied` is what PERMISSION_DENIED
+ * means where it was refused (withdraw by default; the order actions are managers').
+ */
+export function restockErrorText(
+  error: unknown,
+  name: string,
+  timeZone: string | null,
+  denied: string = RESTOCK_MESSAGES.withdrawWho,
+): string {
   switch (callableErrorCode(error)) {
     case 'REQUEST_ALREADY_OPEN':
       return RESTOCK_MESSAGES.alreadyReported(name);
@@ -150,14 +263,30 @@ export function restockErrorText(error: unknown, name: string, timeZone: string 
       return RESTOCK_MESSAGES.followUpsOff;
     case 'REQUEST_NOT_PENDING':
       return 'This report was ordered or closed meanwhile. Reload the page to see it.';
+    case 'REQUEST_NOT_ORDERED':
+      return 'This order was received or cancelled meanwhile. Reload the page to see it.';
+    case 'QUANTITY_CHANGED':
+      return `The stock of “${name}” changed meanwhile. Look at the new quantity and try again.`;
+    case 'ITEM_ON_ORDER':
+      return 'This item is on order. Receive or cancel the order first.';
+    case 'DELIVERY_NOT_CORRECTABLE':
+      return 'Deliveries can’t be corrected; use Update to fix the quantity.';
+    case 'ARRIVAL_DATE_INVALID':
+      return 'Choose an arrival date from today up to a year ahead.';
+    case 'ARRIVAL_CHANGE_LIMIT_REACHED':
+      return ORDER_MESSAGES.arrivalLimit;
+    case 'RECEIPT_LIMIT_REACHED':
+      return 'This is the order’s 20th delivery, so it must complete or close the order.';
+    case 'ENTRY_ARCHIVED':
+      return 'That supplier was archived meanwhile. Choose another, or none.';
     case 'ITEM_ARCHIVED':
       return `“${name}” was archived meanwhile, so it can’t be reported.`;
     case 'ENTRY_NOT_FOUND':
       return `“${name}” or its report doesn’t exist any more.`;
     case 'INVALID_INPUT':
-      return 'The quantity or the note isn’t valid. Fix it and try again.';
+      return 'Something entered isn’t valid. Fix it and try again.';
     case 'PERMISSION_DENIED':
-      return RESTOCK_MESSAGES.withdrawWho;
+      return denied;
     case 'RATE_LIMITED':
       return rateLimitedMessage(error);
     case 'ENTITLEMENT_READ_ONLY':
@@ -176,6 +305,16 @@ export function openReportOf(error: unknown): string | null {
   const id = (error as { details?: { purchaseRequestId?: unknown } } | null)?.details
     ?.purchaseRequestId;
   return typeof id === 'string' ? id : null;
+}
+
+/** PERMISSION_DENIED on an order action: only managers order, decide and cancel. */
+export const MANAGERS_ONLY = 'Only managers can do this.';
+
+/** Why an arrival date can't be used, in words, or null. */
+export function arrivalProblemText(problem: 'past' | 'too_far' | null): string | null {
+  if (problem === 'past') return ORDER_MESSAGES.arrivalPast;
+  if (problem === 'too_far') return ORDER_MESSAGES.arrivalTooFar;
+  return null;
 }
 
 /** The sheet's prefilled amount (D-125): reorder-up-to minus what's there, when that is above 0. */

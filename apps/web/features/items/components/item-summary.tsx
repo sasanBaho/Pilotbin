@@ -4,8 +4,8 @@ import type { ReactNode } from 'react';
 import { StatusPill } from '../../../components/ui/status-pill';
 
 /**
- * Beside the photo, on the item card (D-099; D-128): the name, large, and the status. No SKU
- * here since D-128 (owner): it is a row in Details. Long names wrap.
+ * Beside the photo, on the item card (D-099; D-129): the name, large, and the status. No SKU
+ * here since D-129 (owner): it is a row in Details. Long names wrap.
  */
 export function ItemTitle({ item }: { item: ItemDoc }) {
   return (
@@ -19,10 +19,10 @@ export function ItemTitle({ item }: { item: ItemDoc }) {
 }
 
 /**
- * The stock part of the dark item card (D-099, D-122; D-128): the quantity, large, with its unit
+ * The stock part of the dark item card (D-099, D-122; D-129): the quantity, large, with its unit
  * and, when set, its minimum and a bar of how far toward it the stock is (decorative: the words
  * say it); then the Update button, the page's one tangerine action. Screen readers hear
- * "Quantity". No "Where to order" here since D-128 (owner): the order link is in Details. The
+ * "Quantity". No "Where to order" here since D-129 (owner): the order link is in Details. The
  * page draws the card around it. `update` is the StockActions button (absent on an archived item
  * or without write access); `status` its result's live region; `below` anything under it.
  */

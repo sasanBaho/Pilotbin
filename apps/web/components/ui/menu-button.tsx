@@ -62,7 +62,7 @@ export function MenuButton({
   /** What the button shows, instead of "⋯" or `text`; its accessible name stays `label`. */
   face?: ReactNode;
   faceClassName?: string;
-  /** Restyles the button itself (the "⋯" or text button), e.g. on the dark item card (D-128). */
+  /** Restyles the button itself (the "⋯" or text button), e.g. on the dark item card (D-129). */
   buttonClassName?: string;
   placement?: 'below' | 'above';
 }) {

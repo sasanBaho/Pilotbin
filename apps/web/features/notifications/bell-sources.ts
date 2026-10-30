@@ -34,11 +34,9 @@ export const lowStockReportsText = (n: number) =>
 export const ordersOverdueText = (n: number) =>
   `${String(n)} ${n === 1 ? 'order' : 'orders'} overdue`;
 
-/**
- * Where the restock lines lead until Items → Restock exists (slice 4): Items, whose rows show
- * each item's restock badge.
- */
-const restockHref = (c: CompanyId) => companyHref(c, 'items');
+/** The restock lines lead to their own tab of Items → Restock (D-128). */
+const restockHref = (tab: 'reported' | 'on-order') => (c: CompanyId) =>
+  companyHref(c, 'restock', { tab });
 
 const KINDS: Record<BellKind, { text: (n: number) => string; href: (c: CompanyId) => string }> = {
   toConfirm: { text: itemsToConfirmText, href: (c) => companyHref(c, 'toConfirm') },
@@ -50,8 +48,8 @@ const KINDS: Record<BellKind, { text: (n: number) => string; href: (c: CompanyId
     text: requestAnswersText,
     href: (c) => companyHref(c, 'activity', { view: 'requests' }),
   },
-  lowStockReports: { text: lowStockReportsText, href: restockHref },
-  ordersOverdue: { text: ordersOverdueText, href: restockHref },
+  lowStockReports: { text: lowStockReportsText, href: restockHref('reported') },
+  ordersOverdue: { text: ordersOverdueText, href: restockHref('on-order') },
 };
 
 /** The order entries are listed in: the person's own to-confirm first. */

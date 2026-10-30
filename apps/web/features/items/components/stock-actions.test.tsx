@@ -4,8 +4,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../../test-support/axe';
 
-const state = vi.hoisted(() => ({ adjust: vi.fn() }));
+const state = vi.hoisted(() => ({
+  adjust: vi.fn(),
+  readReport: vi.fn(),
+  receiveDelivery: vi.fn(),
+}));
 vi.mock('../api/items-client', () => ({ adjustStock: state.adjust }));
+vi.mock('../../restock/api/restock-client', () => ({
+  restockApi: { readReport: state.readReport, receiveDelivery: state.receiveDelivery },
+}));
 
 import {
   CONFIRM_ROW_MESSAGES,
@@ -70,6 +77,8 @@ const press = async (name: string | RegExp) => {
 
 beforeEach(() => {
   state.adjust.mockReset();
+  state.readReport.mockReset();
+  state.receiveDelivery.mockReset();
   onSaved.mockReset();
   onRefresh.mockReset();
   onEntitlementChange.mockReset();
@@ -469,5 +478,154 @@ describe('a confirm request on the item (D-093, D-109, D-111)', () => {
     });
     expect(state.adjust).toHaveBeenCalledTimes(1);
     finish(result(12, 12));
+  });
+});
+
+describe('the order arriving (FR-PUR-04; D-125 §10, D-128)', () => {
+  const RID = 'reqAAAAAAAAAAAAAAAA1';
+  const stamp = { toMillis: () => 0, seconds: 0, nanoseconds: 0 };
+  const order = (patch: object = {}) => ({
+    itemId: ITEM.id,
+    itemName: 'Tiramisu',
+    unit: 'box',
+    precision: 0,
+    status: 'ordered',
+    requestedBy: 'm',
+    requestedByName: 'M',
+    createdAt: stamp,
+    followUpCount: 0,
+    orderedBy: 'm',
+    orderedByName: 'M',
+    orderedAt: stamp,
+    orderedQuantity: 10,
+    expectedArrivalDate: '2026-11-05',
+    overdueFrom: stamp,
+    arrivalChangeCount: 0,
+    receivedQuantity: 0,
+    receiptCount: 0,
+    updatedAt: stamp,
+    version: 2,
+    ...patch,
+  });
+  const onOrder: StockItem = { ...ITEM, orderId: RID };
+  const opened = async (item: StockItem = onOrder) => {
+    renderActions(item);
+    const d = open();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    return d;
+  };
+  const save = () => dialog().getByRole<HTMLButtonElement>('button', { name: /^Save/ });
+
+  it('an increase on an item on order asks, with neither answer selected, and Save stays off', async () => {
+    state.readReport.mockResolvedValue(order());
+    await opened();
+    type(quantity(), '15');
+    const group = dialog().getByRole('group', { name: 'Is this the order arriving?' });
+    const radios = within(group).getAllByRole<HTMLInputElement>('radio');
+    expect(radios.map((r) => [r.labels?.[0]?.textContent, r.checked])).toEqual([
+      ['No, an ordinary change', false],
+      ['Yes, record it as the delivery', false],
+    ]);
+    expect(save().disabled).toBe(true);
+    await press(/^Save/);
+    expect(state.adjust).not.toHaveBeenCalled();
+    expect(state.receiveDelivery).not.toHaveBeenCalled();
+    await expectNoAxeViolations(screen.getByRole('dialog'));
+  });
+
+  it('not asked when the change isn’t an increase, or the item isn’t on order', () => {
+    state.readReport.mockResolvedValue(order());
+    const { unmount } = renderActions(onOrder);
+    open();
+    type(quantity(), '9');
+    expect(dialog().queryByRole('group', { name: 'Is this the order arriving?' })).toBeNull();
+    type(quantity(), '12');
+    expect(dialog().queryByRole('group', { name: 'Is this the order arriving?' })).toBeNull();
+    unmount();
+    state.readReport.mockClear();
+    renderActions(ITEM);
+    open();
+    type(quantity(), '20');
+    expect(dialog().queryByRole('group', { name: 'Is this the order arriving?' })).toBeNull();
+    // Not on order: no read of an order at all.
+    expect(state.readReport).not.toHaveBeenCalled();
+  });
+
+  it('No: an ordinary count, as always', async () => {
+    state.readReport.mockResolvedValue(order());
+    state.adjust.mockResolvedValue(result(12, 15));
+    await opened();
+    type(quantity(), '15');
+    fireEvent.click(dialog().getByRole('radio', { name: 'No, an ordinary change' }));
+    expect(save().disabled).toBe(false);
+    await press(/^Save/);
+    expect(state.adjust).toHaveBeenCalledWith(C, ITEM.id, expect.any(String), {
+      mode: 'set',
+      quantity: 15,
+      expectedQuantity: 12,
+    });
+    expect(state.receiveDelivery).not.toHaveBeenCalled();
+  });
+
+  it('Yes: the increase goes through receiveItem with the quantity it opened at; complete asked', async () => {
+    state.readReport.mockResolvedValue(order({ receivedQuantity: 4, receiptCount: 1 }));
+    state.receiveDelivery.mockResolvedValue({
+      movementId: `mv_${'B'.repeat(20)}`,
+      applied: true,
+      quantity: 15,
+      lowStock: false,
+      receivedQuantity: 7,
+      status: 'ordered',
+    });
+    await opened();
+    type(quantity(), '15');
+    fireEvent.click(dialog().getByRole('radio', { name: 'Yes, record it as the delivery' }));
+    // 4 + 3 of 10: not complete by default.
+    expect(
+      dialog().getByRole<HTMLInputElement>('radio', { name: 'No, more is coming' }).checked,
+    ).toBe(true);
+    dialog().getByText(
+      'A delivery can’t be corrected afterwards, so make sure the quantity is right.',
+    );
+    await press('Save delivery');
+    expect(state.receiveDelivery).toHaveBeenCalledWith(C, expect.any(String), RID, {
+      quantity: 3,
+      complete: false,
+      expectedQuantity: 12,
+      note: undefined,
+    });
+    expect(state.adjust).not.toHaveBeenCalled();
+    expect(onSaved).toHaveBeenCalledWith(
+      expect.objectContaining({
+        delivery: { purchaseRequestId: RID, text: 'Received 3 box. More is coming.' },
+      }),
+    );
+    expect(screen.getByRole('status').textContent).toBe('Received 3 box. More is coming.');
+  });
+
+  it('the 20th delivery: only Yes, with why', async () => {
+    state.readReport.mockResolvedValue(order({ receivedQuantity: 4, receiptCount: 19 }));
+    await opened();
+    type(quantity(), '13');
+    fireEvent.click(dialog().getByRole('radio', { name: 'Yes, record it as the delivery' }));
+    dialog().getByText('This is the 20th delivery for this order, so it closes the order.');
+    expect(dialog().queryByRole('radio', { name: 'No, more is coming' })).toBeNull();
+  });
+
+  it('the order closed meanwhile: says so, and the next Save is an ordinary change', async () => {
+    state.readReport.mockResolvedValue(order());
+    state.receiveDelivery.mockRejectedValue(failure('REQUEST_NOT_ORDERED'));
+    state.adjust.mockResolvedValue(result(12, 15));
+    await opened();
+    type(quantity(), '15');
+    fireEvent.click(dialog().getByRole('radio', { name: 'Yes, record it as the delivery' }));
+    await press('Save delivery');
+    dialog().getByText(/^This order was completed or cancelled meanwhile/);
+    expect(dialog().queryByRole('group', { name: 'Is this the order arriving?' })).toBeNull();
+    await press(/^Save/);
+    expect(state.adjust).toHaveBeenCalledTimes(1);
   });
 });

@@ -66,7 +66,7 @@ export function UsageCard({
         : null;
 
   return (
-    // D-128: the heading above a white card, as on Home; the totals read as three columns.
+    // D-129: the heading above a white card, as on Home; the totals read as three columns.
     <section aria-labelledby="usage-heading" className="flex flex-col gap-3">
       <h2 id="usage-heading" className="text-lg font-extrabold tracking-tight text-fg">
         Usage

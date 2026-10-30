@@ -2230,3 +2230,29 @@ The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No funct
 ### 46.2 Then tell me
 
 Anything from 46.1 that looked wrong.
+
+## 47. Restock, slice 4: the manager and receiving screens (D-128)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change.** It needs slices 1 and 2 deployed (§43, §44: done).
+
+### 47.1 By hand, on a phone (and once on a desktop)
+
+Use a test company with two or three low items, one with a supplier, and an employee as well as a manager, each on their own phone (or browser).
+1. **Report and follow up, as the employee:** report two items from their pages (§45.1). On Items, the header has a **Restock** link; it opens **Items → Restock** on **Reported**, showing both, newest first, with "Reported 2" on the tab. The employee reads "Managers mark reports as ordered." and has no Select.
+2. **The bell, as the manager:** "2 low-stock reports" opens Items → Restock on **Reported** (the address ends in `tab=reported`).
+3. **Order, as the manager:** **Select to order**; tick both; the bar at the top says "2 selected" and stays in view while scrolling. **Don't order** is off with two ticked. **Mark as ordered**: Mark as ordered with no date says "Choose the arrival date."; the date picker allows today up to a year ahead; the supplier is filled in when both items have the same one; each item's amount is prefilled. Save: "Marked 2 items as ordered.", the list empties, and **On order** says 2.
+4. **On order:** both rows, soonest first, each "Ordered · <day>", the amount ordered and who ordered it. As the manager, the "⋯" has **Change arrival date** and **Cancel order**; as the employee there's no "⋯", only **Receive delivery**.
+5. **A partial delivery, as the employee:** Receive delivery on one: the quantity is prefilled with what's left; "Is the order complete?" is No unless the quantity reaches the amount ordered; "A delivery can't be corrected afterwards, so make sure the quantity is right." sits above Save. Enter less than ordered, choose No, Save delivery: "Received N box. More is coming.", and the row says "N of M box received".
+6. **The rest through Update, as the employee:** on that item's page the Restock card shows the order, "Received so far", "Ordered with 1 other item", and Receive delivery. Tap **Update**, raise the quantity: "**Is this the order arriving?**" appears with **neither answer selected**, and Save is off until one is chosen. Choose Yes: "Is the order complete?" appears (Yes when it reaches the amount ordered). Save delivery: "Received N box. The order is complete.", the quantity updates, and the card is back to "Not reported.". Lowering the quantity, or an item not on order, asks nothing.
+7. **Closed:** the item is there, "Received <when> by <who>".
+8. **Change arrival date, as the manager**, on the other order: "This date can change 10 more times."; pick a later day and a time; the row says "Expected at <time>". Make it overdue the honest way: if you have an order whose date has passed, its badge says "Overdue · was due …", it leads the On order list, the tab says "· 1 overdue", and the bell says "1 order overdue" (opening On order).
+9. **Cancel order, as the manager:** "The order closes. What has arrived so far stays in stock.", an optional reason with its counter and "Everyone in the company can read this.". Cancel order: "Order cancelled.".
+10. **Don't order, as the manager:** report an item again, Select it alone, Don't order: the reason is required ("Say why it won't be ordered."); then "Closed without ordering.", and Closed says "Not ordered".
+11. **Archive:** on an item on order, Archive is off with "This item is on order. Receive or cancel the order first.".
+12. **History and Activity:** the item's History says "received a delivery of N box of “…”", with no Correct button. Activity (manager) has a line for each step: reported, followed up, ordered 2 items (their names) arriving <day>, received, changed the arrival date (from → to), cancelled the order, decided not to order (with a reason). No note or reason text appears anywhere but on the report.
+13. **Read-only:** in a deactivated test company, Items → Restock says "This company is deactivated, so restocking is turned off." and Select to order, Receive delivery, the "⋯" entries and the card's buttons are off. Reactivate afterwards.
+14. **Dark mode**, no sideways scrolling at 390 px, the sheets as bottom sheets on the phone; VoiceOver/TalkBack reads each checkbox as "Select <item>", the radio groups by their question, and "Receive delivery: <item>" on each row.
+
+### 47.2 Then tell me
+
+Anything from 47.1 that looked wrong.
