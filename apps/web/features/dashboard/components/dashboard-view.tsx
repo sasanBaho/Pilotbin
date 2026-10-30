@@ -3,7 +3,11 @@
 import type { CompanyId, ItemCountKind } from '@pilotbin/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { PageHeader } from '../../../components/ui/page-header';
+import { Plus } from 'lucide-react';
+import Link from 'next/link';
+
+import { Icon } from '../../../components/ui/icons';
+import { companyHref } from '../../../lib/routes/company-href';
 import { useAuth } from '../../auth/auth-provider';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
@@ -16,26 +20,24 @@ import type { ListedItem } from '../../items/queries/item-pages';
 import { resultNotice } from '../../items/stock-adjust';
 import { dashboardApi } from '../queries/dashboard-queries';
 import { useCardValue } from '../queries/use-card-value';
-import { InventoryChecks } from './inventory-checks';
 import { LowStockList } from './low-stock-list';
+import { DASHBOARD_MESSAGES, OverviewCard } from './overview-card';
 import { RecentActivity } from './recent-activity';
-import { StockCards } from './stock-cards';
+import { todoCount, TodoList } from './todo-list';
 
-export { soonestDueText } from './inventory-checks';
-export { ITEM_CARDS } from './stock-cards';
-
-export { DASHBOARD_MESSAGES } from './stock-cards';
+export { soonestDueText } from './todo-list';
+export { DASHBOARD_MESSAGES, ITEM_CARDS } from './overview-card';
 
 /** Changes that arrive this close together (one re-read) are said together, once. */
 export const ANNOUNCE_GATHER_MS = 400;
 
 /**
- * /c/dashboard/ (FR-DASH-01, D-116), every member. Stock: active, low-stock and out-of-stock
- * items, each a `count()` and a link to that Items list. Inventory check requests (D-118): items to confirm (the
- * banner's two sums, every member) and, for managers, the open requests with the soonest due
- * date. Under the stock cards, the 10 lowest low items with "+ / − Update" (D-117, D-119); last, recent
- * activity. Each part loads, fails and retries on its own; all read again when the page comes
- * back into view. Pending reports and Ordered/overdue items wait for Phase 6 (D-116).
+ * /c/dashboard/ (FR-DASH-01, D-116; laid out in D-126), every member, phone first. The overview
+ * card (how many things need you, and the active, low-stock and out-of-stock counts, each a
+ * `count()` and a link to that Items list) beside To do (out of stock, items to confirm, a
+ * manager's open requests, low stock). Under them the 10 lowest low items with "+ / − Update"
+ * (D-117, D-119) and recent activity. Each part loads, fails and retries on its own; all read
+ * again when the page comes back into view.
  */
 export function DashboardView() {
   const { companyId, role } = useActiveCompany();
@@ -97,12 +99,18 @@ export function DashboardView() {
     true,
   );
   const empty = active.state.status === 'ready' && active.state.value === 0 && canWrite;
+  const todo = { companyId, isManager, timeZone, out, low, toConfirm, open };
 
   return (
     // pb-24: room on phones for the round Add item button (as on Items).
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-24 lg:pb-0">
-      <div className="flex items-start justify-between gap-4">
-        <PageHeader section="home" title="Dashboard" />
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 pb-24 lg:gap-8 lg:pb-0">
+      <div className="flex items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="text-sm text-fg-muted">{todayText(timeZone)}</p>
+          <h1 className="text-[28px] leading-tight font-extrabold tracking-tight text-fg sm:text-3xl">
+            Dashboard
+          </h1>
+        </div>
         {/* The Items page's own button, same rules (D-119). */}
         <AddItemButton companyId={companyId} canAdd={canWrite} />
       </div>
@@ -110,41 +118,49 @@ export function DashboardView() {
         {announcement}
       </p>
 
-      <StockCards
-        companyId={companyId}
-        counts={{ active, low, out }}
-        empty={empty}
-        announce={announce}
-      />
+      {empty ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-card border border-dashed border-border-strong bg-surface p-4">
+          <p className="text-fg">{DASHBOARD_MESSAGES.noItems}</p>
+          <Link
+            href={companyHref(companyId, 'newItem')}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-attention px-4 font-bold text-on-attention hover:bg-attention-hover"
+          >
+            <Icon icon={Plus} strokeWidth={2.4} />
+            Add item
+          </Link>
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-5">
+        <OverviewCard
+          companyId={companyId}
+          counts={{ active, low, out }}
+          needsYou={todoCount(todo)}
+          announce={announce}
+        />
+        <TodoList {...todo} announce={announce} />
+      </div>
 
       <StockSavedNotice text={saved} />
-      <LowStockList
-        companyId={companyId}
-        state={lowList.state}
-        onRetry={lowList.retry}
-        canWrite={canWrite}
-        onUpdate={(listed) => {
-          setSaved('');
-          setUpdating(listed);
-        }}
-      />
-
-      <InventoryChecks
-        companyId={companyId}
-        isManager={isManager}
-        timeZone={timeZone}
-        toConfirm={toConfirm}
-        open={open}
-        announce={announce}
-      />
-
-      <RecentActivity
-        companyId={companyId}
-        state={recent.state}
-        onRetry={recent.retry}
-        isManager={isManager}
-        timeZone={timeZone}
-      />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-5">
+        <LowStockList
+          companyId={companyId}
+          state={lowList.state}
+          onRetry={lowList.retry}
+          canWrite={canWrite}
+          onUpdate={(listed) => {
+            setSaved('');
+            setUpdating(listed);
+          }}
+        />
+        <RecentActivity
+          companyId={companyId}
+          state={recent.state}
+          onRetry={recent.retry}
+          isManager={isManager}
+          timeZone={timeZone}
+        />
+      </div>
 
       <UpdateStockDialog
         companyId={companyId}
@@ -174,6 +190,16 @@ export function DashboardView() {
       />
     </main>
   );
+}
+
+/** "Thursday, 29 October", in the company's time zone. */
+function todayText(timeZone: string | null): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    ...(timeZone === null ? {} : { timeZone }),
+  }).format(new Date());
 }
 
 function useItemCount(companyId: CompanyId, kind: ItemCountKind) {

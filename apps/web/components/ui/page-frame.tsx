@@ -1,10 +1,11 @@
-import { ChevronDown, Package } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Icon } from './icons';
+import { LogoTile } from './logo';
 
 /**
- * The logo on the navy header: a white tile with the blue box, the name, and the company. With
+ * The logo on the chrome (D-126): the Block P mark in its tangerine tile, the name, and the company. With
  * `switchHref` (two or more companies, D-105) the company name is itself the link to the company
  * list, with a chevron; with one company it is plain text.
  */
@@ -17,25 +18,25 @@ export function BrandMark({
 }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-3">
-      <span
-        aria-hidden="true"
-        className="grid size-9 flex-none place-items-center rounded-control bg-brand-tile text-brand-tile-fg"
-      >
-        <Icon icon={Package} className="size-5" strokeWidth={2} />
-      </span>
+      <LogoTile className="size-10" />
       <span className="flex min-w-0 flex-col">
-        <span className="text-lg leading-tight font-bold text-on-navy">Pilotbin</span>
+        <span className="text-lg leading-tight font-extrabold tracking-tight text-on-chrome">
+          Pilotbin
+        </span>
         {company && switchHref !== undefined ? (
           <a
             href={switchHref}
             aria-label={`${company}, switch company`}
-            className="-my-2 inline-flex min-h-11 min-w-0 items-center gap-1 self-start text-sm text-on-navy-muted underline-offset-2 hover:text-on-navy hover:underline"
+            className="-my-2 inline-flex min-h-11 min-w-0 items-center gap-1 self-start text-sm text-on-chrome-muted underline-offset-2 hover:text-on-chrome hover:underline"
           >
             <span className="truncate">{company}</span>
             <Icon icon={ChevronDown} className="size-4 flex-none" />
           </a>
         ) : company ? (
-          <span className="truncate text-sm text-on-navy-muted" aria-label={`Company: ${company}`}>
+          <span
+            className="truncate text-sm text-on-chrome-muted"
+            aria-label={`Company: ${company}`}
+          >
             {company}
           </span>
         ) : null}
@@ -45,9 +46,9 @@ export function BrandMark({
 }
 
 /**
- * Single-column page used by the home, sign-in and onboarding screens: the navy header with the
+ * Single-column page used by the home, sign-in and onboarding screens: the white chrome with the
  * logo (and optional account actions), then a white card on the page background. Full width on
- * phones; a centred card from 640 px.
+ * phones; a centred card from 640 px (D-126).
  */
 export function PageFrame({
   title,
@@ -60,12 +61,14 @@ export function PageFrame({
 }) {
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="flex min-h-16 items-center justify-between gap-2 bg-navy px-4 py-3 sm:px-7">
+      <header className="flex min-h-16 items-center justify-between gap-2 border-b border-border bg-chrome px-4 py-3 sm:px-7">
         <BrandMark />
         {headerEnd}
       </header>
-      <main className="mx-auto flex w-full max-w-[440px] flex-col gap-6 px-4 py-6 sm:my-10 sm:rounded-card sm:border sm:border-border sm:bg-surface sm:p-8 sm:shadow-md">
-        <h1 className="text-2xl leading-tight font-bold text-fg sm:text-3xl">{title}</h1>
+      <main className="mx-auto flex w-full max-w-[440px] flex-col gap-6 px-4 py-6 sm:my-12 sm:rounded-card sm:border sm:border-border sm:bg-surface sm:p-8 sm:shadow-md">
+        <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-fg sm:text-3xl">
+          {title}
+        </h1>
         {children}
       </main>
     </div>

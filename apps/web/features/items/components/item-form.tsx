@@ -398,7 +398,7 @@ export function ItemForm({
         </Button>
         <Link
           href={cancelHref}
-          className="inline-flex min-h-12 items-center justify-center rounded-control border border-border-strong bg-surface px-4 font-semibold text-fg hover:bg-surface-sunken sm:w-auto"
+          className="inline-flex min-h-12 items-center justify-center rounded-full border border-border-strong bg-surface px-4 font-semibold text-fg hover:bg-surface-sunken sm:w-auto"
         >
           Cancel
         </Link>

@@ -28,7 +28,7 @@ import {
 import { serveStaticSite } from './support/static-site';
 
 /**
- * E2E journey 16: the dashboard (D-116), at 390 px (touch) and 1280 px, light and dark. A new
+ * E2E journey 16: the dashboard (D-116; laid out in D-126), at 390 px (touch) and 1280 px, light and dark. A new
  * company's zeros and "No items yet"; then the counts (archived items in none), each card opening
  * its Items list with the same number of rows; loading; one failed card with Try again; the
  * manager's open requests and an employee's view without them; a change said politely after a
@@ -188,8 +188,9 @@ describe.each(Object.entries(DEVICES))(
       // The lists' empty states (D-117).
       await manager.getByText('Nothing is low right now.').waitFor();
       await manager.getByText('No stock changes yet.').waitFor();
-      await card(manager, '0 Items to confirm').waitFor();
-      await card(manager, '0 Open requests').waitFor();
+      // Nothing to do (D-126): To do says so, and the overview card is all caught up.
+      await manager.getByText('Nothing needs you right now.').waitFor();
+      await manager.getByText('All caught up').waitFor();
       await checkAndShoot(manager, 'empty');
 
       await seed(companyId, uid);
@@ -197,36 +198,33 @@ describe.each(Object.entries(DEVICES))(
       const active = card(manager, '4 Active items');
       await active.waitFor();
       // Black ink is at 0 with a minimum: it counts only as out of stock (D-121).
-      for (const label of ['1 Low-stock item', '2 Out-of-stock items', '2 Items to confirm']) {
+      for (const label of ['1 Low-stock item', '2 Out-of-stock items']) {
         await card(manager, label).waitFor();
       }
-      const open = card(manager, /^1 Open request\b/);
+      // To do (D-126): most urgent first, each row a link.
+      await card(manager, /^2 items to confirm\b/).waitFor();
+      const open = card(manager, /^1 open request\b/);
       await open.waitFor();
       expect(await open.innerText()).toMatch(/Next due \w{3} \d{1,2} \w{3}/);
       expect(await manager.getByText('No items yet.').count()).toBe(0);
       for (const target of [active, open]) expect(await height(target)).toBeGreaterThanOrEqual(44);
-      // Small squares (D-118): three in a row at every width, about half their old width (at
-      // most 96 px on phones, 176 px on desktop).
+      // The overview card (D-126): the three counts side by side at every width.
       const boxes = await Promise.all(
         ['4 Active items', '1 Low-stock item', '2 Out-of-stock items'].map(
           async (label) =>
             (await card(manager, label).boundingBox()) ?? { x: 0, y: 0, width: 0, height: 1 },
         ),
       );
-      for (const box of boxes) {
-        expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(1);
-        expect(box.width).toBeGreaterThanOrEqual(44);
-        expect(box.width).toBeLessThanOrEqual(name === 'phone' ? 96 : 176);
-      }
-      expect(new Set(boxes.map((box) => box.y)).size).toBe(1);
-      // The section heading, renamed (D-118).
-      await manager.getByRole('heading', { level: 2, name: 'Inventory check requests' }).waitFor();
+      for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(new Set(boxes.map((box) => Math.round(box.y))).size).toBe(1);
+      await manager.getByRole('heading', { level: 2, name: 'To do' }).waitFor();
+      await manager.getByRole('heading', { level: 2, name: 'Running low' }).waitFor();
       // The low-stock list (D-117): lowest first, out-of-stock items too, marked Out (D-121),
       // though the card counts them only as out; See all without a number.
       const low = manager.getByRole('list', { name: 'Low-stock items' });
       expect(await low.getByRole('listitem').allInnerTexts()).toEqual([
-        expect.stringMatching(/^Black ink\s+0 each · minimum 3 each\s+Out\s+Update\s+Black ink$/),
-        expect.stringMatching(/^Cyan ink\s+2 each · minimum 5 each\s+Low\s+Update\s+Cyan ink$/),
+        expect.stringMatching(/^Black ink\s+Out\s+0 of 3 each\s*minimum\s+Update\s+Black ink$/),
+        expect.stringMatching(/^Cyan ink\s+Low\s+2 of 5 each\s*minimum\s+Update\s+Cyan ink$/),
       ]);
       for (const row of await low.getByRole('link').all()) {
         expect(await height(row)).toBeGreaterThanOrEqual(44);
@@ -234,8 +232,7 @@ describe.each(Object.entries(DEVICES))(
       await manager.getByRole('link', { name: 'See all low-stock items', exact: true }).waitFor();
       await manager.getByRole('link', { name: 'See all in Activity' }).waitFor();
       await checkAndShoot(manager, 'manager');
-      // At 320 px, the narrowest phone: still squares, nothing spills out of a card, nothing
-      // scrolls sideways (D-118).
+      // At 320 px, the narrowest phone: nothing spills out of a count, nothing scrolls sideways.
       if (name === 'phone') {
         await manager.setViewportSize({ width: 320, height: 640 });
         const [scrollWidth, clientWidth] = await pageWidths(manager);
@@ -252,21 +249,21 @@ describe.each(Object.entries(DEVICES))(
             return [e.scrollWidth <= e.clientWidth, e.scrollHeight <= e.clientHeight];
           });
           expect(fits).toEqual([true, true]);
-          const box = (await target.boundingBox()) ?? { width: 0, height: 1 };
-          expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(1);
         }
         await reviewShot(manager, 'dashboard-manager-320-light');
-        // A wide font (Verdana here; Linux CI has none and falls back to DejaVu Sans, where
-        // "Out-of-stock items" takes three lines): the cards stay square at 390 and 320 px.
+        // A wide font (Verdana here; Linux CI has none and falls back to DejaVu Sans): the counts
+        // still sit side by side and nothing scrolls sideways at 390 and 320 px.
         const font = await manager.addStyleTag({
           content: 'html, body { font-family: Verdana, "DejaVu Sans", sans-serif !important; }',
         });
         for (const width of [390, 320]) {
           await manager.setViewportSize({ width, height: 640 });
-          for (const target of await stock.all()) {
-            const box = (await target.boundingBox()) ?? { width: 0, height: 1 };
-            expect(Math.abs(box.width - box.height), `${String(width)} px`).toBeLessThanOrEqual(1);
-          }
+          const [wide, client] = await pageWidths(manager);
+          expect(wide, `${String(width)} px`).toBe(client);
+          const ys = await Promise.all(
+            (await stock.all()).map(async (target) => (await target.boundingBox())?.y ?? -1),
+          );
+          expect(new Set(ys.map((y) => Math.round(y))).size, `${String(width)} px`).toBe(1);
         }
         await reviewShot(manager, 'dashboard-manager-wide-font-light');
         await font.evaluate((el) => {
@@ -285,7 +282,7 @@ describe.each(Object.entries(DEVICES))(
       await tap(dialog.getByRole('button', { name: 'One less' }));
       await tap(dialog.getByRole('button', { name: 'Save' }));
       await manager.getByRole('status').filter({ hasText: 'Now 1 each' }).waitFor();
-      await low.getByText('1 each · minimum 5 each').waitFor();
+      await low.getByText('1 of 5 each').waitFor();
       const recent = manager.getByRole('list', { name: 'Recent stock changes' });
       await recent.getByText('Morgan Manager used 1 each of “Cyan ink”').waitFor();
       expect(await recent.getByRole('link').first().getAttribute('href')).toContain(
@@ -306,10 +303,10 @@ describe.each(Object.entries(DEVICES))(
       ).toBe('true');
       await checkAndShoot(manager, 'out-list');
       await manager.goBack();
-      await tap(card(manager, '2 Items to confirm'));
+      await tap(card(manager, /^2 items to confirm\b/));
       await manager.waitForURL(/\/c\/items\/confirm\/\?/);
       await manager.goBack();
-      await tap(card(manager, /^1 Open request/));
+      await tap(card(manager, /^1 open request/));
       await manager.waitForURL(/\/c\/activity\/\?view=requests&/);
 
       // Loading: the aggregations held back.
@@ -338,8 +335,8 @@ describe.each(Object.entries(DEVICES))(
       // An employee: the counts and items to confirm; no open requests.
       await employee.goto(dashboard);
       await card(employee, '4 Active items').waitFor();
-      await card(employee, '2 Items to confirm').waitFor();
-      expect(await employee.getByText(/Open request/).count()).toBe(0);
+      await card(employee, /^2 items to confirm\b/).waitFor();
+      expect(await employee.getByText(/open request/i).count()).toBe(0);
       // Recent activity with the manager's name from the movement; no See all for employees.
       await employee
         .getByRole('list', { name: 'Recent stock changes' })

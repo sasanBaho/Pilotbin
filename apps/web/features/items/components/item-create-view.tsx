@@ -345,7 +345,7 @@ function PhotoFailed({
         </Button>
         <Link
           href={companyHref(companyId, 'item', { item: failed.id })}
-          className="inline-flex min-h-12 items-center justify-center rounded-control border border-border-strong bg-surface px-4 font-semibold text-fg hover:bg-surface-sunken sm:w-auto"
+          className="inline-flex min-h-12 items-center justify-center rounded-full border border-border-strong bg-surface px-4 font-semibold text-fg hover:bg-surface-sunken sm:w-auto"
         >
           Open the item without a photo
         </Link>

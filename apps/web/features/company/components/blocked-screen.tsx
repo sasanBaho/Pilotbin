@@ -30,7 +30,7 @@ export function BlockedScreen({
 
   return (
     <main className="mx-auto flex w-full max-w-[440px] flex-col gap-4">
-      <h1 className="text-2xl leading-tight font-bold text-fg sm:text-3xl">
+      <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-fg sm:text-3xl">
         Access to {name} is suspended
       </h1>
       <p className="text-fg">
@@ -48,7 +48,7 @@ export function BlockedScreen({
       </p>
       {role === 'manager' ? (
         <a
-          className="inline-flex min-h-12 w-full items-center justify-center rounded-control bg-primary px-4 py-3 font-semibold text-on-primary hover:bg-primary-hover"
+          className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-primary px-4 py-3 font-semibold text-on-primary hover:bg-primary-hover"
           href={companyHref(companyId, 'members')}
         >
           Manage members

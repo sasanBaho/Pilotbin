@@ -50,7 +50,7 @@ function Toggle({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={`min-h-11 flex-none rounded-control px-4 text-sm font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-fg ${
+      className={`min-h-11 flex-none rounded-full px-4 text-sm font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:bg-disabled-bg disabled:text-disabled-fg ${
         pressed && !disabled
           ? 'bg-primary text-on-primary'
           : 'border border-border-strong bg-surface text-fg hover:enabled:bg-surface-sunken'

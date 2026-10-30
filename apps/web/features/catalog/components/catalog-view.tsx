@@ -77,7 +77,7 @@ function Catalog() {
       <div
         role="tablist"
         aria-label="Catalog lists"
-        className="grid grid-cols-2 gap-1 sm:grid-cols-4 rounded-control border border-border bg-surface-sunken p-1"
+        className="grid grid-cols-2 gap-1 sm:grid-cols-4 rounded-card border border-border bg-surface-sunken p-1"
       >
         {TABS.map((tab, index) => {
           const selected = tab === kind;
@@ -99,7 +99,7 @@ function Catalog() {
               onKeyDown={(event) => {
                 onKeyDown(event, index);
               }}
-              className={`min-h-11 min-w-0 truncate rounded-control px-2 font-semibold ${
+              className={`min-h-11 min-w-0 truncate rounded-full px-2 font-semibold ${
                 selected
                   ? 'bg-surface text-fg shadow-sm ring-1 ring-border-strong'
                   : 'text-fg-muted hover:text-fg'

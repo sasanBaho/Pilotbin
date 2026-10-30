@@ -100,7 +100,7 @@ export function CreateCompanyForm({ user, hasCompanies }: { user: User; hasCompa
         </FormAlert>
         {hasCompanies ? (
           <a
-            className="inline-flex min-h-12 w-full items-center justify-center rounded-control bg-primary px-4 py-3 font-semibold text-on-primary hover:bg-primary-hover"
+            className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-primary px-4 py-3 font-semibold text-on-primary hover:bg-primary-hover"
             href={ROUTES.companies}
           >
             Go to your companies

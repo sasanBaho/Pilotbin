@@ -206,7 +206,7 @@ export function ItemDetailView() {
                 <>
                   <Link
                     href={companyHref(companyId, 'editItem', { item: id ?? '' })}
-                    className="inline-flex min-h-12 items-center justify-center rounded-control border border-border-strong bg-surface px-5 font-semibold text-fg hover:bg-surface-sunken"
+                    className="inline-flex min-h-12 items-center justify-center rounded-full border border-border-strong bg-surface px-5 font-semibold text-fg hover:bg-surface-sunken"
                   >
                     Edit
                   </Link>

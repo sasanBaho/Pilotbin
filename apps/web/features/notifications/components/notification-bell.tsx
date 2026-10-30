@@ -11,7 +11,7 @@ import { readOnlyReasonOf, useCompanyEntitlement } from '../../company/entitleme
 import { useNotifications } from '../notifications-context';
 
 const FACE =
-  'relative grid size-11 flex-none place-items-center rounded-full text-on-navy hover:bg-white/10';
+  'relative grid size-11 flex-none place-items-center rounded-full text-on-chrome hover:bg-surface-sunken';
 
 /**
  * The header's bell (D-118), beside the account menu, only when there is something to act on: the
@@ -50,7 +50,7 @@ export function NotificationBell({ companyId }: { companyId: CompanyId }) {
       <Icon icon={Bell} className="size-6" />
       <span
         aria-hidden="true"
-        className="absolute -top-0.5 -right-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-attention px-1 text-xs leading-none font-bold text-on-attention tabular-nums ring-2 ring-navy"
+        className="absolute -top-0.5 -right-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-attention px-1 text-xs leading-none font-bold text-on-attention tabular-nums ring-2 ring-chrome"
       >
         {badgeText(entries)}
       </span>

@@ -136,15 +136,22 @@ describe('the low-stock list (FR-DASH-02, D-117)', () => {
     await settle();
     const rows = within(lowList()).getAllByRole('listitem');
     expect(rows.map((row) => within(row).getAllByRole('link')[0]?.textContent)).toEqual([
-      'Tape-1 box · minimum 2 boxOut',
+      'TapeOut-1 of 2 box minimum',
       // At exactly 0: Out too.
-      'Glue0 box · minimum 1 boxOut',
-      // Above 0: Low (D-118).
-      'Cyan ink2 bottle · minimum 5 bottleLow',
+      'GlueOut0 of 1 box minimum',
+      // Above 0: Low.
+      'Cyan inkLow2 of 5 bottle minimum',
     ]);
-    // The chips are coloured to match the cards: rose for Out, amber for Low (D-118).
-    expect(within(rows[0] as HTMLElement).getByText('Out').className).toContain('bg-box-out-bg');
-    expect(within(rows[2] as HTMLElement).getByText('Low').className).toContain('bg-box-low-bg');
+    // The chips (D-126): tangerine tint for Out, honey for Low, always with the word.
+    expect(within(rows[0] as HTMLElement).getByText('Out').className).toContain(
+      'bg-attention-tint',
+    );
+    expect(within(rows[2] as HTMLElement).getByText('Low').className).toContain('bg-low-bg');
+    // The bar of how far below the minimum (decorative): empty when out, 40% at 2 of 5.
+    const bar = (row: HTMLElement) =>
+      row.querySelector<HTMLElement>('[aria-hidden="true"].bg-tint > span')?.style.width;
+    expect(bar(rows[0] as HTMLElement)).toBe('0%');
+    expect(bar(rows[2] as HTMLElement)).toBe('40%');
     const tape = within(rows[0] as HTMLElement).getByRole('link');
     expect(href(tape)).toBe(`/c/items/item?item=${TAPE}&company=${C}`);
     expect(tape.className).toMatch(/min-h-11/);
@@ -239,20 +246,25 @@ describe('recent activity (FR-DASH-03, D-117)', () => {
     await settle();
     const rows = within(recentList()).getAllByRole('link');
     expect(rows.map((row) => row.textContent)).toEqual([
-      'Sam Staff used 3 roll of “Tape”Tape · 5 → 2 roll · Tue 27 Oct, 14:05−3',
-      'Someone confirmed 4 rollTape · 4 → 4 roll · Tue 27 Oct, 14:050',
-      'Alice Manager corrected an earlier change to “Tape”Tape · 2 → 4 roll · Tue 27 Oct, 14:05+2',
+      'SSSam Staff used 3 roll of “Tape”Tape · 5 → 2 roll · Tue 27 Oct, 14:05−3',
+      'SSomeone confirmed 4 rollTape · 4 → 4 roll · Tue 27 Oct, 14:050',
+      'AMAlice Manager corrected an earlier change to “Tape”Tape · 2 → 4 roll · Tue 27 Oct, 14:05+2',
     ]);
-    // The change chip repeats the from and to, so it is hidden from assistive technology.
+    // The initials and the change chip repeat what the row says, so they are hidden from
+    // assistive technology; the chip is tangerine for less, green for more, grey for none.
     expect(
       rows.map((row) => {
-        const chip = row.querySelector('[aria-hidden="true"] > span');
-        return [chip?.textContent, chip?.className.match(/bg-box-(\w+)-bg/)?.[1]];
+        const hidden = row.querySelectorAll('[aria-hidden="true"]');
+        const chip = hidden[hidden.length - 1];
+        return [
+          chip?.textContent,
+          chip?.className.match(/bg-(attention-tint|success-bg|tint)\b/)?.[1],
+        ];
       }),
     ).toEqual([
-      ['−3', 'low'],
-      ['0', 'confirm'],
-      ['+2', 'active'],
+      ['−3', 'attention-tint'],
+      ['0', 'tint'],
+      ['+2', 'success-bg'],
     ]);
     expect(href(rows[0] as HTMLElement)).toBe(`/c/items/item?item=${TAPE}&company=${C}`);
     // An employee: no See all (Activity is managers only).
@@ -294,14 +306,9 @@ describe('headings', () => {
     await settle();
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'Stock',
-      'Low stock',
-      // Renamed (D-118).
-      'Inventory check requests',
+      'To do',
+      'Running low',
       'Recent activity',
     ]);
-    // Each heading has its accent icon, hidden from assistive technology.
-    for (const heading of screen.getAllByRole('heading', { level: 2 })) {
-      expect(heading.querySelector('svg')?.closest('[aria-hidden="true"]')).not.toBeNull();
-    }
   });
 });

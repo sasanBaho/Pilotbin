@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /**
- * The Dusk tokens (D-078) in both themes: every pair the UI uses meets WCAG contrast (4.5:1
+ * The Graphite & tangerine tokens (D-126) in both themes: every pair the UI uses meets WCAG contrast (4.5:1
  * for text, 3:1 for large text, icons, control edges and the focus ring), and no text colour is
  * darker than #1E2530. Values are read from globals.css itself, so a changed token is checked.
  */
@@ -61,10 +61,6 @@ function saturation(hex: string): number {
   return (max - min) / (1 - Math.abs(2 * light - 1));
 }
 
-/** The navigation's sections and the dashboard's box accents, each with its own hue (D-118). */
-const SECTION_HUES = ['home', 'items', 'catalog', 'activity', 'members', 'settings'];
-const BOX_ACCENTS = ['active', 'low', 'out', 'confirm', 'requests'];
-
 /** HSL hue (0–360) of a #rrggbb colour. */
 function hue(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [
@@ -98,8 +94,6 @@ const PAIRS: Array<[string, string, number]> = [
   ['attention-tint-fg', 'attention-tint', TEXT],
   ['low-fg', 'low-bg', TEXT],
   ['out-fg', 'out-bg', TEXT],
-  ['on-navy', 'navy', TEXT],
-  ['on-navy-muted', 'navy', TEXT],
   ['danger', 'surface', TEXT],
   ['danger-fg', 'danger-bg', TEXT],
   ['success-fg', 'success-bg', TEXT],
@@ -107,40 +101,37 @@ const PAIRS: Array<[string, string, number]> = [
   ['info-fg', 'info-bg', TEXT],
   ['disabled-fg', 'disabled-bg', TEXT],
   ['fg-muted', 'disabled-bg', TEXT],
+  ['on-chrome', 'chrome', TEXT],
+  ['on-chrome-muted', 'chrome', TEXT],
+  ['on-hero', 'hero', TEXT],
+  ['on-hero-muted', 'hero', TEXT],
+  ['tile-fg', 'tile', TEXT],
+  ['on-tile-strong', 'tile-strong', TEXT],
+  ['low-fg', 'surface', TEXT],
+  ['attention-tint-fg', 'surface', TEXT],
+  ['success-fg', 'surface', TEXT],
   // Icons and control edges (WCAG 1.4.11).
   ['low-icon', 'low-bg', LARGE],
   ['brand-tile-fg', 'brand-tile', LARGE],
   ['control-border', 'surface', LARGE],
   ['control-border', 'bg', LARGE],
   ['primary', 'surface', LARGE],
-  // The bell's badge on the navy header (D-118): its edge against the header.
-  ['attention', 'navy', LARGE],
-  // Section tiles (D-118): the icon on its chip and on the sidebar; the current page's filled
-  // chip and its edge bar on the sidebar, and the icon on the filled chip.
-  ...SECTION_HUES.flatMap((s): Array<[string, string, number]> => [
-    [`tile-${s}-fg`, `tile-${s}`, LARGE],
-    [`tile-${s}-fg`, 'surface', LARGE],
-    [`tile-${s}-strong`, 'surface', LARGE],
-    ['on-tile-strong', `tile-${s}-strong`, LARGE],
-  ]),
-  // Dashboard accents (D-118): text on the tint, and its icon and 2 px edge.
-  ...BOX_ACCENTS.flatMap((a): Array<[string, string, number]> => [
-    [`box-${a}-fg`, `box-${a}-bg`, TEXT],
-    // The stock cards' neutral ink on each tint (D-121).
-    ['box-ink', `box-${a}-bg`, TEXT],
-    [`box-${a}-icon`, `box-${a}-bg`, LARGE],
-    [`box-${a}-border`, `box-${a}-bg`, LARGE],
-  ]),
+  ['primary', 'bg', LARGE],
+  // The current page's tangerine tile on the chrome, and the Add button on the page (D-126).
+  ['tile-strong', 'chrome', LARGE],
+  ['attention', 'surface', LARGE],
+  // The bell's badge on the chrome.
+  ['attention', 'chrome', LARGE],
+  // The overview card's stock dots against the card.
+  ['attention', 'hero', LARGE],
+  ['low-border', 'hero', LARGE],
 ];
 
 /** Surfaces a focused control can sit on; one ring of the two-tone focus ring must show. */
-const FOCUS_SURFACES = ['bg', 'surface', 'surface-sunken', 'navy'];
+const FOCUS_SURFACES = ['bg', 'surface', 'surface-sunken', 'chrome', 'hero'];
 
 /** Tokens used as text colours: none may be darker than #1E2530 (about 88% black). */
-const TEXT_TOKENS = [
-  ...new Set(PAIRS.filter(([, , min]) => min === TEXT).map(([fg]) => fg)),
-  'tile-items-fg',
-];
+const TEXT_TOKENS = [...new Set(PAIRS.filter(([, , min]) => min === TEXT).map(([fg]) => fg))];
 const INK = '#1e2530';
 
 describe.each(Object.entries(THEMES))('%s theme', (_name, theme) => {
@@ -189,57 +180,53 @@ describe.each(Object.entries(THEMES))('%s theme', (_name, theme) => {
   });
 });
 
-describe('red only for out of stock and errors (D-118)', () => {
+describe('one accent: tangerine, and red only for errors (D-126)', () => {
   const isRed = (hex: string) => {
     const h = hue(hex);
-    return saturation(hex) > 0.3 && (h >= 340 || h <= 15);
+    return saturation(hex) > 0.3 && (h >= 345 || h <= 12);
   };
-  const accentTokens = (theme: Record<string, string>) =>
-    Object.keys(theme).filter((t) => /^(box|tile)-/.test(t) || t === 'on-tile-strong');
 
-  it.each(Object.entries(THEMES))('%s: no accent but out of stock is red', (_name, theme) => {
-    const red = accentTokens(theme).filter((t) => isRed(theme[t] ?? ''));
-    expect(red.filter((t) => !t.startsWith('box-out-'))).toEqual([]);
-    // And out of stock is: rose, not another colour.
-    expect(red.filter((t) => t.startsWith('box-out-')).length).toBeGreaterThanOrEqual(3);
+  it.each(Object.entries(THEMES))('%s: only danger tokens are red', (_name, theme) => {
+    const red = Object.keys(theme).filter((t) => isRed(theme[t] ?? ''));
+    expect(red.filter((t) => !t.startsWith('danger'))).toEqual([]);
   });
 
-  it('every accent has its own hue: no two boxes, and no two sections, within 10°', () => {
-    const apart = (hexes: string[]) => {
-      const hues = hexes.map(hue);
-      return Math.min(
-        ...hues.flatMap((a, i) =>
-          hues.slice(i + 1).map((b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))),
-        ),
-      );
-    };
-    for (const theme of Object.values(THEMES)) {
-      expect(apart(BOX_ACCENTS.map((a) => theme[`box-${a}-border`] ?? ''))).toBeGreaterThan(10);
-      // Settings is slate (grey), so its hue says nothing.
-      const hued = SECTION_HUES.filter((s) => s !== 'settings');
-      expect(apart(hued.map((s) => theme[`tile-${s}-strong`] ?? ''))).toBeGreaterThan(10);
+  it.each(Object.entries(THEMES))(
+    '%s: the attention colour, the current tile and the logo tile are one tangerine',
+    (_name, theme) => {
+      expect(theme['tile-strong']).toBe(theme['attention']);
+      expect(theme['brand-tile']).toBe(theme['attention']);
+      const h = hue(theme['attention'] ?? '');
+      expect(h).toBeGreaterThan(15);
+      expect(h).toBeLessThan(35);
+    },
+  );
+
+  it.each(Object.entries(THEMES))('%s: page, text and chrome are greys', (_name, theme) => {
+    for (const t of ['bg', 'surface', 'surface-sunken', 'fg', 'fg-muted', 'chrome', 'hero']) {
+      expect(saturation(theme[t] ?? ''), t).toBeLessThanOrEqual(0.2);
     }
   });
 });
 
-describe('the Dusk palette (D-078)', () => {
+describe('the Graphite & tangerine palette (D-126)', () => {
   it('keeps the agreed light values', () => {
     expect(LIGHT).toMatchObject({
-      navy: '#172554',
-      primary: '#2563eb',
-      fg: '#1e2530',
-      'fg-muted': '#4b5565',
-      attention: '#f97316',
-      'on-attention': '#1e2530',
-      'low-bg': '#fff7ed',
-      'low-border': '#fdba74',
-      'low-icon': '#c2410c',
-      'low-fg': '#7c2d12',
-      'out-bg': '#9a3412',
+      bg: '#f3f4f6',
+      surface: '#ffffff',
+      fg: '#353c45',
+      'fg-muted': '#5b6370',
+      primary: '#353c45',
+      'on-primary': '#ffffff',
+      attention: '#f26b1d',
+      'on-attention': '#262a30',
+      hero: '#353c45',
+      chrome: '#ffffff',
+      'low-bg': '#fdf0c4',
+      'low-fg': '#6b4a00',
+      'out-bg': '#9c3a06',
       'out-fg': '#ffffff',
-      bg: '#f3f6fb',
-      border: '#dce3f0',
-      'border-strong': '#c9d3e6',
+      border: '#e5e7eb',
     });
   });
 

@@ -11,7 +11,7 @@ import { HEADER_SLOT_ID } from '../../company/components/company-shell';
 export const SEARCH_DELAY_MS = 300;
 
 /**
- * The item search, in the navy header (D-078 mock-ups): one field, put into the shell's header
+ * The item search, in the shell's header (D-078 mock-ups, D-126): one field, put into the shell's header
  * slot once it exists, inline otherwise. It reports a search after typing pauses.
  */
 export function ItemSearch({
@@ -41,7 +41,7 @@ export function ItemSearch({
   }, [text, value, onSearch]);
 
   const field = (
-    <label className="flex min-h-12 w-full items-center gap-2.5 rounded-control border border-control-border bg-surface px-3.5 text-fg-muted focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-[var(--color-focus-outer)]">
+    <label className="flex min-h-12 w-full items-center gap-2.5 rounded-full border border-control-border bg-surface px-4 text-fg-muted focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-[var(--color-focus-outer)]">
       <Icon icon={Search} />
       <span className="sr-only">Search items by name or SKU</span>
       <input

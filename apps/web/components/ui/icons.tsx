@@ -22,68 +22,43 @@ export function Icon({
 }
 
 /**
- * The app's sections and their icons (D-118): each its own hue, a light tile with the icon in it
- * (navigation and page headers). `strong` is the current page's filled tile; `bar` its edge bar.
+ * The app's sections and their icons. Every section shares one neutral tile (D-126, replacing
+ * D-118's hue per section); `strong` is the current page's tangerine tile and `bar` its edge bar.
  */
+const TILE = 'bg-tile text-tile-fg';
+const STRONG = 'bg-tile-strong text-on-tile-strong';
+const BAR = 'bg-tile-strong';
+
 export const SECTIONS = {
-  home: {
-    icon: House,
-    tile: 'bg-tile-home text-tile-home-fg',
-    strong: 'bg-tile-home-strong text-on-tile-strong',
-    bar: 'bg-tile-home-strong',
-  },
-  items: {
-    icon: Package,
-    tile: 'bg-tile-items text-tile-items-fg',
-    strong: 'bg-tile-items-strong text-on-tile-strong',
-    bar: 'bg-tile-items-strong',
-  },
-  catalog: {
-    icon: LayoutGrid,
-    tile: 'bg-tile-catalog text-tile-catalog-fg',
-    strong: 'bg-tile-catalog-strong text-on-tile-strong',
-    bar: 'bg-tile-catalog-strong',
-  },
-  activity: {
-    icon: Clock,
-    tile: 'bg-tile-activity text-tile-activity-fg',
-    strong: 'bg-tile-activity-strong text-on-tile-strong',
-    bar: 'bg-tile-activity-strong',
-  },
-  members: {
-    icon: Users,
-    tile: 'bg-tile-members text-tile-members-fg',
-    strong: 'bg-tile-members-strong text-on-tile-strong',
-    bar: 'bg-tile-members-strong',
-  },
-  settings: {
-    icon: Settings,
-    tile: 'bg-tile-settings text-tile-settings-fg',
-    strong: 'bg-tile-settings-strong text-on-tile-strong',
-    bar: 'bg-tile-settings-strong',
-  },
+  home: { icon: House, tile: TILE, strong: STRONG, bar: BAR },
+  items: { icon: Package, tile: TILE, strong: STRONG, bar: BAR },
+  catalog: { icon: LayoutGrid, tile: TILE, strong: STRONG, bar: BAR },
+  activity: { icon: Clock, tile: TILE, strong: STRONG, bar: BAR },
+  members: { icon: Users, tile: TILE, strong: STRONG, bar: BAR },
+  settings: { icon: Settings, tile: TILE, strong: STRONG, bar: BAR },
 } as const;
 export type Section = keyof typeof SECTIONS;
 
 /**
- * A section's icon in its tinted rounded tile. `current` fills the tile with the section's strong
- * hue (the current page; never shown by colour alone, the navigation adds bold and an edge bar).
+ * A section's icon in its rounded tile. `current` fills the tile in tangerine (the current page;
+ * never shown by colour alone, the navigation adds bold and aria-current).
  */
 export function SectionTile({
   section,
   current = false,
+  quiet = false,
   className = 'size-9 rounded-tile',
 }: {
   section: Section;
   current?: boolean;
+  /** No tile behind the icon unless current (the navigation, D-126). */
+  quiet?: boolean;
   className?: string;
 }) {
   const { icon, tile, strong } = SECTIONS[section];
+  const face = current ? strong : quiet ? 'text-on-chrome-muted' : tile;
   return (
-    <span
-      aria-hidden="true"
-      className={`grid flex-none place-items-center ${current ? strong : tile} ${className}`}
-    >
+    <span aria-hidden="true" className={`grid flex-none place-items-center ${face} ${className}`}>
       <Icon icon={icon} />
     </span>
   );

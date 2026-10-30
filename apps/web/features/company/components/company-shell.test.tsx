@@ -240,12 +240,11 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
     state.pathname = path;
     const { container } = renderShell('manager');
     const more = within(nav()).getByRole('button', { name: `More, ${label} open` });
-    // Not by colour alone (D-118): bold, an edge bar, and its pill filled in that page's hue.
-    expect(more.className).toMatch(/font-bold/);
-    const section = label.toLowerCase();
-    expect(more.querySelector('[data-edge-bar]')?.className).toContain(`bg-tile-${section}-strong`);
+    // Not by colour alone (D-126): bold, an edge bar, and its pill filled in tangerine.
+    expect(more.className).toMatch(/font-extrabold/);
+    expect(more.querySelector('[data-edge-bar]')?.className).toContain('bg-tile-strong');
     expect(more.querySelector('span:not([data-edge-bar])')?.className).toContain(
-      `bg-tile-${section}-strong text-on-tile-strong`,
+      'bg-tile-strong text-on-tile-strong',
     );
     expect(within(nav()).getByRole('link', { name: label }).getAttribute('aria-current')).toBe(
       'page',
@@ -273,7 +272,7 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
     await screen.findByText('entitlement: ready');
   });
 
-  it('each entry has its own hue on its icon tile (D-118)', async () => {
+  it('only the current entry has a filled tangerine tile; the others are quiet grey (D-126)', async () => {
     state.pathname = '/c/catalog/';
     renderShell('manager');
     const tiles = within(nav())
@@ -283,31 +282,30 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
         link.querySelector('[aria-hidden="true"]:not([data-edge-bar])')?.className ?? '',
       ]);
     for (const [label, className] of tiles) {
-      const section = label === 'Home' ? 'home' : (label ?? '').toLowerCase();
       expect(className, label ?? '').toContain(
-        label === 'Catalog' ? `bg-tile-${section}-strong` : `bg-tile-${section} `,
+        label === 'Catalog' ? 'bg-tile-strong text-on-tile-strong' : 'text-on-chrome-muted',
       );
     }
     await screen.findByText('entitlement: ready');
   });
 
   it.each([
-    ['/c/dashboard/', 'Home', 'home'],
-    ['/c/items/item/', 'Items', 'items'],
-    ['/c/activity/', 'Activity', 'activity'],
+    ['/c/dashboard/', 'Home'],
+    ['/c/items/item/', 'Items'],
+    ['/c/activity/', 'Activity'],
   ])(
-    'on %s the current page shows without colour: bold, an edge bar, aria-current (D-118)',
-    async (path, label, section) => {
+    'on %s the current page shows without colour: bold, an edge bar, aria-current (D-126)',
+    async (path, label) => {
       state.pathname = path;
       renderShell('manager');
       for (const link of within(nav()).getAllByRole('link')) {
         const current = link.textContent === label;
         expect(link.getAttribute('aria-current'), link.textContent).toBe(current ? 'page' : null);
-        expect(link.className).toMatch(current ? /\bfont-bold\b/ : /\bfont-medium\b/);
+        expect(link.className).toMatch(current ? /\bfont-extrabold\b/ : /\bfont-semibold\b/);
         const bar = link.querySelector('[data-edge-bar]');
         if (current) {
           expect(bar?.getAttribute('aria-hidden')).toBe('true');
-          expect(bar?.className).toContain(`bg-tile-${section}-strong`);
+          expect(bar?.className).toContain('bg-tile-strong');
         } else {
           expect(bar).toBeNull();
         }
