@@ -430,13 +430,11 @@ describe('search and sort (D-076, D-079)', () => {
   it('while searching, the sort is off and the page says why', () => {
     state.search = new URLSearchParams({ company: C, q: 'ink', sort: 'quantity' });
     renderView();
-    const group = screen.getByRole('group', { name: 'Sort by' });
-    const sort = within(group);
-    for (const button of sort.getAllByRole('button'))
-      expect(button.matches(':disabled')).toBe(true);
-    // Nothing in it to focus, so it must not scroll: it wraps (axe, scrollable-region-focusable).
-    expect(group.className).not.toMatch(/overflow-x-auto/);
-    expect(screen.getByText(SEARCH_SORT_NOTE)).toBeTruthy();
+    // The sort is off, showing the order the results are in, and its note describes it.
+    const sort = screen.getByLabelText<HTMLSelectElement>('Sort by');
+    expect(sort.disabled).toBe(true);
+    expect(sort.value).toBe('name');
+    expect(screen.getByText(SEARCH_SORT_NOTE).id).toBe(sort.getAttribute('aria-describedby'));
     expect(state.requests.at(-1)).toMatchObject({ search: 'ink' });
   });
 
@@ -450,10 +448,9 @@ describe('search and sort (D-076, D-079)', () => {
     expect(screen.getByRole('button', { name: 'Out of stock' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
-    for (const button of within(screen.getByRole('group', { name: 'Sort by' })).getAllByRole(
-      'button',
-    ))
-      expect(button.matches(':disabled')).toBe(true);
+    const sort = screen.getByLabelText<HTMLSelectElement>('Sort by');
+    expect(sort.disabled).toBe(true);
+    expect(sort.value).toBe('quantity');
     expect(screen.getByText(OUT_SORT_NOTE)).toBeTruthy();
     expect(state.requests.at(-1)).toMatchObject({ outOfStockOnly: true, lowStockOnly: false });
   });
@@ -466,11 +463,11 @@ describe('search and sort (D-076, D-079)', () => {
     expect(state.requests.at(-1)).toMatchObject({ search: 'ink', outOfStockOnly: false });
   });
 
-  it('lowest stock first is one tap', () => {
+  it('the sort is one choice: lowest stock first (D-132)', () => {
     renderView();
-    const button = screen.getByRole('button', { name: 'Lowest stock first' });
-    expect(button.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(button);
+    const sort = screen.getByLabelText<HTMLSelectElement>('Sort by');
+    expect(sort.value).toBe('name');
+    fireEvent.change(sort, { target: { value: 'quantity' } });
     expect(lastUrl()).toBe(`/c/items/?sort=quantity&company=${C}`);
   });
 

@@ -9,7 +9,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { Icon } from '../../../components/ui/icons';
-import { PageHeader } from '../../../components/ui/page-header';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
 import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
@@ -117,22 +116,23 @@ export function ItemsView() {
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-5 pb-24 lg:pb-0">
       {/* Wraps on a phone when Add item is the read-only button with its reason (D-128). */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <PageHeader section="items" title="Items" />
-        <div className="flex flex-wrap items-start justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl leading-tight font-extrabold tracking-tight text-fg sm:text-4xl">
+          Items
+        </h1>
+        <div className="flex flex-wrap items-start justify-end gap-2.5">
           {/* Items → Restock (D-128): reports, orders and deliveries, for every member. */}
           <Link
             href={companyHref(companyId, 'restock')}
-            className="inline-flex min-h-12 items-center gap-1.5 rounded-full border border-border-strong bg-surface px-4 font-semibold text-fg hover:bg-surface-sunken"
+            className="inline-flex min-h-12 items-center gap-2 rounded-full border border-control-border bg-surface px-4 font-bold text-fg hover:bg-surface-sunken"
           >
-            <Icon icon={Truck} className="size-4 flex-none" />
+            <Icon icon={Truck} className="size-[18px] flex-none" strokeWidth={2.2} />
             {ORDER_MESSAGES.link}
           </Link>
           <AddItemButton companyId={companyId} canAdd={canAdd} />
         </div>
       </div>
       <ConfirmBanner companyId={companyId} />
-      <ItemSearch value={params.q} onSearch={onSearch} />
       {notice !== null ? (
         <FormAlert ref={noticeRef} tone={notice.tone}>
           {notice.text}
@@ -141,7 +141,13 @@ export function ItemsView() {
       {restock.notice !== null ? (
         <RestockNoticeView companyId={companyId} notice={restock.notice} />
       ) : null}
-      <ItemFilters params={params} isManager={isManager} names={names} onChange={navigate} />
+      <ItemFilters
+        params={params}
+        isManager={isManager}
+        names={names}
+        search={<ItemSearch value={params.q} onSearch={onSearch} />}
+        onChange={navigate}
+      />
 
       <ItemList
         companyId={companyId}
@@ -297,18 +303,18 @@ function ItemList({
   return (
     <div className="flex flex-col gap-4">
       {/* Not overflow-hidden: a row's "⋯" menu may open below the last row (D-098). */}
-      <div className="lg:rounded-card lg:border lg:border-border lg:bg-surface">
+      <div className="rounded-card border border-border bg-surface">
         <div
           aria-hidden="true"
-          className={`hidden bg-surface-sunken px-5 py-3.5 text-sm font-semibold text-fg-muted lg:rounded-t-card ${ROW_GRID}`}
+          className={`hidden border-b border-border bg-surface-sunken px-5 py-3 text-xs font-extrabold text-fg-muted lg:rounded-t-card ${ROW_GRID}`}
         >
           <span>Item</span>
           <span>Category</span>
-          <span>In stock</span>
+          <span>Stock</span>
           <span>Status</span>
           <span />
         </div>
-        <ul aria-label="Items" className="flex flex-col gap-2.5 lg:gap-0">
+        <ul aria-label="Items" className="flex flex-col">
           {state.items.map((listed, index) => (
             <ItemRow
               key={listed.id}
@@ -327,24 +333,27 @@ function ItemList({
             />
           ))}
         </ul>
+        {/* The footer: how many are shown, and Load more (D-132). */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 lg:px-5">
+          <p role="status" className="text-sm text-fg-muted">
+            {shown(count)}
+          </p>
+          {state.more ? (
+            <Button
+              variant="secondary"
+              className="sm:w-auto"
+              busy={state.loadingMore}
+              onClick={() => {
+                focusFrom.current = count;
+                onLoadMore();
+              }}
+            >
+              {state.loadingMore ? 'Loading…' : 'Load more'}
+            </Button>
+          ) : null}
+        </div>
       </div>
-      <p role="status" className="text-sm text-fg-muted">
-        {shown(count)}
-      </p>
       {state.moreFailed ? <FormAlert tone="error">{ITEMS_MESSAGES.moreFailed}</FormAlert> : null}
-      {state.more ? (
-        <Button
-          variant="secondary"
-          className="sm:w-auto sm:self-center"
-          busy={state.loadingMore}
-          onClick={() => {
-            focusFrom.current = count;
-            onLoadMore();
-          }}
-        >
-          {state.loadingMore ? 'Loading…' : 'Load more'}
-        </Button>
-      ) : null}
       {state.capped ? <p className="text-fg-muted">{ITEMS_MESSAGES.capped}</p> : null}
     </div>
   );

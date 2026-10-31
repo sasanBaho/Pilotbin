@@ -4,12 +4,12 @@ import { Image as ImageIcon } from 'lucide-react';
 import { Icon } from '../../../components/ui/icons';
 
 /**
- * An item's thumbnail in the list (D-094): a fixed 44 × 44 box (40 on desktop rows), so rows never
+ * An item's thumbnail in the list (D-094): a fixed 52 × 52 box (48 on desktop rows, D-132), so rows never
  * jump while thumbnails load, loaded lazily. Decorative: the item's name is right next to it.
  * Without a photo, a neutral placeholder icon.
  */
 export function PhotoThumb({ photo }: { photo: ItemDoc['photo'] }) {
-  const box = 'size-11 flex-none rounded-control lg:size-10';
+  const box = 'size-13 flex-none rounded-[0.875rem] lg:size-12';
   if (photo === undefined) {
     return (
       <span
@@ -25,8 +25,8 @@ export function PhotoThumb({ photo }: { photo: ItemDoc['photo'] }) {
     <img
       src={photo.thumbUrl}
       alt=""
-      width={44}
-      height={44}
+      width={52}
+      height={52}
       loading="lazy"
       decoding="async"
       className={`bg-surface-sunken object-cover ${box}`}

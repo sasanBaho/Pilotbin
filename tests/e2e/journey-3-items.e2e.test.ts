@@ -208,8 +208,8 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (items 6a) on %s', (name, vi
     expect(focused).toContain('Stock item 23');
     expect(await page.getByRole('button', { name: 'Load more' }).count()).toBe(0);
 
-    // Lowest stock first, one tap: the out-of-stock item leads.
-    await page.getByRole('button', { name: 'Lowest stock first' }).click();
+    // Lowest stock first, one choice: the out-of-stock item leads.
+    await page.getByLabel('Sort by').selectOption('quantity');
     await page.waitForURL((url) => url.searchParams.get('sort') === 'quantity');
     await list(page).getByRole('link').first().filter({ hasText: 'Cyan ink 700 ml' }).waitFor();
     expect(await list(page).getByRole('link').first().innerText()).toContain('Out of stock');
@@ -218,7 +218,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (items 6a) on %s', (name, vi
     await page.getByRole('searchbox', { name: 'Search items by name or SKU' }).fill('ink-');
     await page.waitForURL((url) => url.searchParams.get('q') === 'ink-');
     await page.getByText('Search results are in name order').waitFor();
-    expect(await page.getByRole('button', { name: 'Name' }).isDisabled()).toBe(true);
+    expect(await page.getByLabel('Sort by').isDisabled()).toBe(true);
     await list(page).getByRole('link').nth(1).waitFor();
     expect(await list(page).getByRole('link').allInnerTexts()).toHaveLength(2);
 

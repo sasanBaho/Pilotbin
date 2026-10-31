@@ -2017,6 +2017,13 @@ The design note (`docs/design/company-deactivation.md`) is approved with every r
   - **Landing:** a deactivated company never opens by itself: one active plus deactivated ones opens the active one. An employee whose companies are all deactivated is told "Your company has been deactivated. Ask a manager if you need it back." The header's company switcher still counts every company, so the list stays reachable.
   - **The bell:** hidden while deactivated. **Activity:** "deactivated the company" and "reactivated the company".
   - **Tests:** the wording (deactivated, then trial ended after reactivating), the banner for both roles with Reactivate and a suspension refused, the trial banner standing aside, Settings' dialog and both actions, the company list, the landing, the bell hidden, Activity's words; E2E journey 19 at 390 and 1280 px, light and dark.
+### D-132 — The Items page in the Graphite & tangerine style (owner, 2026-10-30)
+The owner approved the Items mock-ups (phone and desktop, the Design canvas). Amends D-079's list layout and its one-tap sort, and D-078/D-127's item search in the shell header.
+- **Header:** a large "Items" title, with Restock (outlined pill) and Add item (tangerine; the floating + on phones) beside it.
+- **One toolbar:** the search, then Show (All, Low stock and Out of stock with honey and tangerine dots, Archived for managers), then **Filter by** and **Sort by as pill selects** (their names are hidden labels). One white card on desktop; stacked on a phone. The search moved out of the shell header into the toolbar, and the header slot is gone. While the sort is off (a search, or Out of stock) its select shows the order the list is really in and its note describes it.
+- **One white list card:** rows split by lines, each with a 52 px thumbnail (48 on desktop), the name, "category · SKU" on a phone, the status and restock chips, and the quantity and unit on the right. From 1024 px a table: Item, Category (a chip), **Stock** (quantity, unit, "· min N", and a decorative bar of the quantity against the minimum, honey when low, tangerine when out), Status, "⋯". The footer holds "N items shown" and Load more.
+- No reads, writes, permissions, messages or URLs change.
+
 ### D-131 — Every member sets stock levels and adds custom fields on Add item (owner, 2026-10-30)
 The owner opened two manager-only parts of Add item to employees. **Amends D-077** (only managers set stock levels) **and D-115** (only managers get "Add custom field").
 - **Stock levels:** `configure_stock_levels` is now every member's. On Add item an employee sets the Minimum and Reorder up to; `createItem` stores them (no `STOCK_LEVELS_MANAGERS_ONLY` for a member; the code stays for an unknown role). A copy (D-098) keeps the source's levels for an employee too. **Changing an existing item's levels stays with managers**, because editing an item is `manage_catalog`.
@@ -2165,6 +2172,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.
 - **2026-10-29 — D-126 added:** Restock slice 3, the report screens (web only).
+- **2026-10-30 — D-132 added; D-079 amended:** the Items page in the Graphite & tangerine style (one toolbar, the sort as a select, one list card with a stock bar).
 - **2026-10-30 — D-131 added; D-077 and D-115 amended:** every member sets a new item's stock levels and adds custom fields from the item form.
 - **2026-10-30 — D-130 added; D-119's layout amended:** Add item and Edit in the Graphite & tangerine style; the name in a dark card, SKU and Order link in More details, Cancel and Add item pinned at the bottom.
 - **2026-10-30 — D-129 added; D-099, D-122 and D-097 amended:** the item page in the Graphite & tangerine style; no order button on the item card, the SKU in Details.

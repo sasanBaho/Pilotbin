@@ -74,9 +74,6 @@ function EdgeBar({ section }: { section: Section }) {
   );
 }
 
-/** Where a page may put header content (the item search, D-079); hidden while empty. */
-export const HEADER_SLOT_ID = 'company-header-slot';
-
 /**
  * Every /c page (inside CompanyGate): the company name (the switcher with two or more companies,
  * D-105) and the account menu, the company navigation,
@@ -117,10 +114,6 @@ export function CompanyShell({ children }: { children: ReactNode }) {
             <BrandMark
               company={header.name}
               switchHref={companies !== null && companies.length > 1 ? ROUTES.companies : undefined}
-            />
-            <div
-              id={HEADER_SLOT_ID}
-              className="order-last w-full empty:hidden lg:order-none lg:w-auto lg:max-w-md lg:flex-1"
             />
             {user === null ? null : (
               <div className="flex items-center gap-1">

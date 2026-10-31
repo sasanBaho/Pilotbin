@@ -62,10 +62,10 @@ describe('list thumbnails', () => {
     const img = container.querySelector('img');
     expect(img?.getAttribute('src')).toBe(THUMB);
     expect(img?.getAttribute('alt')).toBe('');
-    expect(img?.getAttribute('width')).toBe('44');
-    expect(img?.getAttribute('height')).toBe('44');
+    expect(img?.getAttribute('width')).toBe('52');
+    expect(img?.getAttribute('height')).toBe('52');
     expect(img?.getAttribute('loading')).toBe('lazy');
-    expect(img?.className).toContain('size-11');
+    expect(img?.className).toContain('size-13');
     // The link's name is the item, not the picture.
     expect(screen.getByRole('link').textContent).toContain('Tiramisu');
     expect(screen.queryByRole('img')).toBeNull();
@@ -89,7 +89,7 @@ describe('list thumbnails', () => {
     expect(container.querySelector('img')).toBeNull();
     const placeholder = screen.getByTestId('photo-placeholder');
     expect(placeholder.getAttribute('aria-hidden')).toBe('true');
-    expect(placeholder.className).toContain('size-11');
+    expect(placeholder.className).toContain('size-13');
     expect(placeholder.className).toContain('bg-surface-sunken');
     await expectNoAxeViolations(container);
   });

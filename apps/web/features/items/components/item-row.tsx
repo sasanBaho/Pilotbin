@@ -21,11 +21,26 @@ import { restockBadge } from '../../restock/restock-messages';
 
 /** Shared by the rows and the desktop column header. */
 export const ROW_GRID =
-  'lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_2.75rem] lg:gap-4';
+  'lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,1.3fr)_minmax(0,1.6fr)_minmax(0,1.5fr)_2.75rem] lg:gap-4';
+
+/** The stock bar's fill (D-132): the quantity against the minimum, in the status colours. */
+const BAR: Record<ReturnType<typeof itemStatus>, string> = {
+  ok: 'bg-fg-muted',
+  low: 'bg-low-icon',
+  out: 'bg-attention',
+  archived: 'bg-fg-muted',
+};
+
+/** How full the stock bar is, as a percentage: full without a minimum, empty when out. */
+export function stockPercent(quantity: number, minQuantity: number | null): number {
+  if (minQuantity === null || minQuantity <= 0) return 100;
+  if (quantity <= 0) return 0;
+  return Math.min(100, Math.max(5, Math.round((quantity / minQuantity) * 100)));
+}
 
 /**
- * One item in the list (D-079): a card on phones (the Dusk phone mock-up), a table row from
- * 1024 px, each led by the item's thumbnail or a neutral placeholder (D-094; it replaces the
+ * One item in the list (D-079, D-132): a row of one white list card on phones, a table row from
+ * 1024 px with the stock against its minimum and a small bar, each led by the item's thumbnail or a neutral placeholder (D-094; it replaces the
  * status-coloured tile, and the status pill still says the status). The whole row is one link
  * to the item. Managers see "No minimum" on an active item without one, since low stock isn't
  * tracked for it.
@@ -162,50 +177,63 @@ export function ItemRow({
   });
   const badge = restockBadge(item, Date.now());
   const menu = actions.length > 0;
+  const minimum =
+    item.minQuantity === null ? null : formatQuantity(item.minQuantity, item.precision);
+  const chips = (
+    <>
+      <StatusPill status={status} />
+      {badge === null ? null : <RestockBadgeView badge={badge} />}
+      {noMinimum ? <NoMinimum /> : null}
+    </>
+  );
   return (
-    <li className="relative lg:last:[&>a]:rounded-b-card">
+    <li className="relative border-t border-border first:border-t-0">
       <Link
         ref={linkRef}
         href={companyHref(companyId, 'item', { item: id })}
-        className={`flex items-center gap-3 rounded-card border border-border bg-surface p-3.5 hover:bg-surface-sunken lg:items-center lg:rounded-none lg:border-0 lg:border-t lg:px-5 lg:py-3.5 ${menu ? 'pr-14 lg:pr-5' : ''} ${ROW_GRID}`}
+        className={`flex items-center gap-3 px-4 py-3 hover:bg-surface-sunken lg:px-5 ${menu ? 'pr-14 lg:pr-5' : ''} ${ROW_GRID}`}
       >
         {/* The thumbnail and the name share the first column on desktop. */}
-        <span className="flex min-w-0 flex-1 items-center gap-3">
+        <span className="flex min-w-0 flex-1 items-center gap-3 lg:gap-3.5">
           <PhotoThumb photo={item.photo} />
-          <span className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="font-semibold break-words text-fg">{item.name}</span>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="font-bold break-words text-fg">{item.name}</span>
             <span className="text-sm text-fg-muted">
+              {category !== undefined ? <span className="lg:hidden">{category} · </span> : null}
               {item.sku ?? 'No SKU'}
-              {category !== undefined ? <span className="lg:hidden"> · {category}</span> : null}
             </span>
-            <span className="flex flex-wrap items-center gap-2 lg:hidden">
-              <StatusPill status={status} />
-              {badge === null ? null : <RestockBadgeView badge={badge} />}
-              {noMinimum ? <NoMinimum /> : null}
-            </span>
+            <span className="mt-1 flex flex-wrap items-center gap-1.5 lg:hidden">{chips}</span>
           </span>
         </span>
         <span className="hidden lg:block">
           {category !== undefined ? (
-            <span className="inline-block rounded-tile bg-tint px-2.5 py-1 text-sm font-medium break-words text-tint-fg">
+            <span className="inline-block rounded-full bg-tint px-2.5 py-0.5 text-sm font-semibold break-words text-tint-fg">
               {category}
             </span>
           ) : (
             <span className="text-sm text-fg-muted">No category</span>
           )}
         </span>
-        <span className="flex flex-none flex-col items-end lg:block lg:text-left">
-          <span className="text-xl leading-tight font-bold text-fg lg:text-base lg:font-semibold">
-            {quantity}
+        <span className="flex flex-none flex-col items-end lg:gap-1.5 lg:items-start">
+          <span className="text-xl leading-tight font-extrabold text-fg tabular-nums lg:text-sm lg:font-normal">
+            <span className="lg:text-base lg:font-extrabold">{quantity}</span>
             <span className="hidden lg:inline"> {item.unit}</span>
+            {minimum !== null ? (
+              <span className="hidden text-fg-muted lg:inline"> · min {minimum}</span>
+            ) : null}
           </span>
           <span className="text-sm text-fg-muted lg:hidden">{item.unit}</span>
+          <span
+            aria-hidden="true"
+            className="hidden h-1 w-30 overflow-hidden rounded-full bg-surface-sunken lg:block"
+          >
+            <span
+              className={`block h-full ${BAR[status]}`}
+              style={{ width: `${String(stockPercent(item.quantity, item.minQuantity))}%` }}
+            />
+          </span>
         </span>
-        <span className="hidden flex-wrap items-center gap-2 lg:flex">
-          <StatusPill status={status} />
-          {badge === null ? null : <RestockBadgeView badge={badge} />}
-          {noMinimum ? <NoMinimum /> : null}
-        </span>
+        <span className="hidden flex-wrap items-center gap-1.5 lg:flex">{chips}</span>
         {/* The last column: the chevron, or the space the "⋯" button sits over. */}
         <span aria-hidden="true" className="hidden text-fg-muted lg:block">
           {menu ? null : <Icon icon={ChevronRight} />}
