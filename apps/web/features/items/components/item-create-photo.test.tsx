@@ -122,10 +122,12 @@ describe('the optional photo on Add item', () => {
   it('chosen: a preview; saved: the item first, then the photo, then the item’s page', async () => {
     state.upload.mockResolvedValue({ applied: true, replaced: false, photo: PHOTO });
     const { container } = renderView();
-    // The tile (D-119): first on the form, square, a quarter of its width, "Choose a photo" only.
+    // The tile (D-119; D-130): first on the form, on the dark item card, a fixed square,
+    // "Choose a photo" only.
     const tile = screen.getByRole('button', { name: CHOOSER_TEXT.choose });
     expect(container.querySelector('form')?.firstElementChild?.contains(tile)).toBe(true);
-    expect(tile.className).toMatch(/\baspect-square\b.*\bw-1\/4\b.*\bmin-w-28\b/);
+    expect(tile.className).toMatch(/\bsize-24\b.*\blg:size-\[132px\]/);
+    expect(tile.closest('[data-item-card]')).not.toBeNull();
     expect(tile.textContent).toBe(CHOOSER_TEXT.choose);
     await choosePhoto(container);
     // Chosen: the photo fills the tile, which says "Change photo".

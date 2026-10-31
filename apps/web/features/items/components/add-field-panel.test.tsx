@@ -101,7 +101,8 @@ const renderView = (role: 'manager' | 'employee' = 'manager') =>
       </EntitlementContext>
     </CompanyContext>,
   );
-const itemCard = () => screen.getByRole('group', { name: 'Item' });
+// The SKU, order link, description and custom fields sit in More details (D-130).
+const itemCard = () => screen.getByRole('group', { name: 'More details' });
 const labels = () =>
   [...itemCard().querySelectorAll('label')].map((l) => l.textContent.replace(/ \(.*/, ''));
 const openPanel = () => {
@@ -128,13 +129,13 @@ beforeEach(() => {
 describe('the fields on the form', () => {
   it('sit under the description, in order: fields on all items (and those with no setting) only', () => {
     renderView();
-    expect(labels()).toEqual(['Name', 'Order link', 'SKU', 'Description', 'Colour', 'Bin']);
+    expect(labels()).toEqual(['SKU', 'Order link', 'Description', 'Colour', 'Bin']);
     expect(screen.queryByRole('group', { name: 'Custom fields' })).toBeNull();
   });
 
   it('an employee sees the same fields and never the button', async () => {
     const { container } = renderView('employee');
-    expect(labels()).toEqual(['Name', 'Order link', 'SKU', 'Description', 'Colour', 'Bin']);
+    expect(labels()).toEqual(['SKU', 'Order link', 'Description', 'Colour', 'Bin']);
     expect(screen.queryByRole('button', { name: 'Add custom field' })).toBeNull();
     await expectNoAxeViolations(container);
   });
@@ -357,7 +358,7 @@ describe('a value only in the draft (a copy, D-098)', () => {
       );
     }
     render(<Harness />);
-    expect(labels()).toEqual(['Name', 'Order link', 'SKU', 'Description', 'Colour', 'Voltage']);
+    expect(labels()).toEqual(['SKU', 'Order link', 'Description', 'Colour', 'Voltage']);
     fireEvent.change(screen.getByLabelText(/^Voltage/), { target: { value: '' } });
     expect(labels()).toContain('Voltage');
   });

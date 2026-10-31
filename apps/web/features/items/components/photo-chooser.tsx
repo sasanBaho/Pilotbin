@@ -1,9 +1,8 @@
 'use client';
 
-import { ImagePlus } from 'lucide-react';
+import { Camera } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-import { Button } from '../../../components/ui/button';
 import { Icon } from '../../../components/ui/icons';
 import { ErrorIcon } from '../../../components/ui/text-field';
 import type { EncodedPhoto } from '../photos/encode-photo';
@@ -23,8 +22,8 @@ export const CHOOSER_TEXT = {
 } as const;
 
 /**
- * "Choose a photo" (D-119): the first thing on Add item, a square tile a quarter of the form's
- * width (at least 7rem), with that and nothing else on it. On a phone the picker offers the camera and the library. A
+ * "Choose a photo" (D-119; D-130): the first thing on Add item, a square tile on the dark item card
+ * beside the name, with that and nothing else on it. On a phone the picker offers the camera and the library. A
  * chosen photo fills the tile, which then says "Change photo"; "Don’t add a photo" sits under it.
  * A picture that can't be used says why at once, before anything is saved; it is sent after the
  * item is saved (D-094).
@@ -79,42 +78,46 @@ export function PhotoChooser({
         disabled={disabled || preparing}
         aria-busy={preparing || undefined}
         onClick={() => input.current?.click()}
-        // A quarter of the form's width (owner, 2026-10-28), never under 7rem, so its words fit
-        // at the form's font size.
-        className="relative flex aspect-square w-1/4 min-w-28 flex-col items-center justify-center gap-1 overflow-hidden rounded-control border border-border-strong bg-surface p-2 text-center text-base leading-tight font-semibold text-fg hover:enabled:bg-surface-sunken disabled:bg-disabled-bg disabled:text-disabled-fg"
+        // On the dark item card (D-130): 96 px on phones, 132 px on desktop, beside the name.
+        className="relative flex size-24 flex-col items-center justify-center gap-1.5 overflow-hidden rounded-card border-[1.5px] border-dashed border-on-hero-muted bg-hero-line p-1.5 text-center text-xs leading-tight font-bold text-on-hero hover:enabled:border-on-hero disabled:opacity-60 lg:size-[132px] lg:text-sm"
       >
         {preview !== null ? (
           <>
             <img src={preview} alt="" className="absolute inset-0 size-full object-cover" />
-            <span className="relative mt-auto self-center rounded-full bg-surface px-2 py-1 text-xs shadow-md">
+            <span className="relative mt-auto self-center rounded-full bg-surface px-2 py-1 text-xs text-fg shadow-md">
               {CHOOSER_TEXT.change}
             </span>
           </>
         ) : (
           <>
-            <Icon icon={ImagePlus} className="size-7 flex-none" />
+            <span
+              aria-hidden="true"
+              className="grid size-10 flex-none place-items-center rounded-full bg-attention text-on-attention"
+            >
+              <Icon icon={Camera} className="size-5" strokeWidth={2.2} />
+            </span>
             {CHOOSER_TEXT.choose}
           </>
         )}
       </button>
       {chosen.state === 'error' ? (
-        <p className="flex items-start gap-1 text-sm font-medium text-danger">
+        <p className="flex items-start gap-1 rounded-tile bg-danger-bg px-2.5 py-1.5 text-sm font-medium text-danger-fg">
           <ErrorIcon />
           {chosen.message}
         </p>
       ) : null}
-      <p role="status" aria-live="polite" className="text-sm text-fg-muted empty:hidden">
+      <p role="status" aria-live="polite" className="text-sm text-on-hero-muted empty:hidden">
         {preparing ? 'Preparing the photo…' : status}
       </p>
       {chosen.state === 'ready' ? (
-        <Button
-          variant="link"
-          className="sm:w-auto sm:self-start"
+        <button
+          type="button"
+          className="min-h-11 self-start text-sm font-semibold text-on-hero underline underline-offset-2 disabled:text-on-hero-muted"
           disabled={disabled}
           onClick={onClear}
         >
           {CHOOSER_TEXT.clear}
-        </Button>
+        </button>
       ) : null}
     </div>
   );

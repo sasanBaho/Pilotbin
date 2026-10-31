@@ -127,7 +127,8 @@ describe('required marking (D-119)', () => {
       const mark = row?.querySelector('[data-required-mark]');
       expect(mark?.textContent).toBe('*');
       expect(mark?.getAttribute('aria-hidden')).toBe('true');
-      expect(mark?.className).toContain('text-danger');
+      // Error red on white; tangerine on the dark item card, where Name sits (D-130).
+      expect(mark?.className).toContain(field === name ? 'text-attention' : 'text-danger');
       expect(row?.querySelector('.sr-only')?.textContent).toBe('required');
     }
     // The field's name stays its label: aria-required says "required" once.

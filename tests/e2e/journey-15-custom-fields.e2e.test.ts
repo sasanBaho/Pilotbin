@@ -157,7 +157,8 @@ describe.each(Object.entries(DEVICES))(
       if (name === 'phone') await target.tap();
       else await target.click();
     };
-    const itemCard = (page: Page) => page.getByRole('group', { name: 'Item' });
+    // The custom fields sit in More details (D-130).
+    const itemCard = (page: Page) => page.getByRole('group', { name: 'More details' });
     const panel = (page: Page) => page.getByRole('dialog', { name: 'Add custom field' });
 
     it('a manager adds fields from the item form; the item page and an employee see the result', async () => {

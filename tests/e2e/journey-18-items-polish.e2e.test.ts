@@ -203,16 +203,16 @@ describe.each(Object.entries(DEVICES))(
       expect(await update.locator('svg[data-icon="plus-slash-minus"]').count()).toBe(1);
       await checkAndShoot(manager, 'item-unset-hidden');
 
-      // Add item: the photo tile first, square and the form's width; asterisks; no Decimals.
+      // Add item: the photo tile first, square, beside Name; asterisks; no Decimals.
       await manager.goto(at('items/new'));
       const tile = manager.getByRole('button', { name: 'Choose a photo' });
       await tile.waitFor();
       expect((await tile.innerText()).trim()).toBe('Choose a photo');
-      // Square, a quarter of the form's width (owner, 2026-10-28), at least 7rem for its words.
-      const [t, f] = [await box(tile), await box(manager.locator('main form'))];
+      // Square, on the dark item card beside Name (D-130): 96 px on phones, 132 px on desktop.
+      const [t, n] = [await box(tile), await box(manager.getByLabel('Name', { exact: true }))];
       expect(Math.abs(t.width - t.height)).toBeLessThanOrEqual(1);
-      expect(t.width).toBeCloseTo(Math.max(f.width / 4, 112), 0);
-      expect(t.y).toBeLessThanOrEqual(f.y + 1);
+      expect(t.width).toBeCloseTo(name === 'phone' ? 96 : 132, 0);
+      expect(t.x + t.width).toBeLessThanOrEqual(n.x);
       const fits = await tile.evaluate((el) => {
         const e = el as unknown as {
           scrollWidth: number;

@@ -10,6 +10,8 @@ export interface FieldLabelProps {
   requiredMark?: boolean;
   /** Beside the label, at its end: the item form's "Remove …" button (D-119). */
   labelAside?: ReactNode;
+  /** `hero`: on the dark item card (D-130): light label, a large white field, errors in a light box. */
+  tone?: 'surface' | 'hero';
 }
 
 /**
@@ -23,9 +25,19 @@ export function FieldLabel({
   hideLabel = false,
   requiredMark = false,
   labelAside,
+  tone = 'surface',
 }: FieldLabelProps & { id: string; hideLabel?: boolean }) {
   const text = (
-    <label htmlFor={id} className={hideLabel ? 'sr-only' : 'text-sm font-semibold text-fg'}>
+    <label
+      htmlFor={id}
+      className={
+        hideLabel
+          ? 'sr-only'
+          : tone === 'hero'
+            ? 'text-sm font-bold text-on-hero-muted'
+            : 'text-sm font-semibold text-fg'
+      }
+    >
       {label}
     </label>
   );
@@ -39,7 +51,7 @@ export function FieldLabel({
             <span
               aria-hidden="true"
               data-required-mark=""
-              className="text-sm font-bold text-danger"
+              className={`text-sm font-bold ${tone === 'hero' ? 'text-attention' : 'text-danger'}`}
             >
               *
             </span>
@@ -68,6 +80,7 @@ export function TextField({
   hideLabel = false,
   requiredMark = false,
   labelAside,
+  tone = 'surface',
   ref,
   ...inputProps
 }: TextFieldProps) {
@@ -84,9 +97,13 @@ export function TextField({
         hideLabel={hideLabel}
         requiredMark={requiredMark}
         labelAside={labelAside}
+        tone={tone}
       />
       {hint ? (
-        <p id={hintId} className="text-sm text-fg-muted">
+        <p
+          id={hintId}
+          className={`text-sm ${tone === 'hero' ? 'text-on-hero-muted' : 'text-fg-muted'}`}
+        >
           {hint}
         </p>
       ) : null}
@@ -96,11 +113,22 @@ export function TextField({
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy || undefined}
         aria-required={requiredMark ? true : undefined}
-        className="min-h-12 w-full min-w-0 rounded-control border border-control-border bg-surface p-3 text-base text-fg read-only:bg-surface-sunken disabled:bg-disabled-bg disabled:text-disabled-fg aria-invalid:border-2 aria-invalid:border-danger"
+        className={
+          tone === 'hero'
+            ? 'min-h-14 w-full min-w-0 rounded-control border-2 border-surface bg-surface px-4 py-3 text-xl font-extrabold tracking-tight text-fg disabled:bg-disabled-bg disabled:text-disabled-fg aria-invalid:border-danger'
+            : 'min-h-12 w-full min-w-0 rounded-control border border-control-border bg-surface p-3 text-base text-fg read-only:bg-surface-sunken disabled:bg-disabled-bg disabled:text-disabled-fg aria-invalid:border-2 aria-invalid:border-danger'
+        }
         {...inputProps}
       />
       {error ? (
-        <p id={errorId} className="flex items-start gap-1 text-sm font-medium text-danger">
+        <p
+          id={errorId}
+          className={`flex items-start gap-1 text-sm font-medium ${
+            tone === 'hero'
+              ? 'self-start rounded-tile bg-danger-bg px-2.5 py-1.5 text-danger-fg'
+              : 'text-danger'
+          }`}
+        >
           <ErrorIcon />
           {error}
         </p>

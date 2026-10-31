@@ -229,13 +229,19 @@ describe('errors', () => {
 });
 
 describe('the order link (D-097)', () => {
-  it('directly under Name, optional, saying what it is for', () => {
+  it('in More details after the SKU (D-130), optional, saying what it is for', () => {
     const { container } = renderView('employee');
     // The photo's file input (D-119, first on the form) has no visible label.
     const inputs = [...container.querySelectorAll('input:not([type="file"])')].map(
       (input) => container.querySelector(`label[for="${input.id}"]`)?.textContent,
     );
-    expect(inputs.slice(0, 3)).toEqual(['Name', 'Order link', 'SKU']);
+    expect(inputs[0]).toBe('Name');
+    const more = screen.getByRole('group', { name: 'More details' });
+    expect(
+      [...more.querySelectorAll('input')]
+        .map((input) => container.querySelector(`label[for="${input.id}"]`)?.textContent)
+        .slice(0, 2),
+    ).toEqual(['SKU', 'Order link']);
     const field = screen.getByLabelText('Order link');
     expect(field.getAttribute('type')).toBe('url');
     expect(field.getAttribute('maxlength')).toBeNull();

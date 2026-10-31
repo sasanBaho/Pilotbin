@@ -23,11 +23,21 @@ import { CustomFieldInput } from './custom-field-input';
 import { AddFieldMenu, RemoveFieldButton } from './removable-fields';
 import { UnitPicker } from './unit-picker';
 
+export const ITEM_FORM_TEXT = {
+  photoHint: 'A clear photo helps everyone find it on the shelf.',
+  enough: 'Name and unit are all you need to add it.',
+} as const;
+
+/** A section of the form (D-130): its heading above a white card, as on Home. */
 export function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <fieldset className="flex flex-col gap-4 rounded-card border border-border bg-surface p-5">
-      <legend className="float-left mb-1 text-xl font-bold text-fg">{title}</legend>
-      {children}
+    <fieldset className="flex flex-col">
+      <legend className="float-left mb-3 w-full text-lg font-extrabold tracking-tight text-fg">
+        {title}
+      </legend>
+      <div className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4 shadow-sm sm:p-5">
+        {children}
+      </div>
     </fieldset>
   );
 }
@@ -50,6 +60,10 @@ const filled = (custom: Record<string, string> | undefined) =>
  * fields that aren't required have a × that takes them off, and "Add field" lists those taken
  * off; Edit keeps every field. Decimals (`showPrecision`) is left off a new item, which takes its
  * unit's precision; Edit and Duplicate keep it. The photo (Add item) comes first.
+ *
+ * D-130: the name (and on Add item the photo) in a dark card, as the item page's; then Stock,
+ * Where it belongs, and More details (SKU, order link, description, custom fields). Cancel and
+ * the save button are pinned at the bottom.
  */
 export function ItemForm({
   companyId,
@@ -205,47 +219,143 @@ export function ItemForm({
   return (
     <form
       noValidate
-      className="flex flex-col gap-5"
+      className="flex flex-col gap-6"
       onSubmit={(event: SyntheticEvent<HTMLFormElement>) => {
         event.preventDefault();
         onSubmit();
       }}
     >
-      {/* Add item: the photo first (D-119). */}
-      {photo}
       {failure !== null ? (
         <FormAlert ref={alertRef} tone="error">
           {failure}
         </FormAlert>
       ) : null}
-      <Card title="Item">
-        <TextField label="Name" requiredMark maxLength={120} autoComplete="off" {...text('name')} />
-        {hidden.has('orderLink') ? null : (
-          <div data-field="orderLink" className="flex flex-col">
+      {/* D-130: the item's top, as the dark item card it becomes: the photo (Add item, first,
+          D-119) beside the name. */}
+      <fieldset
+        data-item-card=""
+        className="flex flex-col gap-4 rounded-card bg-hero p-[18px] text-on-hero shadow-md lg:p-6"
+      >
+        <legend className="sr-only">Item</legend>
+        <div className="flex items-center gap-4 lg:gap-6">
+          {photo === undefined ? null : <div className="flex-none">{photo}</div>}
+          <div className="min-w-0 flex-1">
             <TextField
-              label="Order link"
-              labelAside={aside('orderLink', 'Order link', { orderLink: '' })}
-              hint="Where to order this when it runs out, such as the shop’s page for it, like shop.example.com/item."
-              type="url"
-              inputMode="url"
+              label="Name"
+              tone="hero"
+              requiredMark
+              maxLength={120}
               autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              {...text('orderLink')}
+              {...text('name')}
             />
           </div>
+        </div>
+        {photo === undefined ? null : (
+          <p className="border-t border-hero-line pt-3.5 text-sm text-on-hero-muted">
+            {ITEM_FORM_TEXT.photoHint}
+          </p>
         )}
-        {hidden.has('sku') ? null : (
-          <div data-field="sku" className="flex flex-col">
+      </fieldset>
+      <Card title="Stock">
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+          <UnitPicker
+            units={units}
+            value={draft.unit}
+            error={errors.unit}
+            onChange={(unit, precision) => {
+              onEdit({ unit, precision: String(precision) });
+            }}
+          />
+          {showPrecision ? (
+            <SelectField
+              label="Decimals"
+              hint="How precisely this item is counted. Changing the unit fills this in."
+              value={draft.precision}
+              error={errors.precision}
+              onChange={(event) => {
+                onEdit({ precision: event.target.value });
+              }}
+            >
+              {['0', '1', '2', '3'].map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </SelectField>
+          ) : null}
+        </div>
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
+          {creating ? (
             <TextField
-              label="SKU"
-              labelAside={aside('sku', 'SKU', { sku: '' })}
-              maxLength={64}
+              label="Starting quantity"
+              inputMode="decimal"
               autoComplete="off"
-              {...text('sku')}
+              {...text('quantity')}
             />
-          </div>
-        )}
+          ) : null}
+          {canSetLevels ? (
+            <>
+              <TextField
+                label="Minimum"
+                hint="At or below this, the item shows as low stock. Leave empty not to track it."
+                inputMode="decimal"
+                autoComplete="off"
+                {...text('minQuantity')}
+              />
+              <TextField
+                label="Reorder up to"
+                inputMode="decimal"
+                autoComplete="off"
+                {...text('reorderTarget')}
+              />
+            </>
+          ) : null}
+        </div>
+      </Card>
+      <Card title="Where it belongs">
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
+          <CategoryPicker
+            companyId={companyId}
+            entries={names?.category ?? {}}
+            value={draft.categoryId}
+            disabled={names === null}
+            onChange={(categoryId) => {
+              onEdit({ categoryId });
+            }}
+          />
+          {pick('supplier', 'supplierId', 'Supplier')}
+          {pick('location', 'locationId', 'Location')}
+        </div>
+      </Card>
+      <Card title="More details">
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+          {hidden.has('sku') ? null : (
+            <div data-field="sku" className="flex flex-col">
+              <TextField
+                label="SKU"
+                labelAside={aside('sku', 'SKU', { sku: '' })}
+                maxLength={64}
+                autoComplete="off"
+                {...text('sku')}
+              />
+            </div>
+          )}
+          {hidden.has('orderLink') ? null : (
+            <div data-field="orderLink" className="flex flex-col">
+              <TextField
+                label="Order link"
+                labelAside={aside('orderLink', 'Order link', { orderLink: '' })}
+                hint="Where to order this when it runs out, such as the shop’s page for it, like shop.example.com/item."
+                type="url"
+                inputMode="url"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                {...text('orderLink')}
+              />
+            </div>
+          )}
+        </div>
         {hidden.has('description') ? null : (
           <div data-field="description" className="flex flex-col">
             <TextArea
@@ -322,86 +432,28 @@ export function ItemForm({
           </>
         ) : null}
       </Card>
-      <Card title="Where it belongs">
-        <CategoryPicker
-          companyId={companyId}
-          entries={names?.category ?? {}}
-          value={draft.categoryId}
-          disabled={names === null}
-          onChange={(categoryId) => {
-            onEdit({ categoryId });
-          }}
-        />
-        {pick('supplier', 'supplierId', 'Supplier')}
-        {pick('location', 'locationId', 'Location')}
-      </Card>
-      <Card title="Stock">
-        <UnitPicker
-          units={units}
-          value={draft.unit}
-          error={errors.unit}
-          onChange={(unit, precision) => {
-            onEdit({ unit, precision: String(precision) });
-          }}
-        />
-        {showPrecision ? (
-          <SelectField
-            label="Decimals"
-            hint="How precisely this item is counted. Changing the unit fills this in."
-            value={draft.precision}
-            error={errors.precision}
-            onChange={(event) => {
-              onEdit({ precision: event.target.value });
-            }}
-          >
-            {['0', '1', '2', '3'].map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </SelectField>
-        ) : null}
+      {/* D-130: pinned at the bottom while the form scrolls: over the phone's bar, floating on
+          desktop. */}
+      <div className="sticky bottom-[calc(4rem+max(0.75rem,env(safe-area-inset-bottom)))] z-10 -mx-4 flex items-center gap-3 border-t border-border bg-chrome px-4 py-3 lg:bottom-4 lg:mx-0 lg:rounded-full lg:border lg:py-3 lg:pr-3 lg:pl-6 lg:shadow-lg">
         {creating ? (
-          <TextField
-            label="Starting quantity"
-            inputMode="decimal"
-            autoComplete="off"
-            {...text('quantity')}
-          />
-        ) : null}
-        {canSetLevels ? (
-          <>
-            <TextField
-              label="Minimum"
-              hint="At or below this, the item shows as low stock. Leave empty not to track it."
-              inputMode="decimal"
-              autoComplete="off"
-              {...text('minQuantity')}
-            />
-            <TextField
-              label="Reorder up to"
-              inputMode="decimal"
-              autoComplete="off"
-              {...text('reorderTarget')}
-            />
-          </>
-        ) : null}
-      </Card>
-      <div className="flex flex-col gap-2 sm:flex-row-reverse sm:justify-start">
+          <p className="mr-auto hidden text-sm text-fg-muted lg:block">{ITEM_FORM_TEXT.enough}</p>
+        ) : (
+          <span className="mr-auto hidden lg:block" />
+        )}
+        <Link
+          href={cancelHref}
+          className="inline-flex min-h-12 flex-none items-center justify-center rounded-full border border-border-strong bg-surface px-5 font-bold text-fg hover:bg-surface-sunken"
+        >
+          Cancel
+        </Link>
         <Button
           type="submit"
           variant={creating ? 'add' : 'primary'}
-          className="sm:w-auto"
+          className="flex-1 lg:w-auto lg:flex-none lg:px-7"
           busy={busy}
         >
           {busy ? 'Saving…' : submitLabel}
         </Button>
-        <Link
-          href={cancelHref}
-          className="inline-flex min-h-12 items-center justify-center rounded-full border border-border-strong bg-surface px-4 font-semibold text-fg hover:bg-surface-sunken sm:w-auto"
-        >
-          Cancel
-        </Link>
       </div>
     </form>
   );

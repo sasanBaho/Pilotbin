@@ -1,6 +1,7 @@
 'use client';
 
 import { hasCapability, type CompanyId } from '@pilotbin/shared';
+import { ChevronLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -8,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../../components/ui/button';
 
 import { FormAlert } from '../../../components/ui/form-alert';
-import { PageHeader } from '../../../components/ui/page-header';
+import { Icon } from '../../../components/ui/icons';
 import { newRequestId } from '../../../lib/ids';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
@@ -41,6 +42,9 @@ import { ItemForm } from './item-form';
 import { PhotoChooser, type ChosenPhoto } from './photo-chooser';
 import { useReadOnlyText } from '../../company/entitlement-context';
 import { readOnlyText } from '../../company/read-only-text';
+
+/** Under the title (D-130). */
+export const CREATE_INTRO = 'Only the name and unit are needed. You can add the rest later.';
 
 export const CREATE_MESSAGES = {
   readOnly: readOnlyText('trial', 'adding'),
@@ -277,10 +281,24 @@ export function ItemCreateView() {
   );
 }
 
+/** D-130: as the item page: "All items", then the title and what's needed. */
 function Main({ children }: { children: React.ReactNode }) {
+  const { companyId } = useActiveCompany();
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <PageHeader section="items" title="Add item" />
+    <main className="mx-auto flex w-full max-w-[920px] flex-col gap-5">
+      <Link
+        href={companyHref(companyId, 'items')}
+        className="inline-flex min-h-11 items-center gap-1 self-start rounded-full border border-border bg-surface pr-4 pl-2 font-bold text-fg hover:bg-surface-sunken"
+      >
+        <Icon icon={ChevronLeft} strokeWidth={2.4} />
+        All items
+      </Link>
+      <header className="flex flex-col gap-1">
+        <h1 className="text-[28px] leading-tight font-extrabold tracking-tight text-fg sm:text-3xl">
+          Add item
+        </h1>
+        <p className="text-fg-muted">{CREATE_INTRO}</p>
+      </header>
       {children}
     </main>
   );

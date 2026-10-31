@@ -2017,6 +2017,14 @@ The design note (`docs/design/company-deactivation.md`) is approved with every r
   - **Landing:** a deactivated company never opens by itself: one active plus deactivated ones opens the active one. An employee whose companies are all deactivated is told "Your company has been deactivated. Ask a manager if you need it back." The header's company switcher still counts every company, so the list stays reachable.
   - **The bell:** hidden while deactivated. **Activity:** "deactivated the company" and "reactivated the company".
   - **Tests:** the wording (deactivated, then trial ended after reactivating), the banner for both roles with Reactivate and a suspension refused, the trial banner standing aside, Settings' dialog and both actions, the company list, the landing, the bell hidden, Activity's words; E2E journey 19 at 390 and 1280 px, light and dark.
+### D-130 — Add item (and Edit) in the Graphite & tangerine style (owner, 2026-10-30)
+The owner approved the Add item mock-ups (phone and desktop, the Design canvas), after two rounds: SKU and Order link out of the top section, and no summary column. The item form is shared, so Edit gets the same look. Amends D-119's form layout (not its rules: still no "(optional)", the asterisk only on required fields, the × on removable fields, the photo first).
+- **The top is a dark card, as the item page's:** on Add item the photo tile (96 px on phones, 132 px on desktop; "Choose a photo" with a tangerine camera) beside a large white **Name** field, and "A clear photo helps everyone find it on the shelf." On the dark card Name's label is light and its asterisk tangerine; an error sits in a light box.
+- **Then, each heading over a white card:** **Stock** (Unit, then Starting quantity, Minimum, Reorder up to side by side from 640 px), **Where it belongs** (Category, Supplier, Location side by side), **More details** (SKU and Order link side by side, Description, the custom fields, "Add field" and "Add custom field").
+- **Cancel and Add item (Save on Edit) are pinned at the bottom** while the form scrolls: a full-width bar over the phone's tab bar; a floating rounded bar on desktop with "Name and unit are all you need to add it."
+- **The page header:** an "All items" pill, the title, and "Only the name and unit are needed. You can add the rest later."
+- No reads, writes, validation or messages change.
+
 ### D-129 — The item page in the Graphite & tangerine style (owner, 2026-10-30)
 The owner approved the item page mock-ups (phone and desktop, the Design canvas "Pilotbin Dashboard Redesign"), with two changes: **no order button beside Update**, and **no SKU under the name**. Amends D-099, D-122 and D-097's "Where to order" button.
 - **The dark item card** (D-127's `hero` tokens), as Home's overview card: the photo (76 px on phones, 128 px on desktop) with the name and status beside it; then the stock, large, with its unit and, when set, "· minimum N" and a decorative bar of the quantity against the minimum; then **Update**, now tangerine (`attention`), the page's one bright action. Beside the photo and name on desktop, under them on a phone.
@@ -2149,6 +2157,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.
 - **2026-10-29 — D-126 added:** Restock slice 3, the report screens (web only).
+- **2026-10-30 — D-130 added; D-119's layout amended:** Add item and Edit in the Graphite & tangerine style; the name in a dark card, SKU and Order link in More details, Cancel and Add item pinned at the bottom.
 - **2026-10-30 — D-129 added; D-099, D-122 and D-097 amended:** the item page in the Graphite & tangerine style; no order button on the item card, the SKU in Details.
 - **2026-10-30 — D-127 added; D-078, D-118 and D-124's colours replaced, D-116 and D-121 amended:** the Graphite & tangerine look, the Block P logo, the phone-first dashboard (merged with the local Restock slice 3 and D-122/D-124 work).
 - **2026-10-29 — D-125 added; D-028 amended:** Phase 6 Restock design approved with the owner's answers; slice 1 (server foundations) built.
