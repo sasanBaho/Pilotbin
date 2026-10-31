@@ -555,8 +555,9 @@ describe('employees (D-077)', () => {
     ] as const) {
       expect(codeOf(await asBob(name, data))).toBe('PERMISSION_DENIED');
     }
-    expect(await list(`${A}/items`)).toHaveLength(1);
-    expect((await usage()).itemCount).toBe(1);
+    // The two Bob created; the refused calls added or removed none.
+    expect(await list(`${A}/items`)).toHaveLength(2);
+    expect((await usage()).itemCount).toBe(2);
   });
 
   it('a unit added through "Other" is audited with who added it', async () => {
