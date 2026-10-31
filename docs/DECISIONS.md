@@ -2017,6 +2017,29 @@ The design note (`docs/design/company-deactivation.md`) is approved with every r
   - **Landing:** a deactivated company never opens by itself: one active plus deactivated ones opens the active one. An employee whose companies are all deactivated is told "Your company has been deactivated. Ask a manager if you need it back." The header's company switcher still counts every company, so the list stays reachable.
   - **The bell:** hidden while deactivated. **Activity:** "deactivated the company" and "reactivated the company".
   - **Tests:** the wording (deactivated, then trial ended after reactivating), the banner for both roles with Reactivate and a suspension refused, the trial banner standing aside, Settings' dialog and both actions, the company list, the landing, the bell hidden, Activity's words; E2E journey 19 at 390 and 1280 px, light and dark.
+### D-135 — Employee permission switches: the design approved (owner, 2026-10-31)
+The owner chose Option B: a few company-wide switches, which only managers see and change, apply to every employee of the company. The design is `docs/design/employee-permissions.md`. **Replaces D-131's fixed grants with switches that have the same defaults; amends D-077, D-097 (order link) and FR-PUR-04 as the slices land.**
+
+**Switches and defaults** (each equals today's behaviour, so no migration):
+1. **Add items:** On. Includes Duplicate.
+2. **Edit item details:** Off. A new power when on: name, SKU, description, order link, category, supplier, location and custom field values. Levels only with switch 3 too. Never the unit, quantity, archiving or photos (photos stay every member's, D-094).
+3. **Set low-stock levels:** On.
+4. **Add custom fields:** On. Required fields stay manager-only (D-134).
+5. **Receive deliveries:** On.
+
+**Never switchable, manager-only:** archive and restore, members, settings, import and export, company profile and lifecycle, corrections, confirm requests, ordering and order cancels, Don't order, suppliers and locations, editing custom fields. **Always every member:** Update, Report low stock, Follow up, Withdraw report, photos.
+
+**Storage and checks:**
+- **Where:** optional `settings.employees` on the company document, written only by `updateCompanySettings` (managers, audited).
+- **One check:** a shared resolver (`resolveCapability`) decides every switchable action. `hasCapability` accepts only non-switchable capabilities.
+- **When:** the switch is applied after the company document is read in the pipeline, and again in every write transaction (`reverifyAccessInTransaction`).
+- **Reads, errors and rules:** no extra reads; a switch that's off is the same `PERMISSION_DENIED`; rules unchanged.
+
+**Owner's answers:** all 14 recommendations in the note's §16 accepted as written (switch 4 On; D-131 assumed not deployed, so slice 1 is its first deploy). There are no config changes at all, and no rate-limit key for `createCustomField`. Slices: 1 server and shared reader; 2 writer and Settings; 3 employee screens; 4 E2E and docs, about 9.5 days.
+
+### D-134 — Required custom fields stay manager-only, enforced on the server (owner, 2026-10-31)
+D-131 let every member create custom fields from the item form, and the form always sends `required: false`. The server, however, accepted `required: true` from an employee, which would make a field required on every new item for the whole company. **Decision:** `createCustomField` refuses `required: true` from anyone but a manager (`PERMISSION_DENIED`, nothing written), whatever the custom-fields switch says (D-135). Implemented in slice 1 of D-135, with tests; there is no separate slice.
+
 ### D-133 — Phase 7, import: the design approved (owner, 2026-10-31)
 The owner approved `docs/design/phase-7-import.md`. Nothing is built yet; slice 1 has not started. Amends D-009's parser choice, and, as the slices land, FR-IMP-02, FR-IMP-07, SECURITY §6.1/§6.4 and ARCHITECTURE §6.3.
 - **Answers:** Q1–Q8 and Q10–Q18 accepted as recommended (the note's §17). In short:
@@ -2187,6 +2210,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.
 - **2026-10-29 — D-126 added:** Restock slice 3, the report screens (web only).
+- **2026-10-31 — D-134 and D-135 added; D-131 to be replaced by switches with the same defaults:** required custom fields stay manager-only on the server; company-wide employee permission switches (Option B) approved.
 - **2026-10-31 — D-133 added; D-009's parser choice amended:** the Phase 7 import design approved, with the owner's answers; the parser dependencies wait for their report and the owner's yes.
 - **2026-10-30 — D-132 added; D-079 amended:** the Items page in the Graphite & tangerine style (one toolbar, the sort as a select, one list card with a stock bar).
 - **2026-10-30 — D-131 added; D-077 and D-115 amended:** every member sets a new item's stock levels and adds custom fields from the item form.
