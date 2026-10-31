@@ -2017,6 +2017,20 @@ The design note (`docs/design/company-deactivation.md`) is approved with every r
   - **Landing:** a deactivated company never opens by itself: one active plus deactivated ones opens the active one. An employee whose companies are all deactivated is told "Your company has been deactivated. Ask a manager if you need it back." The header's company switcher still counts every company, so the list stays reachable.
   - **The bell:** hidden while deactivated. **Activity:** "deactivated the company" and "reactivated the company".
   - **Tests:** the wording (deactivated, then trial ended after reactivating), the banner for both roles with Reactivate and a suspension refused, the trial banner standing aside, Settings' dialog and both actions, the company list, the landing, the bell hidden, Activity's words; E2E journey 19 at 390 and 1280 px, light and dark.
+### D-133 — Phase 7, import: the design approved (owner, 2026-10-31)
+The owner approved `docs/design/phase-7-import.md`. Nothing is built yet; slice 1 has not started. Amends D-009's parser choice, and, as the slices land, FR-IMP-02, FR-IMP-07, SECURITY §6.1/§6.4 and ARCHITECTURE §6.3.
+- **Answers:** Q1–Q8 and Q10–Q18 accepted as recommended (the note's §17). In short:
+  - **Caps:** hard ceilings of 5 MB and 5,000 rows in code, which a plan can only lower.
+  - **Choices:** no quantity mode preselected (Import stays off until one is chosen); existing SKU matches default to Update (Skip and "treat as problems" offered); blank cells keep what's there; unknown categories, suppliers and locations are created and listed in the preview; unknown units are a problem.
+  - **Records and limits:** one `item.imported` audit entry per created or updated item; Import off while the file is over the plan's item limit.
+  - **Delivery:** the problem report is returned by a callable (signed URLs come with exports in Phase 8); the commit runs through Cloud Tasks; a job pauses when the company turns read-only and resumes later.
+  - **Placement and rules:** Import sits in the Items header, managers only; `add` refuses negative values; a preview is valid for 24 hours; row cleanup is deferred to Phase 8; there is no undo.
+- **Q9, the parsers:** Option A, our own xlsx reader on **yauzl** and **saxes**, with **papaparse** for CSV, is approved in principle; **exceljs** (D-009's choice) is not used. Before slice 2 adds any of them, a report gives each one's exact version, licence, known advisories, install scripts and number of transitive dependencies, and nothing is added until the owner says yes. SheetJS stays excluded.
+- **Estimate:** about 24 working days over seven slices, accepted.
+- **Owner steps accepted:**
+  - at slice 3, a bucket lifecycle rule deleting `importFiles/` after 30 days, **merged with the existing `staging/` rule, never replacing it**;
+  - at slice 5, enabling the Cloud Tasks API on `pilotbin-dev`.
+
 ### D-132 — The Items page in the Graphite & tangerine style (owner, 2026-10-30)
 The owner approved the Items mock-ups (phone and desktop, the Design canvas). Amends D-079's list layout and its one-tap sort, and D-078/D-127's item search in the shell header.
 - **Header:** a large "Items" title, with Restock (outlined pill) and Add item (tangerine; the floating + on phones) beside it.
@@ -2173,6 +2187,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.
 - **2026-10-29 — D-126 added:** Restock slice 3, the report screens (web only).
+- **2026-10-31 — D-133 added; D-009's parser choice amended:** the Phase 7 import design approved, with the owner's answers; the parser dependencies wait for their report and the owner's yes.
 - **2026-10-30 — D-132 added; D-079 amended:** the Items page in the Graphite & tangerine style (one toolbar, the sort as a select, one list card with a stock bar).
 - **2026-10-30 — D-131 added; D-077 and D-115 amended:** every member sets a new item's stock levels and adds custom fields from the item form.
 - **2026-10-30 — D-130 added; D-119's layout amended:** Add item and Edit in the Graphite & tangerine style; the name in a dark card, SKU and Order link in More details, Cancel and Add item pinned at the bottom.

@@ -1,8 +1,8 @@
 # Phase 7, Excel/CSV import: design note
 
-Status: **draft for the owner's review (2026-10-30). Nothing built.** No code, rules, indexes or
-config change until the owner approves this note and answers §17. Its decision is **D-133**,
-recorded in DECISIONS.md with the owner's answers at approval.
+Status: **approved by the owner on 2026-10-31, with the answers in §17 (D-133). Nothing built;
+slice 1 not started.** The parser dependencies need the owner's yes, on the report of §17 Q9, before
+slice 2 adds them.
 Sources: PRODUCT_SPEC US-IMP-01..04, US-NOT-03, FR-IMP-01..12, FR-STK-02, FR-AUD-01, FR-INV-01e;
 IMPLEMENTATION_PLAN Phase 7; ARCHITECTURE §6.3, §7.3; SECURITY S-1..S-11, §6; DATABASE_SCHEMA
 §3.10, §3.11, §3.16, §3.17, §3.20 (`uploadIntents`), §4 (`plans`, `platformConfig`); TEST_STRATEGY §6.6,
@@ -78,8 +78,8 @@ words, for example "Changed meanwhile: someone updated this item after the previ
   the chosen sheet.
 
 It never loads styles beyond the number formats, drawings or anything else. Its inputs are untrusted
-(S-7), so a smaller surface is the point. The dependency choice is §17 Q9, and needs approval before
-slice 2.
+(S-7), so a smaller surface is the point. The libraries are yauzl, saxes and papaparse, approved in
+principle (§17 Q9); each is added only after the owner's yes on its report at slice 2.
 
 ## 4. Upload path
 
@@ -418,7 +418,16 @@ imported.
 - The cleanup of rows after 30 days needs a collection-group index on `importJobs.expiresAt`
   (DATABASE_SCHEMA §5). It is deferred to Phase 8, with the export cleanup; until then, rows stay.
 
-**Bucket lifecycle (owner, console):** delete `importFiles/` objects after 30 days.
+**Bucket lifecycle (owner, at slice 3):** delete `importFiles/` objects after 30 days, **merged with
+the existing `staging/` rule, never replacing it**. Setting a lifecycle replaces all of the bucket's
+rules (CLOUD_DEV_RUNBOOK §15.4), so the runbook section for slice 3 does three things:
+1. It reads the current rules first.
+2. It sets both rules together:
+   ```
+   {"rule":[{"action":{"type":"Delete"},"condition":{"age":1,"matchesPrefix":["staging/"]}},
+            {"action":{"type":"Delete"},"condition":{"age":30,"matchesPrefix":["importFiles/"]}}]}
+   ```
+3. It reads them back, to show both are there.
 
 **Config (new `platformConfig.rateLimits` keys, each optional; each callable fails closed without its
 own, as D-125):**
@@ -650,22 +659,25 @@ client writes.
 | Slice | What | Days |
 |---|---|---|
 | 1 | **Shared foundations:** row schema, normalization, number, date and yes/no parsing, header detection, synonyms and `suggestMapping`, classification and diffs, report builder with neutralization, error codes and messages. Synthetic fixtures. Unit tests. | 3 |
-| 2 | **The readers:** dependencies approved first (§17 Q9). ZIP inspection, the xlsx reader (shared strings, number formats, cached values), the CSV reader, budgets. The hostile fixture suite. | 4 |
-| 3 | **Upload and parse (server):** schemas, the `import_source` intent, the Storage and Firestore rules (tests first), `createImportJob`, `startParse`, `cancelImport`, the lock, rate-limit keys and seed, the manifest, the callable battery. **Owner deploy:** rules → config → functions; bucket lifecycle. | 3 |
+| 2 | **The readers:** first, a report on yauzl, saxes and papaparse: for each, the exact version, licence, known advisories, install scripts and the number of transitive dependencies. Nothing is added before the owner's yes (§17 Q9). ZIP inspection, the xlsx reader (shared strings, number formats, cached values), the CSV reader, budgets. The hostile fixture suite. | 4 |
+| 3 | **Upload and parse (server):** schemas, the `import_source` intent, the Storage and Firestore rules (tests first), `createImportJob`, `startParse`, `cancelImport`, the lock, rate-limit keys and seed, the manifest, the callable battery. **Owner deploy:** rules → config → functions; the `importFiles/` lifecycle rule, merged with `staging/`'s (§10). | 3 |
 | 4 | **Preview (server):** `runPreview`, row documents, the problem report, `downloadImportReport`, templates. Integration tests. | 3 |
-| 5 | **Commit (server):** the Cloud Tasks queue, `importChunk`, conflicts, usage, the event, audit, pause and resume. Concurrency and kill/resume tests; the 5,000-row performance run. **Owner:** enable the Cloud Tasks API; deploy functions. | 4 |
+| 5 | **Commit (server):** the Cloud Tasks queue, `importChunk`, conflicts, usage, the event, audit, pause and resume. Concurrency and kill/resume tests; the 5,000-row performance run. **Owner:** enable the Cloud Tasks API on `pilotbin-dev`; deploy functions. | 4 |
 | 6 | **Screens:** Past imports, the steps, preview, confirm, progress, result, read-only states, Activity sentences, read budget. Component tests. | 5 |
 | 7 | **E2E journey 22,** screenshots, runbook section and cloud check, by-hand phone checks, DATABASE_SCHEMA §7 and the docs. | 2 |
 
-**Total: about 24 working days.** Slices 3 and 5 each need an owner deploy. Slices 1, 2, 4 and 6 are
-local or web only.
+**Total: about 24 working days (accepted by the owner).** Slices 3 and 5 each need an owner deploy
+(the owner steps are accepted). Slices 1, 2, 4 and 6 are local or web only.
 
-**Docs updated when approved:** DECISIONS (the decision and answers), DATABASE_SCHEMA §3.16–3.17,
+**Docs updated with the slices that build them:** DATABASE_SCHEMA §3.16–3.17,
 §3.20, §4, §7, SECURITY §6.1–§6.4 (paths; the report download), ARCHITECTURE §6.3 (paused, parse in
 a callable, 50-row transactions), PRODUCT_SPEC FR-IMP-07 (no preselected mode), and the
 IMPLEMENTATION_PLAN Phase 7 status.
 
-## 17. Open questions for the owner (each with my recommendation)
+## 17. The owner's answers (2026-10-31, D-133)
+
+**Q1–Q8 and Q10–Q18 are accepted as recommended.** Q9 is approved in principle, with a condition
+(below). Each question keeps its recommendation, which is now the design.
 
 1. **File-size and row caps.** FR-IMP-02 and SECURITY say 5 MB and 5,000 rows, but the seeded
    `trial` plan has `maxImportFileMb: 10` (D-071 placeholder), and the `business` placeholder has
@@ -696,12 +708,16 @@ IMPLEMENTATION_PLAN Phase 7 status.
    versions and advisories at slice 2. The alternative is **exceljs** (D-009's choice). It's
    larger, inflates whole parts and evaluates nothing, but its last release I know of is 4.4.0
    (2023), which is weak for security-sensitive parsing. SheetJS stays excluded (D-009).
+   **Owner's answer: Option A (yauzl, saxes, papaparse) approved in principle.** Before slice 2 adds
+   any of them, a report gives each one's exact version, licence, known advisories, install scripts
+   and number of transitive dependencies, and **nothing is added until the owner says yes**. SheetJS
+   stays excluded.
 10. **Problem report download.** SECURITY §6.4 says V4 signed URLs. They need the functions'
     service account to sign, which is an IAM change. **Recommended:** for now, `downloadImportReport`
     returns the CSV in the callable's response (≤ 2 MB, audited, no IAM change). Signed URLs come
     with exports in Phase 8.
 11. **Cloud Tasks.** **Recommended:** yes, as D-009 says. You enable the Cloud Tasks API on
-    `pilotbin-dev` before slice 5's deploy. The alternative, the browser driving chunks, stops when
+    `pilotbin-dev` before slice 5's deploy (owner step accepted). The alternative, the browser driving chunks, stops when
     the tab closes.
 12. **Name matching when a row has no SKU.** **Recommended:** yes, as FR-IMP-05 says, by
     normalized name. Two existing items with that name make it a Problem, never a guess.
@@ -715,6 +731,6 @@ IMPLEMENTATION_PLAN Phase 7 status.
     unfinished job expires and frees the lock.
 17. **The cleanup of row documents after 30 days.** **Recommended:** defer to Phase 8 with the
     export cleanup (it needs a collection-group index). Sources are deleted after 30 days by the
-    bucket lifecycle from the start.
+    bucket lifecycle from slice 3 (merged with the `staging/` rule, §10).
 18. **Undo import.** **Recommended:** not in MVP (ARCHITECTURE §6.3). The result and History make
     every change visible, and Update fixes quantities.
