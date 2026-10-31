@@ -26,12 +26,20 @@ vi.mock('./repo', () => ({
 
 import type { CompanyContext } from './company-context';
 import { resolverEntitlement } from './callable';
-import { assertEntitlement } from './entitlement';
+import { assertEntitlement, checkCompanyAccess } from './entitlement';
 import { AppError } from './errors';
 
 const NOW = new Date('2026-10-20T12:00:00Z');
 const clock = fixedClock(NOW);
-const context = { companyId: 'x', uid: 'ada' } as unknown as CompanyContext;
+const context = {
+  companyId: 'x',
+  uid: 'ada',
+  role: 'manager',
+  capability: 'view_inventory',
+} as unknown as CompanyContext;
+/** An employee calling a switchable operation (D-135). */
+const employeeContext = (capability: string) =>
+  ({ companyId: 'x', uid: 'bob', role: 'employee', capability }) as unknown as CompanyContext;
 const ts = (ms: number) => Timestamp.fromMillis(ms);
 
 function subscription(overrides: Record<string, unknown> = {}) {
@@ -49,7 +57,7 @@ function subscription(overrides: Record<string, unknown> = {}) {
 }
 
 /** The company document (D-120): its status counts as well as the subscription. */
-function company(status = 'active') {
+function company(status = 'active', employees?: Record<string, boolean>) {
   return {
     name: 'Maple Hardware',
     timezone: 'America/Toronto',
@@ -63,6 +71,7 @@ function company(status = 'active') {
       followUp: { minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 5 },
       lowStock: { digest: false },
       notificationDefaults: {},
+      ...(employees === undefined ? {} : { employees }),
     },
     createdAt: ts(0),
     createdBy: 'ada',
@@ -165,5 +174,69 @@ describe('resolverEntitlement: the production wrapper step (D-059)', () => {
     await expect(resolverEntitlement.check(context, 'write')).rejects.toMatchObject({
       code: 'INTERNAL',
     });
+  });
+});
+
+describe('employee switches in the entitlement step (D-135)', () => {
+  const run = async (ctx: CompanyContext, cls: OperationClass, companyData: unknown) => {
+    try {
+      return await checkCompanyAccess(ctx, cls, {
+        read: reader(subscription(), companyData),
+        clock,
+      });
+    } catch (error) {
+      if (error instanceof AppError) return error.code;
+      throw error;
+    }
+  };
+
+  it('nothing stored: the defaults decide, and the switches come back for the operation', async () => {
+    expect(await run(employeeContext('create_items'), 'write', company())).toMatchObject({
+      addItems: true,
+      editItems: false,
+    });
+    expect(await run(employeeContext('edit_item_details'), 'write', company())).toBe(
+      'PERMISSION_DENIED',
+    );
+  });
+
+  it.each([
+    ['create_items', 'addItems'],
+    ['edit_item_details', 'editItems'],
+    ['configure_stock_levels', 'setStockLevels'],
+    ['create_custom_fields', 'addCustomFields'],
+    ['receive_items', 'receiveDeliveries'],
+  ])('%s: an employee is allowed with %s on and refused with it off', async (capability, key) => {
+    const on = await run(employeeContext(capability), 'write', company('active', { [key]: true }));
+    expect(on).toMatchObject({ [key]: true });
+    expect(
+      await run(employeeContext(capability), 'write', company('active', { [key]: false })),
+    ).toBe('PERMISSION_DENIED');
+  });
+
+  it('a manager is never limited by a switch', async () => {
+    const managerOn = {
+      ...employeeContext('edit_item_details'),
+      role: 'manager',
+    } as CompanyContext;
+    expect(await run(managerOn, 'write', company('active', { editItems: false }))).toMatchObject({
+      editItems: false,
+    });
+  });
+
+  it('a switch that is off is a permission denial, decided before the access mode', async () => {
+    const off = company('deactivated', { addItems: false });
+    expect(await run(employeeContext('create_items'), 'write', off)).toBe('PERMISSION_DENIED');
+    const on = company('deactivated', { addItems: true });
+    expect(await run(employeeContext('create_items'), 'write', on)).toBe('ENTITLEMENT_READ_ONLY');
+  });
+
+  it('an account operation never holds a switchable capability (INTERNAL, no reads)', async () => {
+    const read = vi.fn();
+    await expect(
+      checkCompanyAccess(employeeContext('create_items'), 'account', { read, clock }),
+    ).rejects.toMatchObject({ code: 'INTERNAL' });
+    expect(read).not.toHaveBeenCalled();
+    expect(await checkCompanyAccess(context, 'account', { read, clock })).toBeNull();
   });
 });

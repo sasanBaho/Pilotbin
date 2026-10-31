@@ -1,7 +1,15 @@
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { addDays, auditEntryDocSchema, hasCapability, zonedDayKey } from '@pilotbin/shared';
-import { collection, getDocs } from 'firebase/firestore';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  addDays,
+  auditEntryDocSchema,
+  EMPLOYEE_SWITCH_DEFAULTS,
+  isSwitchableCapability,
+  resolveCapability,
+  switchFor,
+  zonedDayKey,
+} from '@pilotbin/shared';
+import { collection, deleteField, doc, getDocs, updateDoc } from 'firebase/firestore';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   OPERATION_MANIFEST,
@@ -36,6 +44,7 @@ const NEXT_WEEK = addDays(zonedDayKey(Date.now(), 'America/Toronto'), 7);
  */
 interface Operation {
   name: string;
+  /** Employees are refused under the default switches (D-135); the coverage guard checks it. */
   managerOnly: boolean;
   /** `user` is the caller, for operations whose payload names a member (e.g. themselves). */
   payload: (companyId: unknown, user?: TestUser) => Record<string, unknown>;
@@ -517,9 +526,77 @@ describe('coverage guard', () => {
     for (const op of OPERATIONS) {
       const capability = manifest[op.name]?.company?.capability;
       if (capability === undefined) throw new Error(`${op.name} is not company-scoped`);
-      // Manager-only means employees lack the capability in the permission matrix.
-      expect(!hasCapability('employee', capability), op.name).toBe(op.managerOnly);
+      // Manager-only means employees lack the capability in the permission matrix, with the
+      // company's switches at their defaults (D-135).
+      expect(!resolveCapability('employee', capability, EMPLOYEE_SWITCH_DEFAULTS), op.name).toBe(
+        op.managerOnly,
+      );
     }
+  });
+});
+
+/** The product operations an employee holds only while a company switch is on (D-135). */
+const SWITCHED = OPERATIONS.flatMap((op) => {
+  const capability = (OPERATION_MANIFEST as Record<string, OperationSpec>)[op.name]?.company
+    ?.capability;
+  return capability !== undefined && isSwitchableCapability(capability)
+    ? [{ op, key: switchFor(capability) }]
+    : [];
+});
+
+describe('employee switches (D-135)', () => {
+  const setSwitches = (companyId: string, employees: Record<string, boolean> | null) =>
+    asAdmin(env, (db) =>
+      updateDoc(doc(db, 'companies', companyId), {
+        'settings.employees': employees ?? deleteField(),
+      }),
+    );
+  const setStatus = (status: 'active' | 'deactivated') =>
+    asAdmin(env, (db) => updateDoc(doc(db, 'companies', COMPANY_A), { status }));
+  const READ_ONLY = failure(400, 'FAILED_PRECONDITION', 'ENTITLEMENT_READ_ONLY');
+
+  afterEach(async () => {
+    await setSwitches(COMPANY_A, null);
+    await setSwitches(COMPANY_B, null);
+    await setStatus('active');
+  });
+
+  it('covers exactly the four switchable operations', () => {
+    expect(SWITCHED.map(({ op, key }) => `${op.name}:${key}`).sort()).toEqual([
+      'createCustomField:addCustomFields',
+      'createItem:addItems',
+      'receiveItem:receiveDeliveries',
+      'updateItem:editItems',
+    ]);
+  });
+
+  describe.each(SWITCHED)('$op.name ($key)', ({ op, key }) => {
+    it('off: Bob is denied with the same bytes as any denial; Alice (manager) is not limited', async () => {
+      await setSwitches(COMPANY_A, { [key]: false });
+      expect(await invoke(op, COMPANY_A, actors.bob)).toEqual(DENIED);
+      expect(await invoke(op, COMPANY_A, actors.alice)).toEqual(op.ok(COMPANY_A, 'manager'));
+    });
+
+    it('on: Bob succeeds', async () => {
+      await setSwitches(COMPANY_A, { [key]: true });
+      expect(await invoke(op, COMPANY_A, actors.bob)).toEqual(op.ok(COMPANY_A, 'employee'));
+    });
+
+    it("another company's switch never reaches A, and A's never lets anyone into B", async () => {
+      await setSwitches(COMPANY_B, { [key]: true });
+      await setSwitches(COMPANY_A, { [key]: false });
+      expect(await invoke(op, COMPANY_A, actors.bob)).toEqual(DENIED);
+      await setSwitches(COMPANY_A, { [key]: true });
+      expect(await invoke(op, COMPANY_B, actors.bob)).toEqual(DENIED);
+    });
+
+    it('read-only (deactivated): on is refused as read-only, off as a permission denial', async () => {
+      await setStatus('deactivated');
+      await setSwitches(COMPANY_A, { [key]: true });
+      expect(await invoke(op, COMPANY_A, actors.bob)).toEqual(READ_ONLY);
+      await setSwitches(COMPANY_A, { [key]: false });
+      expect(await invoke(op, COMPANY_A, actors.bob)).toEqual(DENIED);
+    });
   });
 });
 

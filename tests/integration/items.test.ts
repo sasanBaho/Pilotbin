@@ -9,6 +9,7 @@ import {
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getAggregateFromServer,
   getDoc,
@@ -558,6 +559,41 @@ describe('employees (D-077)', () => {
     // The two Bob created; the refused calls added or removed none.
     expect(await list(`${A}/items`)).toHaveLength(2);
     expect((await usage()).itemCount).toBe(2);
+  });
+
+  it('"Edit item details" on (D-135): details save; the unit and decimals stay managers\' ', async () => {
+    const created = await create({ minQuantity: null });
+    const id = idOf(created);
+    await asAdmin(env, (db) =>
+      updateDoc(doc(db, A), { 'settings.employees': { editItems: true, setStockLevels: false } }),
+    );
+    try {
+      const renamed = await asBob('updateItem', {
+        id,
+        expectedVersion: 1,
+        changes: { name: 'Renamed by Bob', description: 'Shelf 3' },
+      });
+      expect(renamed.status).toBe(200);
+      expect(itemDocSchema.parse(await read(`${A}/items/${id}`))).toMatchObject({
+        name: 'Renamed by Bob',
+        updatedBy: actors.bob.uid,
+        version: 2,
+      });
+      for (const changes of [{ precision: 3 }, { unit: { label: 'kg' } }]) {
+        expect(codeOf(await asBob('updateItem', { id, expectedVersion: 2, changes }))).toBe(
+          'PERMISSION_DENIED',
+        );
+      }
+      expect(
+        codeOf(await asBob('updateItem', { id, expectedVersion: 2, changes: { minQuantity: 3 } })),
+      ).toBe('STOCK_LEVELS_MANAGERS_ONLY');
+      expect(itemDocSchema.parse(await read(`${A}/items/${id}`)).version).toBe(2);
+      for (const name of ['archiveItem', 'restoreItem']) {
+        expect(codeOf(await asBob(name, { id }))).toBe('PERMISSION_DENIED');
+      }
+    } finally {
+      await asAdmin(env, (db) => updateDoc(doc(db, A), { 'settings.employees': deleteField() }));
+    }
   });
 
   it('a unit added through "Other" is audited with who added it', async () => {

@@ -11,8 +11,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 
 import { db } from '../../../core/admin';
 import { writeAudit } from '../../../core/audit';
-import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
-import { reverifyEntitlementInTransaction } from '../../../core/entitlement';
+import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
 import { companyCollection } from '../../../core/repo';
 import { activeMemberMirrors, readCompany, updateCompanyDoc } from '../repo/company-profile-repo';
@@ -48,8 +47,7 @@ export async function setCompanyStatus(
   deps: CompanyLifecycleDeps = defaultDeps,
 ): Promise<CompanyLifecycleResult> {
   return db().runTransaction(async (tx) => {
-    await reverifyInTransaction(tx, context);
-    await reverifyEntitlementInTransaction(tx, context, 'lifecycle', deps.clock);
+    await reverifyAccessInTransaction(tx, context, 'lifecycle', deps.clock);
     const [snapshot, subscription] = await Promise.all([
       readCompany(tx, context),
       tx.get(companyCollection(context, 'billing').doc('subscription')),

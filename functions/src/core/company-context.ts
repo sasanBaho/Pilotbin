@@ -1,23 +1,30 @@
 import {
-  hasCapability,
   isCompanyId,
+  isSwitchableCapability,
   isMemberRole,
+  mayHoldCapability,
   uidSchema,
   type Capability,
   type CompanyId,
+  type EmployeeSwitches,
   type MemberRole,
+  type OperationClass,
+  type Clock,
 } from '@pilotbin/shared';
 import type { DocumentReference, DocumentSnapshot, Transaction } from 'firebase-admin/firestore';
 
 import { db } from './admin';
 import type { AuthContext } from './callable';
+import { checkCompanyAccess } from './entitlement';
 import { AppError } from './errors';
 
 declare const verified: unique symbol;
 
 /**
  * Proof that the caller is an active member of `companyId` with `capability` (SECURITY §3.1
- * step 4–5). Only `withCompanyContext` creates one; tenant repositories and the audit writer
+ * step 4–5). For a switchable capability (D-135) the membership check alone is provisional: the
+ * entitlement step applies the company's switch as soon as it reads the company document, and
+ * every callable runs it. Only `withCompanyContext` creates one; tenant repositories and the audit writer
  * accept nothing else, so no code path reaches companies/{id} with an unchecked ID (§3.2).
  */
 export interface CompanyContext {
@@ -46,7 +53,9 @@ export function decideAccess(member: unknown, uid: string, capability: Capabilit
   if (data['status'] !== 'active') return { ok: false, reason: 'not_active' };
   if (data['uid'] !== uid) return { ok: false, reason: 'uid_mismatch' };
   const role = data['role'];
-  if (!isMemberRole(role) || !hasCapability(role, capability)) {
+  // A switchable capability passes here provisionally; its switch is decided with the company
+  // document (checkCompanyAccess, D-135).
+  if (!isMemberRole(role) || !mayHoldCapability(role, capability)) {
     return { ok: false, reason: 'role' };
   }
   const displayName = typeof data['displayName'] === 'string' ? data['displayName'] : null;
@@ -149,12 +158,21 @@ export function contextForInvitee(
 
 /**
  * Re-checks membership inside a write transaction, so a member removed or demoted after the
- * pipeline check cannot complete the write (the transaction retries if the doc changes).
+ * pipeline check cannot complete the write (the transaction retries if the doc changes). Role
+ * only: a switchable capability (D-135) is refused with INTERNAL, because its switch would go
+ * unchecked; services use `reverifyAccessInTransaction`.
  */
 export async function reverifyInTransaction(
   tx: Transaction,
   context: CompanyContext,
 ): Promise<void> {
+  if (isSwitchableCapability(context.capability)) {
+    throw new AppError('INTERNAL', 'switchable_needs_access_check');
+  }
+  await reverifyRole(tx, context);
+}
+
+async function reverifyRole(tx: Transaction, context: CompanyContext): Promise<void> {
   const decision = await decide(
     (ref) => tx.get(ref),
     context.companyId,
@@ -163,4 +181,36 @@ export async function reverifyInTransaction(
   );
   if (!decision.ok) throw new AppError('PERMISSION_DENIED', decision.reason);
   if (decision.role !== context.role) throw new AppError('PERMISSION_DENIED', 'role_changed');
+}
+
+/**
+ * The transaction's whole access re-check (D-135), the one write services use: membership and
+ * role (the member document), then for every class but `account` the company's switch and access
+ * mode (the company document and billing/subscription), all read through `tx` so a change to any
+ * of them makes the transaction retry. Returns the company's employee switches for checks inside
+ * the operation (stock levels, the fields an employee may edit); `null` for `account` operations,
+ * which never hold a switchable capability.
+ */
+export async function reverifyAccessInTransaction(
+  tx: Transaction,
+  context: CompanyContext,
+  operationClass: 'account',
+): Promise<null>;
+export async function reverifyAccessInTransaction(
+  tx: Transaction,
+  context: CompanyContext,
+  operationClass: Exclude<OperationClass, 'account'>,
+  clock?: Clock,
+): Promise<EmployeeSwitches>;
+export async function reverifyAccessInTransaction(
+  tx: Transaction,
+  context: CompanyContext,
+  operationClass: OperationClass,
+  clock?: Clock,
+): Promise<EmployeeSwitches | null> {
+  await reverifyRole(tx, context);
+  return checkCompanyAccess(context, operationClass, {
+    read: (ref) => tx.get(ref),
+    ...(clock === undefined ? {} : { clock }),
+  });
 }

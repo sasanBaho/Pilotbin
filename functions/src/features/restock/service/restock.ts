@@ -35,9 +35,8 @@ import type { z } from 'zod';
 
 import { writeAudit } from '../../../core/audit';
 import { db } from '../../../core/admin';
-import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
+import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
 import { deriveRequestDocId } from '../../../core/derived-id';
-import { reverifyEntitlementInTransaction } from '../../../core/entitlement';
 import { AppError } from '../../../core/errors';
 import { consumeCounter, readCounter, readRateLimitsInTransaction } from '../../../core/rate-limit';
 import { CONTENDED_MAX_ATTEMPTS } from '../../../core/transactions';
@@ -85,8 +84,7 @@ export function dedupeKey(prefix: string, id: string): string {
 }
 
 export async function reverify(tx: Transaction, context: CompanyContext, deps: RestockDeps) {
-  await reverifyInTransaction(tx, context);
-  await reverifyEntitlementInTransaction(tx, context, 'write', deps.clock);
+  await reverifyAccessInTransaction(tx, context, 'write', deps.clock);
 }
 
 function parseRequest(data: unknown): PurchaseRequestDoc {

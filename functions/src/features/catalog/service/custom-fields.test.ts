@@ -208,6 +208,57 @@ describe('createCustomField', () => {
   });
 });
 
+describe('an employee adding a field (D-131, D-134, D-135)', () => {
+  const bob = {
+    companyId: CID,
+    uid: 'bob',
+    role: 'employee',
+    capability: 'create_custom_fields',
+    displayName: 'Bob',
+  } as unknown as CompanyContext;
+  const asBob = (field: Record<string, unknown>) =>
+    createCustomField(bob, { companyId: CID, requestId: REQ, field } as never, SERVER_REQ, deps);
+  const setSwitches = (employees: Record<string, boolean>) => {
+    const company = store.docs.get(base) as { settings: Record<string, unknown> };
+    company.settings = { ...company.settings, employees };
+  };
+  beforeEach(() => {
+    store.docs.set(`${base}/members/bob`, {
+      uid: 'bob',
+      role: 'employee',
+      status: 'active',
+      displayName: 'Bob',
+    });
+  });
+
+  it('adds an optional field while "Add custom fields" is on (the default)', async () => {
+    const { created } = await asBob({ label: 'Colour', type: 'text', required: false });
+    expect(created).toBe(true);
+  });
+
+  it('a required field is refused, nothing written, even with the switch on (D-134)', async () => {
+    setSwitches({ addCustomFields: true });
+    await expect(asBob({ label: 'Colour', type: 'text', required: true })).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+    });
+    expect(store.committed).toEqual([]);
+  });
+
+  it('with the switch off, any field is refused, nothing written', async () => {
+    setSwitches({ addCustomFields: false });
+    await expect(asBob({ label: 'Colour', type: 'text', required: false })).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+    });
+    expect(store.committed).toEqual([]);
+  });
+
+  it('a manager still makes a required field with the switch off', async () => {
+    setSwitches({ addCustomFields: false });
+    const { created } = await create({ label: 'Colour', type: 'text', required: true });
+    expect(created).toBe(true);
+  });
+});
+
 describe('updateCustomField', () => {
   it('renaming the field and an option changes only the field; items keep their values', async () => {
     expect(

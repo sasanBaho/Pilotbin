@@ -731,7 +731,7 @@ pnpm exec firebase deploy --project dev --only functions
   - `createItem`, `updateItem`, `archiveItem`, `restoreItem`;
   - `adjustStock` (D-083: used, added or counted stock; no screen uses it until 4b).
 - **Updated:** the existing 12 callables and `sweepTrials`.
-- **Who may do what (D-077):** employees may create items without stock levels (otherwise `STOCK_LEVELS_MANAGERS_ONLY`) and categories. Editing, archiving and restoring items stay with managers.
+- **Who may do what (D-077, amended by D-131 and D-135):** employees create items and categories, and set stock levels on new items while the company's "Set low-stock levels" switch is on (its default; off, `STOCK_LEVELS_MANAGERS_ONLY`). Editing items is the "Edit item details" switch (off by default); archiving and restoring stay with managers.
 - **Deletion prompt:** answer **No** to any function deletion, and tell me what it lists.
 - **List the deployed functions:**
   ```bash
@@ -797,7 +797,7 @@ pnpm dev:web:cloud
    **A cleanup that failed** is the last `FAIL` line, followed by `LEFT BEHIND company <id>` and `LEFT BEHIND account <email>` lines naming what this run left; the next run lists them (once two hours old).
 3. **Read the result:** one `PASS` or `FAIL` line per check, twenty-six from §35 on (twenty-five from §32, twenty-four from §29, twenty-three from §26, twenty-two from §23; twenty in all at first: twelve before §14, fourteen before §16, fifteen before §17, eighteen before §20, nineteen before §21: line 18 is new there).
    1. **Setup:** App Check token, three accounts, two companies, an employee by invite.
-   2. **Create:** a manager and an employee create items. Stock levels from an employee are refused with `STOCK_LEVELS_MANAGERS_ONLY`, and nothing is written.
+   2. **Create:** a manager and an employee create items; the employee's stock levels are stored while "Set low-stock levels" is at its default (on). The check then turns that switch off on its own throwaway company: the employee's levels are refused with `STOCK_LEVELS_MANAGERS_ONLY` and nothing is written; the switch is removed again (D-131, D-135).
    3. **SKU clash:** a live SKU is `SKU_TAKEN`, and an archived one `SKU_TAKEN_ARCHIVED`, in any case.
    4. **List queries, as the employee:**
       - name, lowest-quantity and recently-updated sorts;
@@ -2256,3 +2256,52 @@ Use a test company with two or three low items, one with a supplier, and an empl
 ### 47.2 Then tell me
 
 Anything from 47.1 that looked wrong.
+
+## 48. Employee permission switches, slice 1: the server and the shared reader (D-135, D-134)
+
+Functions and web, **both, before slice 2**. Slice 1 adds the optional `settings.employees` to the company document's schema (strict on both sides) and nothing that writes it. Slice 2 adds the writer, and a running version that doesn't know the field would fail on the first company where a manager saves a switch. **No rules, indexes or config** (`git diff --stat main -- firebase/` is empty). This is also D-131's first deploy (its functions were never deployed, §16 Q13 of the design note).
+
+### 48.1 Functions
+
+```bash
+pnpm build:functions
+pnpm exec firebase deploy --project dev --only functions
+```
+- **No new or deleted callables.** Every function is redeployed.
+- **Changed behaviour:**
+  - `updateItem` now needs `edit_item_details` (managers; employees only with "Edit item details" on, off by default);
+  - `createItem` and `createCustomField` check the switches;
+  - `createCustomField` refuses `required: true` from an employee (D-134);
+  - `receiveItem` checks its switch.
+  With nothing stored, every company behaves as it did before, plus D-131 (employees set stock levels on new items and add optional custom fields).
+- **Deletion prompt:** answer **No**, and tell me what it lists.
+- **List them:** `pnpm exec firebase functions:list --project dev` should show the same functions as before, all in `northamerica-northeast2`.
+
+### 48.2 The web app
+
+Restart `pnpm dev:web:cloud` on the new tree (§3) right after 48.1. Nothing on screen changes for managers. An employee's Add item shows Minimum, Reorder up to and "Add custom field" (D-131).
+
+### 48.3 The items check
+
+`pnpm --filter @pilotbin/functions build:operator`, then, with `apps/web/.env.cloud.local` sourced and `APP_CHECK_DEBUG_TOKEN` set (§9):
+
+```bash
+node scripts/operator/dist/cloud-check-items.mjs --project pilotbin-dev
+```
+
+Line 2 (**Create**) changed:
+- the employee's stock levels are now **stored**;
+- the check then turns "Set low-stock levels" off on its own throwaway company, the employee's levels are refused with `STOCK_LEVELS_MANAGERS_ONLY`, and the switch is removed again.
+
+Every line should be `PASS`.
+
+### 48.4 By hand, on a phone
+
+1. **As an employee,** Add item shows Minimum and Reorder up to; save an item with a minimum: it keeps it.
+2. **Add custom field** from Add item works for the employee (an optional field). There is no way to make it required there.
+3. **As an employee,** the item page has no Edit, as before.
+4. **As a manager,** nothing has changed.
+
+### 48.5 Then tell me
+
+The items check's output, the functions list, and anything from 48.4 that looked wrong.

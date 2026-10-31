@@ -24,7 +24,18 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('../queries/use-item-form-data', () => ({
   useItemFormData: () => ({
-    data: { state: 'ready', units: [{ label: 'each', precision: 0 }], fields: [] },
+    data: {
+      state: 'ready',
+      switches: {
+        addItems: true,
+        editItems: false,
+        setStockLevels: true,
+        addCustomFields: true,
+        receiveDeliveries: true,
+      },
+      units: [{ label: 'each', precision: 0 }],
+      fields: [],
+    },
     reload: vi.fn(),
   }),
 }));

@@ -11,8 +11,7 @@ import type { z } from 'zod';
 
 import { db } from '../../../core/admin';
 import { writeAudit } from '../../../core/audit';
-import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
-import { reverifyEntitlementInTransaction } from '../../../core/entitlement';
+import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
 import { activeMemberMirrors, readCompany, updateCompanyDoc } from '../repo/company-profile-repo';
 
@@ -54,8 +53,7 @@ export async function updateCompany(
   deps: UpdateCompanyDeps = defaultDeps,
 ): Promise<UpdateCompanyResult> {
   return db().runTransaction(async (tx) => {
-    await reverifyInTransaction(tx, context);
-    await reverifyEntitlementInTransaction(tx, context, 'write', deps.clock);
+    await reverifyAccessInTransaction(tx, context, 'write', deps.clock);
     const snapshot = await readCompany(tx, context);
     const parsed = companyDocSchema.safeParse(snapshot.exists ? snapshot.data() : undefined);
     if (!parsed.success) throw new AppError('INTERNAL', 'company_unreadable');

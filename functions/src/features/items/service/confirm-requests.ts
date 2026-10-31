@@ -27,9 +27,8 @@ import type { z } from 'zod';
 
 import { db } from '../../../core/admin';
 import { writeAudit } from '../../../core/audit';
-import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
+import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
 import { deriveRequestDocId } from '../../../core/derived-id';
-import { reverifyEntitlementInTransaction } from '../../../core/entitlement';
 import { AppError } from '../../../core/errors';
 import { companyCollection } from '../../../core/repo';
 import { CONTENDED_MAX_ATTEMPTS } from '../../../core/transactions';
@@ -158,8 +157,7 @@ export async function sendConfirmRequest(
   const id = confirmRequestIdFor(context, input.requestId);
   return db().runTransaction(
     async (tx) => {
-      await reverifyInTransaction(tx, context);
-      await reverifyEntitlementInTransaction(tx, context, 'write', deps.clock);
+      await reverifyAccessInTransaction(tx, context, 'write', deps.clock);
 
       const earlier = await tx.get(confirmRequestRef(context, id));
       if (earlier.exists) {
@@ -264,8 +262,7 @@ export async function cancelConfirmRequest(
   const id = input.confirmRequestId;
   return db().runTransaction(
     async (tx) => {
-      await reverifyInTransaction(tx, context);
-      await reverifyEntitlementInTransaction(tx, context, 'write', deps.clock);
+      await reverifyAccessInTransaction(tx, context, 'write', deps.clock);
 
       const snapshot = await tx.get(confirmRequestRef(context, id));
       if (!snapshot.exists) throw new AppError('ENTRY_NOT_FOUND');

@@ -10,7 +10,7 @@ import type { z } from 'zod';
 
 import { db } from '../../../core/admin';
 import { writeAudit } from '../../../core/audit';
-import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
+import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
 import { readUsageInTransaction, writeUsage } from '../../../core/usage';
 import { inviteRef } from '../repo/members-repo';
@@ -36,7 +36,7 @@ export async function revokeInvite(
   deps: RevokeInviteDeps = defaultDeps,
 ): Promise<RevokeInviteResult> {
   return db().runTransaction(async (tx) => {
-    await reverifyInTransaction(tx, context);
+    await reverifyAccessInTransaction(tx, context, 'account');
     const snapshot = await tx.get(inviteRef(context, input.inviteId));
     if (!snapshot.exists) return { revoked: false };
     const parsed = inviteDocSchema.safeParse(snapshot.data());

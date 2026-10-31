@@ -31,6 +31,13 @@ vi.mock('../queries/use-item-form-data', () => ({
   useItemFormData: () => ({
     data: {
       state: 'ready',
+      switches: {
+        addItems: true,
+        editItems: false,
+        setStockLevels: true,
+        addCustomFields: true,
+        receiveDeliveries: true,
+      },
       units: [
         { label: 'each', precision: 0 },
         { label: 'litre', precision: 2 },

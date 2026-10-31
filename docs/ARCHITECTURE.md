@@ -228,6 +228,8 @@ Implemented as `resolveAccessMode` and enforced by the callable wrapper for ever
 | `account` | leave company (managers, D-102), profile, delete own account | ✅ | ✅ | ✅ |
 | `lifecycle` | deactivate and reactivate the company (D-120) | ✅ | ✅ | ❌ |
 
+**Employee switches (D-135):** five capabilities (`create_items`, `edit_item_details`, `configure_stock_levels`, `create_custom_fields`, `receive_items`) are an employee's only while the company's switch (`settings.employees`, defaults in `EMPLOYEE_SWITCH_DEFAULTS`) is on; managers always hold them. The membership check passes an employee provisionally; the entitlement step, which already reads the company document, decides the switch (`resolveCapability`) before the access mode, so a switch that is off is the same `PERMISSION_DENIED` as any role denial, at no extra read. Write services re-check membership, switch and access mode together in their transaction (`reverifyAccessInTransaction`). `account` operations never hold a switchable capability.
+
 Every trusted function declares its class; the wrapper resolves entitlement from Firestore (never from request data) and returns `failed-precondition` with a machine-readable code (`ENTITLEMENT_READ_ONLY`, `PLAN_LIMIT_EXCEEDED`, …). Plan limits (`maxItems`, `maxMembers`, `maxImportRows`, `maxStorageMb`) are checked in the same operation using transactional usage counters.
 
 ### 7.4 Future Stripe flow (not built now)
@@ -312,12 +314,12 @@ Class = entitlement class (§7.3). Role = minimum company role.
 | `deactivateCompany` / `reactivateCompany` | lifecycle (D-120) | manager (`deactivate_company`) | idempotent by state; mirrors, audit and event in one transaction; refused while suspended |
 | `updateMemberRole` / `removeMember` / `leaveCompany` | write / account (D-067) / account | manager / manager / manager, self (D-102) | last-manager rule; recent sign-in for role changes and removal (D-064) |
 | `updateCompanySettings` | write | manager | audited |
-| `createItem` / `updateItem` / `archiveItem` / `restoreItem` | write | any member creates (no stock levels, D-077); manager edits, archives, restores | SKU uniqueness, plan limits (`itemCount`, active only); initial movement; "Other" units; unit change confirmed after recorded stock (D-075) |
+| `createItem` / `updateItem` / `archiveItem` / `restoreItem` | write | managers; employees create while "Add items" is on and set stock levels while "Set low-stock levels" is on (both on by default), and edit details (never the unit or decimals) while "Edit item details" is on (off by default) (D-077, D-131, D-135); archive and restore: managers only | SKU uniqueness, plan limits (`itemCount`, active only); initial movement; "Other" units; unit change confirmed after recorded stock (D-075) |
 | `createUploadIntent` | write | any member, item photos (D-094); manager, imports (later) | pre-authorizes one bounded upload of two files, photo and thumbnail (SECURITY §6.2); per-user hourly limit |
 | `attachItemPhoto` | write | any member, their own upload (D-094) | checks and strips the staged JPEGs, stores them with download tokens, sets the item's photo (no `version` bump); deletes replaced files after the commit |
 | `removeItemPhoto` | write | any member (D-094) | clears the item's photo and deletes both files |
 | `createReferenceEntry` / `updateReferenceEntry` / `archiveReferenceEntry` / `restoreReferenceEntry` | write | any member for a new category (D-077); manager otherwise | one set for categories, suppliers and locations (`kind`); name uniqueness via guards; idempotent create; at most 500 per kind (D-072, D-073) |
-| `createCustomField` / `updateCustomField` / `archiveCustomField` / `restoreCustomField` | write | manager | type fixed; options archived, never removed; 25 active, 100 in all; never writes items (D-072, D-074) |
+| `createCustomField` / `updateCustomField` / `archiveCustomField` / `restoreCustomField` | write | create: managers, and employees while "Add custom fields" is on (on by default), never a required field (D-131, D-134, D-135); update, archive, restore: managers | type fixed; options archived, never removed; 25 active, 100 in all; never writes items (D-072, D-074) |
 | `adjustStock` | write | any member | delta or set; optional note on the movement only (D-086) |
 | `correctMovement` | write | manager | creates compensating movement |
 | `sendConfirmRequest` / `cancelConfirmRequest` | write / write | manager (`request_confirmations`) | "please confirm quantity" (D-093, D-109): at most 200 items and 20 open requests; one open request per item; never touch an item's `updatedAt` or `version`. Answers come through `adjustStock`; archiving takes an item out |

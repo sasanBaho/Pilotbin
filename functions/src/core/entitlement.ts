@@ -1,13 +1,17 @@
 import {
   classAllowed,
   companyDocSchema,
+  employeeSwitches,
+  isSwitchableCapability,
+  resolveCapability,
   resolveCompanyAccess,
   subscriptionDocSchema,
   systemClock,
   type Clock,
+  type EmployeeSwitches,
   type OperationClass,
 } from '@pilotbin/shared';
-import type { DocumentReference, DocumentSnapshot, Transaction } from 'firebase-admin/firestore';
+import type { DocumentReference, DocumentSnapshot } from 'firebase-admin/firestore';
 
 import type { CompanyContext } from './company-context';
 import { AppError } from './errors';
@@ -21,13 +25,25 @@ type ReadDoc = (ref: DocumentReference) => Promise<DocumentSnapshot>;
  * companies/{cid}/billing/subscription, at the current time — never from the request or the
  * company's `accessMode` hint. `account` operations run in every mode. A missing or malformed
  * company or subscription fails closed (INTERNAL; the reason is logged only).
+ *
+ * **Employee switches (D-135):** the company document read here also holds the company's switches,
+ * so a switchable capability is decided here, with no extra read: an employee whose switch is off
+ * gets PERMISSION_DENIED, the same as any role denial (the reason is logged only). Permission is
+ * decided before the access mode, as the membership check always was. `account` operations skip
+ * these reads, so they may never hold a switchable capability (INTERNAL; a manifest test guards
+ * it). Returns the switches for the operation's own checks; `null` for `account`.
  */
-export async function assertEntitlement(
+export async function checkCompanyAccess(
   context: CompanyContext,
   operationClass: OperationClass,
   options: { read?: ReadDoc; clock?: Clock } = {},
-): Promise<void> {
-  if (operationClass === 'account') return;
+): Promise<EmployeeSwitches | null> {
+  if (operationClass === 'account') {
+    if (isSwitchableCapability(context.capability)) {
+      throw new AppError('INTERNAL', 'switchable_account_operation');
+    }
+    return null;
+  }
   const read = options.read ?? ((ref: DocumentReference) => ref.get());
   const [snapshot, companySnapshot] = await Promise.all([
     read(companyCollection(context, 'billing').doc('subscription')),
@@ -39,6 +55,13 @@ export async function assertEntitlement(
     companySnapshot.exists ? companySnapshot.data() : undefined,
   );
   if (!company.success) throw new AppError('INTERNAL', 'company_unavailable');
+  const switches = employeeSwitches(company.data.settings);
+  if (
+    isSwitchableCapability(context.capability) &&
+    !resolveCapability(context.role, context.capability, switches)
+  ) {
+    throw new AppError('PERMISSION_DENIED', 'switch_off');
+  }
   const sub = parsed.data;
   const { mode } = resolveCompanyAccess(
     company.data.status,
@@ -56,17 +79,14 @@ export async function assertEntitlement(
       `access_${mode}`,
     );
   }
+  return switches;
 }
 
-/** The same check inside a write transaction, so a trial ending mid-request cannot slip through. */
-export function reverifyEntitlementInTransaction(
-  tx: Transaction,
+/** The pipeline's entitlement step: `checkCompanyAccess`, switches included. */
+export async function assertEntitlement(
   context: CompanyContext,
   operationClass: OperationClass,
-  clock?: Clock,
+  options: { read?: ReadDoc; clock?: Clock } = {},
 ): Promise<void> {
-  return assertEntitlement(context, operationClass, {
-    read: (ref) => tx.get(ref),
-    ...(clock === undefined ? {} : { clock }),
-  });
+  await checkCompanyAccess(context, operationClass, options);
 }

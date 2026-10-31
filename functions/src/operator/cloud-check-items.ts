@@ -51,7 +51,7 @@ import {
 } from '@pilotbin/shared';
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 
 import {
   countDetail,
@@ -120,7 +120,8 @@ const INTEGRITY_WAIT_MS = 8 * 60 * 1000;
 /** The checks, in the order they run; each prints exactly one PASS or FAIL line. */
 export const CHECKS = {
   setup: 'setup: App Check token, three accounts, two companies, an employee by invite',
-  create: 'a manager and an employee create items; stock levels from an employee are refused',
+  create:
+    'a manager and an employee create items; an employee sets stock levels until the company turns that off',
   sku: 'SKU clash: a live SKU is SKU_TAKEN, an archived one SKU_TAKEN_ARCHIVED, in any case',
   lists:
     'list queries as the employee: name, quantity and updated sorts, a facet, low stock, archived, a search with both branches',
@@ -419,15 +420,24 @@ async function main(): Promise<void> {
         const result = await created(users.manager, name, extra);
         if (result !== true) return result;
       }
-      const refused = await createItem(users.employee, 'Cleaning swabs', {
+      // Employees set levels while "Set low-stock levels" is on, its default (D-131, D-135)...
+      const result = await created(users.employee, 'Cleaning swabs', {
         quantity: 5,
         minQuantity: 1,
       });
+      if (result !== true) return result;
+      // ...and are refused once it is off. No writer exists before slice 2 of D-135, so the
+      // check sets the switch on its own throwaway company, and removes it straight after.
+      const company = jobCompanyDoc(companies.a as CompanyId);
+      await company.update({ 'settings.employees': { setStockLevels: false } });
+      const refused = await createItem(users.employee, 'Cleaning rags', {
+        quantity: 2,
+        minQuantity: 1,
+      });
+      await company.update({ 'settings.employees': FieldValue.delete() });
       if (refused.body.error?.message !== 'STOCK_LEVELS_MANAGERS_ONLY') {
         return refused.status === 200 ? fixedDetail('writes-allowed') : responseDetail(refused);
       }
-      const result = await created(users.employee, 'Cleaning swabs', { quantity: 5 });
-      if (result !== true) return result;
       const docs = (await jobCompanyCollection(companies.a as CompanyId, 'items').get()).docs;
       if (docs.length !== 4) return countDetail('items', docs.length);
       const byName = new Map(docs.map((d) => [d.get('name') as string, d]));
@@ -435,8 +445,7 @@ async function main(): Promise<void> {
       const ok =
         swabs !== undefined &&
         swabs.get('createdBy') === users.employee.uid &&
-        swabs.get('minQuantity') === null &&
-        swabs.get('reorderTarget') === undefined &&
+        swabs.get('minQuantity') === 1 &&
         byName.get('Alpha primer')?.get('createdBy') === users.manager.uid &&
         byName.get('Alpha primer')?.get('lowStock') === false &&
         byName.get('Beta brush')?.get('lowStock') === true;

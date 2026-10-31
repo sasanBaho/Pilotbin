@@ -12,8 +12,7 @@ import type { z } from 'zod';
 import { db } from '../../../core/admin';
 import { writeAudit } from '../../../core/audit';
 import type { AuthContext } from '../../../core/callable';
-import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
-import { reverifyEntitlementInTransaction } from '../../../core/entitlement';
+import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
 import { readPlatformConfigInTransaction } from '../../../core/platform-config';
 import { assertRecentSignIn } from '../../../core/recent-sign-in';
@@ -41,8 +40,7 @@ export async function updateMemberRole(
   deps: MembershipDeps = defaultDeps,
 ): Promise<MemberChangeResult> {
   return db().runTransaction(async (tx) => {
-    await reverifyInTransaction(tx, context);
-    await reverifyEntitlementInTransaction(tx, context, 'write', deps.clock);
+    await reverifyAccessInTransaction(tx, context, 'write', deps.clock);
     const nowMs = deps.clock.now().getTime();
     const config = await readPlatformConfigInTransaction(tx);
     assertRecentSignIn(auth.authTime, nowMs, config.recentSignInMinutes);
@@ -82,7 +80,7 @@ export async function removeMember(
 ): Promise<MemberChangeResult> {
   if (input.uid === context.uid) throw new AppError('INVALID_INPUT', 'remove_self');
   return db().runTransaction(async (tx) => {
-    await reverifyInTransaction(tx, context);
+    await reverifyAccessInTransaction(tx, context, 'account');
     const nowMs = deps.clock.now().getTime();
     const config = await readPlatformConfigInTransaction(tx);
     assertRecentSignIn(auth.authTime, nowMs, config.recentSignInMinutes);
@@ -121,7 +119,7 @@ export async function leaveCompany(
   deps: MembershipDeps = defaultDeps,
 ): Promise<LeaveCompanyResult> {
   return db().runTransaction(async (tx) => {
-    await reverifyInTransaction(tx, context);
+    await reverifyAccessInTransaction(tx, context, 'account');
     const self = await readTargetMember(tx, context, context.uid);
     if (self.data.role === 'manager') await assertNotLastManager(tx, context);
     const usage = await readUsageInTransaction(tx, context);

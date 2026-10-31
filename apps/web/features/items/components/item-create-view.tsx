@@ -1,6 +1,6 @@
 'use client';
 
-import { hasCapability, type CompanyId } from '@pilotbin/shared';
+import { employeeSwitches, resolveCapability, type CompanyId } from '@pilotbin/shared';
 import { ChevronLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -92,7 +92,9 @@ export function ItemCreateView() {
   const from = useSearchParams().get('from');
   const source = useDuplicateSource(companyId, from);
   const [copied, setCopied] = useState<{ name: string; leftOut: LeftOut[] } | null>(null);
-  const canSetLevels = hasCapability(role, 'configure_stock_levels');
+  // The company's switches (D-135); the form shows only once they are read.
+  const switches = data.state === 'ready' ? data.switches : employeeSwitches(undefined);
+  const canSetLevels = resolveCapability(role, 'configure_stock_levels', switches);
   const [draft, setDraft] = useState<ItemDraft | null>(null);
   const [errors, setErrors] = useState<ItemErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
@@ -257,8 +259,8 @@ export function ItemCreateView() {
         submitLabel="Add item"
         cancelHref={companyHref(companyId, 'items')}
         addField={
-          // Every member since D-131 (owner).
-          hasCapability(role, 'create_custom_fields')
+          // Managers, and employees while "Add custom fields" is on (D-131, D-135).
+          resolveCapability(role, 'create_custom_fields', switches)
             ? { read: addField, onEntitlementChange: refresh }
             : undefined
         }

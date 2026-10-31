@@ -3,7 +3,7 @@ import {
   companyDocSchema,
   customFieldDocSchema,
   customValuesProblems,
-  hasCapability,
+  resolveCapability,
   initialMovementId,
   isLowStock,
   itemDocSchema,
@@ -19,6 +19,7 @@ import {
   type CreateItemResult,
   type createItemInputSchema,
   type CustomValueInput,
+  type EmployeeSwitches,
   type FieldWithId,
   type ItemDoc,
   type ItemStatusResult,
@@ -36,9 +37,8 @@ import type { z } from 'zod';
 import { db } from '../../../core/admin';
 import { runContendedTransaction } from '../../../core/transactions';
 import { writeAudit } from '../../../core/audit';
-import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
+import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
 import { deriveRequestDocId } from '../../../core/derived-id';
-import { reverifyEntitlementInTransaction } from '../../../core/entitlement';
 import { AppError } from '../../../core/errors';
 import { assertWithinLimit, readPlanLimitsInTransaction } from '../../../core/plan-limits';
 import { reserveUnique } from '../../../core/uniqueness';
@@ -62,10 +62,27 @@ export interface ItemDeps {
 const defaultDeps: ItemDeps = { clock: systemClock, writeAudit };
 const noop = () => undefined;
 
-async function reverify(tx: Transaction, context: CompanyContext, deps: ItemDeps) {
-  await reverifyInTransaction(tx, context);
-  await reverifyEntitlementInTransaction(tx, context, 'write', deps.clock);
+/** The access re-check (D-135); returns the company's employee switches. */
+function reverify(tx: Transaction, context: CompanyContext, deps: ItemDeps) {
+  return reverifyAccessInTransaction(tx, context, 'write', deps.clock);
 }
+
+/**
+ * What an employee may change with "Edit item details" on (D-135 §3): details, and the stock
+ * levels only while "Set low-stock levels" is on too. Never the unit or decimals (FR-INV-09);
+ * the quantity is never changed here at all.
+ */
+const EMPLOYEE_DETAIL_FIELDS: ReadonlySet<string> = new Set([
+  'name',
+  'sku',
+  'description',
+  'orderLink',
+  'categoryId',
+  'supplierId',
+  'locationId',
+  'custom',
+]);
+const LEVEL_FIELDS: ReadonlySet<string> = new Set(['minQuantity', 'reorderTarget']);
 
 const nameOf = (context: CompanyContext) => (context.displayName ?? '').slice(0, 80);
 
@@ -199,17 +216,18 @@ export async function createItem(
 ): Promise<CreateItemResult> {
   const id = deriveRequestDocId(context, 'item', input.requestId);
   const item = input.item;
-  // Stock levels need configure_stock_levels (every member since D-131; managers in D-077).
-  // Refused, not ignored, so a form never believes a level was saved.
-  if (
-    !hasCapability(context.role, 'configure_stock_levels') &&
-    (item.minQuantity !== null || item.reorderTarget !== undefined)
-  ) {
-    throw new AppError('STOCK_LEVELS_MANAGERS_ONLY');
-  }
   return runContendedTransaction(async (tx) => {
-    await reverify(tx, context, deps);
+    const switches = await reverify(tx, context, deps);
     if ((await tx.get(itemRef(context, id))).exists) return { id, created: false };
+    // Stock levels need configure_stock_levels: managers, and employees while "Set low-stock
+    // levels" is on (D-131, D-135). Refused, not ignored, so a form never believes a level was
+    // saved.
+    if (
+      !resolveCapability(context.role, 'configure_stock_levels', switches) &&
+      (item.minQuantity !== null || item.reorderTarget !== undefined)
+    ) {
+      throw new AppError('STOCK_LEVELS_MANAGERS_ONLY');
+    }
     const limits = await readPlanLimitsInTransaction(tx, context);
     const usage = await readUsageInTransaction(tx, context);
     assertWithinLimit(limits, 'maxItems', usage.itemCount);
@@ -305,6 +323,27 @@ export async function createItem(
 
 // Update ----------------------------------------------------------------------------------------
 
+/**
+ * An employee's edit (D-135 §3): only detail fields, and levels with "Set low-stock levels" on.
+ * Anything else that would change refuses the whole call, as a permission denial, with nothing
+ * written. Managers may change everything here.
+ */
+function assertMayChange(
+  context: CompanyContext,
+  switches: EmployeeSwitches,
+  changed: readonly string[],
+): void {
+  if (context.role === 'manager') return;
+  for (const field of changed) {
+    if (EMPLOYEE_DETAIL_FIELDS.has(field)) continue;
+    if (LEVEL_FIELDS.has(field)) {
+      if (resolveCapability(context.role, 'configure_stock_levels', switches)) continue;
+      throw new AppError('STOCK_LEVELS_MANAGERS_ONLY');
+    }
+    throw new AppError('PERMISSION_DENIED', `employee_field_${field}`);
+  }
+}
+
 type Field = keyof UpdateInput['changes'];
 const OPTIONAL: readonly Field[] = ['sku', 'description', 'orderLink', 'reorderTarget'];
 
@@ -340,7 +379,7 @@ export async function updateItem(
 ): Promise<UpdateItemResult> {
   const { id, changes } = input;
   return db().runTransaction(async (tx) => {
-    await reverify(tx, context, deps);
+    const switches = await reverify(tx, context, deps);
     const current = await readItem(tx, context, id);
     if (current.status === 'archived') throw new AppError('ITEM_ARCHIVED');
 
@@ -381,6 +420,7 @@ export async function updateItem(
     }
     const changed = Object.keys(next);
     if (changed.length === 0) return { version: current.version, changed: false };
+    assertMayChange(context, switches, changed);
     if (current.version !== input.expectedVersion) throw new AppError('STALE_VERSION');
 
     for (const kind of ['category', 'supplier', 'location'] as const) {

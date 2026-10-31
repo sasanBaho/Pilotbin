@@ -2035,6 +2035,15 @@ The owner chose Option B: a few company-wide switches, which only managers see a
 - **When:** the switch is applied after the company document is read in the pipeline, and again in every write transaction (`reverifyAccessInTransaction`).
 - **Reads, errors and rules:** no extra reads; a switch that's off is the same `PERMISSION_DENIED`; rules unchanged.
 
+- **Slice 1 built (server and the shared reader), not deployed:**
+  - **Shared:** `settings.employees` (optional; nothing writes it yet), `EMPLOYEE_SWITCH_DEFAULTS`, `employeeSwitches()`, `resolveCapability`, the matrix's switchable entries and the new `edit_item_details`, `hasCapability` typed to non-switchable capabilities, and the frozen `NEVER_SWITCHABLE` list.
+  - **The pipeline:** an employee passes the membership check provisionally (`mayHoldCapability`), and `checkCompanyAccess` (the entitlement step) decides the switch from the company document it already reads, before the access mode.
+  - **Transactions:** every write service now re-checks through `reverifyAccessInTransaction` (14 services). Plain `reverifyInTransaction` refuses a switchable capability.
+  - **The four switched callables:** `createItem` (levels by switch), `updateItem` (now `edit_item_details`; an employee changes details only, levels only with the levels switch, never the unit or decimals), `createCustomField` (D-134), `receiveItem`.
+  - **The item form** reads the switches. `cloud-check-items` expects an employee's levels to be stored, and refused once the switch is off. The stale ARCHITECTURE and runbook lines are fixed; DATABASE_SCHEMA §3.3 has the field.
+  - **Mutation checks:** 25 of 25 caught, none survived. They covered a switch ignored in each of the four callables; each default flipped; `manage_catalog` made switchable, `manage_settings` given to employees, or `archiveItem` moved to a switchable capability; `required: true` allowed; unit or decimals allowed, or levels without their switch (edit and create); the transaction re-check skipping the switch (three ways); a manager limited; the denial given its own code; missing switches read as all off; the web showing levels or Add custom field with the switch off; and the membership check granting everything.
+  - **Firestore and Storage rules, and the indexes, are unchanged.**
+
 **Owner's answers:** all 14 recommendations in the note's §16 accepted as written (switch 4 On; D-131 assumed not deployed, so slice 1 is its first deploy). There are no config changes at all, and no rate-limit key for `createCustomField`. Slices: 1 server and shared reader; 2 writer and Settings; 3 employee screens; 4 E2E and docs, about 9.5 days.
 
 ### D-134 — Required custom fields stay manager-only, enforced on the server (owner, 2026-10-31)
@@ -2210,6 +2219,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.
 - **2026-10-29 — D-126 added:** Restock slice 3, the report screens (web only).
+- **2026-10-31 — D-135 slice 1 built:** employee switches on the server and the shared reader; D-134's server check; no rules, indexes or config change.
 - **2026-10-31 — D-134 and D-135 added; D-131 to be replaced by switches with the same defaults:** required custom fields stay manager-only on the server; company-wide employee permission switches (Option B) approved.
 - **2026-10-31 — D-133 added; D-009's parser choice amended:** the Phase 7 import design approved, with the owner's answers; the parser dependencies wait for their report and the owner's yes.
 - **2026-10-30 — D-132 added; D-079 amended:** the Items page in the Graphite & tangerine style (one toolbar, the sort as a select, one list card with a stock bar).

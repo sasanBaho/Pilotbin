@@ -661,6 +661,138 @@ describe('employees create items (D-077)', () => {
   });
 });
 
+describe('employee switches (D-135)', () => {
+  const employee = (capability: string) =>
+    ({
+      companyId: CID,
+      uid: 'bob',
+      role: 'employee',
+      capability,
+      displayName: 'Bob Employee',
+    }) as unknown as CompanyContext;
+  const setSwitches = (employees: Record<string, boolean>) => {
+    const company = store.docs.get(base) as { settings: Record<string, unknown> };
+    company.settings = { ...company.settings, employees };
+  };
+  const asBobCreate = (extra: Record<string, unknown>) =>
+    createItem(
+      employee('create_items'),
+      { companyId: CID, requestId: REQ, item: newItem(extra) },
+      SERVER_REQ,
+      deps,
+    );
+  const asBobUpdate = (id: string, changes: Record<string, unknown>, expectedVersion = 1) =>
+    updateItem(
+      employee('edit_item_details'),
+      { companyId: CID, id, expectedVersion, changes },
+      SERVER_REQ,
+      deps,
+    );
+
+  beforeEach(() => {
+    store.docs.set(`${base}/members/bob`, {
+      uid: 'bob',
+      role: 'employee',
+      status: 'active',
+      displayName: 'Bob Employee',
+    });
+  });
+
+  describe('createItem', () => {
+    it('"Add items" off: refused, nothing written', async () => {
+      setSwitches({ addItems: false });
+      expect(await code(asBobCreate({ minQuantity: null }))).toBe('PERMISSION_DENIED');
+      expect(store.committed).toEqual([]);
+    });
+
+    it('"Set low-stock levels" off: levels refused, nothing written; without levels it saves', async () => {
+      setSwitches({ setStockLevels: false });
+      expect(await code(asBobCreate({ minQuantity: 4 }))).toBe('STOCK_LEVELS_MANAGERS_ONLY');
+      expect(await code(asBobCreate({ minQuantity: null, reorderTarget: 9 }))).toBe(
+        'STOCK_LEVELS_MANAGERS_ONLY',
+      );
+      expect(store.committed).toEqual([]);
+      const { created } = await asBobCreate({ minQuantity: null });
+      expect(created).toBe(true);
+    });
+
+    it('a manager sets levels with every switch off', async () => {
+      setSwitches({ addItems: false, setStockLevels: false });
+      const { id } = await create({ minQuantity: 4 });
+      expect(item(id)).toMatchObject({ minQuantity: 4 });
+    });
+  });
+
+  describe('updateItem: "Edit item details"', () => {
+    let id: string;
+    beforeEach(async () => {
+      ({ id } = await create({ sku: 'PR-100' }));
+      store.committed.length = 0;
+    });
+
+    it('off by default: an employee is refused, nothing written', async () => {
+      expect(await code(asBobUpdate(id, { name: 'Primer' }))).toBe('PERMISSION_DENIED');
+      expect(store.committed).toEqual([]);
+    });
+
+    it('on: details save with the version check and an audit entry naming the employee', async () => {
+      setSwitches({ editItems: true });
+      expect(
+        await asBobUpdate(id, {
+          name: 'Primer',
+          sku: 'PR-200',
+          description: 'Two coats',
+          orderLink: 'https://example.com/primer',
+          categoryId: null,
+        }),
+      ).toEqual({ version: 2, changed: true });
+      expect(item(id)).toMatchObject({
+        name: 'Primer',
+        sku: 'PR-200',
+        updatedBy: 'bob',
+        version: 2,
+      });
+      expect(audits().at(-1)).toMatchObject({ action: 'item.updated', actorUid: 'bob' });
+      expect(await code(asBobUpdate(id, { name: 'Again' }, 1))).toBe('STALE_VERSION');
+    });
+
+    it.each([
+      ['the unit', { unit: { label: 'each' } }],
+      ['the decimals', { precision: 0 }],
+    ])('on: %s is refused, the whole call, nothing written', async (_label, changes) => {
+      setSwitches({ editItems: true });
+      expect(await code(asBobUpdate(id, { name: 'Primer', ...changes }))).toBe('PERMISSION_DENIED');
+      expect(store.committed).toEqual([]);
+    });
+
+    it('levels need "Set low-stock levels" too', async () => {
+      setSwitches({ editItems: true, setStockLevels: false });
+      expect(await code(asBobUpdate(id, { minQuantity: 9 }))).toBe('STOCK_LEVELS_MANAGERS_ONLY');
+      expect(store.committed).toEqual([]);
+      setSwitches({ editItems: true, setStockLevels: true });
+      expect(await asBobUpdate(id, { minQuantity: 9, reorderTarget: 12 })).toEqual({
+        version: 2,
+        changed: true,
+      });
+    });
+
+    it('a field sent unchanged is not a change, so it is not refused', async () => {
+      setSwitches({ editItems: true });
+      expect(
+        await asBobUpdate(id, { name: 'Primer', unit: { label: 'litre' }, precision: 2 }),
+      ).toEqual({ version: 2, changed: true });
+    });
+
+    it('a manager edits everything with the switch off', async () => {
+      setSwitches({ editItems: false, setStockLevels: false });
+      expect(await update(id, { name: 'Primer', minQuantity: 1, precision: 2 })).toEqual({
+        version: 2,
+        changed: true,
+      });
+    });
+  });
+});
+
 describe('createItem under contention (D-090)', () => {
   it('tries 10 times: nine conflicts still create once, ten give up and write nothing', async () => {
     const { aborted } = await import('../../../core/fake-firestore.testkit');

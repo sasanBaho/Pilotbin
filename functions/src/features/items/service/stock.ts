@@ -18,9 +18,8 @@ import { Timestamp, type Transaction } from 'firebase-admin/firestore';
 import type { z } from 'zod';
 
 import { db } from '../../../core/admin';
-import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
+import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
 import { deriveRequestDocId } from '../../../core/derived-id';
-import { reverifyEntitlementInTransaction } from '../../../core/entitlement';
 import { AppError } from '../../../core/errors';
 import { CONTENDED_MAX_ATTEMPTS } from '../../../core/transactions';
 import { createEvent } from '../repo/event-repo';
@@ -83,8 +82,7 @@ export async function adjustStock(
   const movementId = movementIdFor(context, input.requestId);
   return db().runTransaction(
     async (tx) => {
-      await reverifyInTransaction(tx, context);
-      await reverifyEntitlementInTransaction(tx, context, 'write', deps.clock);
+      await reverifyAccessInTransaction(tx, context, 'write', deps.clock);
 
       const itemSnapshot = await tx.get(itemRef(context, input.itemId));
       if (!itemSnapshot.exists) throw new AppError('ENTRY_NOT_FOUND');

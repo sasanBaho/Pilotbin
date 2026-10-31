@@ -1,5 +1,6 @@
 import {
   customFieldDocSchema,
+  hasCapability,
   MAX_ACTIVE_CUSTOM_FIELDS,
   MAX_CUSTOM_FIELDS,
   nameKey,
@@ -20,9 +21,8 @@ import type { z } from 'zod';
 import { db } from '../../../core/admin';
 import { runContendedTransaction } from '../../../core/transactions';
 import { writeAudit } from '../../../core/audit';
-import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
+import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
 import { deriveRequestDocId } from '../../../core/derived-id';
-import { reverifyEntitlementInTransaction } from '../../../core/entitlement';
 import { AppError } from '../../../core/errors';
 import { customFieldRef, readCustomFields } from '../repo/custom-field-repo';
 
@@ -39,8 +39,7 @@ const defaultDeps: CustomFieldDeps = { clock: systemClock, writeAudit };
 const MAX_ORDER = 999;
 
 async function reverify(tx: Transaction, context: CompanyContext, deps: CustomFieldDeps) {
-  await reverifyInTransaction(tx, context);
-  await reverifyEntitlementInTransaction(tx, context, 'write', deps.clock);
+  await reverifyAccessInTransaction(tx, context, 'write', deps.clock);
 }
 
 /** Every field of the company, parsed; a malformed one is a server fault. */
@@ -73,7 +72,9 @@ function toStored(doc: Record<string, unknown>): CustomFieldDoc {
 }
 
 /**
- * createCustomField (FR-INV-07, D-072, D-074). Any member (`create_custom_fields`, D-131), class `write`.
+ * createCustomField (FR-INV-07, D-072, D-074). Managers, and employees while "Add custom fields"
+ * is on (`create_custom_fields`, D-131, D-135); a required field is managers only (D-134). Class
+ * `write`.
  * At most 25 active and 100 in all; labels unique ignoring case; new fields go last.
  * Idempotent per requestId.
  */
@@ -85,6 +86,11 @@ export async function createCustomField(
 ): Promise<CreateCustomFieldResult> {
   const id = deriveRequestDocId(context, 'customField', input.requestId);
   const { label, type, required, options, appliesTo } = input.field;
+  // A required field changes Add item for everyone: managers only, whatever the "Add custom
+  // fields" switch says (D-134). Refused before anything is read or written.
+  if (required && !hasCapability(context.role, 'manage_catalog')) {
+    throw new AppError('PERMISSION_DENIED', 'required_field_managers_only');
+  }
   return runContendedTransaction(async (tx) => {
     await reverify(tx, context, deps);
     const ref = customFieldRef(context, id);

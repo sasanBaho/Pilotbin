@@ -115,8 +115,9 @@ export const OPERATION_MANIFEST = {
     company: { capability: 'manage_catalog' },
   },
   /**
-   * Adds a custom field (25 active, 100 in all); idempotent per requestId (D-072, D-074). Any
-   * member since D-131 (the item form's "Add custom field").
+   * Adds a custom field (25 active, 100 in all); idempotent per requestId (D-072, D-074).
+   * Managers, and employees while "Add custom fields" is on (D-131, D-135); a required field is
+   * managers only (D-134).
    */
   createCustomField: {
     operationClass: 'write',
@@ -142,19 +143,23 @@ export const OPERATION_MANIFEST = {
     company: { capability: 'manage_catalog' },
   },
   /**
-   * Item + initial movement + itemCount + SKU guard + "Other" unit, one transaction (D-075). Any
-   * member (D-077); a minimum or reorder level needs configure_stock_levels (every member, D-131).
+   * Item + initial movement + itemCount + SKU guard + "Other" unit, one transaction (D-075).
+   * Managers, and employees while "Add items" is on (D-077, D-135); a minimum or reorder level
+   * needs configure_stock_levels ("Set low-stock levels" for employees, D-131, D-135).
    */
   createItem: {
     operationClass: 'write',
     auth: 'required',
     company: { capability: 'create_items' },
   },
-  /** Item details (never quantity); unit change after recorded stock needs confirming. */
+  /**
+   * Item details (never quantity); unit change after recorded stock needs confirming. Managers,
+   * and employees while "Edit item details" is on, for details only (D-135 §3).
+   */
   updateItem: {
     operationClass: 'write',
     auth: 'required',
-    company: { capability: 'manage_catalog' },
+    company: { capability: 'edit_item_details' },
   },
   /** Archives; itemCount − 1; the SKU stays reserved (D-072, D-075). */
   archiveItem: {
@@ -236,6 +241,7 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'manage_purchasing' },
   },
+  /** A delivery; managers, and employees while "Receive deliveries" is on (D-125, D-135). */
   receiveItem: {
     operationClass: 'write',
     auth: 'required',

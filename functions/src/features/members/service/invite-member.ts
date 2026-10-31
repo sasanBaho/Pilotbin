@@ -11,8 +11,7 @@ import type { z } from 'zod';
 import { db } from '../../../core/admin';
 import { writeAudit } from '../../../core/audit';
 import type { AuthContext } from '../../../core/callable';
-import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
-import { reverifyEntitlementInTransaction } from '../../../core/entitlement';
+import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
 import { generateInviteToken, hashInviteToken } from '../../../core/invite-token';
 import { assertWithinLimit, readPlanLimitsInTransaction } from '../../../core/plan-limits';
@@ -69,8 +68,7 @@ export async function inviteMember(
   const token = deps.generateToken();
   const tokenHash = hashInviteToken(token);
   const created = await db().runTransaction(async (tx) => {
-    await reverifyInTransaction(tx, context);
-    await reverifyEntitlementInTransaction(tx, context, 'write', deps.clock);
+    await reverifyAccessInTransaction(tx, context, 'write', deps.clock);
     const nowMs = deps.clock.now().getTime();
     const config = await readPlatformConfigInTransaction(tx);
     if (input.role === 'manager') {

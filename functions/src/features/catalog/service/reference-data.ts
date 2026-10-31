@@ -23,9 +23,8 @@ import type { z } from 'zod';
 import { db } from '../../../core/admin';
 import { runContendedTransaction } from '../../../core/transactions';
 import { writeAudit } from '../../../core/audit';
-import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
+import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
 import { deriveRequestDocId } from '../../../core/derived-id';
-import { reverifyEntitlementInTransaction } from '../../../core/entitlement';
 import { AppError } from '../../../core/errors';
 import { reserveUnique } from '../../../core/uniqueness';
 import { countReferenceEntries, referenceEntryRef } from '../repo/reference-repo';
@@ -81,8 +80,7 @@ function toStored(kind: ReferenceKind, doc: Record<string, unknown>): StoredEntr
 
 /** The checks every reference-data write repeats inside its transaction (D-058, D-059). */
 async function reverify(tx: Transaction, context: CompanyContext, deps: ReferenceDataDeps) {
-  await reverifyInTransaction(tx, context);
-  await reverifyEntitlementInTransaction(tx, context, 'write', deps.clock);
+  await reverifyAccessInTransaction(tx, context, 'write', deps.clock);
 }
 
 /**

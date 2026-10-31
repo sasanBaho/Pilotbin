@@ -50,6 +50,27 @@ describe('companyDocSchema', () => {
     const settings = { ...company.settings, allowEverything: true };
     expect(companyDocSchema.safeParse({ ...company, settings }).success).toBe(false);
   });
+
+  it('employee switches (D-135): optional and partial, booleans only, no other keys', () => {
+    const withEmployees = (employees: unknown) =>
+      companyDocSchema.safeParse({ ...company, settings: { ...company.settings, employees } })
+        .success;
+    expect(companyDocSchema.safeParse(company).success).toBe(true);
+    expect(withEmployees({})).toBe(true);
+    expect(withEmployees({ editItems: true })).toBe(true);
+    expect(
+      withEmployees({
+        addItems: false,
+        editItems: true,
+        setStockLevels: false,
+        addCustomFields: false,
+        receiveDeliveries: false,
+      }),
+    ).toBe(true);
+    expect(withEmployees({ editItems: 'yes' })).toBe(false);
+    expect(withEmployees({ archiveItems: true })).toBe(false);
+    expect(withEmployees({ manageMembers: true })).toBe(false);
+  });
 });
 
 describe('subscriptionDocSchema', () => {

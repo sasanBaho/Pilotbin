@@ -10,6 +10,7 @@ import {
   uidSchema,
   unitListSchema,
 } from './common';
+import { EMPLOYEE_SWITCH_KEYS, type EmployeeSwitchKey } from '../permissions/switches';
 import { companyIdSchema } from './ids';
 import { displayNameSchema } from './profile';
 
@@ -88,6 +89,17 @@ export const followUpSettingsSchema = z.strictObject({
 });
 export type FollowUpSettings = z.infer<typeof followUpSettingsSchema>;
 
+/**
+ * What employees may do (D-135): optional and partial, read over `EMPLOYEE_SWITCH_DEFAULTS` by
+ * `employeeSwitches()`. Only `updateCompanySettings` writes it (managers), from slice 2.
+ */
+export const employeeSwitchesSchema = z.strictObject(
+  Object.fromEntries(EMPLOYEE_SWITCH_KEYS.map((key) => [key, z.boolean().optional()])) as Record<
+    EmployeeSwitchKey,
+    z.ZodOptional<z.ZodBoolean>
+  >,
+);
+
 const companySettingsSchema = z.strictObject({
   units: unitListSchema,
   allowNegativeStock: z.boolean(),
@@ -97,6 +109,7 @@ const companySettingsSchema = z.strictObject({
     z.string().regex(/^[a-z_.]{1,60}$/),
     z.array(z.enum(['in_app', 'email', 'push', 'sms'])).max(4),
   ),
+  employees: employeeSwitchesSchema.optional(),
 });
 
 /** companies/{cid} — §3.3. `accessMode` is a UI hint only (D-006). */

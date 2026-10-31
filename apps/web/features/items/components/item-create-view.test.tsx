@@ -48,6 +48,13 @@ import { CREATE_MESSAGES, ItemCreateView } from './item-create-view';
 
 const ready = (fields: Array<{ id: string; field: Partial<CustomFieldDoc> }> = []) => ({
   state: 'ready',
+  switches: {
+    addItems: true,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: true,
+    receiveDeliveries: true,
+  },
   units: [
     { label: 'each', precision: 0 },
     { label: 'kg', precision: 3 },
@@ -127,6 +134,23 @@ describe('who sees what', () => {
     expect(state.replace).toHaveBeenCalledWith(
       `/c/items/item/?item=itemNEWNEWNEWNEWNEW1&company=${C}`,
     );
+  });
+
+  it('the company switches decide for an employee, never for a manager (D-135)', () => {
+    const base = ready();
+    const data = {
+      ...base,
+      switches: { ...base.switches, setStockLevels: false, addCustomFields: false },
+    };
+    state.data = data;
+    const employee = renderView('employee');
+    expect(screen.queryByLabelText(/^Minimum/)).toBeNull();
+    expect(screen.queryByLabelText(/^Reorder up to/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add custom field' })).toBeNull();
+    employee.unmount();
+    renderView('manager');
+    expect(screen.getByLabelText(/^Minimum/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add custom field' })).toBeTruthy();
   });
 
   it('a manager sets the minimum and reorder level', async () => {

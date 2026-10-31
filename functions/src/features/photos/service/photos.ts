@@ -37,9 +37,8 @@ import type { z } from 'zod';
 
 import { db } from '../../../core/admin';
 import { writeAudit as defaultWriteAudit } from '../../../core/audit';
-import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
+import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
 import { deriveRequestDocId } from '../../../core/derived-id';
-import { reverifyEntitlementInTransaction } from '../../../core/entitlement';
 import { AppError } from '../../../core/errors';
 import { consumeCounter, readCounter, readRateLimitsInTransaction } from '../../../core/rate-limit';
 import { companyCollection } from '../../../core/repo';
@@ -92,8 +91,7 @@ const stagingFiles = (context: CompanyContext, intentId: string) =>
   BOTH.map((file) => stagingPhotoPath(context.companyId, intentId, file));
 
 async function reverify(tx: Transaction, context: CompanyContext, deps: PhotoDeps) {
-  await reverifyInTransaction(tx, context);
-  await reverifyEntitlementInTransaction(tx, context, 'write', deps.clock);
+  await reverifyAccessInTransaction(tx, context, 'write', deps.clock);
 }
 
 async function readItem(tx: Transaction, context: CompanyContext, id: string): Promise<ItemDoc> {

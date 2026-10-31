@@ -203,6 +203,21 @@ describe('the four D-072 cases', () => {
 });
 
 describe('the rest of the contract', () => {
+  it('an employee adds an optional field, never a required one (D-131, D-134)', async () => {
+    const asBob = (field: Record<string, unknown>) =>
+      call(
+        'createCustomField',
+        { companyId: COMPANY_A, requestId: crypto.randomUUID(), field },
+        actors.bob.idToken,
+      );
+    const before = (await fields()).length;
+    const refused = await asBob({ label: 'Batch', type: 'text', required: true });
+    expect(refused.body.error?.message).toBe('PERMISSION_DENIED');
+    expect((await fields()).length).toBe(before);
+    expect((await asBob({ label: 'Batch', type: 'text', required: false })).status).toBe(200);
+    expect((await fields()).length).toBe(before + 1);
+  });
+
   it('the type cannot be changed', async () => {
     expect((await update(colour, 1, { type: 'number' })).body.error?.message).toBe('INVALID_INPUT');
     expect((await fields()).find((f) => f.id === colour)?.field.type).toBe('text');

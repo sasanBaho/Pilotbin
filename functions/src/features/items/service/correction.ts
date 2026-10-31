@@ -19,8 +19,7 @@ import {
 import { Timestamp, type Transaction } from 'firebase-admin/firestore';
 import type { z } from 'zod';
 
-import { reverifyInTransaction, type CompanyContext } from '../../../core/company-context';
-import { reverifyEntitlementInTransaction } from '../../../core/entitlement';
+import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
 import { runContendedTransaction } from '../../../core/transactions';
 import { createEvent } from '../repo/event-repo';
@@ -61,8 +60,7 @@ export async function correctMovement(
 ): Promise<CorrectMovementResult> {
   const correctionId = correctionMovementId(input.movementId);
   return runContendedTransaction(async (tx) => {
-    await reverifyInTransaction(tx, context);
-    await reverifyEntitlementInTransaction(tx, context, 'write', deps.clock);
+    await reverifyAccessInTransaction(tx, context, 'write', deps.clock);
 
     const original = await readMovement(tx, context, input.movementId);
     if (original === null) throw new AppError('ENTRY_NOT_FOUND');

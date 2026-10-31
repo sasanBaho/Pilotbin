@@ -62,6 +62,13 @@ const item = (extra: Partial<ItemDoc> = {}) =>
   }) as ItemDoc;
 const ready = (extra: Partial<ItemDoc> = {}) => ({
   state: 'ready',
+  switches: {
+    addItems: true,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: true,
+    receiveDeliveries: true,
+  },
   units: [
     { label: 'each', precision: 0 },
     { label: 'kg', precision: 3 },

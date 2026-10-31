@@ -53,6 +53,13 @@ vi.mock('../queries/use-item-form-data', () => ({
   useItemFormData: () => {
     const [data, setData] = useState<FormData>({
       state: 'ready',
+      switches: {
+        addItems: true,
+        editItems: false,
+        setStockLevels: true,
+        addCustomFields: true,
+        receiveDeliveries: true,
+      },
       units: [{ label: 'each', precision: 0 }],
       fields: state.fields,
     });

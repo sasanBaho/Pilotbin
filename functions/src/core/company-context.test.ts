@@ -2,8 +2,11 @@ import type { DocumentReference, DocumentSnapshot, Transaction } from 'firebase-
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AuthContext } from './callable';
+import { Timestamp } from 'firebase-admin/firestore';
+
 import {
   decideAccess,
+  reverifyAccessInTransaction,
   reverifyInTransaction,
   withCompanyContext,
   type CompanyContext,
@@ -85,6 +88,25 @@ describe('decideAccess (pure)', () => {
       ok: false,
       reason: 'role',
     });
+  });
+
+  it('passes an employee provisionally for a switchable capability: the switch comes later (D-135)', () => {
+    for (const capability of [
+      'create_items',
+      'edit_item_details',
+      'configure_stock_levels',
+      'create_custom_fields',
+      'receive_items',
+    ] as const) {
+      expect(decideAccess(member({ role: 'employee' }), 'alice', capability), capability).toEqual({
+        ok: true,
+        role: 'employee',
+        displayName: 'Alice Manager',
+      });
+    }
+    // Never for a role that isn't one, and never for the never-switchable list.
+    expect(decideAccess(member({ role: 'admin' }), 'alice', 'create_items').ok).toBe(false);
+    expect(decideAccess(member({ role: 'employee' }), 'alice', 'manage_catalog').ok).toBe(false);
   });
 
   it('ignores any extra authority-looking fields on the member doc', () => {
@@ -182,5 +204,96 @@ describe('reverifyInTransaction', () => {
     } as CompanyContext;
     const error = await denial(reverifyInTransaction(tx(member({ role: 'manager' })), readContext));
     expect(error.reason).toBe('role_changed');
+  });
+});
+
+describe('the transaction re-check with switches (D-135)', () => {
+  const employee = {
+    companyId: A,
+    uid: 'alice',
+    role: 'employee',
+    capability: 'edit_item_details',
+    displayName: 'Alice Manager',
+  } as CompanyContext;
+  const ts = Timestamp.fromMillis(0);
+  const subscription = {
+    status: 'trialing',
+    trialStartedAt: ts,
+    trialEndsAt: Timestamp.fromMillis(Date.now() + 86_400_000),
+    planId: 'trial',
+    cancelAtPeriodEnd: false,
+    provider: 'none',
+    updatedAt: ts,
+    version: 1,
+  };
+  const company = (employees?: Record<string, boolean>) => ({
+    name: 'Maple Hardware',
+    timezone: 'America/Toronto',
+    status: 'active',
+    planId: 'trial',
+    accessMode: 'full',
+    accessModeUpdatedAt: ts,
+    settings: {
+      units: [{ label: 'each', precision: 0 }],
+      allowNegativeStock: false,
+      followUp: { minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 5 },
+      lowStock: { digest: false },
+      notificationDefaults: {},
+      ...(employees === undefined ? {} : { employees }),
+    },
+    createdAt: ts,
+    createdBy: 'alice',
+    updatedAt: ts,
+    version: 1,
+  });
+  /** A transaction that answers by path: the member, the company and its subscription. */
+  const tx = (companyData: unknown, memberData: unknown = member({ role: 'employee' })) => {
+    const get = vi.fn((ref: DocumentReference) => {
+      if (ref.path.endsWith('/members/alice')) return Promise.resolve(snapshot(memberData));
+      if (ref.path.endsWith('/billing/subscription'))
+        return Promise.resolve(snapshot(subscription));
+      return Promise.resolve(snapshot(companyData));
+    });
+    return { tx: { get } as unknown as Transaction, get };
+  };
+
+  it('plain reverifyInTransaction refuses a switchable capability: its switch would go unchecked', async () => {
+    const { tx: t, get } = tx(company({ editItems: true }));
+    const error = await denial(reverifyInTransaction(t, employee));
+    expect([error.code, error.reason]).toEqual(['INTERNAL', 'switchable_needs_access_check']);
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('reads the member, the company and the subscription, all through the transaction', async () => {
+    const { tx: t, get } = tx(company({ editItems: true }));
+    await expect(reverifyAccessInTransaction(t, employee, 'write')).resolves.toMatchObject({
+      editItems: true,
+    });
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it('refuses an employee whose switch was turned off meanwhile', async () => {
+    const error = await denial(
+      reverifyAccessInTransaction(tx(company({ editItems: false })).tx, employee, 'write'),
+    );
+    expect([error.code, error.reason]).toEqual(['PERMISSION_DENIED', 'switch_off']);
+  });
+
+  it('still refuses a member demoted or removed meanwhile, before reading the company', async () => {
+    const { tx: t, get } = tx(company({ editItems: true }), member({ status: 'removed' }));
+    const error = await denial(reverifyAccessInTransaction(t, employee, 'write'));
+    expect(error.code).toBe('PERMISSION_DENIED');
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('account operations: the member only, and no switches', async () => {
+    const manager = {
+      ...employee,
+      role: 'manager',
+      capability: 'manage_members',
+    } as CompanyContext;
+    const { tx: t, get } = tx(company(), member());
+    await expect(reverifyAccessInTransaction(t, manager, 'account')).resolves.toBeNull();
+    expect(get).toHaveBeenCalledTimes(1);
   });
 });

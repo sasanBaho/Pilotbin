@@ -1,3 +1,4 @@
+import { isSwitchableCapability, NEVER_SWITCHABLE } from '@pilotbin/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import * as callables from '../index';
@@ -94,6 +95,43 @@ describe('entitlement step (D-059)', () => {
       auth: 'required',
       company: { capability: 'manage_settings' },
     });
+  });
+});
+
+describe('employee switches (D-135)', () => {
+  const scopedEntries = () =>
+    Object.entries(OPERATION_MANIFEST).flatMap(([name, spec]) =>
+      'company' in spec ? [[name, spec.operationClass, spec.company.capability] as const] : [],
+    );
+
+  it('no account operation holds a switchable capability (account skips the company read)', () => {
+    for (const [name, operationClass, capability] of scopedEntries()) {
+      if (operationClass !== 'account') continue;
+      expect(isSwitchableCapability(capability), name).toBe(false);
+    }
+  });
+
+  it('the switchable operations are exactly the agreed ones', () => {
+    const switchable = scopedEntries()
+      .filter(([, , capability]) => isSwitchableCapability(capability))
+      .map(([name, , capability]) => `${name}:${capability}`)
+      .sort();
+    expect(switchable).toEqual([
+      'createCustomField:create_custom_fields',
+      'createItem:create_items',
+      'receiveItem:receive_items',
+      'updateItem:edit_item_details',
+    ]);
+  });
+
+  it('archive, restore and every never-switchable power stay manager-only', () => {
+    for (const [name, , capability] of scopedEntries()) {
+      if ((NEVER_SWITCHABLE as readonly string[]).includes(capability)) {
+        expect(isSwitchableCapability(capability), name).toBe(false);
+      }
+    }
+    expect(OPERATION_MANIFEST.archiveItem.company.capability).toBe('manage_catalog');
+    expect(OPERATION_MANIFEST.restoreItem.company.capability).toBe('manage_catalog');
   });
 });
 
