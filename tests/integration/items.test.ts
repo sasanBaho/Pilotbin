@@ -531,20 +531,22 @@ describe('employees (D-077)', () => {
   const asBob = (name: string, data: Record<string, unknown>) =>
     call(name, { companyId: COMPANY_A, ...data }, actors.bob.idToken);
 
-  it('create an item without stock levels; never with them; never edit, archive or restore', async () => {
+  it('create an item, with stock levels too (D-131); never edit, archive or restore', async () => {
     const created = await create({ minQuantity: null }, crypto.randomUUID(), actors.bob.idToken);
     expect(created.status).toBe(200);
     const id = idOf(created);
     expect(itemDocSchema.parse(await read(`${A}/items/${id}`)).createdBy).toBe(actors.bob.uid);
 
-    const levels = await create({ minQuantity: 2 }, crypto.randomUUID(), actors.bob.idToken);
-    expect(codeOf(levels)).toBe('STOCK_LEVELS_MANAGERS_ONLY');
-    const target = await create(
-      { minQuantity: null, reorderTarget: 5 },
+    const levels = await create(
+      { minQuantity: 2, reorderTarget: 5 },
       crypto.randomUUID(),
       actors.bob.idToken,
     );
-    expect(codeOf(target)).toBe('STOCK_LEVELS_MANAGERS_ONLY');
+    expect(levels.status).toBe(200);
+    expect(itemDocSchema.parse(await read(`${A}/items/${idOf(levels)}`))).toMatchObject({
+      minQuantity: 2,
+      reorderTarget: 5,
+    });
 
     for (const [name, data] of [
       ['updateItem', { id, expectedVersion: 1, changes: { name: 'Renamed' } }],

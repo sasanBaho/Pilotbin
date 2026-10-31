@@ -2017,12 +2017,19 @@ The design note (`docs/design/company-deactivation.md`) is approved with every r
   - **Landing:** a deactivated company never opens by itself: one active plus deactivated ones opens the active one. An employee whose companies are all deactivated is told "Your company has been deactivated. Ask a manager if you need it back." The header's company switcher still counts every company, so the list stays reachable.
   - **The bell:** hidden while deactivated. **Activity:** "deactivated the company" and "reactivated the company".
   - **Tests:** the wording (deactivated, then trial ended after reactivating), the banner for both roles with Reactivate and a suspension refused, the trial banner standing aside, Settings' dialog and both actions, the company list, the landing, the bell hidden, Activity's words; E2E journey 19 at 390 and 1280 px, light and dark.
+### D-131 — Every member sets stock levels and adds custom fields on Add item (owner, 2026-10-30)
+The owner opened two manager-only parts of Add item to employees. **Amends D-077** (only managers set stock levels) **and D-115** (only managers get "Add custom field").
+- **Stock levels:** `configure_stock_levels` is now every member's. On Add item an employee sets the Minimum and Reorder up to; `createItem` stores them (no `STOCK_LEVELS_MANAGERS_ONLY` for a member; the code stays for an unknown role). A copy (D-098) keeps the source's levels for an employee too. **Changing an existing item's levels stays with managers**, because editing an item is `manage_catalog`.
+- **Custom fields:** a new capability `create_custom_fields` (every member) lets `createCustomField` run from the item form's "Add custom field"; it is in the operation manifest instead of `manage_catalog`. Editing, archiving and restoring fields, and Catalog → Custom fields, stay with managers. A field is a company-wide change, so an employee's new field shows for everyone at once, as a manager's does; the 25-active and 100-in-all limits still apply.
+- Tests: the permission matrix, `createItem` (unit and emulator), the callable × role battery (`createCustomField` no longer manager-only), and the web form tests.
+
 ### D-130 — Add item (and Edit) in the Graphite & tangerine style (owner, 2026-10-30)
 The owner approved the Add item mock-ups (phone and desktop, the Design canvas), after two rounds: SKU and Order link out of the top section, and no summary column. The item form is shared, so Edit gets the same look. Amends D-119's form layout (not its rules: still no "(optional)", the asterisk only on required fields, the × on removable fields, the photo first).
 - **The top is a dark card, as the item page's:** on Add item the photo tile (96 px on phones, 132 px on desktop; "Choose a photo" with a tangerine camera) beside a large white **Name** field, and "A clear photo helps everyone find it on the shelf." On the dark card Name's label is light and its asterisk tangerine; an error sits in a light box.
 - **Then, each heading over a white card:** **Stock** (Unit, then Starting quantity, Minimum, Reorder up to side by side from 640 px), **Where it belongs** (Category, Supplier, Location side by side), **More details** (SKU and Order link side by side, Description, the custom fields, "Add field" and "Add custom field").
 - **Cancel and Add item (Save on Edit) are pinned at the bottom** while the form scrolls: a full-width bar over the phone's tab bar; a floating rounded bar on desktop with "Name and unit are all you need to add it."
 - **The page header:** an "All items" pill, the title, and "Only the name and unit are needed. You can add the rest later."
+- **Stock, as one row:** Unit, Starting quantity, Minimum and Reorder up to share one row that fills the width however many show; each quantity shows the unit inside its box; a honey note under them explains the minimum (and describes the Minimum field).
 - **A field's description sits under the field** (owner), on every text field, text area and dropdown in the app (they were above it); the error follows it. Removable fields keep their × beside the label; "Add custom field" (managers) is a dashed + button, the last thing in More details.
 - No reads, writes, validation or messages change.
 
@@ -2158,6 +2165,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.
 - **2026-10-29 — D-126 added:** Restock slice 3, the report screens (web only).
+- **2026-10-30 — D-131 added; D-077 and D-115 amended:** every member sets a new item's stock levels and adds custom fields from the item form.
 - **2026-10-30 — D-130 added; D-119's layout amended:** Add item and Edit in the Graphite & tangerine style; the name in a dark card, SKU and Order link in More details, Cancel and Add item pinned at the bottom.
 - **2026-10-30 — D-129 added; D-099, D-122 and D-097 amended:** the item page in the Graphite & tangerine style; no order button on the item card, the SKU in Details.
 - **2026-10-30 — D-127 added; D-078, D-118 and D-124's colours replaced, D-116 and D-121 amended:** the Graphite & tangerine look, the Block P logo, the phone-first dashboard (merged with the local Restock slice 3 and D-122/D-124 work).

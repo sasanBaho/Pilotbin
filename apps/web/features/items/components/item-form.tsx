@@ -9,7 +9,7 @@ import {
 } from '@pilotbin/shared';
 import { Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
@@ -17,7 +17,13 @@ import { Icon } from '../../../components/ui/icons';
 import { SelectField } from '../../../components/ui/select-field';
 import { TextArea } from '../../../components/ui/text-area';
 import { TextField } from '../../../components/ui/text-field';
-import { customKey, REMOVABLE_FIXED, type ItemDraft, type ItemErrors } from '../item-form';
+import {
+  customKey,
+  REMOVABLE_FIXED,
+  unitLabelOf,
+  type ItemDraft,
+  type ItemErrors,
+} from '../item-form';
 import type { ReferenceNames } from '../queries/reference-names';
 import { AddFieldPanel } from './add-field-panel';
 import { CategoryPicker } from './category-picker';
@@ -28,6 +34,8 @@ import { UnitPicker } from './unit-picker';
 export const ITEM_FORM_TEXT = {
   photoHint: 'A clear photo helps everyone find it on the shelf.',
   enough: 'Name and unit are all you need to add it.',
+  minimumNote:
+    'At or below the minimum, the item shows as low stock. Leave it empty not to track it.',
 } as const;
 
 /** A section of the form (D-130): its heading above a white card, as on Home. */
@@ -53,8 +61,8 @@ const filled = (custom: Record<string, string> | undefined) =>
  * (D-077); the starting quantity only when creating (afterwards stock changes by movements).
  *
  * Custom fields sit under the description (D-115): every field on all items, plus a field that only
- * some items have once the item has a value for it or a manager adds it here. A field stays while
- * its value is cleared. Managers get "Add custom field" (`addField`); employees never see it.
+ * some items have once the item has a value for it or a member adds it here. A field stays while
+ * its value is cleared. "Add custom field" (`addField`) is for every member since D-131.
  *
  * D-119: no "(optional)" anywhere on the form; the red asterisk is the only marker, on Name and a
  * required custom field (when creating). Starting quantity is required but starts at 0, so it is
@@ -121,6 +129,9 @@ export function ItemForm({
   onEdit: (patch: Partial<ItemDraft>) => void;
   onSubmit: () => void;
 }) {
+  const levelsNoteId = useId();
+  /** The unit, shown inside the quantity fields (empty until one is chosen). */
+  const unitLabel = unitLabelOf(draft.unit) || undefined;
   const alertRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (failure !== null) alertRef.current?.focus();
@@ -259,7 +270,9 @@ export function ItemForm({
         )}
       </fieldset>
       <Card title="Stock">
-        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+        {/* D-130: one row that fills the width however many fields show; each quantity shows the
+            unit inside its box. */}
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]">
           <UnitPicker
             units={units}
             value={draft.unit}
@@ -285,13 +298,12 @@ export function ItemForm({
               ))}
             </SelectField>
           ) : null}
-        </div>
-        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
           {creating ? (
             <TextField
               label="Starting quantity"
               inputMode="decimal"
               autoComplete="off"
+              suffix={unitLabel}
               {...text('quantity')}
             />
           ) : null}
@@ -299,20 +311,30 @@ export function ItemForm({
             <>
               <TextField
                 label="Minimum"
-                hint="At or below this, the item shows as low stock. Leave empty not to track it."
                 inputMode="decimal"
                 autoComplete="off"
+                suffix={unitLabel}
+                describedBy={levelsNoteId}
                 {...text('minQuantity')}
               />
               <TextField
                 label="Reorder up to"
                 inputMode="decimal"
                 autoComplete="off"
+                suffix={unitLabel}
                 {...text('reorderTarget')}
               />
             </>
           ) : null}
         </div>
+        {canSetLevels ? (
+          <p
+            id={levelsNoteId}
+            className="rounded-control bg-low-bg px-3 py-2.5 text-sm text-low-fg"
+          >
+            {ITEM_FORM_TEXT.minimumNote}
+          </p>
+        ) : null}
       </Card>
       <Card title="Where it belongs">
         <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">

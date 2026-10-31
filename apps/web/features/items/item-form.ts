@@ -40,7 +40,7 @@ export interface ItemDraft {
   precision: string;
   /** Create only. */
   quantity: string;
-  /** Managers only (configure_stock_levels, D-077). */
+  /** configure_stock_levels: every member since D-131 (managers in D-077). */
   minQuantity: string;
   reorderTarget: string;
   /** By field ID: text, a number or a date as typed, an option ID, or 'yes' / 'no'. */

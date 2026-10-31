@@ -210,20 +210,17 @@ describe('Duplicate (D-098)', () => {
     );
   });
 
-  it("an employee's copy has no stock levels, says why, and sends none", async () => {
+  it("an employee's copy keeps the stock levels (D-131) and sends them", async () => {
     state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
     await renderView('employee');
-    expect(screen.queryByLabelText(/^Minimum/)).toBeNull();
-    expect(notice()?.textContent).toContain(
-      'Not copied: the minimum and reorder level, which only managers set.',
-    );
+    expect(value(/^Minimum/)).toBe('2');
+    expect(notice()?.textContent ?? '').not.toContain('minimum and reorder level');
     await save();
     expect(state.createItem).toHaveBeenCalledWith(
       C,
       expect.any(String),
-      expect.objectContaining({ minQuantity: null }),
+      expect.objectContaining({ minQuantity: 2, reorderTarget: 10 }),
     );
-    expect(state.createItem.mock.calls[0]?.[2]).not.toHaveProperty('reorderTarget');
   });
 
   it('an edit is never overwritten by the copy', async () => {

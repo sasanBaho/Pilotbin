@@ -199,8 +199,8 @@ export async function createItem(
 ): Promise<CreateItemResult> {
   const id = deriveRequestDocId(context, 'item', input.requestId);
   const item = input.item;
-  // Any member creates items; only managers set stock levels (D-077). Refused, not ignored, so a
-  // form never believes a level was saved.
+  // Stock levels need configure_stock_levels (every member since D-131; managers in D-077).
+  // Refused, not ignored, so a form never believes a level was saved.
   if (
     !hasCapability(context.role, 'configure_stock_levels') &&
     (item.minQuantity !== null || item.reorderTarget !== undefined)

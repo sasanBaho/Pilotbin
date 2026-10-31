@@ -48,11 +48,12 @@ Pilotbin has **exactly two product user types: Manager and Employee** (D-024). A
 | Send a **Follow-up** on their own still-pending low-stock report | ✅ | ✅ |
 | Record items **received** (adds to quantity, completes the order) | ✅ | ✅ |
 | View in-app notifications relevant to them | ✅ | ✅ |
-| Create items (without a minimum or reorder level, with an optional order link) and categories (D-077, D-097) | ✅ | ✅ |
+| Create items (with an optional order link, and a minimum and reorder level since D-131) and categories (D-077, D-097) | ✅ | ✅ |
+| Create a custom field from the item form's **Add custom field** (D-131) | ✅ | ✅ |
 | Add, replace and remove an item's photo, on an active item (D-094) | ✅ | ✅ |
 | Duplicate an active item into a pre-filled Add item form (D-098) | ✅ | ✅ |
-| Edit (including changing or clearing the order link, D-097), archive and restore items; rename, archive and restore categories; create and manage suppliers, locations and custom fields (including "Add custom field" on the item forms, D-115) | ❌ | ✅ |
-| Configure minimum / reorder levels | ❌ | ✅ |
+| Edit (including changing or clearing the order link, D-097), archive and restore items; rename, archive and restore categories; create and manage suppliers and locations; edit, archive and restore custom fields (D-115, D-131) | ❌ | ✅ |
+| Change an existing item's minimum / reorder level (Edit item) | ❌ | ✅ |
 | Mark an item **Ordered** with an arrival estimate; edit the estimate; reject/cancel requests; consolidate requests | ❌ | ✅ |
 | Import inventory from Excel/CSV | ❌ | ✅ |
 | **Export** data to Excel/CSV | ❌ | ✅ |
@@ -202,7 +203,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 | FR-INV-04 | SKU, when present, is unique per company (case-insensitive). | M |
 | FR-INV-05 | Search by name/SKU prefix; filter by category, supplier, location, low-stock, out-of-stock (0 or below, lowest first, not combined with a search; D-116), status; sort by name, quantity, updated. | M |
 | FR-INV-06 | One photo per item, added, replaced or removed by any member (D-094). The browser re-encodes it to JPEG (at most 1600 px, plus a 320 px thumbnail, 2 MB each; any format the browser can decode); the server checks the files and strips their metadata before attaching. | M |
-| FR-INV-07 | Custom fields (text, number, date, select, boolean) defined per company, by managers. Each applies to **all items** or to **some items** (D-115; a field with no setting applies to all). A field shows on an item if it applies to all, or if the item has a value for it; on the item page an empty "all" field reads "—". On Add and Edit item the fields sit under Description, then managers (never employees) get **Add custom field**: use an existing "some" field the item doesn't show yet, or create a new one (label, type, a select field's options, and "Add this custom field to all items", unticked by default), which is a company-wide change made at once, even if the item isn't saved. Only a field on all items can be required (for new items). Where a field applies is changed in Catalog → Custom fields. | M |
+| FR-INV-07 | Custom fields (text, number, date, select, boolean) defined per company, by managers. Each applies to **all items** or to **some items** (D-115; a field with no setting applies to all). A field shows on an item if it applies to all, or if the item has a value for it; on the item page an empty "all" field reads "—". On Add and Edit item the fields sit under Description, then every member gets **Add custom field** (D-131; managers only until then): use an existing "some" field the item doesn't show yet, or create a new one (label, type, a select field's options, and "Add this custom field to all items", unticked by default), which is a company-wide change made at once, even if the item isn't saved. Only a field on all items can be required (for new items). Where a field applies is changed in Catalog → Custom fields. | M |
 | FR-INV-08 | Archiving never deletes history; hard deletion of items is not offered in MVP. **D-119:** "Delete item" in a row's menu (managers) archives the item after a confirmation; it can be restored from Archived. | M |
 | FR-INV-09 | Changing an item's **unit** after movements exist requires an explicit manager confirmation and is audited (quantities are not converted). | M |
 

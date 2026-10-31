@@ -69,6 +69,10 @@ interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement>, FieldLab
   hint?: string;
   /** Keeps the label for screen readers only, where a visible column header names the field. */
   hideLabel?: boolean;
+  /** A short unit shown inside the field, at its end ("each", D-130); decorative. */
+  suffix?: string | undefined;
+  /** More ids describing the field, such as a note shared by several fields (D-130). */
+  describedBy?: string | undefined;
   ref?: Ref<HTMLInputElement>;
 }
 
@@ -81,13 +85,17 @@ export function TextField({
   requiredMark = false,
   labelAside,
   tone = 'surface',
+  suffix,
+  describedBy: extraDescribedBy,
   ref,
   ...inputProps
 }: TextFieldProps) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
-  const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ');
+  const describedBy = [extraDescribedBy ?? null, hint ? hintId : null, error ? errorId : null]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -99,19 +107,37 @@ export function TextField({
         labelAside={labelAside}
         tone={tone}
       />
-      <input
-        id={id}
-        ref={ref}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy || undefined}
-        aria-required={requiredMark ? true : undefined}
-        className={
-          tone === 'hero'
-            ? 'min-h-14 w-full min-w-0 rounded-control border-2 border-surface bg-surface px-4 py-3 text-xl font-extrabold tracking-tight text-fg disabled:bg-disabled-bg disabled:text-disabled-fg aria-invalid:border-danger'
-            : 'min-h-12 w-full min-w-0 rounded-control border border-control-border bg-surface p-3 text-base text-fg read-only:bg-surface-sunken disabled:bg-disabled-bg disabled:text-disabled-fg aria-invalid:border-2 aria-invalid:border-danger'
-        }
-        {...inputProps}
-      />
+      {suffix === undefined ? (
+        <input
+          id={id}
+          ref={ref}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy || undefined}
+          aria-required={requiredMark ? true : undefined}
+          className={
+            tone === 'hero'
+              ? 'min-h-14 w-full min-w-0 rounded-control border-2 border-surface bg-surface px-4 py-3 text-xl font-extrabold tracking-tight text-fg disabled:bg-disabled-bg disabled:text-disabled-fg aria-invalid:border-danger'
+              : 'min-h-12 w-full min-w-0 rounded-control border border-control-border bg-surface p-3 text-base text-fg read-only:bg-surface-sunken disabled:bg-disabled-bg disabled:text-disabled-fg aria-invalid:border-2 aria-invalid:border-danger'
+          }
+          {...inputProps}
+        />
+      ) : (
+        // The box is the bordered part; the input inside it has none (D-130).
+        <div className="flex min-h-12 w-full min-w-0 items-center rounded-control border border-control-border bg-surface focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-[var(--color-focus-outer)] has-aria-invalid:border-2 has-aria-invalid:border-danger">
+          <input
+            id={id}
+            ref={ref}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy || undefined}
+            aria-required={requiredMark ? true : undefined}
+            className="min-h-11 w-full min-w-0 bg-transparent py-3 pl-3 text-lg font-bold text-fg outline-none disabled:text-disabled-fg"
+            {...inputProps}
+          />
+          <span aria-hidden="true" className="flex-none pr-3 pl-1 text-sm text-fg-muted">
+            {suffix}
+          </span>
+        </div>
+      )}
       {hint ? (
         <p
           id={hintId}

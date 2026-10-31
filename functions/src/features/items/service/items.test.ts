@@ -635,13 +635,10 @@ describe('employees create items (D-077)', () => {
     ]);
   });
 
-  it('a minimum or a reorder level is refused with STOCK_LEVELS_MANAGERS_ONLY; nothing written', async () => {
-    expect(await code(asBob({ minQuantity: 4 }))).toBe('STOCK_LEVELS_MANAGERS_ONLY');
-    expect(await code(asBob({ minQuantity: 0 }))).toBe('STOCK_LEVELS_MANAGERS_ONLY');
-    expect(await code(asBob({ minQuantity: null, reorderTarget: 10 }))).toBe(
-      'STOCK_LEVELS_MANAGERS_ONLY',
-    );
-    expect(store.committed).toEqual([]);
+  it('with a minimum and a reorder level too (D-131): stored as given', async () => {
+    const { id, created } = await asBob({ minQuantity: 4, reorderTarget: 10 });
+    expect(created).toBe(true);
+    expect(item(id)).toMatchObject({ createdBy: 'bob', minQuantity: 4, reorderTarget: 10 });
   });
 
   it('a unit added through "Other" gets its own audit entry naming who added it', async () => {

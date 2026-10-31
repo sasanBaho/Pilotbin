@@ -21,14 +21,20 @@ export const PERMISSION_MATRIX = {
   cancel_own_request: ['employee', 'manager'],
   receive_items: ['employee', 'manager'],
   view_own_notifications: ['employee', 'manager'],
-  /** Create an item, without a minimum or reorder level (configure_stock_levels, D-077). */
+  /** Create an item (D-077); with a minimum or reorder level too since D-131. */
   create_items: ['employee', 'manager'],
   /** Create a category; renaming, archiving and restoring stay with manage_catalog (D-077). */
   create_categories: ['employee', 'manager'],
+  /**
+   * Create a custom field from the item form's "Add custom field" (D-131, owner); editing,
+   * archiving and restoring fields stay with manage_catalog.
+   */
+  create_custom_fields: ['employee', 'manager'],
   /** Add, replace and remove an item's photo, on an active item (D-094). */
   manage_item_photos: ['employee', 'manager'],
   manage_catalog: ['manager'],
-  configure_stock_levels: ['manager'],
+  /** Set a new item's minimum and reorder level (D-131, owner: every member; was managers, D-077). */
+  configure_stock_levels: ['employee', 'manager'],
   /** Mark Ordered, edit arrival estimates, reject/cancel any request, consolidate. */
   manage_purchasing: ['manager'],
   import_data: ['manager'],

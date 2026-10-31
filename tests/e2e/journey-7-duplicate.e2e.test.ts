@@ -272,12 +272,13 @@ describe.each(Object.entries(VIEWPORTS))('journey 7 (duplicate, D-098) on %s', (
     await page.getByRole('menuitem', { name: 'Duplicate' }).click();
     await page
       .getByText(
-        'Not copied: the category “Ink”, which is archived; and the minimum and reorder level, which only managers set.',
+        // The stock levels are copied for an employee too since D-131.
+        'Not copied: the category “Ink”, which is archived.',
         { exact: false },
       )
       .waitFor();
     expect(await page.getByLabel('Category', { exact: true }).inputValue()).toBe('');
-    expect(await page.getByLabel(/^Minimum/).count()).toBe(0);
+    expect(await page.getByLabel(/^Minimum/).inputValue()).toBe('2');
     expect(await axeViolations(page)).toEqual([]);
     await reviewShot(page, `duplicate-${name}-employee-left-out`);
     await page.getByRole('button', { name: 'Add item' }).click();
@@ -287,10 +288,10 @@ describe.each(Object.entries(VIEWPORTS))('journey 7 (duplicate, D-098) on %s', (
     );
     expect(copy).toMatchObject({
       categoryId: null,
-      minQuantity: null,
+      minQuantity: 2,
+      reorderTarget: 10,
       createdByName: 'Bob Employee',
     });
-    expect(copy).not.toHaveProperty('reorderTarget');
     for (const list of blocked) expect(list).toEqual([]);
   }, 120_000);
 });

@@ -104,11 +104,11 @@ beforeEach(() => {
 });
 
 describe('who sees what', () => {
-  it('an employee: no minimum or reorder level; the item is sent without them', async () => {
+  it('an employee sets a minimum and reorder level too (D-131); empty, they are not sent', async () => {
     state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
     const { container } = renderView('employee');
-    expect(screen.queryByLabelText(/^Minimum/)).toBeNull();
-    expect(screen.queryByLabelText(/^Reorder up to/)).toBeNull();
+    expect(screen.getByLabelText(/^Minimum/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Reorder up to/)).toBeTruthy();
     type('Name', 'Primer');
     type(/^Width/, '12');
     await expectNoAxeViolations(container);

@@ -147,23 +147,27 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
     pages.length = 0;
   });
 
-  it('an employee adds an item with no stock levels and sees no Edit', async () => {
+  it('an employee adds an item with stock levels (D-131) and sees no Edit', async () => {
     const { companyId, manager } = await company(name);
     const email = await addEmployee(companyId, manager, name);
     const page = await newPage();
     await login(page, email);
     await openForm(page);
-    expect(await page.getByLabel(/^Minimum/).count()).toBe(0);
-    expect(await page.getByLabel(/^Reorder up to/).count()).toBe(0);
     expect(await axeViolations(page)).toEqual([]);
     await page.getByLabel('Name', { exact: true }).fill('Cleaning swabs');
     await page.getByLabel('Starting quantity').fill('5');
+    await page.getByLabel(/^Minimum/).fill('2');
+    await page.getByLabel(/^Reorder up to/).fill('10');
     await page.getByRole('button', { name: 'Add item' }).click();
     await page.getByRole('heading', { level: 1, name: 'Cleaning swabs' }).waitFor();
     expect(await page.getByRole('link', { name: 'Edit' }).count()).toBe(0);
     const [item] = await adminList(`companies/${companyId}/items`);
-    expect(item).toMatchObject({ name: 'Cleaning swabs', quantity: 5, minQuantity: null });
-    expect(item).not.toHaveProperty('reorderTarget');
+    expect(item).toMatchObject({
+      name: 'Cleaning swabs',
+      quantity: 5,
+      minQuantity: 2,
+      reorderTarget: 10,
+    });
     for (const list of blocked) expect(list).toEqual([]);
   });
 

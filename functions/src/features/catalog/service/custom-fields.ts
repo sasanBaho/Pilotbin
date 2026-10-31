@@ -73,7 +73,7 @@ function toStored(doc: Record<string, unknown>): CustomFieldDoc {
 }
 
 /**
- * createCustomField (FR-INV-07, D-072, D-074). Manager only (`manage_catalog`), class `write`.
+ * createCustomField (FR-INV-07, D-072, D-074). Any member (`create_custom_fields`, D-131), class `write`.
  * At most 25 active and 100 in all; labels unique ignoring case; new fields go last.
  * Idempotent per requestId.
  */

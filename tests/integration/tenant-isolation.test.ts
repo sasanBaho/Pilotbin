@@ -212,7 +212,8 @@ const REFERENCE_OPERATIONS: Operation[] = [
   // D-074. A fresh label every call; the others name a field that doesn't exist.
   {
     name: 'createCustomField',
-    managerOnly: true,
+    // Any member since D-131 (the item form's "Add custom field").
+    managerOnly: false,
     payload: (companyId) => ({
       companyId,
       requestId: crypto.randomUUID(),

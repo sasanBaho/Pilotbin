@@ -256,7 +256,12 @@ export function ItemCreateView() {
         failure={failure}
         submitLabel="Add item"
         cancelHref={companyHref(companyId, 'items')}
-        addField={role === 'manager' ? { read: addField, onEntitlementChange: refresh } : undefined}
+        addField={
+          // Every member since D-131 (owner).
+          hasCapability(role, 'create_custom_fields')
+            ? { read: addField, onEntitlementChange: refresh }
+            : undefined
+        }
         removable={{ hidden, onRemove: removable.remove, onRestore: removable.restore }}
         showPrecision={copied !== null}
         photo={

@@ -133,10 +133,10 @@ describe('the fields on the form', () => {
     expect(screen.queryByRole('group', { name: 'Custom fields' })).toBeNull();
   });
 
-  it('an employee sees the same fields and never the button', async () => {
+  it('an employee sees the same fields, and the button too (D-131)', async () => {
     const { container } = renderView('employee');
     expect(labels()).toEqual(['SKU', 'Order link', 'Description', 'Colour', 'Bin']);
-    expect(screen.queryByRole('button', { name: 'Add custom field' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add custom field' })).toBeTruthy();
     await expectNoAxeViolations(container);
   });
 

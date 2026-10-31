@@ -13,7 +13,7 @@ export type LeftOut =
   | { kind: 'category' | 'supplier' | 'location'; name: string }
   | { kind: 'unit'; name: string }
   | { kind: 'option'; field: string; name: string }
-  /** An employee's copy: only managers set a minimum or reorder level (D-077). */
+  /** A copy by someone without configure_stock_levels (none since D-131; D-077). */
   | { kind: 'levels' };
 
 const KINDS = [

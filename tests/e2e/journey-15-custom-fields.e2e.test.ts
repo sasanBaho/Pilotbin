@@ -258,7 +258,7 @@ describe.each(Object.entries(DEVICES))(
         .getByLabel(/^Voltage/)
         .waitFor();
 
-      // An employee: the fields on the lamp's page, and no button on Add item.
+      // An employee: the fields on the lamp's page, and the button on Add item (D-131).
       await manager.goto(`${site.url}/c/members/?company=${companyId}`);
       const employee = await newPage();
       await inviteAndAccept(manager, employee, `fields-staff-${name}@example.com`, 'Sam Staff');
@@ -274,7 +274,8 @@ describe.each(Object.entries(DEVICES))(
           .getByLabel(/^(Voltage|Serial number)/)
           .count(),
       ).toBe(0);
-      expect(await employee.getByRole('button', { name: 'Add custom field' }).count()).toBe(0);
+      // Every member gets "Add custom field" since D-131.
+      await employee.getByRole('button', { name: 'Add custom field' }).waitFor();
       await checkAndShoot(employee, 'employee-form');
 
       for (const list of blocked) expect(list).toEqual([]);

@@ -114,11 +114,14 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'manage_catalog' },
   },
-  /** Adds a custom field (25 active, 100 in all); idempotent per requestId (D-072, D-074). */
+  /**
+   * Adds a custom field (25 active, 100 in all); idempotent per requestId (D-072, D-074). Any
+   * member since D-131 (the item form's "Add custom field").
+   */
   createCustomField: {
     operationClass: 'write',
     auth: 'required',
-    company: { capability: 'manage_catalog' },
+    company: { capability: 'create_custom_fields' },
   },
   /** Label, "required", select options; the type never changes (D-072, D-074). */
   updateCustomField: {
@@ -140,7 +143,7 @@ export const OPERATION_MANIFEST = {
   },
   /**
    * Item + initial movement + itemCount + SKU guard + "Other" unit, one transaction (D-075). Any
-   * member (D-077); a minimum or reorder level needs configure_stock_levels.
+   * member (D-077); a minimum or reorder level needs configure_stock_levels (every member, D-131).
    */
   createItem: {
     operationClass: 'write',
