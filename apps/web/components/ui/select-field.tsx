@@ -36,11 +36,6 @@ export function SelectField({
         requiredMark={requiredMark}
         labelAside={labelAside}
       />
-      {hint ? (
-        <p id={hintId} className="text-sm text-fg-muted">
-          {hint}
-        </p>
-      ) : null}
       <select
         id={id}
         ref={ref}
@@ -52,6 +47,11 @@ export function SelectField({
       >
         {children}
       </select>
+      {hint ? (
+        <p id={hintId} className="text-sm text-fg-muted">
+          {hint}
+        </p>
+      ) : null}
       {error ? (
         <p id={errorId} className="flex items-start gap-1 text-sm font-medium text-danger">
           <ErrorIcon />

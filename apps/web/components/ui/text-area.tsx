@@ -27,11 +27,6 @@ export function TextArea({
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <FieldLabel id={id} label={label} requiredMark={requiredMark} labelAside={labelAside} />
-      {hint ? (
-        <p id={hintId} className="text-sm text-fg-muted">
-          {hint}
-        </p>
-      ) : null}
       <textarea
         id={id}
         ref={ref}
@@ -42,6 +37,11 @@ export function TextArea({
         className="w-full min-w-0 rounded-control border border-control-border bg-surface p-3 text-base text-fg disabled:bg-disabled-bg disabled:text-disabled-fg aria-invalid:border-2 aria-invalid:border-danger"
         {...props}
       />
+      {hint ? (
+        <p id={hintId} className="text-sm text-fg-muted">
+          {hint}
+        </p>
+      ) : null}
       {error ? (
         <p id={errorId} className="flex items-start gap-1 text-sm font-medium text-danger">
           <ErrorIcon />

@@ -7,11 +7,13 @@ import {
   type FieldWithId,
   type Unit,
 } from '@pilotbin/shared';
+import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
+import { Icon } from '../../../components/ui/icons';
 import { SelectField } from '../../../components/ui/select-field';
 import { TextArea } from '../../../components/ui/text-area';
 import { TextField } from '../../../components/ui/text-field';
@@ -406,15 +408,17 @@ export function ItemForm({
         ) : null}
         {addField !== undefined ? (
           <>
-            <Button
-              variant="secondary"
-              className="sm:w-auto sm:self-start"
+            {/* The last thing in More details (D-130), managers only. */}
+            <button
+              type="button"
+              className="inline-flex min-h-11 items-center gap-2 self-start rounded-full border border-dashed border-control-border bg-surface px-4 font-bold text-fg hover:bg-surface-sunken"
               onClick={() => {
                 setPanelOpen(true);
               }}
             >
+              <Icon icon={Plus} className="size-4" strokeWidth={2.6} />
               Add custom field
-            </Button>
+            </button>
             <AddFieldPanel
               open={panelOpen}
               companyId={companyId}

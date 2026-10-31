@@ -72,7 +72,7 @@ interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement>, FieldLab
   ref?: Ref<HTMLInputElement>;
 }
 
-/** Labelled input; the error and hint are tied to it with aria-describedby. */
+/** Labelled input; the hint under it (D-130), then the error, both tied with aria-describedby. */
 export function TextField({
   label,
   error,
@@ -99,14 +99,6 @@ export function TextField({
         labelAside={labelAside}
         tone={tone}
       />
-      {hint ? (
-        <p
-          id={hintId}
-          className={`text-sm ${tone === 'hero' ? 'text-on-hero-muted' : 'text-fg-muted'}`}
-        >
-          {hint}
-        </p>
-      ) : null}
       <input
         id={id}
         ref={ref}
@@ -120,6 +112,14 @@ export function TextField({
         }
         {...inputProps}
       />
+      {hint ? (
+        <p
+          id={hintId}
+          className={`text-sm ${tone === 'hero' ? 'text-on-hero-muted' : 'text-fg-muted'}`}
+        >
+          {hint}
+        </p>
+      ) : null}
       {error ? (
         <p
           id={errorId}

@@ -2023,6 +2023,7 @@ The owner approved the Add item mock-ups (phone and desktop, the Design canvas),
 - **Then, each heading over a white card:** **Stock** (Unit, then Starting quantity, Minimum, Reorder up to side by side from 640 px), **Where it belongs** (Category, Supplier, Location side by side), **More details** (SKU and Order link side by side, Description, the custom fields, "Add field" and "Add custom field").
 - **Cancel and Add item (Save on Edit) are pinned at the bottom** while the form scrolls: a full-width bar over the phone's tab bar; a floating rounded bar on desktop with "Name and unit are all you need to add it."
 - **The page header:** an "All items" pill, the title, and "Only the name and unit are needed. You can add the rest later."
+- **A field's description sits under the field** (owner), on every text field, text area and dropdown in the app (they were above it); the error follows it. Removable fields keep their × beside the label; "Add custom field" (managers) is a dashed + button, the last thing in More details.
 - No reads, writes, validation or messages change.
 
 ### D-129 — The item page in the Graphite & tangerine style (owner, 2026-10-30)
