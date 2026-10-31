@@ -2022,6 +2022,7 @@ The owner approved the Items mock-ups (phone and desktop, the Design canvas). Am
 - **Header:** a large "Items" title, with Restock (outlined pill) and Add item (tangerine; the floating + on phones) beside it.
 - **One toolbar:** the search, then Show (All, Low stock and Out of stock with honey and tangerine dots, Archived for managers), then **Filter by** and **Sort by as pill selects** (their names are hidden labels). One white card on desktop; stacked on a phone. The search moved out of the shell header into the toolbar, and the header slot is gone. While the sort is off (a search, or Out of stock) its select shows the order the list is really in and its note describes it.
 - **One white list card:** rows split by lines, each with a 52 px thumbnail (48 on desktop), the name, "category · SKU" on a phone, the status and restock chips, and the quantity and unit on the right. From 1024 px a table: Item, Category (a chip), **Stock** (quantity, unit, "· min N", and a decorative bar of the quantity against the minimum, honey when low, tangerine when out), Status, "⋯". The footer holds "N items shown" and Load more.
+- **Status chips as the mock-ups (owner):** in stock green, low stock honey, out of stock light tangerine, each with its dot, bold and small, everywhere the status pill shows (the list and the item page); the restock chip is grey, without a border.
 - No reads, writes, permissions, messages or URLs change.
 
 ### D-131 — Every member sets stock levels and adds custom fields on Add item (owner, 2026-10-30)

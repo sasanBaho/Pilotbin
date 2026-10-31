@@ -12,7 +12,7 @@ const DOT: Record<RestockBadge['kind'], string> = {
  */
 export function RestockBadgeView({ badge }: { badge: RestockBadge }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-surface px-2.5 py-0.5 text-xs font-semibold text-fg">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-tint px-2.5 py-0.5 text-xs font-extrabold text-tint-fg lg:text-[0.8125rem]">
       <span aria-hidden="true" className={`size-2 flex-none rounded-full ${DOT[badge.kind]}`} />
       {badge.text}
     </span>
