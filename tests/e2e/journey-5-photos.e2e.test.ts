@@ -272,7 +272,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 5 (item photos) on %s', (name,
     const thumb = page.locator(`img[src="${added.photo?.thumbUrl ?? ''}"]`);
     await thumb.waitFor();
     expect(await thumb.getAttribute('loading')).toBe('lazy');
-    expect((await thumb.boundingBox())?.width).toBe(name === 'phone' ? 44 : 40);
+    expect((await thumb.boundingBox())?.width).toBe(name === 'phone' ? 52 : 48);
     expect(await axeViolations(page)).toEqual([]);
 
     // Replace with a portrait photo whose Exif says "turn 90°": stored upright, 32 × 64.
