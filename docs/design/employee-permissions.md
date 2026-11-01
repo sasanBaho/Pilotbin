@@ -57,7 +57,7 @@ does now. No migration is needed (§4).
 | Settings section | **What employees can do** |
 | Switch 1 | **Add items** — "Add new items and copy existing ones." |
 | Switch 2 | **Edit item details** — "Change an item's name, SKU, description, order link, category, supplier, location and custom field values. Not its unit, and never its quantity: everyone uses Update for that." |
-| Switch 3 | **Set low-stock levels** — "Set Minimum and Reorder up to on new items, and on existing items when they can edit details." |
+| Switch 3 | **Set the minimum** — "Set the low-stock minimum on new items, and on existing items when they can edit details." (D-136; was "Set low-stock levels", with Reorder up to) |
 | Switch 4 | **Add custom fields** — "Add a field from the item form. Only managers can make a field required or change existing fields." |
 | Switch 5 | **Receive deliveries** — "Record a delivery for an item that's on order." |
 | Fixed lines under the switches | "Everyone can always update quantities, report low stock and follow up." / "Only managers can archive items, place or cancel orders, manage people, change settings and import." |
@@ -74,7 +74,7 @@ The words "permission", "capability" and "role" never appear on the screen.
 | Order link | ✅ (amends D-097's "managers change or clear it") | a detail; §16 Q3 |
 | Category, supplier, location | ✅ pick existing ones. A **new category** from the form is allowed, as on Add item (`create_categories`); new suppliers and locations stay manager-only | as Add item today |
 | Custom field values | ✅, including values of required fields | values, not definitions |
-| Minimum, Reorder up to | only when **switch 3 is on too** | §16 Q4 |
+| Minimum | only when **switch 3 is on too** | §16 Q4 (Reorder up to left every screen, D-136) |
 | Unit, decimals | ❌ | FR-INV-09: a unit change needs a manager's confirmation; quantities aren't converted |
 | Quantity | ❌ (never in `updateItem` anyway) | Update, for everyone |
 | Archive, restore | ❌ | separate callables, never switchable |
@@ -275,7 +275,7 @@ pattern for read-only companies. Where hiding would leave a gap, one plain line 
 |---|---|---|
 | 1 Add items | Items header's **Add item** and the phone's floating +; the row menu's **Duplicate**; the dashboard's Add item | Items with no items yet: "Ask a manager to add items." |
 | 2 Edit details | the item page's **Edit** (an employee with switch 2 on gets Edit, nothing else of the managers' set) | none |
-| 3 Levels | Minimum and Reorder up to on Add item (and on Edit) | none |
+| 3 Minimum | Minimum on Add item (and on Edit) | none |
 | 4 Custom fields | **Add custom field** on the item form ("Add field" for existing optional fields stays) | none |
 | 5 Receive | **Receive delivery** on On order and on the Restock card; "Is this the order arriving?" | "A manager records deliveries in this company."; the Update dialog's note (§6.3) |
 

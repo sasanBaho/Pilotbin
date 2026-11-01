@@ -49,13 +49,13 @@ Pilotbin has **exactly two product user types: Manager and Employee** (D-024). A
 | Record items **received** (adds to quantity, completes the order) | ✅ switch "Receive deliveries", on by default (D-135) | ✅ |
 | View in-app notifications relevant to them | ✅ | ✅ |
 | Create items, with an optional order link (D-077, D-097) | ✅ switch "Add items", on by default (D-135) | ✅ |
-| Set a new item's minimum and reorder level (D-131) | ✅ switch "Set low-stock levels", on by default (D-135) | ✅ |
+| Set a new item's low-stock minimum (D-131) | ✅ switch "Set the minimum", on by default (D-135, D-136) | ✅ |
 | Create categories from the item form (D-077) | ✅ | ✅ |
 | Create a custom field from the item form's **Add custom field** (D-131); never a required one (D-134) | ✅ switch "Add custom fields", on by default (D-135) | ✅ |
 | Add, replace and remove an item's photo, on an active item (D-094) | ✅ | ✅ |
 | Duplicate an active item into a pre-filled Add item form (D-098) | ✅ switch "Add items" (D-135) | ✅ |
 | Edit an item's details: name, SKU, description, order link, category, supplier, location, custom field values (D-135 §3) | ✅ switch "Edit item details", **off** by default (D-135) | ✅ |
-| Change an existing item's minimum / reorder level (Edit item) | ✅ switches "Edit item details" and "Set low-stock levels" both on (D-135) | ✅ |
+| Change an existing item's minimum (Edit item) | ✅ switches "Edit item details" and "Set the minimum" both on (D-135, D-136) | ✅ |
 | Change an item's unit or decimals; archive and restore items; rename, archive and restore categories; create and manage suppliers and locations; edit, archive and restore custom fields; make a custom field required (D-115, D-131, D-134) | ❌ | ✅ |
 | Choose what employees can do: Settings → **What employees can do** (D-135) | ❌ | ✅ |
 | Mark an item **Ordered** with an arrival estimate; edit the estimate; reject/cancel requests; consolidate requests | ❌ | ✅ |

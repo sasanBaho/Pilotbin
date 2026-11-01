@@ -2017,6 +2017,22 @@ The design note (`docs/design/company-deactivation.md`) is approved with every r
   - **Landing:** a deactivated company never opens by itself: one active plus deactivated ones opens the active one. An employee whose companies are all deactivated is told "Your company has been deactivated. Ask a manager if you need it back." The header's company switcher still counts every company, so the list stays reachable.
   - **The bell:** hidden while deactivated. **Activity:** "deactivated the company" and "reactivated the company".
   - **Tests:** the wording (deactivated, then trial ended after reactivating), the banner for both roles with Reactivate and a suspension refused, the trial banner standing aside, Settings' dialog and both actions, the company list, the landing, the bell hidden, Activity's words; E2E journey 19 at 390 and 1280 px, light and dark.
+### D-136 — Unit cost, currency and usage analytics: the design approved (owner, 2026-11-01)
+The owner approved `docs/design/unit-cost-and-analytics.md`, with every recommendation in its §17 accepted. **Part A** (unit cost, currency, the sixth switch, "Reorder up to" removed) comes **before Phase 7 slice 1**; **Part B** (usage analytics) comes **after Phase 8**. Nothing is built yet.
+- **Unit cost:** optional, integer minor units, in a manager-only `itemCosts/{itemId}` with an append-only history (≤ 500 changes, `COST_HISTORY_FULL`); ≤ 1,000,000.00. Entered and changed by managers only (never switchable) through `createItem`/`updateItem` in the item's transaction. Audited without values (`item.cost_changed`: added, changed or removed).
+- **Duplicate (owner's addition):** copies the unit cost for managers only; an employee's copy has none.
+- **The sixth switch, "See item costs":** off by default, view only. Enforced by the first rule that reads a switch, whose default is pinned to `EMPLOYEE_SWITCH_DEFAULTS` by a test. +1 billed read per employee cost read.
+- **Currency:** `settings.currency`, USD by default; USD, CAD, EUR, GBP, AUD, NZD, MXN, INR, CHF, AED (all two decimals). Changeable any time, with no warning and no lock, and never converted: costs carry no currency of their own. One plain line under the setting says so.
+- **"Reorder up to":** off every screen; stored values and the schema field stay. Report low stock's "How many to order" starts empty. Switch 3 becomes **"Set the minimum"**. After the web change is running, the server refuses new `reorderTarget` values (slice A2).
+- **Import and export:** Unit cost is a Phase 7 mapping target (the Phase 7 note is amended: "Order up to" removed, `ROW_COST_INVALID`) and an export column.
+- **Part B:**
+  - **Cost at the time:** a manager-only `movementCosts/{movementId}` per priced movement.
+  - **Monthly totals:** manager-only `usageMonths/{itemId}_{YYYY-MM}`, with daily amounts, written in the stock transaction. The company's month total is a `sum()` aggregation over them (no per-company documents, no shards).
+  - **The rules for counting:** corrections count in the original month at its remembered cost; imports count in neither; months use the company's zone; a month keeps its first currency.
+  - **Screens:** the item page's chart and "Show on dashboard" (10 pins, `PIN_LIMIT_REACHED`); the managers' dashboard "Total material costs".
+  - **Also:** a backfill script; plan flags `analytics` and `analyticsYears` seeded and not enforced.
+- **Slices:** Part A A1–A4, about 7.5 days; Part B B1–B6, about 14 days.
+
 ### D-135 — Employee permission switches: the design approved (owner, 2026-10-31)
 The owner chose Option B: a few company-wide switches, which only managers see and change, apply to every employee of the company. The design is `docs/design/employee-permissions.md`. **Replaces D-131's fixed grants with switches that have the same defaults; amends D-077, D-097 (order link) and FR-PUR-04 as the slices land.**
 
@@ -2243,6 +2259,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.
 - **2026-10-29 — D-126 added:** Restock slice 3, the report screens (web only).
+- **2026-11-01 — D-136 added; D-131 and D-135's switch 3 wording amended, D-133's import mapping amended:** unit cost, currency and usage analytics approved (Part A before Phase 7 slice 1, Part B after Phase 8).
 - **2026-11-01 — D-135 slice 3 built:** the employee screens follow the switches live; FR-INV-07, FR-PUR-04 and PRODUCT_SPEC §2 updated; web only.
 - **2026-10-31 — D-135 slice 2 built:** the switches' writer (`updateCompanySettings`, audited), Settings → "What employees can do", Activity; `cloud-check-items` line 25; no rules, indexes or config change.
 - **2026-10-31 — D-135 slice 1 built:** employee switches on the server and the shared reader; D-134's server check; no rules, indexes or config change.

@@ -138,7 +138,8 @@ commit, which may take minutes, uses Cloud Tasks (§7).
 | Quantity | no (blank → 0 for a new item, unchanged for an update) | number, fits the item's decimals, \|q\| ≤ 1e9; below 0 only with "allow negative stock" |
 | Unit | for a new item | a label from `settings.units`, ignoring case (§17 Q6) |
 | Decimals | no | 0–3; a new item's default is the unit's precision. **Never changed on an existing item** |
-| Min quantity, Order up to | no | ≥ 0, fits decimals |
+| Min quantity | no | ≥ 0, fits decimals ("Order up to" is no longer a target: D-136 took "Reorder up to" off every screen) |
+| Unit cost | no | money in the file's decimal style; ≥ 0, at most 2 decimals, ≤ 1,000,000.00 (D-136); shown in the company's currency, never converted |
 | Description | no | ≤ 2,000 |
 | Order link | no | the item form's `https://` rules (D-097) |
 | Category, Supplier, Location | no | by name (`nameLower`); see "Unknown names" (§6) |
@@ -151,7 +152,8 @@ Not importable: photo, status, procurement, confirm fields, movements, created/u
 `suggestMapping` is a pure function in `packages/shared`. It uses no external service (FR-IMP-04):
 - headers are normalized (NFKC, lower case, punctuation and spaces removed) and matched against a
   synonym table, in English only for now. For example, "qty", "quantity", "on hand", "stock" and
-  "count" map to Quantity; "min", "reorder point", "reorder level" to Min quantity; "item",
+  "count" map to Quantity; "min", "reorder point", "reorder level" to Min quantity; "cost", "unit
+  cost", "price" to Unit cost (D-136); "item",
   "product", "description" (when Name is otherwise unmapped) to Name;
 - custom fields are matched by label;
 - **a saved template wins**: when the file's `headerSignature` matches one, its mapping is offered
@@ -232,6 +234,10 @@ beyond it. Archived entries are a Problem ("Supplier 'Acme' is archived").
   `add` is a Problem;
 - `ignore`: no quantity column is read.
 
+**Unit cost (D-136):** the row keeps `unitCostMinor` (integer minor units) with its diff ("Unit cost
+$12.00 → $12.50"). An invalid amount is a Problem, `ROW_COST_INVALID` ("Unit cost must be an amount
+like 12.50"). A blank cell keeps what's there: an import never clears a cost.
+
 **The plan limit:** if the new items exceed `maxItems − itemCount`, the preview says so, and Import
 stays off until the file fits (§17 Q8).
 
@@ -302,6 +308,8 @@ stays off until the file fits (§17 Q8).
        - usage zeros (D-101: imports count in neither Used nor Received).
 
        A new item gets this movement **instead of** `init_{itemId}`.
+     - **Unit cost (D-136):** a row with a cost that differs writes `itemCosts/{itemId}` and an
+       entry in its history, and one `item.cost_changed` audit entry (never the amount).
      - **Never touched:** `procurement` (D-125, rule 15c), `pendingConfirm`/`confirmRequestId`
        (imports don't answer confirm requests, D-109), the photo.
   5. **The row document:** each row's `result` (`applied`/`skipped`/`conflict`/`failed`) and
@@ -309,7 +317,8 @@ stays off until the file fits (§17 Q8).
 
   Writes per transaction: at most 50 items, 50 movements, 50 SKU guards, the new references
   (bounded by the preview), the row document, usage, the job and audit (§9). That is at most about
-  210, under the 500 limit (rule 14).
+  210, under the 500 limit (rule 14). With unit costs (D-136), up to 50 cost documents, 50 history
+  entries and 50 audit entries more: about 360, still under it.
 - **When the task's documents are done,** it enqueues the next task with the deterministic task ID
   `imp-{jobId}-{n}`, so a retried enqueue does nothing. Tasks for one job run **one after another**:
   no contention on the job document, and rows apply in file order.
@@ -494,7 +503,8 @@ are not billed as writes.
 
 A 1,000-row update import is about **2,300 reads and 3,100 writes**. That's well under a US cent at
 list prices; check the region's price sheet. Without per-item audit entries (§17 Q7), it would be
-about 2,100 writes. The DATABASE_SCHEMA §7 rows and the read-budget tests are updated in the slices
+about 2,100 writes. **With unit costs (D-136):** about +1,000 reads (the cost documents), and when
+every cost changes, +3,000 writes (the cost, its history and the audit entry). The DATABASE_SCHEMA §7 rows and the read-budget tests are updated in the slices
 that add the screens.
 
 ## 13. Error codes
@@ -522,7 +532,7 @@ These are reused as they are: `UPLOAD_EXPIRED`, `PLAN_LIMIT_EXCEEDED`, `RATE_LIM
 `ROW_UNIT_MISSING`, `ROW_UNIT_UNKNOWN`, `ROW_UNIT_CHANGE`, `ROW_NUMBER_INVALID`, `ROW_TOO_PRECISE`,
 `ROW_NEGATIVE`, `ROW_TOO_LONG`, `ROW_DUPLICATE_IN_FILE`, `ROW_AMBIGUOUS_NAME`, `ROW_ITEM_ARCHIVED`,
 `ROW_SKU_TAKEN_ARCHIVED`, `ROW_EXISTS`, `ROW_NO_MATCH`, `ROW_REF_UNKNOWN`, `ROW_REF_ARCHIVED`,
-`ROW_REF_LIMIT`, `ROW_CUSTOM_INVALID`, `ROW_REQUIRED_FIELD`, `ROW_LINK_INVALID`) and a sentence
+`ROW_REF_LIMIT`, `ROW_CUSTOM_INVALID`, `ROW_REQUIRED_FIELD`, `ROW_LINK_INVALID`, `ROW_COST_INVALID` (D-136)) and a sentence
 naming the column.
 
 **At commit time:** `ROW_CHANGED` (the version), `ROW_STOCK_CHANGED` (the quantity, in `set`),

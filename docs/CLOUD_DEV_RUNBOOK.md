@@ -2368,19 +2368,19 @@ The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No funct
 Start with the switches at their defaults (all on but **Edit item details**).
 1. **Defaults, as the employee:**
    - Items and the dashboard have **Add item** (the header pill from 1024 px, the round + on a phone), and a row's "⋯" has **Duplicate**.
-   - Add item shows **Minimum**, **Reorder up to** and **Add custom field**.
+   - Add item shows **Minimum** and **Add custom field** (D-136: Reorder up to is gone from every screen).
    - An item page has no **Edit**.
 2. **Edit on, live:**
    - **As the manager,** Settings → What employees can do: turn **Edit item details** on and Save.
    - **On the employee's open item page,** **Edit** appears within a second or two, with no reload.
-   - **Open it:** Name, SKU, Description, Order link, Category, Supplier, Location and the custom fields are there. The unit shows as text with "Only managers change the unit."; there are no Decimals. Minimum and Reorder up to are there while **Set low-stock levels** is on.
+   - **Open it:** Name, SKU, Description, Order link, Category, Supplier, Location and the custom fields are there. The unit shows as text with "Only managers change the unit."; there are no Decimals. Minimum is there while **Set the minimum** is on (D-136).
    - **Change the name and save:** the item page shows the new name. As the manager, the item's History (Edits) and Activity name the employee.
 3. **Add items off:**
    - **As the manager,** turn it off and Save.
    - **As the employee,** without reloading: Add item goes from Items and the dashboard (header and +), and **Duplicate** goes from the rows' "⋯".
    - **Typing the Add item address** says "Ask a manager to add items."
    - **In a company with no items,** the empty list and the dashboard say the same.
-4. **Set low-stock levels off,** with Add items back on: Add item has no Minimum or Reorder up to.
+4. **Set the minimum off,** with Add items back on: Add item has no Minimum.
 5. **Add custom fields off:**
    - **On Add item,** "Add custom field" becomes **Use an existing field**, which lists only the fields some items have. It is gone when there are none.
    - **The "Add field" menu** for fields taken off the form is unchanged.
