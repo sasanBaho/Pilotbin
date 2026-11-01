@@ -104,11 +104,29 @@ describe('updateItem input', () => {
   });
 
   it('optional fields clear with null; the name cannot', () => {
-    expect(update({ sku: null, description: null, reorderTarget: null, categoryId: null })).toBe(
-      true,
-    );
+    expect(update({ sku: null, description: null, unitCost: null, categoryId: null })).toBe(true);
     expect(update({ name: null })).toBe(false);
     expect(update({ unit: null })).toBe(false);
+  });
+});
+
+describe('unit cost and "Reorder up to" (D-136)', () => {
+  it('a unit cost in whole minor units, 0 to 1,000,000.00; null clears it on update', () => {
+    expect(create({ unitCost: 1250 })).toBe(true);
+    expect(create({ unitCost: 0 })).toBe(true);
+    expect(create({ unitCost: 100_000_000 })).toBe(true);
+    for (const bad of [-1, 12.5, 100_000_001, '1250', null]) {
+      expect(create({ unitCost: bad }), String(bad)).toBe(false);
+    }
+    expect(update({ unitCost: 1250 })).toBe(true);
+    expect(update({ unitCost: null })).toBe(true);
+    expect(update({ unitCost: 0.5 })).toBe(false);
+  });
+
+  it('"Reorder up to" is no longer taken, on create or update', () => {
+    expect(create({ reorderTarget: 10 })).toBe(false);
+    expect(update({ reorderTarget: 10 })).toBe(false);
+    expect(update({ reorderTarget: null })).toBe(false);
   });
 });
 

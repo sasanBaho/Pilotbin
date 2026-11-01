@@ -55,6 +55,7 @@ export const ERROR_CODES = Object.freeze([
   'ARRIVAL_CHANGE_LIMIT_REACHED',
   'RECEIPT_LIMIT_REACHED',
   'DELIVERY_NOT_CORRECTABLE',
+  'COST_HISTORY_FULL',
   'INTERNAL',
 ]);
 
@@ -143,6 +144,10 @@ export const FIXED_LABELS = Object.freeze([
   // The order link (D-097).
   'link-not-normalised',
   'link-in-audit',
+  // Unit costs (D-136).
+  'cost-read-refused',
+  'wrong-cost',
+  'cost-in-audit',
   // Photos (D-094).
   'appcheck-not-enforced',
   'control-refused',
@@ -256,6 +261,9 @@ export const EXCEPTION_STEPS = Object.freeze([
   'some-field',
   // Employee switches (D-135).
   'employee-switches',
+  // Unit costs and "Reorder up to" (D-136).
+  'unit-cost',
+  'reorder-target',
   'leftovers',
   'integrity',
   // Photos (D-094).

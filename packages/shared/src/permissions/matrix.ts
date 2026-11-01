@@ -47,6 +47,8 @@ export const PERMISSION_MATRIX = {
   manage_item_photos: ['employee', 'manager'],
   /** Archive and restore items; suppliers, locations; editing custom fields. Never switchable. */
   manage_catalog: ['manager'],
+  /** Enter, change and clear an item's unit cost (D-136): managers always, never switchable. */
+  manage_item_costs: ['manager'],
   /** Minimum and Reorder up to (D-131); employees while "Set low-stock levels" is on (D-135). */
   configure_stock_levels: switchable('setStockLevels'),
   /** Mark Ordered, edit arrival estimates, reject/cancel any request, consolidate. */
@@ -96,6 +98,7 @@ export const NEVER_SWITCHABLE: readonly FixedCapability[] = Object.freeze([
   'correct_movements',
   'request_confirmations',
   'manage_catalog',
+  'manage_item_costs',
   'manage_purchasing',
   'import_data',
   'export_data',

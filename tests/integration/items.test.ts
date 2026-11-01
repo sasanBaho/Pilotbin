@@ -2,6 +2,8 @@ import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/
 import {
   auditEntryDocSchema,
   companyDocSchema,
+  itemCostDocSchema,
+  itemCostHistoryDocSchema,
   itemDocSchema,
   stockMovementDocSchema,
   usageDocSchema,
@@ -538,15 +540,10 @@ describe('employees (D-077)', () => {
     const id = idOf(created);
     expect(itemDocSchema.parse(await read(`${A}/items/${id}`)).createdBy).toBe(actors.bob.uid);
 
-    const levels = await create(
-      { minQuantity: 2, reorderTarget: 5 },
-      crypto.randomUUID(),
-      actors.bob.idToken,
-    );
+    const levels = await create({ minQuantity: 2 }, crypto.randomUUID(), actors.bob.idToken);
     expect(levels.status).toBe(200);
     expect(itemDocSchema.parse(await read(`${A}/items/${idOf(levels)}`))).toMatchObject({
       minQuantity: 2,
-      reorderTarget: 5,
     });
 
     for (const [name, data] of [
@@ -612,5 +609,106 @@ describe('employees (D-077)', () => {
         metadata: { unit: 'crate', precision: 0 },
       }),
     ]);
+  });
+});
+
+describe('unit costs over the wire (D-136)', () => {
+  const asBob = (name: string, data: Record<string, unknown>) =>
+    call(name, { companyId: COMPANY_A, ...data }, actors.bob.idToken);
+  const costOf = (id: string) => read(`${A}/itemCosts/${id}`);
+
+  it("a manager's cost is stored with its history; null clears it; audits carry no amount", async () => {
+    const created = await create({ unitCost: 1250 });
+    expect(created.status).toBe(200);
+    const id = idOf(created);
+    expect(itemCostDocSchema.parse(await costOf(id))).toMatchObject({
+      unitCostMinor: 1250,
+      updatedBy: actors.alice.uid,
+      version: 1,
+    });
+    const cleared = await asAlice('updateItem', {
+      id,
+      expectedVersion: 1,
+      changes: { unitCost: null },
+    });
+    expect(cleared.status).toBe(200);
+    expect(await costOf(id)).toBeUndefined();
+    const history = await list(`${A}/itemCosts/${id}/costHistory`);
+    expect(
+      history.map((h) => [h.id, itemCostHistoryDocSchema.parse(h.data).unitCostMinor]),
+    ).toEqual([
+      ['0001', 1250],
+      ['0002', null],
+    ]);
+    const audits = (await list(`${A}/auditLog`))
+      .map((e) => auditEntryDocSchema.parse(e.data))
+      .filter((e) => e.action === 'item.cost_changed');
+    // Audit IDs are random, so the order of a list says nothing.
+    expect(audits.map((e) => e.metadata)).toEqual(
+      expect.arrayContaining([
+        { name: 'Exterior primer', cost: 'added' },
+        { name: 'Exterior primer', cost: 'removed' },
+      ]),
+    );
+    expect(audits).toHaveLength(2);
+  });
+
+  it("an employee's cost is refused with every switch on; nothing written", async () => {
+    const id = idOf(await create({ unitCost: 1250 }));
+    await asAdmin(env, (db) =>
+      updateDoc(doc(db, A), {
+        'settings.employees': {
+          addItems: true,
+          editItems: true,
+          setStockLevels: true,
+          addCustomFields: true,
+          receiveDeliveries: true,
+          seeItemCosts: true,
+        },
+      }),
+    );
+    try {
+      expect(
+        codeOf(
+          await asBob('createItem', {
+            requestId: crypto.randomUUID(),
+            item: item({ unitCost: 5 }),
+          }),
+        ),
+      ).toBe('PERMISSION_DENIED');
+      for (const unitCost of [5, null]) {
+        expect(
+          codeOf(
+            await asBob('updateItem', { id, expectedVersion: 1, changes: { name: 'B', unitCost } }),
+          ),
+        ).toBe('PERMISSION_DENIED');
+      }
+      expect(itemCostDocSchema.parse(await costOf(id)).unitCostMinor).toBe(1250);
+      expect(await list(`${A}/items`)).toHaveLength(1);
+    } finally {
+      await asAdmin(env, (db) => updateDoc(doc(db, A), { 'settings.employees': deleteField() }));
+    }
+  });
+
+  it('"Reorder up to" is refused on create and update (INVALID_INPUT); a stored one stays', async () => {
+    expect(codeOf(await create({ reorderTarget: 10 }))).toBe('INVALID_INPUT');
+    const id = idOf(await create());
+    await asAdmin(env, (db) => updateDoc(doc(db, `${A}/items/${id}`), { reorderTarget: 10 }));
+    expect(
+      codeOf(
+        await asAlice('updateItem', {
+          id,
+          expectedVersion: 1,
+          changes: { reorderTarget: 12 },
+        }),
+      ),
+    ).toBe('INVALID_INPUT');
+    const renamed = await asAlice('updateItem', {
+      id,
+      expectedVersion: 1,
+      changes: { name: 'Primer' },
+    });
+    expect(renamed.status).toBe(200);
+    expect(itemDocSchema.parse(await read(`${A}/items/${id}`)).reorderTarget).toBe(10);
   });
 });

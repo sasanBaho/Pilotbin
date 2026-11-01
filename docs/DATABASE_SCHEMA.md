@@ -45,6 +45,8 @@ companies/{companyId}
   locations/{locationId}
   customFields/{fieldId}
   items/{itemId}
+  itemCosts/{itemId}                      # a manager's unit cost, if any (D-136)
+    costHistory/{entryId}                 # append-only, ≤ 500 (not `history`, D-109)
   stockMovements/{movementId}             # immutable
   purchaseRequests/{requestId}            # low-stock report -> ordered -> received
     history/{historyId}
@@ -103,7 +105,8 @@ Access: **R(self)**. **W(self-limited)** only `displayName`, `lastCompanyId`, `l
 | `accessModeUpdatedAt` | Timestamp | |
 | `settings.units` | `{ label, precision }[]` | 1–100 units; `label` ≤ 40 chars after normalization, unique ignoring case; `precision` 0–3 is the default for items that pick the unit (items keep their own). Copied from `platformConfig.defaultUnits` at creation (D-031); custom units are added by the item write ("Other", D-049) | Not edited on the settings page since D-070: the list grows only through the item form's "Other" (server-side, D-049).
 | `settings.allowNegativeStock` | boolean | default false |
-| `settings.employees?` | `{ addItems?, editItems?, setStockLevels?, addCustomFields?, receiveDeliveries? }`, booleans | what every employee of the company may do (D-135). Optional and partial: missing means the default (`EMPLOYEE_SWITCH_DEFAULTS`: all on except `editItems`), which is the behaviour before switches, so no migration. Read by the entitlement step and every write transaction from the company document they already read (no extra read). Written only by `updateCompanySettings` (managers, audited; all five keys on every save that changes one). The web reads it from the company-document listener screens already hold (`useCompanyHeader`), so a manager's change reaches open screens with no extra read beyond the listener's one update |
+| `settings.currency?` | one of `USD`, `CAD`, `EUR`, `GBP`, `AUD`, `NZD`, `MXN`, `INR`, `CHF`, `AED` | the company's currency (D-136), for showing unit costs; all ten have two decimals. Optional: missing means `USD`, so no migration. Costs carry no currency of their own, so a change relabels them, never converts them. Read since D-136 slice A2; written by `updateCompanySettings` from slice A3 |
+| `settings.employees?` | `{ addItems?, editItems?, setStockLevels?, addCustomFields?, receiveDeliveries?, seeItemCosts? }`, booleans | what every employee of the company may do (D-135). `seeItemCosts` (D-136, default off) is a view switch: only the `itemCosts` rule reads it, and only a stored `true` opens it; read since slice A2, written from slice A3 (until then the writer takes the five action switches only). Optional and partial: missing means the default (`EMPLOYEE_SWITCH_DEFAULTS`: all on except `editItems`), which is the behaviour before switches, so no migration. Read by the entitlement step and every write transaction from the company document they already read (no extra read). Written only by `updateCompanySettings` (managers, audited; all five keys on every save that changes one). The web reads it from the company-document listener screens already hold (`useCompanyHeader`), so a manager's change reaches open screens with no extra read beyond the listener's one update |
 | `settings.followUp` | `{ minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 5 }` (whole days, 1–30; 0–20 per request; D-070) | timing limits for the Follow-up action (FR-LOW-03) |
 | `settings.lowStock` | `{ digest: boolean }` | alert tuning (extendable) |
 | `settings.notificationDefaults` | map alertType→channels | manager-configured defaults |
@@ -177,7 +180,7 @@ Access: **R(manager)**; **W server only** — no rule or callable allows clients
 | `precision` | 0..3 | decimals allowed for this item |
 | `quantity` | number | current stock; ≥ 0 unless negative stock allowed; \|value\| ≤ 1e9 and fits `precision` |
 | `minQuantity` | number\|null | null = no threshold tracking; ≥ 0, fits `precision` |
-| `reorderTarget?` | number | "order up to"; ≥ 0, fits `precision` |
+| `reorderTarget?` | number | "order up to"; ≥ 0, fits `precision`. Kept and readable, but no longer written: `createItem`/`updateItem` refuse it (`INVALID_INPUT`, D-136 slice A2), and an edit never clears a stored one |
 | `lowStock` | boolean | **derived**: `minQuantity != null && quantity <= minQuantity` (written with every quantity/min change) |
 | `status` | `'active'\|'archived'` | |
 | `procurement` | `{ state: 'none'\|'reported'\|'ordered', requestId?, reportedAt?, orderedAt?, expectedArrivalDate? ('YYYY-MM-DD'), expectedArrivalTime? ('HH:MM'), overdueFrom?, receivedSoFar? }` (D-125) | denormalized from the item's single open request; **visible to all members**; written only by request transactions (and archiving's close), never with `updatedAt` or `version`; its `requestId` is the one-open-request guard. `none` carries nothing else; `reported` has `reportedAt`; only `ordered` has the date, `overdueFrom` and `receivedSoFar`. "Overdue" is derived at read time (`ordered` and `overdueFrom <= now`). |
@@ -187,6 +190,21 @@ Access: **R(manager)**; **W server only** — no rule or callable allows clients
 | `createdAt`, `createdBy`, `createdByName`, `updatedAt`, `updatedBy`, `version` | | |
 
 Access: **R(member)**, **W server**. `quantity`/`lowStock` change **only** inside stock transactions (`adjustStock`, `receiveItem`, import commit, `correctMovement`, item create with initial quantity); `updateItem` recomputes `lowStock` only when `minQuantity` changes, from the stored quantity. **Implemented (D-075):** `createItem`, `updateItem` (refused on archived items with `ITEM_ARCHIVED`), `archiveItem`, `restoreItem`; `meta/usage.itemCount` counts active items; stock writes do not bump `version`.
+
+### 3.10a `itemCosts/{itemId}` and `…/costHistory/{entryId}` (D-136)
+
+One document per item that has a unit cost, under the item's own ID; **a missing document means no cost**, and clearing a cost deletes it. Strict schema (`itemCostDocSchema`):
+
+| Field | Type | Notes |
+|---|---|---|
+| `unitCostMinor` | integer | whole minor units (cents…), 0 to 100,000,000 (1,000,000.00); never a float |
+| `updatedAt`, `updatedBy`, `version` | | `version` counts this document's writes (from 1) |
+
+No currency: a cost is shown in the company's current `settings.currency`.
+
+**`costHistory/{entryId}`** (`itemCostHistoryDocSchema`), append-only: `{ unitCostMinor | null, currency, at, by }`, one per change (`null` is a clear), IDs `0001`…`0500`. The 501st change is refused (`COST_HISTORY_FULL`); the history is never trimmed. Named `costHistory`, not `history`, because collection names are unique (D-109).
+
+Access: **R** managers; members only while `settings.employees.seeItemCosts` is exactly `true`; `costHistory` managers only (§8). **W server**: only `createItem` and `updateItem`, in the item's transaction, from a manager (`manage_item_costs`, never switchable), with an `item.cost_changed` audit entry that says `added`, `changed` or `removed` and never the amount.
 
 ### 3.11 `stockMovements/{movementId}` (immutable)
 | Field | Type | Notes |
@@ -502,6 +520,8 @@ Legend: M = active member, Mgr = active manager, S = self, ✖ = denied. Every a
 | `…/stockMovements` | M | ✖ (immutable) |
 | `…/confirmRequests` (+`requestItems`) | Mgr; M only when meant for them: `audienceKeys` holds `'everyone'` or their uid, judged on the parent for `requestItems` (D-093, D-109, D-111) | ✖ |
 | `…/purchaseRequests` (+history), `…/purchaseOrders` | M | ✖ |
+| `…/itemCosts/{itemId}` | Mgr; M only while `settings.employees.seeItemCosts` is exactly `true` on the company document (D-136: the rule reads it; missing or not a boolean is off) | ✖ |
+| `…/itemCosts/{itemId}/costHistory` | Mgr | ✖ (append-only) |
 | `…/importJobs`, `importTemplates`, `exportJobs` | Mgr | ✖ |
 | `…/events`, `notificationDeliveries`, `uniq`, `uploadIntents`, `meta/counters` | ✖ | ✖ |
 | `…/notifications` | S (+M) | S: `isRead`,`readAt` only |

@@ -1,4 +1,5 @@
 import {
+  EMPLOYEE_SWITCH_KEYS,
   employeeSwitches,
   type CompanyDoc,
   type EmployeeSwitches,
@@ -83,11 +84,23 @@ export const followUpChanges = (
   to: FollowUpSettings,
 ): SettingsChanges | null => (sameValues(from, to) ? null : { followUp: to });
 
-/** All five switches, whenever one differs (D-135: a save stores all five). */
-export const employeesChanges = (
+/**
+ * All five action switches, whenever one differs (D-135: a save stores all five). Only those
+ * five: the writer takes exactly them until "See item costs" gets its own (D-136 slice A3), and
+ * would refuse the whole save over a sixth key.
+ */
+export function employeesChanges(
   from: EmployeeSwitches,
   to: EmployeeSwitches,
-): SettingsChanges | null => (sameValues(from, to) ? null : { employees: { ...to } });
+): SettingsChanges | null {
+  if (EMPLOYEE_SWITCH_KEYS.every((key) => from[key] === to[key])) return null;
+  return {
+    employees: Object.fromEntries(EMPLOYEE_SWITCH_KEYS.map((key) => [key, to[key]])) as Record<
+      (typeof EMPLOYEE_SWITCH_KEYS)[number],
+      boolean
+    >,
+  };
+}
 
 export type SaveOutcome<V> =
   | { kind: 'saved'; version: number }

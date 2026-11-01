@@ -35,6 +35,14 @@ service cloud.firestore {
       return activeMember(cid) && get(memberPath(cid)).data.role == 'manager';
     }
 
+    // "See item costs" (D-136): the first rule that reads an employee switch. Missing means off
+    // (EMPLOYEE_SWITCH_DEFAULTS.seeItemCosts; switch-rule.test.ts pins the literal), and only a
+    // boolean true opens it. Read on every request, so a flip applies to the next read.
+    function costsVisible(cid) {
+      return get(/databases/$(database)/documents/companies/$(cid)).data
+        .get('settings', {}).get('employees', {}).get('seeItemCosts', false) == true;
+    }
+
     // A confirm request is meant for the caller (D-111): everyone, or they were chosen.
     function meantFor(request_) {
       return 'everyone' in request_.get('audienceKeys', [])
@@ -156,6 +164,16 @@ service cloud.firestore {
 
       match /purchaseOrders/{orderId} {
         allow read: if activeMember(cid);
+      }
+
+      // Unit costs (D-136): managers always; employees only while "See item costs" is on. The
+      // history is managers only. Only the server writes (createItem/updateItem).
+      match /itemCosts/{itemId} {
+        allow read: if activeManager(cid) || (activeMember(cid) && costsVisible(cid));
+
+        match /costHistory/{entryId} {
+          allow read: if activeManager(cid);
+        }
       }
 
       // uniq/{guardId}: uniqueness guards (D-072); server-only, never readable or writable.

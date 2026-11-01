@@ -163,6 +163,10 @@ export const CHECKS = {
     'a field on some items (D-115): a manager creates it, sets it on one item; as the employee, that item shows it and a second does not; required with "some" is refused (INVALID_INPUT) on create and update, nothing written',
   employeeSwitches:
     'what employees can do (D-135): a manager saves "Set low-stock levels" off, then "Add items" off; the employee is refused each (STOCK_LEVELS_MANAGERS_ONLY, PERMISSION_DENIED) and cannot save the switches; the manager is never limited; on again, the employee adds items',
+  unitCost:
+    'unit cost (D-136): a manager\'s is stored and read back through the rules; the audit says only "added"; with "See item costs" at its default the employee cannot read it, and their own cost is refused (PERMISSION_DENIED) on create and edit; nothing changes',
+  reorderTarget:
+    '"Reorder up to" (D-136): refused (INVALID_INPUT) on create and on edit; nothing is written',
 
   integrity:
     'integrityCheck, forced once: reports the drift seeded in this company, nothing else here, and no company failed',
@@ -1594,6 +1598,75 @@ async function main(): Promise<void> {
           Object.keys(m).length === 3,
       );
       return turnedBack || fixedDetail('wrong-audit');
+    });
+
+    // D-136: after the switches line put them back to the five defaults, so "See item costs" is
+    // missing here: off, as in every company until a manager turns it on.
+    await check(CHECKS.unitCost, async () => {
+      if (!createdOk) return notRun;
+      await liftItemLimit();
+      const res = await createItem(users.manager, `Costed ${runId}`, { unitCost: 1250 });
+      if (res.status !== 200) return responseDetail(res);
+      const id = res.body.result?.['id'];
+      if (typeof id !== 'string' || !/^[A-Za-z0-9]{20}$/.test(id)) return fixedDetail('no-item-id');
+      const path = `${companyPath(companies.a)}/itemCosts/${id}`;
+      const readBack = async () => {
+        const asManager = await rest('GET', path, users.manager.idToken ?? '');
+        if (asManager.status !== 200) return null;
+        const fields = asManager.body['fields'] as
+          { unitCostMinor?: { integerValue?: string } } | undefined;
+        return fields?.unitCostMinor?.integerValue ?? 'missing';
+      };
+      // A refusal here is the rules not deployed (or older than D-136): the item saved anyway.
+      const stored = await readBack();
+      if (stored === null) return fixedDetail('cost-read-refused');
+      if (stored !== '1250') return fixedDetail('wrong-cost');
+      const audits = (
+        await jobCompanyCollection(companies.a as CompanyId, 'auditLog')
+          .where('action', '==', 'item.cost_changed')
+          .get()
+      ).docs.filter((d) => d.get('targetId') === id);
+      if (audits.length !== 1) return countDetail('auditEntries', audits.length);
+      const metadata = audits[0]?.get('metadata') as Record<string, unknown> | undefined;
+      if (JSON.stringify(metadata) !== JSON.stringify({ name: `Costed ${runId}`, cost: 'added' })) {
+        return fixedDetail('cost-in-audit');
+      }
+
+      const asEmployee = await rest('GET', path, users.employee.idToken ?? '');
+      if (asEmployee.status === 200) return fixedDetail('reads-allowed');
+      if (asEmployee.status !== 403) return countDetail('httpStatus', asEmployee.status);
+      const ownCreate = await createItem(users.employee, `Employee cost ${runId}`, {
+        unitCost: 1,
+      });
+      const ownEdit = await call('updateItem', users.employee, {
+        companyId: companies.a,
+        id,
+        expectedVersion: 1,
+        changes: { unitCost: 1 },
+      });
+      for (const own of [ownCreate, ownEdit]) {
+        if (own.body.error?.message !== 'PERMISSION_DENIED') {
+          return own.status === 200 ? fixedDetail('writes-allowed') : responseDetail(own);
+        }
+      }
+      return (await readBack()) === '1250' || fixedDetail('wrong-cost');
+    });
+
+    await check(CHECKS.reorderTarget, async () => {
+      if (!createdOk) return notRun;
+      const create = await createItem(users.manager, `Reorder ${runId}`, { reorderTarget: 10 });
+      const edit = await call('updateItem', users.manager, {
+        companyId: companies.a,
+        id: ids['Alpha primer'],
+        expectedVersion: 1,
+        changes: { reorderTarget: 10 },
+      });
+      for (const res of [create, edit]) {
+        if (res.body.error?.message !== 'INVALID_INPUT') {
+          return res.status === 200 ? fixedDetail('writes-allowed') : responseDetail(res);
+        }
+      }
+      return true;
     });
 
     // D-092: drift one item of this company on purpose, force the job once, and read its lines.

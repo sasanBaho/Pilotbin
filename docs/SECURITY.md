@@ -74,6 +74,7 @@ Employee and Manager (per company, explicit membership docs); no other product r
 - **Where it runs:** the entitlement step applies the switch from the company document it already reads. Every write transaction re-checks membership, switch and access mode together (`reverifyAccessInTransaction`).
 - **What a refusal looks like:** a switch that's off is the same `PERMISSION_DENIED` as any role denial; the reason is logged only.
 - **What doesn't change:** the rules (writes stay callable-only), and the reads (no extra).
+- **The one switch the rules read (D-136): "See item costs"** (`seeItemCosts`), a view switch, off by default. `companies/{cid}/itemCosts/{itemId}` is readable by active managers, and by active members only while the company document's `settings.employees.seeItemCosts` is exactly `true` (`costsVisible`: a missing key is off, and a string or a number never opens it). The rule re-reads the company document on every request (+1 billed read per employee cost read), so turning it off applies to the next read. Its default literal is pinned to `EMPLOYEE_SWITCH_DEFAULTS.seeItemCosts` by a test. The cost history is managers only; no client writes; collection-group reads are refused. Writing a cost is `manage_item_costs`: managers only, never switchable.
 
 ---
 

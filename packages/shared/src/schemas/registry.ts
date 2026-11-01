@@ -30,6 +30,7 @@ import {
   supplierDocSchema,
   uniqGuardDocSchema,
 } from './inventory';
+import { itemCostDocSchema, itemCostHistoryDocSchema } from './item-costs';
 import { eventDocSchema, operatorAuditEntryDocSchema } from './jobs';
 import { uploadIntentDocSchema } from './photos';
 
@@ -47,6 +48,11 @@ export type ReadAccess =
   | 'audience'
   /** As 'audience', judged on the parent document (a request's items, D-111). */
   | 'parentAudience'
+  /**
+   * Active managers; another active member only while the company's `settings.employees.
+   * seeItemCosts` is exactly true (D-136): the first rule that reads a switch.
+   */
+  | 'managerOrCostSwitch'
   | 'none';
 
 /** What a client may write directly. Business data is always 'none' (D-002). */
@@ -263,6 +269,21 @@ export const COLLECTION_REGISTRY = [
     read: 'member', // append-only (FR-PUR-07)
     clientWrite: 'none',
     phase: 6,
+  },
+  // Unit costs (D-136): managers, and members while "See item costs" is on; history managers only.
+  {
+    path: 'companies/{cid}/itemCosts/{itemId}',
+    schema: itemCostDocSchema,
+    read: 'managerOrCostSwitch',
+    clientWrite: 'none',
+    phase: 7,
+  },
+  {
+    path: 'companies/{cid}/itemCosts/{itemId}/costHistory/{entryId}',
+    schema: itemCostHistoryDocSchema,
+    read: 'manager', // append-only
+    clientWrite: 'none',
+    phase: 7,
   },
   {
     path: 'companies/{cid}/purchaseOrders/{orderId}',

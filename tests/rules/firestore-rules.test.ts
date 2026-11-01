@@ -206,6 +206,11 @@ beforeEach(async () => {
         type: 'reported',
       });
       await setDoc(doc(db, `companies/${cid}/purchaseOrders/po1`), { itemCount: 2 });
+      // Unit costs (D-136): managers read; members only while "See item costs" is on.
+      await setDoc(doc(db, `companies/${cid}/itemCosts/item1`), { unitCostMinor: 1250 });
+      await setDoc(doc(db, `companies/${cid}/itemCosts/item1/costHistory/0001`), {
+        unitCostMinor: 1250,
+      });
       // Stock movements (D-075): members read; nobody writes.
       await setDoc(doc(db, `companies/${cid}/stockMovements/mv1`), { delta: 1 });
       // Rules v2 (D-067): managers read invites and meta/usage, never meta/counters.
@@ -353,6 +358,15 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
     { cid: COMPANY_A, orderId: 'po1' },
     { cid: COMPANY_B, orderId: 'po1' },
   ],
+  // D-136: with the seeded companies' switch unset (off), managers only.
+  'companies/{cid}/itemCosts/{itemId}': [
+    { cid: COMPANY_A, itemId: 'item1' },
+    { cid: COMPANY_B, itemId: 'item1' },
+  ],
+  'companies/{cid}/itemCosts/{itemId}/costHistory/{entryId}': [
+    { cid: COMPANY_A, itemId: 'item1', entryId: '0001' },
+    { cid: COMPANY_B, itemId: 'item1', entryId: '0001' },
+  ],
   'companies/{cid}/uniq/{guardId}': [
     { cid: COMPANY_A, guardId: `category_${'a'.repeat(64)}` },
     { cid: COMPANY_B, guardId: `category_${'a'.repeat(64)}` },
@@ -392,6 +406,10 @@ function canRead(entry: CollectionEntry, actor: Actor, params: Record<string, st
         (role !== undefined && (keys.includes('everyone') || keys.includes(actor.uid)))
       );
     }
+    // D-136: the seeded companies have no "See item costs", so it is off: managers only. The
+    // switch itself has its own tests below.
+    case 'managerOrCostSwitch':
+      return role === 'manager';
     case 'none':
       return false;
   }
@@ -405,6 +423,7 @@ const KEYED_BY: Record<ReadAccess, string | null> = {
   managerOrSelf: 'cid',
   audience: null,
   parentAudience: null,
+  managerOrCostSwitch: null,
   none: null,
 };
 
@@ -968,6 +987,87 @@ describe('default deny for paths without rules', () => {
 });
 
 // --- Rules coverage (must stay last: it reads what every test above evaluated) ---------------
+
+describe('unit costs (D-136): the first rule that reads a switch', () => {
+  const COST = `companies/${COMPANY_A}/itemCosts/item1`;
+  const HISTORY = `${COST}/costHistory/0001`;
+  const dbOf = (name: string) => (ACTORS[name] as Actor).context().firestore();
+  const setSwitch = (value: unknown) =>
+    asAdmin(env, async (db) => {
+      await updateDoc(doc(db, `companies/${COMPANY_A}`), {
+        'settings.employees.seeItemCosts': value === undefined ? deleteField() : value,
+      });
+    });
+
+  beforeEach(async () => {
+    await setSwitch(undefined);
+  });
+
+  it('a manager reads a cost and its history whatever the switch says', async () => {
+    for (const value of [undefined, false, true]) {
+      await setSwitch(value);
+      await assertSucceeds(getDoc(doc(dbOf('alice'), COST)));
+      await assertSucceeds(getDoc(doc(dbOf('alice'), HISTORY)));
+    }
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['false', false],
+    ['the string "true"', 'true'],
+    ['1', 1],
+    ['a map', { on: true }],
+  ])('an employee is refused with the switch %s', async (_label, value) => {
+    await setSwitch(value);
+    await assertFails(getDoc(doc(dbOf('bob'), COST)));
+    await assertFails(getDocs(collection(dbOf('bob'), `companies/${COMPANY_A}/itemCosts`)));
+  });
+
+  it('an employee reads with the switch exactly true; never the history', async () => {
+    await setSwitch(true);
+    await assertSucceeds(getDoc(doc(dbOf('bob'), COST)));
+    await assertSucceeds(getDocs(collection(dbOf('bob'), `companies/${COMPANY_A}/itemCosts`)));
+    await assertFails(getDoc(doc(dbOf('bob'), HISTORY)));
+  });
+
+  it('a flip between two reads changes the answer', async () => {
+    await setSwitch(true);
+    await assertSucceeds(getDoc(doc(dbOf('bob'), COST)));
+    await setSwitch(false);
+    await assertFails(getDoc(doc(dbOf('bob'), COST)));
+    await setSwitch(true);
+    await assertSucceeds(getDoc(doc(dbOf('bob'), COST)));
+  });
+
+  it('a removed member, someone with no membership, and the other company are refused, switch on', async () => {
+    await setSwitch(true);
+    for (const name of ['eve', 'dave', 'carol']) {
+      await assertFails(getDoc(doc(dbOf(name), COST)));
+      await assertFails(getDoc(doc(dbOf(name), HISTORY)));
+    }
+  });
+
+  it('every client write is refused, for everyone, switch on', async () => {
+    await setSwitch(true);
+    for (const name of ['alice', 'bob']) {
+      const db = dbOf(name);
+      await assertFails(
+        setDoc(doc(db, `companies/${COMPANY_A}/itemCosts/item2`), { unitCostMinor: 1 }),
+      );
+      await assertFails(updateDoc(doc(db, COST), { unitCostMinor: 1 }));
+      await assertFails(deleteDoc(doc(db, COST)));
+      await assertFails(setDoc(doc(db, `${COST}/costHistory/0002`), { unitCostMinor: 1 }));
+    }
+  });
+
+  it('collection-group reads are refused, for managers too', async () => {
+    await setSwitch(true);
+    for (const name of ['alice', 'bob']) {
+      await assertFails(getDocs(collectionGroup(dbOf(name), 'itemCosts')));
+      await assertFails(getDocs(collectionGroup(dbOf(name), 'costHistory')));
+    }
+  });
+});
 
 describe('rules coverage (CI artifact, D-052)', () => {
   it(`writes ${COVERAGE_DIR} and every rules expression was exercised both ways`, async () => {

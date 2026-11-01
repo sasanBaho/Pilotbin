@@ -191,10 +191,13 @@ afterAll(async () => {
 });
 
 describe('rules get() cost (R-06)', () => {
-  it('every document-access call targets the caller’s member document, but one: a request item’s request (D-111)', () => {
+  it('every document-access call targets the caller’s member document, but two: a request item’s request (D-111) and the company for "See item costs" (D-136)', () => {
     const targets = documentAccessArguments(RULES);
     expect(targets.length).toBeGreaterThan(0);
     expect(targets.filter((target) => target !== 'memberPath(cid)')).toEqual([
+      // An employee's cost read checks the company's "See item costs" switch: one more
+      // dependent document per cost read, only for members who aren't managers (D-136 §4).
+      '/databases/$(database)/documents/companies/$(cid)',
       // A request's items are read when their request is meant for the reader: one more
       // dependent document per request or query, and only for members who aren't managers.
       '/databases/$(database)/documents/companies/$(cid)/confirmRequests/$(requestId)',

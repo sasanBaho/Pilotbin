@@ -635,10 +635,10 @@ describe('employees create items (D-077)', () => {
     ]);
   });
 
-  it('with a minimum and a reorder level too (D-131): stored as given', async () => {
-    const { id, created } = await asBob({ minQuantity: 4, reorderTarget: 10 });
+  it('with a minimum too (D-131): stored as given', async () => {
+    const { id, created } = await asBob({ minQuantity: 4 });
     expect(created).toBe(true);
-    expect(item(id)).toMatchObject({ createdBy: 'bob', minQuantity: 4, reorderTarget: 10 });
+    expect(item(id)).toMatchObject({ createdBy: 'bob', minQuantity: 4 });
   });
 
   it('a unit added through "Other" gets its own audit entry naming who added it', async () => {
@@ -708,9 +708,6 @@ describe('employee switches (D-135)', () => {
     it('"Set low-stock levels" off: levels refused, nothing written; without levels it saves', async () => {
       setSwitches({ setStockLevels: false });
       expect(await code(asBobCreate({ minQuantity: 4 }))).toBe('STOCK_LEVELS_MANAGERS_ONLY');
-      expect(await code(asBobCreate({ minQuantity: null, reorderTarget: 9 }))).toBe(
-        'STOCK_LEVELS_MANAGERS_ONLY',
-      );
       expect(store.committed).toEqual([]);
       const { created } = await asBobCreate({ minQuantity: null });
       expect(created).toBe(true);
@@ -770,7 +767,7 @@ describe('employee switches (D-135)', () => {
       expect(await code(asBobUpdate(id, { minQuantity: 9 }))).toBe('STOCK_LEVELS_MANAGERS_ONLY');
       expect(store.committed).toEqual([]);
       setSwitches({ editItems: true, setStockLevels: true });
-      expect(await asBobUpdate(id, { minQuantity: 9, reorderTarget: 12 })).toEqual({
+      expect(await asBobUpdate(id, { minQuantity: 9 })).toEqual({
         version: 2,
         changed: true,
       });
@@ -812,5 +809,233 @@ describe('createItem under contention (D-090)', () => {
     expect(store.attempts).toBe(10);
     expect(store.committed).toEqual([]);
     store.beforeCommit = undefined;
+  });
+});
+
+describe('unit costs (D-136 §3)', () => {
+  const COST = (id: string) => `${base}/itemCosts/${id}`;
+  const history = (id: string) =>
+    [...store.docs.entries()]
+      .filter(([path]) => path.startsWith(`${COST(id)}/costHistory/`))
+      .map(([path, data]): Record<string, unknown> => ({ id: path.split('/').at(-1), ...data }));
+  const costAudits = () => audits().filter((a) => a['action'] === 'item.cost_changed');
+  // What an entry says (its summary and metadata), not its timestamps' digits.
+  const auditText = () => audits().map((a) => [a['summary'], a['metadata']]);
+  const bob = {
+    companyId: CID,
+    uid: 'bob',
+    role: 'employee',
+    capability: 'edit_item_details',
+    displayName: 'Bob Employee',
+  } as unknown as CompanyContext;
+  const everySwitchOn = () => {
+    const company = store.docs.get(base) as { settings: Record<string, unknown> };
+    company.settings = {
+      ...company.settings,
+      employees: {
+        addItems: true,
+        editItems: true,
+        setStockLevels: true,
+        addCustomFields: true,
+        receiveDeliveries: true,
+        seeItemCosts: true,
+      },
+    };
+  };
+  const asBob = () =>
+    store.docs.set(`${base}/members/bob`, {
+      uid: 'bob',
+      role: 'employee',
+      status: 'active',
+      displayName: 'Bob Employee',
+    });
+
+  it('a manager creates with a cost: the cost, its first history entry, an audit without the amount', async () => {
+    const { id } = await create({ unitCost: 1250 });
+    expect(store.docs.get(COST(id))).toEqual({
+      unitCostMinor: 1250,
+      updatedAt: Timestamp.fromDate(NOW),
+      updatedBy: 'alice',
+      version: 1,
+    });
+    expect(history(id)).toEqual([
+      {
+        id: '0001',
+        unitCostMinor: 1250,
+        currency: 'USD',
+        at: Timestamp.fromDate(NOW),
+        by: 'alice',
+      },
+    ]);
+    expect(costAudits()).toEqual([
+      expect.objectContaining({
+        targetType: 'item',
+        targetId: id,
+        metadata: { name: 'Exterior primer', cost: 'added' },
+      }),
+    ]);
+    expect(JSON.stringify(auditText())).not.toMatch(/1250|12\.5/);
+    expect(item(id)).not.toHaveProperty('unitCost');
+  });
+
+  it('a cost of 0 is a cost; no unitCost writes nothing for costs', async () => {
+    const { id } = await create({ unitCost: 0 });
+    expect(store.docs.get(COST(id))).toMatchObject({ unitCostMinor: 0 });
+    const { id: other } = await create({}, '00000000-0000-4000-8000-000000000002');
+    expect(store.docs.get(COST(other))).toBeUndefined();
+    expect(history(other)).toEqual([]);
+    expect(costAudits()).toHaveLength(1);
+  });
+
+  it("the history records the company's currency; the cost itself has none", async () => {
+    const company = store.docs.get(base) as { settings: Record<string, unknown> };
+    company.settings = { ...company.settings, currency: 'CAD' };
+    const { id } = await create({ unitCost: 999 });
+    expect(history(id)).toEqual([expect.objectContaining({ currency: 'CAD' })]);
+    expect(store.docs.get(COST(id))).not.toHaveProperty('currency');
+  });
+
+  it('a manager changes and then clears it: versions, history in order, audits without amounts', async () => {
+    const { id } = await create({ unitCost: 1250 });
+    expect(await update(id, { unitCost: 1300 })).toEqual({ version: 2, changed: true });
+    expect(store.docs.get(COST(id))).toMatchObject({ unitCostMinor: 1300, version: 2 });
+    expect(await update(id, { unitCost: null }, 2)).toEqual({ version: 3, changed: true });
+    expect(store.docs.get(COST(id))).toBeUndefined();
+    expect(history(id).map((h) => [h['id'], h['unitCostMinor']])).toEqual([
+      ['0001', 1250],
+      ['0002', 1300],
+      ['0003', null],
+    ]);
+    expect(costAudits().map((a) => (a['metadata'] as Record<string, unknown>)['cost'])).toEqual([
+      'added',
+      'changed',
+      'removed',
+    ]);
+    expect(JSON.stringify(auditText())).not.toMatch(/1250|1300|12\.5|13\.0/);
+  });
+
+  it('a cost change alone bumps the item version, with no item.updated entry', async () => {
+    const { id } = await create({ unitCost: 1250 });
+    expect(await update(id, { unitCost: 1400 })).toEqual({ version: 2, changed: true });
+    expect(item(id)).toMatchObject({ version: 2, updatedBy: 'alice' });
+    expect(audits().filter((a) => a['action'] === 'item.updated')).toEqual([]);
+    expect(await code(update(id, { unitCost: 1500 }, 1))).toBe('STALE_VERSION');
+  });
+
+  it('the same cost again, or clearing no cost, changes nothing and writes nothing', async () => {
+    const { id } = await create({ unitCost: 1250 });
+    store.committed.length = 0;
+    expect(await update(id, { unitCost: 1250 })).toEqual({ version: 1, changed: false });
+    const { id: none } = await create({}, '00000000-0000-4000-8000-000000000002');
+    store.committed.length = 0;
+    expect(await update(none, { unitCost: null })).toEqual({ version: 1, changed: false });
+    expect(store.committed).toEqual([]);
+  });
+
+  it('a details edit and a cost in one save: both written, both audited', async () => {
+    const { id } = await create();
+    expect(await update(id, { name: 'Primer', unitCost: 700 })).toEqual({
+      version: 2,
+      changed: true,
+    });
+    expect(item(id)).toMatchObject({ name: 'Primer' });
+    expect(store.docs.get(COST(id))).toMatchObject({ unitCostMinor: 700 });
+    expect(audits().map((a) => a['action'])).toEqual(
+      expect.arrayContaining(['item.updated', 'item.cost_changed']),
+    );
+  });
+
+  it.each([
+    ['a cost', 1250],
+    ['a clear', null],
+  ])(
+    'an employee sending %s is refused with every switch on; nothing written',
+    async (_l, unitCost) => {
+      const { id } = await create({ unitCost: 1250 });
+      asBob();
+      everySwitchOn();
+      store.committed.length = 0;
+      expect(
+        await code(
+          createItem(
+            bob,
+            {
+              companyId: CID,
+              requestId: '00000000-0000-4000-8000-000000000003',
+              item: newItem({ minQuantity: null, unitCost }),
+            },
+            SERVER_REQ,
+            deps,
+          ),
+        ),
+      ).toBe('PERMISSION_DENIED');
+      expect(
+        await code(
+          updateItem(
+            bob,
+            { companyId: CID, id, expectedVersion: 1, changes: { name: 'Primer', unitCost } },
+            SERVER_REQ,
+            deps,
+          ),
+        ),
+      ).toBe('PERMISSION_DENIED');
+      expect(store.committed).toEqual([]);
+      expect(store.docs.get(COST(id))).toMatchObject({ unitCostMinor: 1250 });
+    },
+  );
+
+  it("an employee's edit leaves the cost alone", async () => {
+    const { id } = await create({ unitCost: 1250 });
+    asBob();
+    everySwitchOn();
+    expect(
+      await updateItem(
+        bob,
+        { companyId: CID, id, expectedVersion: 1, changes: { name: 'Primer' } },
+        SERVER_REQ,
+        deps,
+      ),
+    ).toEqual({ version: 2, changed: true });
+    expect(store.docs.get(COST(id))).toMatchObject({ unitCostMinor: 1250, version: 1 });
+    expect(history(id)).toHaveLength(1);
+  });
+
+  it('a demoted manager is refused: the role is the one re-read in the transaction', async () => {
+    const { id } = await create();
+    store.docs.set(`${base}/members/alice`, {
+      uid: 'alice',
+      role: 'employee',
+      status: 'active',
+      displayName: 'alice',
+    });
+    store.committed.length = 0;
+    expect(await code(update(id, { unitCost: 100 }))).not.toBe('ok');
+    expect(store.committed).toEqual([]);
+  });
+
+  it('the 501st change is refused (COST_HISTORY_FULL); nothing written, the history kept', async () => {
+    const { id } = await create({ unitCost: 1 });
+    for (let n = 2; n <= 500; n += 1) {
+      store.docs.set(`${COST(id)}/costHistory/${String(n).padStart(4, '0')}`, {
+        unitCostMinor: n,
+        currency: 'USD',
+        at: ts(0),
+        by: 'alice',
+      });
+    }
+    store.committed.length = 0;
+    expect(await code(update(id, { unitCost: 9 }))).toBe('COST_HISTORY_FULL');
+    expect(store.committed).toEqual([]);
+    expect(history(id)).toHaveLength(500);
+  });
+
+  it('a stored "Reorder up to" is never touched by an edit (D-136 §6)', async () => {
+    const { id } = await create();
+    (item(id) as Record<string, unknown>)['reorderTarget'] = 12;
+    expect(await update(id, { name: 'Primer', minQuantity: 2 })).toEqual({
+      version: 2,
+      changed: true,
+    });
+    expect(item(id)).toMatchObject({ name: 'Primer', minQuantity: 2, reorderTarget: 12 });
   });
 });

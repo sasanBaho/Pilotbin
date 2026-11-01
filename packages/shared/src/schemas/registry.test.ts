@@ -71,6 +71,9 @@ describe('collection registry', () => {
       'companies/{cid}/purchaseRequests/{requestId}': 'member',
       'companies/{cid}/purchaseRequests/{requestId}/history/{entryId}': 'member',
       'companies/{cid}/purchaseOrders/{orderId}': 'member',
+      // D-136: the first rule that reads a switch; the history is managers only.
+      'companies/{cid}/itemCosts/{itemId}': 'managerOrCostSwitch',
+      'companies/{cid}/itemCosts/{itemId}/costHistory/{entryId}': 'manager',
     });
   });
 

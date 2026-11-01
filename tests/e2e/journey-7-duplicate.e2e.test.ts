@@ -1,7 +1,15 @@
 import { mkdirSync } from 'node:fs';
 
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, doc, getDocs, setDoc, Timestamp, type DocumentData } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDocs,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  type DocumentData,
+} from 'firebase/firestore';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -96,11 +104,16 @@ async function setUp(name: string) {
       precision: 0,
       quantity: 7,
       minQuantity: 2,
-      reorderTarget: 10,
       custom: {},
     },
   });
   expect(res.status).toBe(200);
+  // A "Reorder up to" stored before D-136 (createItem no longer takes it), so Duplicate is seen
+  // not to copy it.
+  const itemId = (res.body.result as { id: string }).id;
+  await asAdmin(env, async (db) => {
+    await updateDoc(doc(db, `companies/${companyId}/items/${itemId}`), { reorderTarget: 10 });
+  });
   return { email, manager, companyId, categoryId, as };
 }
 

@@ -10,7 +10,8 @@ import {
   uidSchema,
   unitListSchema,
 } from './common';
-import { EMPLOYEE_SWITCH_KEYS, type EmployeeSwitchKey } from '../permissions/switches';
+import { currencySchema } from '../money/money';
+import { ALL_EMPLOYEE_SWITCH_KEYS, type AnyEmployeeSwitchKey } from '../permissions/switches';
 import { companyIdSchema } from './ids';
 import { displayNameSchema } from './profile';
 
@@ -94,10 +95,9 @@ export type FollowUpSettings = z.infer<typeof followUpSettingsSchema>;
  * `employeeSwitches()`. Only `updateCompanySettings` writes it (managers), from slice 2.
  */
 export const employeeSwitchesSchema = z.strictObject(
-  Object.fromEntries(EMPLOYEE_SWITCH_KEYS.map((key) => [key, z.boolean().optional()])) as Record<
-    EmployeeSwitchKey,
-    z.ZodOptional<z.ZodBoolean>
-  >,
+  Object.fromEntries(
+    ALL_EMPLOYEE_SWITCH_KEYS.map((key) => [key, z.boolean().optional()]),
+  ) as Record<AnyEmployeeSwitchKey, z.ZodOptional<z.ZodBoolean>>,
 );
 
 const companySettingsSchema = z.strictObject({
@@ -110,6 +110,8 @@ const companySettingsSchema = z.strictObject({
     z.array(z.enum(['in_app', 'email', 'push', 'sms'])).max(4),
   ),
   employees: employeeSwitchesSchema.optional(),
+  /** The company's currency (D-136): missing means USD. Nothing writes it before slice A3. */
+  currency: currencySchema.optional(),
 });
 
 /** companies/{cid} — §3.3. `accessMode` is a UI hint only (D-006). */

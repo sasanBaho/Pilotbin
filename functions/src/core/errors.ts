@@ -48,6 +48,7 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   ARRIVAL_CHANGE_LIMIT_REACHED: 'failed-precondition',
   RECEIPT_LIMIT_REACHED: 'failed-precondition',
   DELIVERY_NOT_CORRECTABLE: 'failed-precondition',
+  COST_HISTORY_FULL: 'failed-precondition',
   LAST_MANAGER: 'failed-precondition',
   RECENT_SIGN_IN_REQUIRED: 'failed-precondition',
   INTERNAL: 'internal',

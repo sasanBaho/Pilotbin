@@ -90,7 +90,6 @@ async function setUp(name: string) {
           unit: { label: 'each' },
           precision: 0,
           minQuantity: 4,
-          reorderTarget: 12,
           custom: {},
           ...fields,
         },

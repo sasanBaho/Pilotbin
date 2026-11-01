@@ -77,7 +77,7 @@ describe('Settings → What employees can do (D-135)', () => {
     expect(descriptionOf(toggle('Set the minimum'))).not.toContain(LEVELS_APPLY_NOTE);
   });
 
-  it('Save sends all five with the base version', async () => {
+  it('Save sends all five with the base version, never "See item costs" (D-136 A2)', async () => {
     api.updateCompanySettings.mockResolvedValue({ version: 5, changed: true });
     renderSection();
     fireEvent.click(toggle('Edit item details'));
@@ -87,7 +87,13 @@ describe('Settings → What employees can do (D-135)', () => {
       await Promise.resolve();
     });
     expect(api.updateCompanySettings).toHaveBeenCalledWith(C, 4, {
-      employees: { ...EMPLOYEE_SWITCH_DEFAULTS, editItems: true, receiveDeliveries: false },
+      employees: {
+        addItems: true,
+        editItems: true,
+        setStockLevels: true,
+        addCustomFields: true,
+        receiveDeliveries: false,
+      },
     });
   });
 

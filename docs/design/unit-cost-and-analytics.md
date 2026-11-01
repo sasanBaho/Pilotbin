@@ -2,8 +2,13 @@
 
 Status: **approved by the owner on 2026-11-01 as D-136**, with every §17 recommendation accepted and
 one addition (§5: Duplicate copies the unit cost for managers only). **Part A comes before Phase 7
-slice 1; Part B after Phase 8. Nothing built yet.** The edits this note lists for other docs
-(§6, §7) were applied at approval.
+slice 1; Part B after Phase 8.** The edits this note lists for other docs (§6, §7) were applied at
+approval. **Built:** A1 (D-137) and **A2** (the server and the shared reader: money helpers, the
+optional keys, the cost documents, the rules, `unitCost` in createItem/updateItem, `reorderTarget`
+refused). **One name differs from this note's first draft:** the history subcollection is
+`costHistory`, not `history`, because every collection name must be unique (D-109: the registry
+test refuses two collections named `history`, so a collection-group query can never reach the wrong
+one); §2, §4 and §11 say `costHistory`.
 
 Sources:
 - PRODUCT_SPEC §2, FR-DASH-01..05, FR-INV-01e (Usage, D-101, with D-109's counted part), FR-LOW,
@@ -48,7 +53,7 @@ Sources:
 - **Strict schema.** A missing document means "no cost". Clearing a cost deletes the document.
 - **No currency on the cost:** it is shown in the company's current currency, so changing the
   currency relabels it without converting it (A5).
-- **History:** `itemCosts/{itemId}/history/{entryId}`, append-only:
+- **History:** `itemCosts/{itemId}/costHistory/{entryId}`, append-only (entry IDs `0001`…`0500`):
   `{ unitCostMinor | null, currency, at, by }`, written in the same transaction as every change.
   - **Why from day one:** Part B's backfill can then price each past movement at the cost in force
     when it happened (§11), and "since when" is known.
@@ -104,7 +109,7 @@ match /itemCosts/{itemId} {
   allow read: if activeManager(cid)
     || (activeMember(cid) && costsVisible(cid));
   allow write: if false;
-  match /history/{entryId} { allow read: if activeManager(cid); allow write: if false; }
+  match /costHistory/{entryId} { allow read: if activeManager(cid); allow write: if false; }
 }
 function costsVisible(cid) {
   return get(/databases/$(database)/documents/companies/$(cid)).data
@@ -348,7 +353,8 @@ no client writes. The sixth switch doesn't open analytics to employees; it is ab
     same index, ascending, limit 1);
   - `usageMonths (month ↑, usedCostMinor)`: the dashboard's `sum()`;
   - `usageMonths (month ↑, usedUnpriced)`: the partial check, a `count()` where `usedUnpriced > 0`.
-- That's 3 composite indexes, from 60 to 63.
+- That's 3 composite indexes, from 53 to 56 (`firebase/firestore.indexes.json` holds 53 at D-138;
+  the first draft said 60 to 63).
 - **Single-field exemptions:** `days` (a map, never queried) and `currency`.
 
 ## 13. Screens and words
@@ -391,7 +397,7 @@ no client writes. The sixth switch doesn't open analytics to employees; it is ab
 **`scripts/operator/backfill-analytics.mjs --project … [--apply]`:**
 - **The input:** every movement with `usage` (D-101), in the company's zone. Movements from before
   usage was stored have no `usage` and stay out, as on the Usage card.
-- **Pricing:** from `itemCosts/{id}/history` in force at `usage.at`, else unpriced.
+- **Pricing:** from `itemCosts/{id}/costHistory` in force at `usage.at`, else unpriced.
 - **Writes:** the cost documents and the month documents. It's idempotent: each document is set
   whole from the movements, never incremented, and the run takes a short company lock so it doesn't
   collide with live stock changes.

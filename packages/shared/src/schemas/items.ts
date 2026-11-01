@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { unitCostMinorSchema } from '../money/money';
 import { MAX_QUANTITY } from '../quantity/precision';
 import { precisionSchema, requestIdSchema, unitLabelSchema } from './common';
 import { boundedTextSchema } from './company-profile';
@@ -63,7 +64,11 @@ export const newItemSchema = z.strictObject({
   /** The starting quantity: never negative (D-075). */
   quantity: z.number().min(0).max(MAX_QUANTITY),
   minQuantity: threshold.nullable(),
-  reorderTarget: threshold.optional(),
+  /**
+   * The unit cost in minor units (D-136): managers only, whatever the switches say. "Reorder up
+   * to" is no longer taken (D-136 A2): the web stopped sending it, and the key is refused.
+   */
+  unitCost: unitCostMinorSchema.optional(),
   custom: customValuesInputSchema,
 });
 export type NewItem = z.output<typeof newItemSchema>;
@@ -102,7 +107,8 @@ export const itemChangesSchema = z
     unit: unitChoiceSchema.optional(),
     precision: precisionSchema.optional(),
     minQuantity: threshold.nullable().optional(),
-    reorderTarget: threshold.nullable().optional(),
+    /** The unit cost (D-136): a number sets it, null clears it, missing leaves it. Managers only. */
+    unitCost: unitCostMinorSchema.nullable().optional(),
     custom: customValuesInputSchema.optional(),
   })
   .refine((changes) => Object.keys(changes).length > 0, { error: 'Nothing to change.' });

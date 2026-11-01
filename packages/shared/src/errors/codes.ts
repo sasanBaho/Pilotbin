@@ -98,6 +98,8 @@ export const ERROR_CODES = [
   'RECEIPT_LIMIT_REACHED',
   /** correctMovement on a delivery: "use Update to fix the quantity" (D-125). */
   'DELIVERY_NOT_CORRECTABLE',
+  /** An item's 501st unit-cost change (D-136): its history is full. */
+  'COST_HISTORY_FULL',
   'INTERNAL',
 ] as const;
 

@@ -17,20 +17,39 @@ export const EMPLOYEE_SWITCH_KEYS = [
   'receiveDeliveries',
 ] as const;
 export type EmployeeSwitchKey = (typeof EMPLOYEE_SWITCH_KEYS)[number];
-export type EmployeeSwitches = Readonly<Record<EmployeeSwitchKey, boolean>>;
 
-/** Today's behaviour (D-135): only editing is off. A test pins every value. */
+/**
+ * Switches that let employees **see** something, never do it (D-136): "See item costs". Enforced
+ * by a Firestore rule that reads the company document, not by a capability, so they are kept apart
+ * from the action switches above: the matrix, Settings' list and the writer's input use those.
+ * Slice A2 reads it only; nothing writes it until slice A3.
+ */
+export const EMPLOYEE_VIEW_SWITCH_KEYS = ['seeItemCosts'] as const;
+export type EmployeeViewSwitchKey = (typeof EMPLOYEE_VIEW_SWITCH_KEYS)[number];
+export type AnyEmployeeSwitchKey = EmployeeSwitchKey | EmployeeViewSwitchKey;
+export const ALL_EMPLOYEE_SWITCH_KEYS: readonly AnyEmployeeSwitchKey[] = [
+  ...EMPLOYEE_SWITCH_KEYS,
+  ...EMPLOYEE_VIEW_SWITCH_KEYS,
+];
+
+export type EmployeeSwitches = Readonly<Record<AnyEmployeeSwitchKey, boolean>>;
+
+/**
+ * Today's behaviour (D-135): only editing is off; and costs are hidden from employees (D-136).
+ * A test pins every value, and another pins the rule's own `seeItemCosts` default to this one.
+ */
 export const EMPLOYEE_SWITCH_DEFAULTS: EmployeeSwitches = Object.freeze({
   addItems: true,
   editItems: false,
   setStockLevels: true,
   addCustomFields: true,
   receiveDeliveries: true,
+  seeItemCosts: false,
 });
 
 /** What a company's settings hold: possibly nothing, possibly only some keys. */
 export interface StoredEmployeeSwitches {
-  readonly employees?: { readonly [K in EmployeeSwitchKey]?: boolean | undefined } | undefined;
+  readonly employees?: { readonly [K in AnyEmployeeSwitchKey]?: boolean | undefined } | undefined;
 }
 
 /** The company's switches: what is stored, over the defaults. */
@@ -39,7 +58,7 @@ export function employeeSwitches(
 ): EmployeeSwitches {
   const stored = settings?.employees ?? {};
   const merged = { ...EMPLOYEE_SWITCH_DEFAULTS };
-  for (const key of EMPLOYEE_SWITCH_KEYS) {
+  for (const key of ALL_EMPLOYEE_SWITCH_KEYS) {
     const value = stored[key];
     if (typeof value === 'boolean') merged[key] = value;
   }

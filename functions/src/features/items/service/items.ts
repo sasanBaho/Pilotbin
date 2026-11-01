@@ -49,6 +49,7 @@ import { companyRef, itemRef } from '../repo/item-repo';
 import { createMovement, readItemMovements } from '../repo/movement-repo';
 import { assertNotOnOrder, closeForArchive, readOpenRestock } from '../../restock/service/restock';
 import { CLEAR_CONFIRM_FIELDS, readItemRequest, writeArchived } from './confirm-requests';
+import { assertMayWriteCost, costChange, readCostState, writeCost } from './item-costs';
 
 type CreateInput = z.output<typeof createItemInputSchema>;
 type UpdateInput = z.output<typeof updateItemInputSchema>;
@@ -82,7 +83,8 @@ const EMPLOYEE_DETAIL_FIELDS: ReadonlySet<string> = new Set([
   'locationId',
   'custom',
 ]);
-const LEVEL_FIELDS: ReadonlySet<string> = new Set(['minQuantity', 'reorderTarget']);
+// "Reorder up to" is no longer taken at all (D-136 §6): stored values stay, untouched.
+const LEVEL_FIELDS: ReadonlySet<string> = new Set(['minQuantity']);
 
 const nameOf = (context: CompanyContext) => (context.displayName ?? '').slice(0, 80);
 
@@ -201,10 +203,11 @@ const lowStockOf = isLowStock;
 // Create ----------------------------------------------------------------------------------------
 
 /**
- * createItem (FR-INV-01..04, D-072, D-075, D-077). Any member (`create_items`); a minimum or
- * reorder level needs `configure_stock_levels`. Class `write`. One
- * transaction writes the item, its initial movement (always, even at quantity 0), `itemCount + 1`
- * within `maxItems`, the SKU guard, and any "Other" unit. The ID comes from (company, acting
+ * createItem (FR-INV-01..04, D-072, D-075, D-077). Any member (`create_items`); a minimum needs
+ * `configure_stock_levels`, a unit cost `manage_item_costs` (managers only, D-136). Class `write`.
+ * One transaction writes the item, its initial movement (always, even at quantity 0), `itemCount +
+ * 1` within `maxItems`, the SKU guard, any "Other" unit, and the cost with its first history entry
+ * (so Duplicate copies a manager's cost in the same save). The ID comes from (company, acting
  * user, requestId): the same person's retry returns the first item; nobody else's request can
  * name it.
  */
@@ -218,13 +221,14 @@ export async function createItem(
   const item = input.item;
   return runContendedTransaction(async (tx) => {
     const switches = await reverify(tx, context, deps);
+    assertMayWriteCost(context, item.unitCost);
     if ((await tx.get(itemRef(context, id))).exists) return { id, created: false };
     // Stock levels need configure_stock_levels: managers, and employees while "Set low-stock
     // levels" is on (D-131, D-135). Refused, not ignored, so a form never believes a level was
     // saved.
     if (
       !resolveCapability(context.role, 'configure_stock_levels', switches) &&
-      (item.minQuantity !== null || item.reorderTarget !== undefined)
+      item.minQuantity !== null
     ) {
       throw new AppError('STOCK_LEVELS_MANAGERS_ONLY');
     }
@@ -239,6 +243,7 @@ export async function createItem(
     const fields = await readFields(tx, context);
     const custom = toStoredCustom(fields, item.custom);
     assertCustomValues(fields, null, custom);
+    const cost = item.unitCost === undefined ? null : await readCostState(tx, context, id);
     const commitSku =
       item.sku === undefined
         ? noop
@@ -264,7 +269,6 @@ export async function createItem(
       precision: item.precision,
       quantity: item.quantity,
       minQuantity: item.minQuantity,
-      ...(item.reorderTarget === undefined ? {} : { reorderTarget: item.reorderTarget }),
       lowStock: lowStockOf(item.quantity, item.minQuantity),
       status: 'active',
       procurement: { state: 'none' },
@@ -301,6 +305,23 @@ export async function createItem(
       createdAt: now,
     });
     writeUsage(tx, context, { ...usage, itemCount: usage.itemCount + 1 });
+    const change = cost === null ? null : costChange(cost, item.unitCost ?? null);
+    if (cost !== null && change !== null) {
+      writeCost(
+        tx,
+        context,
+        {
+          itemId: id,
+          itemName: doc.name,
+          state: cost,
+          next: item.unitCost ?? null,
+          change,
+          now,
+          requestId,
+        },
+        deps,
+      );
+    }
     deps.writeAudit(tx, context, {
       action: 'item.created',
       summary: 'Added an item',
@@ -345,7 +366,7 @@ function assertMayChange(
 }
 
 type Field = keyof UpdateInput['changes'];
-const OPTIONAL: readonly Field[] = ['sku', 'description', 'orderLink', 'reorderTarget'];
+const OPTIONAL: readonly Field[] = ['sku', 'description', 'orderLink'];
 
 /**
  * Whether stock has been recorded in the item's unit (FR-INV-09, D-075): any movement after the
@@ -369,7 +390,9 @@ async function stockRecorded(
  * first). Versioned; writes only the fields that change (never `quantity`, which only the stock
  * service changes), recomputing `lowStock` from the quantity read in the same transaction. A new
  * SKU moves the guard; a newly picked reference must be active; a unit change after recorded
- * stock needs `confirmUnitChange`; archived custom fields keep their values.
+ * stock needs `confirmUnitChange`; archived custom fields keep their values. `unitCost` (managers
+ * only, D-136): a number sets it, `null` clears it, missing leaves it alone; a cost change alone
+ * still bumps the item's version, so an open form sees the edit.
  */
 export async function updateItem(
   context: CompanyContext,
@@ -380,6 +403,7 @@ export async function updateItem(
   const { id, changes } = input;
   return db().runTransaction(async (tx) => {
     const switches = await reverify(tx, context, deps);
+    assertMayWriteCost(context, changes.unitCost);
     const current = await readItem(tx, context, id);
     if (current.status === 'archived') throw new AppError('ITEM_ARCHIVED');
 
@@ -402,7 +426,6 @@ export async function updateItem(
       'locationId',
       'precision',
       'minQuantity',
-      'reorderTarget',
     ];
     for (const field of plain) {
       const value = changes[field];
@@ -419,7 +442,12 @@ export async function updateItem(
       }
     }
     const changed = Object.keys(next);
-    if (changed.length === 0) return { version: current.version, changed: false };
+    const cost = changes.unitCost === undefined ? null : await readCostState(tx, context, id);
+    const nextCost = changes.unitCost ?? null;
+    const change = cost === null ? null : costChange(cost, nextCost);
+    if (changed.length === 0 && change === null) {
+      return { version: current.version, changed: false };
+    }
     assertMayChange(context, switches, changed);
     if (current.version !== input.expectedVersion) throw new AppError('STALE_VERSION');
 
@@ -486,6 +514,15 @@ export async function updateItem(
       auditUnitAdded(tx, context, unit.add, requestId, deps);
     }
     tx.update(itemRef(context, id), patch);
+    if (cost !== null && change !== null) {
+      writeCost(
+        tx,
+        context,
+        { itemId: id, itemName: doc.name, state: cost, next: nextCost, change, now, requestId },
+        deps,
+      );
+    }
+    if (changed.length === 0) return { version: doc.version, changed: true };
 
     const metadata: Record<string, string | number | boolean | null> = {
       name: doc.name,

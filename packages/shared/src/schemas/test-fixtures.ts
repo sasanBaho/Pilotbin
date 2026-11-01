@@ -337,4 +337,16 @@ export const validDocs = {
     orderedAt: ts(),
     createdAt: ts(),
   },
+  'companies/{cid}/itemCosts/{itemId}': {
+    unitCostMinor: 1250,
+    updatedAt: ts(),
+    updatedBy: UID,
+    version: 1,
+  },
+  'companies/{cid}/itemCosts/{itemId}/costHistory/{entryId}': {
+    unitCostMinor: 1250,
+    currency: 'CAD',
+    at: ts(),
+    by: UID,
+  },
 } as const;

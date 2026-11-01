@@ -1,5 +1,7 @@
 import {
   EMPLOYEE_SWITCH_DEFAULTS,
+  EMPLOYEE_SWITCH_KEYS,
+  employeeSwitchesInputSchema,
   type CompanyDoc,
   type UpdateCompanyResult,
 } from '@pilotbin/shared';
@@ -77,8 +79,24 @@ describe('what employees can do (D-135)', () => {
 
   it('a change sends all five; no change sends nothing', () => {
     const on = { ...EMPLOYEE_SWITCH_DEFAULTS, editItems: true };
-    expect(employeesChanges(EMPLOYEE_SWITCH_DEFAULTS, on)).toEqual({ employees: on });
+    expect(employeesChanges(EMPLOYEE_SWITCH_DEFAULTS, on)).toEqual({
+      employees: {
+        addItems: true,
+        editItems: true,
+        setStockLevels: true,
+        addCustomFields: true,
+        receiveDeliveries: true,
+      },
+    });
     expect(employeesChanges(EMPLOYEE_SWITCH_DEFAULTS, { ...EMPLOYEE_SWITCH_DEFAULTS })).toBeNull();
+  });
+
+  it('never sends "See item costs": the five-key writer would refuse the save (D-136 A2)', () => {
+    const stored = { ...EMPLOYEE_SWITCH_DEFAULTS, seeItemCosts: true };
+    const changes = employeesChanges(stored, { ...stored, receiveDeliveries: false });
+    expect(Object.keys(changes?.employees ?? {}).sort()).toEqual([...EMPLOYEE_SWITCH_KEYS].sort());
+    expect(employeeSwitchesInputSchema.safeParse(changes?.employees).success).toBe(true);
+    expect(employeesChanges(stored, { ...stored, seeItemCosts: false })).toBeNull();
   });
 });
 

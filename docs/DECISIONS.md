@@ -2056,6 +2056,17 @@ The owner approved `docs/design/unit-cost-and-analytics.md`, with every recommen
   - **Screens:** the item page's chart and "Show on dashboard" (10 pins, `PIN_LIMIT_REACHED`); the managers' dashboard "Total material costs".
   - **Also:** a backfill script; plan flags `analytics` and `analyticsYears` seeded and not enforced.
 - **Slices:** Part A A1–A4, about 7.5 days; Part B B1–B6, about 14 days.
+- **Slice A1** is D-137.
+- **Slice A2 (built, not deployed): the server and the shared reader, no screens.**
+  - **Money** (`packages/shared/src/money/`): the ten currencies, `parseMoney` (on the digits, never floats; a third decimal, a negative or more than 1,000,000.00 refused, never rounded; the decimal comma only when chosen) and `formatMoney` (`Intl`, whole minor units only).
+  - **Reader before writer:** `settings.currency` (missing is USD) and `settings.employees.seeItemCosts` (missing is off; `EMPLOYEE_SWITCH_DEFAULTS.seeItemCosts` is `false`) are optional keys of the strict company schema, read by server and web. **Nothing writes them yet** (A3). The switches writer still takes exactly the five action switches, so Settings' save now sends only those five (it would otherwise send the sixth and be refused).
+  - **Documents:** `itemCosts/{itemId}` `{ unitCostMinor, updatedAt, updatedBy, version }`; its history is **`costHistory`** (not the draft's `history`: collection names are unique, D-109), entries `0001`…`0500` `{ unitCostMinor | null, currency, at, by }`.
+  - **Rules:** `itemCosts` read by active managers, and by active members only while `seeItemCosts` is exactly `true` (`costsVisible`, the first rule that reads a switch; its default literal is pinned to the constant by `switch-rule.test.ts`); `costHistory` managers only; no client writes; collection-group reads refused. No index.
+  - **createItem / updateItem:** an optional `unitCost` (minor units; `null` clears on update; missing leaves it alone), written in the item's transaction with a history entry and an `item.cost_changed` audit (`{ name, cost: 'added' | 'changed' | 'removed' }`, never the amount). From anyone but a manager: `PERMISSION_DENIED` (`cost_managers_only`), whatever the switches; `manage_item_costs` joins the never-switchable list. A cost change alone bumps the item's version (so an open form sees it) without an `item.updated` entry. The 501st change is `COST_HISTORY_FULL` (counted with one `count()` read). Duplicate's copy carries a manager's cost through `createItem` (A3 wires the screen).
+  - **"Reorder up to" refused:** both input schemas no longer have `reorderTarget`, so sending it is `INVALID_INPUT`; stored values stay and are never cleared by an edit.
+  - **`cloud-check-items`:** lines 26 (unit cost, read back through the rules as the manager; the employee's read and own cost refused) and 27 ("Reorder up to" refused): **29 lines** with the cleanup line.
+  - **Mutation checks (note §8, 1–8 and 11, plus the Settings save):** 21 of 22 caught, with the rules suite and the pin test each catching the default flipped and `!= false`. The one survivor is the control for 11: with the pin test removed, nothing else in the shared suite notices the rule's default drifting (the rules suite still does), which is why the pin test exists.
+  - **Rollout:** rules → functions → restart the web (runbook §53).
 
 ### D-135 — Employee permission switches: the design approved (owner, 2026-10-31)
 The owner chose Option B: a few company-wide switches, which only managers see and change, apply to every employee of the company. The design is `docs/design/employee-permissions.md`. **Replaces D-131's fixed grants with switches that have the same defaults; amends D-077, D-097 (order link) and FR-PUR-04 as the slices land.**
@@ -2283,6 +2294,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.
 - **2026-10-29 — D-126 added:** Restock slice 3, the report screens (web only).
+- **2026-11-01 — D-136 slice A2 built:** money helpers; `currency` and `seeItemCosts` read, not written; `itemCosts` and `costHistory` with the first switch-reading rule; `unitCost` in createItem/updateItem; `reorderTarget` refused; `cloud-check-items` 29 lines.
 - **2026-11-01 — D-138 added:** employees' switchable actions wait for the company's switches; nothing flashes (a D-135 follow-up).
 - **2026-11-01 — D-137 added:** the arrival date only; "Reorder up to" off the screens (D-136 A1); restock steps in History, with one new index (53).
 - **2026-11-01 — D-136 added; D-131 and D-135's switch 3 wording amended, D-133's import mapping amended:** unit cost, currency and usage analytics approved (Part A before Phase 7 slice 1, Part B after Phase 8).

@@ -40,6 +40,7 @@ const SPEC: Record<Capability, { employee: boolean | keyof EmployeeSwitches; man
   create_custom_fields: { employee: 'addCustomFields', manager: true },
   manage_item_photos: { employee: true, manager: true },
   manage_catalog: { employee: false, manager: true },
+  manage_item_costs: { employee: false, manager: true },
   configure_stock_levels: { employee: 'setStockLevels', manager: true },
   manage_purchasing: { employee: false, manager: true },
   import_data: { employee: false, manager: true },
@@ -159,6 +160,8 @@ describe('employee switches: the defaults and what is stored (D-135)', () => {
       setStockLevels: true,
       addCustomFields: true,
       receiveDeliveries: true,
+      // A view switch (D-136): employees see no costs until a manager turns it on.
+      seeItemCosts: false,
     });
     expect(Object.isFrozen(EMPLOYEE_SWITCH_DEFAULTS)).toBe(true);
   });

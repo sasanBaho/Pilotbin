@@ -2476,3 +2476,56 @@ The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No funct
 ### 52.2 Then tell me
 
 Anything that appeared and then disappeared. Put the switches back to the defaults afterwards (all on but Edit item details).
+
+## 53. Unit cost, slice A2: the server and the shared reader (D-136)
+
+Rules, then functions, then the web. **No index, no config, no data change** (`git diff main -- firebase/firestore.indexes.json` is empty; the index count stays 53). No screen shows a cost yet (slice A3); this slice makes the server ready for it.
+
+### 53.1 Rules first
+
+```bash
+pnpm exec firebase deploy --project dev --only firestore:rules --dry-run
+pnpm exec firebase deploy --project dev --only firestore:rules
+```
+- **What changes:** two new read rules. `companies/{cid}/itemCosts/{itemId}`: active managers, and active members only while the company's `settings.employees.seeItemCosts` is exactly `true` (missing means off; nothing sets it yet). `…/itemCosts/{itemId}/costHistory/{entryId}`: active managers only. No client writes; everything else unchanged.
+- **Why first:** the new functions write costs as soon as they run. With the old rules those documents are denied by default, so a manager could save a cost and never read it back (the items check's line 26 fails with `cost-read-refused`). Deployed first, the rules are harmless: nothing writes `itemCosts` until 53.2.
+
+### 53.2 Functions
+
+```bash
+pnpm build:functions
+pnpm exec firebase deploy --project dev --only functions
+```
+- **No new or deleted callables.** `createItem` and `updateItem` take an optional `unitCost` (managers only) and **refuse `reorderTarget`** (`INVALID_INPUT`); every function is redeployed.
+- **Deletion prompt:** answer **No**, and tell me what it lists.
+- **List them:** `pnpm exec firebase functions:list --project dev`: the same functions as before, all in `northamerica-northeast2`.
+
+### 53.3 The web app
+
+Restart `pnpm dev:web:cloud` on the new tree (§3) **after 53.2**. The web (since D-137) never sends `reorderTarget`, so the order is safe either way. Settings → **What employees can do** now saves exactly the five switches (the sixth exists only in the schema until A3). Nothing looks different.
+
+### 53.4 The items check
+
+`pnpm --filter @pilotbin/functions build:operator`, then, with `apps/web/.env.cloud.local` sourced and `APP_CHECK_DEBUG_TOKEN` set (§9):
+
+```bash
+node scripts/operator/dist/cloud-check-items.mjs --project pilotbin-dev
+```
+
+It now prints **twenty-nine** lines:
+- **Line 26 is new (unit cost):** the manager creates an item with a cost of 12.50; it's read back through the rules as the manager (REST, with App Check) and is exactly 1250; the audit says only `added`. With "See item costs" at its default (missing), the employee's read is refused (403), and the employee's own cost is refused with `PERMISSION_DENIED` on create and on edit; the cost is still 1250.
+- **Line 27 is new ("Reorder up to"):** a manager's create and edit with `reorderTarget` are refused with `INVALID_INPUT`.
+
+What a `FAIL` most likely means:
+- line 26 `cost-read-refused`: the rules aren't deployed (53.1);
+- line 26 or 27 `writes-allowed`, or line 26 `INVALID_INPUT` on the manager's create: the old functions (53.2 not done).
+
+### 53.5 By hand, on a phone
+
+1. **As a manager,** add an item and edit one: both save as before; there is no "Reorder up to" anywhere.
+2. **Settings → What employees can do:** change a switch and Save: "Saved", and Activity names that switch only.
+3. **As an employee,** add an item with a minimum (the default switches): it saves.
+
+### 53.6 Then tell me
+
+The items check's twenty-nine lines, the functions list, and anything from 53.5 that looked wrong.
