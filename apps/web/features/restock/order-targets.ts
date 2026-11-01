@@ -41,7 +41,6 @@ export function arrivalTargetOf(id: string, request: PurchaseRequestDoc): Arriva
     purchaseRequestId: id,
     name: request.itemName,
     date: request.expectedArrivalDate ?? '',
-    time: request.expectedArrivalTime,
     changes: request.arrivalChangeCount,
   };
 }

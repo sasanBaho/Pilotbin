@@ -59,8 +59,8 @@ const filled = (custom: Record<string, string> | undefined) =>
 
 /**
  * The item form for create and edit (D-080). Errors sit under their fields; a refused save shows
- * one message at the top and takes focus. Minimum and reorder level are for managers only
- * (D-077); the starting quantity only when creating (afterwards stock changes by movements).
+ * one message at the top and takes focus. The minimum is for managers, and employees with "Set
+ * the minimum" (D-077, D-135; "Reorder up to" left every screen, D-136); the starting quantity only when creating (afterwards stock changes by movements).
  *
  * Custom fields sit under the description (D-115): every field on all items, plus a field that only
  * some items have once the item has a value for it or a member adds it here. A field stays while
@@ -206,8 +206,7 @@ export function ItemForm({
     setAdded((current) => (current.has(id) ? current : new Set([...current, id])));
   };
   const text = (
-    field:
-      'name' | 'orderLink' | 'sku' | 'description' | 'quantity' | 'minQuantity' | 'reorderTarget',
+    field: 'name' | 'orderLink' | 'sku' | 'description' | 'quantity' | 'minQuantity',
   ) => ({
     value: draft[field],
     error: errors[field],
@@ -329,24 +328,16 @@ export function ItemForm({
               {...text('quantity')}
             />
           ) : null}
+          {/* The minimum only: "Reorder up to" left every screen (D-136, D-137). */}
           {canSetLevels ? (
-            <>
-              <TextField
-                label="Minimum"
-                inputMode="decimal"
-                autoComplete="off"
-                suffix={unitLabel}
-                describedBy={levelsNoteId}
-                {...text('minQuantity')}
-              />
-              <TextField
-                label="Reorder up to"
-                inputMode="decimal"
-                autoComplete="off"
-                suffix={unitLabel}
-                {...text('reorderTarget')}
-              />
-            </>
+            <TextField
+              label="Minimum"
+              inputMode="decimal"
+              autoComplete="off"
+              suffix={unitLabel}
+              describedBy={levelsNoteId}
+              {...text('minQuantity')}
+            />
           ) : null}
         </div>
         {canSetLevels ? (

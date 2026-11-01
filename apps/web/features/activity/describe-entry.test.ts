@@ -612,12 +612,13 @@ describe('Restock entries (D-125, D-128), in Restock’s words', () => {
         expectedArrivalDate: '2026-11-05',
         expectedArrivalTime: '14:30',
       },
-      'Alice Manager | ordered 3 items (Cyan ink, Toner, Paper), arriving Thu 5 Nov, 14:30',
+      // An older entry's time is never shown (D-137).
+      'Alice Manager | ordered 3 items (Cyan ink, Toner, Paper), arriving Thu 5 Nov',
     ],
     [
       'purchase_request.arrival_changed',
       { fromDate: '2026-11-05', fromTime: null, toDate: '2026-11-09', toTime: '09:00' },
-      'Alice Manager | changed the arrival date of “Cyan ink”: Thu 5 Nov → Mon 9 Nov, 09:00',
+      'Alice Manager | changed the arrival date of “Cyan ink”: Thu 5 Nov → Mon 9 Nov',
     ],
     [
       'purchase_request.received',

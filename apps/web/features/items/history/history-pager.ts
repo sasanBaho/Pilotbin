@@ -1,6 +1,7 @@
 /**
- * An item's History (D-083, D-085): one timeline, newest first, merged from up to two sources
- * (managers: the item's audit entries and its stock movements; employees: movements only).
+ * An item's History (D-083, D-085): one timeline, newest first, merged from its sources
+ * (managers: the item's audit entries and its stock movements; employees: movements only; and,
+ * under All and Restock, the item's restock steps for every member, D-137).
  *
  * Each source is read 25 at a time with its own cursor and kept in a buffer. A page takes the
  * newest 25 across the buffers; a source is read again only when its buffer is empty and it has
@@ -12,9 +13,9 @@ export const HISTORY_PAGE_SIZE = 25;
 export const MAX_HISTORY_PAGES = 8;
 
 export interface HistoryEntry {
-  /** Unique across sources: "audit:<id>" or "movement:<id>". */
+  /** Unique across sources: "audit:<id>", "movement:<id>" or "restock:<report>:<step>". */
   key: string;
-  kind: 'audit' | 'movement';
+  kind: 'audit' | 'movement' | 'restock';
   id: string;
   /** Milliseconds since the epoch. */
   at: number;
@@ -36,10 +37,15 @@ interface SourceState<E extends HistoryEntry, C> {
   done: boolean;
 }
 
-/** Newest first; at the same moment an audit entry before a movement, then by ID, descending. */
+const KIND_ORDER: Record<HistoryEntry['kind'], number> = { audit: 0, restock: 1, movement: 2 };
+
+/**
+ * Newest first; at the same moment an audit entry, then a restock step, then a movement; then by
+ * ID, descending.
+ */
 export function newerFirst(a: HistoryEntry, b: HistoryEntry): number {
   if (a.at !== b.at) return b.at - a.at;
-  if (a.kind !== b.kind) return a.kind === 'audit' ? -1 : 1;
+  if (a.kind !== b.kind) return KIND_ORDER[a.kind] - KIND_ORDER[b.kind];
   return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
 }
 

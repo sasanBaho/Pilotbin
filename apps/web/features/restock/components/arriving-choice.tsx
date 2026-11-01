@@ -55,9 +55,7 @@ export function useArriving(
     <div className="flex flex-col gap-3 rounded-control border border-border p-3">
       {report.state === 'ready' && report.request.expectedArrivalDate !== undefined ? (
         <p className="text-sm text-fg-muted">
-          {ORDER_MESSAGES.onOrderSince(
-            arrivalLabel(report.request.expectedArrivalDate, report.request.expectedArrivalTime),
-          )}
+          {ORDER_MESSAGES.onOrderSince(arrivalLabel(report.request.expectedArrivalDate))}
         </p>
       ) : null}
       <ChoicePair

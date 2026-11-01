@@ -53,6 +53,8 @@ const auditItem = (n: number): HistoryItem => ({
 const state = vi.hoisted(() => ({
   audit: [] as unknown[],
   movements: [] as unknown[],
+  /** Restock steps (D-137), as the restock source would give them, newest first. */
+  restock: [] as unknown[],
   fail: false,
   calls: [] as string[],
   plans: [] as unknown[],
@@ -72,6 +74,8 @@ vi.mock('../history/history-sources', async (importOriginal) => {
       return (item.movement as unknown as Record<string, unknown>)[name];
     }
     if (name === 'createdAt') return item.at;
+    // Restock steps come from their own source, not from these plans (D-137).
+    if (item.kind === 'restock') return undefined;
     return (item.entry as unknown as Record<string, unknown>)[name];
   };
   const matches = (item: HistoryItem, plan: Plan) =>
@@ -104,7 +108,18 @@ vi.mock('../history/history-sources', async (importOriginal) => {
       itemId: string,
       isManager: boolean,
       filter: Parameters<typeof real.historyPlan>[2],
-    ) => real.historyPlan(itemId, isManager, filter).map(fake),
+    ) => [
+      ...real.historyPlan(itemId, isManager, filter).map(fake),
+      // The restock source under All and Restock (D-137); its own reads are tested elsewhere.
+      ...(real.showsRestock(filter.chip)
+        ? [
+            () => {
+              state.calls.push('restock');
+              return Promise.resolve({ entries: state.restock as HistoryItem[], cursor: null });
+            },
+          ]
+        : []),
+    ],
   };
 });
 
@@ -136,6 +151,7 @@ const entries = () =>
 beforeEach(() => {
   state.audit = [];
   state.movements = [];
+  state.restock = [];
   state.fail = false;
   state.calls = [];
   state.plans = [];
@@ -152,7 +168,8 @@ describe('who sees what', () => {
     state.audit = [auditItem(1)];
     state.movements = [movementItem(2)];
     const { container } = await renderHistory(true);
-    expect(state.calls.sort()).toEqual(['audit', 'movements(skipInitial=true)']);
+    // All also reads the item's restock steps, every member (D-137).
+    expect(state.calls.sort()).toEqual(['audit', 'movements(skipInitial=true)', 'restock']);
     expect(entries()).toEqual([
       'Sasan Baho updated the item “Tiramisu”: description',
       'Bob Employee used 2 box of “Tiramisu”',
@@ -168,7 +185,7 @@ describe('who sees what', () => {
     state.audit = [auditItem(1)];
     state.movements = [movementItem(2)];
     await renderHistory(false);
-    expect(state.calls).toEqual(['movements(skipInitial=false)']);
+    expect(state.calls).toEqual(['movements(skipInitial=false)', 'restock']);
     expect(entries()).toEqual(['Bob Employee used 2 box of “Tiramisu”']);
   });
 });
@@ -478,17 +495,17 @@ describe('organised History (D-100)', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('employees get All, Stock changes and Corrections; managers also Edits and Photos', async () => {
+  it('employees get All, Stock changes, Restock and Corrections; managers also Edits and Photos', async () => {
     const employee = await renderHistory(false);
     const names = () =>
       within(within(history()).getByRole('group', { name: 'Show' }))
         .getAllByRole('button')
         .map((b) => b.textContent);
-    expect(names()).toEqual(['All', 'Stock changes', 'Corrections']);
+    expect(names()).toEqual(['All', 'Stock changes', 'Restock', 'Corrections']);
     expect(chip('All').getAttribute('aria-pressed')).toBe('true');
     employee.unmount();
     await renderHistory(true);
-    expect(names()).toEqual(['All', 'Stock changes', 'Edits', 'Photos', 'Corrections']);
+    expect(names()).toEqual(['All', 'Stock changes', 'Restock', 'Edits', 'Photos', 'Corrections']);
   });
 
   it('a chip starts a fresh list from its own query, and the count is announced', async () => {
@@ -582,5 +599,100 @@ describe('organised History (D-100)', () => {
     expect(HISTORY_MESSAGES.capped).toBe(
       'Showing the latest 200 entries. Narrow the dates to see older ones.',
     );
+  });
+});
+
+describe('restock steps (D-137)', () => {
+  const chip = (name: string) => within(history()).getByRole('button', { name });
+  const restockStep = (n: number, type: string, extra: Record<string, unknown> = {}): HistoryItem =>
+    ({
+      key: `restock:r1:${String(n).padStart(4, '0')}_${type}`,
+      kind: 'restock',
+      id: `r1/${String(n).padStart(4, '0')}_${type}`,
+      at: T - n * 60_000 + 2,
+      unit: 'box',
+      precision: 0,
+      step: {
+        type,
+        actorUid: 'bobUid',
+        actorName: 'Bob Employee',
+        at: ts(T - n * 60_000 + 2),
+        opId: 'opAAAAAAAAAAAAAAAAA1',
+        toStatus: 'ordered',
+        ...extra,
+      },
+    }) as HistoryItem;
+
+  beforeEach(() => {
+    state.restock = [
+      restockStep(1, 'arrival_changed', {
+        expectedArrivalDate: '2026-11-09',
+        expectedArrivalTime: '09:00',
+      }),
+      restockStep(2, 'ordered', { quantity: 8, expectedArrivalDate: '2026-11-05' }),
+      restockStep(3, 'follow_up'),
+      restockStep(4, 'reported', { quantity: 6 }),
+    ];
+  });
+
+  it('every member sees them, in Restock words, with the date only and never a note', async () => {
+    const employee = await renderHistory(false);
+    const text = history().textContent;
+    expect(text).toContain('Bob Employee changed the arrival date to Mon 9 Nov');
+    expect(text).toContain('Bob Employee marked it as ordered (8 box), arriving Thu 5 Nov');
+    expect(text).toContain('Bob Employee followed up');
+    expect(text).toContain('Bob Employee reported low stock, asking for 6 box');
+    expect(text).not.toContain('09:00');
+    expect(text).not.toMatch(/request|confirm|check/i);
+    employee.unmount();
+    await renderHistory(true);
+    expect(history().textContent).toContain('reported low stock, asking for 6 box');
+  });
+
+  it('the Restock chip shows only them; Stock changes never reads them', async () => {
+    state.movements = [movementItem(1)];
+    await renderHistory(false);
+    await act(async () => {
+      fireEvent.click(chip('Restock'));
+      await Promise.resolve();
+    });
+    expect(state.calls.at(-1)).toBe('restock');
+    expect(history().textContent).toContain('followed up');
+    expect(history().textContent).not.toContain('Tiramisu');
+    state.calls.length = 0;
+    await act(async () => {
+      fireEvent.click(chip('Stock changes'));
+      await Promise.resolve();
+    });
+    expect(state.calls).not.toContain('restock');
+  });
+
+  it('a restock step has no Correct button and no change chip, where a stock change has both', async () => {
+    state.movements = [movementItem(9)];
+    render(
+      <ItemHistory
+        companyId="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        itemId="itemAAAAAAAAAAAAAAA1"
+        uid="sasanUid"
+        isManager
+        timeZone="America/Toronto"
+        added={[]}
+        canCorrect
+        item={{ name: 'Tiramisu', unit: 'box', precision: 0, quantity: 10 }}
+        onCorrected={state.onCorrected}
+        onEntitlementChange={vi.fn()}
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    // The stock change offers Correct, so a step would too if it were treated as one.
+    expect(within(history()).getAllByRole('button', { name: /^Correct: / })).toHaveLength(1);
+    for (const text of [/followed up/, /reported low stock/, /marked it as ordered/]) {
+      const row = within(history()).getByText(text).closest('li') as HTMLElement;
+      expect(within(row).queryByRole('button')).toBeNull();
+      expect(row.querySelector('[aria-hidden="true"].tabular-nums')).toBeNull();
+    }
   });
 });

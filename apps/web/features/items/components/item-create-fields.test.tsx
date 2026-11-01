@@ -159,7 +159,7 @@ describe('the asterisk is the only marker (D-119 follow-up)', () => {
     for (const label of container.querySelectorAll('label')) {
       expect(label.textContent).not.toContain('(optional)');
     }
-    for (const label of ['Category', 'Supplier', 'Location', 'Minimum', 'Reorder up to']) {
+    for (const label of ['Category', 'Supplier', 'Location', 'Minimum']) {
       expect(screen.getByLabelText(label).getAttribute('aria-required')).toBeNull();
     }
     const start = screen.getByLabelText('Starting quantity');

@@ -122,11 +122,11 @@ beforeEach(() => {
 });
 
 describe('who sees what', () => {
-  it('an employee sets a minimum and reorder level too (D-131); empty, they are not sent', async () => {
+  it('an employee sets a minimum too (D-131); empty, it is not sent; no "Reorder up to" (D-137)', async () => {
     state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
     const { container } = renderView('employee');
     expect(screen.getByLabelText(/^Minimum/)).toBeTruthy();
-    expect(screen.getByLabelText(/^Reorder up to/)).toBeTruthy();
+    expect(screen.queryByLabelText(/^Reorder up to/)).toBeNull();
     type('Name', 'Primer');
     type(/^Width/, '12');
     await expectNoAxeViolations(container);
@@ -204,18 +204,16 @@ describe('who sees what', () => {
     expect(screen.queryByText('A manager has just turned this off for employees.')).toBeNull();
   });
 
-  it('a manager sets the minimum and reorder level', async () => {
+  it('a manager sets the minimum; there is no "Reorder up to" to set (D-136, D-137)', async () => {
     state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
     renderView('manager');
     type('Name', 'Primer');
     type(/^Width/, '12');
     type(/^Minimum/, '2');
-    type(/^Reorder up to/, '10');
+    expect(screen.queryByLabelText(/^Reorder up to/)).toBeNull();
     await save();
-    expect(state.createItem.mock.calls[0]?.[2]).toMatchObject({
-      minQuantity: 2,
-      reorderTarget: 10,
-    });
+    expect(state.createItem.mock.calls[0]?.[2]).toMatchObject({ minQuantity: 2 });
+    expect(state.createItem.mock.calls[0]?.[2]).not.toHaveProperty('reorderTarget');
   });
 
   it('read-only, loading and a failed load', () => {

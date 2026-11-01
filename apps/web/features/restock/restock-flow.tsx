@@ -12,7 +12,7 @@ import type { ReadOnlyEffect } from '../company/read-only-text';
 import { changesEntitlement } from '../members/member-errors';
 import { restockApi } from './api/restock-client';
 import { ReportSheet, type ReportTarget } from './components/report-sheet';
-import { RESTOCK_MESSAGES, restockErrorText, suggestedQuantity } from './restock-messages';
+import { RESTOCK_MESSAGES, restockErrorText } from './restock-messages';
 
 export interface RestockNotice {
   tone: 'success' | 'info' | 'error';
@@ -24,10 +24,7 @@ export interface RestockNotice {
 /** The item fields a place passes to report it or follow it up. */
 export interface RestockItem {
   id: string;
-  item: Pick<
-    ItemDoc,
-    'name' | 'unit' | 'precision' | 'quantity' | 'reorderTarget' | 'status' | 'procurement'
-  >;
+  item: Pick<ItemDoc, 'name' | 'unit' | 'precision' | 'quantity' | 'status' | 'procurement'>;
 }
 
 export function reportTargetOf({ id, item }: RestockItem): ReportTarget {
@@ -36,7 +33,6 @@ export function reportTargetOf({ id, item }: RestockItem): ReportTarget {
     name: item.name,
     unit: item.unit,
     precision: item.precision,
-    suggested: suggestedQuantity(item),
   };
 }
 

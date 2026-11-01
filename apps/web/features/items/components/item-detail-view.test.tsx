@@ -227,7 +227,8 @@ describe('what an item is', () => {
     expect(hasRow('Location')).toBe(false);
     expect(hasRow('Order link')).toBe(false);
     expect(row('Minimum')).toBe('4 each');
-    expect(row('Reorder up to')).toBe('12 each');
+    // A stored "Reorder up to" is never shown (D-136, D-137).
+    expect(hasRow('Reorder up to')).toBe(false);
     expect(row('Finish')).toBe('Gloss (archived)');
     expect(row('Added')).toContain('by Alice Manager');
     await expectNoAxeViolations(container);
@@ -242,14 +243,13 @@ describe('what an item is', () => {
     expect(hasRow('Minimum')).toBe(false);
   });
 
-  it('an unset reorder level has no row, never a quantity; a stored 0 shows as stored', async () => {
-    state.item = itemDoc({ reorderTarget: undefined });
-    const unset = await renderView();
-    expect(hasRow('Reorder up to')).toBe(false);
-    unset.unmount();
+  it('a stored "Reorder up to", 0 included, has no row for anyone (D-136, D-137)', async () => {
     state.item = itemDoc({ reorderTarget: 0 });
-    await renderView();
-    expect(row('Reorder up to')).toBe('0 each');
+    const manager = await renderView('manager');
+    expect(hasRow('Reorder up to')).toBe(false);
+    manager.unmount();
+    await renderView('employee');
+    expect(hasRow('Reorder up to')).toBe(false);
   });
 
   it('custom fields: only with a value, on all items too (D-119, amending D-115\'s "—")', async () => {
@@ -294,7 +294,6 @@ describe('what an item is', () => {
       'SKU',
       'Category',
       'Minimum',
-      'Reorder up to',
       'Description',
       'Finish',
       'Added',

@@ -231,8 +231,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 7 (duplicate, D-098) on %s', (
       categoryId: s.categoryId,
       orderLink: 'https://www.amazon.ca/dp/B0123',
       minQuantity: 2,
-      reorderTarget: 10,
     });
+    // A stored "Reorder up to" isn't copied (D-137): the form no longer has it.
+    expect(copy).not.toHaveProperty('reorderTarget');
     expect(copy).not.toHaveProperty('sku');
     expect(copy).not.toHaveProperty('photo');
 
@@ -289,9 +290,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 7 (duplicate, D-098) on %s', (
     expect(copy).toMatchObject({
       categoryId: null,
       minQuantity: 2,
-      reorderTarget: 10,
       createdByName: 'Bob Employee',
     });
+    expect(copy).not.toHaveProperty('reorderTarget');
     for (const list of blocked) expect(list).toEqual([]);
   }, 120_000);
 });

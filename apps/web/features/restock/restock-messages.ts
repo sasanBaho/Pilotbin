@@ -1,10 +1,9 @@
 import {
   isOverdue,
   RESTOCK_NOTE_MAX,
-  roundToPrecision,
-  type Precision,
   type FollowUpAvailability,
   type ItemDoc,
+  type PurchaseRequestHistoryDoc,
 } from '@pilotbin/shared';
 
 import { callableErrorCode, rateLimitedMessage } from '../../lib/errors/callable-error';
@@ -91,7 +90,6 @@ export const ORDER_MESSAGES = {
   orderTitle: (n: number, name: string) =>
     n === 1 ? `Mark as ordered: “${name}”` : `Mark ${String(n)} items as ordered`,
   arrivalDate: 'Expected arrival date',
-  arrivalTime: 'Time (optional)',
   arrivalHint: 'From today up to a year ahead.',
   arrivalMissing: 'Choose the arrival date.',
   arrivalPast: 'The arrival date can’t be in the past.',
@@ -153,7 +151,6 @@ export const ORDER_MESSAGES = {
   orderedWith: (others: number) =>
     others === 1 ? 'Ordered with 1 other item' : `Ordered with ${String(others)} other items`,
   receivedOf: (got: string, of: string) => `${got} of ${of} received`,
-  arrivesAt: (time: string) => `Expected at ${time}`,
   closedLine: {
     received: (when: string) => `Received ${when}`,
     rejected: (when: string) => `Not ordered, ${when}`,
@@ -178,8 +175,64 @@ export function dayLabel(key: string): string {
 }
 
 /** The estimate as typed: "Thu 5 Nov" or "Thu 5 Nov, 14:30". */
-export function arrivalLabel(date: string, time: string | undefined): string {
-  return time === undefined ? dayLabel(date) : `${dayLabel(date)}, ${time}`;
+/** "Thu 5 Nov": the date only (D-137); an older order's stored time is never shown. */
+export function arrivalLabel(date: string): string {
+  return dayLabel(date);
+}
+
+/**
+ * The restock steps in an item's History (D-137), after the person's name, in Restock's own words
+ * (never "request", "confirm" or "check"). Built from the step alone: its type, quantity and
+ * date. A step never holds a note, and none is ever shown.
+ */
+export const RESTOCK_STEP_MESSAGES = {
+  reported: 'reported low stock',
+  reportedAsking: (amount: string) => `reported low stock, asking for ${amount}`,
+  followedUp: 'followed up',
+  ordered: (date: string) => `marked it as ordered, arriving ${date}`,
+  orderedAmount: (amount: string, date: string) =>
+    `marked it as ordered (${amount}), arriving ${date}`,
+  arrivalChanged: (date: string) => `changed the arrival date to ${date}`,
+  receivedPartial: (amount: string) => `received ${amount}; more is coming`,
+  receivedComplete: (amount: string) => `received ${amount}; the order is complete`,
+  closedEmpty: 'closed the order: nothing more is coming',
+  notOrdered: 'decided not to order it',
+  withdrawn: 'withdrew the low-stock report',
+  cancelledOrder: 'cancelled the order',
+  cancelledReport: 'cancelled the low-stock report',
+  itemArchived: 'closed the low-stock report when the item was archived',
+} as const;
+
+export function restockStepText(
+  step: Pick<PurchaseRequestHistoryDoc, 'type' | 'quantity' | 'expectedArrivalDate' | 'fromStatus'>,
+  amount: (quantity: number) => string,
+): string {
+  const m = RESTOCK_STEP_MESSAGES;
+  const q = step.quantity;
+  // The date only (D-137): a step's stored time is never shown.
+  const date = step.expectedArrivalDate === undefined ? '' : arrivalLabel(step.expectedArrivalDate);
+  switch (step.type) {
+    case 'reported':
+      return q === undefined ? m.reported : m.reportedAsking(amount(q));
+    case 'follow_up':
+      return m.followedUp;
+    case 'ordered':
+      return q === undefined ? m.ordered(date) : m.orderedAmount(amount(q), date);
+    case 'arrival_changed':
+      return m.arrivalChanged(date);
+    case 'received_partial':
+      return m.receivedPartial(amount(q ?? 0));
+    case 'received_complete':
+      return q === undefined || q === 0 ? m.closedEmpty : m.receivedComplete(amount(q));
+    case 'rejected':
+      return m.notOrdered;
+    case 'withdrawn':
+      return m.withdrawn;
+    case 'cancelled':
+      return step.fromStatus === 'ordered' ? m.cancelledOrder : m.cancelledReport;
+    case 'item_archived':
+      return m.itemArchived;
+  }
 }
 
 export type RestockBadge =
@@ -315,16 +368,4 @@ export function arrivalProblemText(problem: 'past' | 'too_far' | null): string |
   if (problem === 'past') return ORDER_MESSAGES.arrivalPast;
   if (problem === 'too_far') return ORDER_MESSAGES.arrivalTooFar;
   return null;
-}
-
-/** The sheet's prefilled amount (D-125): reorder-up-to minus what's there, when that is above 0. */
-export function suggestedQuantity(
-  item: Pick<ItemDoc, 'reorderTarget' | 'quantity' | 'precision'>,
-): number | null {
-  if (item.reorderTarget === undefined) return null;
-  const gap = roundToPrecision(
-    item.reorderTarget - Math.max(item.quantity, 0),
-    item.precision as Precision,
-  );
-  return gap > 0 ? gap : null;
 }

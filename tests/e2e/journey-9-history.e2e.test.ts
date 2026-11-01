@@ -323,7 +323,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 9 (History, D-100) at %s', (na
     await settle(page, 5);
     expect(
       await history(page).getByRole('group', { name: 'Show' }).getByRole('button').allInnerTexts(),
-    ).toEqual(['All', 'Stock changes', 'Corrections']);
+    ).toEqual(['All', 'Stock changes', 'Restock', 'Corrections']);
     expect(await history(page).getByText('description').count()).toBe(0);
     await history(page).getByText('Only mine').click();
     await settle(page, 2); // her use and her count

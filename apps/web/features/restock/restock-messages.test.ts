@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  RESTOCK_STEP_MESSAGES,
+  restockStepText,
   arrivalLabel,
   ORDER_MESSAGES,
   dayLabel,
@@ -9,7 +11,6 @@ import {
   restockBadge,
   restockErrorText,
   RESTOCK_MESSAGES,
-  suggestedQuantity,
 } from './restock-messages';
 
 const ts = (ms: number) => ({ toMillis: () => ms, seconds: Math.floor(ms / 1000), nanoseconds: 0 });
@@ -34,6 +35,8 @@ describe('Restock never says request, confirm or check (D-125, D-126)', () => {
     ...Object.values(RESTOCK_MESSAGES).flatMap(sample),
     // Items → Restock and the order screens (slice 4, D-128).
     ...Object.values(ORDER_MESSAGES).flatMap(sample),
+    // The restock steps in an item's History (D-137).
+    ...Object.values(RESTOCK_STEP_MESSAGES).flatMap(sample),
     ...[
       'REQUEST_ALREADY_OPEN',
       'FOLLOW_UP_TOO_SOON',
@@ -117,19 +120,12 @@ describe('the badge, from the item document alone', () => {
 
   it('dates are the company calendar’s, as typed', () => {
     expect(dayLabel('2026-11-05')).toBe('Thu 5 Nov');
-    expect(arrivalLabel('2026-11-05', '14:30')).toBe('Thu 5 Nov, 14:30');
+    // A date only (D-137): an older order's stored time is never shown.
+    expect(arrivalLabel('2026-11-05')).toBe('Thu 5 Nov');
   });
 });
 
 describe('helpers', () => {
-  it('the suggested amount: reorder-up-to minus the quantity, at the item’s precision, above 0', () => {
-    expect(suggestedQuantity({ reorderTarget: 10, quantity: 3, precision: 0 })).toBe(7);
-    expect(suggestedQuantity({ reorderTarget: 1.2, quantity: 0.9, precision: 1 })).toBe(0.3);
-    expect(suggestedQuantity({ reorderTarget: 10, quantity: -2, precision: 0 })).toBe(10);
-    expect(suggestedQuantity({ reorderTarget: 5, quantity: 5, precision: 0 })).toBeNull();
-    expect(suggestedQuantity({ quantity: 1, precision: 0 })).toBeNull();
-  });
-
   it('Follow up off: too soon says from when; turned off says so; otherwise on', () => {
     expect(followUpBlock({ ok: false, reason: 'too_soon', availableAtMs: NOW }, 'UTC')).toBe(
       'You can follow up from Thu 29 Oct, 18:00.',
@@ -146,5 +142,49 @@ describe('helpers', () => {
     expect(restockErrorText(failure('REQUEST_ALREADY_OPEN'), 'Ink', null)).toBe(
       '“Ink” already has a low-stock report.',
     );
+  });
+});
+
+describe('restock steps in History (D-137)', () => {
+  const amount = (n: number) => `${String(n)} box`;
+  it.each([
+    [{ type: 'reported' }, 'reported low stock'],
+    [{ type: 'reported', quantity: 6 }, 'reported low stock, asking for 6 box'],
+    [{ type: 'follow_up' }, 'followed up'],
+    [
+      { type: 'ordered', expectedArrivalDate: '2026-11-05' },
+      'marked it as ordered, arriving Thu 5 Nov',
+    ],
+    [
+      { type: 'ordered', quantity: 8, expectedArrivalDate: '2026-11-05' },
+      'marked it as ordered (8 box), arriving Thu 5 Nov',
+    ],
+    [
+      { type: 'arrival_changed', expectedArrivalDate: '2026-11-09' },
+      'changed the arrival date to Mon 9 Nov',
+    ],
+    [{ type: 'received_partial', quantity: 3 }, 'received 3 box; more is coming'],
+    [{ type: 'received_complete', quantity: 5 }, 'received 5 box; the order is complete'],
+    [{ type: 'received_complete', quantity: 0 }, 'closed the order: nothing more is coming'],
+    [{ type: 'rejected' }, 'decided not to order it'],
+    [{ type: 'withdrawn' }, 'withdrew the low-stock report'],
+    [{ type: 'cancelled', fromStatus: 'ordered' }, 'cancelled the order'],
+    [{ type: 'cancelled', fromStatus: 'pending' }, 'cancelled the low-stock report'],
+    [{ type: 'item_archived' }, 'closed the low-stock report when the item was archived'],
+  ])('%j → %s', (step, text) => {
+    expect(restockStepText(step as never, amount)).toBe(text);
+  });
+
+  it('never the stored time (the date only)', () => {
+    expect(
+      restockStepText(
+        {
+          type: 'ordered',
+          expectedArrivalDate: '2026-11-05',
+          expectedArrivalTime: '14:30',
+        } as never,
+        amount,
+      ),
+    ).not.toContain('14:30');
   });
 });

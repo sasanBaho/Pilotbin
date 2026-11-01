@@ -22,29 +22,25 @@ const inputClass =
   'min-h-12 w-full min-w-0 rounded-control border border-control-border bg-surface p-3 text-base text-fg aria-invalid:border-2 aria-invalid:border-danger';
 
 /**
- * Expected arrival date (required) and time (optional), as the browser's date and time inputs,
- * limited to today up to a year ahead in the company's calendar.
+ * Expected arrival date (required), the browser's date input, limited to today up to a year ahead
+ * in the company's calendar. A date only (D-137): no time of day.
  */
 export function ArrivalFields({
   date,
-  time,
   error,
   timeZone,
   onDate,
-  onTime,
 }: {
   date: string;
-  time: string;
   error: string | null;
   timeZone: string | null;
   onDate: (value: string) => void;
-  onTime: (value: string) => void;
 }) {
   const id = useId();
   const today = zonedDayKey(Date.now(), zoneOf(timeZone));
   return (
-    <div className="flex flex-col gap-3 sm:flex-row">
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+    <div className="flex flex-col gap-3">
+      <div className="flex min-w-0 flex-col gap-1">
         <label htmlFor={`${id}-date`} className="text-sm font-semibold text-fg">
           {ORDER_MESSAGES.arrivalDate}
         </label>
@@ -70,20 +66,6 @@ export function ArrivalFields({
             {error}
           </p>
         )}
-      </div>
-      <div className="flex flex-col gap-1 sm:w-40">
-        <label htmlFor={`${id}-time`} className="text-sm font-semibold text-fg">
-          {ORDER_MESSAGES.arrivalTime}
-        </label>
-        <input
-          id={`${id}-time`}
-          type="time"
-          value={time}
-          className={inputClass}
-          onChange={(event) => {
-            onTime(event.target.value);
-          }}
-        />
       </div>
     </div>
   );

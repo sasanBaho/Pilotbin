@@ -192,9 +192,7 @@ export function Ordered({
 }) {
   const amount = (n: number) => `${formatQuantity(n, request.precision)} ${request.unit}`;
   const date =
-    request.expectedArrivalDate === undefined
-      ? ''
-      : arrivalLabel(request.expectedArrivalDate, request.expectedArrivalTime);
+    request.expectedArrivalDate === undefined ? '' : arrivalLabel(request.expectedArrivalDate);
   const overdue = (request.overdueFrom?.toMillis() ?? Infinity) <= Date.now();
   return (
     <div className="flex flex-col gap-3">

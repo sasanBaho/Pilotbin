@@ -64,9 +64,6 @@ export function ItemDetails({
           </Row>
         ) : null}
         {item.minQuantity !== null ? <Row label="Minimum">{amount(item.minQuantity)}</Row> : null}
-        {item.reorderTarget !== undefined ? (
-          <Row label="Reorder up to">{amount(item.reorderTarget)}</Row>
-        ) : null}
         {item.description !== undefined ? (
           <Row label="Description">
             <span className="whitespace-pre-line">{item.description}</span>

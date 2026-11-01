@@ -17,8 +17,6 @@ export interface ReportTarget {
   name: string;
   unit: string;
   precision: number;
-  /** Prefilled: reorder-up-to minus the quantity, when set and above 0 (D-125). */
-  suggested: number | null;
 }
 
 export type ReportOutcome =
@@ -27,8 +25,8 @@ export type ReportOutcome =
   | { kind: 'already'; purchaseRequestId: string | null };
 
 /**
- * "Report low stock" (FR-LOW-02, D-125, D-126): how many to order (optional, prefilled with
- * reorder-up-to minus the quantity), a note (optional, one line, 200 characters with a counter),
+ * "Report low stock" (FR-LOW-02, D-125, D-126): how many to order (optional, starting empty,
+ * D-137), a note (optional, one line, 200 characters with a counter),
  * "Everyone in the company can read this.", and Report. One requestId per opened sheet, kept
  * across retries, so a double tap, a lost answer or a contended attempt reports once. An item
  * someone has reported meanwhile closes the sheet with `already`; any other failure stays in it.
@@ -62,7 +60,8 @@ export function ReportSheet({
   if (target !== openedFor) {
     setOpenedFor(target);
     if (target !== null) {
-      setQuantity(target.suggested === null ? '' : String(target.suggested));
+      // "How many to order" starts empty (D-136, D-137): nothing to prefill it from.
+      setQuantity('');
       setNote('');
       setQuantityError(null);
       setFailure(null);

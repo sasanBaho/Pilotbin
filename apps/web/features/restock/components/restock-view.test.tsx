@@ -195,7 +195,7 @@ describe('Items → Restock (D-128)', () => {
         kind: 'requests',
         lines: [{ purchaseRequestId: 'rA', orderedQuantity: 6 }, { purchaseRequestId: 'rB' }],
       },
-      { date: soon, time: undefined },
+      { date: soon },
       'supplierAAAAAAAAAAA1',
     );
     expect(screen.getByText('Marked 2 items as ordered.')).toBeTruthy();

@@ -2017,6 +2017,22 @@ The design note (`docs/design/company-deactivation.md`) is approved with every r
   - **Landing:** a deactivated company never opens by itself: one active plus deactivated ones opens the active one. An employee whose companies are all deactivated is told "Your company has been deactivated. Ask a manager if you need it back." The header's company switcher still counts every company, so the list stays reachable.
   - **The bell:** hidden while deactivated. **Activity:** "deactivated the company" and "reactivated the company".
   - **Tests:** the wording (deactivated, then trial ended after reactivating), the banner for both roles with Reactivate and a suspension refused, the trial banner standing aside, Settings' dialog and both actions, the company list, the landing, the bell hidden, Activity's words; E2E journey 19 at 390 and 1280 px, light and dark.
+### D-137 — Polish: the arrival date only, "Reorder up to" off the screens, restock steps in History (owner, 2026-11-01)
+Web, tests and one approved index; no functions, rules or config.
+- **Arrival date only:** Mark as ordered and Change arrival date ask for a date; every display shows the date only, an older order's stored time included.
+  - **No server change was needed:** without a time, `overdueFromMs` makes an order overdue at the next day's start in the company's zone, and the overdue counts and the bell read only `overdueFrom`.
+  - **The same date again** in Change arrival date sends nothing, so it never removes an older order's time or counts as a change.
+- **"Reorder up to" (D-136 slice A1):** gone from Add/Edit item, the item page, Duplicate's copy and Settings. Switch 3 is "Set the minimum". "How many to order" starts empty, and `suggestedQuantity` is removed, so a manager's Mark as ordered amount for an item nobody reported starts empty too. Stored values stay, and the server still accepts the field: refusing it is slice A2.
+- **Restock steps in History, every member:**
+  - **The chip:** a **Restock** chip, and the steps under All. They read: reported, followed up, ordered (with its date), arrival date changed, received (partial or complete; a close at 0), not ordered, withdrawn, cancelled, closed when archived.
+  - **How they're read:** the item's reports newest first, on one new composite index `purchaseRequests (itemId ↑, createdAt ↓)` (52 → 53; the owner approved it, and my earlier "60 → 61" counted the 8 field overrides by mistake). Five reports at a time, and each report's steps (≤ 52) only until a page of 25 steps is filled. Time order holds because an item has one open report at a time (D-125).
+  - **Filters:** "Only mine" and the dates apply to one report's steps; the reports query takes the range's end, and reading stops at the first report that ended before the range.
+  - **Never shown:** the note is never read into an entry or shown. Restock words only. A step has no Correct button.
+  - **Duplicates:** under All a delivery with a quantity is left out, because its stock change already says it.
+  - **A failed read:** under All, a failed restock read (the index still building, say) leaves the steps out instead of failing History; the Restock chip shows the failure.
+  - **Reads:** an item never reported costs 1 read; otherwise about 30–60 a page.
+- **Mutation checks:** 13 of 13 caught. One survived at first (a restock step offered for correction): the test now renders a manager who can correct, beside a correctable change.
+
 ### D-136 — Unit cost, currency and usage analytics: the design approved (owner, 2026-11-01)
 The owner approved `docs/design/unit-cost-and-analytics.md`, with every recommendation in its §17 accepted. **Part A** (unit cost, currency, the sixth switch, "Reorder up to" removed) comes **before Phase 7 slice 1**; **Part B** (usage analytics) comes **after Phase 8**. Nothing is built yet.
 - **Unit cost:** optional, integer minor units, in a manager-only `itemCosts/{itemId}` with an append-only history (≤ 500 changes, `COST_HISTORY_FULL`); ≤ 1,000,000.00. Entered and changed by managers only (never switchable) through `createItem`/`updateItem` in the item's transaction. Audited without values (`item.cost_changed`: added, changed or removed).
@@ -2259,6 +2275,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.
 - **2026-10-29 — D-126 added:** Restock slice 3, the report screens (web only).
+- **2026-11-01 — D-137 added:** the arrival date only; "Reorder up to" off the screens (D-136 A1); restock steps in History, with one new index (53).
 - **2026-11-01 — D-136 added; D-131 and D-135's switch 3 wording amended, D-133's import mapping amended:** unit cost, currency and usage analytics approved (Part A before Phase 7 slice 1, Part B after Phase 8).
 - **2026-11-01 — D-135 slice 3 built:** the employee screens follow the switches live; FR-INV-07, FR-PUR-04 and PRODUCT_SPEC §2 updated; web only.
 - **2026-10-31 — D-135 slice 2 built:** the switches' writer (`updateCompanySettings`, audited), Settings → "What employees can do", Activity; `cloud-check-items` line 25; no rules, indexes or config change.

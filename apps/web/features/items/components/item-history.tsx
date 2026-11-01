@@ -14,6 +14,7 @@ import { getDb } from '../../../lib/firebase/client';
 import { formatTime } from '../../../lib/format/dates';
 import { describeEntry, type Described } from '../../activity/describe-entry';
 import { CORRECT_MESSAGES, isCorrectable } from '../correct-movement';
+import { restockStepText } from '../../restock/restock-messages';
 import { describeMovement, stockLine } from '../history/describe-movement';
 import { groupByDay, matchesFilter } from '../history/history-days';
 import {
@@ -58,6 +59,11 @@ function sentence(
   timeZone: string | null,
   targets: ReadonlyMap<string, CorrectTarget>,
 ): Described {
+  if (item.kind === 'restock') {
+    // A restock step (D-137): who did it, then what, in Restock's words; never a note.
+    const amount = (quantity: number) => `${formatQuantity(quantity, item.precision)} ${item.unit}`;
+    return { actor: item.step.actorName, text: restockStepText(item.step, amount) };
+  }
   if (item.kind === 'movement') {
     const ref = item.movement.correctsMovementId;
     return describeMovement(item.movement, {
@@ -82,6 +88,8 @@ function correctionTargets(shown: readonly HistoryItem[], itemId: string) {
       entryTarget.set(e.key, e.id);
       continue;
     }
+    // A restock step is never corrected here (D-137).
+    if (e.kind !== 'audit') continue;
     const quantity = e.entry.metadata['quantity'];
     const unit = e.entry.metadata['unit'];
     const name = e.entry.metadata['name'];

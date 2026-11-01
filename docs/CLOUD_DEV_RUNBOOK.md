@@ -2405,3 +2405,57 @@ Start with the switches at their defaults (all on but **Edit item details**).
 ### 50.2 Then tell me
 
 Anything from 50.1 that looked wrong. Put the switches back to the defaults afterwards (all on but Edit item details).
+
+## 51. Polish: the arrival date only, "Reorder up to" gone, restock steps in History (D-137)
+
+**One index, then the web app.** No functions, rules or config change. `git diff --stat main -- firebase/` shows only `firestore.indexes.json`: one composite index, `purchaseRequests (itemId ↑, createdAt ↓)`, which makes 53 in all.
+
+### 51.1 The index
+
+```bash
+pnpm exec firebase deploy --project dev --only firestore:indexes
+```
+
+- **Deletion prompt:** answer **No**, and tell me what it lists.
+- **Wait until it's built.** Run this until it prints exactly one line, `53 READY`:
+
+  ```bash
+  gcloud firestore indexes composite list --project pilotbin-dev --format="value(state)" | sort | uniq -c
+  ```
+
+  - **While it builds** you'll see a second line, such as `1 CREATING`; wait a minute and run it again.
+  - **Or in the console:** Firestore → Indexes → Composite; the new `purchaseRequests` index shows **Enabled**.
+
+### 51.2 The web app
+
+Restart `pnpm dev:web:cloud` on the new tree (§3), **after** 51.1 shows `53 READY`.
+
+**If the index isn't ready yet:**
+- **All** (History's default) still shows the stock changes (and, for managers, the edits), without the restock steps.
+- **Restock** shows "We couldn't load the history. Check your connection and try again." with Try again.
+- The other chips are unaffected.
+
+Once the index is built, Try again (or reopening the item) shows the steps.
+
+### 51.3 By hand, on a phone
+
+1. **Arrival date only:**
+   - Mark as ordered and Change arrival date ask for a date only; there is no time field.
+   - An order shows "Ordered · Thu 5 Nov", with no time, on the card, the On order tab and in Activity. That includes an older order that had a time.
+   - Change arrival date with the same date says "That was already the arrival date." and doesn't count toward the 10 changes.
+2. **"Reorder up to" is gone:**
+   - Add item and Edit (managers and employees), the item page's Details and a Duplicate's copy have no Reorder up to.
+   - Report low stock's "How many to order" starts empty, and so does Mark as ordered's amount for an item nobody reported.
+   - Settings → What employees can do says **Set the minimum**.
+   - An item that had a Reorder up to keeps it in the data; nothing shows it.
+3. **Restock in History, as an employee:**
+   - **Restock** is a chip. On an item that was reported, followed up, ordered, had its date changed, received in part and in full, the chip lists each step, newest first, with who and when: "reported low stock, asking for 6 box", "followed up", "marked it as ordered (8 box), arriving Thu 5 Nov", "changed the arrival date to Mon 9 Nov", "received 3 box; more is coming", "received 5 box; the order is complete".
+   - The report's note appears nowhere in History.
+   - **Under All,** the steps sit among the stock changes. A delivery appears once, as its stock change.
+   - **"Only mine" and the dates** narrow the steps too. A step has no Correct button.
+4. **As a manager:** the same steps, beside Edits and Photos.
+5. **Dark mode,** no sideways scrolling at 390 px; VoiceOver/TalkBack reads each step as one line.
+
+### 51.4 Then tell me
+
+The `53 READY` line, and anything from 51.3 that looked wrong.

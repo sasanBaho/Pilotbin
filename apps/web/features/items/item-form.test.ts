@@ -113,7 +113,6 @@ describe('what create sends', () => {
     const d = draft({
       sku: ' ',
       minQuantity: '4',
-      reorderTarget: '10',
       categoryId: 'categoryAAAAAAAAAAA1',
       custom: { [SIZE.id]: '12.5', [SINCE.id]: '2026-10-22', [OK.id]: 'no', [FINISH.id]: '' },
     });
@@ -126,7 +125,6 @@ describe('what create sends', () => {
       precision: 0,
       quantity: 0,
       minQuantity: 4,
-      reorderTarget: 10,
       custom: {
         [SIZE.id]: 12.5,
         [SINCE.id]: { date: Date.UTC(2026, 9, 22) },
@@ -135,6 +133,7 @@ describe('what create sends', () => {
     });
     const employee = toCreateItem(d, { fields: FIELDS, canSetLevels: false });
     expect(employee.minQuantity).toBeNull();
+    // "Reorder up to" left every screen (D-136, D-137): never sent.
     expect(employee).not.toHaveProperty('reorderTarget');
   });
 

@@ -34,6 +34,10 @@ import {
   requestAnswersCountQuery,
 } from '../../apps/web/features/notifications/queries/notification-query';
 import { USAGE_SUMS, usageQuery } from '../../apps/web/features/items/queries/usage-query';
+import {
+  restockReportsQuery,
+  restockStepsQuery,
+} from '../../apps/web/features/items/history/restock-source';
 import { itemQuery } from '../../apps/web/features/items/queries/item-pages';
 import { COMPANY_A, COMPANY_B, createActors, seedTenants, type Actors } from '../support/actors';
 import { clearAuth } from '../support/auth-emulator';
@@ -140,6 +144,38 @@ describe('History filter queries are allowed exactly as the rules intend (D-100)
       await expect(getDocs(historyQuery(db(outsider), COMPANY_A, plan))).rejects.toMatchObject({
         code: 'permission-denied',
       });
+    }
+  });
+});
+
+/**
+ * The restock steps in an item's History (D-137), built by the web's own queries: the item's
+ * reports newest first (with and without the dates' end, and after a cursor's place) and one
+ * report's steps. Every member runs them; nobody outside the company does.
+ */
+describe("History's restock steps are members only (D-137)", () => {
+  const shapes = [
+    {
+      label: 'reports',
+      run: (d: ReturnType<typeof db>) => restockReportsQuery(d, COMPANY_A, itemId('x1'), null),
+    },
+    {
+      label: 'reports before a date',
+      run: (d: ReturnType<typeof db>) =>
+        restockReportsQuery(d, COMPANY_A, itemId('x1'), Date.now()),
+    },
+    {
+      label: "a report's steps",
+      run: (d: ReturnType<typeof db>) => restockStepsQuery(d, COMPANY_A, 'reportAAAAAAAAAAAAAA1'),
+    },
+  ];
+
+  it.each(shapes)('$label', async ({ run }) => {
+    for (const member of [actors.alice.uid, actors.bob.uid]) {
+      await expect(getDocs(run(db(member)))).resolves.toBeDefined();
+    }
+    for (const outsider of [actors.carol.uid, actors.eve.uid, actors.dave.uid, null]) {
+      await expect(getDocs(run(db(outsider)))).rejects.toMatchObject({ code: 'permission-denied' });
     }
   });
 });

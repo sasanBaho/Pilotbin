@@ -64,16 +64,15 @@ export const withdrawReport = (
     { companyId, requestId, purchaseRequestId },
   );
 
-/** The arrival estimate as typed: a date in the company's calendar and an optional time. */
+/**
+ * The arrival estimate: a date in the company's calendar, never a time (D-137). Without a time
+ * the order is overdue from the start of the next day in the company's zone (`overdueFromMs`).
+ */
 export interface Arrival {
   date: string;
-  time?: string | undefined;
 }
 
-const arrivalOf = ({ date, time }: Arrival) => ({
-  expectedArrivalDate: date,
-  ...(time === undefined ? {} : { expectedArrivalTime: time }),
-});
+const arrivalOf = ({ date }: Arrival) => ({ expectedArrivalDate: date });
 
 /** Mark as ordered (D-125, managers): reports from the Reported tab, or one item from its page. */
 export const markOrdered = (

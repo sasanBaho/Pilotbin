@@ -21,7 +21,6 @@ import {
   restockBadge,
   restockErrorText,
   RESTOCK_MESSAGES,
-  suggestedQuantity,
 } from '../restock-messages';
 import { reportTargetOf } from '../restock-flow';
 import type { Received } from './receive-sheet';
@@ -172,7 +171,8 @@ export function RestockCard({
                           name: item.name,
                           unit: item.unit,
                           precision: item.precision,
-                          suggested: suggestedQuantity(item),
+                          // Nothing to prefill from (D-136, D-137): it starts empty.
+                          suggested: null,
                           supplierId: item.supplierId ?? null,
                         },
                       ],

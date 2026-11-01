@@ -159,7 +159,8 @@ describe('Duplicate (D-098)', () => {
     expect(value('Decimals')).toBe('1');
     expect(value('Starting quantity')).toBe('0');
     expect(value(/^Minimum/)).toBe('2');
-    expect(value(/^Reorder up to/)).toBe('10');
+    // "Reorder up to" isn't offered or copied (D-136, D-137).
+    expect(screen.queryByLabelText(/^Reorder up to/)).toBeNull();
     expect(value(/^Width/)).toBe('54');
     expect(screen.getByRole('button', { name: 'Choose a photo' })).toBeTruthy();
     await waitFor(() => {
@@ -193,7 +194,6 @@ describe('Duplicate (D-098)', () => {
       precision: 1,
       quantity: 0,
       minQuantity: 2,
-      reorderTarget: 10,
       custom: { [FIELD]: 54 },
     });
     expect(state.replace).toHaveBeenCalledWith(
@@ -214,12 +214,12 @@ describe('Duplicate (D-098)', () => {
     state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
     await renderView('employee');
     expect(value(/^Minimum/)).toBe('2');
-    expect(notice()?.textContent ?? '').not.toContain('minimum and reorder level');
+    expect(notice()?.textContent ?? '').not.toContain('the minimum');
     await save();
     expect(state.createItem).toHaveBeenCalledWith(
       C,
       expect.any(String),
-      expect.objectContaining({ minQuantity: 2, reorderTarget: 10 }),
+      expect.objectContaining({ minQuantity: 2 }),
     );
   });
 

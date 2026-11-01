@@ -27,7 +27,7 @@ export interface OrderLine {
   name: string;
   unit: string;
   precision: number;
-  /** Prefilled: what the reporter asked for, or reorder-up-to minus the quantity. */
+  /** Prefilled: what the reporter asked for; otherwise empty (D-137). */
   suggested: number | null;
   /** The item's supplier when the place knows it; undefined: read it when the sheet opens. */
   supplierId?: string | null;
@@ -45,7 +45,7 @@ export function sharedSupplier(ids: ReadonlyArray<string | null>): string | null
 
 /**
  * Mark as ordered (FR-PUR-02, FR-PUR-03; D-125, D-128), managers only: the expected arrival date
- * (required, today up to a year ahead), a time (optional), the supplier (optional, prefilled when
+ * (required, today up to a year ahead; a date only, D-137), the supplier (optional, prefilled when
  * every item has the same one) and how many of each (optional, prefilled). One report, or 2–50
  * ordered together as one order. All or nothing: a report that was ordered or closed meanwhile
  * refuses the whole call and the list reloads (`onStale`).
@@ -111,7 +111,6 @@ function OrderForm({
   const names = useReferenceNames(companyId);
   const lines = target.lines;
   const [date, setDate] = useState('');
-  const [time, setTime] = useState('');
   const [supplier, setSupplier] = useState(
     () => sharedSupplier(lines.map((l) => l.supplierId ?? null)) ?? '',
   );
@@ -204,7 +203,7 @@ function OrderForm({
                 ...(parsed[i] === undefined ? {} : { orderedQuantity: parsed[i] }),
               })),
             },
-        { date, time: time === '' ? undefined : time },
+        { date },
         supplier === '' ? undefined : supplier,
       );
       onDone(lines.length);
@@ -227,14 +226,12 @@ function OrderForm({
     <form noValidate className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
       <ArrivalFields
         date={date}
-        time={time}
         error={dateError}
         timeZone={timeZone}
         onDate={(value) => {
           setDate(value);
           setDateError(null);
         }}
-        onTime={setTime}
       />
       <SelectField
         label={ORDER_MESSAGES.supplier}

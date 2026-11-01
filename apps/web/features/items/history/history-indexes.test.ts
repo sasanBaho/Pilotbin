@@ -76,3 +76,21 @@ describe('History indexes (D-100)', () => {
     expect(needed.size).toBe(8);
   });
 });
+
+describe("History's restock steps (D-137)", () => {
+  it("the item's reports, newest first, have their one index; a report's steps need none", () => {
+    const present = new Set(file.indexes.map(key));
+    expect(
+      present.has(
+        key({
+          collectionGroup: 'purchaseRequests',
+          queryScope: 'COLLECTION',
+          fields: [
+            { fieldPath: 'itemId', order: 'ASCENDING' },
+            { fieldPath: 'createdAt', order: 'DESCENDING' },
+          ],
+        }),
+      ),
+    ).toBe(true);
+  });
+});

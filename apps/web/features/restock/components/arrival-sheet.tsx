@@ -17,15 +17,14 @@ export interface ArrivalTarget {
   purchaseRequestId: string;
   name: string;
   date: string;
-  time: string | undefined;
   /** Changes so far (at most 10, D-125). */
   changes: number;
 }
 
 /**
  * Change arrival date (FR-PUR-02), managers only: prefilled with the estimate as it is; at most
- * 10 changes per order, so it says how many are left. The same date and time again changes
- * nothing and doesn't count. One requestId per opened sheet.
+ * 10 changes per order, so it says how many are left. The same date again changes nothing,
+ * sends nothing and doesn't count (a date only, D-137: an older order's stored time stays). One requestId per opened sheet.
  */
 export function ArrivalSheet({
   companyId,
@@ -43,7 +42,6 @@ export function ArrivalSheet({
   onEntitlementChange: () => void;
 }) {
   const [date, setDate] = useState('');
-  const [time, setTime] = useState('');
   const [dateError, setDateError] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -56,7 +54,6 @@ export function ArrivalSheet({
     setOpenedFor(target);
     if (target !== null) {
       setDate(target.date);
-      setTime(target.time ?? '');
       setDateError(null);
       setFailure(null);
     }
@@ -74,6 +71,10 @@ export function ArrivalSheet({
     const problem = arrivalError(date, timeZone, Date.now());
     setDateError(problem);
     if (problem !== null) return;
+    if (date === target.date) {
+      onDone(ORDER_MESSAGES.arrivalSame);
+      return;
+    }
     inFlight.current = true;
     setBusy(true);
     setFailure(null);
@@ -82,7 +83,7 @@ export function ArrivalSheet({
         companyId,
         requestId.current,
         target.purchaseRequestId,
-        { date, time: time === '' ? undefined : time },
+        { date },
       );
       onDone(result.changed ? ORDER_MESSAGES.arrivalChanged : ORDER_MESSAGES.arrivalSame);
     } catch (error) {
@@ -109,14 +110,12 @@ export function ArrivalSheet({
           <>
             <ArrivalFields
               date={date}
-              time={time}
               error={dateError}
               timeZone={timeZone}
               onDate={(value) => {
                 setDate(value);
                 setDateError(null);
               }}
-              onTime={setTime}
             />
             <p className="text-sm text-fg-muted">{ORDER_MESSAGES.changesLeft(left)}</p>
           </>

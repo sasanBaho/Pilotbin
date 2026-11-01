@@ -291,7 +291,7 @@ describe('indexes (D-125)', () => {
   };
   const status = { fieldPath: 'status', order: 'ASCENDING' };
 
-  it('three collection indexes: Reported newest first, On order soonest first, Closed newest first', () => {
+  it("four collection indexes: Reported newest first, On order soonest first, Closed newest first; an item's reports newest first (D-137)", () => {
     expect(file.indexes.filter((i) => i.collectionGroup === 'purchaseRequests')).toEqual([
       {
         collectionGroup: 'purchaseRequests',
@@ -307,6 +307,14 @@ describe('indexes (D-125)', () => {
         collectionGroup: 'purchaseRequests',
         queryScope: 'COLLECTION',
         fields: [status, { fieldPath: 'closedAt', order: 'DESCENDING' }],
+      },
+      {
+        collectionGroup: 'purchaseRequests',
+        queryScope: 'COLLECTION',
+        fields: [
+          { fieldPath: 'itemId', order: 'ASCENDING' },
+          { fieldPath: 'createdAt', order: 'DESCENDING' },
+        ],
       },
     ]);
   });
@@ -328,7 +336,7 @@ describe('indexes (D-125)', () => {
     ]);
   });
 
-  it('52 composite indexes in all (49 before Phase 6)', () => {
-    expect(file.indexes).toHaveLength(52);
+  it("53 composite indexes in all (49 before Phase 6; + an item's reports in its History, D-137)", () => {
+    expect(file.indexes).toHaveLength(53);
   });
 });

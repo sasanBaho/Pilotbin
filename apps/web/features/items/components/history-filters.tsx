@@ -14,6 +14,7 @@ import { chipsFor, type HistoryChip, type HistoryFilter } from '../history/histo
 export const CHIP_LABELS: Record<HistoryChip, string> = {
   all: 'All',
   stock: 'Stock changes',
+  restock: 'Restock',
   edits: 'Edits',
   photos: 'Photos',
   corrections: 'Corrections',

@@ -46,7 +46,7 @@ describe('Settings → What employees can do (D-135)', () => {
     const { container } = renderSection();
     expect(checked('Add items')).toBe(true);
     expect(checked('Edit item details')).toBe(false);
-    expect(checked('Set low-stock levels')).toBe(true);
+    expect(checked('Set the minimum')).toBe(true);
     expect(checked('Add custom fields')).toBe(true);
     expect(checked('Receive deliveries')).toBe(true);
     await expectNoAxeViolations(container);
@@ -67,14 +67,14 @@ describe('Settings → What employees can do (D-135)', () => {
     expect(region().textContent).not.toMatch(/permission|capabilit|\brole/i);
   });
 
-  it('"Set low-stock levels" says when it applies while adding and editing are both off, and keeps its value', () => {
+  it('"Set the minimum" says when it applies while adding and editing are both off, and keeps its value', () => {
     renderSection({ ...EMPLOYEE_SWITCH_DEFAULTS, editItems: false });
-    expect(descriptionOf(toggle('Set low-stock levels'))).not.toContain(LEVELS_APPLY_NOTE);
+    expect(descriptionOf(toggle('Set the minimum'))).not.toContain(LEVELS_APPLY_NOTE);
     fireEvent.click(toggle('Add items'));
-    expect(descriptionOf(toggle('Set low-stock levels'))).toContain(LEVELS_APPLY_NOTE);
-    expect(checked('Set low-stock levels')).toBe(true);
+    expect(descriptionOf(toggle('Set the minimum'))).toContain(LEVELS_APPLY_NOTE);
+    expect(checked('Set the minimum')).toBe(true);
     fireEvent.click(toggle('Edit item details'));
-    expect(descriptionOf(toggle('Set low-stock levels'))).not.toContain(LEVELS_APPLY_NOTE);
+    expect(descriptionOf(toggle('Set the minimum'))).not.toContain(LEVELS_APPLY_NOTE);
   });
 
   it('Save sends all five with the base version', async () => {

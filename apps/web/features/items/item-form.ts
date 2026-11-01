@@ -42,21 +42,12 @@ export interface ItemDraft {
   quantity: string;
   /** configure_stock_levels: every member since D-131 (managers in D-077). */
   minQuantity: string;
-  reorderTarget: string;
   /** By field ID: text, a number or a date as typed, an option ID, or 'yes' / 'no'. */
   custom: Record<string, string>;
 }
 
 export type ItemField =
-  | 'name'
-  | 'orderLink'
-  | 'sku'
-  | 'description'
-  | 'unit'
-  | 'precision'
-  | 'quantity'
-  | 'minQuantity'
-  | 'reorderTarget';
+  'name' | 'orderLink' | 'sku' | 'description' | 'unit' | 'precision' | 'quantity' | 'minQuantity';
 export type ItemErrors = Partial<Record<ItemField, string>> & { custom?: Record<string, string> };
 
 const nameSchema = boundedTextSchema(1, ITEM_NAME_MAX);
@@ -81,7 +72,6 @@ export function emptyDraft(
     precision: String(defaultUnit?.precision ?? 0),
     quantity: '0',
     minQuantity: '',
-    reorderTarget: '',
     custom: {},
   };
 }
@@ -111,7 +101,6 @@ export function draftFromItem(item: ItemDoc, fields: readonly FieldWithId[]): It
     precision: String(item.precision),
     quantity: String(item.quantity),
     minQuantity: item.minQuantity === null ? '' : String(item.minQuantity),
-    reorderTarget: item.reorderTarget === undefined ? '' : String(item.reorderTarget),
     custom,
   };
 }
@@ -223,8 +212,6 @@ export function checkDraft(
   if (canSetLevels) {
     const min = quantityError(draft.minQuantity, p, { required: false, min: 0 });
     if (min !== undefined) errors.minQuantity = min;
-    const target = quantityError(draft.reorderTarget, p, { required: false, min: 0 });
-    if (target !== undefined) errors.reorderTarget = target;
   }
   const custom: Record<string, string> = {};
   for (const entry of fields) {
@@ -273,7 +260,6 @@ export function toCreateItem(
   { fields, canSetLevels }: { fields: readonly FieldWithId[]; canSetLevels: boolean },
 ): CreateItemInput['item'] {
   const min = parseNumber(draft.minQuantity);
-  const target = parseNumber(draft.reorderTarget);
   return {
     name: draft.name,
     ...(draft.orderLink.trim() === '' ? {} : { orderLink: completeOrderLink(draft.orderLink) }),
@@ -287,7 +273,6 @@ export function toCreateItem(
     quantity: parseNumber(draft.quantity) ?? 0,
     // Employees never send stock levels (D-077).
     minQuantity: canSetLevels && min !== undefined ? min : null,
-    ...(canSetLevels && target !== undefined ? { reorderTarget: target } : {}),
     custom: customValues(draft, fields),
   };
 }
@@ -320,10 +305,10 @@ export function toItemChanges(
     changes['unit'] = unitChoice(draft.unit);
   }
   if (draft.precision !== stored.precision) changes['precision'] = Number(draft.precision);
-  for (const field of ['minQuantity', 'reorderTarget'] as const) {
-    if (parseNumber(draft[field]) !== parseNumber(stored[field])) {
-      changes[field] = parseNumber(draft[field]) ?? null;
-    }
+  // Only the minimum: "Reorder up to" left every screen (D-136, D-137); a stored value is never
+  // sent, so it stays as it is.
+  if (parseNumber(draft.minQuantity) !== parseNumber(stored.minQuantity)) {
+    changes['minQuantity'] = parseNumber(draft.minQuantity) ?? null;
   }
   const sameCustom = fields.every(
     (entry) => (draft.custom[entry.id] ?? '') === (stored.custom[entry.id] ?? ''),

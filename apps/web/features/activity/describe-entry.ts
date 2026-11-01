@@ -239,11 +239,11 @@ const amountIn = (m: AuditEntryDoc['metadata'], field: string) => {
 };
 
 /** "Thu 5 Nov" or "Thu 5 Nov, 14:30", from the date and time as typed. */
-const arrivalIn = (m: AuditEntryDoc['metadata'], date: string, time: string) => {
+/** The date only (D-137): an older entry's time is never shown. */
+const arrivalIn = (m: AuditEntryDoc['metadata'], date: string) => {
   const d = str(m[date]);
   if (d === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return undefined;
-  const t = str(m[time]);
-  return arrivalLabel(d, t !== undefined && /^\d{2}:\d{2}$/.test(t) ? t : undefined);
+  return arrivalLabel(d);
 };
 
 /**
@@ -273,13 +273,13 @@ function describeRestock(action: string, m: AuditEntryDoc['metadata']): string |
           : names === undefined
             ? 'an item'
             : `“${names}”`;
-      const when = arrivalIn(m, 'expectedArrivalDate', 'expectedArrivalTime');
+      const when = arrivalIn(m, 'expectedArrivalDate');
       const from = str(m['supplierName']);
       return `ordered ${what}${from === undefined ? '' : ` from ${from}`}${when === undefined ? '' : `, arriving ${when}`}`;
     }
     case 'purchase_request.arrival_changed': {
-      const from = arrivalIn(m, 'fromDate', 'fromTime');
-      const to = arrivalIn(m, 'toDate', 'toTime');
+      const from = arrivalIn(m, 'fromDate');
+      const to = arrivalIn(m, 'toDate');
       return from !== undefined && to !== undefined
         ? `changed the arrival date of ${item}: ${from} → ${to}`
         : `changed the arrival date of ${item}`;

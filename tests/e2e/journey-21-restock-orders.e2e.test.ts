@@ -301,11 +301,11 @@ describe.each(Object.entries(DEVICES))(
       const arrival = manager.getByRole('dialog', { name: 'Change arrival date: “Black toner”' });
       await arrival.getByText('This date can change 10 more times.').waitFor();
       await arrival.getByLabel('Expected arrival date').fill(ahead(6));
-      await arrival.getByLabel('Time (optional)').fill('14:30');
+      // A date only (D-137): there is no time to set.
+      expect(await arrival.getByLabel(/Time/).count()).toBe(0);
       await checkAndShoot(manager, 'arrival-sheet');
       await tap(arrival.getByRole('button', { name: 'Change arrival date' }));
       await manager.getByText('Arrival date changed.').waitFor();
-      await row(manager, 'On order', 'Black toner').getByText('Expected at 14:30').waitFor();
       await tap(manager.getByRole('button', { name: 'More actions for Black toner' }));
       await tap(manager.getByRole('menuitem', { name: 'Cancel order' }));
       const cancel = manager.getByRole('dialog', { name: 'Cancel the order for “Black toner”?' });
@@ -323,6 +323,24 @@ describe.each(Object.entries(DEVICES))(
       await manager.getByText(/received 3 box of “Cyan ink”$/).waitFor();
       await manager.getByText(/cancelled the order for “Black toner”/).waitFor();
       await checkAndShoot(manager, 'activity');
+
+      // 10b. The item's History (D-137): its restock steps, for every member, in Restock's words,
+      // the date only, and never a note (the report holds one here; History must not show it).
+      await asAdmin(env, async (db) => {
+        const all = await getDocs(collection(db, `companies/${companyId}/purchaseRequests`));
+        const toner = all.docs.find((d) => d.get('itemId') === TONER);
+        if (toner !== undefined) await updateDoc(toner.ref, { note: 'Behind the blue door.' });
+      });
+      await employee.goto(itemPage(TONER));
+      const history = employee.getByRole('region', { name: 'History' });
+      await tap(history.getByRole('button', { name: 'Restock', exact: true }));
+      await history.getByText(/cancelled the order/).waitFor();
+      await history.getByText(/changed the arrival date to /).waitFor();
+      await history.getByText(/marked it as ordered/).waitFor();
+      await history.getByText(/reported low stock/).waitFor();
+      expect(await employee.getByText('Behind the blue door.').count()).toBe(0);
+      expect(await history.getByText(/request|confirm|check/i).count()).toBe(0);
+      await checkAndShoot(employee, 'history-restock');
 
       // 11. Deactivated: every action off, with the reason.
       await employee.goto(itemPage(TONER));

@@ -14,7 +14,6 @@ const INK: ReportTarget = {
   name: 'Cyan ink',
   unit: 'box',
   precision: 0,
-  suggested: 6,
 };
 const failure = (code: string, details?: unknown) =>
   Object.assign(new Error(`${code} [400]`), { code: 'functions/x', details });
@@ -47,10 +46,10 @@ beforeEach(() => {
 });
 
 describe('Report low stock (D-126)', () => {
-  it('prefilled with reorder-up-to minus the quantity; a note with a counter and who can read it', async () => {
+  it('"How many to order" starts empty (D-136, D-137); a note with a counter and who can read it', async () => {
     const { container } = renderSheet();
     expect(screen.getByRole('dialog', { name: 'Report low stock: “Cyan ink”' })).toBeTruthy();
-    expect(quantity().value).toBe('6');
+    expect(quantity().value).toBe('');
     expect(note().getAttribute('maxlength')).toBe('200');
     fireEvent.change(note(), { target: { value: 'Last box.' } });
     expect(screen.getByText('9/200')).toBeTruthy();
@@ -60,9 +59,9 @@ describe('Report low stock (D-126)', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('no reorder level: empty, and optional', async () => {
+  it('left empty, it is optional', async () => {
     api.restockApi.reportLowStock.mockResolvedValue({ purchaseRequestId: 'r1', created: true });
-    const { onDone } = renderSheet({ ...INK, suggested: null });
+    const { onDone } = renderSheet(INK);
     expect(quantity().value).toBe('');
     await submit();
     expect(api.restockApi.reportLowStock).toHaveBeenCalledWith(
@@ -72,13 +71,10 @@ describe('Report low stock (D-126)', () => {
       undefined,
       undefined,
     );
-    expect(onDone).toHaveBeenCalledWith(
-      { ...INK, suggested: null },
-      {
-        kind: 'reported',
-        purchaseRequestId: 'r1',
-      },
-    );
+    expect(onDone).toHaveBeenCalledWith(INK, {
+      kind: 'reported',
+      purchaseRequestId: 'r1',
+    });
   });
 
   it('a quantity that is 0, not a number, or has too many decimals is refused before sending', async () => {
@@ -100,6 +96,7 @@ describe('Report low stock (D-126)', () => {
       .mockRejectedValueOnce(failure('INTERNAL'))
       .mockResolvedValueOnce({ purchaseRequestId: 'r1', created: true });
     const { onDone } = renderSheet();
+    fireEvent.change(quantity(), { target: { value: '6' } });
     fireEvent.change(note(), { target: { value: '  Last box.  ' } });
     await submit();
     expect(screen.getByRole('alert').textContent).toMatch(/won’t be sent twice/);

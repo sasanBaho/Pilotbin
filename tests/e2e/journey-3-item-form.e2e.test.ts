@@ -157,7 +157,8 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
     await page.getByLabel('Name', { exact: true }).fill('Cleaning swabs');
     await page.getByLabel('Starting quantity').fill('5');
     await page.getByLabel(/^Minimum/).fill('2');
-    await page.getByLabel(/^Reorder up to/).fill('10');
+    // "Reorder up to" left every screen (D-136, D-137).
+    expect(await page.getByLabel(/^Reorder up to/).count()).toBe(0);
     await page.getByRole('button', { name: 'Add item' }).click();
     await page.getByRole('heading', { level: 1, name: 'Cleaning swabs' }).waitFor();
     expect(await page.getByRole('link', { name: 'Edit' }).count()).toBe(0);
@@ -166,8 +167,8 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
       name: 'Cleaning swabs',
       quantity: 5,
       minQuantity: 2,
-      reorderTarget: 10,
     });
+    expect(item).not.toHaveProperty('reorderTarget');
     for (const list of blocked) expect(list).toEqual([]);
   });
 

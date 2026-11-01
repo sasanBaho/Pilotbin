@@ -75,7 +75,7 @@ export function copyNotice(name: string, leftOut: readonly LeftOut[]): string {
 /**
  * /c/items/new/ (D-080), every member (D-077). One requestId per form: a double tap or a retry
  * after a lost reply finds the item the first save made (D-075). Managers also set the minimum
- * and reorder level. A saved item opens on its own page.
+ * (employees with "Set the minimum", D-135). A saved item opens on its own page.
  *
  * Duplicate (D-098): with `from=<itemId>`, the form opens pre-filled from that active item (see
  * duplicateDraft), focus on the name, and a notice saying what wasn't copied. Nothing is saved

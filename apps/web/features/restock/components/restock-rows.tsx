@@ -163,9 +163,6 @@ export function OnOrderRow({
         {badge === null ? null : <RestockBadgeView badge={badge} />}
       </div>
       <Lines>
-        {r.expectedArrivalTime === undefined ? null : (
-          <p>{ORDER_MESSAGES.arrivesAt(r.expectedArrivalTime)}</p>
-        )}
         {r.supplierName === undefined ? null : <p>{RESTOCK_MESSAGES.supplier(r.supplierName)}</p>}
         {r.orderedQuantity === undefined ? null : (
           <p>{RESTOCK_MESSAGES.orderedAmount(amountOf(r.orderedQuantity, r))}</p>

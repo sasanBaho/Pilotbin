@@ -214,13 +214,14 @@ describe.each(Object.entries(DEVICES))('journey 20 (restock, D-126) at %s', (nam
     await manager.goto(at('items'));
     await manager.getByRole('list', { name: 'Items' }).getByText('Black toner').waitFor();
 
-    // 1. The item page: nothing open, Report low stock; the sheet, prefilled (10 − 2).
+    // 1. The item page: nothing open, Report low stock; "How many to order" starts empty (D-137).
     await employee.goto(itemPage(INK));
     await card(employee).getByText('Not reported.', { exact: false }).waitFor();
     await checkAndShoot(employee, 'card-none');
     await tap(card(employee).getByRole('button', { name: 'Report low stock' }));
     await sheet(employee).waitFor();
-    expect(await sheet(employee).getByLabel('How many to order (optional)').inputValue()).toBe('8');
+    expect(await sheet(employee).getByLabel('How many to order (optional)').inputValue()).toBe('');
+    await sheet(employee).getByLabel('How many to order (optional)').fill('8');
     await sheet(employee).getByLabel('Note (optional)').fill('Last box on the shelf.');
     await sheet(employee).getByText('22/200').waitFor();
     await sheet(employee).getByText('Everyone in the company can read this.').waitFor();

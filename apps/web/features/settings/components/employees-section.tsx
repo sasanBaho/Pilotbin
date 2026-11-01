@@ -29,9 +29,9 @@ export const EMPLOYEE_SWITCH_TEXT: Record<
       "Change an item's name, SKU, description, order link, category, supplier, location and custom field values. Not its unit, and never its quantity: everyone uses Update for that.",
   },
   setStockLevels: {
-    label: 'Set low-stock levels',
+    label: 'Set the minimum',
     description:
-      'Set Minimum and Reorder up to on new items, and on existing items when they can edit details.',
+      'Set the low-stock minimum on new items, and on existing items when they can edit details.',
   },
   addCustomFields: {
     label: 'Add custom fields',

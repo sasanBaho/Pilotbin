@@ -24,10 +24,10 @@ const KINDS = [
 
 /**
  * The draft for a copy of `item`: the same category, supplier, location, unit and decimals,
- * minimum, reorder level, custom values and order link; the copy name; no SKU, no photo, starting
+ * minimum, custom values and order link; the copy name; no SKU, no photo, starting
  * quantity 0. What can no longer be picked for a new item is left out and listed: an archived
  * category, supplier or location; a unit no longer in the company's list; an archived option of
- * a choice field; and, in an employee's copy, the minimum and reorder level. Values of archived
+ * a choice field; and, in an employee's copy without "Set the minimum", the minimum. Values of archived
  * custom fields aren't copied (the form shows active fields only).
  */
 export function duplicateDraft(
@@ -70,9 +70,8 @@ export function duplicateDraft(
     draft.precision = fallback.precision;
     leftOut.push({ kind: 'unit', name: item.unit });
   }
-  if (!canSetLevels && (source.minQuantity !== '' || source.reorderTarget !== '')) {
+  if (!canSetLevels && source.minQuantity !== '') {
     draft.minQuantity = '';
-    draft.reorderTarget = '';
     leftOut.push({ kind: 'levels' });
   }
   const custom: Record<string, string> = {};
@@ -109,6 +108,6 @@ export function leftOutText(entry: LeftOut): string {
         ? `its ${entry.field}, whose choice no longer exists`
         : `“${entry.name}” in ${entry.field}, which is archived`;
     case 'levels':
-      return 'the minimum and reorder level, which only managers set';
+      return 'the minimum, which only managers set here';
   }
 }

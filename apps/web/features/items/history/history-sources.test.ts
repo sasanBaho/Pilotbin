@@ -7,6 +7,8 @@ import {
   EDIT_ACTIONS,
   historyPlan,
   PHOTO_ACTIONS,
+  showsRestock,
+  type HistoryChip,
   type HistoryFilter,
 } from './history-sources';
 
@@ -28,9 +30,21 @@ const AUDIT = [
 ];
 
 describe('chipsFor', () => {
-  it('managers get all five; employees no Edits or Photos (the audit log is managers only)', () => {
-    expect(chipsFor(true)).toEqual(['all', 'stock', 'edits', 'photos', 'corrections']);
-    expect(chipsFor(false)).toEqual(['all', 'stock', 'corrections']);
+  it('managers get all six; employees no Edits or Photos (the audit log is managers only); Restock for every member (D-137)', () => {
+    expect(chipsFor(true)).toEqual(['all', 'stock', 'restock', 'edits', 'photos', 'corrections']);
+    expect(chipsFor(false)).toEqual(['all', 'stock', 'restock', 'corrections']);
+  });
+
+  it('Restock has no movement or audit query of its own; All and Restock show restock steps', () => {
+    expect(plan(false, { chip: 'restock' })).toEqual([]);
+    expect(plan(true, { chip: 'restock' })).toEqual([]);
+    expect(['all', 'restock'].filter((c) => showsRestock(c as HistoryChip))).toEqual([
+      'all',
+      'restock',
+    ]);
+    for (const chip of ['stock', 'edits', 'photos', 'corrections'] as const) {
+      expect(showsRestock(chip), chip).toBe(false);
+    }
   });
 });
 

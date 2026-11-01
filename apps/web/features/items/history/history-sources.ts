@@ -1,6 +1,7 @@
 import {
   auditEntryDocSchema,
   historyPlan,
+  showsRestock,
   stockMovementDocSchema,
   type HistoryFilter,
   type SourcePlan,
@@ -23,6 +24,7 @@ import {
 } from 'firebase/firestore';
 
 import { HISTORY_PAGE_SIZE, type FetchSource, type HistoryEntry } from './history-pager';
+import { restockSource, type RestockStepEntry } from './restock-source';
 
 export {
   ALL_HISTORY,
@@ -30,6 +32,7 @@ export {
   EDIT_ACTIONS,
   historyPlan,
   PHOTO_ACTIONS,
+  showsRestock,
   STOCK_SOURCES,
   type HistoryChip,
   type HistoryFilter,
@@ -41,14 +44,17 @@ export {
  * document ID breaking ties so a cursor never repeats or skips an entry:
  * - movements: `stockMovements` where itemId == X, every member;
  * - audit entries: `auditLog` where targetType == 'item' and targetId == X, managers only: the
- *   page never runs it for an employee, and the rules refuse it anyway.
+ *   page never runs it for an employee, and the rules refuse it anyway;
+ * - restock steps (D-137): the item's reports newest first and their steps, every member, under
+ *   All and Restock (`restock-source.ts`).
  * Filters (D-100) narrow the queries themselves, never the rows after reading, so a page holds up
  * to 25 matching entries and the 8-page cap counts matching entries only. Every shape has its
  * composite index (firestore.indexes.json). A document that fails its schema is skipped.
  */
 export type HistoryItem =
   | (HistoryEntry & { kind: 'audit'; entry: AuditEntryDoc })
-  | (HistoryEntry & { kind: 'movement'; movement: StockMovementDoc });
+  | (HistoryEntry & { kind: 'movement'; movement: StockMovementDoc })
+  | RestockStepEntry;
 
 type Cursor = QueryDocumentSnapshot;
 
@@ -141,9 +147,16 @@ export function historySources(
   isManager: boolean,
   filter: HistoryFilter,
 ): Array<FetchSource<HistoryItem, Cursor>> {
-  return historyPlan(itemId, isManager, filter).map((plan) =>
+  const planned = historyPlan(itemId, isManager, filter).map((plan) =>
     plan.source === 'audit'
       ? auditSource(db, companyId, plan)
       : movementSource(db, companyId, plan),
   );
+  if (!showsRestock(filter.chip)) return planned;
+  const restock = restockSource(db, companyId, itemId, filter);
+  // Under All a failed restock read (its index still building after a deploy, say) leaves the
+  // steps out rather than the whole History; the Restock chip shows the failure (D-137).
+  return filter.chip === 'all'
+    ? [...planned, (after) => restock(after).catch(() => ({ entries: [], cursor: null }))]
+    : [...planned, restock];
 }

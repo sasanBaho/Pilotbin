@@ -107,8 +107,8 @@ describe('the restock card (D-126)', () => {
     await settle();
     expect(screen.getByRole('heading', { name: 'Restock' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Report low stock' }));
-    // The sheet, prefilled with reorder-up-to minus the quantity (8 − 2).
-    expect(screen.getByLabelText<HTMLInputElement>('How many to order (optional)').value).toBe('6');
+    // "How many to order" starts empty (D-136, D-137): nothing to prefill it from.
+    expect(screen.getByLabelText<HTMLInputElement>('How many to order (optional)').value).toBe('');
     expect(api.restockApi.readReport).not.toHaveBeenCalled();
     await expectNoAxeViolations(container);
   });
@@ -287,6 +287,29 @@ describe('the restock card (D-126)', () => {
     expect(screen.getByText('A manager has just turned this off for employees.')).toBeTruthy();
   });
 
+  it("the arrival is a date only (D-137): an older order's stored time is never shown, and none is asked", async () => {
+    api.restockApi.readReport.mockResolvedValue(
+      request({ ...order, expectedArrivalTime: '14:30', overdueFrom: ts(Date.now() + DAY) }),
+    );
+    renderCard(ordered, { isManager: true });
+    await settle();
+    expect(screen.getByText('Arrives Thu 5 Nov')).toBeTruthy();
+    expect(screen.queryByText(/14:30/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Change arrival date' }));
+    const sheet = within(screen.getByRole('dialog'));
+    expect(sheet.queryByLabelText(/Time/)).toBeNull();
+    expect(sheet.queryByText(/14:30/)).toBeNull();
+    // The same date again: nothing is sent, so an older order's time isn't counted as a change.
+    await act(async () => {
+      fireEvent.submit(
+        sheet.getByLabelText('Expected arrival date').closest('form') as HTMLElement,
+      );
+      await Promise.resolve();
+    });
+    expect(api.restockApi.changeArrival).not.toHaveBeenCalled();
+    expect(screen.getByText('That was already the arrival date.')).toBeTruthy();
+  });
+
   it('an order group: "Ordered with 3 other items", from one read of the group', async () => {
     api.restockApi.readReport.mockResolvedValue(
       request({ ...order, orderId: 'orderAAAAAAAAAAAAAA1', overdueFrom: ts(Date.now() + DAY) }),
@@ -391,9 +414,10 @@ describe('the restock card (D-126)', () => {
       'supplierAAAAAAAAAAA1',
     );
     expect(api.restockApi.readItemSuppliers).not.toHaveBeenCalled();
-    expect(screen.getByLabelText<HTMLInputElement>('How many of “Cyan ink” (optional)').value).toBe(
-      '6',
-    );
+    // Starts empty too (D-137): an item nobody reported has no amount to start from.
+    const amount = screen.getByLabelText<HTMLInputElement>('How many of “Cyan ink” (optional)');
+    expect(amount.value).toBe('');
+    fireEvent.change(amount, { target: { value: '6' } });
     // The date is required.
     await act(async () => {
       fireEvent.click(
@@ -428,7 +452,7 @@ describe('the restock card (D-126)', () => {
       C,
       expect.any(String),
       { kind: 'item', itemId: 'itemAAAAAAAAAAAAAAA1', orderedQuantity: 6 },
-      { date: soon, time: undefined },
+      { date: soon },
       'supplierAAAAAAAAAAA1',
     );
     expect(screen.getByText('Marked as ordered.')).toBeTruthy();

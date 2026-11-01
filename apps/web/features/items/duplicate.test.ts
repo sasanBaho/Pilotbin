@@ -119,7 +119,6 @@ describe('duplicateDraft (D-098)', () => {
       precision: '1',
       quantity: '0',
       minQuantity: '2',
-      reorderTarget: '10',
       custom: { [FINISH.id]: 'optMatte', [WIDTH.id]: '54' },
     });
     expect(draft).not.toHaveProperty('photo');
@@ -161,15 +160,11 @@ describe('duplicateDraft (D-098)', () => {
     expect(leftOut.map(leftOutText)).toEqual(['its supplier, which no longer exists']);
   });
 
-  it("an employee's copy has no minimum or reorder level, and says why", () => {
+  it('an employee\'s copy without "Set the minimum" has no minimum, and says why', () => {
     const { draft, leftOut } = copy(item(), { canSetLevels: false });
-    expect([draft.minQuantity, draft.reorderTarget]).toEqual(['', '']);
-    expect(leftOut.map(leftOutText)).toEqual([
-      'the minimum and reorder level, which only managers set',
-    ]);
-    expect(
-      copy(item({ minQuantity: null, reorderTarget: undefined }), { canSetLevels: false }).leftOut,
-    ).toEqual([]);
+    expect(draft.minQuantity).toBe('');
+    expect(leftOut.map(leftOutText)).toEqual(['the minimum, which only managers set here']);
+    expect(copy(item({ minQuantity: null }), { canSetLevels: false }).leftOut).toEqual([]);
   });
 
   it('without the names (they failed to load), references are kept for the server to check', () => {

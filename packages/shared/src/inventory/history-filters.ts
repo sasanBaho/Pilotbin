@@ -4,7 +4,7 @@
  * the queries themselves, never the rows after reading. Pure: the web builds its queries from a
  * plan, the rules tests run the same queries, and cloud-check-items runs every shape over REST.
  */
-export type HistoryChip = 'all' | 'stock' | 'edits' | 'photos' | 'corrections';
+export type HistoryChip = 'all' | 'stock' | 'restock' | 'edits' | 'photos' | 'corrections';
 
 export interface HistoryFilter {
   chip: HistoryChip;
@@ -21,11 +21,22 @@ export const STOCK_SOURCES = ['manual', 'delivery', 'import', 'initial'] as cons
 export const EDIT_ACTIONS = ['item.created', 'item.updated', 'item.archived', 'item.restored'];
 export const PHOTO_ACTIONS = ['item.photo_added', 'item.photo_replaced', 'item.photo_removed'];
 
-/** The chips each role gets: Edits and Photos come from the audit log, managers only (D-100). */
+/**
+ * The chips each role gets: Edits and Photos come from the audit log, managers only (D-100).
+ * Restock (D-137) is every member's: the item's reports and their steps, which every member reads.
+ */
 export function chipsFor(isManager: boolean): HistoryChip[] {
   return isManager
-    ? ['all', 'stock', 'edits', 'photos', 'corrections']
-    : ['all', 'stock', 'corrections'];
+    ? ['all', 'stock', 'restock', 'edits', 'photos', 'corrections']
+    : ['all', 'stock', 'restock', 'corrections'];
+}
+
+/**
+ * Whether a chip shows restock steps (D-137): All and Restock. The steps aren't a plan here: they
+ * come from the item's reports and each report's history, read by the web's restock source.
+ */
+export function showsRestock(chip: HistoryChip): boolean {
+  return chip === 'all' || chip === 'restock';
 }
 
 /** A string, a list of strings (`in`), or an instant in ms (a range on `createdAt`). */
@@ -80,6 +91,9 @@ export function historyPlan(itemId: string, isManager: boolean, f: HistoryFilter
       return [movements([['source.type', 'in', [...STOCK_SOURCES]]])];
     case 'corrections':
       return [movements([['source.type', '==', 'correction']])];
+    // Restock steps only (D-137): no movement or audit query (see showsRestock).
+    case 'restock':
+      return [];
     case 'edits':
       return isManager ? [audit([['action', 'in', EDIT_ACTIONS]])] : [];
     case 'photos':
