@@ -2459,3 +2459,20 @@ Once the index is built, Try again (or reopening the item) shows the steps.
 ### 51.4 Then tell me
 
 The `53 READY` line, and anything from 51.3 that looked wrong.
+
+## 52. Employees' actions wait for the company's switches (D-138)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change.**
+
+### 52.1 By hand, on a phone, as an employee
+
+1. **Add items off:** with **Add items** off (Settings, as a manager), open Items, the dashboard and an item's "⋯" on a slow connection (Chrome DevTools → Network → Slow 4G works too). Add item, the round + and Duplicate never appear, not even for a moment.
+2. **An empty company:** with no items, "Ask a manager to add items." appears only once the page has loaded, never before something else.
+3. **Edit turned on:** the item page's Edit appears once the switches arrive; nothing appears and then goes.
+4. **Typing the Add item or Edit address directly:** "Loading the form…" (or "Loading the item…") first, then the form or the notice. Never "Ask a manager…" or "Only managers can edit items." followed by the form.
+5. **Receive deliveries off:** an item on order never shows Receive delivery, even for a moment. The line "A manager records deliveries in this company." appears once loaded.
+6. **As a manager,** everything shows at once.
+
+### 52.2 Then tell me
+
+Anything that appeared and then disappeared. Put the switches back to the defaults afterwards (all on but Edit item details).

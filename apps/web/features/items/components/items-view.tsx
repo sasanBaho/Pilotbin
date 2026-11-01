@@ -14,7 +14,7 @@ import { useActiveCompany } from '../../company/company-context';
 import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
 import { ConfirmBanner } from '../../confirm/components/confirm-banner';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
-import { canDo, EMPLOYEE_SWITCH_MESSAGES } from '../../company/employee-access';
+import { canDo, EMPLOYEE_SWITCH_MESSAGES, switchesKnown } from '../../company/employee-access';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
@@ -71,6 +71,8 @@ export function ItemsView() {
   const header = useCompanyHeader(companyId);
   // "Add items" (D-135): managers always; employees while the company's switch is on, live.
   const allowedToAdd = canDo(role, 'create_items', header.switches);
+  // Said only once the switches are known (D-138), so it never flashes while they load.
+  const askToAdd = switchesKnown(role, header.switches) && !allowedToAdd;
   const [asking, setAsking] = useState<AskTarget | null>(null);
   const [notice, setNotice] = useState<{
     tone: 'success' | 'info' | 'error';
@@ -159,6 +161,7 @@ export function ItemsView() {
         isManager={isManager}
         canWrite={canAdd}
         canAdd={allowedToAdd}
+        askToAdd={askToAdd}
         onReport={(listed) => {
           setNotice(null);
           restock.report(listed);
@@ -238,6 +241,7 @@ function ItemList({
   isManager,
   canWrite,
   canAdd,
+  askToAdd,
   onAsk,
   onDelete,
   onReport,
@@ -253,8 +257,10 @@ function ItemList({
   isManager: boolean;
   /** The company can write: Duplicate (every member, D-098) and Ask to confirm (managers). */
   canWrite: boolean;
-  /** This member may add items (D-135): Duplicate, and the empty list's words. */
+  /** This member may add items (D-135): Duplicate. */
   canAdd: boolean;
+  /** An empty list says "Ask a manager to add items." (D-135; only once known, D-138). */
+  askToAdd: boolean;
   onAsk: Parameters<typeof ItemRow>[0]['onAsk'];
   onDelete: Parameters<typeof ItemRow>[0]['onDelete'];
   onReport: Parameters<typeof ItemRow>[0]['onReport'];
@@ -300,7 +306,7 @@ function ItemList({
           {filtered ? ITEMS_MESSAGES.noMatch : ITEMS_MESSAGES.empty}
         </p>
         {/* No Add item for this employee (D-135 §8.2): say who can. */}
-        {!filtered && canWrite && !canAdd ? (
+        {!filtered && canWrite && askToAdd ? (
           <p className="text-fg-muted">{EMPLOYEE_SWITCH_MESSAGES.askToAdd}</p>
         ) : null}
         {filtered ? (

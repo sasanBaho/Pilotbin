@@ -59,7 +59,9 @@ vi.mock('../queries/use-item-usage', () => ({
   }),
 }));
 /** The live company switches (D-135); undefined is the defaults. */
-const header = vi.hoisted(() => ({ switches: undefined as Record<string, boolean> | undefined }));
+const header = vi.hoisted(() => ({
+  switches: undefined as Record<string, boolean> | undefined,
+}));
 vi.mock('../../company/queries/use-company-name', () => ({
   useCompanyHeader: () => ({
     name: 'Harbor',
@@ -175,6 +177,13 @@ const row = (label: string) => {
 const hasRow = (label: string) => screen.queryByText(label, { selector: 'dt' }) !== null;
 
 beforeEach(() => {
+  header.switches = {
+    addItems: true,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: true,
+    receiveDeliveries: true,
+  };
   state.search = new URLSearchParams({ company: C, item: ID });
   state.item = itemDoc();
   state.fields = [
@@ -519,7 +528,13 @@ describe('archive and restore (managers)', () => {
       await renderView('employee', entitlement('read_only'));
       expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
     } finally {
-      header.switches = undefined;
+      header.switches = {
+        addItems: true,
+        editItems: false,
+        setStockLevels: true,
+        addCustomFields: true,
+        receiveDeliveries: true,
+      };
     }
   });
 
@@ -748,5 +763,26 @@ describe('the photo (D-094)', () => {
     expect(thumbSrc()).toBe(PHOTO.thumbUrl);
     expect(await controls()).toEqual([]);
     expect(document.querySelector('input[type="file"]')).toBeNull();
+  });
+});
+
+describe('while the switches load (D-138)', () => {
+  it('an employee gets no Edit yet, even where editing will be on; a manager has it at once', async () => {
+    header.switches = undefined;
+    try {
+      const employee = await renderView('employee');
+      expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
+      employee.unmount();
+      await renderView('manager');
+      expect(screen.getByRole('link', { name: 'Edit' })).toBeTruthy();
+    } finally {
+      header.switches = {
+        addItems: true,
+        editItems: false,
+        setStockLevels: true,
+        addCustomFields: true,
+        receiveDeliveries: true,
+      };
+    }
   });
 });

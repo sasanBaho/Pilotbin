@@ -15,7 +15,7 @@ import {
   useReadOnlyText,
   writesAllowed,
 } from '../../company/entitlement-context';
-import { canDo, EMPLOYEE_SWITCH_MESSAGES } from '../../company/employee-access';
+import { canDo, EMPLOYEE_SWITCH_MESSAGES, switchesKnown } from '../../company/employee-access';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { useNotifications } from '../../notifications/notifications-context';
 import { StockSavedNotice } from './stock-saved-notice';
@@ -150,9 +150,10 @@ export function DashboardView() {
               <Icon icon={Plus} strokeWidth={2.4} />
               Add item
             </Link>
-          ) : (
+          ) : switchesKnown(role, header.switches) ? (
+            // Only once the switches are known (D-138): never a flash while they load.
             <p className="text-fg-muted">{EMPLOYEE_SWITCH_MESSAGES.askToAdd}</p>
-          )}
+          ) : null}
         </div>
       ) : null}
 
@@ -223,7 +224,10 @@ export function DashboardView() {
                   updating.item.procurement.state === 'ordered'
                     ? updating.item.procurement.requestId
                     : undefined,
-                canReceive: canDo(role, 'receive_items', header.switches),
+                // Not known yet (D-138): neither the question nor the note.
+                canReceive: switchesKnown(role, header.switches)
+                  ? canDo(role, 'receive_items', header.switches)
+                  : null,
               }
         }
         onCancel={() => {

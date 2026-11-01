@@ -222,8 +222,8 @@ describe.each(Object.entries(DEVICES))(
       // Items: no Add item and no Duplicate for the employee.
       await employee.goto(at('items'));
       await employee.getByRole('list', { name: 'Items' }).waitFor();
-      // Until the company's switches arrive the screen uses the defaults (D-135), so wait for them.
-      await expect.poll(() => addItem(employee).count()).toBe(0);
+      // At once (D-138): Add item never appears while the switches load, so there's nothing to wait for.
+      expect(await addItem(employee).count()).toBe(0);
       // (Black toner is on order: its "⋯" had only Duplicate, so it has none now.)
       expect(
         await employee.getByRole('button', { name: 'More actions for Black toner' }).count(),

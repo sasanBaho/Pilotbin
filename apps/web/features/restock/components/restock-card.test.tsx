@@ -69,9 +69,17 @@ const request = (patch: Record<string, unknown> = {}) => ({
 });
 const FOLLOW_UP = { minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 5 };
 
+interface CardOptions {
+  uid?: string;
+  isManager?: boolean;
+  canWrite?: boolean;
+  /** null: not known yet (D-138). */
+  canReceive?: boolean | null;
+}
+
 function renderCard(
   target: ItemDoc,
-  { uid = 'bobUid', isManager = false, canWrite = true, canReceive = true } = {},
+  { uid = 'bobUid', isManager = false, canWrite = true, canReceive = true }: CardOptions = {},
 ) {
   const onChanged = vi.fn();
   const view = render(
@@ -308,6 +316,16 @@ describe('the restock card (D-126)', () => {
     });
     expect(api.restockApi.changeArrival).not.toHaveBeenCalled();
     expect(screen.getByText('That was already the arrival date.')).toBeTruthy();
+  });
+
+  it('receiving not known yet (D-138): no Receive delivery and no "a manager records" line', async () => {
+    api.restockApi.readReport.mockResolvedValue(
+      request({ ...order, overdueFrom: ts(Date.now() + DAY) }),
+    );
+    renderCard(ordered, { canReceive: null });
+    await settle();
+    expect(screen.queryByRole('button', { name: 'Receive delivery' })).toBeNull();
+    expect(screen.queryByText('A manager records deliveries in this company.')).toBeNull();
   });
 
   it('an order group: "Ordered with 3 other items", from one read of the group', async () => {

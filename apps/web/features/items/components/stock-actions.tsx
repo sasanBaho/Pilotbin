@@ -55,9 +55,10 @@ export interface StockItem {
   orderId?: string | undefined;
   /**
    * This member may receive deliveries (D-135; missing means yes). When not, an item on order is
-   * never asked about: the dialog says to tell a manager instead, and Update still works.
+   * never asked about: the dialog says to tell a manager instead, and Update still works. `null`:
+   * not known yet (D-138), so neither the question nor the note.
    */
-  canReceive?: boolean;
+  canReceive?: boolean | null;
 }
 
 /** What a save did, for the page: the result, how it was sent, the note, and if it answered. */
@@ -377,7 +378,9 @@ function UpdateForm({
   const error = quantityError(text, precision);
   const typed = typedQuantity(text, precision);
   const receiveOff = item.orderId !== undefined && item.canReceive === false;
-  const arriving = useArriving(companyId, receiveOff ? undefined : item.orderId, openedAt, typed);
+  // Asked only when receiving is allowed: off, or not known yet, asks nothing (D-138).
+  const asks = item.canReceive !== false && item.canReceive !== null;
+  const arriving = useArriving(companyId, asks ? item.orderId : undefined, openedAt, typed);
 
   /** "Yes, record it as the delivery": receiveItem with the increase (D-125 §10). */
   async function deliver(quantity: number, expected: number | undefined) {

@@ -2017,6 +2017,14 @@ The design note (`docs/design/company-deactivation.md`) is approved with every r
   - **Landing:** a deactivated company never opens by itself: one active plus deactivated ones opens the active one. An employee whose companies are all deactivated is told "Your company has been deactivated. Ask a manager if you need it back." The header's company switcher still counts every company, so the list stays reachable.
   - **The bell:** hidden while deactivated. **Activity:** "deactivated the company" and "reactivated the company".
   - **Tests:** the wording (deactivated, then trial ended after reactivating), the banner for both roles with Reactivate and a suspension refused, the trial banner standing aside, Settings' dialog and both actions, the company list, the landing, the bell hidden, Activity's words; E2E journey 19 at 390 and 1280 px, light and dark.
+### D-138 — Employees' switchable actions wait for the company's switches (owner, 2026-11-01)
+A follow-up to D-135, web only.
+- **The flaw it fixes:** until the company's switches loaded, the screens used the defaults, so an employee whose company had turned an action off saw it for a moment, and then it disappeared. Journey 23 caught this on a phone.
+- **The rule:** for an employee, "not loaded yet" (and "the company document can't be read") now means **off** for every switchable action. That covers Add item and Duplicate, Edit, Minimum, Add custom field, Receive delivery, the arriving question, and the unit-cost row once it exists. It lives in one place: `canDo` in `apps/web/features/company/employee-access.ts`.
+- **No "off" lines while loading either:** "Ask a manager to add items." and "A manager records deliveries…" wait until the switches are known (`switchesKnown`). Add item and Edit show their loading line instead of the "off" notice. The Update dialog's "not known" state asks nothing and says nothing.
+- **Managers are never limited by a switch,** so they see everything at once.
+- **Tests:** a test of every capability while loading; each screen while loading, for an employee and for a manager; journey 23's wait is removed, so it checks at once again.
+
 ### D-137 — Polish: the arrival date only, "Reorder up to" off the screens, restock steps in History (owner, 2026-11-01)
 Web, tests and one approved index; no functions, rules or config.
 - **Arrival date only:** Mark as ordered and Change arrival date ask for a date; every display shows the date only, an older order's stored time included.
@@ -2275,6 +2283,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.
 - **2026-10-29 — D-126 added:** Restock slice 3, the report screens (web only).
+- **2026-11-01 — D-138 added:** employees' switchable actions wait for the company's switches; nothing flashes (a D-135 follow-up).
 - **2026-11-01 — D-137 added:** the arrival date only; "Reorder up to" off the screens (D-136 A1); restock steps in History, with one new index (53).
 - **2026-11-01 — D-136 added; D-131 and D-135's switch 3 wording amended, D-133's import mapping amended:** unit cost, currency and usage analytics approved (Part A before Phase 7 slice 1, Part B after Phase 8).
 - **2026-11-01 — D-135 slice 3 built:** the employee screens follow the switches live; FR-INV-07, FR-PUR-04 and PRODUCT_SPEC §2 updated; web only.

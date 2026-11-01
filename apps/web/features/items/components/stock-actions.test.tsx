@@ -534,6 +534,16 @@ describe('the order arriving (FR-PUR-04; D-125 §10, D-128)', () => {
     expect(state.readReport).not.toHaveBeenCalled();
   });
 
+  it('receiving not known yet (D-138): neither the question nor the note; Update still saves', async () => {
+    state.readReport.mockResolvedValue(order());
+    await opened({ ...onOrder, canReceive: null });
+    expect(dialog().queryByText(/tell a manager so they can receive it/)).toBeNull();
+    type(quantity(), '15');
+    expect(dialog().queryByRole('group', { name: 'Is this the order arriving?' })).toBeNull();
+    expect(save().disabled).toBe(false);
+    expect(state.readReport).not.toHaveBeenCalled();
+  });
+
   it('"Receive deliveries" on (the default): no note, and the question as before', async () => {
     state.readReport.mockResolvedValue(order());
     await opened({ ...onOrder, canReceive: true });

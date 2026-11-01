@@ -18,6 +18,20 @@ const state = vi.hoisted(() => ({
   encode: vi.fn(),
   upload: vi.fn(),
 }));
+// The company's switches, loaded at their defaults (D-135, D-138).
+vi.mock('../../company/queries/use-company-name', () => ({
+  useCompanyHeader: () => ({
+    name: null,
+    timeZone: null,
+    switches: {
+      addItems: true,
+      editItems: false,
+      setStockLevels: true,
+      addCustomFields: true,
+      receiveDeliveries: true,
+    },
+  }),
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: state.replace }),
   useSearchParams: () => new URLSearchParams(),

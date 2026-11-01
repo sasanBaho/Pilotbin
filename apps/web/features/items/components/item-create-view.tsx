@@ -20,6 +20,7 @@ import { duplicateDraft, leftOutText, type LeftOut } from '../duplicate';
 import {
   canDo,
   EMPLOYEE_SWITCH_MESSAGES,
+  switchesKnown,
   turnedOffMeanwhile,
   useLatest,
 } from '../../company/employee-access';
@@ -168,6 +169,16 @@ export function ItemCreateView() {
       </Main>
     );
   }
+  // Not known yet for an employee (D-138): the loading line, never the "off" notice first.
+  if (!switchesKnown(role, switches) && draft === null) {
+    return (
+      <Main>
+        <p role="status" className="text-fg-muted">
+          Loading the form…
+        </p>
+      </Main>
+    );
+  }
   // "Add items" off (D-135): no form, unless one is already being filled in; its Save then says
   // a manager turned this off (§8.2).
   if (!canAdd && draft === null) {
@@ -282,7 +293,9 @@ export function ItemCreateView() {
           read: addField,
           onEntitlementChange: refresh,
           // Managers, and employees while "Add custom fields" is on (D-131, D-135), live.
-          canCreate: canDo(role, 'create_custom_fields', switches),
+          canCreate: switchesKnown(role, switches)
+            ? canDo(role, 'create_custom_fields', switches)
+            : null,
         }}
         removable={{ hidden, onRemove: removable.remove, onRestore: removable.restore }}
         showPrecision={copied !== null}

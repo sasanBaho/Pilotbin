@@ -156,7 +156,20 @@ const renderView = (role: 'manager' | 'employee' = 'manager', ent = entitlement(
 const lastUrl = () => String(state.replace.mock.calls.at(-1)?.[0]);
 
 beforeEach(() => {
-  state.switches = undefined;
+  state.switches = {
+    addItems: true,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: true,
+    receiveDeliveries: true,
+  };
+  state.switches = {
+    addItems: true,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: true,
+    receiveDeliveries: true,
+  };
   state.search = new URLSearchParams({ company: C });
   state.names = {
     category: { [CAT]: { name: 'Ink', status: 'active' } },
@@ -646,8 +659,44 @@ describe('"Add items" for employees (D-135)', () => {
     renderView('manager');
     expect(screen.queryByText('Ask a manager to add items.')).toBeNull();
     cleanup();
-    state.switches = undefined;
+    state.switches = {
+      addItems: true,
+      editItems: false,
+      setStockLevels: true,
+      addCustomFields: true,
+      receiveDeliveries: true,
+    };
     renderView('employee');
     expect(screen.queryByText('Ask a manager to add items.')).toBeNull();
+  });
+});
+
+describe('while the switches load (D-138)', () => {
+  it('an employee sees no Add item, no Duplicate, and no "Ask a manager" yet; a manager sees all at once', async () => {
+    state.switches = undefined;
+    try {
+      const employee = renderView('employee');
+      expect(screen.queryAllByRole('link', { name: 'Add item' })).toEqual([]);
+      fireEvent.click(screen.getByRole('button', { name: 'More actions for Item 1' }));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.queryByRole('menuitem', { name: 'Duplicate' })).toBeNull();
+      employee.unmount();
+      state.list = ready([]);
+      const empty = renderView('employee');
+      expect(screen.queryByText('Ask a manager to add items.')).toBeNull();
+      empty.unmount();
+      renderView('manager');
+      expect(screen.getAllByRole('link', { name: 'Add item' })).toHaveLength(2);
+    } finally {
+      state.switches = {
+        addItems: true,
+        editItems: false,
+        setStockLevels: true,
+        addCustomFields: true,
+        receiveDeliveries: true,
+      };
+    }
   });
 });

@@ -183,8 +183,8 @@ export function Ordered({
   timeZone: string | null;
   isManager: boolean;
   canWrite: boolean;
-  /** This member may receive deliveries (D-135). */
-  canReceive: boolean;
+  /** This member may receive deliveries (D-135); null while not known yet (D-138). */
+  canReceive: boolean | null;
   off: string | undefined;
   onReceive: () => void;
   onArrival: () => void;
@@ -222,11 +222,11 @@ export function Ordered({
         )}
       </div>
       {/* Read-only shows it off with why (D-135 §6.1); a switch that's off hides it. */}
-      {canReceive || !canWrite ? null : (
+      {canReceive === false && canWrite ? (
         <p className="text-fg-muted">{EMPLOYEE_SWITCH_MESSAGES.managerReceives}</p>
-      )}
+      ) : null}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        {canReceive || !canWrite ? (
+        {canReceive === true || !canWrite ? (
           <Button
             className="sm:w-auto"
             disabled={!canWrite}

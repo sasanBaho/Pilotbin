@@ -17,7 +17,7 @@ import {
   useReadOnlyText,
   writesAllowed,
 } from '../../company/entitlement-context';
-import { canDo, EMPLOYEE_SWITCH_MESSAGES } from '../../company/employee-access';
+import { canDo, EMPLOYEE_SWITCH_MESSAGES, switchesKnown } from '../../company/employee-access';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import type { CardState } from '../../dashboard/queries/use-card-value';
 import { useNotifications } from '../../notifications/notifications-context';
@@ -135,7 +135,10 @@ function TabList({
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<readonly string[]>([]);
   // "Receive deliveries" (D-135), live: managers always; employees while it is on.
-  const canReceive = canDo(isManager ? 'manager' : 'employee', 'receive_items', header.switches);
+  const role = isManager ? 'manager' : 'employee';
+  const canReceive = canDo(role, 'receive_items', header.switches);
+  // The line saying a manager receives waits until it's known (D-138): no flash.
+  const receiveOffKnown = switchesKnown(role, header.switches) && !canReceive;
   const orders = useOrderFlow({
     companyId,
     timeZone: header.timeZone,
@@ -163,7 +166,7 @@ function TabList({
       {tab === 'reported' && !isManager ? (
         <p className="text-fg-muted">{ORDER_MESSAGES.managersOrder}</p>
       ) : null}
-      {tab === 'on-order' && !canReceive && off === null ? (
+      {tab === 'on-order' && receiveOffKnown && off === null ? (
         <p className="text-fg-muted">{EMPLOYEE_SWITCH_MESSAGES.managerReceives}</p>
       ) : null}
       {tab === 'reported' && isManager && !selecting && entries.length > 0 ? (

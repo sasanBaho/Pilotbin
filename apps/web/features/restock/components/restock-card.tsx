@@ -59,8 +59,8 @@ export function RestockCard({
   uid: string;
   isManager: boolean;
   canWrite: boolean;
-  /** This member may receive deliveries (D-135), live. */
-  canReceive: boolean;
+  /** This member may receive deliveries (D-135), live; null while not known yet (D-138). */
+  canReceive: boolean | null;
   readOnlyText: string;
   timeZone: string | null;
   followUp: FollowUpSettings | null;
@@ -86,7 +86,7 @@ export function RestockCard({
   const orders = useOrderFlow({
     companyId,
     timeZone,
-    canReceive,
+    canReceive: canReceive === true,
     onChanged: () => {
       onChanged();
       reload();

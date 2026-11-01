@@ -284,6 +284,15 @@ pattern for read-only companies. Where hiding would leave a gap, one plain line 
 - An open sheet for it stays open until Save, which then gets the message from §5.3.
 - An action that's turned on appears without a reload.
 
+**While the switches load (D-138):**
+- **An employee gets no switchable action** until the company's switches have loaded, or at all if
+  the company document can't be read: Add item, Duplicate, Edit, Minimum, Add custom field, Receive
+  delivery, the arriving question, and the cost row once it exists.
+- **No "off" line either,** such as "Ask a manager to add items." or "A manager records
+  deliveries…". Add item and Edit show their loading line until it is known. So nothing appears and
+  then disappears.
+- **Managers are never limited** by a switch, so their screens don't wait.
+
 ### 8.3 Copy for each state
 
 | State | Text |

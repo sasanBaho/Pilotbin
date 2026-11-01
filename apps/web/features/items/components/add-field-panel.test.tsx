@@ -123,7 +123,20 @@ const settle = async (fire: () => void) => {
 };
 
 beforeEach(() => {
-  state.switches = undefined;
+  state.switches = {
+    addItems: true,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: true,
+    receiveDeliveries: true,
+  };
+  state.switches = {
+    addItems: true,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: true,
+    receiveDeliveries: true,
+  };
   state.fields = [COLOUR, LEGACY, VOLTAGE, WATTS];
   state.created = null;
   state.read.mockReset();
@@ -429,5 +442,30 @@ describe('"Add custom fields" off for employees (D-135)', () => {
       );
     });
     expect(screen.getByText('A manager has just turned this off for employees.')).toBeTruthy();
+  });
+});
+
+describe('while the switches are not known (D-138)', () => {
+  it('a form already being filled in shows no field button (neither kind) until they are', () => {
+    // A fresh element each time: React skips an identical one, and the switches would go unread.
+    const tree = () => (
+      <CompanyContext value={{ companyId: C, role: 'employee' }}>
+        <EntitlementContext value={{ entitlement, refresh: vi.fn() }}>
+          <ItemCreateView />
+        </EntitlementContext>
+      </CompanyContext>
+    );
+    const view = render(tree());
+    fireEvent.change(screen.getByLabelText('Name', { exact: true }), {
+      target: { value: 'Primer' },
+    });
+    expect(screen.getByRole('button', { name: 'Add custom field' })).toBeTruthy();
+    // The company can't be read now: nothing switchable, but the form stays.
+    state.switches = undefined;
+    view.rerender(tree());
+    expect(screen.getByRole('button', { name: 'Add item' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add custom field' })).toBeNull();
+    // Fields some items have are there to use, so only the not-known rule hides this one.
+    expect(screen.queryByRole('button', { name: 'Use an existing field' })).toBeNull();
   });
 });

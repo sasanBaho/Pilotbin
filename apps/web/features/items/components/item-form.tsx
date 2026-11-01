@@ -124,7 +124,8 @@ export function ItemForm({
     | {
         read: (id: string) => Promise<FieldWithId | null>;
         onEntitlementChange: () => void;
-        canCreate: boolean;
+        /** null: not known yet for an employee (D-138), so no field button at all. */
+        canCreate: boolean | null;
       }
     | undefined;
   /** Add item only (D-119): the hidden fields, and taking one off or putting it back. */
@@ -442,6 +443,7 @@ export function ItemForm({
           />
         ) : null}
         {addField !== undefined &&
+        addField.canCreate !== null &&
         (addField.canCreate || addableFields(fields, listed).length > 0) ? (
           <>
             {/* The last thing in More details (D-130). */}

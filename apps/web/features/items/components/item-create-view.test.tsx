@@ -113,7 +113,17 @@ const save = async () => {
 };
 
 beforeEach(() => {
-  state.header = { name: null, timeZone: null, switches: undefined };
+  state.header = {
+    name: null,
+    timeZone: null,
+    switches: {
+      addItems: true,
+      editItems: false,
+      setStockLevels: true,
+      addCustomFields: true,
+      receiveDeliveries: true,
+    },
+  };
   state.data = ready([{ id: FIELD, field: { label: 'Width', type: 'number', required: true } }]);
   state.replace.mockReset();
   state.createItem.mockReset();
@@ -441,5 +451,19 @@ describe('the unit and the category', () => {
     expect(dialog.getByRole('alert').textContent).toBe(
       'An archived category already uses the name “Old”. A manager can restore it.',
     );
+  });
+});
+
+describe('while the switches load (D-138)', () => {
+  it('an employee sees the loading line, never "Ask a manager" first; a manager gets the form', () => {
+    state.header = { name: null, timeZone: null, switches: undefined };
+    const employee = renderView('employee');
+    expect(screen.getByRole('status').textContent).toBe('Loading the form…');
+    expect(screen.queryByText('Ask a manager to add items.')).toBeNull();
+    employee.unmount();
+    renderView('manager');
+    expect(screen.getByRole('button', { name: 'Add item' })).toBeTruthy();
+    expect(screen.getByLabelText(/^Minimum/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add custom field' })).toBeTruthy();
   });
 });

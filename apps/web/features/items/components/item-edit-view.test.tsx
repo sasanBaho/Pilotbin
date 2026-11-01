@@ -108,7 +108,20 @@ const save = async () => {
 const itemPage = `/c/items/item/?item=${ID}&company=${C}`;
 
 beforeEach(() => {
-  state.switches = undefined;
+  state.switches = {
+    addItems: true,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: true,
+    receiveDeliveries: true,
+  };
+  state.switches = {
+    addItems: true,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: true,
+    receiveDeliveries: true,
+  };
   state.data = ready();
   state.replace.mockReset();
   state.update.mockReset();
@@ -184,7 +197,13 @@ describe('an employee with "Edit item details" on (D-135 §3)', () => {
     state.update.mockRejectedValue(new Error('PERMISSION_DENIED [403]'));
     const view = renderView('employee');
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Cyan ink 700 ml' } });
-    state.switches = undefined;
+    state.switches = {
+      addItems: true,
+      editItems: false,
+      setStockLevels: true,
+      addCustomFields: true,
+      receiveDeliveries: true,
+    };
     view.rerender(treeFor('employee'));
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy();
     await save();
@@ -337,5 +356,39 @@ describe('custom fields (D-115)', () => {
     expect(screen.getByLabelText(/^Voltage/)).toBeTruthy();
     await save();
     expect(state.update.mock.calls[0]?.[3]).toEqual({ custom: {} });
+  });
+});
+
+describe('while the switches load (D-138)', () => {
+  it('an employee sees the loading line, never "Only managers can edit items." first; a manager gets the form', () => {
+    state.switches = undefined;
+    const employee = renderView('employee');
+    expect(screen.getByRole('status').textContent).toBe('Loading the item…');
+    expect(screen.queryByText(EDIT_MESSAGES.managersOnly)).toBeNull();
+    employee.unmount();
+    renderView('manager');
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy();
+  });
+
+  it('the switches lost while an employee edits (the company unreadable): no field button, the form stays', () => {
+    state.switches = {
+      ...{
+        addItems: true,
+        editItems: false,
+        setStockLevels: true,
+        addCustomFields: true,
+        receiveDeliveries: true,
+      },
+      editItems: true,
+    };
+    const view = renderView('employee');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Cyan ink 700 ml' } });
+    expect(screen.getByRole('button', { name: 'Add custom field' })).toBeTruthy();
+    state.switches = undefined;
+    view.rerender(treeFor('employee'));
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: /^(Add custom field|Use an existing field)$/ }),
+    ).toBeNull();
   });
 });

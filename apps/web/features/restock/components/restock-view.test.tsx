@@ -104,6 +104,13 @@ const tab = (name: RegExp) =>
   within(screen.getByRole('navigation', { name: 'Restock lists' })).getByRole('link', { name });
 
 beforeEach(() => {
+  state.switches = {
+    addItems: true,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: true,
+    receiveDeliveries: true,
+  };
   state.search = new URLSearchParams({ company: C });
   for (const fn of Object.values(api.restockApi)) fn.mockReset();
   api.restockApi.countRestock.mockImplementation((_c: string, kind: string) =>
@@ -290,7 +297,13 @@ describe('Items → Restock (D-128)', () => {
       expect(screen.getByRole('button', { name: 'Receive delivery: Glue sticks' })).toBeTruthy();
       expect(screen.queryByText('A manager records deliveries in this company.')).toBeNull();
     } finally {
-      state.switches = undefined;
+      state.switches = {
+        addItems: true,
+        editItems: false,
+        setStockLevels: true,
+        addCustomFields: true,
+        receiveDeliveries: true,
+      };
     }
   });
 
@@ -341,5 +354,34 @@ describe('Items → Restock (D-128)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await settle();
     expect(screen.getByText('No low-stock reports right now.')).toBeTruthy();
+  });
+});
+
+describe('while the switches load (D-138)', () => {
+  it('On order: no Receive delivery and no "a manager records" line for an employee yet; a manager has it', async () => {
+    state.search = new URLSearchParams({ company: C, tab: 'on-order' });
+    state.switches = undefined;
+    api.restockApi.readTabPage.mockResolvedValue({
+      entries: [ordered('o1', 'Glue sticks', Date.now() + DAY)],
+      cursor: null,
+    });
+    try {
+      const employee = renderView('employee');
+      await settle();
+      expect(screen.queryByRole('button', { name: /^Receive delivery: / })).toBeNull();
+      expect(screen.queryByText('A manager records deliveries in this company.')).toBeNull();
+      employee.unmount();
+      renderView('manager');
+      await settle();
+      expect(screen.getByRole('button', { name: 'Receive delivery: Glue sticks' })).toBeTruthy();
+    } finally {
+      state.switches = {
+        addItems: true,
+        editItems: false,
+        setStockLevels: true,
+        addCustomFields: true,
+        receiveDeliveries: true,
+      };
+    }
   });
 });

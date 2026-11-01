@@ -13,7 +13,7 @@ import { MenuButton } from '../../../components/ui/menu-button';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
-import { canDo } from '../../company/employee-access';
+import { canDo, switchesKnown } from '../../company/employee-access';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { memberRequestsApi } from '../../confirm/api/member-requests';
 import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
@@ -126,7 +126,10 @@ export function ItemDetailView() {
     canDo(role, 'edit_item_details', header.switches) &&
     writesAllowed(entitlement) &&
     ready?.status === 'active';
-  const canReceive = canDo(role, 'receive_items', header.switches);
+  // Not known yet for an employee (D-138): null, so nothing shows and then goes.
+  const canReceive = switchesKnown(role, header.switches)
+    ? canDo(role, 'receive_items', header.switches)
+    : null;
   const pill =
     'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-border-strong bg-surface px-3 font-bold text-fg hover:bg-surface-sunken lg:px-4';
 

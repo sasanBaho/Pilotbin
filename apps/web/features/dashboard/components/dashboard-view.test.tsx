@@ -25,7 +25,9 @@ vi.mock('../../auth/auth-provider', () => ({
 }));
 // The company's time zone comes from the shell's listener on the company document.
 /** The live company switches (D-135); undefined is the defaults. */
-const header = vi.hoisted(() => ({ switches: undefined as Record<string, boolean> | undefined }));
+const header = vi.hoisted(() => ({
+  switches: undefined as Record<string, boolean> | undefined,
+}));
 vi.mock('../../company/queries/use-company-name', () => ({
   useCompanyHeader: () => ({ name: 'Harbour Lights', timeZone: 'UTC', switches: header.switches }),
 }));
@@ -89,6 +91,13 @@ const href = (name: string | RegExp) =>
   screen.getByRole('link', { name }).getAttribute('href')?.replace('/?', '?');
 
 beforeEach(() => {
+  header.switches = {
+    addItems: true,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: true,
+    receiveDeliveries: true,
+  };
   api.countItems.mockReset();
   api.itemsToConfirm.mockReset();
   api.openRequests.mockReset();
@@ -240,7 +249,13 @@ describe('the overview card: stock counts (FR-DASH-01, D-116, D-127)', () => {
       expect(screen.getAllByRole('link', { name: 'Add item' })).toHaveLength(3);
       expect(screen.queryByText('Ask a manager to add items.')).toBeNull();
     } finally {
-      header.switches = undefined;
+      header.switches = {
+        addItems: true,
+        editItems: false,
+        setStockLevels: true,
+        addCustomFields: true,
+        receiveDeliveries: true,
+      };
     }
   });
 
@@ -399,5 +414,31 @@ describe('To do (D-093, D-111, D-116, D-127)', () => {
     expect(soonestDueText(Date.UTC(2026, 9, 29), Date.UTC(2026, 9, 28), 'UTC')).toBe(
       'Next due Thu 29 Oct',
     );
+  });
+});
+
+describe('while the switches load (D-138)', () => {
+  it('an empty company: no Add item and no "Ask a manager" for an employee yet; a manager has Add item', async () => {
+    api.countItems.mockResolvedValue(0);
+    header.switches = undefined;
+    try {
+      const employee = renderView('employee');
+      await settle();
+      expect(screen.getByText(DASHBOARD_MESSAGES.noItems)).toBeTruthy();
+      expect(screen.queryAllByRole('link', { name: 'Add item' })).toEqual([]);
+      expect(screen.queryByText('Ask a manager to add items.')).toBeNull();
+      employee.unmount();
+      renderView('manager');
+      await settle();
+      expect(screen.getAllByRole('link', { name: 'Add item' })).toHaveLength(3);
+    } finally {
+      header.switches = {
+        addItems: true,
+        editItems: false,
+        setStockLevels: true,
+        addCustomFields: true,
+        receiveDeliveries: true,
+      };
+    }
   });
 });

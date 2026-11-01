@@ -16,6 +16,7 @@ import { updateItem } from '../api/items-client';
 import {
   canDo,
   EMPLOYEE_SWITCH_MESSAGES,
+  switchesKnown,
   turnedOffMeanwhile,
   useLatest,
 } from '../../company/employee-access';
@@ -80,6 +81,18 @@ export function ItemEditView() {
   const isManager = role === 'manager';
   const canSetLevels = canDo(role, 'configure_stock_levels', switches);
 
+  // Not known yet for an employee (D-138): the loading line, never "Only managers…" first.
+  if (!switchesKnown(role, switches) && draft === null) {
+    return (
+      <Main
+        notice={
+          <p role="status" className="text-fg-muted">
+            Loading the item…
+          </p>
+        }
+      />
+    );
+  }
   // Off for employees (D-135): no form, unless one is already being filled in; its Save then
   // says a manager turned this off.
   if (!canEdit && draft === null)
@@ -181,7 +194,9 @@ export function ItemEditView() {
         addField={{
           read: addField,
           onEntitlementChange: refresh,
-          canCreate: canDo(role, 'create_custom_fields', switches),
+          canCreate: switchesKnown(role, switches)
+            ? canDo(role, 'create_custom_fields', switches)
+            : null,
         }}
         onEdit={(patch) => {
           const next = { ...current, ...patch };
