@@ -2,9 +2,12 @@
 
 import {
   companyNameSchema,
+  employeeSwitches,
+  employeeSwitchesSchema,
   followUpSettingsSchema,
   isValidTimeZone,
   type CompanyId,
+  type EmployeeSwitches,
   type FollowUpSettings,
 } from '@pilotbin/shared';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -20,6 +23,11 @@ export interface CompanyHeader {
   deactivation?: { byName: string | null; atMs: number } | null;
   /** The follow-up limits (D-126: the restock card says when Follow up becomes possible). */
   followUp?: FollowUpSettings | null;
+  /**
+   * What employees can do (D-135), live: a manager's save shows without a reload. Missing (while
+   * loading, or nothing stored) means the defaults, as on the server; it decides anyway.
+   */
+  switches?: EmployeeSwitches;
 }
 
 /** The company document's `deactivation`, if it is deactivated and well formed. */
@@ -33,6 +41,11 @@ function deactivationOf(snapshot: { get: (field: string) => unknown }) {
       : null;
   if (atMs === null) return null;
   return { byName: typeof byName === 'string' && byName !== '' ? byName : null, atMs };
+}
+
+function switchesOf(value: unknown): EmployeeSwitches {
+  const parsed = employeeSwitchesSchema.safeParse(value);
+  return employeeSwitches(parsed.success ? { employees: parsed.data } : undefined);
 }
 
 function followUpOf(value: unknown): FollowUpSettings | null {
@@ -62,6 +75,7 @@ export function useCompanyHeader(companyId: CompanyId): CompanyHeader {
             timeZone: typeof zone === 'string' && isValidTimeZone(zone) ? zone : null,
             deactivation: deactivationOf(snapshot),
             followUp: followUpOf(snapshot.get('settings.followUp')),
+            switches: switchesOf(snapshot.get('settings.employees')),
           });
         },
         () => {

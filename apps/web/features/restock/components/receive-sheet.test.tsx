@@ -144,3 +144,43 @@ describe('Receive delivery (D-125 §10, D-128)', () => {
     );
   });
 });
+
+describe('a manager turned "Receive deliveries" off meanwhile (D-135 §5.3)', () => {
+  const fill = () => {
+    fireEvent.change(sheet().getByLabelText('Quantity received'), { target: { value: '3' } });
+    fireEvent.click(sheet().getByRole('radio', { name: /^No/ }));
+  };
+  const renderWith = (canReceive: boolean, onTurnedOff: () => void) =>
+    render(
+      <ReceiveSheet
+        companyId={C}
+        target={target()}
+        timeZone="UTC"
+        canReceive={canReceive}
+        onClose={vi.fn()}
+        onTurnedOff={onTurnedOff}
+        onDone={onDone}
+        onEntitlementChange={vi.fn()}
+      />,
+    );
+
+  it('refused, and the switch is now off: the sheet hands over to onTurnedOff, nothing else said', async () => {
+    api.restockApi.receiveDelivery.mockRejectedValue(new Error('PERMISSION_DENIED [403]'));
+    const onTurnedOff = vi.fn();
+    renderWith(false, onTurnedOff);
+    fill();
+    await save();
+    expect(onTurnedOff).toHaveBeenCalledTimes(1);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('refused with the switch still on: the usual message, and no hand-over', async () => {
+    api.restockApi.receiveDelivery.mockRejectedValue(new Error('PERMISSION_DENIED [403]'));
+    const onTurnedOff = vi.fn();
+    renderWith(true, onTurnedOff);
+    fill();
+    await save();
+    expect(onTurnedOff).not.toHaveBeenCalled();
+    expect(sheet().getByRole('alert')).toBeTruthy();
+  });
+});

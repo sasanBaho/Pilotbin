@@ -1,4 +1,5 @@
 import { callableErrorCode, rateLimitedMessage } from '../../lib/errors/callable-error';
+import { EMPLOYEE_SWITCH_MESSAGES } from '../company/employee-access';
 import { MEMBER_MESSAGES } from '../members/member-errors';
 
 /**
@@ -20,7 +21,8 @@ export function itemSaveMessage(error: unknown, { sku, unit }: { sku: string; un
     case 'ENTRY_NOT_FOUND':
       return 'Something you picked no longer exists, or the item was removed. Reload and try again.';
     case 'STOCK_LEVELS_MANAGERS_ONLY':
-      return 'Only managers can set a minimum or reorder level.';
+      // Only an employee is ever refused this, when a manager turned the switch off (D-135).
+      return EMPLOYEE_SWITCH_MESSAGES.levelsOff;
     case 'STALE_VERSION':
       return 'Someone else changed this item while you were editing. Close it and open it again.';
     case 'ITEM_ARCHIVED':

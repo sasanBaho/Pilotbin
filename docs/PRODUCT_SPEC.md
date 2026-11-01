@@ -46,14 +46,18 @@ Pilotbin has **exactly two product user types: Manager and Employee** (D-024). A
 | Report low stock on an item | ✅ | ✅ |
 | See an item's procurement status: "Reported", or "Ordered" + arrival estimate | ✅ | ✅ |
 | Send a **Follow-up** on their own still-pending low-stock report | ✅ | ✅ |
-| Record items **received** (adds to quantity, completes the order) | ✅ | ✅ |
+| Record items **received** (adds to quantity, completes the order) | ✅ switch "Receive deliveries", on by default (D-135) | ✅ |
 | View in-app notifications relevant to them | ✅ | ✅ |
-| Create items (with an optional order link, and a minimum and reorder level since D-131) and categories (D-077, D-097) | ✅ | ✅ |
-| Create a custom field from the item form's **Add custom field** (D-131) | ✅ | ✅ |
+| Create items, with an optional order link (D-077, D-097) | ✅ switch "Add items", on by default (D-135) | ✅ |
+| Set a new item's minimum and reorder level (D-131) | ✅ switch "Set low-stock levels", on by default (D-135) | ✅ |
+| Create categories from the item form (D-077) | ✅ | ✅ |
+| Create a custom field from the item form's **Add custom field** (D-131); never a required one (D-134) | ✅ switch "Add custom fields", on by default (D-135) | ✅ |
 | Add, replace and remove an item's photo, on an active item (D-094) | ✅ | ✅ |
-| Duplicate an active item into a pre-filled Add item form (D-098) | ✅ | ✅ |
-| Edit (including changing or clearing the order link, D-097), archive and restore items; rename, archive and restore categories; create and manage suppliers and locations; edit, archive and restore custom fields (D-115, D-131) | ❌ | ✅ |
-| Change an existing item's minimum / reorder level (Edit item) | ❌ | ✅ |
+| Duplicate an active item into a pre-filled Add item form (D-098) | ✅ switch "Add items" (D-135) | ✅ |
+| Edit an item's details: name, SKU, description, order link, category, supplier, location, custom field values (D-135 §3) | ✅ switch "Edit item details", **off** by default (D-135) | ✅ |
+| Change an existing item's minimum / reorder level (Edit item) | ✅ switches "Edit item details" and "Set low-stock levels" both on (D-135) | ✅ |
+| Change an item's unit or decimals; archive and restore items; rename, archive and restore categories; create and manage suppliers and locations; edit, archive and restore custom fields; make a custom field required (D-115, D-131, D-134) | ❌ | ✅ |
+| Choose what employees can do: Settings → **What employees can do** (D-135) | ❌ | ✅ |
 | Mark an item **Ordered** with an arrival estimate; edit the estimate; reject/cancel requests; consolidate requests | ❌ | ✅ |
 | Import inventory from Excel/CSV | ❌ | ✅ |
 | **Export** data to Excel/CSV | ❌ | ✅ |
@@ -71,6 +75,7 @@ Rules:
 - **Creating companies (D-106):** a person with no active membership may create their first company. A person who is a manager of at least one company may create more, up to `maxCompaniesPerUser`. A person whose active memberships are all employee ones may not; they see "Only managers can create a company." The "Create another company" row above is across companies: it depends on the person's roles everywhere, not on one company's.
 - A company must always have **at least one active manager**. The last manager cannot be demoted, removed, or leave (unless deleting the whole company).
 - Authorization is enforced **on the server and in Firebase Security Rules**; the UI only reflects it.
+- **Employee switches (D-135):** a company's managers choose, for every employee at once, five things in Settings → What employees can do (rows above marked "switch"). Managers are never limited by them. Updating quantities, reporting low stock, following up, withdrawing one's own report and photos stay with every member; everything marked ❌ stays manager-only whatever the switches say. An action a switch turns off is hidden from employees (in a read-only company it is shown off, with the reason).
 - Personal notification preferences are per user; company-wide defaults are manager-configured.
 - Operator tasks (trial extension, suspension, plan/config changes) are not available to any signed-in user of the product.
 
@@ -203,7 +208,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 | FR-INV-04 | SKU, when present, is unique per company (case-insensitive). | M |
 | FR-INV-05 | Search by name/SKU prefix; filter by category, supplier, location, low-stock, out-of-stock (0 or below, lowest first, not combined with a search; D-116), status; sort by name, quantity, updated. | M |
 | FR-INV-06 | One photo per item, added, replaced or removed by any member (D-094). The browser re-encodes it to JPEG (at most 1600 px, plus a 320 px thumbnail, 2 MB each; any format the browser can decode); the server checks the files and strips their metadata before attaching. | M |
-| FR-INV-07 | Custom fields (text, number, date, select, boolean) defined per company, by managers. Each applies to **all items** or to **some items** (D-115; a field with no setting applies to all). A field shows on an item if it applies to all, or if the item has a value for it; on the item page an empty "all" field reads "—". On Add and Edit item the fields sit under Description, then every member gets **Add custom field** (D-131; managers only until then): use an existing "some" field the item doesn't show yet, or create a new one (label, type, a select field's options, and "Add this custom field to all items", unticked by default), which is a company-wide change made at once, even if the item isn't saved. Only a field on all items can be required (for new items). Where a field applies is changed in Catalog → Custom fields. | M |
+| FR-INV-07 | Custom fields (text, number, date, select, boolean) defined per company, by managers. Each applies to **all items** or to **some items** (D-115; a field with no setting applies to all). A field shows on an item if it applies to all, or if the item has a value for it; on the item page an empty "all" field reads "—". On Add and Edit item the fields sit under Description, then managers, and employees while the company's "Add custom fields" switch is on (D-131, D-135; the default), get **Add custom field** (off, an employee gets **Use an existing field** for the first choice only): use an existing "some" field the item doesn't show yet, or create a new one (label, type, a select field's options, and "Add this custom field to all items", unticked by default), which is a company-wide change made at once, even if the item isn't saved. Only a field on all items can be required (for new items). Where a field applies is changed in Catalog → Custom fields. | M |
 | FR-INV-08 | Archiving never deletes history; hard deletion of items is not offered in MVP. **D-119:** "Delete item" in a row's menu (managers) archives the item after a confirmation; it can be restored from Archived. | M |
 | FR-INV-09 | Changing an item's **unit** after movements exist requires an explicit manager confirmation and is audited (quantities are not converted). | M |
 
@@ -242,7 +247,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 | FR-PUR-01 | Request fields: item (snapshot name/unit), optional suggested quantity, optional note, requester, timestamps. Statuses: `pending`, `ordered`, `received`, `rejected`, `cancelled`. | M |
 | FR-PUR-02 | Manager **Mark as Ordered** requires an **arrival estimate** (a date, optional time, shown in company timezone) and may add supplier and ordered quantity. The request becomes `ordered`; the item's procurement state becomes **"Ordered"** with the estimate, **visible to all members** (item list, item detail, dashboard). Managers can edit the estimate later; the reporter and other affected reporters are notified of changes. | M |
 | FR-PUR-03 | **Consolidation:** a manager can mark several pending requests Ordered in one action (shared supplier/estimate); they are grouped as an *order* record. Estimates remain editable per request. | M |
-| FR-PUR-04 | **Receiving:** any member can record a received quantity on an ordered item. This increases the item quantity through a stock movement with source `delivery` and attributes it to the user. The user states whether the order is **complete**: complete ⇒ request `received` and procurement state cleared; partial ⇒ stays `ordered` and shows the quantity received so far. Normal quantity adjustments remain available; when a member increases an Ordered item's quantity, the UI offers "Mark order as received". | M |
+| FR-PUR-04 | **Receiving:** any manager, and any employee while the company's "Receive deliveries" switch is on (D-135; the default), can record a received quantity on an ordered item; with it off, an employee's Update on an ordered item says to tell a manager instead of asking. This increases the item quantity through a stock movement with source `delivery` and attributes it to the user. The user states whether the order is **complete**: complete ⇒ request `received` and procurement state cleared; partial ⇒ stays `ordered` and shows the quantity received so far. Normal quantity adjustments remain available; when a member increases an Ordered item's quantity, the UI offers "Mark order as received". | M |
 | FR-PUR-05 | Items past their arrival estimate are shown as **Overdue** to everyone (derived at read time); managers get one in-app notification when an order becomes overdue (Phase 9; in Phase 6 managers see overdue orders on the dashboard and in the bell, D-125). | M |
 | FR-PUR-06 | **Reject** (manager, with note) and **cancel** (manager, or reporter while pending) keep the request and its history; the item's procurement state is cleared. Requests are never hard-deleted. | M |
 | FR-PUR-07 | Request history is append-only: created, follow-up, ordered, estimate changed, received (partial/complete), rejected, cancelled — with actor and time. | M |

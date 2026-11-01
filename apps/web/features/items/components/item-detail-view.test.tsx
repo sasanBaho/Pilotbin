@@ -58,8 +58,14 @@ vi.mock('../queries/use-item-usage', () => ({
     reload: vi.fn(),
   }),
 }));
+/** The live company switches (D-135); undefined is the defaults. */
+const header = vi.hoisted(() => ({ switches: undefined as Record<string, boolean> | undefined }));
 vi.mock('../../company/queries/use-company-name', () => ({
-  useCompanyHeader: () => ({ name: 'Harbor', timeZone: 'America/Toronto' }),
+  useCompanyHeader: () => ({
+    name: 'Harbor',
+    timeZone: 'America/Toronto',
+    switches: header.switches,
+  }),
 }));
 // History has its own tests (item-history.test.tsx); here it shows what the page hands it.
 vi.mock('./item-history', () => ({
@@ -492,6 +498,30 @@ describe('archive and restore (managers)', () => {
     await renderView('manager', entitlement('read_only'));
     expect(screen.queryByRole('button', { name: /Archive|Restore/ })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
+  });
+
+  it('"Edit item details" on (D-135): an employee gets Edit, and nothing else of the managers\' set', async () => {
+    header.switches = {
+      addItems: true,
+      editItems: true,
+      setStockLevels: true,
+      addCustomFields: true,
+      receiveDeliveries: true,
+    };
+    try {
+      const employee = await renderView('employee');
+      expect(screen.getByRole('link', { name: 'Edit' }).getAttribute('href')).toMatch(
+        new RegExp(`^/c/items/edit/?\\?item=${ID}&company=${C}$`),
+      );
+      expect(screen.queryByRole('button', { name: 'Ask to confirm' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /More actions for/ })).toBeNull();
+      employee.unmount();
+      // Read-only names its reason elsewhere; Edit isn't offered.
+      await renderView('employee', entitlement('read_only'));
+      expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
+    } finally {
+      header.switches = undefined;
+    }
   });
 
   it('managers open the item for editing (D-080)', async () => {

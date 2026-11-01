@@ -14,6 +14,7 @@ import { useActiveCompany } from '../../company/company-context';
 import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
 import { ConfirmBanner } from '../../confirm/components/confirm-banner';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
+import { canDo, EMPLOYEE_SWITCH_MESSAGES } from '../../company/employee-access';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
@@ -68,6 +69,8 @@ export function ItemsView() {
   const { entitlement, refresh } = useCompanyEntitlement();
   const canAdd = writesAllowed(entitlement);
   const header = useCompanyHeader(companyId);
+  // "Add items" (D-135): managers always; employees while the company's switch is on, live.
+  const allowedToAdd = canDo(role, 'create_items', header.switches);
   const [asking, setAsking] = useState<AskTarget | null>(null);
   const [notice, setNotice] = useState<{
     tone: 'success' | 'info' | 'error';
@@ -129,7 +132,7 @@ export function ItemsView() {
             <Icon icon={Truck} className="size-[18px] flex-none" strokeWidth={2.2} />
             {ORDER_MESSAGES.link}
           </Link>
-          <AddItemButton companyId={companyId} canAdd={canAdd} />
+          <AddItemButton companyId={companyId} canAdd={canAdd} allowed={allowedToAdd} />
         </div>
       </div>
       <ConfirmBanner companyId={companyId} />
@@ -155,6 +158,7 @@ export function ItemsView() {
         names={names.state === 'ready' ? names.names : null}
         isManager={isManager}
         canWrite={canAdd}
+        canAdd={allowedToAdd}
         onReport={(listed) => {
           setNotice(null);
           restock.report(listed);
@@ -233,6 +237,7 @@ function ItemList({
   names,
   isManager,
   canWrite,
+  canAdd,
   onAsk,
   onDelete,
   onReport,
@@ -248,6 +253,8 @@ function ItemList({
   isManager: boolean;
   /** The company can write: Duplicate (every member, D-098) and Ask to confirm (managers). */
   canWrite: boolean;
+  /** This member may add items (D-135): Duplicate, and the empty list's words. */
+  canAdd: boolean;
   onAsk: Parameters<typeof ItemRow>[0]['onAsk'];
   onDelete: Parameters<typeof ItemRow>[0]['onDelete'];
   onReport: Parameters<typeof ItemRow>[0]['onReport'];
@@ -292,6 +299,10 @@ function ItemList({
         <p role="status" className="text-fg">
           {filtered ? ITEMS_MESSAGES.noMatch : ITEMS_MESSAGES.empty}
         </p>
+        {/* No Add item for this employee (D-135 §8.2): say who can. */}
+        {!filtered && canWrite && !canAdd ? (
+          <p className="text-fg-muted">{EMPLOYEE_SWITCH_MESSAGES.askToAdd}</p>
+        ) : null}
         {filtered ? (
           <Button variant="secondary" className="sm:w-auto" onClick={onClear}>
             Clear search and filters
@@ -323,6 +334,7 @@ function ItemList({
               names={names}
               isManager={isManager}
               canWrite={canWrite}
+              canAdd={canAdd}
               onAsk={onAsk}
               onDelete={onDelete}
               onReport={onReport}

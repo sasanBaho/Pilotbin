@@ -3,6 +3,7 @@
 import type { CompanyId } from '@pilotbin/shared';
 import { useState } from 'react';
 
+import { EMPLOYEE_SWITCH_MESSAGES } from '../company/employee-access';
 import { ArrivalSheet, type ArrivalTarget } from './components/arrival-sheet';
 import { MarkOrderedSheet, type OrderTarget } from './components/mark-ordered-sheet';
 import { ReasonSheet, type ReasonTarget } from './components/reason-sheet';
@@ -20,12 +21,18 @@ import type { RestockNotice } from './restock-flow';
 export function useOrderFlow({
   companyId,
   timeZone,
+  canReceive = true,
   onChanged,
   onReceived,
   onEntitlementChange,
 }: {
   companyId: CompanyId;
   timeZone: string | null;
+  /**
+   * This member may receive deliveries (D-135), live. A delivery refused because a manager turned
+   * it off meanwhile closes the sheet and says so (§5.3).
+   */
+  canReceive?: boolean;
   onChanged: () => void;
   onReceived?: (target: ReceiveTarget, received: Received) => void;
   onEntitlementChange: () => void;
@@ -108,8 +115,14 @@ export function useOrderFlow({
         companyId={companyId}
         target={receive}
         timeZone={timeZone}
+        canReceive={canReceive}
         onClose={() => {
           setReceive(null);
+        }}
+        onTurnedOff={() => {
+          setReceive(null);
+          setNotice({ tone: 'info', text: EMPLOYEE_SWITCH_MESSAGES.justTurnedOff });
+          onChanged();
         }}
         onDone={(target, received) => {
           setReceive(null);

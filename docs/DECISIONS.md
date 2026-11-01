@@ -2044,7 +2044,22 @@ The owner chose Option B: a few company-wide switches, which only managers see a
   - **Mutation checks:** 25 of 25 caught, none survived. They covered a switch ignored in each of the four callables; each default flipped; `manage_catalog` made switchable, `manage_settings` given to employees, or `archiveItem` moved to a switchable capability; `required: true` allowed; unit or decimals allowed, or levels without their switch (edit and create); the transaction re-check skipping the switch (three ways); a manager limited; the denial given its own code; missing switches read as all off; the web showing levels or Add custom field with the switch off; and the membership check granting everything.
   - **Firestore and Storage rules, and the indexes, are unchanged.**
 
-- **Slice 2 built (the writer), not deployed:**
+- **Slice 3 built (the employee screens, web only), not deployed:**
+  - **Live:** the switches ride on the company-document listener screens already hold (`useCompanyHeader().switches`), so a manager's save reaches open screens without a reload and with no extra reads. `canDo` (`features/company/employee-access.ts`) asks the shared resolver; missing switches mean the defaults, as on the server.
+  - **Hidden, not disabled, when a switch is off; read-only wins** (shown off with its reason, §6.1):
+    - Add item (the Items header, the phone's +, the dashboard) and the rows' Duplicate follow "Add items". Items with no items, the dashboard's empty state and the Add item address say "Ask a manager to add items."
+    - The item page's Edit follows "Edit item details": an employee gets Edit and nothing else of the managers' set.
+    - Minimum and Reorder up to follow "Set low-stock levels" (on Edit, both switches).
+    - Receive delivery (On order, the Restock card) follows "Receive deliveries", with "A manager records deliveries in this company." in its place.
+  - **Add custom field, refined:** with "Add custom fields" off, the button becomes **Use an existing field**, so an employee can still give an item a value for a field some items have; it's gone when there are none. The "Add field" menu for fields taken off the form is the one that stays as it was.
+  - **The Update dialog,** with "Receive deliveries" off, never asks "Is this the order arriving?" and says to tell a manager; Update still saves.
+  - **The employee's Edit:** §3's fields only. The unit is shown as text ("Only managers change the unit."), with no Decimals.
+  - **Stale saves:** a save refused (`PERMISSION_DENIED`) while the live switch is now off says "A manager has just turned this off for employees." on Add item, Edit, Receive delivery (the sheet closes) and the field panel. An open form or sheet stays as it was until Save (§8.2). The levels refusal now says "A manager has turned off setting low-stock levels for employees."
+  - **Tests:** component tests for every state, on and off, the live flip and the stale saves; E2E journey 23 (two contexts, 390 and 1280 px, light and dark, deactivated).
+  - **Mutation checks:** 20 of 20 caught, none survived. They covered each hidden action shown with its switch off (Add item, Duplicate, the dashboard, Edit, the edit form, the unit, the levels on Edit and on Add item, Add custom field, Receive delivery on the card and the rows); the arriving question asked with switch 5 off; a manager limited; missing switches read as all off; the stale message never shown, or shown for every refusal; read-only no longer winning; and the open field panel not kept as it was.
+  - **Docs:** PRODUCT_SPEC §2 (the switch rows and a rule), FR-INV-07 and FR-PUR-04; SECURITY §3.3; ARCHITECTURE §7.3 and §12; DATABASE_SCHEMA §3.3; runbook §50.
+- **Slice 2 deployed (owner).**
+- **Slice 2 built (the writer):**
   - **The callable:** `updateCompanySettings` takes an optional `employees` with all five switches, managers only, versioned with `STALE_VERSION` as before. A change stores all five; saving what is already in force (the defaults over nothing stored) writes nothing.
   - **Audit:** the existing `company.settings_updated` entry, with one flat key per changed switch, **`employees_<key>: 'on' | 'off'`**. That's an underscore, not the note's dot, because audit metadata keys allow only letters, digits and `_`.
   - **Settings → "What employees can do":** five switches with their descriptions and the two fixed lines; "Applies when employees can add or edit items." under Set low-stock levels while both are off, its value untouched; off with the reason in a read-only company.
@@ -2228,6 +2243,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.
 - **2026-10-29 — D-126 added:** Restock slice 3, the report screens (web only).
+- **2026-11-01 — D-135 slice 3 built:** the employee screens follow the switches live; FR-INV-07, FR-PUR-04 and PRODUCT_SPEC §2 updated; web only.
 - **2026-10-31 — D-135 slice 2 built:** the switches' writer (`updateCompanySettings`, audited), Settings → "What employees can do", Activity; `cloud-check-items` line 25; no rules, indexes or config change.
 - **2026-10-31 — D-135 slice 1 built:** employee switches on the server and the shared reader; D-134's server check; no rules, indexes or config change.
 - **2026-10-31 — D-134 and D-135 added; D-131 to be replaced by switches with the same defaults:** required custom fields stay manager-only on the server; company-wide employee permission switches (Option B) approved.

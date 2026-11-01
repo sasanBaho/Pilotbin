@@ -1,6 +1,6 @@
 'use client';
 
-import { employeeSwitches, resolveCapability, type CompanyId } from '@pilotbin/shared';
+import type { CompanyId } from '@pilotbin/shared';
 import { ChevronLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -17,6 +17,13 @@ import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-
 import { changesEntitlement } from '../../members/member-errors';
 import { createItem } from '../api/items-client';
 import { duplicateDraft, leftOutText, type LeftOut } from '../duplicate';
+import {
+  canDo,
+  EMPLOYEE_SWITCH_MESSAGES,
+  turnedOffMeanwhile,
+  useLatest,
+} from '../../company/employee-access';
+import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { itemSaveMessage } from '../item-errors';
 import {
   blankHidden,
@@ -92,9 +99,11 @@ export function ItemCreateView() {
   const from = useSearchParams().get('from');
   const source = useDuplicateSource(companyId, from);
   const [copied, setCopied] = useState<{ name: string; leftOut: LeftOut[] } | null>(null);
-  // The company's switches (D-135); the form shows only once they are read.
-  const switches = data.state === 'ready' ? data.switches : employeeSwitches(undefined);
-  const canSetLevels = resolveCapability(role, 'configure_stock_levels', switches);
+  // The company's switches (D-135), live: a manager's change shows without a reload.
+  const { switches } = useCompanyHeader(companyId);
+  const canAdd = canDo(role, 'create_items', switches);
+  const allowedToAdd = useLatest(canAdd);
+  const canSetLevels = canDo(role, 'configure_stock_levels', switches);
   const [draft, setDraft] = useState<ItemDraft | null>(null);
   const [errors, setErrors] = useState<ItemErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
@@ -156,6 +165,15 @@ export function ItemCreateView() {
     return (
       <Main>
         <FormAlert tone="warning">{readOnly('adding')}</FormAlert>
+      </Main>
+    );
+  }
+  // "Add items" off (D-135): no form, unless one is already being filled in; its Save then says
+  // a manager turned this off (§8.2).
+  if (!canAdd && draft === null) {
+    return (
+      <Main>
+        <FormAlert tone="info">{EMPLOYEE_SWITCH_MESSAGES.askToAdd}</FormAlert>
       </Main>
     );
   }
@@ -228,7 +246,9 @@ export function ItemCreateView() {
     } catch (error) {
       if (changesEntitlement(error)) refresh();
       setFailure(
-        itemSaveMessage(error, { sku: current.sku.trim(), unit: unitLabelOf(current.unit) }),
+        turnedOffMeanwhile(error, allowedToAdd.current)
+          ? EMPLOYEE_SWITCH_MESSAGES.justTurnedOff
+          : itemSaveMessage(error, { sku: current.sku.trim(), unit: unitLabelOf(current.unit) }),
       );
       saving.current = false;
       setBusy(false);
@@ -258,12 +278,12 @@ export function ItemCreateView() {
         failure={failure}
         submitLabel="Add item"
         cancelHref={companyHref(companyId, 'items')}
-        addField={
-          // Managers, and employees while "Add custom fields" is on (D-131, D-135).
-          resolveCapability(role, 'create_custom_fields', switches)
-            ? { read: addField, onEntitlementChange: refresh }
-            : undefined
-        }
+        addField={{
+          read: addField,
+          onEntitlementChange: refresh,
+          // Managers, and employees while "Add custom fields" is on (D-131, D-135), live.
+          canCreate: canDo(role, 'create_custom_fields', switches),
+        }}
         removable={{ hidden, onRemove: removable.remove, onRestore: removable.restore }}
         showPrecision={copied !== null}
         photo={

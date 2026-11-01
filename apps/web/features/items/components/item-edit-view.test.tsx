@@ -14,6 +14,11 @@ const state = vi.hoisted(() => ({
   data: { state: 'loading' },
   replace: vi.fn(),
   update: vi.fn(),
+  /** The live company switches (D-135); undefined is the defaults. */
+  switches: undefined as Record<string, boolean> | undefined,
+}));
+vi.mock('../../company/queries/use-company-name', () => ({
+  useCompanyHeader: () => ({ name: null, timeZone: null, switches: state.switches }),
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: state.replace }),
@@ -62,13 +67,6 @@ const item = (extra: Partial<ItemDoc> = {}) =>
   }) as ItemDoc;
 const ready = (extra: Partial<ItemDoc> = {}) => ({
   state: 'ready',
-  switches: {
-    addItems: true,
-    editItems: false,
-    setStockLevels: true,
-    addCustomFields: true,
-    receiveDeliveries: true,
-  },
   units: [
     { label: 'each', precision: 0 },
     { label: 'kg', precision: 3 },
@@ -86,6 +84,13 @@ const entitlement = (accessMode: 'full' | 'read_only'): EntitlementState => ({
     showTrialBanner: false,
   } satisfies GetEntitlementResult,
 });
+const treeFor = (role: 'manager' | 'employee' = 'manager', ent = entitlement('full')) => (
+  <CompanyContext value={{ companyId: C, role }}>
+    <EntitlementContext value={{ entitlement: ent, refresh: vi.fn() }}>
+      <ItemEditView />
+    </EntitlementContext>
+  </CompanyContext>
+);
 const renderView = (role: 'manager' | 'employee' = 'manager', ent = entitlement('full')) =>
   render(
     <CompanyContext value={{ companyId: C, role }}>
@@ -103,6 +108,7 @@ const save = async () => {
 const itemPage = `/c/items/item/?item=${ID}&company=${C}`;
 
 beforeEach(() => {
+  state.switches = undefined;
   state.data = ready();
   state.replace.mockReset();
   state.update.mockReset();
@@ -124,6 +130,72 @@ describe('who may edit', () => {
     state.data = { state: 'missing' };
     renderView();
     expect(screen.getByRole('status').textContent).toBe(EDIT_MESSAGES.missing);
+  });
+});
+
+describe('an employee with "Edit item details" on (D-135 §3)', () => {
+  const on = (more: Record<string, boolean> = {}) => {
+    state.switches = {
+      addItems: true,
+      editItems: true,
+      setStockLevels: true,
+      addCustomFields: true,
+      receiveDeliveries: true,
+      ...more,
+    };
+  };
+
+  it('details only: the unit is shown, not offered, and there are no Decimals', async () => {
+    on();
+    const { container } = renderView('employee');
+    expect(screen.getByLabelText('Name')).toBeTruthy();
+    for (const label of ['SKU', 'Description', 'Order link']) {
+      expect(screen.getByLabelText(label)).toBeTruthy();
+    }
+    expect(screen.queryByLabelText('Decimals')).toBeNull();
+    expect(screen.queryByRole('combobox', { name: /^Unit/ })).toBeNull();
+    expect(screen.getByText('Only managers change the unit.')).toBeTruthy();
+    expect(screen.queryByLabelText('Starting quantity')).toBeNull();
+    await expectNoAxeViolations(container);
+  });
+
+  it('the levels follow "Set low-stock levels" as well', () => {
+    on({ setStockLevels: false });
+    const off = renderView('employee');
+    expect(screen.queryByLabelText(/^Minimum/)).toBeNull();
+    off.unmount();
+    on();
+    renderView('employee');
+    expect(screen.getByLabelText(/^Minimum/)).toBeTruthy();
+  });
+
+  it('a save sends only what changed, never the unit', async () => {
+    on();
+    state.update.mockResolvedValue({ version: 2, changed: true });
+    renderView('employee');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Cyan ink 700 ml' } });
+    await save();
+    const changes = state.update.mock.calls[0]?.[3] as Record<string, unknown>;
+    expect(changes).toEqual({ name: 'Cyan ink 700 ml' });
+  });
+
+  it('turned off while editing: the form stays, and Save says a manager just turned it off', async () => {
+    on();
+    state.update.mockRejectedValue(new Error('PERMISSION_DENIED [403]'));
+    const view = renderView('employee');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Cyan ink 700 ml' } });
+    state.switches = undefined;
+    view.rerender(treeFor('employee'));
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy();
+    await save();
+    expect(screen.getByText('A manager has just turned this off for employees.')).toBeTruthy();
+  });
+
+  it('a manager keeps every field whatever the switches say', () => {
+    on({ editItems: false, setStockLevels: false });
+    renderView('manager');
+    expect(screen.getByLabelText('Decimals')).toBeTruthy();
+    expect(screen.getByLabelText(/^Minimum/)).toBeTruthy();
   });
 });
 

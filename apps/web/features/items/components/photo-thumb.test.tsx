@@ -43,6 +43,7 @@ const renderRow = (photo?: ItemDoc['photo']) =>
         names={null}
         isManager={false}
         canWrite={false}
+        canAdd={false}
         onAsk={() => undefined}
         onDelete={() => undefined}
         onReport={() => undefined}

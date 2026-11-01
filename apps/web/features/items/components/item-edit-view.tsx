@@ -13,6 +13,13 @@ import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
 import { updateItem } from '../api/items-client';
+import {
+  canDo,
+  EMPLOYEE_SWITCH_MESSAGES,
+  turnedOffMeanwhile,
+  useLatest,
+} from '../../company/employee-access';
+import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { itemSaveMessage } from '../item-errors';
 import {
   checkDraft,
@@ -38,7 +45,10 @@ export const EDIT_MESSAGES = {
 } as const;
 
 /**
- * /c/items/edit/?item=… (D-080), managers only. Versioned: a save from a stale copy is refused
+ * /c/items/edit/?item=… (D-080): managers, and employees while the company's "Edit item details"
+ * is on (D-135 §3), live. An employee edits details only: the unit and decimals are shown, not
+ * offered; the levels only with "Set low-stock levels" on; Add custom field only with "Add custom
+ * fields" on. A save refused because a manager turned editing off meanwhile says so. Versioned: a save from a stale copy is refused
  * with a message to reopen it. Changing the unit after stock was recorded in it asks first
  * (FR-INV-09): quantities are not converted.
  */
@@ -64,8 +74,15 @@ export function ItemEditView() {
     [data],
   );
   const itemPage = companyHref(companyId, 'item', { item: id ?? '' });
+  const { switches } = useCompanyHeader(companyId);
+  const canEdit = canDo(role, 'edit_item_details', switches);
+  const allowedToEdit = useLatest(canEdit);
+  const isManager = role === 'manager';
+  const canSetLevels = canDo(role, 'configure_stock_levels', switches);
 
-  if (role !== 'manager')
+  // Off for employees (D-135): no form, unless one is already being filled in; its Save then
+  // says a manager turned this off.
+  if (!canEdit && draft === null)
     return <Main notice={<FormAlert tone="info">{EDIT_MESSAGES.managersOnly}</FormAlert>} />;
   if (!writesAllowed(entitlement))
     return <Main notice={<FormAlert tone="warning">{readOnly('editing')}</FormAlert>} />;
@@ -89,7 +106,7 @@ export function ItemEditView() {
   if (item.status === 'archived')
     return <Main notice={<FormAlert tone="info">{EDIT_MESSAGES.archived}</FormAlert>} />;
   const current = draft ?? stored;
-  const options = { fields: data.fields, canSetLevels: true, previous: stored };
+  const options = { fields: data.fields, canSetLevels, previous: stored };
 
   async function save(confirmUnitChange: boolean) {
     const changes = toItemChanges(
@@ -124,7 +141,9 @@ export function ItemEditView() {
       }
       if (changesEntitlement(error)) refresh();
       setFailure(
-        itemSaveMessage(error, { sku: current.sku.trim(), unit: unitLabelOf(current.unit) }),
+        turnedOffMeanwhile(error, allowedToEdit.current)
+          ? EMPLOYEE_SWITCH_MESSAGES.justTurnedOff
+          : itemSaveMessage(error, { sku: current.sku.trim(), unit: unitLabelOf(current.unit) }),
       );
     }
   }
@@ -153,12 +172,17 @@ export function ItemEditView() {
         draft={current}
         previous={stored}
         errors={errors}
-        canSetLevels
+        canSetLevels={canSetLevels}
+        unitLocked={!isManager}
         busy={busy}
         failure={failure}
         submitLabel="Save changes"
         cancelHref={itemPage}
-        addField={{ read: addField, onEntitlementChange: refresh }}
+        addField={{
+          read: addField,
+          onEntitlementChange: refresh,
+          canCreate: canDo(role, 'create_custom_fields', switches),
+        }}
         onEdit={(patch) => {
           const next = { ...current, ...patch };
           setDraft(next);

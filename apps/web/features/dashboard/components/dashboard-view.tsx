@@ -15,6 +15,7 @@ import {
   useReadOnlyText,
   writesAllowed,
 } from '../../company/entitlement-context';
+import { canDo, EMPLOYEE_SWITCH_MESSAGES } from '../../company/employee-access';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { useNotifications } from '../../notifications/notifications-context';
 import { StockSavedNotice } from './stock-saved-notice';
@@ -51,9 +52,11 @@ export function DashboardView() {
   const isManager = role === 'manager';
   const auth = useAuth();
   const uid = auth.status === 'signed_in' ? auth.user.uid : null;
-  const { timeZone } = useCompanyHeader(companyId);
   const { entitlement, refresh } = useCompanyEntitlement();
   const canWrite = writesAllowed(entitlement);
+  const header = useCompanyHeader(companyId);
+  // "Add items" (D-135), live: managers always; employees while it is on.
+  const allowedToAdd = canDo(role, 'create_items', header.switches);
   const [updating, setUpdating] = useState<ListedItem | null>(null);
   const [saved, setSaved] = useState('');
   const [announcement, setAnnouncement] = useState('');
@@ -106,6 +109,7 @@ export function DashboardView() {
     true,
   );
   const empty = active.state.status === 'ready' && active.state.value === 0 && canWrite;
+  const { timeZone } = header;
   const todo = { companyId, isManager, timeZone, out, low, toConfirm, open };
 
   const readOnly = useReadOnlyText();
@@ -129,7 +133,7 @@ export function DashboardView() {
           </h1>
         </div>
         {/* The Items page's own button, same rules (D-119). */}
-        <AddItemButton companyId={companyId} canAdd={canWrite} />
+        <AddItemButton companyId={companyId} canAdd={canWrite} allowed={allowedToAdd} />
       </div>
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
@@ -138,13 +142,17 @@ export function DashboardView() {
       {empty ? (
         <div className="flex flex-wrap items-center gap-3 rounded-card border border-dashed border-border-strong bg-surface p-4">
           <p className="text-fg">{DASHBOARD_MESSAGES.noItems}</p>
-          <Link
-            href={companyHref(companyId, 'newItem')}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-attention px-4 font-bold text-on-attention hover:bg-attention-hover"
-          >
-            <Icon icon={Plus} strokeWidth={2.4} />
-            Add item
-          </Link>
+          {allowedToAdd ? (
+            <Link
+              href={companyHref(companyId, 'newItem')}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-attention px-4 font-bold text-on-attention hover:bg-attention-hover"
+            >
+              <Icon icon={Plus} strokeWidth={2.4} />
+              Add item
+            </Link>
+          ) : (
+            <p className="text-fg-muted">{EMPLOYEE_SWITCH_MESSAGES.askToAdd}</p>
+          )}
         </div>
       ) : null}
 
@@ -215,6 +223,7 @@ export function DashboardView() {
                   updating.item.procurement.state === 'ordered'
                     ? updating.item.procurement.requestId
                     : undefined,
+                canReceive: canDo(role, 'receive_items', header.switches),
               }
         }
         onCancel={() => {

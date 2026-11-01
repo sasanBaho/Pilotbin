@@ -7,7 +7,11 @@ import { CompanyContext } from '../../company/company-context';
 import { EntitlementContext, type EntitlementState } from '../../company/entitlement-context';
 
 const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-const state = vi.hoisted(() => ({ search: new URLSearchParams() }));
+const state = vi.hoisted(() => ({
+  search: new URLSearchParams(),
+  /** The live company switches (D-135); undefined is the defaults. */
+  switches: undefined as Record<string, boolean> | undefined,
+}));
 const api = vi.hoisted(() => ({
   restockApi: {
     readTabPage: vi.fn(),
@@ -24,7 +28,7 @@ const api = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ useSearchParams: () => state.search }));
 vi.mock('../api/restock-client', () => api);
 vi.mock('../../company/queries/use-company-name', () => ({
-  useCompanyHeader: () => ({ name: 'Harbour Signs', timeZone: 'UTC' }),
+  useCompanyHeader: () => ({ name: 'Harbour Signs', timeZone: 'UTC', switches: state.switches }),
 }));
 vi.mock('../../items/queries/reference-names', () => ({
   useReferenceNames: () => ({
@@ -260,6 +264,34 @@ describe('Items → Restock (D-128)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More actions for Tape' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Cancel order' }));
     expect(screen.getByRole('dialog', { name: 'Cancel the order for “Tape”?' })).toBeTruthy();
+  });
+
+  it('"Receive deliveries" off (D-135): no Receive delivery for an employee, one line says who does; managers keep it', async () => {
+    state.search = new URLSearchParams({ company: C, tab: 'on-order' });
+    state.switches = {
+      addItems: true,
+      editItems: false,
+      setStockLevels: true,
+      addCustomFields: true,
+      receiveDeliveries: false,
+    };
+    api.restockApi.readTabPage.mockResolvedValue({
+      entries: [ordered('o1', 'Glue sticks', Date.now() + DAY)],
+      cursor: null,
+    });
+    try {
+      const { unmount } = renderView('employee');
+      await settle();
+      expect(screen.queryByRole('button', { name: /^Receive delivery: / })).toBeNull();
+      expect(screen.getByText('A manager records deliveries in this company.')).toBeTruthy();
+      unmount();
+      renderView('manager');
+      await settle();
+      expect(screen.getByRole('button', { name: 'Receive delivery: Glue sticks' })).toBeTruthy();
+      expect(screen.queryByText('A manager records deliveries in this company.')).toBeNull();
+    } finally {
+      state.switches = undefined;
+    }
   });
 
   it('read-only (deactivated): every action off, with the reason', async () => {

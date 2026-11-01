@@ -2358,3 +2358,50 @@ A `FAIL` on line 25 with `INVALID_INPUT` on its first save most likely means the
 ### 49.5 Then tell me
 
 The items check's twenty-seven lines, the functions list, and anything from 49.4 that looked wrong. Put the switches back as they were (all on but Edit item details) if you changed them.
+
+## 50. Employee permission switches, slice 3: the employee screens (D-135)
+
+The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No functions, rules, index or data change** (`git diff --stat main -- firebase/` is empty; slices 1 and 2 are deployed, §48–§49). The items check is unchanged (twenty-seven lines).
+
+### 50.1 By hand, on two phones (or browsers): a manager and an employee
+
+Start with the switches at their defaults (all on but **Edit item details**).
+1. **Defaults, as the employee:**
+   - Items and the dashboard have **Add item** (the header pill from 1024 px, the round + on a phone), and a row's "⋯" has **Duplicate**.
+   - Add item shows **Minimum**, **Reorder up to** and **Add custom field**.
+   - An item page has no **Edit**.
+2. **Edit on, live:**
+   - **As the manager,** Settings → What employees can do: turn **Edit item details** on and Save.
+   - **On the employee's open item page,** **Edit** appears within a second or two, with no reload.
+   - **Open it:** Name, SKU, Description, Order link, Category, Supplier, Location and the custom fields are there. The unit shows as text with "Only managers change the unit."; there are no Decimals. Minimum and Reorder up to are there while **Set low-stock levels** is on.
+   - **Change the name and save:** the item page shows the new name. As the manager, the item's History (Edits) and Activity name the employee.
+3. **Add items off:**
+   - **As the manager,** turn it off and Save.
+   - **As the employee,** without reloading: Add item goes from Items and the dashboard (header and +), and **Duplicate** goes from the rows' "⋯".
+   - **Typing the Add item address** says "Ask a manager to add items."
+   - **In a company with no items,** the empty list and the dashboard say the same.
+4. **Set low-stock levels off,** with Add items back on: Add item has no Minimum or Reorder up to.
+5. **Add custom fields off:**
+   - **On Add item,** "Add custom field" becomes **Use an existing field**, which lists only the fields some items have. It is gone when there are none.
+   - **The "Add field" menu** for fields taken off the form is unchanged.
+6. **Receive deliveries off:** mark an item as ordered (as the manager). Then, as the employee:
+   - **On order** has no **Receive delivery**, and says "A manager records deliveries in this company.";
+   - the item's Restock card says the same;
+   - **Update**, raising the quantity, never asks "Is this the order arriving?". It says "This item is on order. If this is the delivery, tell a manager so they can receive it and close the order." and saves as an ordinary change.
+   - **The manager** still has Receive delivery.
+7. **A save after a switch went off:**
+   - **The setup:** as the employee, open Edit on an item and change the description. Before saving, as the manager, turn **Edit item details** off and Save.
+   - **The employee's form** stays open. Save says "A manager has just turned this off for employees." and nothing is saved.
+   - **Receive delivery** does the same: the sheet closes with that message.
+8. **Read-only:** in a deactivated test company:
+   - **Add item** is shown off with the deactivated reason, whatever the switches say;
+   - **Receive delivery** is shown off with why;
+   - **Settings' switches** are off, with no Save.
+
+   Reactivate afterwards.
+9. **Managers, throughout:** nothing changes for them, whatever the switches say.
+10. **Dark mode,** no sideways scrolling at 390 px; VoiceOver/TalkBack reads the new lines.
+
+### 50.2 Then tell me
+
+Anything from 50.1 that looked wrong. Put the switches back to the defaults afterwards (all on but Edit item details).

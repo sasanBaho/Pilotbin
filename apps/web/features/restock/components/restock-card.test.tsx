@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ItemDoc } from '@pilotbin/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -69,7 +69,10 @@ const request = (patch: Record<string, unknown> = {}) => ({
 });
 const FOLLOW_UP = { minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 5 };
 
-function renderCard(target: ItemDoc, { uid = 'bobUid', isManager = false, canWrite = true } = {}) {
+function renderCard(
+  target: ItemDoc,
+  { uid = 'bobUid', isManager = false, canWrite = true, canReceive = true } = {},
+) {
   const onChanged = vi.fn();
   const view = render(
     <RestockCard
@@ -79,6 +82,7 @@ function renderCard(target: ItemDoc, { uid = 'bobUid', isManager = false, canWri
       uid={uid}
       isManager={isManager}
       canWrite={canWrite}
+      canReceive={canReceive}
       readOnlyText="This company is deactivated, so restocking is turned off."
       timeZone="UTC"
       followUp={FOLLOW_UP}
@@ -231,6 +235,58 @@ describe('the restock card (D-126)', () => {
     expect(screen.getByRole('button', { name: 'Cancel order' })).toBeTruthy();
   });
 
+  it('"Receive deliveries" off (D-135): no Receive delivery for an employee, and a line says who does it', async () => {
+    api.restockApi.readReport.mockResolvedValue(
+      request({ ...order, overdueFrom: ts(Date.now() + DAY) }),
+    );
+    const { unmount } = renderCard(ordered, { canReceive: false });
+    await settle();
+    expect(screen.queryByRole('button', { name: 'Receive delivery' })).toBeNull();
+    expect(screen.getByText('A manager records deliveries in this company.')).toBeTruthy();
+    unmount();
+    // Read-only wins: the button is shown off, with why, and no switch line (§6.1).
+    renderCard(ordered, { canReceive: false, canWrite: false });
+    await settle();
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Receive delivery' });
+    expect(button.disabled).toBe(true);
+    expect(screen.queryByText('A manager records deliveries in this company.')).toBeNull();
+  });
+
+  it('live: turned off while the sheet is open, Save closes it and says a manager just turned it off', async () => {
+    api.restockApi.readReport.mockResolvedValue(
+      request({ ...order, overdueFrom: ts(Date.now() + DAY) }),
+    );
+    api.restockApi.receiveDelivery.mockRejectedValue(new Error('PERMISSION_DENIED [403]'));
+    const card = (canReceive: boolean) => (
+      <RestockCard
+        companyId={C}
+        itemId="itemAAAAAAAAAAAAAAA1"
+        item={ordered}
+        uid="bobUid"
+        isManager={false}
+        canWrite
+        canReceive={canReceive}
+        readOnlyText=""
+        timeZone="UTC"
+        followUp={FOLLOW_UP}
+        onChanged={vi.fn()}
+        onEntitlementChange={vi.fn()}
+      />
+    );
+    const view = render(card(true));
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Receive delivery' }));
+    view.rerender(card(false));
+    // The open sheet stays until Save (§8.2), though the card's button has gone.
+    const sheet = screen.getByRole('dialog', { name: 'Receive delivery: “Cyan ink”' });
+    await act(async () => {
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Save delivery' }));
+      for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    });
+    expect(screen.queryByRole('dialog', { name: 'Receive delivery: “Cyan ink”' })).toBeNull();
+    expect(screen.getByText('A manager has just turned this off for employees.')).toBeTruthy();
+  });
+
   it('an order group: "Ordered with 3 other items", from one read of the group', async () => {
     api.restockApi.readReport.mockResolvedValue(
       request({ ...order, orderId: 'orderAAAAAAAAAAAAAA1', overdueFrom: ts(Date.now() + DAY) }),
@@ -263,6 +319,7 @@ describe('the restock card (D-126)', () => {
         uid="bobUid"
         isManager={false}
         canWrite
+        canReceive
         readOnlyText=""
         timeZone="UTC"
         followUp={FOLLOW_UP}

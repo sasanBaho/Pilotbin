@@ -17,6 +17,7 @@ import {
   useReadOnlyText,
   writesAllowed,
 } from '../../company/entitlement-context';
+import { canDo, EMPLOYEE_SWITCH_MESSAGES } from '../../company/employee-access';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import type { CardState } from '../../dashboard/queries/use-card-value';
 import { useNotifications } from '../../notifications/notifications-context';
@@ -133,9 +134,12 @@ function TabList({
   const { state, reload, loadMore } = useRestockTab(companyId, tab);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<readonly string[]>([]);
+  // "Receive deliveries" (D-135), live: managers always; employees while it is on.
+  const canReceive = canDo(isManager ? 'manager' : 'employee', 'receive_items', header.switches);
   const orders = useOrderFlow({
     companyId,
     timeZone: header.timeZone,
+    canReceive,
     onChanged: () => {
       setSelected([]);
       setSelecting(false);
@@ -158,6 +162,9 @@ function TabList({
       {off === null ? null : <FormAlert tone="warning">{off}</FormAlert>}
       {tab === 'reported' && !isManager ? (
         <p className="text-fg-muted">{ORDER_MESSAGES.managersOrder}</p>
+      ) : null}
+      {tab === 'on-order' && !canReceive && off === null ? (
+        <p className="text-fg-muted">{EMPLOYEE_SWITCH_MESSAGES.managerReceives}</p>
       ) : null}
       {tab === 'reported' && isManager && !selecting && entries.length > 0 ? (
         <Button
@@ -282,6 +289,7 @@ function TabList({
                 timeZone={header.timeZone}
                 isManager={isManager}
                 readOnly={off}
+                canReceive={canReceive}
                 onReceive={() => {
                   orders.open.receive(receiveTargetOf(entry.id, entry.request));
                 }}

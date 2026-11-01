@@ -2,8 +2,7 @@
 
 Status: **approved by the owner on 2026-10-31 (D-135), with every recommendation in §16 accepted.
 Slice 1 deployed** (server and the shared reader; D-131's first deploy, §16 Q13; items check 26/26).
-**Slice 2 built, not deployed** (the writer: `updateCompanySettings`, Settings → "What employees can do",
-Activity). D-134 (required custom fields stay manager-only, enforced on the server) is
+**Slice 2 deployed. Slice 3 built, not deployed** (the employee screens, web only; runbook §50). D-134 (required custom fields stay manager-only, enforced on the server) is
 built in slice 1; there is no separate D-134 slice. No rules, indexes or config change in any slice.
 Sources:
 - PRODUCT_SPEC §2 (the permission matrix), FR-INV-07, FR-INV-09, FR-PUR-04;

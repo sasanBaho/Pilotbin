@@ -17,6 +17,11 @@ import { newRequestId } from '../../../lib/ids';
 import { createCustomField } from '../../catalog/api/custom-fields-client';
 import { catalogActionMessage } from '../../catalog/catalog-errors';
 import { OptionsEditor } from '../../catalog/components/options-editor';
+import {
+  EMPLOYEE_SWITCH_MESSAGES,
+  turnedOffMeanwhile,
+  useLatest,
+} from '../../company/employee-access';
 import { changesEntitlement } from '../../members/member-errors';
 import {
   checkDraft,
@@ -30,6 +35,8 @@ import {
 
 export const ADD_FIELD_MESSAGES = {
   title: 'Add custom field',
+  /** Only existing fields (D-135: this employee's company turned off adding custom fields). */
+  titleExisting: 'Use an existing field',
   useExisting: 'Use an existing field',
   createNew: 'Create a new field',
   noneToUse: 'Every field that only some items have is already on this item.',
@@ -66,6 +73,7 @@ export function AddFieldPanel({
   onCreated,
   onClose,
   onEntitlementChange,
+  canCreate = true,
 }: {
   open: boolean;
   companyId: CompanyId;
@@ -76,6 +84,12 @@ export function AddFieldPanel({
   onCreated: (id: string) => Promise<FieldWithId | null>;
   onClose: () => void;
   onEntitlementChange?: () => void;
+  /**
+   * Creating a field (D-135): managers, and employees while "Add custom fields" is on, live.
+   * Off, the panel only offers the existing fields; a create refused because it was turned off
+   * meanwhile says so.
+   */
+  canCreate?: boolean;
 }) {
   const id = useId();
   const [mode, setMode] = useState<Mode>('existing');
@@ -86,13 +100,17 @@ export function AddFieldPanel({
   const requestId = useRef(newRequestId());
   const inFlight = useRef(false);
   const alertRef = useRef<HTMLDivElement>(null);
+  const allowedToCreate = useLatest(canCreate);
+  /** Fixed when the panel opens: an open panel stays as it was until Save (D-135 §8.2). */
+  const [creatable, setCreatable] = useState(canCreate);
 
   // A new panel: fresh fields, a fresh request ID; on "use existing" when there is one to use.
   const [openedAt, setOpenedAt] = useState(false);
   if (open !== openedAt) {
     setOpenedAt(open);
     if (open) {
-      setMode(addable.length > 0 ? 'existing' : 'new');
+      setCreatable(canCreate);
+      setMode(addable.length > 0 || !canCreate ? 'existing' : 'new');
       setDraft(blankDraft());
       setErrors({});
       setFailure(null);
@@ -132,7 +150,11 @@ export function AddFieldPanel({
       onClose();
     } catch (error) {
       if (changesEntitlement(error)) onEntitlementChange?.();
-      setFailure(catalogActionMessage(error, 'customField', label));
+      setFailure(
+        turnedOffMeanwhile(error, allowedToCreate.current)
+          ? EMPLOYEE_SWITCH_MESSAGES.justTurnedOff
+          : catalogActionMessage(error, 'customField', label),
+      );
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -140,31 +162,39 @@ export function AddFieldPanel({
   }
 
   return (
-    <Dialog open={open} title={ADD_FIELD_MESSAGES.title} placement="sheet" onCancel={onClose}>
-      <fieldset className="flex flex-col gap-1">
-        <legend className="sr-only">How to add it</legend>
-        {(['existing', 'new'] as const).map((value) => (
-          <label
-            key={value}
-            className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-1 text-fg"
-          >
-            <input
-              type="radio"
-              name={`${id}-mode`}
-              value={value}
-              checked={mode === value}
-              onChange={() => {
-                setMode(value);
-                setFailure(null);
-              }}
-              className="size-5 accent-primary"
-            />
-            {value === 'existing' ? ADD_FIELD_MESSAGES.useExisting : ADD_FIELD_MESSAGES.createNew}
-          </label>
-        ))}
-      </fieldset>
+    <Dialog
+      open={open}
+      title={creatable ? ADD_FIELD_MESSAGES.title : ADD_FIELD_MESSAGES.titleExisting}
+      placement="sheet"
+      onCancel={onClose}
+    >
+      {/* Off (D-135): no choice to make, only the existing fields. */}
+      {creatable ? (
+        <fieldset className="flex flex-col gap-1">
+          <legend className="sr-only">How to add it</legend>
+          {(['existing', 'new'] as const).map((value) => (
+            <label
+              key={value}
+              className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-1 text-fg"
+            >
+              <input
+                type="radio"
+                name={`${id}-mode`}
+                value={value}
+                checked={mode === value}
+                onChange={() => {
+                  setMode(value);
+                  setFailure(null);
+                }}
+                className="size-5 accent-primary"
+              />
+              {value === 'existing' ? ADD_FIELD_MESSAGES.useExisting : ADD_FIELD_MESSAGES.createNew}
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
 
-      {mode === 'existing' ? (
+      {mode === 'existing' || !creatable ? (
         addable.length === 0 ? (
           <p className="text-fg-muted">{ADD_FIELD_MESSAGES.noneToUse}</p>
         ) : (

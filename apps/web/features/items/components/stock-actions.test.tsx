@@ -519,6 +519,34 @@ describe('the order arriving (FR-PUR-04; D-125 §10, D-128)', () => {
   };
   const save = () => dialog().getByRole<HTMLButtonElement>('button', { name: /^Save/ });
 
+  it('"Receive deliveries" off (D-135 §6.3): never asks; says to tell a manager; Update still saves', async () => {
+    state.readReport.mockResolvedValue(order());
+    await opened({ ...onOrder, canReceive: false });
+    expect(
+      dialog().getByText(
+        'This item is on order. If this is the delivery, tell a manager so they can receive it and close the order.',
+      ),
+    ).toBeTruthy();
+    type(quantity(), '15');
+    expect(dialog().queryByRole('group', { name: 'Is this the order arriving?' })).toBeNull();
+    expect(save().disabled).toBe(false);
+    // The order isn't even read: nothing to ask about.
+    expect(state.readReport).not.toHaveBeenCalled();
+  });
+
+  it('"Receive deliveries" on (the default): no note, and the question as before', async () => {
+    state.readReport.mockResolvedValue(order());
+    await opened({ ...onOrder, canReceive: true });
+    expect(dialog().queryByText(/tell a manager so they can receive it/)).toBeNull();
+    type(quantity(), '15');
+    expect(dialog().getByRole('group', { name: 'Is this the order arriving?' })).toBeTruthy();
+  });
+
+  it('an item not on order: no note whatever the switch', async () => {
+    await opened({ ...ITEM, canReceive: false });
+    expect(dialog().queryByText(/tell a manager so they can receive it/)).toBeNull();
+  });
+
   it('an increase on an item on order asks, with neither answer selected, and Save stays off', async () => {
     state.readReport.mockResolvedValue(order());
     await opened();

@@ -26,8 +26,13 @@ const state = vi.hoisted(() => {
     requests: [] as unknown[],
     names,
     archive: vi.fn<(companyId: string, id: string) => Promise<unknown>>(),
+    /** The live company switches (D-135); undefined is the defaults. */
+    switches: undefined as Record<string, boolean> | undefined,
   };
 });
+vi.mock('../../company/queries/use-company-name', () => ({
+  useCompanyHeader: () => ({ name: null, timeZone: null, switches: state.switches }),
+}));
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => state.search,
@@ -151,6 +156,7 @@ const renderView = (role: 'manager' | 'employee' = 'manager', ent = entitlement(
 const lastUrl = () => String(state.replace.mock.calls.at(-1)?.[0]);
 
 beforeEach(() => {
+  state.switches = undefined;
   state.search = new URLSearchParams({ company: C });
   state.names = {
     category: { [CAT]: { name: 'Ink', status: 'active' } },
@@ -575,5 +581,73 @@ describe('states', () => {
       ITEMS_MESSAGES.readOnly,
     );
     await expectNoAxeViolations(container);
+  });
+});
+
+describe('"Add items" for employees (D-135)', () => {
+  const OFF = {
+    addItems: false,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: true,
+    receiveDeliveries: true,
+  };
+  const addLinks = () => screen.queryAllByRole('link', { name: 'Add item' });
+  const menuFor = async (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: `More actions for ${name}` }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    return screen.getAllByRole('menuitem').map((m) => m.textContent);
+  };
+
+  it("off: no Add item (header and the phone's +) and no Duplicate for an employee", async () => {
+    state.switches = OFF;
+    renderView('employee');
+    expect(addLinks()).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Add item' })).toBeNull();
+    expect(await menuFor('Item 1')).toEqual(['Report low stock']);
+  });
+
+  it('off: a manager is never limited', async () => {
+    state.switches = OFF;
+    renderView('manager');
+    expect(addLinks()).toHaveLength(2);
+    expect(await menuFor('Item 1')).toContain('Duplicate');
+  });
+
+  it('on (the default): the employee has Add item and Duplicate', async () => {
+    renderView('employee');
+    expect(addLinks()).toHaveLength(2);
+    expect(await menuFor('Item 1')).toContain('Duplicate');
+  });
+
+  it('live: turning it off hides Add item without a reload', () => {
+    const view = renderView('employee');
+    expect(addLinks()).toHaveLength(2);
+    state.switches = OFF;
+    view.again();
+    expect(addLinks()).toEqual([]);
+  });
+
+  it('read-only wins: Add item is shown off with the reason, even with the switch off', () => {
+    state.switches = OFF;
+    renderView('employee', entitlement('read_only'));
+    const button = screen.getByRole('button', { name: 'Add item' });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('an empty list tells the employee to ask a manager; never a manager, never with the switch on', () => {
+    state.list = ready([]);
+    state.switches = OFF;
+    const employee = renderView('employee');
+    expect(screen.getByText('Ask a manager to add items.')).toBeTruthy();
+    employee.unmount();
+    renderView('manager');
+    expect(screen.queryByText('Ask a manager to add items.')).toBeNull();
+    cleanup();
+    state.switches = undefined;
+    renderView('employee');
+    expect(screen.queryByText('Ask a manager to add items.')).toBeNull();
   });
 });

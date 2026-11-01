@@ -3,11 +3,9 @@
 import {
   companyDocSchema,
   customFieldDocSchema,
-  employeeSwitches,
   itemDocSchema,
   MAX_CUSTOM_FIELDS,
   type CompanyId,
-  type EmployeeSwitches,
   type FieldWithId,
   type ItemDoc,
   type Unit,
@@ -24,8 +22,6 @@ export type FormData =
   | {
       state: 'ready';
       units: Unit[];
-      /** What the company lets employees do (D-135), over the defaults. */
-      switches: EmployeeSwitches;
       /** Active fields, in form order: the ones the form shows (D-074). */
       fields: FieldWithId[];
       /** Editing: the stored item. */
@@ -62,7 +58,6 @@ export function useItemFormData(companyId: CompanyId, itemId?: string | null) {
           setData({ state: 'error' });
           return;
         }
-        const switches = employeeSwitches(parsed.data.settings);
         const fields = fieldDocs.docs
           .flatMap((d) => {
             const field = customFieldDocSchema.safeParse(d.data());
@@ -72,7 +67,7 @@ export function useItemFormData(companyId: CompanyId, itemId?: string | null) {
           })
           .sort(byOrder);
         if (itemDoc === null) {
-          setData({ state: 'ready', units: parsed.data.settings.units, switches, fields });
+          setData({ state: 'ready', units: parsed.data.settings.units, fields });
           return;
         }
         const item = itemDocSchema.safeParse(itemDoc.data());
@@ -83,7 +78,6 @@ export function useItemFormData(companyId: CompanyId, itemId?: string | null) {
         setData({
           state: 'ready',
           units: parsed.data.settings.units,
-          switches,
           fields,
           item: item.data,
         });

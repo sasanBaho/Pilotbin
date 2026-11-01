@@ -116,7 +116,8 @@ export function ReportedRow({
 
 /**
  * An order: the item, Ordered or Overdue with its date, the supplier, what has arrived, who
- * ordered it; Receive delivery for every member, and for managers a "⋯" with Change arrival date
+ * ordered it; Receive delivery for managers, and for employees while "Receive deliveries" is on
+ * (D-135; the tab says who does it otherwise), and for managers a "⋯" with Change arrival date
  * and Cancel order. Off, with why, in a read-only company.
  */
 export function OnOrderRow({
@@ -125,6 +126,7 @@ export function OnOrderRow({
   timeZone,
   isManager,
   readOnly,
+  canReceive = true,
   onReceive,
   onArrival,
   onCancel,
@@ -135,6 +137,8 @@ export function OnOrderRow({
   isManager: boolean;
   /** Why the actions are off, or null when they are on. */
   readOnly: string | null;
+  /** This member may receive deliveries (D-135). */
+  canReceive?: boolean;
   onReceive: () => void;
   onArrival: () => void;
   onCancel: () => void;
@@ -177,15 +181,18 @@ export function OnOrderRow({
         )}
       </Lines>
       <div className="flex items-center gap-2">
-        <Button
-          variant="secondary"
-          className="sm:w-auto"
-          disabled={readOnly !== null}
-          aria-label={`${ORDER_MESSAGES.receive}: ${r.itemName}`}
-          onClick={onReceive}
-        >
-          {ORDER_MESSAGES.receive}
-        </Button>
+        {/* Read-only shows it off with why (D-135 §6.1); a switch that's off hides it. */}
+        {canReceive || readOnly !== null ? (
+          <Button
+            variant="secondary"
+            className="sm:w-auto"
+            disabled={readOnly !== null}
+            aria-label={`${ORDER_MESSAGES.receive}: ${r.itemName}`}
+            onClick={onReceive}
+          >
+            {ORDER_MESSAGES.receive}
+          </Button>
+        ) : null}
         {isManager ? <MenuButton label={`More actions for ${r.itemName}`} actions={more} /> : null}
       </div>
     </li>

@@ -24,8 +24,10 @@ vi.mock('../../auth/auth-provider', () => ({
   useAuth: () => ({ status: 'signed_in', user: { uid: 'bobUid' }, emailVerified: true }),
 }));
 // The company's time zone comes from the shell's listener on the company document.
+/** The live company switches (D-135); undefined is the defaults. */
+const header = vi.hoisted(() => ({ switches: undefined as Record<string, boolean> | undefined }));
 vi.mock('../../company/queries/use-company-name', () => ({
-  useCompanyHeader: () => ({ name: 'Harbour Lights', timeZone: 'UTC' }),
+  useCompanyHeader: () => ({ name: 'Harbour Lights', timeZone: 'UTC', switches: header.switches }),
 }));
 
 import { CARD_MESSAGES } from './dashboard-card';
@@ -215,6 +217,31 @@ describe('the overview card: stock counts (FR-DASH-01, D-116, D-127)', () => {
     await settle();
     expect(screen.queryByText(DASHBOARD_MESSAGES.noItems)).toBeNull();
     expect(screen.queryByRole('link', { name: 'Add item' })).toBeNull();
+  });
+
+  it('"Add items" off (D-135): no Add item anywhere for an employee, and the empty state says who adds them', async () => {
+    api.countItems.mockResolvedValue(0);
+    header.switches = {
+      addItems: false,
+      editItems: false,
+      setStockLevels: true,
+      addCustomFields: true,
+      receiveDeliveries: true,
+    };
+    try {
+      renderView('employee');
+      await settle();
+      expect(screen.getByText(DASHBOARD_MESSAGES.noItems)).toBeTruthy();
+      expect(screen.getByText('Ask a manager to add items.')).toBeTruthy();
+      expect(screen.queryAllByRole('link', { name: 'Add item' })).toEqual([]);
+      cleanup();
+      renderView('manager');
+      await settle();
+      expect(screen.getAllByRole('link', { name: 'Add item' })).toHaveLength(3);
+      expect(screen.queryByText('Ask a manager to add items.')).toBeNull();
+    } finally {
+      header.switches = undefined;
+    }
   });
 
   it('"Add item" in the header, as on Items (D-119): the same button, off with why when read-only', async () => {

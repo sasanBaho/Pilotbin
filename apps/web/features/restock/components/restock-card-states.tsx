@@ -10,6 +10,7 @@ import { useId } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { formatDateTime } from '../../../lib/format/dates';
+import { EMPLOYEE_SWITCH_MESSAGES } from '../../company/employee-access';
 import { arrivalLabel, followUpBlock, ORDER_MESSAGES, RESTOCK_MESSAGES } from '../restock-messages';
 
 /**
@@ -160,7 +161,8 @@ export function Reported({
 
 /**
  * Ordered or overdue: the date ("Was due …" once overdue, from `overdueFrom`), the supplier, the
- * quantities and who ordered it; Receive delivery for every member; Change arrival date and
+ * quantities and who ordered it; Receive delivery for managers, and for employees while "Receive
+ * deliveries" is on (D-135; otherwise a line says a manager does it); Change arrival date and
  * Cancel order for managers. Off, with why, in a read-only company.
  */
 export function Ordered({
@@ -169,6 +171,7 @@ export function Ordered({
   timeZone,
   isManager,
   canWrite,
+  canReceive,
   off,
   onReceive,
   onArrival,
@@ -180,6 +183,8 @@ export function Ordered({
   timeZone: string | null;
   isManager: boolean;
   canWrite: boolean;
+  /** This member may receive deliveries (D-135). */
+  canReceive: boolean;
   off: string | undefined;
   onReceive: () => void;
   onArrival: () => void;
@@ -218,15 +223,21 @@ export function Ordered({
           </p>
         )}
       </div>
+      {/* Read-only shows it off with why (D-135 §6.1); a switch that's off hides it. */}
+      {canReceive || !canWrite ? null : (
+        <p className="text-fg-muted">{EMPLOYEE_SWITCH_MESSAGES.managerReceives}</p>
+      )}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <Button
-          className="sm:w-auto"
-          disabled={!canWrite}
-          aria-describedby={off}
-          onClick={onReceive}
-        >
-          {ORDER_MESSAGES.receive}
-        </Button>
+        {canReceive || !canWrite ? (
+          <Button
+            className="sm:w-auto"
+            disabled={!canWrite}
+            aria-describedby={off}
+            onClick={onReceive}
+          >
+            {ORDER_MESSAGES.receive}
+          </Button>
+        ) : null}
         {isManager ? (
           <>
             <Button

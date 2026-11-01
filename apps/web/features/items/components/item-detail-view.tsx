@@ -13,6 +13,7 @@ import { MenuButton } from '../../../components/ui/menu-button';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
+import { canDo } from '../../company/employee-access';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { memberRequestsApi } from '../../confirm/api/member-requests';
 import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
@@ -118,6 +119,14 @@ export function ItemDetailView() {
 
   const ready = loaded.state === 'ready' ? loaded.item : null;
   const managerActions = isManager && writesAllowed(entitlement) && ready !== null;
+  // The company's live switches (D-135): an employee gets Edit with "Edit item details" on (and
+  // nothing else of the managers' set), and Receive delivery with "Receive deliveries" on.
+  const employeeEdit =
+    !isManager &&
+    canDo(role, 'edit_item_details', header.switches) &&
+    writesAllowed(entitlement) &&
+    ready?.status === 'active';
+  const canReceive = canDo(role, 'receive_items', header.switches);
   const pill =
     'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-border-strong bg-surface px-3 font-bold text-fg hover:bg-surface-sunken lg:px-4';
 
@@ -194,6 +203,11 @@ export function ItemDetailView() {
               </Button>
             )}
           </div>
+        ) : employeeEdit ? (
+          <Link href={companyHref(companyId, 'editItem', { item: id ?? '' })} className={pill}>
+            <Icon icon={Pencil} className="size-4" strokeWidth={2.2} />
+            <span className="sr-only lg:not-sr-only">Edit</span>
+          </Link>
         ) : null}
       </div>
       {loaded.state === 'loading' ? (
@@ -246,6 +260,7 @@ export function ItemDetailView() {
                       loaded.item.procurement.state === 'ordered'
                         ? loaded.item.procurement.requestId
                         : undefined,
+                    canReceive,
                   }}
                   layout={(update, status, confirmRow) => (
                     <StockCard
@@ -332,6 +347,7 @@ export function ItemDetailView() {
                 uid={uid}
                 isManager={isManager}
                 canWrite={writesAllowed(entitlement)}
+                canReceive={canReceive}
                 readOnlyText={readOnly('restock')}
                 timeZone={header.timeZone}
                 followUp={header.followUp ?? null}

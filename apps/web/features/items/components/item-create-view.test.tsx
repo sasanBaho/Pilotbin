@@ -14,6 +14,12 @@ const ts = { toMillis: () => 0, seconds: 0, nanoseconds: 0 };
 
 const state = vi.hoisted(() => ({
   data: { state: 'loading' },
+  /** The live company header (D-135): its `switches`, or none (the defaults). */
+  header: {
+    name: null,
+    timeZone: null,
+    switches: undefined as Record<string, boolean> | undefined,
+  },
   replace: vi.fn(),
   createItem: vi.fn(),
   createEntry: vi.fn(),
@@ -26,6 +32,9 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('../queries/use-item-form-data', () => ({
   useItemFormData: () => ({ data: state.data, reload: vi.fn() }),
+}));
+vi.mock('../../company/queries/use-company-name', () => ({
+  useCompanyHeader: () => state.header,
 }));
 vi.mock('../queries/reference-names', () => ({
   useReferenceNames: () => ({
@@ -48,13 +57,6 @@ import { CREATE_MESSAGES, ItemCreateView } from './item-create-view';
 
 const ready = (fields: Array<{ id: string; field: Partial<CustomFieldDoc> }> = []) => ({
   state: 'ready',
-  switches: {
-    addItems: true,
-    editItems: false,
-    setStockLevels: true,
-    addCustomFields: true,
-    receiveDeliveries: true,
-  },
   units: [
     { label: 'each', precision: 0 },
     { label: 'kg', precision: 3 },
@@ -84,14 +86,22 @@ const entitlement = (accessMode: 'full' | 'read_only'): EntitlementState => ({
     showTrialBanner: false,
   } satisfies GetEntitlementResult,
 });
+const DEFAULTS = {
+  addItems: true,
+  editItems: false,
+  setStockLevels: true,
+  addCustomFields: true,
+  receiveDeliveries: true,
+};
+const tree = (role: 'manager' | 'employee' = 'manager', ent = entitlement('full')) => (
+  <CompanyContext value={{ companyId: C, role }}>
+    <EntitlementContext value={{ entitlement: ent, refresh: vi.fn() }}>
+      <ItemCreateView />
+    </EntitlementContext>
+  </CompanyContext>
+);
 const renderView = (role: 'manager' | 'employee' = 'manager', ent = entitlement('full')) =>
-  render(
-    <CompanyContext value={{ companyId: C, role }}>
-      <EntitlementContext value={{ entitlement: ent, refresh: vi.fn() }}>
-        <ItemCreateView />
-      </EntitlementContext>
-    </CompanyContext>,
-  );
+  render(tree(role, ent));
 const type = (label: RegExp | string, value: string) => {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 };
@@ -103,6 +113,7 @@ const save = async () => {
 };
 
 beforeEach(() => {
+  state.header = { name: null, timeZone: null, switches: undefined };
   state.data = ready([{ id: FIELD, field: { label: 'Width', type: 'number', required: true } }]);
   state.replace.mockReset();
   state.createItem.mockReset();
@@ -137,20 +148,60 @@ describe('who sees what', () => {
   });
 
   it('the company switches decide for an employee, never for a manager (D-135)', () => {
-    const base = ready();
-    const data = {
-      ...base,
-      switches: { ...base.switches, setStockLevels: false, addCustomFields: false },
+    state.header = {
+      ...state.header,
+      switches: { ...DEFAULTS, setStockLevels: false, addCustomFields: false },
     };
-    state.data = data;
     const employee = renderView('employee');
     expect(screen.queryByLabelText(/^Minimum/)).toBeNull();
     expect(screen.queryByLabelText(/^Reorder up to/)).toBeNull();
+    // No field to create, and no existing "some" field to add: no button at all.
     expect(screen.queryByRole('button', { name: 'Add custom field' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Use an existing field' })).toBeNull();
     employee.unmount();
     renderView('manager');
     expect(screen.getByLabelText(/^Minimum/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add custom field' })).toBeTruthy();
+  });
+
+  it('live: a manager turning "Set low-stock levels" back on shows the fields without a reload', () => {
+    state.header = { ...state.header, switches: { ...DEFAULTS, setStockLevels: false } };
+    const view = renderView('employee');
+    expect(screen.queryByLabelText(/^Minimum/)).toBeNull();
+    state.header = { ...state.header, switches: { ...DEFAULTS, setStockLevels: true } };
+    view.rerender(tree('employee'));
+    expect(screen.getByLabelText(/^Minimum/)).toBeTruthy();
+  });
+
+  it('"Add items" off: an employee is told to ask a manager, with no form; a manager is not limited', () => {
+    state.header = { ...state.header, switches: { ...DEFAULTS, addItems: false } };
+    const employee = renderView('employee');
+    expect(screen.getByText('Ask a manager to add items.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add item' })).toBeNull();
+    employee.unmount();
+    renderView('manager');
+    expect(screen.getByRole('button', { name: 'Add item' })).toBeTruthy();
+  });
+
+  it('turned off while the form is filled in: the form stays, and Save says a manager just turned it off', async () => {
+    state.createItem.mockRejectedValue(new Error('PERMISSION_DENIED [403]'));
+    const view = renderView('employee');
+    type('Name', 'Primer');
+    type(/^Width/, '12');
+    state.header = { ...state.header, switches: { ...DEFAULTS, addItems: false } };
+    view.rerender(tree('employee'));
+    expect(screen.getByRole('button', { name: 'Add item' })).toBeTruthy();
+    await save();
+    expect(screen.getByText('A manager has just turned this off for employees.')).toBeTruthy();
+  });
+
+  it('a permission refusal with the switch still on keeps the usual message', async () => {
+    state.createItem.mockRejectedValue(new Error('PERMISSION_DENIED [403]'));
+    renderView('employee');
+    type('Name', 'Primer');
+    type(/^Width/, '12');
+    await save();
+    expect(screen.queryByText('A manager has just turned this off for employees.')).toBeNull();
   });
 
   it('a manager sets the minimum and reorder level', async () => {
@@ -212,7 +263,10 @@ describe('errors', () => {
       'ENTRY_ARCHIVED',
       'A category, supplier or location you picked was archived meanwhile. Pick another.',
     ],
-    ['STOCK_LEVELS_MANAGERS_ONLY', 'Only managers can set a minimum or reorder level.'],
+    [
+      'STOCK_LEVELS_MANAGERS_ONLY',
+      'A manager has turned off setting low-stock levels for employees.',
+    ],
     ['INVALID_INPUT', 'Some details aren’t valid. Check the fields and try again.'],
   ])('%s: a plain message at the top, with focus', async (code, message) => {
     state.createItem.mockRejectedValue(new Error(`${code} [400]`));

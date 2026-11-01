@@ -25,7 +25,7 @@ import {
   type ItemErrors,
 } from '../item-form';
 import type { ReferenceNames } from '../queries/reference-names';
-import { AddFieldPanel } from './add-field-panel';
+import { ADD_FIELD_MESSAGES, AddFieldPanel } from './add-field-panel';
 import { CategoryPicker } from './category-picker';
 import { CustomFieldInput } from './custom-field-input';
 import { AddFieldMenu, RemoveFieldButton } from './removable-fields';
@@ -34,6 +34,8 @@ import { UnitPicker } from './unit-picker';
 export const ITEM_FORM_TEXT = {
   photoHint: 'A clear photo helps everyone find it on the shelf.',
   enough: 'Name and unit are all you need to add it.',
+  /** Under the unit on an employee's Edit (D-135 §3). */
+  unitLocked: 'Only managers change the unit.',
   minimumNote:
     'At or below the minimum, the item shows as low stock. Leave it empty not to track it.',
 } as const;
@@ -93,6 +95,7 @@ export function ItemForm({
   addField,
   removable,
   showPrecision = true,
+  unitLocked = false,
   onEdit,
   onSubmit,
 }: {
@@ -111,11 +114,17 @@ export function ItemForm({
   cancelHref: string;
   /** Add item only: the optional photo, attached after the item is saved (D-094). */
   photo?: ReactNode;
-  /** Managers only: reads a field just created from the form into it (D-115). */
+  /**
+   * The field panel (D-115): reads a field just created from the form into it. `canCreate`
+   * (D-135): creating a field, for managers and employees while "Add custom fields" is on; off, the
+   * button says "Use an existing field" and offers only those, and shows only when there are any.
+   * (The separate "Add field" menu, for optional fields taken off Add item, is unchanged.)
+   */
   addField?:
     | {
         read: (id: string) => Promise<FieldWithId | null>;
         onEntitlementChange: () => void;
+        canCreate: boolean;
       }
     | undefined;
   /** Add item only (D-119): the hidden fields, and taking one off or putting it back. */
@@ -126,6 +135,11 @@ export function ItemForm({
   };
   /** Decimals: Edit and Duplicate; not a new item (D-119). */
   showPrecision?: boolean;
+  /**
+   * An employee's Edit (D-135 §3): the unit and decimals are shown, not offered; only managers
+   * change them (FR-INV-09).
+   */
+  unitLocked?: boolean;
   onEdit: (patch: Partial<ItemDraft>) => void;
   onSubmit: () => void;
 }) {
@@ -273,15 +287,23 @@ export function ItemForm({
         {/* D-130: one row that fills the width however many fields show; each quantity shows the
             unit inside its box. */}
         <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]">
-          <UnitPicker
-            units={units}
-            value={draft.unit}
-            error={errors.unit}
-            onChange={(unit, precision) => {
-              onEdit({ unit, precision: String(precision) });
-            }}
-          />
-          {showPrecision ? (
+          {unitLocked ? (
+            <div className="flex flex-col gap-1">
+              <p className="font-semibold text-fg">Unit</p>
+              <p className="text-fg">{unitLabel ?? ''}</p>
+              <p className="text-sm text-fg-muted">{ITEM_FORM_TEXT.unitLocked}</p>
+            </div>
+          ) : (
+            <UnitPicker
+              units={units}
+              value={draft.unit}
+              error={errors.unit}
+              onChange={(unit, precision) => {
+                onEdit({ unit, precision: String(precision) });
+              }}
+            />
+          )}
+          {showPrecision && !unitLocked ? (
             <SelectField
               label="Decimals"
               hint="How precisely this item is counted. Changing the unit fills this in."
@@ -428,9 +450,10 @@ export function ItemForm({
             }}
           />
         ) : null}
-        {addField !== undefined ? (
+        {addField !== undefined &&
+        (addField.canCreate || addableFields(fields, listed).length > 0) ? (
           <>
-            {/* The last thing in More details (D-130), managers only. */}
+            {/* The last thing in More details (D-130). */}
             <button
               type="button"
               className="inline-flex min-h-11 items-center gap-2 self-start rounded-full border border-dashed border-control-border bg-surface px-4 font-bold text-fg hover:bg-surface-sunken"
@@ -439,7 +462,7 @@ export function ItemForm({
               }}
             >
               <Icon icon={Plus} className="size-4" strokeWidth={2.6} />
-              Add custom field
+              {addField.canCreate ? ADD_FIELD_MESSAGES.title : ADD_FIELD_MESSAGES.titleExisting}
             </button>
             <AddFieldPanel
               open={panelOpen}
@@ -451,6 +474,7 @@ export function ItemForm({
               }}
               onCreated={addField.read}
               onEntitlementChange={addField.onEntitlementChange}
+              canCreate={addField.canCreate}
               onClose={() => {
                 setPanelOpen(false);
               }}

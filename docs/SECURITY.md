@@ -67,6 +67,14 @@ Numbered so tests and reviews can cite them.
 ### 3.3 Roles (summary; full matrix in PRODUCT_SPEC §2)
 Employee and Manager (per company, explicit membership docs); no other product roles. Last-manager protection enforced inside the transaction that changes membership.
 
+**Employee switches (D-135):** on top of the role, a company's managers turn five employee powers on or off for every employee at once (`settings.employees` on the company document; see PRODUCT_SPEC §2).
+- **The role still comes only from the membership document.** Switches never name a person and never change a role.
+- **Never switchable:** a frozen list of manager-only capabilities (`NEVER_SWITCHABLE`, `packages/shared/src/permissions/matrix.ts`) can never be given a switch.
+- **One check:** a single resolver (`resolveCapability`) decides every switchable action. `hasCapability` refuses switchable capabilities at compile time.
+- **Where it runs:** the entitlement step applies the switch from the company document it already reads. Every write transaction re-checks membership, switch and access mode together (`reverifyAccessInTransaction`).
+- **What a refusal looks like:** a switch that's off is the same `PERMISSION_DENIED` as any role denial; the reason is logged only.
+- **What doesn't change:** the rules (writes stay callable-only), and the reads (no extra).
+
 ---
 
 ## 4. Company isolation

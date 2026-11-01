@@ -42,6 +42,11 @@ const state = vi.hoisted(() => ({
   replace: vi.fn(),
   createItem: vi.fn(),
   createCustomField: vi.fn(),
+  /** The live company switches (D-135); undefined is the defaults. */
+  switches: undefined as Record<string, boolean> | undefined,
+}));
+vi.mock('../../company/queries/use-company-name', () => ({
+  useCompanyHeader: () => ({ name: null, timeZone: null, switches: state.switches }),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -53,13 +58,6 @@ vi.mock('../queries/use-item-form-data', () => ({
   useItemFormData: () => {
     const [data, setData] = useState<FormData>({
       state: 'ready',
-      switches: {
-        addItems: true,
-        editItems: false,
-        setStockLevels: true,
-        addCustomFields: true,
-        receiveDeliveries: true,
-      },
       units: [{ label: 'each', precision: 0 }],
       fields: state.fields,
     });
@@ -125,6 +123,7 @@ const settle = async (fire: () => void) => {
 };
 
 beforeEach(() => {
+  state.switches = undefined;
   state.fields = [COLOUR, LEGACY, VOLTAGE, WATTS];
   state.created = null;
   state.read.mockReset();
@@ -368,5 +367,67 @@ describe('a value only in the draft (a copy, D-098)', () => {
     expect(labels()).toEqual(['SKU', 'Order link', 'Description', 'Colour', 'Voltage']);
     fireEvent.change(screen.getByLabelText(/^Voltage/), { target: { value: '' } });
     expect(labels()).toContain('Voltage');
+  });
+});
+
+describe('"Add custom fields" off for employees (D-135)', () => {
+  const OFF = {
+    addItems: true,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: false,
+    receiveDeliveries: true,
+  };
+
+  it('the button says "Use an existing field" and the panel offers only those; no creating', async () => {
+    state.switches = OFF;
+    renderView('employee');
+    expect(screen.queryByRole('button', { name: 'Add custom field' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Use an existing field' }));
+    const panel = within(screen.getByRole('dialog', { name: 'Use an existing field' }));
+    expect(panel.queryByRole('radio')).toBeNull();
+    expect(panel.queryByText(ADD_FIELD_MESSAGES.createNew)).toBeNull();
+    expect(panel.queryByLabelText('Name')).toBeNull();
+    await settle(() => {
+      fireEvent.click(panel.getByRole('button', { name: /Voltage/ }));
+    });
+    expect(labels()).toContain('Voltage');
+  });
+
+  it('nothing left to use: no button at all', () => {
+    state.switches = OFF;
+    state.fields = [COLOUR, LEGACY];
+    renderView('employee');
+    expect(screen.queryByRole('button', { name: 'Use an existing field' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add custom field' })).toBeNull();
+  });
+
+  it('a manager still creates fields', () => {
+    state.switches = OFF;
+    renderView('manager');
+    expect(screen.getByRole('button', { name: 'Add custom field' })).toBeTruthy();
+  });
+
+  it('turned off while creating: the create says a manager just turned it off', async () => {
+    state.createCustomField.mockRejectedValue(new Error('PERMISSION_DENIED [403]'));
+    const view = renderView('employee');
+    const panel = openPanel();
+    fireEvent.click(panel.getByRole('radio', { name: ADD_FIELD_MESSAGES.createNew }));
+    fireEvent.change(panel.getByLabelText('Name'), { target: { value: 'Batch' } });
+    state.switches = OFF;
+    view.rerender(
+      <CompanyContext value={{ companyId: C, role: 'employee' }}>
+        <EntitlementContext value={{ entitlement, refresh: vi.fn() }}>
+          <ItemCreateView />
+        </EntitlementContext>
+      </CompanyContext>,
+    );
+    // The open panel keeps its create form until Save (§8.2).
+    await settle(() => {
+      fireEvent.submit(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Create field' }),
+      );
+    });
+    expect(screen.getByText('A manager has just turned this off for employees.')).toBeTruthy();
   });
 });

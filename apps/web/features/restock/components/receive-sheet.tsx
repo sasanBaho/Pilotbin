@@ -12,6 +12,7 @@ import { adjustStock } from '../../items/api/items-client';
 import { adjustMessage, NOTE_HINT, NOTE_MAX, noteCounter } from '../../items/stock-adjust';
 import { changesEntitlement } from '../../members/member-errors';
 import { restockApi } from '../api/restock-client';
+import { turnedOffMeanwhile, useLatest } from '../../company/employee-access';
 import {
   defaultComplete,
   isLastReceipt,
@@ -48,14 +49,20 @@ export function ReceiveSheet({
   companyId,
   target,
   timeZone,
+  canReceive = true,
   onClose,
+  onTurnedOff,
   onDone,
   onEntitlementChange,
 }: {
   companyId: CompanyId;
   target: ReceiveTarget | null;
   timeZone: string | null;
+  /** This member may receive deliveries (D-135), live. */
+  canReceive?: boolean;
   onClose: () => void;
+  /** Refused because a manager turned "Receive deliveries" off meanwhile (D-135 §5.3). */
+  onTurnedOff?: () => void;
   onDone: (target: ReceiveTarget, received: Received) => void;
   onEntitlementChange: () => void;
 }) {
@@ -71,6 +78,7 @@ export function ReceiveSheet({
   const requestId = useRef(newRequestId());
   const inFlight = useRef(false);
   const failureRef = useRef<HTMLDivElement>(null);
+  const allowed = useLatest(canReceive);
 
   const [openedFor, setOpenedFor] = useState<ReceiveTarget | null>(null);
   if (target !== openedFor) {
@@ -135,7 +143,9 @@ export function ReceiveSheet({
       });
     } catch (caught) {
       if (changesEntitlement(caught)) onEntitlementChange();
-      if (callableErrorCode(caught) === 'REQUEST_NOT_ORDERED' && checked.quantity > 0) {
+      if (onTurnedOff !== undefined && turnedOffMeanwhile(caught, allowed.current)) {
+        onTurnedOff();
+      } else if (callableErrorCode(caught) === 'REQUEST_NOT_ORDERED' && checked.quantity > 0) {
         setGone(checked.quantity);
       } else {
         setFailure(restockErrorText(caught, target.name, timeZone));

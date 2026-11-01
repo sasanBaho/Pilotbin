@@ -76,6 +76,7 @@ export function rowActions({
   active,
   isManager,
   canWrite,
+  canAdd = true,
   onAsk,
   onDelete,
   readOnly,
@@ -86,6 +87,8 @@ export function rowActions({
   active: boolean;
   isManager: boolean;
   canWrite: boolean;
+  /** Duplicate is an add (D-135): managers, and employees while "Add items" is on. */
+  canAdd?: boolean;
   onAsk: () => void;
   onDelete: () => void;
   /** Report low stock or Follow up (D-126), for every member; null when none applies. */
@@ -104,7 +107,7 @@ export function rowActions({
     );
   }
   if (restock !== null) actions.push(restock);
-  if (active && canWrite) {
+  if (active && canWrite && canAdd) {
     actions.push({ label: 'Duplicate', href: companyHref(companyId, 'newItem', { from: id }) });
   }
   if (isManager && active) {
@@ -123,6 +126,7 @@ export function ItemRow({
   names,
   isManager,
   canWrite,
+  canAdd,
   onAsk,
   onDelete,
   onReport,
@@ -135,6 +139,8 @@ export function ItemRow({
   isManager: boolean;
   /** The company can write (D-068): Duplicate, and Ask to confirm on. */
   canWrite: boolean;
+  /** This member may add items (D-135): Duplicate shows only then. */
+  canAdd: boolean;
   /** Ask to confirm about this item (managers, D-111). */
   onAsk: (item: { id: string; name: string }) => void;
   /** Delete (archive) this item, after a confirmation (managers, D-119). */
@@ -156,6 +162,7 @@ export function ItemRow({
     active: item.status === 'active',
     isManager,
     canWrite,
+    canAdd,
     onAsk: () => {
       onAsk({ id, name: item.name });
     },
