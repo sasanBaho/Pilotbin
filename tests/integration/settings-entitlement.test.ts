@@ -1,6 +1,6 @@
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { companyDocSchema } from '@pilotbin/shared';
-import { collection, doc, getDoc, getDocs, setDoc, Timestamp } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -162,6 +162,99 @@ describe('updateCompanySettings (D-067, D-070)', () => {
     expect(await settings({ allowNegativeStock: true }, 1, actors.bob)).toEqual(
       failure(403, 'PERMISSION_DENIED', 'PERMISSION_DENIED'),
     );
+  });
+});
+
+describe('what employees can do (D-135, slice 2)', () => {
+  const ALL = {
+    addItems: true,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: true,
+    receiveDeliveries: true,
+  };
+  const addItemAs = (user: typeof actors.bob) =>
+    call(
+      'createItem',
+      {
+        companyId: COMPANY_A,
+        requestId: crypto.randomUUID(),
+        item: {
+          name: `Switch probe ${crypto.randomUUID().slice(0, 8)}`,
+          categoryId: null,
+          supplierId: null,
+          locationId: null,
+          unit: { label: 'each' },
+          precision: 0,
+          quantity: 1,
+          minQuantity: null,
+          custom: {},
+        },
+      },
+      user.idToken,
+    );
+
+  it('nothing stored reads as the defaults: saving them changes nothing and writes nothing', async () => {
+    expect((await company()).settings.employees).toBeUndefined();
+    expect(await settings({ employees: ALL })).toEqual({
+      status: 200,
+      body: { result: { version: 1, changed: false } },
+    });
+    expect(await audit()).toEqual([]);
+  });
+
+  it('a manager turns "Add items" off: all five stored, audited, and the employee is refused at once', async () => {
+    expect((await addItemAs(actors.bob)).status).toBe(200);
+    expect(await settings({ employees: { ...ALL, addItems: false } })).toEqual({
+      status: 200,
+      body: { result: { version: 2, changed: true } },
+    });
+    expect((await company()).settings.employees).toEqual({ ...ALL, addItems: false });
+    expect((await audit()).filter((e) => e['action'] === 'company.settings_updated')).toEqual([
+      expect.objectContaining({
+        action: 'company.settings_updated',
+        actorUid: actors.alice.uid,
+        metadata: { changedFields: 'employees', employees_addItems: 'off' },
+      }),
+    ]);
+    expect(await addItemAs(actors.bob)).toEqual(
+      failure(403, 'PERMISSION_DENIED', 'PERMISSION_DENIED'),
+    );
+    // A manager is never limited by a switch.
+    expect((await addItemAs(actors.alice)).status).toBe(200);
+    // On again: the employee adds items again.
+    expect(await settings({ employees: ALL }, 2)).toMatchObject({ status: 200 });
+    expect((await addItemAs(actors.bob)).status).toBe(200);
+  });
+
+  it('an employee cannot save the switches', async () => {
+    expect(await settings({ employees: { ...ALL, editItems: true } }, 1, actors.bob)).toEqual(
+      failure(403, 'PERMISSION_DENIED', 'PERMISSION_DENIED'),
+    );
+    expect((await company()).settings.employees).toBeUndefined();
+  });
+
+  it('a stale version is refused', async () => {
+    expect(await settings({ employees: { ...ALL, editItems: true } }, 9)).toMatchObject({
+      body: { error: { message: 'STALE_VERSION' } },
+    });
+    expect((await company()).settings.employees).toBeUndefined();
+  });
+
+  it('a partial or unknown switch is INVALID_INPUT', async () => {
+    expect(await settings({ employees: { editItems: true } })).toEqual(INVALID);
+    expect(await settings({ employees: { ...ALL, manageMembers: true } })).toEqual(INVALID);
+    expect((await company()).version).toBe(1);
+  });
+
+  it('read-only (deactivated): refused, nothing written', async () => {
+    await asAdmin(env, (db) =>
+      updateDoc(doc(db, `companies/${COMPANY_A}`), { status: 'deactivated' }),
+    );
+    expect(await settings({ employees: { ...ALL, editItems: true } })).toEqual(
+      failure(400, 'FAILED_PRECONDITION', 'ENTITLEMENT_READ_ONLY'),
+    );
+    expect((await company()).settings.employees).toBeUndefined();
   });
 });
 

@@ -129,6 +129,28 @@ describe('the stored company shape after D-070 (no tolerant read)', () => {
 describe('updateCompanySettings input (D-067)', () => {
   const input = (changes: unknown) => ({ companyId: COMPANY_ID, expectedVersion: 1, changes });
 
+  it('what employees can do (D-135): all five switches, booleans, nothing else', () => {
+    const all = {
+      addItems: true,
+      editItems: false,
+      setStockLevels: true,
+      addCustomFields: true,
+      receiveDeliveries: true,
+    };
+    expect(updateCompanySettingsInputSchema.safeParse(input({ employees: all })).success).toBe(
+      true,
+    );
+    const bad = [
+      { editItems: true },
+      { ...all, editItems: 'yes' },
+      { ...all, archiveItems: true },
+      { ...all, manageMembers: true },
+    ];
+    for (const employees of bad) {
+      expect(updateCompanySettingsInputSchema.safeParse(input({ employees })).success).toBe(false);
+    }
+  });
+
   it('accepts allowNegativeStock and followUp in whole days (D-070)', () => {
     expect(
       updateCompanySettingsInputSchema.safeParse(

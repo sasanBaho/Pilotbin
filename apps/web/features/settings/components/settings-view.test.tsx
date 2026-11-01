@@ -139,6 +139,8 @@ describe('who sees the settings', () => {
       'profile-heading',
       'stock-heading',
       'follow-up-heading',
+      // What employees can do (D-135).
+      'employees-heading',
       // Deactivate the company (D-120), last.
       'settings-lifecycle',
     ]);
@@ -175,7 +177,7 @@ describe('read-only company', () => {
     for (const field of [
       ...screen.getAllByRole('textbox'),
       ...screen.getAllByRole('combobox'),
-      screen.getByRole('switch'),
+      within(section('Stock')).getByRole('switch'),
     ]) {
       expect(isDisabled(field)).toBe(true);
     }
@@ -195,12 +197,12 @@ describe('read-only company', () => {
 describe('turning read-only while editing', () => {
   it('an edit made before the company turned read-only is never sent', () => {
     const { rerender } = render(tree('manager', entitlement('full')));
-    fireEvent.click(screen.getByRole('switch'));
-    expect(isChecked(screen.getByRole('switch'))).toBe(true);
+    fireEvent.click(within(section('Stock')).getByRole('switch'));
+    expect(isChecked(within(section('Stock')).getByRole('switch'))).toBe(true);
     rerender(tree('manager', entitlement('read_only')));
     expect(within(section('Stock')).queryByRole('button', { name: 'Save' })).toBeNull();
     // Submitting anyway (e.g. Enter in a field) sends nothing.
-    fireEvent.submit(screen.getByRole('switch').closest('form') as HTMLElement);
+    fireEvent.submit(within(section('Stock')).getByRole('switch').closest('form') as HTMLElement);
     expect(state.api.updateCompanySettings).not.toHaveBeenCalled();
   });
 });
@@ -246,7 +248,7 @@ describe('saving and versions', () => {
     state.api.readCompanyFromServer.mockResolvedValue(company(4, { name: 'Elsewhere' }));
     state.api.updateCompanySettings.mockResolvedValueOnce({ version: 5, changed: true });
     const { live } = renderView();
-    fireEvent.click(screen.getByRole('switch'));
+    fireEvent.click(within(section('Stock')).getByRole('switch'));
     live(company(4, { name: 'Elsewhere' }));
     fireEvent.click(saveIn('Stock'));
     await waitFor(() => {
@@ -323,8 +325,8 @@ describe('saving and versions', () => {
       }),
     );
     renderView();
-    fireEvent.click(screen.getByRole('switch'));
-    const form = screen.getByRole('switch').closest('form') as HTMLElement;
+    fireEvent.click(within(section('Stock')).getByRole('switch'));
+    const form = within(section('Stock')).getByRole('switch').closest('form') as HTMLElement;
     fireEvent.submit(form);
     fireEvent.submit(form);
     expect(isDisabled(within(section('Stock')).getByRole('button', { name: 'Saving…' }))).toBe(
@@ -345,7 +347,7 @@ describe('saving and versions', () => {
   ])('%s: a message (never the code), focused', async (code, message, refreshes) => {
     state.api.updateCompanySettings.mockRejectedValue(new Error(`${code} [400]`));
     renderView();
-    fireEvent.click(screen.getByRole('switch'));
+    fireEvent.click(within(section('Stock')).getByRole('switch'));
     fireEvent.click(saveIn('Stock'));
     const alert = await within(section('Stock')).findByRole('alert');
     expect(alert.textContent).toContain(message);

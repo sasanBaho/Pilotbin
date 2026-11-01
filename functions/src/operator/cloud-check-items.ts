@@ -51,7 +51,7 @@ import {
 } from '@pilotbin/shared';
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 
 import {
   countDetail,
@@ -121,7 +121,7 @@ const INTEGRITY_WAIT_MS = 8 * 60 * 1000;
 export const CHECKS = {
   setup: 'setup: App Check token, three accounts, two companies, an employee by invite',
   create:
-    'a manager and an employee create items; an employee sets stock levels until the company turns that off',
+    'a manager and an employee create items; the employee sets stock levels (on by default, D-131, D-135)',
   sku: 'SKU clash: a live SKU is SKU_TAKEN, an archived one SKU_TAKEN_ARCHIVED, in any case',
   lists:
     'list queries as the employee: name, quantity and updated sorts, a facet, low stock, archived, a search with both branches',
@@ -161,6 +161,8 @@ export const CHECKS = {
     "Usage's counted part (D-109): an employee receives 10, then answers a request by counting 7; as the employee, Used 3 (inside it, not added), Received 10, of which counted 3 lower and none higher",
   someField:
     'a field on some items (D-115): a manager creates it, sets it on one item; as the employee, that item shows it and a second does not; required with "some" is refused (INVALID_INPUT) on create and update, nothing written',
+  employeeSwitches:
+    'what employees can do (D-135): a manager saves "Set low-stock levels" off, then "Add items" off; the employee is refused each (STOCK_LEVELS_MANAGERS_ONLY, PERMISSION_DENIED) and cannot save the switches; the manager is never limited; on again, the employee adds items',
 
   integrity:
     'integrityCheck, forced once: reports the drift seeded in this company, nothing else here, and no company failed',
@@ -420,24 +422,13 @@ async function main(): Promise<void> {
         const result = await created(users.manager, name, extra);
         if (result !== true) return result;
       }
-      // Employees set levels while "Set low-stock levels" is on, its default (D-131, D-135)...
+      // Employees set levels while "Set low-stock levels" is on, its default (D-131, D-135);
+      // a manager turning it off is the employeeSwitches line.
       const result = await created(users.employee, 'Cleaning swabs', {
         quantity: 5,
         minQuantity: 1,
       });
       if (result !== true) return result;
-      // ...and are refused once it is off. No writer exists before slice 2 of D-135, so the
-      // check sets the switch on its own throwaway company, and removes it straight after.
-      const company = jobCompanyDoc(companies.a as CompanyId);
-      await company.update({ 'settings.employees': { setStockLevels: false } });
-      const refused = await createItem(users.employee, 'Cleaning rags', {
-        quantity: 2,
-        minQuantity: 1,
-      });
-      await company.update({ 'settings.employees': FieldValue.delete() });
-      if (refused.body.error?.message !== 'STOCK_LEVELS_MANAGERS_ONLY') {
-        return refused.status === 200 ? fixedDetail('writes-allowed') : responseDetail(refused);
-      }
       const docs = (await jobCompanyCollection(companies.a as CompanyId, 'items').get()).docs;
       if (docs.length !== 4) return countDetail('items', docs.length);
       const byName = new Map(docs.map((d) => [d.get('name') as string, d]));
@@ -1527,6 +1518,82 @@ async function main(): Promise<void> {
       if ('label' in verdict) return fixedDetail(verdict.label);
       if ('httpStatus' in verdict) return countDetail('httpStatus', verdict.httpStatus);
       return responseDetail([...calls, ...refusals][verdict.response]);
+    });
+
+    // D-135 slice 2: the real writer end to end. Everything goes through the callables; the
+    // switches end as they started (all on but editing), and the cleanup deletes the company.
+    await check(CHECKS.employeeSwitches, async () => {
+      if (!createdOk) return notRun;
+      await liftItemLimit();
+      const company = jobCompanyDoc(companies.a as CompanyId);
+      const defaults = {
+        addItems: true,
+        editItems: false,
+        setStockLevels: true,
+        addCustomFields: true,
+        receiveDeliveries: true,
+      };
+      const save = async (user: User, employees: typeof defaults) =>
+        call('updateCompanySettings', user, {
+          companyId: companies.a,
+          expectedVersion: (await company.get()).get('version') as number,
+          changes: { employees },
+        });
+
+      const levelsOff = await save(users.manager, { ...defaults, setStockLevels: false });
+      if (levelsOff.status !== 200) return responseDetail(levelsOff);
+      const levels = await createItem(users.employee, `Switch levels ${runId}`, { minQuantity: 1 });
+      if (levels.body.error?.message !== 'STOCK_LEVELS_MANAGERS_ONLY') {
+        return levels.status === 200 ? fixedDetail('writes-allowed') : responseDetail(levels);
+      }
+
+      const addOff = await save(users.manager, {
+        ...defaults,
+        addItems: false,
+        setStockLevels: false,
+      });
+      if (addOff.status !== 200) return responseDetail(addOff);
+      const stored: unknown = (await company.get()).get('settings.employees');
+      if (
+        JSON.stringify(stored) !==
+        JSON.stringify({ ...defaults, addItems: false, setStockLevels: false })
+      ) {
+        return fixedDetail('unexpected-result');
+      }
+      const add = await createItem(users.employee, `Switch add ${runId}`);
+      if (add.body.error?.message !== 'PERMISSION_DENIED') {
+        return add.status === 200 ? fixedDetail('writes-allowed') : responseDetail(add);
+      }
+      const byManager = await createItem(users.manager, `Switch manager ${runId}`, {
+        minQuantity: 1,
+      });
+      if (byManager.status !== 200) return fixedDetail('writes-refused');
+      const byEmployee = await save(users.employee, defaults);
+      if (byEmployee.body.error?.message !== 'PERMISSION_DENIED') {
+        return byEmployee.status === 200
+          ? fixedDetail('writes-allowed')
+          : responseDetail(byEmployee);
+      }
+
+      const back = await save(users.manager, defaults);
+      if (back.status !== 200) return responseDetail(back);
+      const again = await createItem(users.employee, `Switch back ${runId}`, { minQuantity: 1 });
+      if (again.status !== 200) return fixedDetail('writes-refused');
+
+      // The last settings entry names only the switches that changed.
+      const entries = (
+        await jobCompanyCollection(companies.a as CompanyId, 'auditLog')
+          .where('action', '==', 'company.settings_updated')
+          .get()
+      ).docs.map((d) => d.get('metadata') as Record<string, unknown>);
+      const turnedBack = entries.some(
+        (m) =>
+          m['changedFields'] === 'employees' &&
+          m['employees_addItems'] === 'on' &&
+          m['employees_setStockLevels'] === 'on' &&
+          Object.keys(m).length === 3,
+      );
+      return turnedBack || fixedDetail('wrong-audit');
     });
 
     // D-092: drift one item of this company on purpose, force the job once, and read its lines.

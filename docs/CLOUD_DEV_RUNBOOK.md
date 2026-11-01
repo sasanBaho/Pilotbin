@@ -2305,3 +2305,56 @@ Every line should be `PASS`.
 ### 48.5 Then tell me
 
 The items check's output, the functions list, and anything from 48.4 that looked wrong.
+
+## 49. Employee permission switches, slice 2: the writer (D-135)
+
+Functions first, then the web. **No rules, indexes or config** (`git diff --stat main -- firebase/` is empty). Slice 1 (§48) is deployed, so every running version already reads `settings.employees`, and it is safe for a manager to save one now.
+
+### 49.1 Functions
+
+```bash
+pnpm build:functions
+pnpm exec firebase deploy --project dev --only functions
+```
+- **No new or deleted callables.** `updateCompanySettings` now takes the five switches (managers only, audited); every function is redeployed.
+- **Deletion prompt:** answer **No**, and tell me what it lists.
+- **List them:** `pnpm exec firebase functions:list --project dev`: the same functions as before, all in `northamerica-northeast2`.
+
+### 49.2 The web app
+
+Restart `pnpm dev:web:cloud` on the new tree (§3) after 49.1 (the old web never sends `employees`, so the order only matters for the new section). Settings gets **What employees can do**. Employees' screens don't change yet (slice 3): a switch that's off is enforced by the server, so an employee who tries gets the usual "you can't do this" message.
+
+### 49.3 The items check
+
+`pnpm --filter @pilotbin/functions build:operator`, then, with `apps/web/.env.cloud.local` sourced and `APP_CHECK_DEBUG_TOKEN` set (§9):
+
+```bash
+node scripts/operator/dist/cloud-check-items.mjs --project pilotbin-dev
+```
+
+It now prints **twenty-seven** lines:
+- **Line 2 (Create)** checks only that the employee's levels are stored at the default. It no longer writes the company directly.
+- **Line 25 is new.** Through `updateCompanySettings`:
+  - the manager saves "Set low-stock levels" off: the employee's levels are refused with `STOCK_LEVELS_MANAGERS_ONLY`;
+  - then "Add items" off: the employee is refused with `PERMISSION_DENIED`, and can't save the switches either;
+  - the manager adds an item with levels throughout;
+  - the switches go back to the defaults, and the employee adds an item again;
+  - the audit's last entry names only the two switches that changed.
+
+A `FAIL` on line 25 with `INVALID_INPUT` on its first save most likely means the old functions (49.1 not done).
+
+### 49.4 By hand, on a phone
+
+1. **As a manager,** Settings → **What employees can do**:
+   - all on except **Edit item details**, each with its line, and the two fixed lines under them;
+   - the words "permission", "capability" and "role" appear nowhere.
+2. **The levels note:** turn **Add items** off. Under **Set low-stock levels**, "Applies when employees can add or edit items." appears, and the switch keeps its position. Turn **Add items** back on: the note goes.
+3. **Save and Activity:** turn **Receive deliveries** off and Save: "Saved". Activity says "<you> stopped employees receiving deliveries". Turn it back on: "… let employees receive deliveries".
+4. **Two managers:** on another browser, open Settings, change a switch and save. On the first, change a different section and save. It saves without asking. Changing the same section is the existing "Someone changed these settings" flow.
+5. **An employee:** with **Add items** off, Add item still shows (slice 3 hides it), but saving says the existing permission message, and nothing is added. Turn it back on afterwards.
+6. **Read-only:** in a deactivated test company, the section's switches are off, there is no Save, and the page's notice says why. Reactivate afterwards.
+7. **Dark mode,** no sideways scrolling at 390 px; VoiceOver/TalkBack reads each switch with its label, its state and its line.
+
+### 49.5 Then tell me
+
+The items check's twenty-seven lines, the functions list, and anything from 49.4 that looked wrong. Put the switches back as they were (all on but Edit item details) if you changed them.

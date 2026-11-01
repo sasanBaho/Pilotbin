@@ -1,4 +1,4 @@
-import type { AuditEntryDoc } from '@pilotbin/shared';
+import { EMPLOYEE_SWITCH_KEYS, type AuditEntryDoc, type EmployeeSwitchKey } from '@pilotbin/shared';
 
 import { formatShortDate } from '../../lib/format/dates';
 import { askedWho } from '../confirm/confirm-messages';
@@ -49,6 +49,15 @@ const followUp = (value: unknown) =>
   typeof value === 'string' && /^(\d{1,3}[hd])\/(\d{1,3}[hd])\/\d{1,2}$/.test(value)
     ? value
     : undefined;
+
+/** "let employees …" and "stopped employees …" for each switch (D-135 §9). */
+const EMPLOYEE_SWITCH_WORDS: Record<EmployeeSwitchKey, readonly [on: string, off: string]> = {
+  addItems: ['add items', 'adding items'],
+  editItems: ['edit item details', 'editing item details'],
+  setStockLevels: ['set low-stock levels', 'setting low-stock levels'],
+  addCustomFields: ['add custom fields', 'adding custom fields'],
+  receiveDeliveries: ['receive deliveries', 'receiving deliveries'],
+};
 
 const MIGRATED_PHRASES: Record<string, string> = {
   followUp: 'moved follow-up timing to days',
@@ -445,6 +454,16 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
             ? `changed follow-up timing (${from} → ${to})`
             : 'changed follow-up timing',
         );
+      }
+      if (fields.includes('employees')) {
+        // One part per switch that changed (D-135 §9), from `employees_<key>: 'on' | 'off'`.
+        const switched = EMPLOYEE_SWITCH_KEYS.flatMap((key) => {
+          const to = m[`employees_${key}`];
+          if (to !== 'on' && to !== 'off') return [];
+          const [on, off] = EMPLOYEE_SWITCH_WORDS[key];
+          return [to === 'on' ? `let employees ${on}` : `stopped employees ${off}`];
+        });
+        parts.push(...(switched.length > 0 ? switched : ['changed what employees can do']));
       }
       return { actor, text: parts.length > 0 ? list(parts) : 'updated the company settings' };
     }

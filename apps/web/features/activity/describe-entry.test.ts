@@ -120,6 +120,28 @@ describe('one sentence per action, from allowlisted fields only', () => {
       }),
       'Alice Manager | stopped stock from going below zero',
     ],
+    // What employees can do (D-135 §9): one part per changed switch.
+    [
+      entry('company.settings_updated', {
+        changedFields: 'employees',
+        employees_editItems: 'on',
+      }),
+      'Alice Manager | let employees edit item details',
+    ],
+    [
+      entry('company.settings_updated', {
+        changedFields: 'employees',
+        employees_addItems: 'off',
+        employees_setStockLevels: 'on',
+        employees_addCustomFields: 'off',
+        employees_receiveDeliveries: 'off',
+      }),
+      'Alice Manager | stopped employees adding items, let employees set low-stock levels, stopped employees adding custom fields and stopped employees receiving deliveries',
+    ],
+    [
+      entry('company.settings_updated', { changedFields: 'employees' }),
+      'Alice Manager | changed what employees can do',
+    ],
     [
       entry('invite.created', { inviteId: 'inviteAAAAAAAAAAAAAAA1', role: 'employee' }),
       'Alice Manager | invited pat@example.com as an employee',

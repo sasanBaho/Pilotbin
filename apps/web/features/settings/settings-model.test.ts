@@ -1,11 +1,17 @@
-import type { UpdateCompanyResult } from '@pilotbin/shared';
+import {
+  EMPLOYEE_SWITCH_DEFAULTS,
+  type CompanyDoc,
+  type UpdateCompanyResult,
+} from '@pilotbin/shared';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  employeesChanges,
   followUpChanges,
   profileChanges,
   sameValues,
   saveWithRebase,
+  sectionValues,
   stockChanges,
   type ProfileValues,
   type Versioned,
@@ -43,6 +49,36 @@ describe('section diffs', () => {
     expect(followUpChanges(f, { ...f, maxPerRequest: 3 })).toEqual({
       followUp: { ...f, maxPerRequest: 3 },
     });
+  });
+});
+
+describe('what employees can do (D-135)', () => {
+  const doc = (employees?: Record<string, boolean>) =>
+    ({
+      name: 'Acme',
+      timezone: 'America/Toronto',
+      settings: {
+        units: [{ label: 'each', precision: 0 }],
+        allowNegativeStock: false,
+        followUp: { minDaysBeforeFirst: 1, minDaysBetween: 1, maxPerRequest: 5 },
+        lowStock: { digest: false },
+        notificationDefaults: {},
+        ...(employees === undefined ? {} : { employees }),
+      },
+    }) as unknown as CompanyDoc;
+
+  it('nothing stored reads as the defaults, never as all off', () => {
+    expect(sectionValues(doc()).employees).toEqual(EMPLOYEE_SWITCH_DEFAULTS);
+    expect(sectionValues(doc({ editItems: true })).employees).toEqual({
+      ...EMPLOYEE_SWITCH_DEFAULTS,
+      editItems: true,
+    });
+  });
+
+  it('a change sends all five; no change sends nothing', () => {
+    const on = { ...EMPLOYEE_SWITCH_DEFAULTS, editItems: true };
+    expect(employeesChanges(EMPLOYEE_SWITCH_DEFAULTS, on)).toEqual({ employees: on });
+    expect(employeesChanges(EMPLOYEE_SWITCH_DEFAULTS, { ...EMPLOYEE_SWITCH_DEFAULTS })).toBeNull();
   });
 });
 

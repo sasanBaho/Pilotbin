@@ -254,6 +254,8 @@ export const EXCEPTION_STEPS = Object.freeze([
   'confirm-audience',
   'counted-usage',
   'some-field',
+  // Employee switches (D-135).
+  'employee-switches',
   'leftovers',
   'integrity',
   // Photos (D-094).

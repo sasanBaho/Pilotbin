@@ -1,7 +1,9 @@
 # Employee permission switches: design note
 
 Status: **approved by the owner on 2026-10-31 (D-135), with every recommendation in §16 accepted.
-Slice 1 built, not deployed** (server and the shared reader; D-131's first deploy, §16 Q13). D-134 (required custom fields stay manager-only, enforced on the server) is
+Slice 1 deployed** (server and the shared reader; D-131's first deploy, §16 Q13; items check 26/26).
+**Slice 2 built, not deployed** (the writer: `updateCompanySettings`, Settings → "What employees can do",
+Activity). D-134 (required custom fields stay manager-only, enforced on the server) is
 built in slice 1; there is no separate D-134 slice. No rules, indexes or config change in any slice.
 Sources:
 - PRODUCT_SPEC §2 (the permission matrix), FR-INV-07, FR-INV-09, FR-PUR-04;
@@ -295,7 +297,7 @@ pattern for read-only companies. Where hiding would leave a gap, one plain line 
 ## 9. Audit and Activity
 
 - **Audit:** the existing `company.settings_updated` entry. Its metadata gains one flat key per
-  changed switch, `employees.<key>: 'on' | 'off'` (well within 20 keys), and "Updated the company
+  changed switch, `employees_<key>: 'on' | 'off'` (an underscore, not a dot: audit metadata keys allow only letters, digits and `_`) (well within 20 keys), and "Updated the company
   settings" stays the summary.
 - **Activity (managers):** one sentence per changed switch:
   - "Morgan let employees edit item details" / "Morgan stopped employees editing item details";

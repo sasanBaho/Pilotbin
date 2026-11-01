@@ -1,16 +1,18 @@
-import type {
-  CompanyDoc,
-  FollowUpSettings,
-  UpdateCompanyInput,
-  UpdateCompanyResult,
-  UpdateCompanySettingsInput,
+import {
+  employeeSwitches,
+  type CompanyDoc,
+  type EmployeeSwitches,
+  type FollowUpSettings,
+  type UpdateCompanyInput,
+  type UpdateCompanyResult,
+  type UpdateCompanySettingsInput,
 } from '@pilotbin/shared';
 
 import { callableErrorCode } from '../../lib/errors/callable-error';
 
 /**
- * The settings page's three sections (D-068 §5, simplified by D-070: no units, no phone or
- * address, follow-up in days) and how a save meets a concurrent edit. Both
+ * The settings page's sections (D-068 §5, simplified by D-070: no units, no phone or address,
+ * follow-up in days; D-135 adds what employees can do) and how a save meets a concurrent edit. Both
  * callables check one shared company `version`; each section remembers the version and values it
  * started from (its base) and sends only its own fields.
  */
@@ -23,6 +25,8 @@ export interface SectionValues {
   profile: ProfileValues;
   stock: boolean;
   followUp: FollowUpSettings;
+  /** What employees can do (D-135): what is stored, over the defaults. */
+  employees: EmployeeSwitches;
 }
 
 export type SectionKey = keyof SectionValues;
@@ -38,6 +42,7 @@ export function sectionValues(company: CompanyDoc): SectionValues {
     profile: { name: company.name, timezone: company.timezone },
     stock: company.settings.allowNegativeStock,
     followUp: { minDaysBeforeFirst, minDaysBetween, maxPerRequest },
+    employees: employeeSwitches(company.settings),
   };
 }
 
@@ -77,6 +82,12 @@ export const followUpChanges = (
   from: FollowUpSettings,
   to: FollowUpSettings,
 ): SettingsChanges | null => (sameValues(from, to) ? null : { followUp: to });
+
+/** All five switches, whenever one differs (D-135: a save stores all five). */
+export const employeesChanges = (
+  from: EmployeeSwitches,
+  to: EmployeeSwitches,
+): SettingsChanges | null => (sameValues(from, to) ? null : { employees: { ...to } });
 
 export type SaveOutcome<V> =
   | { kind: 'saved'; version: number }

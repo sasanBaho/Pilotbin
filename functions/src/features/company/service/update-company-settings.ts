@@ -1,5 +1,7 @@
 import {
   companyDocSchema,
+  EMPLOYEE_SWITCH_KEYS,
+  employeeSwitches,
   systemClock,
   type Clock,
   type CompanyDoc,
@@ -26,7 +28,7 @@ export interface UpdateCompanySettingsDeps {
 
 const defaultDeps: UpdateCompanySettingsDeps = { clock: systemClock, writeAudit };
 
-const FIELDS: readonly Field[] = ['allowNegativeStock', 'followUp'];
+const FIELDS: readonly Field[] = ['allowNegativeStock', 'followUp', 'employees'];
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -46,6 +48,12 @@ function changedFields(current: CompanyDoc['settings'], changes: Changes): Field
         ],
       );
     }
+    if (field === 'employees' && changes.employees !== undefined) {
+      // Against what is in force (stored over the defaults), so saving the defaults over
+      // nothing stored is no change and writes nothing.
+      const now = employeeSwitches(current);
+      return EMPLOYEE_SWITCH_KEYS.some((key) => now[key] !== changes.employees?.[key]);
+    }
     return !same(current[field], next);
   });
 }
@@ -54,13 +62,14 @@ const followUpText = (f: CompanyDoc['settings']['followUp']) =>
   `${String(f.minDaysBeforeFirst)}d/${String(f.minDaysBetween)}d/${String(f.maxPerRequest)}`;
 
 /**
- * Edits company settings (D-067, amended by D-070): "allow negative stock" and follow-up timing
- * in whole days. Units are no longer edited here (D-070).
+ * Edits company settings (D-067, amended by D-070): "allow negative stock", follow-up timing in
+ * whole days, and what employees can do (D-135: the five switches, all five stored on every save
+ * that changes one). Units are no longer edited here (D-070).
  * Manager only (`manage_settings`), class `write`. Same versioning as updateCompany (D-058):
  * `expectedVersion` must match unless every requested value is already stored.
  *
  * The audit entry names the changed fields, with their old and new values (follow-up timing as
- * "1d/1d/5").
+ * "1d/1d/5"; each changed employee switch as `employees_<key>: 'on' | 'off'`).
  */
 export async function updateCompanySettings(
   context: CompanyContext,
@@ -105,6 +114,14 @@ export async function updateCompanySettings(
     if (fields.includes('followUp')) {
       metadata['followUpFrom'] = followUpText(current.settings.followUp);
       metadata['followUpTo'] = followUpText(settings.followUp);
+    }
+    if (fields.includes('employees') && settings.employees !== undefined) {
+      // One flat key per switch that changed (D-135 §9); audit keys can't hold a dot.
+      const before = employeeSwitches(current.settings);
+      for (const key of EMPLOYEE_SWITCH_KEYS) {
+        const after = settings.employees[key] === true;
+        if (before[key] !== after) metadata[`employees_${key}`] = after ? 'on' : 'off';
+      }
     }
     deps.writeAudit(tx, context, {
       action: 'company.settings_updated',

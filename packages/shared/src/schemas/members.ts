@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { MEMBER_ROLES } from '../constants/members';
 import { uidSchema } from './common';
 import { READ_ONLY_REASONS } from '../entitlement/resolve';
+import { EMPLOYEE_SWITCH_KEYS, type EmployeeSwitchKey } from '../permissions/switches';
 import { followUpSettingsSchema, INVITE_ID_PATTERN, SUBSCRIPTION_STATUSES } from './documents';
 import { companyIdSchema } from './ids';
 
@@ -92,14 +93,27 @@ export const leaveCompanyResultSchema = z.strictObject({ left: z.literal(true) }
 export type LeaveCompanyResult = z.infer<typeof leaveCompanyResultSchema>;
 
 /**
- * The settings a manager edits here (D-067, amended by D-070): "allow negative stock" and
- * follow-up timing in days. Units are no longer edited here: the item form's "Other" adds to the
+ * The settings a manager edits here (D-067, amended by D-070): "allow negative stock",
+ * follow-up timing in days, and what employees can do (D-135). Units are no longer edited here: the item form's "Other" adds to the
  * company's list on the server (D-049, D-070). The profile fields are updateCompany (D-058).
  */
+/**
+ * The five employee switches as a manager saves them (D-135): all five, always, so the stored
+ * value never depends on the defaults again.
+ */
+export const employeeSwitchesInputSchema = z.strictObject(
+  Object.fromEntries(EMPLOYEE_SWITCH_KEYS.map((key) => [key, z.boolean()])) as Record<
+    EmployeeSwitchKey,
+    z.ZodBoolean
+  >,
+);
+
 export const companySettingsChangesSchema = z
   .strictObject({
     allowNegativeStock: z.boolean().optional(),
     followUp: followUpSettingsSchema.optional(),
+    /** What employees can do (D-135); managers only, like every setting here. */
+    employees: employeeSwitchesInputSchema.optional(),
   })
   .refine((changes) => Object.keys(changes).length > 0, { error: 'Nothing to change.' });
 

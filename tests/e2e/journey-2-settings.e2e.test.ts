@@ -266,7 +266,10 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     for (const field of await manager.locator('main').getByRole('textbox').all()) {
       expect(await field.isDisabled()).toBe(true);
     }
-    expect(await manager.getByRole('switch').isDisabled()).toBe(true);
+    // Every switch is off: Stock's and the five in What employees can do (D-135).
+    const switches = await manager.getByRole('switch').all();
+    expect(switches).toHaveLength(6);
+    for (const toggle of switches) expect(await toggle.isDisabled()).toBe(true);
     expect(await axeViolations(manager)).toEqual([]);
 
     // Hold the entitlement read: the page renders first, and while the read is pending writes

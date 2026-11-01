@@ -2035,7 +2035,7 @@ The owner chose Option B: a few company-wide switches, which only managers see a
 - **When:** the switch is applied after the company document is read in the pipeline, and again in every write transaction (`reverifyAccessInTransaction`).
 - **Reads, errors and rules:** no extra reads; a switch that's off is the same `PERMISSION_DENIED`; rules unchanged.
 
-- **Slice 1 built (server and the shared reader), not deployed:**
+- **Slice 1 deployed (owner, items check 26/26):**
   - **Shared:** `settings.employees` (optional; nothing writes it yet), `EMPLOYEE_SWITCH_DEFAULTS`, `employeeSwitches()`, `resolveCapability`, the matrix's switchable entries and the new `edit_item_details`, `hasCapability` typed to non-switchable capabilities, and the frozen `NEVER_SWITCHABLE` list.
   - **The pipeline:** an employee passes the membership check provisionally (`mayHoldCapability`), and `checkCompanyAccess` (the entitlement step) decides the switch from the company document it already reads, before the access mode.
   - **Transactions:** every write service now re-checks through `reverifyAccessInTransaction` (14 services). Plain `reverifyInTransaction` refuses a switchable capability.
@@ -2043,6 +2043,15 @@ The owner chose Option B: a few company-wide switches, which only managers see a
   - **The item form** reads the switches. `cloud-check-items` expects an employee's levels to be stored, and refused once the switch is off. The stale ARCHITECTURE and runbook lines are fixed; DATABASE_SCHEMA §3.3 has the field.
   - **Mutation checks:** 25 of 25 caught, none survived. They covered a switch ignored in each of the four callables; each default flipped; `manage_catalog` made switchable, `manage_settings` given to employees, or `archiveItem` moved to a switchable capability; `required: true` allowed; unit or decimals allowed, or levels without their switch (edit and create); the transaction re-check skipping the switch (three ways); a manager limited; the denial given its own code; missing switches read as all off; the web showing levels or Add custom field with the switch off; and the membership check granting everything.
   - **Firestore and Storage rules, and the indexes, are unchanged.**
+
+- **Slice 2 built (the writer), not deployed:**
+  - **The callable:** `updateCompanySettings` takes an optional `employees` with all five switches, managers only, versioned with `STALE_VERSION` as before. A change stores all five; saving what is already in force (the defaults over nothing stored) writes nothing.
+  - **Audit:** the existing `company.settings_updated` entry, with one flat key per changed switch, **`employees_<key>: 'on' | 'off'`**. That's an underscore, not the note's dot, because audit metadata keys allow only letters, digits and `_`.
+  - **Settings → "What employees can do":** five switches with their descriptions and the two fixed lines; "Applies when employees can add or edit items." under Set low-stock levels while both are off, its value untouched; off with the reason in a read-only company.
+  - **Activity:** "let employees …" or "stopped employees …" for each changed switch.
+  - **`cloud-check-items`** gains line 25 (27 lines with the cleanup line): a manager saves "Set low-stock levels" off, then "Add items" off, through the callable. The employee is refused each and can't save the switches; the manager is never limited; on again, the employee adds items; the audit names only the changed switches. Line 2 no longer writes the company directly.
+  - **No employee screens yet (slice 3).**
+  - **Mutation checks:** 12 of 12 caught, none survived. They covered an employee able to save (three ways); a default flipped; missing switches read as all off (web and server); the audit's on/off inverted, or naming unchanged switches; a save sending only the changed switches; the levels note always shown, or changing the stored value; Activity's on/off swapped.
 
 **Owner's answers:** all 14 recommendations in the note's §16 accepted as written (switch 4 On; D-131 assumed not deployed, so slice 1 is its first deploy). There are no config changes at all, and no rate-limit key for `createCustomField`. Slices: 1 server and shared reader; 2 writer and Settings; 3 employee screens; 4 E2E and docs, about 9.5 days.
 
@@ -2219,6 +2228,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.
 - **2026-10-29 — D-126 added:** Restock slice 3, the report screens (web only).
+- **2026-10-31 — D-135 slice 2 built:** the switches' writer (`updateCompanySettings`, audited), Settings → "What employees can do", Activity; `cloud-check-items` line 25; no rules, indexes or config change.
 - **2026-10-31 — D-135 slice 1 built:** employee switches on the server and the shared reader; D-134's server check; no rules, indexes or config change.
 - **2026-10-31 — D-134 and D-135 added; D-131 to be replaced by switches with the same defaults:** required custom fields stay manager-only on the server; company-wide employee permission switches (Option B) approved.
 - **2026-10-31 — D-133 added; D-009's parser choice amended:** the Phase 7 import design approved, with the owner's answers; the parser dependencies wait for their report and the owner's yes.

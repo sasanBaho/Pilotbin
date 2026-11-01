@@ -41,14 +41,16 @@ import {
   type Versioned,
 } from '../settings-model';
 import { timeZoneLabel, timeZoneOptions } from '../time-zones';
+import { EmployeesSection } from './employees-section';
 import { LifecycleSection } from './lifecycle-section';
 import { SectionFrame, useSection } from './section';
 import { PageHeader } from '../../../components/ui/page-header';
 import { useReadOnlyText } from '../../company/entitlement-context';
 
 /**
- * /c/settings/ (D-068 §5), managers only. Four sections, each its own form and Save: the company
- * profile (updateCompany), units, stock, and follow-up timing (updateCompanySettings). Every
+ * /c/settings/ (D-068 §5), managers only. Sections, each its own form and Save: the company
+ * profile (updateCompany), stock, follow-up timing and what employees can do (D-135; all
+ * updateCompanySettings). Every
  * save carries the version the section started from; see useSection and saveWithRebase. In a
  * read-only company the fields are disabled and Save is gone. Last, Deactivate (or, while
  * deactivated, Reactivate; D-120). The callables decide everything;
@@ -104,6 +106,7 @@ function Settings({ companyId }: { companyId: CompanyId }) {
       <ProfileSection {...common} live={live('profile')} readServer={readServer('profile')} />
       <StockSection {...common} live={live('stock')} readServer={readServer('stock')} />
       <FollowUpSection {...common} live={live('followUp')} readServer={readServer('followUp')} />
+      <EmployeesSection {...common} live={live('employees')} readServer={readServer('employees')} />
       <LifecycleSection
         companyId={companyId}
         name={values.profile.name}

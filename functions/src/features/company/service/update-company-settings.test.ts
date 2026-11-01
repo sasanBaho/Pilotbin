@@ -106,3 +106,96 @@ describe('updateCompanySettings write shape', () => {
     ).toEqual([{ label: 'each', precision: 0 }]);
   });
 });
+
+describe('what employees can do (D-135)', () => {
+  const SERVER_REQ = '00000000-0000-4000-8000-0000000000aa';
+  const ALL = {
+    addItems: true,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: true,
+    receiveDeliveries: true,
+  };
+  const save = (employees: typeof ALL, expectedVersion = 1, as = context) =>
+    updateCompanySettings(
+      as,
+      { companyId: CID, expectedVersion, changes: { employees } },
+      SERVER_REQ,
+      deps,
+    );
+  const company = () =>
+    store.docs.get(`companies/${CID}`) as { settings: Record<string, unknown>; version: number };
+  const code = async (promise: Promise<unknown>) => {
+    try {
+      await promise;
+      return 'ok';
+    } catch (error) {
+      return (error as { code?: string }).code;
+    }
+  };
+
+  beforeEach(() => {
+    deps.writeAudit.mockReset();
+  });
+
+  it('a change stores all five keys at settings.employees, versioned, with one audit key per changed switch', async () => {
+    expect(await save({ ...ALL, editItems: true, receiveDeliveries: false })).toEqual({
+      version: 2,
+      changed: true,
+    });
+    const write = store.committed.find((w) => w.path === `companies/${CID}`);
+    expect(Object.keys(write?.data ?? {}).sort()).toEqual([
+      'settings.employees',
+      'updatedAt',
+      'version',
+    ]);
+    expect(company().settings['employees']).toEqual({
+      ...ALL,
+      editItems: true,
+      receiveDeliveries: false,
+    });
+    expect(deps.writeAudit).toHaveBeenCalledWith(
+      expect.anything(),
+      context,
+      expect.objectContaining({
+        action: 'company.settings_updated',
+        metadata: {
+          changedFields: 'employees',
+          employees_editItems: 'on',
+          employees_receiveDeliveries: 'off',
+        },
+      }),
+    );
+  });
+
+  it('nothing stored reads as the defaults: saving the defaults is no change, and writes nothing', async () => {
+    expect(await save(ALL)).toEqual({ version: 1, changed: false });
+    expect(store.committed).toEqual([]);
+    expect(company().settings['employees']).toBeUndefined();
+    expect(deps.writeAudit).not.toHaveBeenCalled();
+  });
+
+  it('a stale version is refused when something would change', async () => {
+    expect(await code(save({ ...ALL, addItems: false }, 7))).toBe('STALE_VERSION');
+    expect(store.committed).toEqual([]);
+  });
+
+  it('an employee is refused, nothing written', async () => {
+    store.docs.set(`companies/${CID}/members/bob`, {
+      uid: 'bob',
+      role: 'employee',
+      status: 'active',
+      displayName: 'Bob',
+    });
+    const bob = { ...context, uid: 'bob', role: 'employee' } as CompanyContext;
+    expect(await code(save({ ...ALL, editItems: true }, 1, bob))).toBe('PERMISSION_DENIED');
+    expect(store.committed).toEqual([]);
+  });
+
+  it('read-only (deactivated): refused, nothing written', async () => {
+    const doc = company() as Record<string, unknown>;
+    store.docs.set(`companies/${CID}`, { ...doc, status: 'deactivated' });
+    expect(await code(save({ ...ALL, editItems: true }))).toBe('ENTITLEMENT_READ_ONLY');
+    expect(store.committed).toEqual([]);
+  });
+});
