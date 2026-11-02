@@ -1,9 +1,12 @@
 import {
+  formatMoney,
   formatQuantity,
+  type Currency,
   type ItemDoc,
   type ReferenceKind,
   type ShownCustomValue,
 } from '@pilotbin/shared';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { formatShortDate } from '../../../lib/format/dates';
@@ -29,11 +32,18 @@ export function ItemDetails({
   shown,
   names,
   timeZone,
+  unitCost = null,
 }: {
   item: ItemDoc;
   shown: ShownCustomValue[];
   names: ReferenceNames | null;
   timeZone: string | null;
+  /**
+   * The Unit cost row (D-136), or null for none: managers always (an empty cost reads "—", with
+   * Edit when they can edit); employees only while "See item costs" is on and there is a cost.
+   * The caller decides who sees it; this only shows it.
+   */
+  unitCost?: { minor: number | null; currency: Currency; editHref: string | null } | null;
 }) {
   const amount = (value: number) => `${formatQuantity(value, item.precision)} ${item.unit}`;
   return (
@@ -64,6 +74,29 @@ export function ItemDetails({
           </Row>
         ) : null}
         {item.minQuantity !== null ? <Row label="Minimum">{amount(item.minQuantity)}</Row> : null}
+        {unitCost === null ? null : (
+          <Row label="Unit cost">
+            {unitCost.minor !== null ? (
+              `${formatMoney(unitCost.minor, unitCost.currency)} per ${item.unit}`
+            ) : (
+              <span className="inline-flex flex-wrap items-baseline gap-x-3">
+                <span>
+                  <span aria-hidden="true">—</span>
+                  <span className="sr-only">None</span>
+                </span>
+                {unitCost.editHref === null ? null : (
+                  <Link
+                    href={unitCost.editHref}
+                    aria-label="Edit the unit cost"
+                    className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2"
+                  >
+                    Edit
+                  </Link>
+                )}
+              </span>
+            )}
+          </Row>
+        )}
         {item.description !== undefined ? (
           <Row label="Description">
             <span className="whitespace-pre-line">{item.description}</span>

@@ -76,7 +76,8 @@ export function copyNotice(name: string, leftOut: readonly LeftOut[]): string {
 /**
  * /c/items/new/ (D-080), every member (D-077). One requestId per form: a double tap or a retry
  * after a lost reply finds the item the first save made (D-075). Managers also set the minimum
- * (employees with "Set the minimum", D-135). A saved item opens on its own page.
+ * (employees with "Set the minimum", D-135), and only managers the unit cost (D-136). A saved
+ * item opens on its own page.
  *
  * Duplicate (D-098): with `from=<itemId>`, the form opens pre-filled from that active item (see
  * duplicateDraft), focus on the name, and a notice saying what wasn't copied. Nothing is saved
@@ -98,10 +99,12 @@ export function ItemCreateView() {
   const names = useReferenceNames(companyId);
   const router = useRouter();
   const from = useSearchParams().get('from');
-  const source = useDuplicateSource(companyId, from);
+  // A manager's copy carries the unit cost (D-136); an employee's never reads it.
+  const canSetCost = role === 'manager';
+  const source = useDuplicateSource(companyId, from, canSetCost);
   const [copied, setCopied] = useState<{ name: string; leftOut: LeftOut[] } | null>(null);
   // The company's switches (D-135), live: a manager's change shows without a reload.
-  const { switches } = useCompanyHeader(companyId);
+  const { switches, currency } = useCompanyHeader(companyId);
   const canAdd = canDo(role, 'create_items', switches);
   const allowedToAdd = useLatest(canAdd);
   const canSetLevels = canDo(role, 'configure_stock_levels', switches);
@@ -133,6 +136,7 @@ export function ItemCreateView() {
       names: names.state === 'ready' ? names.names : null,
       taken: source.taken,
       canSetLevels,
+      cost: source.cost,
     });
     setDraft(copy.draft);
     setKept(filledKeys(copy.draft));
@@ -207,7 +211,7 @@ export function ItemCreateView() {
   const hidden = hiddenFields(removable.removed, kept, data.fields);
   // A removed field is never sent, nor checked (D-119).
   const current = blankHidden(draft ?? emptyDraft(data.units[0]), hidden);
-  const options = { fields: data.fields, canSetLevels };
+  const options = { fields: data.fields, canSetLevels, canSetCost };
 
   async function pickPhoto(file: File) {
     await photos.exclusive(async () => {
@@ -299,6 +303,7 @@ export function ItemCreateView() {
         }}
         removable={{ hidden, onRemove: removable.remove, onRestore: removable.restore }}
         showPrecision={copied !== null}
+        cost={canSetCost && currency !== undefined ? { currency } : undefined}
         photo={
           <PhotoChooser
             chosen={chosen}

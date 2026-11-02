@@ -167,6 +167,8 @@ export const CHECKS = {
     'unit cost (D-136): a manager\'s is stored and read back through the rules; the audit says only "added"; with "See item costs" at its default the employee cannot read it, and their own cost is refused (PERMISSION_DENIED) on create and edit; nothing changes',
   reorderTarget:
     '"Reorder up to" (D-136): refused (INVALID_INPUT) on create and on edit; nothing is written',
+  seeItemCosts:
+    '"See item costs" (D-136 A3): the manager turns it on through updateCompanySettings; the employee then reads the cost through the rules (1250); turned off again, the read is refused',
 
   integrity:
     'integrityCheck, forced once: reports the drift seeded in this company, nothing else here, and no company failed',
@@ -1530,12 +1532,14 @@ async function main(): Promise<void> {
       if (!createdOk) return notRun;
       await liftItemLimit();
       const company = jobCompanyDoc(companies.a as CompanyId);
+      // All six (D-136 A3): the writer stores the sixth too.
       const defaults = {
         addItems: true,
         editItems: false,
         setStockLevels: true,
         addCustomFields: true,
         receiveDeliveries: true,
+        seeItemCosts: false,
       };
       const save = async (user: User, employees: typeof defaults) =>
         call('updateCompanySettings', user, {
@@ -1609,6 +1613,7 @@ async function main(): Promise<void> {
       if (res.status !== 200) return responseDetail(res);
       const id = res.body.result?.['id'];
       if (typeof id !== 'string' || !/^[A-Za-z0-9]{20}$/.test(id)) return fixedDetail('no-item-id');
+      ids[`Costed ${runId}`] = id;
       const path = `${companyPath(companies.a)}/itemCosts/${id}`;
       const readBack = async () => {
         const asManager = await rest('GET', path, users.manager.idToken ?? '');
@@ -1666,6 +1671,47 @@ async function main(): Promise<void> {
           return res.status === 200 ? fixedDetail('writes-allowed') : responseDetail(res);
         }
       }
+      return true;
+    });
+
+    // D-136 A3: after the unit-cost line, whose item it reads. The switch goes back off at the end,
+    // as every company starts.
+    await check(CHECKS.seeItemCosts, async () => {
+      const id = ids[`Costed ${runId}`];
+      if (!createdOk || id === undefined) return notRun;
+      const company = jobCompanyDoc(companies.a as CompanyId);
+      const path = `${companyPath(companies.a)}/itemCosts/${id}`;
+      const switches = (seeItemCosts: boolean) => ({
+        addItems: true,
+        editItems: false,
+        setStockLevels: true,
+        addCustomFields: true,
+        receiveDeliveries: true,
+        seeItemCosts,
+      });
+      const save = async (seeItemCosts: boolean) =>
+        call('updateCompanySettings', users.manager, {
+          companyId: companies.a,
+          expectedVersion: (await company.get()).get('version') as number,
+          changes: { employees: switches(seeItemCosts) },
+        });
+
+      const on = await save(true);
+      if (on.status !== 200) return responseDetail(on);
+      if ((await company.get()).get('settings.employees.seeItemCosts') !== true) {
+        return fixedDetail('unexpected-result');
+      }
+      const asEmployee = await rest('GET', path, users.employee.idToken ?? '');
+      if (asEmployee.status !== 200) return fixedDetail('cost-read-refused');
+      const fields = asEmployee.body['fields'] as
+        { unitCostMinor?: { integerValue?: string } } | undefined;
+      if (fields?.unitCostMinor?.integerValue !== '1250') return fixedDetail('wrong-cost');
+
+      const off = await save(false);
+      if (off.status !== 200) return responseDetail(off);
+      const again = await rest('GET', path, users.employee.idToken ?? '');
+      if (again.status === 200) return fixedDetail('reads-allowed');
+      if (again.status !== 403) return countDetail('httpStatus', again.status);
       return true;
     });
 

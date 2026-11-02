@@ -203,13 +203,18 @@ describe('what employees can do (D-135, slice 2)', () => {
     expect(await audit()).toEqual([]);
   });
 
-  it('a manager turns "Add items" off: all five stored, audited, and the employee is refused at once', async () => {
+  it('a manager turns "Add items" off: all six stored (the five sent, the sixth kept), audited, and the employee is refused at once', async () => {
     expect((await addItemAs(actors.bob)).status).toBe(200);
     expect(await settings({ employees: { ...ALL, addItems: false } })).toEqual({
       status: 200,
       body: { result: { version: 2, changed: true } },
     });
-    expect((await company()).settings.employees).toEqual({ ...ALL, addItems: false });
+    // Sent without "See item costs" (as a web app older than D-136 A3): kept as it was, off.
+    expect((await company()).settings.employees).toEqual({
+      ...ALL,
+      addItems: false,
+      seeItemCosts: false,
+    });
     expect((await audit()).filter((e) => e['action'] === 'company.settings_updated')).toEqual([
       expect.objectContaining({
         action: 'company.settings_updated',
@@ -245,6 +250,46 @@ describe('what employees can do (D-135, slice 2)', () => {
     expect(await settings({ employees: { editItems: true } })).toEqual(INVALID);
     expect(await settings({ employees: { ...ALL, manageMembers: true } })).toEqual(INVALID);
     expect((await company()).version).toBe(1);
+  });
+
+  it('"See item costs" (D-136 A3): on and off over the wire, audited; a five-key save keeps it', async () => {
+    expect(await settings({ employees: { ...ALL, seeItemCosts: true } })).toMatchObject({
+      status: 200,
+    });
+    expect((await company()).settings.employees).toEqual({ ...ALL, seeItemCosts: true });
+    expect(await settings({ employees: { ...ALL, editItems: true } }, 2)).toMatchObject({
+      status: 200,
+    });
+    expect((await company()).settings.employees?.seeItemCosts).toBe(true);
+    expect(
+      await settings({ employees: { ...ALL, editItems: true, seeItemCosts: false } }, 3),
+    ).toMatchObject({
+      status: 200,
+    });
+    const metadata = (await audit())
+      .filter((e) => e['action'] === 'company.settings_updated')
+      .map((e) => e['metadata']);
+    expect(metadata).toEqual(
+      expect.arrayContaining([
+        { changedFields: 'employees', employees_seeItemCosts: 'on' },
+        { changedFields: 'employees', employees_seeItemCosts: 'off' },
+      ]),
+    );
+  });
+
+  it('the currency (D-136 A3): stored as a code, audited as codes; an unknown code is INVALID_INPUT', async () => {
+    expect(await settings({ currency: 'CAD' })).toEqual({
+      status: 200,
+      body: { result: { version: 2, changed: true } },
+    });
+    expect((await company()).settings.currency).toBe('CAD');
+    expect(
+      (await audit()).find((e) => e['action'] === 'company.settings_updated')?.['metadata'],
+    ).toEqual({ changedFields: 'currency', currencyFrom: 'USD', currencyTo: 'CAD' });
+    expect(await settings({ currency: 'JPY' }, 2)).toEqual(INVALID);
+    expect(await settings({ currency: 'EUR' }, 2, actors.bob)).toEqual(
+      failure(403, 'PERMISSION_DENIED', 'PERMISSION_DENIED'),
+    );
   });
 
   it('read-only (deactivated): refused, nothing written', async () => {

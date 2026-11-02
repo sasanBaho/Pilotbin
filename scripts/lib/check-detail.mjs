@@ -264,6 +264,7 @@ export const EXCEPTION_STEPS = Object.freeze([
   // Unit costs and "Reorder up to" (D-136).
   'unit-cost',
   'reorder-target',
+  'see-item-costs',
   'leftovers',
   'integrity',
   // Photos (D-094).

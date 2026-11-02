@@ -1,6 +1,6 @@
 'use client';
 
-import { itemDocSchema, type CompanyId, type ItemDoc } from '@pilotbin/shared';
+import { itemCostDocSchema, itemDocSchema, type CompanyId, type ItemDoc } from '@pilotbin/shared';
 import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 
@@ -10,7 +10,13 @@ import { loadCopyNames } from './copy-names';
 export type DuplicateSource =
   | { state: 'none' }
   | { state: 'loading' }
-  | { state: 'ready'; item: ItemDoc; taken: Set<string> }
+  | {
+      state: 'ready';
+      item: ItemDoc;
+      taken: Set<string>;
+      /** The item's unit cost (D-136): read for a manager's copy only; else `{ minor: null }`. */
+      cost: { minor: number | null } | 'unreadable';
+    }
   /** Archived items aren't duplicated (D-098). */
   | { state: 'archived' }
   /** Not found, malformed, or the read failed. */
@@ -18,9 +24,14 @@ export type DuplicateSource =
 
 /**
  * The item to copy when Add item opens with `from=<itemId>` (D-098): one read of the item, then
- * the names of its earlier copies. Nothing is written.
+ * the names of its earlier copies, and for a manager (`withCost`) its unit cost (D-136; one more
+ * read). An employee's copy never reads a cost. Nothing is written.
  */
-export function useDuplicateSource(companyId: CompanyId, from: string | null): DuplicateSource {
+export function useDuplicateSource(
+  companyId: CompanyId,
+  from: string | null,
+  withCost = false,
+): DuplicateSource {
   const [source, setSource] = useState<DuplicateSource>(
     from === null ? { state: 'none' } : { state: 'loading' },
   );
@@ -52,7 +63,8 @@ export function useDuplicateSource(companyId: CompanyId, from: string | null): D
           return;
         }
         const taken = await loadCopyNames(companyId, parsed.data.name);
-        if (live()) setSource({ state: 'ready', item: parsed.data, taken });
+        const cost = withCost ? await readCost(companyId, from) : { minor: null };
+        if (live()) setSource({ state: 'ready', item: parsed.data, taken, cost });
       } catch {
         if (live()) setSource({ state: 'missing' });
       }
@@ -60,6 +72,21 @@ export function useDuplicateSource(companyId: CompanyId, from: string | null): D
     return () => {
       run.live = false;
     };
-  }, [companyId, from]);
+  }, [companyId, from, withCost]);
   return source;
+}
+
+/** The source's cost for a manager's copy; a failed read leaves it out, and the notice says so. */
+async function readCost(
+  companyId: CompanyId,
+  itemId: string,
+): Promise<{ minor: number | null } | 'unreadable'> {
+  try {
+    const snapshot = await getDoc(doc(getDb(), 'companies', companyId, 'itemCosts', itemId));
+    if (!snapshot.exists()) return { minor: null };
+    const parsed = itemCostDocSchema.safeParse(snapshot.data());
+    return parsed.success ? { minor: parsed.data.unitCostMinor } : 'unreadable';
+  } catch {
+    return 'unreadable';
+  }
 }

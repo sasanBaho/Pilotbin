@@ -1,4 +1,9 @@
-import { EMPLOYEE_SWITCH_KEYS, type AuditEntryDoc, type EmployeeSwitchKey } from '@pilotbin/shared';
+import {
+  ALL_EMPLOYEE_SWITCH_KEYS,
+  currencySchema,
+  type AnyEmployeeSwitchKey,
+  type AuditEntryDoc,
+} from '@pilotbin/shared';
 
 import { formatShortDate } from '../../lib/format/dates';
 import { askedWho } from '../confirm/confirm-messages';
@@ -51,12 +56,19 @@ const followUp = (value: unknown) =>
     : undefined;
 
 /** "let employees …" and "stopped employees …" for each switch (D-135 §9). */
-const EMPLOYEE_SWITCH_WORDS: Record<EmployeeSwitchKey, readonly [on: string, off: string]> = {
+const EMPLOYEE_SWITCH_WORDS: Record<AnyEmployeeSwitchKey, readonly [on: string, off: string]> = {
   addItems: ['add items', 'adding items'],
   editItems: ['edit item details', 'editing item details'],
   setStockLevels: ['set low-stock levels', 'setting low-stock levels'],
   addCustomFields: ['add custom fields', 'adding custom fields'],
   receiveDeliveries: ['receive deliveries', 'receiving deliveries'],
+  seeItemCosts: ['see item costs', 'seeing item costs'],
+};
+
+/** A currency code from an entry; anything else is not shown. */
+const currency = (value: unknown) => {
+  const parsed = currencySchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
 };
 
 const MIGRATED_PHRASES: Record<string, string> = {
@@ -339,6 +351,17 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
   }
 
   switch (entry.action) {
+    // D-136: whether a cost was added, changed or removed; the entry never holds an amount.
+    case 'item.cost_changed': {
+      const name = str(m['name']);
+      const the = name === undefined ? 'an item' : `“${name}”`;
+      const words = {
+        added: `added a unit cost to ${the}`,
+        changed: `changed the unit cost of ${the}`,
+        removed: `removed the unit cost of ${the}`,
+      }[str(m['cost']) ?? ''];
+      return { actor, text: words ?? `changed the unit cost of ${the}` };
+    }
     // D-093, D-109: counts and the kind of scope only; the message is never in the entry. Who:
     // "the team", or "3 people" when people were chosen (D-111; the names stay in the entry).
     case 'confirm_request.created': {
@@ -457,13 +480,23 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
       }
       if (fields.includes('employees')) {
         // One part per switch that changed (D-135 §9), from `employees_<key>: 'on' | 'off'`.
-        const switched = EMPLOYEE_SWITCH_KEYS.flatMap((key) => {
+        const switched = ALL_EMPLOYEE_SWITCH_KEYS.flatMap((key) => {
           const to = m[`employees_${key}`];
           if (to !== 'on' && to !== 'off') return [];
           const [on, off] = EMPLOYEE_SWITCH_WORDS[key];
           return [to === 'on' ? `let employees ${on}` : `stopped employees ${off}`];
         });
         parts.push(...(switched.length > 0 ? switched : ['changed what employees can do']));
+      }
+      if (fields.includes('currency')) {
+        // Codes only (D-136): an entry never holds an amount.
+        const from = currency(m['currencyFrom']);
+        const to = currency(m['currencyTo']);
+        parts.push(
+          from !== undefined && to !== undefined
+            ? `changed the currency from ${from} to ${to}`
+            : 'changed the currency',
+        );
       }
       return { actor, text: parts.length > 0 ? list(parts) : 'updated the company settings' };
     }

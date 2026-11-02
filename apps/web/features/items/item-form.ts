@@ -4,7 +4,9 @@ import {
   fitsPrecision,
   ITEM_NAME_MAX,
   MAX_QUANTITY,
+  moneyInputText,
   multilineTextSchema,
+  parseMoney,
   completeOrderLink,
   normalizeOrderLink,
   orderLinkInputSchema,
@@ -42,12 +44,26 @@ export interface ItemDraft {
   quantity: string;
   /** configure_stock_levels: every member since D-131 (managers in D-077). */
   minQuantity: string;
+  /**
+   * The unit cost as typed (D-136), managers only; blank for none. Read with a dot for decimals,
+   * like every number on this form. An employee's draft always has it blank, and it is never sent
+   * for them.
+   */
+  unitCost: string;
   /** By field ID: text, a number or a date as typed, an option ID, or 'yes' / 'no'. */
   custom: Record<string, string>;
 }
 
 export type ItemField =
-  'name' | 'orderLink' | 'sku' | 'description' | 'unit' | 'precision' | 'quantity' | 'minQuantity';
+  | 'name'
+  | 'orderLink'
+  | 'sku'
+  | 'description'
+  | 'unit'
+  | 'precision'
+  | 'quantity'
+  | 'minQuantity'
+  | 'unitCost';
 export type ItemErrors = Partial<Record<ItemField, string>> & { custom?: Record<string, string> };
 
 const nameSchema = boundedTextSchema(1, ITEM_NAME_MAX);
@@ -72,14 +88,25 @@ export function emptyDraft(
     precision: String(defaultUnit?.precision ?? 0),
     quantity: '0',
     minQuantity: '',
+    unitCost: '',
     custom: {},
   };
 }
 
+/** A stored cost (minor units) as the field starts: "12.50"; blank for none (D-136). */
+export const unitCostText = (minor: number | null) => (minor === null ? '' : moneyInputText(minor));
+
 const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-/** The stored item as a draft, for editing. */
-export function draftFromItem(item: ItemDoc, fields: readonly FieldWithId[]): ItemDraft {
+/**
+ * The stored item as a draft, for editing. `unitCostMinor` is the item's cost when a manager
+ * edits it (D-136); employees never read it, so theirs is blank.
+ */
+export function draftFromItem(
+  item: ItemDoc,
+  fields: readonly FieldWithId[],
+  unitCostMinor: number | null = null,
+): ItemDraft {
   const custom: Record<string, string> = {};
   for (const { id, field } of fields) {
     const value = item.custom[id];
@@ -101,6 +128,7 @@ export function draftFromItem(item: ItemDoc, fields: readonly FieldWithId[]): It
     precision: String(item.precision),
     quantity: String(item.quantity),
     minQuantity: item.minQuantity === null ? '' : String(item.minQuantity),
+    unitCost: unitCostText(unitCostMinor),
     custom,
   };
 }
@@ -133,6 +161,26 @@ function quantityError(
       : `Use at most ${String(precision)} decimal${precision === 1 ? '' : 's'}.`;
   }
   return undefined;
+}
+
+/** The unit cost's own words (D-136): at most 2 decimals, never rounded; 0 to 1,000,000.00. */
+const MONEY_ERRORS = {
+  empty: undefined,
+  not_a_number: 'Enter an amount, like 12.50.',
+  too_many_decimals: 'Use at most 2 decimals.',
+  negative: 'It can’t be below 0.',
+  too_large: 'Use at most 1,000,000.00.',
+} as const;
+
+function unitCostError(text: string): string | undefined {
+  const parsed = parseMoney(text);
+  return parsed.ok ? undefined : MONEY_ERRORS[parsed.problem];
+}
+
+/** The typed cost in minor units; null when blank (or not valid: checkDraft says why first). */
+function unitCostMinor(text: string): number | null {
+  const parsed = parseMoney(text);
+  return parsed.ok ? parsed.minor : null;
 }
 
 function customError(
@@ -174,8 +222,15 @@ export function checkDraft(
   {
     fields,
     canSetLevels,
+    canSetCost = false,
     previous,
-  }: { fields: readonly FieldWithId[]; canSetLevels: boolean; previous?: ItemDraft },
+  }: {
+    fields: readonly FieldWithId[];
+    canSetLevels: boolean;
+    /** Managers only (D-136): an employee's draft is never checked for a cost. */
+    canSetCost?: boolean;
+    previous?: ItemDraft;
+  },
 ): ItemErrors {
   const errors: ItemErrors = {};
   const name = firstIssue(nameSchema.safeParse(draft.name));
@@ -212,6 +267,10 @@ export function checkDraft(
   if (canSetLevels) {
     const min = quantityError(draft.minQuantity, p, { required: false, min: 0 });
     if (min !== undefined) errors.minQuantity = min;
+  }
+  if (canSetCost) {
+    const cost = unitCostError(draft.unitCost);
+    if (cost !== undefined) errors.unitCost = cost;
   }
   const custom: Record<string, string> = {};
   for (const entry of fields) {
@@ -257,9 +316,15 @@ const unitChoice = (unit: ItemDraft['unit']): UnitChoice =>
 
 export function toCreateItem(
   draft: ItemDraft,
-  { fields, canSetLevels }: { fields: readonly FieldWithId[]; canSetLevels: boolean },
+  {
+    fields,
+    canSetLevels,
+    canSetCost = false,
+  }: { fields: readonly FieldWithId[]; canSetLevels: boolean; canSetCost?: boolean },
 ): CreateItemInput['item'] {
   const min = parseNumber(draft.minQuantity);
+  // Managers only (D-136): an employee never sends a cost, whatever the draft holds.
+  const cost = canSetCost ? unitCostMinor(draft.unitCost) : null;
   return {
     name: draft.name,
     ...(draft.orderLink.trim() === '' ? {} : { orderLink: completeOrderLink(draft.orderLink) }),
@@ -273,15 +338,20 @@ export function toCreateItem(
     quantity: parseNumber(draft.quantity) ?? 0,
     // Employees never send stock levels (D-077).
     minQuantity: canSetLevels && min !== undefined ? min : null,
+    ...(cost === null ? {} : { unitCost: cost }),
     custom: customValues(draft, fields),
   };
 }
 
-/** What differs from the stored item; null when nothing does. Quantity is never sent. */
+/**
+ * What differs from the stored item; null when nothing does. Quantity is never sent. The unit
+ * cost only with `canSetCost` (managers, D-136): blank after a cost clears it (`null`).
+ */
 export function toItemChanges(
   draft: ItemDraft,
   stored: ItemDraft,
   fields: readonly FieldWithId[],
+  { canSetCost = false }: { canSetCost?: boolean } = {},
 ): UpdateItemInput['changes'] | null {
   const changes: Record<string, unknown> = {};
   const text = (field: 'name' | 'orderLink' | 'sku' | 'description') => {
@@ -309,6 +379,9 @@ export function toItemChanges(
   // sent, so it stays as it is.
   if (parseNumber(draft.minQuantity) !== parseNumber(stored.minQuantity)) {
     changes['minQuantity'] = parseNumber(draft.minQuantity) ?? null;
+  }
+  if (canSetCost && unitCostMinor(draft.unitCost) !== unitCostMinor(stored.unitCost)) {
+    changes['unitCost'] = unitCostMinor(draft.unitCost);
   }
   const sameCustom = fields.every(
     (entry) => (draft.custom[entry.id] ?? '') === (stored.custom[entry.id] ?? ''),

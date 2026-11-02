@@ -61,13 +61,27 @@ vi.mock('../queries/use-item-usage', () => ({
 /** The live company switches (D-135); undefined is the defaults. */
 const header = vi.hoisted(() => ({
   switches: undefined as Record<string, boolean> | undefined,
+  currency: undefined as string | undefined,
 }));
 vi.mock('../../company/queries/use-company-name', () => ({
   useCompanyHeader: () => ({
     name: 'Harbor',
     timeZone: 'America/Toronto',
     switches: header.switches,
+    currency: header.currency,
   }),
+}));
+/** The cost listener (D-136): what it would hand back, and whether the page turned it on. */
+type CostState = { state: 'loading' } | { state: 'ready'; minor: number | null };
+const costMock = vi.hoisted((): { value: CostState; enabled: boolean[] } => ({
+  value: { state: 'ready', minor: null },
+  enabled: [],
+}));
+vi.mock('../queries/use-item-cost', () => ({
+  useItemCost: (_company: string, _item: string | null, enabled: boolean) => {
+    costMock.enabled.push(enabled);
+    return enabled ? costMock.value : { state: 'off' };
+  },
 }));
 // History has its own tests (item-history.test.tsx); here it shows what the page hands it.
 vi.mock('./item-history', () => ({
@@ -184,6 +198,9 @@ beforeEach(() => {
     addCustomFields: true,
     receiveDeliveries: true,
   };
+  header.currency = undefined;
+  costMock.value = { state: 'ready', minor: null };
+  costMock.enabled = [];
   state.search = new URLSearchParams({ company: C, item: ID });
   state.item = itemDoc();
   state.fields = [
@@ -784,5 +801,103 @@ describe('while the switches load (D-138)', () => {
         receiveDeliveries: true,
       };
     }
+  });
+});
+
+describe('unit cost (D-136)', () => {
+  const SWITCHES = {
+    addItems: true,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: true,
+    receiveDeliveries: true,
+    seeItemCosts: false,
+  };
+  const tree = (role: 'manager' | 'employee') => (
+    <CompanyContext value={{ companyId: C, role }}>
+      <EntitlementContext value={{ entitlement: entitlement('full'), refresh: vi.fn() }}>
+        <ItemDetailView />
+      </EntitlementContext>
+    </CompanyContext>
+  );
+
+  beforeEach(() => {
+    header.currency = 'USD';
+    header.switches = { ...SWITCHES };
+  });
+
+  it('a manager: "$12.50 per each", whatever the switch says', async () => {
+    costMock.value = { state: 'ready', minor: 1250 };
+    const { container } = await renderView('manager');
+    expect(row('Unit cost')).toBe('$12.50 per each');
+    expect(costMock.enabled.every(Boolean)).toBe(true);
+    await expectNoAxeViolations(container);
+  });
+
+  it('the company currency labels it, never converts it: CAD shows CA$12.50', async () => {
+    header.currency = 'CAD';
+    costMock.value = { state: 'ready', minor: 1250 };
+    await renderView('manager');
+    expect(row('Unit cost')).toBe('CA$12.50 per each');
+  });
+
+  it('a manager with no cost: "—" and Edit, to the edit page', async () => {
+    const { container } = await renderView('manager');
+    const term = screen.getByText('Unit cost', { selector: 'dt' });
+    const value = term.nextElementSibling as HTMLElement;
+    expect(value.textContent).toContain('—');
+    const edit = within(value).getByRole('link', { name: 'Edit the unit cost' });
+    expect(edit.getAttribute('href')).toContain('edit');
+    await expectNoAxeViolations(container);
+  });
+
+  it('an employee with "See item costs" off: no row, and no read', async () => {
+    costMock.value = { state: 'ready', minor: 1250 };
+    await renderView('employee');
+    expect(hasRow('Unit cost')).toBe(false);
+    expect(costMock.enabled.some(Boolean)).toBe(false);
+  });
+
+  it('an employee with it on sees the cost; with no cost, no row (and never Edit)', async () => {
+    header.switches = { ...SWITCHES, seeItemCosts: true };
+    costMock.value = { state: 'ready', minor: 1250 };
+    const { unmount } = await renderView('employee');
+    expect(row('Unit cost')).toBe('$12.50 per each');
+    unmount();
+    costMock.value = { state: 'ready', minor: null };
+    await renderView('employee');
+    expect(hasRow('Unit cost')).toBe(false);
+  });
+
+  it('live both ways: on shows it, off takes it away, without a reload', async () => {
+    costMock.value = { state: 'ready', minor: 1250 };
+    const view = await renderView('employee');
+    expect(hasRow('Unit cost')).toBe(false);
+    header.switches = { ...SWITCHES, seeItemCosts: true };
+    view.rerender(tree('employee'));
+    expect(row('Unit cost')).toBe('$12.50 per each');
+    header.switches = { ...SWITCHES, seeItemCosts: false };
+    view.rerender(tree('employee'));
+    expect(hasRow('Unit cost')).toBe(false);
+    expect(costMock.enabled.at(-1)).toBe(false);
+  });
+
+  it('nothing cost-related before the switches load (D-138), nor while the cost loads', async () => {
+    header.switches = undefined;
+    costMock.value = { state: 'ready', minor: 1250 };
+    const { unmount } = await renderView('employee');
+    expect(hasRow('Unit cost')).toBe(false);
+    expect(costMock.enabled.some(Boolean)).toBe(false);
+    unmount();
+    costMock.value = { state: 'loading' };
+    await renderView('manager');
+    expect(hasRow('Unit cost')).toBe(false);
+  });
+
+  it('nothing before the currency is known', async () => {
+    header.currency = undefined;
+    costMock.value = { state: 'ready', minor: 1250 };
+    await renderView('manager');
+    expect(hasRow('Unit cost')).toBe(false);
   });
 });

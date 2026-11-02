@@ -149,7 +149,7 @@ describe.each(Object.entries(DEVICES))(
       await tap(section(page).getByRole('button', { name: 'Save' }));
       await section(page).getByText('Saved.').waitFor();
     }
-    const editLink = (page: Page) => page.getByRole('link', { name: 'Edit' });
+    const editLink = (page: Page) => page.getByRole('link', { name: 'Edit', exact: true });
     const addItem = (page: Page) => page.getByRole('link', { name: 'Add item' });
     const card = (page: Page) => page.getByRole('region', { name: 'Restock' });
 
@@ -284,6 +284,8 @@ describe.each(Object.entries(DEVICES))(
         'Set the minimum',
         'Add custom fields',
         'Receive deliveries',
+        // D-136: the sixth, off, with the page's reason.
+        'See item costs',
       ]) {
         expect(await toggle(manager, label).isDisabled(), label).toBe(true);
       }

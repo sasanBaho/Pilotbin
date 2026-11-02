@@ -2,11 +2,14 @@
 
 import {
   companyNameSchema,
+  currencyOf,
+  currencySchema,
   employeeSwitches,
   employeeSwitchesSchema,
   followUpSettingsSchema,
   isValidTimeZone,
   type CompanyId,
+  type Currency,
   type EmployeeSwitches,
   type FollowUpSettings,
 } from '@pilotbin/shared';
@@ -28,6 +31,8 @@ export interface CompanyHeader {
    * loading, or nothing stored) means the defaults, as on the server; it decides anyway.
    */
   switches?: EmployeeSwitches;
+  /** The company's currency (D-136), live; missing while loading. Nothing stored is USD. */
+  currency?: Currency;
 }
 
 /** The company document's `deactivation`, if it is deactivated and well formed. */
@@ -46,6 +51,11 @@ function deactivationOf(snapshot: { get: (field: string) => unknown }) {
 function switchesOf(value: unknown): EmployeeSwitches {
   const parsed = employeeSwitchesSchema.safeParse(value);
   return employeeSwitches(parsed.success ? { employees: parsed.data } : undefined);
+}
+
+function currencyOrUndefined(value: unknown): Currency | undefined {
+  const parsed = currencySchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
 }
 
 function followUpOf(value: unknown): FollowUpSettings | null {
@@ -76,6 +86,9 @@ export function useCompanyHeader(companyId: CompanyId): CompanyHeader {
             deactivation: deactivationOf(snapshot),
             followUp: followUpOf(snapshot.get('settings.followUp')),
             switches: switchesOf(snapshot.get('settings.employees')),
+            currency: currencyOf({
+              currency: currencyOrUndefined(snapshot.get('settings.currency')),
+            }),
           });
         },
         () => {

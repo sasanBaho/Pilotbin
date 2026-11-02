@@ -10,6 +10,7 @@ const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const ID = 'itemAAAAAAAAAAAAAAA1';
 const ts = { toMillis: () => 0, seconds: 0, nanoseconds: 0 };
 
+type CostState = { state: 'loading' } | { state: 'ready'; minor: number | null };
 const state = vi.hoisted(() => ({
   data: { state: 'loading' },
   replace: vi.fn(),
@@ -17,8 +18,24 @@ const state = vi.hoisted(() => ({
   /** The live company switches (D-135); undefined is the defaults. */
   switches: undefined as Record<string, boolean> | undefined,
 }));
+/** The item's cost as the listener hands it (D-136), and whether the view turned it on. */
+const cost = vi.hoisted((): { value: CostState; enabled: boolean[] } => ({
+  value: { state: 'ready', minor: null },
+  enabled: [],
+}));
 vi.mock('../../company/queries/use-company-name', () => ({
-  useCompanyHeader: () => ({ name: null, timeZone: null, switches: state.switches }),
+  useCompanyHeader: () => ({
+    name: null,
+    timeZone: null,
+    switches: state.switches,
+    currency: 'USD',
+  }),
+}));
+vi.mock('../queries/use-item-cost', () => ({
+  useItemCost: (_company: string, _item: string | null, enabled: boolean) => {
+    cost.enabled.push(enabled);
+    return enabled ? cost.value : { state: 'off' };
+  },
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: state.replace }),
@@ -123,6 +140,8 @@ beforeEach(() => {
     receiveDeliveries: true,
   };
   state.data = ready();
+  cost.value = { state: 'ready', minor: null };
+  cost.enabled = [];
   state.replace.mockReset();
   state.update.mockReset();
 });
@@ -390,5 +409,77 @@ describe('while the switches load (D-138)', () => {
     expect(
       screen.queryByRole('button', { name: /^(Add custom field|Use an existing field)$/ }),
     ).toBeNull();
+  });
+});
+
+describe('unit cost (D-136)', () => {
+  const field = () => screen.getByLabelText<HTMLInputElement>('Unit cost');
+  const describedBy = (element: HTMLElement) =>
+    (element.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ');
+
+  it('a manager sees the stored cost with the currency symbol and the line under it', async () => {
+    cost.value = { state: 'ready', minor: 1250 };
+    const { container } = renderView();
+    expect(field().value).toBe('12.50');
+    expect(field().closest('div')?.textContent).toContain('$');
+    expect(describedBy(field())).toContain(
+      'What you pay for one each. Only managers can see it unless you let employees.',
+    );
+    expect(describedBy(field())).toContain('In US dollars.');
+    await expectNoAxeViolations(container);
+  });
+
+  it('the form waits for the cost, so a save can never clear one it has not seen', () => {
+    cost.value = { state: 'loading' };
+    renderView();
+    expect(screen.getByRole('status').textContent).toContain('Loading the item…');
+    expect(screen.queryByLabelText('Name')).toBeNull();
+  });
+
+  it('changed, it is sent in minor units; cleared, null; untouched, not at all', async () => {
+    state.update.mockResolvedValue({ version: 6, changed: true });
+    cost.value = { state: 'ready', minor: 1250 };
+    const first = renderView();
+    fireEvent.change(field(), { target: { value: '13' } });
+    await save();
+    expect(state.update).toHaveBeenLastCalledWith(C, ID, 5, { unitCost: 1300 }, false);
+    first.unmount();
+    const second = renderView();
+    fireEvent.change(field(), { target: { value: '' } });
+    await save();
+    expect(state.update).toHaveBeenLastCalledWith(C, ID, 5, { unitCost: null }, false);
+    second.unmount();
+    renderView();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Ink' } });
+    await save();
+    expect(state.update).toHaveBeenLastCalledWith(C, ID, 5, { name: 'Ink' }, false);
+  });
+
+  it.each([
+    ['12,50', 'Enter an amount, like 12.50.'],
+    ['12.505', 'Use at most 2 decimals.'],
+    ['-1', 'It can’t be below 0.'],
+    ['1000000.01', 'Use at most 1,000,000.00.'],
+  ])('%s is refused with "%s", never rounded; nothing sent', async (typed, message) => {
+    renderView();
+    fireEvent.change(field(), { target: { value: typed } });
+    await save();
+    expect(state.update).not.toHaveBeenCalled();
+    expect(describedBy(field())).toContain(message);
+  });
+
+  it('an employee who may edit never sees the field, never reads or sends a cost', async () => {
+    state.switches = { ...state.switches, editItems: true, seeItemCosts: true };
+    state.update.mockResolvedValue({ version: 6, changed: true });
+    cost.value = { state: 'ready', minor: 1250 };
+    renderView('employee');
+    expect(screen.queryByLabelText('Unit cost')).toBeNull();
+    expect(cost.enabled.some(Boolean)).toBe(false);
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Ink' } });
+    await save();
+    expect(state.update).toHaveBeenLastCalledWith(C, ID, 5, { name: 'Ink' }, false);
   });
 });

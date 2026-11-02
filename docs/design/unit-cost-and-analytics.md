@@ -3,9 +3,14 @@
 Status: **approved by the owner on 2026-11-01 as D-136**, with every §17 recommendation accepted and
 one addition (§5: Duplicate copies the unit cost for managers only). **Part A comes before Phase 7
 slice 1; Part B after Phase 8.** The edits this note lists for other docs (§6, §7) were applied at
-approval. **Built:** A1 (D-137) and **A2** (the server and the shared reader: money helpers, the
+approval. **Built:** A1 (D-137), **A2** (the server and the shared reader: money helpers, the
 optional keys, the cost documents, the rules, `unitCost` in createItem/updateItem, `reorderTarget`
-refused). **One name differs from this note's first draft:** the history subcollection is
+refused) and **A3** (the writer and the screens: currency and the sixth switch saved by
+`updateCompanySettings`, the Unit cost field, Duplicate, the Details row, Settings, Activity,
+journey 24). Two A3 details the screens settled: the Currency select is its own section directly
+under Company profile (the profile saves through `updateCompany`, the currency through
+`updateCompanySettings`, so one Save never calls both), and money is written in `en-US` style
+("$12.50", "CA$12.50"), as §5's examples. **One name differs from this note's first draft:** the history subcollection is
 `costHistory`, not `history`, because every collection name must be unique (D-109: the registry
 test refuses two collections named `history`, so a collection-group query can never reach the wrong
 one); §2, §4 and §11 say `costHistory`.

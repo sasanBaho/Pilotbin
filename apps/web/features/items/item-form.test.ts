@@ -11,6 +11,7 @@ import {
   emptyDraft,
   toCreateItem,
   toItemChanges,
+  unitCostText,
   type ItemDraft,
 } from './item-form';
 
@@ -301,5 +302,47 @@ describe('fields taken off Add item (D-119)', () => {
     expect(sent).not.toHaveProperty('sku');
     expect(sent.orderLink).toBe('https://shop.example.com');
     expect(Object.keys(sent.custom)).toEqual([SIZE.id]);
+  });
+});
+
+describe('the unit cost (D-136)', () => {
+  const base = { ...emptyDraft({ label: 'each', precision: 0 }), name: 'Primer' };
+  const opts = { fields: [], canSetLevels: true };
+
+  it('managers: checked, never rounded; sent in minor units; blank sends none', () => {
+    expect(checkDraft({ ...base, unitCost: '12.505' }, { ...opts, canSetCost: true })).toEqual({
+      unitCost: 'Use at most 2 decimals.',
+    });
+    expect(checkDraft({ ...base, unitCost: '12,50' }, { ...opts, canSetCost: true })).toEqual({
+      unitCost: 'Enter an amount, like 12.50.',
+    });
+    // Values a float gets wrong (1.15 * 100 is 114.99999999999999): never floats.
+    for (const [typed, minor] of [
+      ['0.30', 30],
+      ['1.15', 115],
+      ['0.29', 29],
+      ['1,234.13', 123_413],
+    ] as const) {
+      expect(
+        toCreateItem({ ...base, unitCost: typed }, { ...opts, canSetCost: true }),
+      ).toMatchObject({ unitCost: minor });
+    }
+    expect(toCreateItem(base, { ...opts, canSetCost: true })).not.toHaveProperty('unitCost');
+  });
+
+  it('employees: never checked, never sent, whatever the draft holds', () => {
+    expect(checkDraft({ ...base, unitCost: 'nonsense' }, opts)).toEqual({});
+    expect(toCreateItem({ ...base, unitCost: '12.50' }, opts)).not.toHaveProperty('unitCost');
+    expect(toItemChanges({ ...base, unitCost: '' }, { ...base, unitCost: '12.50' }, [])).toBeNull();
+  });
+
+  it('edit: a change is minor units, clearing is null, "12.5" over "12.50" is no change', () => {
+    const stored = { ...base, unitCost: unitCostText(1250) };
+    const edit = (unitCost: string) =>
+      toItemChanges({ ...stored, unitCost }, stored, [], { canSetCost: true });
+    expect(stored.unitCost).toBe('12.50');
+    expect(edit('13')).toEqual({ unitCost: 1300 });
+    expect(edit('')).toEqual({ unitCost: null });
+    expect(edit('12.5')).toBeNull();
   });
 });

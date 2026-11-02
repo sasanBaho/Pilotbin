@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { MEMBER_ROLES } from '../constants/members';
 import { uidSchema } from './common';
 import { READ_ONLY_REASONS } from '../entitlement/resolve';
+import { currencySchema } from '../money/money';
 import { EMPLOYEE_SWITCH_KEYS, type EmployeeSwitchKey } from '../permissions/switches';
 import { followUpSettingsSchema, INVITE_ID_PATTERN, SUBSCRIPTION_STATUSES } from './documents';
 import { companyIdSchema } from './ids';
@@ -98,15 +99,18 @@ export type LeaveCompanyResult = z.infer<typeof leaveCompanyResultSchema>;
  * company's list on the server (D-049, D-070). The profile fields are updateCompany (D-058).
  */
 /**
- * The five employee switches as a manager saves them (D-135): all five, always, so the stored
- * value never depends on the defaults again.
+ * The employee switches as a manager saves them (D-135): the five action switches, always, so the
+ * stored value never depends on the defaults again; and "See item costs" (D-136 A3), which the web
+ * sends too. Optional only so that a save from a web app older than A3 is still taken: the server
+ * then keeps the sixth as it is, and stores all six.
  */
-export const employeeSwitchesInputSchema = z.strictObject(
-  Object.fromEntries(EMPLOYEE_SWITCH_KEYS.map((key) => [key, z.boolean()])) as Record<
+export const employeeSwitchesInputSchema = z.strictObject({
+  ...(Object.fromEntries(EMPLOYEE_SWITCH_KEYS.map((key) => [key, z.boolean()])) as Record<
     EmployeeSwitchKey,
     z.ZodBoolean
-  >,
-);
+  >),
+  seeItemCosts: z.boolean().optional(),
+});
 
 export const companySettingsChangesSchema = z
   .strictObject({
@@ -114,6 +118,8 @@ export const companySettingsChangesSchema = z
     followUp: followUpSettingsSchema.optional(),
     /** What employees can do (D-135); managers only, like every setting here. */
     employees: employeeSwitchesInputSchema.optional(),
+    /** The company's currency (D-136): relabels costs, never converts them. */
+    currency: currencySchema.optional(),
   })
   .refine((changes) => Object.keys(changes).length > 0, { error: 'Nothing to change.' });
 

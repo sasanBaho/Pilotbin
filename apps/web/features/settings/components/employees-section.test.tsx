@@ -49,6 +49,12 @@ describe('Settings → What employees can do (D-135)', () => {
     expect(checked('Set the minimum')).toBe(true);
     expect(checked('Add custom fields')).toBe(true);
     expect(checked('Receive deliveries')).toBe(true);
+    // D-136: the sixth, last, off by default.
+    expect(checked('See item costs')).toBe(false);
+    const labels = within(region())
+      .getAllByRole('switch')
+      .map((s) => s.getAttribute('aria-label') ?? s.closest('label')?.textContent ?? '');
+    expect(labels.at(-1)).toContain('See item costs');
     await expectNoAxeViolations(container);
   });
 
@@ -77,7 +83,7 @@ describe('Settings → What employees can do (D-135)', () => {
     expect(descriptionOf(toggle('Set the minimum'))).not.toContain(LEVELS_APPLY_NOTE);
   });
 
-  it('Save sends all five with the base version, never "See item costs" (D-136 A2)', async () => {
+  it('Save sends all six with the base version (D-136 A3)', async () => {
     api.updateCompanySettings.mockResolvedValue({ version: 5, changed: true });
     renderSection();
     fireEvent.click(toggle('Edit item details'));
@@ -93,8 +99,31 @@ describe('Settings → What employees can do (D-135)', () => {
         setStockLevels: true,
         addCustomFields: true,
         receiveDeliveries: false,
+        seeItemCosts: false,
       },
     });
+  });
+
+  it('"See item costs" on: saved with the other five, and its line says what it shows', async () => {
+    api.updateCompanySettings.mockResolvedValue({ version: 5, changed: true });
+    renderSection();
+    expect(descriptionOf(toggle('See item costs'))).toContain(
+      "See each item's unit cost on its page. Only managers can enter or change costs.",
+    );
+    fireEvent.click(toggle('See item costs'));
+    await act(async () => {
+      fireEvent.click(within(region()).getByRole('button', { name: 'Save' }));
+      await Promise.resolve();
+    });
+    expect(api.updateCompanySettings).toHaveBeenCalledWith(C, 4, {
+      employees: { ...EMPLOYEE_SWITCH_DEFAULTS, seeItemCosts: true },
+    });
+  });
+
+  it('read-only company: "See item costs" is off and can\'t be changed, like the others', () => {
+    renderSection({ ...EMPLOYEE_SWITCH_DEFAULTS }, false);
+    expect(checked('See item costs')).toBe(false);
+    expect((toggle('See item costs') as HTMLInputElement).disabled).toBe(true);
   });
 
   it('nothing changed: no call', async () => {

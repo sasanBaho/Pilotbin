@@ -71,6 +71,8 @@ interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement>, FieldLab
   hideLabel?: boolean;
   /** A short unit shown inside the field, at its end ("each", D-130); decorative. */
   suffix?: string | undefined;
+  /** A short symbol shown inside the field, at its start ("$", "CA$", D-136); decorative. */
+  prefix?: string | undefined;
   /** More ids describing the field, such as a note shared by several fields (D-130). */
   describedBy?: string | undefined;
   ref?: Ref<HTMLInputElement>;
@@ -86,6 +88,7 @@ export function TextField({
   labelAside,
   tone = 'surface',
   suffix,
+  prefix,
   describedBy: extraDescribedBy,
   ref,
   ...inputProps
@@ -107,7 +110,7 @@ export function TextField({
         labelAside={labelAside}
         tone={tone}
       />
-      {suffix === undefined ? (
+      {suffix === undefined && prefix === undefined ? (
         <input
           id={id}
           ref={ref}
@@ -124,18 +127,25 @@ export function TextField({
       ) : (
         // The box is the bordered part; the input inside it has none (D-130).
         <div className="flex min-h-12 w-full min-w-0 items-center rounded-control border border-control-border bg-surface focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-[var(--color-focus-outer)] has-aria-invalid:border-2 has-aria-invalid:border-danger">
+          {prefix === undefined ? null : (
+            <span aria-hidden="true" className="flex-none pl-3 text-base font-bold text-fg-muted">
+              {prefix}
+            </span>
+          )}
           <input
             id={id}
             ref={ref}
             aria-invalid={error ? true : undefined}
             aria-describedby={describedBy || undefined}
             aria-required={requiredMark ? true : undefined}
-            className="min-h-11 w-full min-w-0 bg-transparent py-3 pl-3 text-lg font-bold text-fg outline-none disabled:text-disabled-fg"
+            className={`min-h-11 w-full min-w-0 bg-transparent py-3 text-lg font-bold text-fg outline-none disabled:text-disabled-fg ${prefix === undefined ? 'pl-3' : 'pl-1'} ${suffix === undefined ? 'pr-3' : ''}`}
             {...inputProps}
           />
-          <span aria-hidden="true" className="flex-none pr-3 pl-1 text-sm text-fg-muted">
-            {suffix}
-          </span>
+          {suffix === undefined ? null : (
+            <span aria-hidden="true" className="flex-none pr-3 pl-1 text-sm text-fg-muted">
+              {suffix}
+            </span>
+          )}
         </div>
       )}
       {hint ? (

@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
     name: null,
     timeZone: null,
     switches: undefined as Record<string, boolean> | undefined,
+    currency: undefined as string | undefined,
   },
   replace: vi.fn(),
   createItem: vi.fn(),
@@ -123,6 +124,7 @@ beforeEach(() => {
       addCustomFields: true,
       receiveDeliveries: true,
     },
+    currency: 'USD',
   };
   state.data = ready([{ id: FIELD, field: { label: 'Width', type: 'number', required: true } }]);
   state.replace.mockReset();
@@ -456,7 +458,7 @@ describe('the unit and the category', () => {
 
 describe('while the switches load (D-138)', () => {
   it('an employee sees the loading line, never "Ask a manager" first; a manager gets the form', () => {
-    state.header = { name: null, timeZone: null, switches: undefined };
+    state.header = { name: null, timeZone: null, switches: undefined, currency: 'USD' };
     const employee = renderView('employee');
     expect(screen.getByRole('status').textContent).toBe('Loading the form…');
     expect(screen.queryByText('Ask a manager to add items.')).toBeNull();
@@ -465,5 +467,44 @@ describe('while the switches load (D-138)', () => {
     expect(screen.getByRole('button', { name: 'Add item' })).toBeTruthy();
     expect(screen.getByLabelText(/^Minimum/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add custom field' })).toBeTruthy();
+  });
+});
+
+describe('unit cost on Add item (D-136)', () => {
+  it('a manager types a cost: sent in minor units; blank sends none', async () => {
+    state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
+    const first = renderView('manager');
+    expect(screen.getByLabelText('Unit cost')).toBeTruthy();
+    type('Name', 'Primer');
+    type(/^Width/, '12');
+    type('Unit cost', '1,234.5');
+    await save();
+    expect(state.createItem.mock.calls[0]?.[2]).toMatchObject({ unitCost: 123_450 });
+    first.unmount();
+    renderView('manager');
+    type('Name', 'Primer');
+    type(/^Width/, '12');
+    await save();
+    expect(state.createItem.mock.calls[1]?.[2]).not.toHaveProperty('unitCost');
+  });
+
+  it('CAD shows its own symbol, CA$', () => {
+    state.header = { ...state.header, currency: 'CAD' };
+    renderView('manager');
+    expect(screen.getByLabelText('Unit cost').closest('div')?.textContent).toContain('CA$');
+  });
+
+  it('an employee never sees the field and never sends a cost, whatever the switches', async () => {
+    state.header = {
+      ...state.header,
+      switches: { ...(state.header.switches ?? {}), seeItemCosts: true },
+    };
+    state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
+    renderView('employee');
+    expect(screen.queryByLabelText('Unit cost')).toBeNull();
+    type('Name', 'Primer');
+    type(/^Width/, '12');
+    await save();
+    expect(state.createItem.mock.calls[0]?.[2]).not.toHaveProperty('unitCost');
   });
 });

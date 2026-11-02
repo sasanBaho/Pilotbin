@@ -116,7 +116,11 @@ describe('what employees can do (D-135)', () => {
     addCustomFields: true,
     receiveDeliveries: true,
   };
-  const save = (employees: typeof ALL, expectedVersion = 1, as = context) =>
+  const save = (
+    employees: typeof ALL & { seeItemCosts?: boolean },
+    expectedVersion = 1,
+    as = context,
+  ) =>
     updateCompanySettings(
       as,
       { companyId: CID, expectedVersion, changes: { employees } },
@@ -138,7 +142,7 @@ describe('what employees can do (D-135)', () => {
     deps.writeAudit.mockReset();
   });
 
-  it('a change stores all five keys at settings.employees, versioned, with one audit key per changed switch', async () => {
+  it('a change stores all six keys at settings.employees, versioned, with one audit key per changed switch', async () => {
     expect(await save({ ...ALL, editItems: true, receiveDeliveries: false })).toEqual({
       version: 2,
       changed: true,
@@ -153,6 +157,7 @@ describe('what employees can do (D-135)', () => {
       ...ALL,
       editItems: true,
       receiveDeliveries: false,
+      seeItemCosts: false,
     });
     expect(deps.writeAudit).toHaveBeenCalledWith(
       expect.anything(),
@@ -196,6 +201,97 @@ describe('what employees can do (D-135)', () => {
     const doc = company() as Record<string, unknown>;
     store.docs.set(`companies/${CID}`, { ...doc, status: 'deactivated' });
     expect(await code(save({ ...ALL, editItems: true }))).toBe('ENTITLEMENT_READ_ONLY');
+    expect(store.committed).toEqual([]);
+  });
+});
+
+describe('"See item costs" and the currency (D-136 A3)', () => {
+  const SERVER_REQ = '00000000-0000-4000-8000-0000000000aa';
+  const FIVE = {
+    addItems: true,
+    editItems: false,
+    setStockLevels: true,
+    addCustomFields: true,
+    receiveDeliveries: true,
+  };
+  const save = (changes: Record<string, unknown>, expectedVersion = 1) =>
+    updateCompanySettings(context, { companyId: CID, expectedVersion, changes }, SERVER_REQ, deps);
+  const company = () =>
+    store.docs.get(`companies/${CID}`) as { settings: Record<string, unknown>; version: number };
+  const lastMetadata = () =>
+    (deps.writeAudit.mock.calls.at(-1)?.[2] as { metadata: Record<string, unknown> }).metadata;
+
+  beforeEach(() => {
+    deps.writeAudit.mockReset();
+  });
+
+  it('turning "See item costs" on and off: stored with the five, audited on and off', async () => {
+    expect(await save({ employees: { ...FIVE, seeItemCosts: true } })).toEqual({
+      version: 2,
+      changed: true,
+    });
+    expect(company().settings['employees']).toEqual({ ...FIVE, seeItemCosts: true });
+    expect(lastMetadata()).toEqual({ changedFields: 'employees', employees_seeItemCosts: 'on' });
+    await save({ employees: { ...FIVE, seeItemCosts: false } }, 2);
+    expect(company().settings['employees']).toEqual({ ...FIVE, seeItemCosts: false });
+    expect(lastMetadata()).toEqual({ changedFields: 'employees', employees_seeItemCosts: 'off' });
+  });
+
+  it('a save without the sixth (a web app older than A3) keeps it as it is', async () => {
+    await save({ employees: { ...FIVE, seeItemCosts: true } });
+    expect(await save({ employees: { ...FIVE, addItems: false } }, 2)).toEqual({
+      version: 3,
+      changed: true,
+    });
+    expect(company().settings['employees']).toEqual({
+      ...FIVE,
+      addItems: false,
+      seeItemCosts: true,
+    });
+    expect(lastMetadata()).toEqual({ changedFields: 'employees', employees_addItems: 'off' });
+    // ...and the same five again with nothing else is no change.
+    expect(await save({ employees: { ...FIVE, addItems: false } }, 3)).toEqual({
+      version: 3,
+      changed: false,
+    });
+  });
+
+  it('the currency: stored as a code, audited from and to (codes, never amounts)', async () => {
+    expect(await save({ currency: 'CAD' })).toEqual({ version: 2, changed: true });
+    const write = store.committed.find((w) => w.path === `companies/${CID}`);
+    expect(Object.keys(write?.data ?? {}).sort()).toEqual([
+      'settings.currency',
+      'updatedAt',
+      'version',
+    ]);
+    expect(company().settings['currency']).toBe('CAD');
+    expect(lastMetadata()).toEqual({
+      changedFields: 'currency',
+      currencyFrom: 'USD',
+      currencyTo: 'CAD',
+    });
+  });
+
+  it('USD over nothing stored is no change; an unknown code is refused by the schema', async () => {
+    expect(await save({ currency: 'USD' })).toEqual({ version: 1, changed: false });
+    expect(store.committed).toEqual([]);
+    const { updateCompanySettingsInputSchema } = await import('@pilotbin/shared');
+    expect(
+      updateCompanySettingsInputSchema.safeParse({
+        companyId: CID,
+        expectedVersion: 1,
+        changes: { currency: 'JPY' },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('a stale version is refused for a currency change', async () => {
+    try {
+      await save({ currency: 'EUR' }, 9);
+      expect.unreachable();
+    } catch (error) {
+      expect((error as { code?: string }).code).toBe('STALE_VERSION');
+    }
     expect(store.committed).toEqual([]);
   });
 });

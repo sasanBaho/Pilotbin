@@ -161,7 +161,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
     expect(await page.getByLabel(/^Reorder up to/).count()).toBe(0);
     await page.getByRole('button', { name: 'Add item' }).click();
     await page.getByRole('heading', { level: 1, name: 'Cleaning swabs' }).waitFor();
-    expect(await page.getByRole('link', { name: 'Edit' }).count()).toBe(0);
+    expect(await page.getByRole('link', { name: 'Edit', exact: true }).count()).toBe(0);
     const [item] = await adminList(`companies/${companyId}/items`);
     expect(item).toMatchObject({
       name: 'Cleaning swabs',
@@ -207,11 +207,12 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
     expect(categories.map((c) => c['name'] as string)).toEqual(['Vinyl']);
 
     // Edit: rename, then a unit change after stock was recorded asks first.
-    await page.getByRole('link', { name: 'Edit' }).click();
+    await page.getByRole('link', { name: 'Edit', exact: true }).click();
     await page.getByRole('heading', { level: 1, name: 'Edit item' }).waitFor();
     expect(await page.getByLabel('Starting quantity').count()).toBe(0);
     await page.getByLabel('Name', { exact: true }).fill('Matte vinyl, 54 in');
-    await page.getByLabel('Unit').selectOption('__other__');
+    // Exact: a manager's form also has "Unit cost" (D-136).
+    await page.getByLabel('Unit', { exact: true }).selectOption('__other__');
     await dialog(page).getByLabel('Unit name').fill('sheet');
     await dialog(page).getByRole('button', { name: 'Use this unit' }).click();
     await page.getByRole('button', { name: 'Save changes' }).click();
@@ -286,7 +287,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
     const boss = await newPage();
     await login(boss, email);
     await boss.goto(page.url());
-    await boss.getByRole('link', { name: 'Edit' }).click();
+    await boss.getByRole('link', { name: 'Edit', exact: true }).click();
     await boss.getByRole('heading', { level: 1, name: 'Edit item' }).waitFor();
     await reviewShot(boss, `order-link-${name}-edit`);
     await boss.getByLabel('Order link', { exact: true }).fill('');

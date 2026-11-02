@@ -137,6 +137,8 @@ describe('who sees the settings', () => {
     const { container } = renderView();
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby'))).toEqual([
       'profile-heading',
+      // The currency (D-136), right under the profile.
+      'currency-heading',
       'stock-heading',
       'follow-up-heading',
       // What employees can do (D-135).
@@ -146,6 +148,8 @@ describe('who sees the settings', () => {
     ]);
     expect(valueOf(screen.getByLabelText('Company name'))).toBe('Acme Signs');
     expect(valueOf(screen.getByLabelText('Time zone'))).toBe('America/Toronto');
+    // Nothing stored: US dollar.
+    expect(valueOf(within(section('Currency')).getByRole('combobox'))).toBe('USD');
     // Removed in D-070: no units, phone or address on the page.
     expect(screen.queryByRole('region', { name: 'Units' })).toBeNull();
     expect(screen.queryByLabelText(/Unit|Phone|Address|City|Country/)).toBeNull();
@@ -166,6 +170,42 @@ describe('who sees the settings', () => {
     state.company = { state: 'error' };
     renderView();
     expect(screen.getByRole('alert').textContent).toContain("We couldn't load the settings.");
+  });
+});
+
+describe('Currency (D-136)', () => {
+  it('the ten by name, the line under it, and Save sends the code only', async () => {
+    state.api.updateCompanySettings.mockResolvedValue({ version: 4, changed: true });
+    renderView();
+    const select = within(section('Currency')).getByRole('combobox');
+    const options = within(select)
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(options).toHaveLength(10);
+    expect(options).toContain('Canadian dollar (CAD)');
+    expect(options[0]).toBe('US dollar (USD)');
+    expect(descriptionOf(select)).toContain(
+      "Costs already entered keep their numbers; they aren't converted.",
+    );
+    fireEvent.change(select, { target: { value: 'CAD' } });
+    await act(async () => {
+      fireEvent.click(saveIn('Currency'));
+      await Promise.resolve();
+    });
+    expect(state.api.updateCompanySettings).toHaveBeenCalledWith(C, 3, { currency: 'CAD' });
+    expect(state.api.updateCompany).not.toHaveBeenCalled();
+  });
+
+  it('a stored currency is shown; choosing it again sends nothing', async () => {
+    const doc = company(3);
+    state.company = ready({ ...doc, settings: { ...doc.settings, currency: 'EUR' } });
+    renderView();
+    expect(valueOf(within(section('Currency')).getByRole('combobox'))).toBe('EUR');
+    await act(async () => {
+      fireEvent.click(saveIn('Currency'));
+      await Promise.resolve();
+    });
+    expect(state.api.updateCompanySettings).not.toHaveBeenCalled();
   });
 });
 

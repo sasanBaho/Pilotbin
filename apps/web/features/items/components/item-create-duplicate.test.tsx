@@ -15,9 +15,18 @@ const SUP = 'supplierAAAAAAAAAAA1';
 const FIELD = 'widthAAAAAAAAAAAAAA1';
 const ts = { toMillis: () => 0, seconds: 0, nanoseconds: 0 };
 
-const state = vi.hoisted(() => ({
+interface DuplicateState {
+  search: URLSearchParams;
+  source: Record<string, unknown>;
+  withCost: boolean[];
+  replace: ReturnType<typeof vi.fn>;
+  createItem: ReturnType<typeof vi.fn>;
+}
+const state = vi.hoisted((): DuplicateState => ({
   search: new URLSearchParams(),
   source: { state: 'none' },
+  /** Whether the view asked for the source's cost (managers only, D-136). */
+  withCost: [] as boolean[],
   replace: vi.fn(),
   createItem: vi.fn(),
 }));
@@ -33,14 +42,24 @@ vi.mock('../../company/queries/use-company-name', () => ({
       setStockLevels: true,
       addCustomFields: true,
       receiveDeliveries: true,
+      seeItemCosts: false,
     },
+    currency: 'USD',
   }),
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: state.replace }),
   useSearchParams: () => state.search,
 }));
-vi.mock('../queries/use-duplicate-source', () => ({ useDuplicateSource: () => state.source }));
+// As the real hook: the cost is read only when asked for (a manager's copy).
+vi.mock('../queries/use-duplicate-source', () => ({
+  useDuplicateSource: (_company: string, _from: string | null, withCost: boolean) => {
+    state.withCost.push(withCost);
+    return state.source['state'] === 'ready' && !withCost
+      ? { ...state.source, cost: { minor: null } }
+      : state.source;
+  },
+}));
 vi.mock('../queries/use-item-form-data', () => ({
   useItemFormData: () => ({
     data: {
@@ -115,10 +134,15 @@ const source = (extra: Record<string, unknown> = {}) => ({
   version: 3,
   ...extra,
 });
-const ready = (extra: Record<string, unknown> = {}, taken: string[] = []) => ({
+const ready = (
+  extra: Record<string, unknown> = {},
+  taken: string[] = [],
+  cost: { minor: number | null } | 'unreadable' = { minor: null },
+) => ({
   state: 'ready',
   item: source(extra),
   taken: new Set(taken),
+  cost,
 });
 const entitlement: EntitlementState = {
   state: 'ready',
@@ -157,6 +181,7 @@ const save = async () => {
 beforeEach(() => {
   state.search = new URLSearchParams({ company: C, from: SOURCE });
   state.source = ready();
+  state.withCost = [];
   state.replace.mockReset();
   state.createItem.mockReset();
 });
@@ -271,5 +296,42 @@ describe('Duplicate (D-098)', () => {
     expect(value('Name')).toBe('');
     expect(notice()).toBeUndefined();
     expect(screen.queryByText(CREATE_MESSAGES.copyMissing)).toBeNull();
+  });
+});
+
+describe("Duplicate and the unit cost (D-136, owner's addition)", () => {
+  it("a manager's copy carries the cost into the form, and Add item sends it", async () => {
+    state.source = ready({}, [], { minor: 1250 });
+    state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
+    await renderView('manager');
+    expect(state.withCost.every(Boolean)).toBe(true);
+    expect(value('Unit cost')).toBe('12.50');
+    await save();
+    expect(state.createItem).toHaveBeenCalledWith(
+      C,
+      expect.any(String),
+      expect.objectContaining({ unitCost: 1250 }),
+    );
+  });
+
+  it("an employee's copy never reads a cost, shows no field and sends none", async () => {
+    state.source = ready({}, [], { minor: 1250 });
+    state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
+    await renderView('employee');
+    expect(state.withCost.some(Boolean)).toBe(false);
+    expect(screen.queryByLabelText('Unit cost')).toBeNull();
+    await save();
+    expect(state.createItem.mock.calls[0]?.[2]).not.toHaveProperty('unitCost');
+    expect(notice()?.textContent).not.toContain('cost');
+  });
+
+  it("a manager's copy whose cost couldn't be read says so, and sends none", async () => {
+    state.source = ready({}, [], 'unreadable');
+    state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
+    await renderView('manager');
+    expect(value('Unit cost')).toBe('');
+    expect(notice()?.textContent).toContain("Not copied: the unit cost, which couldn't be read.");
+    await save();
+    expect(state.createItem.mock.calls[0]?.[2]).not.toHaveProperty('unitCost');
   });
 });

@@ -1,7 +1,9 @@
 import {
-  EMPLOYEE_SWITCH_KEYS,
+  ALL_EMPLOYEE_SWITCH_KEYS,
+  currencyOf,
   employeeSwitches,
   type CompanyDoc,
+  type Currency,
   type EmployeeSwitches,
   type FollowUpSettings,
   type UpdateCompanyInput,
@@ -28,6 +30,8 @@ export interface SectionValues {
   followUp: FollowUpSettings;
   /** What employees can do (D-135): what is stored, over the defaults. */
   employees: EmployeeSwitches;
+  /** The company's currency (D-136): what is stored, else USD. */
+  currency: Currency;
 }
 
 export type SectionKey = keyof SectionValues;
@@ -44,6 +48,7 @@ export function sectionValues(company: CompanyDoc): SectionValues {
     stock: company.settings.allowNegativeStock,
     followUp: { minDaysBeforeFirst, minDaysBetween, maxPerRequest },
     employees: employeeSwitches(company.settings),
+    currency: currencyOf(company.settings),
   };
 }
 
@@ -84,23 +89,18 @@ export const followUpChanges = (
   to: FollowUpSettings,
 ): SettingsChanges | null => (sameValues(from, to) ? null : { followUp: to });
 
-/**
- * All five action switches, whenever one differs (D-135: a save stores all five). Only those
- * five: the writer takes exactly them until "See item costs" gets its own (D-136 slice A3), and
- * would refuse the whole save over a sixth key.
- */
+/** All six switches, whenever one differs (D-135: a save stores them all; D-136 adds the sixth). */
 export function employeesChanges(
   from: EmployeeSwitches,
   to: EmployeeSwitches,
 ): SettingsChanges | null {
-  if (EMPLOYEE_SWITCH_KEYS.every((key) => from[key] === to[key])) return null;
-  return {
-    employees: Object.fromEntries(EMPLOYEE_SWITCH_KEYS.map((key) => [key, to[key]])) as Record<
-      (typeof EMPLOYEE_SWITCH_KEYS)[number],
-      boolean
-    >,
-  };
+  if (ALL_EMPLOYEE_SWITCH_KEYS.every((key) => from[key] === to[key])) return null;
+  return { employees: { ...to } };
 }
+
+/** The currency (D-136): a relabel, never a conversion. */
+export const currencyChanges = (from: Currency, to: Currency): SettingsChanges | null =>
+  from === to ? null : { currency: to };
 
 export type SaveOutcome<V> =
   | { kind: 'saved'; version: number }

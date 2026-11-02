@@ -14,7 +14,9 @@ export type LeftOut =
   | { kind: 'unit'; name: string }
   | { kind: 'option'; field: string; name: string }
   /** A copy by someone without configure_stock_levels (none since D-131; D-077). */
-  | { kind: 'levels' };
+  | { kind: 'levels' }
+  /** A manager's copy whose source cost couldn't be read (D-136). */
+  | { kind: 'cost' };
 
 const KINDS = [
   ['category', 'categoryId'],
@@ -29,6 +31,9 @@ const KINDS = [
  * category, supplier or location; a unit no longer in the company's list; an archived option of
  * a choice field; and, in an employee's copy without "Set the minimum", the minimum. Values of archived
  * custom fields aren't copied (the form shows active fields only).
+ *
+ * The unit cost (D-136, owner): a manager's copy carries it (`cost`: the source's, read only for
+ * managers); an employee's copy never has one, and nothing says so, since they never see costs.
  */
 export function duplicateDraft(
   item: ItemDoc,
@@ -38,6 +43,7 @@ export function duplicateDraft(
     names,
     taken,
     canSetLevels,
+    cost = { minor: null },
   }: {
     fields: readonly FieldWithId[];
     units: readonly Unit[];
@@ -45,9 +51,11 @@ export function duplicateDraft(
     names: ReferenceNames | null;
     taken: ReadonlySet<string>;
     canSetLevels: boolean;
+    /** The source's cost, for a manager's copy; `unreadable` when its read failed. */
+    cost?: { minor: number | null } | 'unreadable';
   },
 ): { draft: ItemDraft; leftOut: LeftOut[] } {
-  const source = draftFromItem(item, fields);
+  const source = draftFromItem(item, fields, cost === 'unreadable' ? null : cost.minor);
   const leftOut: LeftOut[] = [];
   const draft: ItemDraft = {
     ...source,
@@ -70,6 +78,7 @@ export function duplicateDraft(
     draft.precision = fallback.precision;
     leftOut.push({ kind: 'unit', name: item.unit });
   }
+  if (cost === 'unreadable') leftOut.push({ kind: 'cost' });
   if (!canSetLevels && source.minQuantity !== '') {
     draft.minQuantity = '';
     leftOut.push({ kind: 'levels' });
@@ -109,5 +118,7 @@ export function leftOutText(entry: LeftOut): string {
         : `“${entry.name}” in ${entry.field}, which is archived`;
     case 'levels':
       return 'the minimum, which only managers set here';
+    case 'cost':
+      return "the unit cost, which couldn't be read";
   }
 }

@@ -31,6 +31,7 @@ import {
   type ItemDraft,
   type ItemErrors,
 } from '../item-form';
+import { useItemCost } from '../queries/use-item-cost';
 import { useItemFormData } from '../queries/use-item-form-data';
 import { useReferenceNames } from '../queries/reference-names';
 import { ItemForm } from './item-form';
@@ -49,7 +50,8 @@ export const EDIT_MESSAGES = {
  * /c/items/edit/?item=… (D-080): managers, and employees while the company's "Edit item details"
  * is on (D-135 §3), live. An employee edits details only: the unit and decimals are shown, not
  * offered; the levels only with "Set low-stock levels" on; Add custom field only with "Add custom
- * fields" on. A save refused because a manager turned editing off meanwhile says so. Versioned: a save from a stale copy is refused
+ * fields" on. Managers also see the unit cost (D-136); clearing it removes the cost; employees
+ * never see or send it. A save refused because a manager turned editing off meanwhile says so. Versioned: a save from a stale copy is refused
  * with a message to reopen it. Changing the unit after stock was recorded in it asks first
  * (FR-INV-09): quantities are not converted.
  */
@@ -67,15 +69,20 @@ export function ItemEditView() {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const saving = useRef(false);
+  // The unit cost (D-136): managers only. Their form waits for it, so a save made before it
+  // arrived can never clear it.
+  const canSetCost = role === 'manager';
+  const cost = useItemCost(companyId, id, canSetCost);
+  const costMinor = cost.state === 'ready' ? cost.minor : null;
   const stored = useMemo(
     () =>
       data.state === 'ready' && data.item !== undefined
-        ? draftFromItem(data.item, data.fields)
+        ? draftFromItem(data.item, data.fields, costMinor)
         : null,
-    [data],
+    [data, costMinor],
   );
   const itemPage = companyHref(companyId, 'item', { item: id ?? '' });
-  const { switches } = useCompanyHeader(companyId);
+  const { switches, currency } = useCompanyHeader(companyId);
   const canEdit = canDo(role, 'edit_item_details', switches);
   const allowedToEdit = useLatest(canEdit);
   const isManager = role === 'manager';
@@ -99,7 +106,7 @@ export function ItemEditView() {
     return <Main notice={<FormAlert tone="info">{EDIT_MESSAGES.managersOnly}</FormAlert>} />;
   if (!writesAllowed(entitlement))
     return <Main notice={<FormAlert tone="warning">{readOnly('editing')}</FormAlert>} />;
-  if (data.state === 'loading') {
+  if (data.state === 'loading' || (canSetCost && cost.state !== 'ready')) {
     return (
       <Main
         notice={
@@ -119,13 +126,14 @@ export function ItemEditView() {
   if (item.status === 'archived')
     return <Main notice={<FormAlert tone="info">{EDIT_MESSAGES.archived}</FormAlert>} />;
   const current = draft ?? stored;
-  const options = { fields: data.fields, canSetLevels, previous: stored };
+  const options = { fields: data.fields, canSetLevels, canSetCost, previous: stored };
 
   async function save(confirmUnitChange: boolean) {
     const changes = toItemChanges(
       current,
       stored ?? current,
       data.state === 'ready' ? data.fields : [],
+      { canSetCost },
     );
     if (changes === null) {
       router.replace(itemPage);
@@ -187,6 +195,7 @@ export function ItemEditView() {
         errors={errors}
         canSetLevels={canSetLevels}
         unitLocked={!isManager}
+        cost={canSetCost && currency !== undefined ? { currency } : undefined}
         busy={busy}
         failure={failure}
         submitLabel="Save changes"

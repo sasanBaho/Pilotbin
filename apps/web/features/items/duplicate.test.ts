@@ -119,10 +119,27 @@ describe('duplicateDraft (D-098)', () => {
       precision: '1',
       quantity: '0',
       minQuantity: '2',
+      unitCost: '',
       custom: { [FINISH.id]: 'optMatte', [WIDTH.id]: '54' },
     });
     expect(draft).not.toHaveProperty('photo');
     expect(leftOut).toEqual([]);
+  });
+
+  it("a manager's copy carries the unit cost (D-136); a copy without one (an employee's) has none", () => {
+    expect(copy(item(), { cost: { minor: 1250 } }).draft.unitCost).toBe('12.50');
+    expect(copy(item(), { cost: { minor: null } }).draft.unitCost).toBe('');
+    // An employee's copy: no cost is read, so none is passed, and nothing is said about it.
+    const employee = copy(item(), { canSetLevels: true });
+    expect(employee.draft.unitCost).toBe('');
+    expect(employee.leftOut).toEqual([]);
+  });
+
+  it("a manager's copy whose cost couldn't be read says so, and has none", () => {
+    const { draft, leftOut } = copy(item(), { cost: 'unreadable' });
+    expect(draft.unitCost).toBe('');
+    expect(leftOut).toEqual([{ kind: 'cost' }]);
+    expect(leftOutText({ kind: 'cost' })).toBe("the unit cost, which couldn't be read");
   });
 
   it('never copies an open confirm request (D-093, D-109): the copy is the same as without one', () => {

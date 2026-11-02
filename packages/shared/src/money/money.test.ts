@@ -5,9 +5,13 @@ import { itemCostDocSchema, itemCostHistoryDocSchema } from '../schemas/item-cos
 import { employeeSwitches, EMPLOYEE_SWITCH_DEFAULTS } from '../permissions/switches';
 import {
   CURRENCIES,
+  CURRENCY_NAMES,
+  currencyLabel,
   currencyOf,
+  currencySymbol,
   DEFAULT_CURRENCY,
   formatMoney,
+  moneyInputText,
   parseMoney,
   UNIT_COST_MAX_MINOR,
 } from './money';
@@ -63,6 +67,30 @@ describe('formatMoney (D-136)', () => {
 
   it('refuses anything but whole minor units', () => {
     expect(() => formatMoney(12.5, 'USD')).toThrow();
+  });
+
+  it('USD is "$" and CAD "CA$", so the two never look the same (D-136 §5)', () => {
+    expect(formatMoney(1250, 'USD')).toBe('$12.50');
+    expect(formatMoney(1250, 'CAD')).toBe('CA$12.50');
+    expect(formatMoney(123_456, 'EUR')).toBe('€1,234.56');
+    expect(currencySymbol('USD')).toBe('$');
+    expect(currencySymbol('CAD')).toBe('CA$');
+    expect(currencySymbol('GBP')).toBe('£');
+    expect(currencySymbol('CHF')).toBe('CHF');
+  });
+
+  it('every currency has a name: "Canadian dollar (CAD)"', () => {
+    expect(currencyLabel('CAD')).toBe('Canadian dollar (CAD)');
+    for (const currency of CURRENCIES) expect(CURRENCY_NAMES[currency]).not.toBe('');
+  });
+
+  it('a field starts from minor units as text parseMoney reads back exactly', () => {
+    for (const minor of [0, 5, 30, 115, 1250, 123_456, UNIT_COST_MAX_MINOR]) {
+      expect(parseMoney(moneyInputText(minor))).toEqual({ ok: true, minor });
+    }
+    expect(moneyInputText(1250)).toBe('12.50');
+    expect(moneyInputText(5)).toBe('0.05');
+    expect(() => moneyInputText(1.5)).toThrow();
   });
 });
 

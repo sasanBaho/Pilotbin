@@ -1,10 +1,10 @@
 'use client';
 
 import {
-  EMPLOYEE_SWITCH_KEYS,
+  ALL_EMPLOYEE_SWITCH_KEYS,
+  type AnyEmployeeSwitchKey,
   type CompanyId,
   type EmployeeSwitches,
-  type EmployeeSwitchKey,
 } from '@pilotbin/shared';
 
 import { Switch } from '../../../components/ui/switch';
@@ -14,12 +14,13 @@ import { SectionFrame, useSection } from './section';
 
 /**
  * Settings → "What employees can do" (D-135 §2, §8.1), managers only like the whole page: the
- * five company-wide switches, saved together through updateCompanySettings (all five on every
- * save) with the section's base version, as the other sections. Plain words only: the screen
+ * company-wide switches, saved together through updateCompanySettings (all six on every save)
+ * with the section's base version, as the other sections. The sixth, "See item costs" (D-136),
+ * comes last and is off by default. Plain words only: the screen
  * never says "permission", "capability" or "role".
  */
 export const EMPLOYEE_SWITCH_TEXT: Record<
-  EmployeeSwitchKey,
+  AnyEmployeeSwitchKey,
   { label: string; description: string }
 > = {
   addItems: { label: 'Add items', description: 'Add new items and copy existing ones.' },
@@ -42,6 +43,10 @@ export const EMPLOYEE_SWITCH_TEXT: Record<
     label: 'Receive deliveries',
     description: "Record a delivery for an item that's on order.",
   },
+  seeItemCosts: {
+    label: 'See item costs',
+    description: "See each item's unit cost on its page. Only managers can enter or change costs.",
+  },
 };
 
 export const EMPLOYEES_FIXED_LINES = [
@@ -53,7 +58,7 @@ export const EMPLOYEES_FIXED_LINES = [
 export const LEVELS_APPLY_NOTE = 'Applies when employees can add or edit items.';
 
 const describeEmployees = (values: EmployeeSwitches) =>
-  EMPLOYEE_SWITCH_KEYS.map(
+  ALL_EMPLOYEE_SWITCH_KEYS.map(
     (key) => `${EMPLOYEE_SWITCH_TEXT[key].label}: ${values[key] ? 'On' : 'Off'}`,
   );
 
@@ -93,7 +98,7 @@ export function EmployeesSection({
       onSubmit={() => void section.save(draft)}
     >
       <div className="flex flex-col gap-4">
-        {EMPLOYEE_SWITCH_KEYS.map((key) => {
+        {ALL_EMPLOYEE_SWITCH_KEYS.map((key) => {
           const text = EMPLOYEE_SWITCH_TEXT[key];
           const note = key === 'setStockLevels' && levelsIdle ? ` ${LEVELS_APPLY_NOTE}` : '';
           return (

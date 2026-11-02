@@ -1,6 +1,12 @@
 'use client';
 
-import type { CompanyId } from '@pilotbin/shared';
+import {
+  CURRENCIES,
+  currencyLabel,
+  currencySchema,
+  type CompanyId,
+  type Currency,
+} from '@pilotbin/shared';
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 
 import { FormAlert } from '../../../components/ui/form-alert';
@@ -31,6 +37,7 @@ import {
   type ProfileField,
 } from '../settings-forms';
 import {
+  currencyChanges,
   followUpChanges,
   profileChanges,
   sectionValues,
@@ -49,8 +56,8 @@ import { useReadOnlyText } from '../../company/entitlement-context';
 
 /**
  * /c/settings/ (D-068 §5), managers only. Sections, each its own form and Save: the company
- * profile (updateCompany), stock, follow-up timing and what employees can do (D-135; all
- * updateCompanySettings). Every
+ * profile (updateCompany), the currency under it (D-136), stock, follow-up timing and what
+ * employees can do (D-135; all updateCompanySettings). Every
  * save carries the version the section started from; see useSection and saveWithRebase. In a
  * read-only company the fields are disabled and Save is gone. Last, Deactivate (or, while
  * deactivated, Reactivate; D-120). The callables decide everything;
@@ -104,6 +111,7 @@ function Settings({ companyId }: { companyId: CompanyId }) {
     <>
       {!canWrite ? <FormAlert tone="warning">{readOnly('settings')}</FormAlert> : null}
       <ProfileSection {...common} live={live('profile')} readServer={readServer('profile')} />
+      <CurrencySection {...common} live={live('currency')} readServer={readServer('currency')} />
       <StockSection {...common} live={live('stock')} readServer={readServer('stock')} />
       <FollowUpSection {...common} live={live('followUp')} readServer={readServer('followUp')} />
       <EmployeesSection {...common} live={live('employees')} readServer={readServer('employees')} />
@@ -238,6 +246,61 @@ function ProfileSection({
         </SelectField>
       </SectionFrame>
     </div>
+  );
+}
+
+// Currency (D-136) ---------------------------------------------------------------------------
+
+/** Under the select (§17 Q3): no dialog, no lock, no confirm. */
+export const CURRENCY_LINE = "Costs already entered keep their numbers; they aren't converted.";
+
+const describeCurrency = (currency: Currency) => [`Currency: ${currencyLabel(currency)}`];
+
+/**
+ * The company's currency, its own section right under the profile: it is a setting
+ * (updateCompanySettings), and the profile is updateCompany, so one Save never calls both.
+ */
+function CurrencySection({
+  companyId,
+  canWrite,
+  live,
+  readServer,
+  onEntitlementChange,
+}: SectionProps<Currency>) {
+  const section = useSection({
+    live,
+    toDraft: (currency: Currency) => currency,
+    diff: currencyChanges,
+    send: (expectedVersion, changes) => updateCompanySettings(companyId, expectedVersion, changes),
+    readServer,
+    onEntitlementChange,
+  });
+  return (
+    <SectionFrame
+      id="currency"
+      title="Currency"
+      canWrite={canWrite}
+      controller={section}
+      describe={describeCurrency}
+      onSubmit={() => void section.save(section.draft)}
+    >
+      <SelectField
+        label="Currency"
+        hint={CURRENCY_LINE}
+        value={section.draft}
+        disabled={!canWrite}
+        onChange={(event) => {
+          const parsed = currencySchema.safeParse(event.target.value);
+          if (parsed.success) section.edit(() => parsed.data);
+        }}
+      >
+        {CURRENCIES.map((currency) => (
+          <option key={currency} value={currency}>
+            {currencyLabel(currency)}
+          </option>
+        ))}
+      </SelectField>
+    </SectionFrame>
   );
 }
 

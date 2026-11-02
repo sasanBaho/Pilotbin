@@ -142,6 +142,53 @@ describe('one sentence per action, from allowlisted fields only', () => {
       entry('company.settings_updated', { changedFields: 'employees' }),
       'Alice Manager | changed what employees can do',
     ],
+    // D-136: the sixth switch, the currency (codes only) and unit costs (never an amount).
+    [
+      entry('company.settings_updated', {
+        changedFields: 'employees',
+        employees_seeItemCosts: 'on',
+      }),
+      'Alice Manager | let employees see item costs',
+    ],
+    [
+      entry('company.settings_updated', {
+        changedFields: 'employees',
+        employees_seeItemCosts: 'off',
+      }),
+      'Alice Manager | stopped employees seeing item costs',
+    ],
+    [
+      entry('company.settings_updated', {
+        changedFields: 'currency',
+        currencyFrom: 'USD',
+        currencyTo: 'CAD',
+      }),
+      'Alice Manager | changed the currency from USD to CAD',
+    ],
+    [
+      entry('company.settings_updated', {
+        changedFields: 'currency',
+        currencyFrom: 'USD',
+        currencyTo: '<script>',
+      }),
+      'Alice Manager | changed the currency',
+    ],
+    [
+      entry('item.cost_changed', { name: 'Cyan ink', cost: 'added' }),
+      'Alice Manager | added a unit cost to “Cyan ink”',
+    ],
+    [
+      entry('item.cost_changed', { name: 'Cyan ink', cost: 'changed' }),
+      'Alice Manager | changed the unit cost of “Cyan ink”',
+    ],
+    [
+      entry('item.cost_changed', { name: 'Cyan ink', cost: 'removed' }),
+      'Alice Manager | removed the unit cost of “Cyan ink”',
+    ],
+    [
+      entry('item.cost_changed', { cost: 'added', amount: 1250 }),
+      'Alice Manager | added a unit cost to an item',
+    ],
     [
       entry('invite.created', { inviteId: 'inviteAAAAAAAAAAAAAAA1', role: 'employee' }),
       'Alice Manager | invited pat@example.com as an employee',

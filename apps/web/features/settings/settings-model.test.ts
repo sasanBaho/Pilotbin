@@ -1,6 +1,6 @@
 import {
+  ALL_EMPLOYEE_SWITCH_KEYS,
   EMPLOYEE_SWITCH_DEFAULTS,
-  EMPLOYEE_SWITCH_KEYS,
   employeeSwitchesInputSchema,
   type CompanyDoc,
   type UpdateCompanyResult,
@@ -8,6 +8,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  currencyChanges,
   employeesChanges,
   followUpChanges,
   profileChanges,
@@ -77,7 +78,7 @@ describe('what employees can do (D-135)', () => {
     });
   });
 
-  it('a change sends all five; no change sends nothing', () => {
+  it('a change sends all six; no change sends nothing', () => {
     const on = { ...EMPLOYEE_SWITCH_DEFAULTS, editItems: true };
     expect(employeesChanges(EMPLOYEE_SWITCH_DEFAULTS, on)).toEqual({
       employees: {
@@ -86,17 +87,28 @@ describe('what employees can do (D-135)', () => {
         setStockLevels: true,
         addCustomFields: true,
         receiveDeliveries: true,
+        seeItemCosts: false,
       },
     });
     expect(employeesChanges(EMPLOYEE_SWITCH_DEFAULTS, { ...EMPLOYEE_SWITCH_DEFAULTS })).toBeNull();
   });
 
-  it('never sends "See item costs": the five-key writer would refuse the save (D-136 A2)', () => {
-    const stored = { ...EMPLOYEE_SWITCH_DEFAULTS, seeItemCosts: true };
-    const changes = employeesChanges(stored, { ...stored, receiveDeliveries: false });
-    expect(Object.keys(changes?.employees ?? {}).sort()).toEqual([...EMPLOYEE_SWITCH_KEYS].sort());
+  it('"See item costs" alone is a change, and the writer takes what is sent (D-136 A3)', () => {
+    const changes = employeesChanges(EMPLOYEE_SWITCH_DEFAULTS, {
+      ...EMPLOYEE_SWITCH_DEFAULTS,
+      seeItemCosts: true,
+    });
+    expect(Object.keys(changes?.employees ?? {}).sort()).toEqual(
+      [...ALL_EMPLOYEE_SWITCH_KEYS].sort(),
+    );
+    expect(changes?.employees?.seeItemCosts).toBe(true);
     expect(employeeSwitchesInputSchema.safeParse(changes?.employees).success).toBe(true);
-    expect(employeesChanges(stored, { ...stored, seeItemCosts: false })).toBeNull();
+  });
+
+  it('the currency: missing reads as USD; a change sends the code only', () => {
+    expect(sectionValues(doc()).currency).toBe('USD');
+    expect(currencyChanges('USD', 'CAD')).toEqual({ currency: 'CAD' });
+    expect(currencyChanges('CAD', 'CAD')).toBeNull();
   });
 });
 

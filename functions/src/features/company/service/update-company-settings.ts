@@ -1,6 +1,7 @@
 import {
+  ALL_EMPLOYEE_SWITCH_KEYS,
   companyDocSchema,
-  EMPLOYEE_SWITCH_KEYS,
+  currencyOf,
   employeeSwitches,
   systemClock,
   type Clock,
@@ -28,7 +29,18 @@ export interface UpdateCompanySettingsDeps {
 
 const defaultDeps: UpdateCompanySettingsDeps = { clock: systemClock, writeAudit };
 
-const FIELDS: readonly Field[] = ['allowNegativeStock', 'followUp', 'employees'];
+const FIELDS: readonly Field[] = ['allowNegativeStock', 'followUp', 'employees', 'currency'];
+
+/**
+ * The six switches to store (D-136 A3): what was sent, and for "See item costs", when a web app
+ * older than A3 didn't send it, what is in force now, so such a save never turns it off.
+ */
+function employeesToStore(
+  current: CompanyDoc['settings'],
+  sent: NonNullable<Changes['employees']>,
+) {
+  return { ...sent, seeItemCosts: sent.seeItemCosts ?? employeeSwitches(current).seeItemCosts };
+}
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -52,8 +64,11 @@ function changedFields(current: CompanyDoc['settings'], changes: Changes): Field
       // Against what is in force (stored over the defaults), so saving the defaults over
       // nothing stored is no change and writes nothing.
       const now = employeeSwitches(current);
-      return EMPLOYEE_SWITCH_KEYS.some((key) => now[key] !== changes.employees?.[key]);
+      const next = employeesToStore(current, changes.employees);
+      return ALL_EMPLOYEE_SWITCH_KEYS.some((key) => now[key] !== next[key]);
     }
+    // Missing is USD (D-136), so choosing USD over nothing stored is no change.
+    if (field === 'currency') return currencyOf(current) !== changes.currency;
     return !same(current[field], next);
   });
 }
@@ -63,13 +78,15 @@ const followUpText = (f: CompanyDoc['settings']['followUp']) =>
 
 /**
  * Edits company settings (D-067, amended by D-070): "allow negative stock", follow-up timing in
- * whole days, and what employees can do (D-135: the five switches, all five stored on every save
- * that changes one). Units are no longer edited here (D-070).
+ * whole days, what employees can do (D-135: the switches, all six stored on every save that
+ * changes one; D-136 adds "See item costs") and the currency (D-136: a relabel, never a
+ * conversion). Units are no longer edited here (D-070).
  * Manager only (`manage_settings`), class `write`. Same versioning as updateCompany (D-058):
  * `expectedVersion` must match unless every requested value is already stored.
  *
  * The audit entry names the changed fields, with their old and new values (follow-up timing as
- * "1d/1d/5"; each changed employee switch as `employees_<key>: 'on' | 'off'`).
+ * "1d/1d/5"; each changed employee switch as `employees_<key>: 'on' | 'off'`; the currency as
+ * `currencyFrom`/`currencyTo` codes, never an amount).
  */
 export async function updateCompanySettings(
   context: CompanyContext,
@@ -92,7 +109,10 @@ export async function updateCompanySettings(
     const settings = { ...current.settings };
     const stored: Record<string, unknown> = { version: current.version + 1, updatedAt: now };
     for (const field of fields) {
-      const value = input.changes[field];
+      const value =
+        field === 'employees' && input.changes.employees !== undefined
+          ? employeesToStore(current.settings, input.changes.employees)
+          : input.changes[field];
       (settings as Record<string, unknown>)[field] = value;
       stored[`settings.${field}`] = value;
     }
@@ -118,10 +138,14 @@ export async function updateCompanySettings(
     if (fields.includes('employees') && settings.employees !== undefined) {
       // One flat key per switch that changed (D-135 §9); audit keys can't hold a dot.
       const before = employeeSwitches(current.settings);
-      for (const key of EMPLOYEE_SWITCH_KEYS) {
+      for (const key of ALL_EMPLOYEE_SWITCH_KEYS) {
         const after = settings.employees[key] === true;
         if (before[key] !== after) metadata[`employees_${key}`] = after ? 'on' : 'off';
       }
+    }
+    if (fields.includes('currency')) {
+      metadata['currencyFrom'] = currencyOf(current.settings);
+      metadata['currencyTo'] = currencyOf(settings);
     }
     deps.writeAudit(tx, context, {
       action: 'company.settings_updated',

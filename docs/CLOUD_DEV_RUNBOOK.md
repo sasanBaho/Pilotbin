@@ -2529,3 +2529,54 @@ What a `FAIL` most likely means:
 ### 53.6 Then tell me
 
 The items check's twenty-nine lines, the functions list, and anything from 53.5 that looked wrong.
+
+## 54. Unit cost, slice A3: the writer and the screens (D-136)
+
+Functions, then the web. **No rules, index, config or data change** (`git diff --stat main -- firebase/` is empty; slice A2's rules, §53, are deployed).
+
+### 54.1 Functions first
+
+```bash
+pnpm build:functions
+pnpm exec firebase deploy --project dev --only functions
+```
+- **No new or deleted callables.** `updateCompanySettings` now takes the currency and the sixth switch, "See item costs" (managers only, versioned, audited). Every function is redeployed.
+- **Why first:** the new web sends the currency and all six switches. The A2 functions refuse both (`INVALID_INPUT`), so Settings' Currency and "What employees can do" saves would fail until this is deployed. The other way round is safe: the old web's five-switch save is still taken, and keeps "See item costs" as it is.
+- **Deletion prompt:** answer **No**, and tell me what it lists.
+- **List them:** `pnpm exec firebase functions:list --project dev`: the same functions as before, all in `northamerica-northeast2`.
+
+### 54.2 The web app
+
+Restart `pnpm dev:web:cloud` on the new tree (§3) after 54.1.
+
+### 54.3 The items check
+
+`pnpm --filter @pilotbin/functions build:operator`, then, with `apps/web/.env.cloud.local` sourced and `APP_CHECK_DEBUG_TOKEN` set (§9):
+
+```bash
+node scripts/operator/dist/cloud-check-items.mjs --project pilotbin-dev
+```
+
+It now prints **thirty** lines:
+- **Line 25 (switches)** now expects all six switches stored after each save (the sixth stays off).
+- **Line 28 is new ("See item costs"):** the manager turns it on through `updateCompanySettings`; the employee then reads line 26's cost through the rules (1250); the manager turns it off again, and the employee's read is refused (403). The switch is left off.
+
+What a `FAIL` most likely means:
+- line 25 `unexpected-result`, or line 28 `INVALID_INPUT` on the first save: the A2 functions (54.1 not done);
+- line 28 `cost-read-refused`: the rules aren't A2's (§53.1).
+
+### 54.4 By hand, on a phone (a manager and an employee, two browsers)
+
+1. **Settings, as the manager:** **Currency** sits under Company profile, "US dollar (USD)", with "Costs already entered keep their numbers; they aren't converted." under it. **What employees can do** ends with **See item costs**, off, "See each item's unit cost on its page. Only managers can enter or change costs."
+2. **A cost:** open an item. Details has **Unit cost** "—" with **Edit**. Tap Edit: **Unit cost** in Stock, after the quantities, with "$" inside the box and "What you pay for one box. Only managers can see it unless you let employees." Type `12,50`: "Enter an amount, like 12.50." Type `12.505`: "Use at most 2 decimals." Type `12.50` and save: "$12.50 per box".
+3. **The currency:** choose Canadian dollar (CAD) and Save. The item reads "CA$12.50 per box": the same number.
+4. **The employee:** the item page has no Unit cost row. Add item (and Edit, if it's on) has no Unit cost field. Duplicate of the costed item has no cost.
+5. **Live, both ways:** with the employee's item page open, the manager turns **See item costs** on and saves. "CA$12.50 per box" appears without a reload. Turned off again, it goes.
+6. **Duplicate as the manager:** the copy's form shows 12.50; Add item saves it with the cost.
+7. **Clear it:** Edit, empty Unit cost, save: the row reads "—" again.
+8. **Activity:** "added a unit cost to …", "changed the currency from USD to CAD", "let employees see item costs", "stopped employees seeing item costs", "removed the unit cost of …": never an amount.
+9. **Never in the Items list.** **Dark mode**, no sideways scrolling at 390 px; VoiceOver/TalkBack reads "Unit cost", the field's hint and its currency.
+
+### 54.5 Then tell me
+
+The items check's thirty lines, the functions list, and anything from 54.4 that looked wrong. Put the currency back to USD and "See item costs" off if you changed them.

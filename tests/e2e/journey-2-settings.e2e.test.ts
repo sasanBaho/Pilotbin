@@ -266,9 +266,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     for (const field of await manager.locator('main').getByRole('textbox').all()) {
       expect(await field.isDisabled()).toBe(true);
     }
-    // Every switch is off: Stock's and the five in What employees can do (D-135).
+    // Every switch is off: Stock's and the six in What employees can do (D-135, D-136).
     const switches = await manager.getByRole('switch').all();
-    expect(switches).toHaveLength(6);
+    expect(switches).toHaveLength(7);
     for (const toggle of switches) expect(await toggle.isDisabled()).toBe(true);
     expect(await axeViolations(manager)).toEqual([]);
 

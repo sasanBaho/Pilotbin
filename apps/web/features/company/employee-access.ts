@@ -40,6 +40,15 @@ export function switchesKnown(role: unknown, switches: EmployeeSwitches | undefi
   return role === 'manager' || switches !== undefined;
 }
 
+/**
+ * Whether this member sees unit costs (D-136): a manager always; an employee only once the
+ * switches have loaded and "See item costs" is on (D-138: nothing shows and then goes). The rule
+ * decides anyway: an employee's read with it off is refused.
+ */
+export function canSeeCosts(role: unknown, switches: EmployeeSwitches | undefined): boolean {
+  return role === 'manager' || switches?.seeItemCosts === true;
+}
+
 /** The employee-switch words (D-135 §6.3, §8.2, §5.3). */
 export const EMPLOYEE_SWITCH_MESSAGES = {
   askToAdd: 'Ask a manager to add items.',

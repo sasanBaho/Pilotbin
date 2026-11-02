@@ -2,8 +2,11 @@
 
 import {
   addableFields,
+  CURRENCY_NAMES,
+  currencySymbol,
   formFields,
   type CompanyId,
+  type Currency,
   type FieldWithId,
   type Unit,
 } from '@pilotbin/shared';
@@ -39,6 +42,10 @@ export const ITEM_FORM_TEXT = {
   minimumNote:
     'At or below the minimum, the item shows as low stock. Leave it empty not to track it.',
 } as const;
+
+/** Under Unit cost (D-136 §5). */
+export const unitCostHint = (unit: string) =>
+  `What you pay for one ${unit}. Only managers can see it unless you let employees.`;
 
 /** A section of the form (D-130): its heading above a white card, as on Home. */
 export function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -95,6 +102,7 @@ export function ItemForm({
   addField,
   removable,
   showPrecision = true,
+  cost,
   unitLocked = false,
   onEdit,
   onSubmit,
@@ -137,6 +145,11 @@ export function ItemForm({
   /** Decimals: Edit and Duplicate; not a new item (D-119). */
   showPrecision?: boolean;
   /**
+   * Unit cost (D-136), managers only: the company's currency for the field's symbol. Missing: no
+   * field (an employee, or the currency not loaded yet).
+   */
+  cost?: { currency: Currency } | undefined;
+  /**
    * An employee's Edit (D-135 §3): the unit and decimals are shown, not offered; only managers
    * change them (FR-INV-09).
    */
@@ -145,6 +158,7 @@ export function ItemForm({
   onSubmit: () => void;
 }) {
   const levelsNoteId = useId();
+  const costCurrencyId = useId();
   /** The unit, shown inside the quantity fields (empty until one is chosen). */
   const unitLabel = unitLabelOf(draft.unit) || undefined;
   const alertRef = useRef<HTMLDivElement>(null);
@@ -207,7 +221,7 @@ export function ItemForm({
     setAdded((current) => (current.has(id) ? current : new Set([...current, id])));
   };
   const text = (
-    field: 'name' | 'orderLink' | 'sku' | 'description' | 'quantity' | 'minQuantity',
+    field: 'name' | 'orderLink' | 'sku' | 'description' | 'quantity' | 'minQuantity' | 'unitCost',
   ) => ({
     value: draft[field],
     error: errors[field],
@@ -340,6 +354,23 @@ export function ItemForm({
               {...text('minQuantity')}
             />
           ) : null}
+          {/* D-136: managers only, after the quantities; the currency's symbol inside the box. */}
+          {cost === undefined ? null : (
+            <div className="flex flex-col" data-field="unitCost">
+              <TextField
+                label="Unit cost"
+                inputMode="decimal"
+                autoComplete="off"
+                prefix={currencySymbol(cost.currency)}
+                hint={unitCostHint(unitLabel ?? 'unit')}
+                describedBy={costCurrencyId}
+                {...text('unitCost')}
+              />
+              <span id={costCurrencyId} className="sr-only">
+                {`In ${CURRENCY_NAMES[cost.currency]}s.`}
+              </span>
+            </div>
+          )}
         </div>
         {canSetLevels ? (
           <p
