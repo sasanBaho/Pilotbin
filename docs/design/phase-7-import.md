@@ -1,7 +1,9 @@
 # Phase 7, Excel/CSV import: design note
 
 Status: **approved by the owner on 2026-10-31, with the answers in §17 (D-133). Slice 1 built
-(D-140): `packages/shared/src/import/` and `packages/shared/src/errors/import-codes.ts`.** The parser dependencies need the owner's yes, on the report of §17 Q9, before
+(D-140): `packages/shared/src/import/` and `packages/shared/src/errors/import-codes.ts`. Slice 2
+built (D-141): the readers in `functions/src/features/imports/reader/`, not yet called by any
+callable.** The parser dependencies need the owner's yes, on the report of §17 Q9, before
 slice 2 adds them.
 Sources: PRODUCT_SPEC US-IMP-01..04, US-NOT-03, FR-IMP-01..12, FR-STK-02, FR-AUD-01, FR-INV-01e;
 IMPLEMENTATION_PLAN Phase 7; ARCHITECTURE §6.3, §7.3; SECURITY S-1..S-11, §6; DATABASE_SCHEMA
@@ -61,13 +63,13 @@ words, for example "Changed meanwhile: someone updated this item after the previ
 | Columns | 50 | the server |
 | Sheets | 50 listed; only the chosen sheet is read in full | the server |
 | Header row | within the first 20 rows; detected, and the manager can change it | shared helper |
-| Cell | 2,000 characters after trimming; control characters (other than tab) removed | the reader |
+| Cell | trimmed; tabs and line breaks kept (`\r\n` becomes `\n`), other control characters removed; at most 2,001 characters kept (so the preview says "too long"), and a cell over Excel's 32,767 refuses the file (D-141); an error cell (`#N/A`) is its text, never blank | the reader |
 | CSV line | 64 KB; quoted newlines allowed | the reader |
 | CSV encoding | UTF-8, BOM stripped; invalid UTF-8 → `IMPORT_FILE_UNREADABLE` ("Save it as CSV UTF-8 and try again") | the reader |
 | CSV delimiter | comma, semicolon or tab, detected from the first 20 lines | the reader |
-| ZIP container | at most 200 entries; at most 100 MB uncompressed in all; each entry at most 100× its compressed size; no `..`, absolute or backslash paths; only a central directory that matches | inspected **before inflating** anything |
-| XML | no `<!DOCTYPE` (XXE, entity expansion); 50 MB for one sheet part | the reader |
-| Formulas | **never evaluated**: the cached value is used, or the cell is blank when there is none | the reader |
+| ZIP container | at most 200 entries; at most 100 MB uncompressed in all; each entry at most 100× its compressed size (entries under 1 MB exempt, D-141); no `..`, absolute or backslash paths, no duplicate names; stored or deflate only, never encrypted; each local header matching the central directory; no overlapping entries | inspected **before inflating** anything |
+| XML | UTF-8 only (any other byte-order mark, UTF-16 without one, or another declared encoding is refused); no `<!DOCTYPE` or `<!ENTITY`, in any case (XXE, entity expansion); only the five XML entities; nesting ≤ 64; 50 MB for a sheet or the shared strings, 5 MB for other parts (D-141) | the reader |
+| Formulas | **never evaluated**: the cached value is used, or the cell is blank when there is none, and those are counted so the screens can say how many (D-141) | the reader |
 | Merged cells | the value sits in the top-left cell only, as Excel stores it | the reader |
 | Time and memory | 60 s for reading, in a function with 1 GiB; over budget → `IMPORT_FILE_UNSAFE` | the function |
 
@@ -78,8 +80,12 @@ words, for example "Changed meanwhile: someone updated this item after the previ
   the chosen sheet.
 
 It never loads styles beyond the number formats, drawings or anything else. Its inputs are untrusted
-(S-7), so a smaller surface is the point. The libraries are yauzl, saxes and papaparse, approved in
-principle (§17 Q9); each is added only after the owner's yes on its report at slice 2.
+(S-7), so a smaller surface is the point. The libraries are **yauzl 3.4.0, sax 1.6.1 and papaparse
+5.7.0**, added at slice 2 on the owner's yes (D-141). **sax replaced saxes**, whose repository is
+archived (last release 2021). They are bundled into `lib/`, like zod; the deployed dependencies stay
+firebase-functions and firebase-admin. The workbook's own relationships are read (an external target
+there refuses the file); a sheet's relationships (its hyperlinks) are never read. A sheet's size in
+the sheet list is its declared dimension, unknown when it has none.
 
 ## 4. Upload path
 

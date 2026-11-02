@@ -2017,6 +2017,26 @@ The design note (`docs/design/company-deactivation.md`) is approved with every r
   - **Landing:** a deactivated company never opens by itself: one active plus deactivated ones opens the active one. An employee whose companies are all deactivated is told "Your company has been deactivated. Ask a manager if you need it back." The header's company switcher still counts every company, so the list stays reachable.
   - **The bell:** hidden while deactivated. **Activity:** "deactivated the company" and "reactivated the company".
   - **Tests:** the wording (deactivated, then trial ended after reactivating), the banner for both roles with Reactivate and a suspension refused, the trial banner standing aside, Settings' dialog and both actions, the company list, the landing, the bell hidden, Activity's words; E2E journey 19 at 390 and 1280 px, light and dark.
+### D-141 — Phase 7 slice 2: the import readers, and their three dependencies (owner, 2026-11-02)
+Functions only; nothing calls the readers yet (slice 3's callables will); no deploy.
+- **Dependencies (owner's yes on the slice 2 report):** devDependencies of `functions`, pinned exactly, **bundled into `lib/`** like zod, so the deployed `package.json` still lists only firebase-functions and firebase-admin. No install scripts anywhere (`allowBuilds` unchanged); no `minimumReleaseAgeExclude` written; pnpm's supply-chain check passed. The lockfile gained six packages:
+
+  | Package | Version (published) | Licence | Integrity (sha512) | Depends on |
+  |---|---|---|---|---|
+  | yauzl | 3.4.0 (2026-06-07) | MIT | `jIH9yLR9…cJuDw==` | pend 1.2.0 (MIT) |
+  | sax | 1.6.1 (2026-07-24) | BlueOak-1.0.0 | `42tBVwLW…Su64Q==` | — |
+  | papaparse | 5.7.0 (2026-08-24) | MIT | `qBGxg/7Q…/+6RA==` | — |
+  | @types/yauzl | 3.4.0 | MIT | `NRPn5w6h…KKBAw==` | @types/node (already there) |
+  | @types/papaparse | 5.5.2 | MIT | `gFnFp/JM…qWliA==` | @types/node (already there) |
+  | pend | 1.2.0 | MIT | `F3asv42U…cHXLg==` | — |
+
+  - **sax, not saxes:** saxes' repository is archived (last release 2021), which the guide rules out for parsing untrusted input. sax with `strictEntities` expands only the five XML entities and numeric references; nothing declared in a DTD, ever. A short local declaration (`reader/sax.d.ts`) types it; `@types/sax` describes an older version. exceljs is not used.
+  - **Tarballs against their source:** each published tarball's files are byte-identical to the repository at its version's tag (yauzl `3.4.0`, sax `v1.6.1`, papaparse `5.7.0`, each tag at the tarball's `gitHead`). No repo licence policy exists; nothing blocks BlueOak-1.0.0 (permissive, OSI-approved).
+- **The reader's rules (the owner's answers):** workbook-level external relationships refuse the file, sheets' relationships are never read (their hyperlinks are fine); entries under 1 MB are exempt from the 100× ratio, the 100 MB total still applies; a cell keeps 2,001 characters and only a cell over 32,767 refuses the file; line breaks are kept (`\r\n` becomes `\n`); a sheet's size in the list is its declared dimension, unknown when absent. **The owner's three additions:** any XML part that isn't UTF-8 (another byte-order mark, UTF-16 without one, another declared encoding) is unsafe, and the DOCTYPE/ENTITY scan ignores case; an Excel error cell is its text (`#N/A`), never blank; formula cells with no stored value are counted in the result.
+- **What's built (`functions/src/features/imports/reader/`):** the file's kind by its bytes (ZIP, an old `.xls`, a password-protected xlsx); the ZIP checks before inflating (entries, names, method, encryption, total, ratio, local headers, overlap) and counted inflation; the XML layer (UTF-8, the scan across chunks, strict sax, depth 64); the xlsx reader (content types, package and workbook relationships, workbook, shared strings, date styles, the sheet streamed with an early stop); the CSV reader (UTF-8 only, no NUL, delimiter from 20 lines, 64 KB records, 50 columns, the row cap); the 60 s and 60 M-character budget. Refusals are `ImportReadError` with a refusal code and a reason.
+- **Tests:** 75 (valid xlsx and CSV; every hostile fixture refused with its own code and reason within 15 s, the big ones under 300 MB of heap). Fixtures are generated at test time by `reader/fixtures.testkit.ts` (TEST_STRATEGY §7 updated, and its "default is `set`" corrected to "no default").
+- **Mutation checks: 16 of 17 caught.** The owner's eight (ratio, DOCTYPE, overlap, entry cap, formula text, error cells, the 64 KB line cap, the shared-string index) are all caught. The survivor is the parser's own DOCTYPE refusal removed while the byte scan stays: the two are defence in depth, and the scan always refuses first.
+
 ### D-140 — Phase 7 slice 1: the import's shared foundations (owner, 2026-11-01)
 `packages/shared` only: no functions, rules, screens, config or dependencies. Built from `docs/design/phase-7-import.md` (D-133, with D-136's amendments).
 - **What's built (`packages/shared/src/import/`):** cells and parsing (numbers in both decimal styles, thousands only in the chosen style, decimals counted from what was typed so nothing is ever rounded; money through the shared helper; dates; yes/no; `decimalStyleOf`, which asks when a value reads both ways); header detection in the first 20 rows; the English synonym table; `suggestMapping` (a matching template wins); template signatures; row normalization; classification (New, Updated, No change, Problem) with the per-field diff and what each row would write; the problem report with formula neutralization; the row problems and their sentences.
@@ -2326,6 +2346,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.
 - **2026-10-29 — D-126 added:** Restock slice 3, the report screens (web only).
+- **2026-11-02 — D-141 added:** Phase 7 slice 2, the import readers on yauzl 3.4.0, sax 1.6.1 (not saxes) and papaparse 5.7.0, bundled into `lib/`.
 - **2026-11-01 — D-140 added:** Phase 7 slice 1, the import's shared foundations (`packages/shared` only).
 - **2026-11-01 — D-139 added:** the item page on a phone puts Details under Restock and Usage last; no line under Unit cost; one focus ring on boxed fields.
 - **2026-11-01 — D-136 slice A3 built:** currency and "See item costs" saved by `updateCompanySettings`; the Unit cost field, Duplicate, the Details row, Settings, Activity; journey 24; `cloud-check-items` 30 lines.

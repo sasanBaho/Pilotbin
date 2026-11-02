@@ -288,7 +288,7 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 
 ## Phase 7 — Excel/CSV import
 
-**Status:** design approved (D-133, amended by D-136: Unit cost in, "Order up to" out). **Slice 1 built (D-140), not deployed (shared only, nothing to deploy):** the shared foundations of task 1 (row normalization, classification and diffs, number/date/yes-no parsing in both decimal styles, header detection, synonyms, `suggestMapping`, template signatures, the problem report with formula neutralization, the import codes and words). Slice 2 (the readers) waits for the owner's yes on the parser report.
+**Status:** design approved (D-133, amended by D-136: Unit cost in, "Order up to" out). **Slice 1 built (D-140), not deployed (shared only, nothing to deploy):** the shared foundations of task 1 (row normalization, classification and diffs, number/date/yes-no parsing in both decimal styles, header detection, synonyms, `suggestMapping`, template signatures, the problem report with formula neutralization, the import codes and words). **Slice 2 built (D-141), not deployed (nothing calls it yet):** the readers (ZIP inspection, the xlsx reader, the CSV reader, the budgets) on yauzl 3.4.0, sax 1.6.1 and papaparse 5.7.0, bundled into `lib/`; the hostile fixture suite generated at test time.
 
 **Tasks**
 1. Shared import helpers (header detection, mapping heuristics, normalization, row schema) with fixtures.
