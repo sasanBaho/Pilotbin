@@ -420,15 +420,14 @@ describe('unit cost (D-136)', () => {
       .map((id) => document.getElementById(id)?.textContent ?? '')
       .join(' ');
 
-  it('a manager sees the stored cost with the currency symbol and the line under it', async () => {
+  it('a manager sees the stored cost with the currency symbol, and no line under it', async () => {
     cost.value = { state: 'ready', minor: 1250 };
     const { container } = renderView();
     expect(field().value).toBe('12.50');
     expect(field().closest('div')?.textContent).toContain('$');
-    expect(describedBy(field())).toContain(
-      'What you pay for one each. Only managers can see it unless you let employees.',
-    );
-    expect(describedBy(field())).toContain('In US dollars.');
+    // The owner took the description off (after A3); screen readers still hear the currency.
+    expect(describedBy(field()).trim()).toBe('In US dollars.');
+    expect(container.textContent).not.toContain('What you pay for one');
     await expectNoAxeViolations(container);
   });
 

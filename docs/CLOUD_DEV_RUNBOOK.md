@@ -2568,14 +2568,14 @@ What a `FAIL` most likely means:
 ### 54.4 By hand, on a phone (a manager and an employee, two browsers)
 
 1. **Settings, as the manager:** **Currency** sits under Company profile, "US dollar (USD)", with "Costs already entered keep their numbers; they aren't converted." under it. **What employees can do** ends with **See item costs**, off, "See each item's unit cost on its page. Only managers can enter or change costs."
-2. **A cost:** open an item. Details has **Unit cost** "—" with **Edit**. Tap Edit: **Unit cost** in Stock, after the quantities, with "$" inside the box and "What you pay for one box. Only managers can see it unless you let employees." Type `12,50`: "Enter an amount, like 12.50." Type `12.505`: "Use at most 2 decimals." Type `12.50` and save: "$12.50 per box".
+2. **A cost:** open an item. Details has **Unit cost** "—" with **Edit**. Tap Edit: **Unit cost** in Stock, after the quantities, with "$" inside the box and no line under it. Type `12,50`: "Enter an amount, like 12.50." Type `12.505`: "Use at most 2 decimals." Type `12.50` and save: "$12.50 per box".
 3. **The currency:** choose Canadian dollar (CAD) and Save. The item reads "CA$12.50 per box": the same number.
 4. **The employee:** the item page has no Unit cost row. Add item (and Edit, if it's on) has no Unit cost field. Duplicate of the costed item has no cost.
 5. **Live, both ways:** with the employee's item page open, the manager turns **See item costs** on and saves. "CA$12.50 per box" appears without a reload. Turned off again, it goes.
 6. **Duplicate as the manager:** the copy's form shows 12.50; Add item saves it with the cost.
 7. **Clear it:** Edit, empty Unit cost, save: the row reads "—" again.
 8. **Activity:** "added a unit cost to …", "changed the currency from USD to CAD", "let employees see item costs", "stopped employees seeing item costs", "removed the unit cost of …": never an amount.
-9. **Never in the Items list.** **Dark mode**, no sideways scrolling at 390 px; VoiceOver/TalkBack reads "Unit cost", the field's hint and its currency.
+9. **Never in the Items list.** **Dark mode**, no sideways scrolling at 390 px; VoiceOver/TalkBack reads "Unit cost" and its currency.
 
 ### 54.5 Then tell me
 

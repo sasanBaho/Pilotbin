@@ -43,10 +43,6 @@ export const ITEM_FORM_TEXT = {
     'At or below the minimum, the item shows as low stock. Leave it empty not to track it.',
 } as const;
 
-/** Under Unit cost (D-136 §5). */
-export const unitCostHint = (unit: string) =>
-  `What you pay for one ${unit}. Only managers can see it unless you let employees.`;
-
 /** A section of the form (D-130): its heading above a white card, as on Home. */
 export function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -354,7 +350,8 @@ export function ItemForm({
               {...text('minQuantity')}
             />
           ) : null}
-          {/* D-136: managers only, after the quantities; the currency's symbol inside the box. */}
+          {/* D-136: managers only, after the quantities; the currency's symbol inside the box, and
+              no line under it (owner, after A3). */}
           {cost === undefined ? null : (
             <div className="flex flex-col" data-field="unitCost">
               <TextField
@@ -362,7 +359,6 @@ export function ItemForm({
                 inputMode="decimal"
                 autoComplete="off"
                 prefix={currencySymbol(cost.currency)}
-                hint={unitCostHint(unitLabel ?? 'unit')}
                 describedBy={costCurrencyId}
                 {...text('unitCost')}
               />

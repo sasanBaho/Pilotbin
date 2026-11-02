@@ -152,8 +152,9 @@ export function ItemDetailView() {
     'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-border-strong bg-surface px-3 font-bold text-fg hover:bg-surface-sunken lg:px-4';
 
   return (
-    // D-129: as on Home, phone first. The dark item card, then Restock, Usage, History and Details
-    // (History beside the others from 1024 px). Managers' actions sit at the top right: icons with
+    // D-129: as on Home, phone first. The dark item card, then Restock, Details, History and Usage
+    // (owner, D-139: on a phone Details right under Restock, Usage last; from 1024 px History is
+    // the left column and Restock, Usage and Details stay where they were on the right). Managers' actions sit at the top right: icons with
     // their names on a phone, pills on desktop, Archive in "⋯".
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 lg:gap-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -359,6 +360,8 @@ export function ItemDetailView() {
               </p>
             </div>
           ) : null}
+          {/* The markup is in the phone order (D-139), so reading order follows what a phone shows;
+              from 1024 px each block keeps its own grid place. */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:grid-rows-[auto_auto_1fr] lg:items-start lg:gap-x-5">
             <div className="lg:col-start-2 lg:row-start-1">
               <RestockCard
@@ -384,12 +387,13 @@ export function ItemDetailView() {
                 onEntitlementChange={refresh}
               />
             </div>
-            <div className="lg:col-start-2 lg:row-start-2">
-              <UsageCard
-                companyId={companyId}
-                itemId={id ?? ''}
+            <div className="lg:col-start-2 lg:row-start-3">
+              <ItemDetails
                 item={loaded.item}
-                timeZone={header.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
+                shown={shownCustomValues(loaded.fields, loaded.item.custom)}
+                names={names.state === 'ready' ? names.names : null}
+                timeZone={header.timeZone}
+                unitCost={unitCost}
               />
             </div>
             {id !== null ? (
@@ -424,13 +428,12 @@ export function ItemDetailView() {
                 />
               </div>
             ) : null}
-            <div className="lg:col-start-2 lg:row-start-3">
-              <ItemDetails
+            <div className="lg:col-start-2 lg:row-start-2">
+              <UsageCard
+                companyId={companyId}
+                itemId={id ?? ''}
                 item={loaded.item}
-                shown={shownCustomValues(loaded.fields, loaded.item.custom)}
-                names={names.state === 'ready' ? names.names : null}
-                timeZone={header.timeZone}
-                unitCost={unitCost}
+                timeZone={header.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
               />
             </div>
           </div>

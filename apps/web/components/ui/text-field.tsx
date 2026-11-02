@@ -125,8 +125,11 @@ export function TextField({
           {...inputProps}
         />
       ) : (
-        // The box is the bordered part; the input inside it has none (D-130).
-        <div className="flex min-h-12 w-full min-w-0 items-center rounded-control border border-control-border bg-surface focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-[var(--color-focus-outer)] has-aria-invalid:border-2 has-aria-invalid:border-danger">
+        // The box is the bordered part; the input inside it has none (D-130). The focus ring is
+        // the box's, the same two-tone ring as every control (globals.css); the input's own is
+        // removed with `!`, since the global :focus-visible rule is unlayered and would otherwise
+        // draw a second ring inside the box, over the symbol and the unit.
+        <div className="flex min-h-12 w-full min-w-0 items-center rounded-control border border-control-border bg-surface has-focus-visible:shadow-[0_0_0_2px_var(--color-focus-inner)] has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-[var(--color-focus-outer)] has-aria-invalid:border-2 has-aria-invalid:border-danger">
           {prefix === undefined ? null : (
             <span aria-hidden="true" className="flex-none pl-3 text-base font-bold text-fg-muted">
               {prefix}
@@ -138,7 +141,7 @@ export function TextField({
             aria-invalid={error ? true : undefined}
             aria-describedby={describedBy || undefined}
             aria-required={requiredMark ? true : undefined}
-            className={`min-h-11 w-full min-w-0 bg-transparent py-3 text-lg font-bold text-fg outline-none disabled:text-disabled-fg ${prefix === undefined ? 'pl-3' : 'pl-1'} ${suffix === undefined ? 'pr-3' : ''}`}
+            className={`min-h-11 w-full min-w-0 bg-transparent py-3 text-lg font-bold text-fg shadow-none! outline-none! disabled:text-disabled-fg ${prefix === undefined ? 'pl-3' : 'pl-1'} ${suffix === undefined ? 'pr-3' : ''}`}
             {...inputProps}
           />
           {suffix === undefined ? null : (

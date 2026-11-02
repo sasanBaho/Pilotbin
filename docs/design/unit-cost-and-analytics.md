@@ -151,8 +151,9 @@ function costsVisible(cid) {
 
 - **Add and Edit item (managers):**
   - **Unit cost** in the Stock card, after the quantities: a money field with the currency's
-    symbol as a prefix ("$", "CA$", "€", "£", …) and the description "What you pay for one {unit}.
-    Only managers can see it unless you let employees."
+    symbol as a prefix ("$", "CA$", "€", "£", …). No description under it: the first draft had
+    "What you pay for one {unit}. Only managers can see it unless you let employees.", which the
+    owner removed after A3 (D-139).
   - Employees never see the field.
 - **Duplicate (owner, at approval):** a manager's copy carries the unit cost into the pre-filled
   Add item form. An employee's copy has none: they never see or send a cost.

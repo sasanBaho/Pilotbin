@@ -232,6 +232,14 @@ beforeEach(() => {
 });
 
 describe('what an item is', () => {
+  it('on a phone: Restock, then Details, History, and Usage last (D-139), in reading order too', async () => {
+    await renderView();
+    const sections = [
+      ...document.querySelectorAll('main h2, main section[aria-label="History (stub)"]'),
+    ].map((el) => (el.tagName === 'H2' ? el.textContent : 'History'));
+    expect(sections).toEqual(['Restock', 'Details', 'History', 'Usage']);
+  });
+
   it('an item without a category, supplier or location leaves those rows out (D-119)', async () => {
     state.item = itemDoc({ categoryId: null });
     await renderView();
@@ -503,14 +511,14 @@ describe('the order link (D-097)', () => {
 });
 
 describe('usage (D-101)', () => {
-  it('a Usage card between the stock card and Details, for every member', async () => {
+  it('a Usage card for every member, after the stock card and Details (D-139)', async () => {
     const { container } = await renderView('employee');
     const usage = screen.getByRole('region', { name: 'Usage' });
     expect(usage.textContent).toContain('12 each');
     const order = [...container.querySelectorAll('section[aria-label], section[aria-labelledby]')]
       .map((s) => s.getAttribute('aria-label') ?? s.querySelector('h2')?.textContent)
       .filter((label) => ['Stock', 'Usage', 'Details'].includes(label ?? ''));
-    expect(order).toEqual(['Stock', 'Usage', 'Details']);
+    expect(order).toEqual(['Stock', 'Details', 'Usage']);
   });
 });
 
