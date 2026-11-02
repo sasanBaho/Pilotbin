@@ -1,12 +1,16 @@
 rules_version = '2';
 
-// Storage rules v1 (D-094, SECURITY §6): item photos only. Every other path is denied, and
-// nothing a client uploads is used until attachItemPhoto has checked it.
+// Storage rules v2 (D-094, D-143, SECURITY §6): item photos and import files. Every other path
+// is denied, and nothing a client uploads is used until the server has checked it
+// (attachItemPhoto, startParse).
 // - Upload: create only (never overwrite or delete), into the staging folder of an upload
 //   intent the server made for this user (createUploadIntent), before it expires, as a JPEG
 //   within its size.
 // - Read: active members get their company's checked photos. The app shows them through the
 //   download URL stored on the item (a bearer token, SECURITY §6.4), not through these rules.
+// - Import files: create only, for an active manager, at importFiles/{cid}/{jobId}/source,
+//   with the intent createImportJob made for this user at uploadIntents/{jobId}; no client
+//   reads, changes, deletes or lists them (the server reads the file, D-133 §4).
 // A rules evaluation may read at most two Firestore documents; these read exactly two: the
 // caller's membership and the intent. Those reads don't go through the Firestore rules, which
 // deny clients the intents.
@@ -30,10 +34,17 @@ service firebase.storage {
         && firestore.get(memberPath(cid)).data.role in ['employee', 'manager'];
     }
 
-    function intentAllows(cid, intentId) {
+    // The membership read already holds the role: managers only, for imports (D-143).
+    function activeManager(cid) {
+      return activeMember(cid) && firestore.get(memberPath(cid)).data.role == 'manager';
+    }
+
+    // The intent the server made for this user, of this kind, unused and unexpired, with the
+    // upload within its size and of its content type.
+    function intentAllows(cid, intentId, kind) {
       let path = /databases/(default)/documents/companies/$(cid)/uploadIntents/$(intentId);
       let intent = firestore.get(path).data;
-      return intent.kind == 'item_photo'
+      return intent.kind == kind
         && intent.createdBy == request.auth.uid
         && intent.used == false
         && request.time < intent.expiresAt
@@ -48,11 +59,18 @@ service firebase.storage {
     match /staging/{cid}/{intentId}/{file} {
       allow create: if file in ['photo.jpg', 'thumb.jpg']
         && activeMember(cid)
-        && intentAllows(cid, intentId);
+        && intentAllows(cid, intentId, 'item_photo');
     }
 
     match /companies/{cid}/items/{itemId}/photos/{intentId}/{file} {
       allow get: if activeMember(cid);
+    }
+
+    // An import's file (D-143): the intent's ID is the job's.
+    match /importFiles/{cid}/{jobId}/{file} {
+      allow create: if file == 'source'
+        && activeManager(cid)
+        && intentAllows(cid, jobId, 'import_source');
     }
   }
 }

@@ -2,9 +2,9 @@
 
 Status: **approved by the owner on 2026-10-31, with the answers in §17 (D-133). Slice 1 built
 (D-140): `packages/shared/src/import/` and `packages/shared/src/errors/import-codes.ts`. Slice 2
-built (D-142): the readers in `functions/src/features/imports/reader/`, not yet called by any
-callable.** The parser dependencies need the owner's yes, on the report of §17 Q9, before
-slice 2 adds them.
+built (D-142): the readers in `functions/src/features/imports/reader/`. Slice 3 built (D-143):
+upload and parse on the server (`createImportJob`, `startParse`, `cancelImport`, the lock, the
+rules); the sheet previews live in `rows/sheet_{nnnn}`, not on the job (§4).**
 Sources: PRODUCT_SPEC US-IMP-01..04, US-NOT-03, FR-IMP-01..12, FR-STK-02, FR-AUD-01, FR-INV-01e;
 IMPLEMENTATION_PLAN Phase 7; ARCHITECTURE §6.3, §7.3; SECURITY S-1..S-11, §6; DATABASE_SCHEMA
 §3.10, §3.11, §3.16, §3.17, §3.20 (`uploadIntents`), §4 (`plans`, `platformConfig`); TEST_STRATEGY §6.6,
@@ -124,7 +124,9 @@ rule also requires the manager role.
      refuses the path; the status becomes `parsing`.
    - Outside the transaction, it reads the file and checks it (§3), then stores:
      - the sheet list (name, rows, columns);
-     - the first 20 rows of each sheet, at most 10 sheets;
+     - the first 20 rows of each sheet, at most 10 sheets, each in its own document
+       `rows/sheet_0001`… with text trimmed to 150 characters (D-143: ten sheets can't fit the
+       job's 1 MiB);
      - the detected header row.
    - Status `needs_mapping`, or `failed` with a code. Calling it again returns the current state.
 4. The file stays private. Every later step reads it again on the server; nothing is sent back.

@@ -1,4 +1,4 @@
-import { IMPORT_MAX_COLUMNS, type ImportCell } from '@pilotbin/shared';
+import { IMPORT_MAX_COLUMNS, IMPORT_SHEET_NAME_MAX, type ImportCell } from '@pilotbin/shared';
 
 import type { ReadBudget } from './budget';
 import { CELL_MAX_CHARS, cleanCellText } from './cell-text';
@@ -173,8 +173,11 @@ export async function readWorkbook(zip: ZipPackage, budget: ReadBudget): Promise
         // The relationship ID is the `id` attribute in the relationships namespace (`r:id`).
         const idKey = Object.keys(a).find((key) => key.includes(':') && key.endsWith(':id'));
         const part = worksheets.get(idKey === undefined ? '' : (a[idKey] ?? ''));
+        const sheetName = a['name'] ?? '';
+        // Excel allows 31 characters; far longer is not from a spreadsheet program (D-143).
+        if (sheetName.length > IMPORT_SHEET_NAME_MAX) throw unsafe('sheet_name');
         // Chart sheets and dialog sheets have no cells: not listed.
-        if (part !== undefined && zip.has(part)) sheets.push({ name: a['name'] ?? '', part });
+        if (part !== undefined && zip.has(part)) sheets.push({ name: sheetName, part });
       },
     },
     budget,

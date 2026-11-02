@@ -187,7 +187,23 @@ service cloud.firestore {
         allow read, write: if false;
       }
 
-      // uploadIntents/{intentId}: pre-authorized photo uploads (D-023, D-094). Server-only:
+      // importJobs/{jobId}, their rows and importTemplates/{templateId} (D-133 §10, D-143):
+      // imports are managers only (import_data). Managers read and list them; only the server
+      // writes. Collection-group reads stay denied (no rule matches them).
+      match /importJobs/{jobId} {
+        allow read: if activeManager(cid);
+
+        match /rows/{docId} {
+          allow read: if activeManager(cid);
+        }
+      }
+
+      match /importTemplates/{templateId} {
+        allow read: if activeManager(cid);
+      }
+
+      // uploadIntents/{intentId}: pre-authorized photo uploads and import files (D-023, D-094,
+      // D-143). Server-only:
       // Storage rules read them (cross-service, firestore.get) to allow one upload; no client
       // reads or writes them here.
       match /uploadIntents/{intentId} {

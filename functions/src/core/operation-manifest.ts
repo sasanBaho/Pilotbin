@@ -266,6 +266,25 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'manage_item_photos' },
   },
+  /**
+   * Import (D-133 §4, §9; slice 3, D-143): managers only, every step `write`. A job with its
+   * upload intent and the company's import lock; the file's read and check; cancel.
+   */
+  createImportJob: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'import_data' },
+  },
+  startParse: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'import_data' },
+  },
+  cancelImport: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'import_data' },
+  },
 } as const satisfies OperationManifest;
 
 export type OperationName = keyof typeof OPERATION_MANIFEST;

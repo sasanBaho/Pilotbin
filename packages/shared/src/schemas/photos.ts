@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { PHOTO_CONTENT_TYPE, PHOTO_MAX_BYTES } from '../constants/photos';
 import { requestIdSchema, timestampSchema, uidSchema } from './common';
 import { companyIdSchema } from './ids';
+import { importUploadIntentDocSchema } from './imports';
 import { autoIdSchema, itemPhotoPublicSchema } from './inventory';
 
 /**
@@ -14,8 +15,8 @@ import { autoIdSchema, itemPhotoPublicSchema } from './inventory';
  *    files it replaced.
  */
 
-/** companies/{cid}/uploadIntents/{intentId}: server-only; Storage rules read it (D-023). */
-export const uploadIntentDocSchema = z.strictObject({
+/** An item photo's intent: companies/{cid}/uploadIntents/{intentId} (D-023, D-094). */
+export const photoUploadIntentDocSchema = z.strictObject({
   kind: z.literal('item_photo'),
   itemId: autoIdSchema,
   createdBy: uidSchema,
@@ -34,6 +35,16 @@ export const uploadIntentDocSchema = z.strictObject({
   used: z.boolean(),
   usedAt: timestampSchema.optional(),
 });
+export type PhotoUploadIntentDoc = z.infer<typeof photoUploadIntentDocSchema>;
+
+/**
+ * companies/{cid}/uploadIntents/{intentId}: server-only; Storage rules read it (D-023). One kind
+ * per upload: an item photo, or an import's file (D-143).
+ */
+export const uploadIntentDocSchema = z.discriminatedUnion('kind', [
+  photoUploadIntentDocSchema,
+  importUploadIntentDocSchema,
+]);
 export type UploadIntentDoc = z.infer<typeof uploadIntentDocSchema>;
 
 export const createUploadIntentInputSchema = z.strictObject({

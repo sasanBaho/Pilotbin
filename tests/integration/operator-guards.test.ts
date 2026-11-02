@@ -24,6 +24,7 @@ const CHECKS = [
   'scripts/operator/dist/cloud-check-photos.mjs',
   'scripts/operator/dist/cloud-check-lifecycle.mjs',
   'scripts/operator/dist/cloud-check-restock.mjs',
+  'scripts/operator/dist/cloud-check-imports.mjs',
 ] as const;
 const CID = '0123456789abcdef0123456789abcdef';
 
@@ -36,7 +37,7 @@ const VALID = {
   APP_CHECK_DEBUG_TOKEN: DEBUG_TOKEN,
   NEXT_PUBLIC_FIREBASE_API_KEY: API_KEY,
   NEXT_PUBLIC_FIREBASE_APP_ID: APP_ID,
-  // Read by cloud-check-photos only (D-094).
+  // Read by cloud-check-photos and cloud-check-imports (D-094, D-143).
   NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: 'pilotbin-dev.firebasestorage.app',
 };
 const SECRETS = [DEBUG_TOKEN, API_KEY, APP_ID, KEY_FILE];
@@ -232,6 +233,7 @@ describe.each([
   'cloud-check-photos',
   'cloud-check-lifecycle',
   'cloud-check-restock',
+  'cloud-check-imports',
 ])('functions/src/operator/%s.ts output discipline', (name) => {
   const source = readRepoFile(`functions/src/operator/${name}.ts`);
 
@@ -304,8 +306,10 @@ describe.each([
   });
 });
 
-describe('scripts/operator/dist/cloud-check-photos.mjs: the bucket (D-094)', () => {
-  const PHOTOS = 'scripts/operator/dist/cloud-check-photos.mjs';
+describe.each([
+  'scripts/operator/dist/cloud-check-photos.mjs',
+  'scripts/operator/dist/cloud-check-imports.mjs',
+])('%s: the bucket (D-094, D-143)', (PHOTOS) => {
   it.each([
     '',
     'pilotbin-prod.firebasestorage.app',

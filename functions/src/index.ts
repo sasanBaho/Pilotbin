@@ -40,3 +40,6 @@ export { attachItemPhoto } from './features/photos/handlers/attach-item-photo';
 export { createUploadIntent } from './features/photos/handlers/create-upload-intent';
 export { removeItemPhoto } from './features/photos/handlers/remove-item-photo';
 export { integrityCheck } from './features/integrity/handlers/integrity-check';
+export { createImportJob } from './features/imports/handlers/create-import-job';
+export { startParse } from './features/imports/handlers/start-parse';
+export { cancelImport } from './features/imports/handlers/cancel-import';

@@ -55,7 +55,11 @@
       "rejectPurchaseRequestPerHourPerUser": 120,
       "markOrderedPerHourPerUser": 60,
       "updateExpectedArrivalPerHourPerUser": 60,
-      "receiveItemPerHourPerUser": 120
+      "receiveItemPerHourPerUser": 120,
+      "createImportJobPerHourPerUser": 10,
+      "runPreviewPerHourPerUser": 30,
+      "commitImportPerHourPerUser": 5,
+      "downloadImportReportPerHourPerUser": 30
     },
     "inviteExpiryDays": 7,
     "recentSignInMinutes": 5,

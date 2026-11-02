@@ -33,6 +33,8 @@ describe('repository base helpers', () => {
       | 'uniq'
       | 'uploadIntents'
       | 'confirmRequests'
+      | 'importJobs'
+      | 'importTemplates'
     >();
   });
 });

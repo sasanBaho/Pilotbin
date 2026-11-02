@@ -2580,3 +2580,102 @@ What a `FAIL` most likely means:
 ### 54.5 Then tell me
 
 The items check's thirty lines, the functions list, and anything from 54.4 that looked wrong. Put the currency back to USD and "See item costs" off if you changed them.
+
+## 55. Import, slice 3: upload and parse on the server (D-143)
+
+Rules, config, functions, the bucket lifecycle, the web, then the check. **No index change** (`firestore.indexes.json` is unchanged) and **no screen yet** (slice 6): until then only the cloud check reaches the three new callables, in its own throwaway company. Run from the repo root after the commit is pushed, in an **interactive terminal**; credentials as in §11 step 1. Do the steps **in this order**.
+
+### 55.1 Storage rules
+
+```bash
+pnpm exec firebase deploy --project dev --only storage --dry-run
+pnpm exec firebase deploy --project dev --only storage
+```
+- **What changes:** one new `create` rule, for `importFiles/{cid}/{jobId}/source`: an active **manager**, with the intent at `companies/{cid}/uploadIntents/{jobId}` of kind `import_source`, made for that user, unused, unexpired, the size within its `maxBytes` and the content type equal to its own. Two Firestore reads, as for photos. No read, update, delete or list of `importFiles/` for anyone. The photo rules are unchanged (they now also check the intent's kind is `item_photo`, which every photo intent already is).
+- **No cross-service prompt is expected:** Storage's rules already read Firestore (§15.1). If it asks again, answer **yes** and tell me.
+
+### 55.2 Firestore rules
+
+```bash
+pnpm exec firebase deploy --project dev --only firestore:rules --dry-run
+pnpm exec firebase deploy --project dev --only firestore:rules
+```
+- **What changes:** three new read rules, for active managers only: `importJobs/{jobId}`, `importJobs/{jobId}/rows/{docId}` and `importTemplates/{templateId}`. No client writes; `meta/importLock` stays unreadable (only `meta/usage` is); collection-group reads stay denied.
+
+### 55.3 Config: the import rate limits (dry run, then apply)
+
+```bash
+node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
+```
+- **Expected:** the right side is the left side plus four keys: `createImportJobPerHourPerUser` 10, `runPreviewPerHourPerUser` 30, `commitImportPerHourPerUser` 5 and `downloadImportReportPerHourPerUser` 30. Every other key is equal on both sides (the eleven from §44.1).
+- **Then apply it:**
+  ```bash
+  node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits --apply
+  node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
+  ```
+  The second dry run must show both sides equal.
+- **If anything other than the four new keys differs,** stop and tell me: `--set` replaces the whole map.
+
+### 55.4 Functions
+
+```bash
+pnpm build:functions
+pnpm exec firebase deploy --project dev --only functions
+```
+- **New:** `createImportJob`, `startParse` (1 GiB, 120 s) and `cancelImport`. Every function is redeployed.
+- **Deletion prompt:** answer **No**, and tell me what it lists.
+- **List them:** `pnpm exec firebase functions:list --project dev`: **45 functions**, all in `northamerica-northeast2` (43 callables, `sweepTrials` and `integrityCheck`); `startParse` shows 1 GiB.
+
+### 55.5 The bucket lifecycle: `staging/` and `importFiles/` together
+
+Setting a lifecycle **replaces all of the bucket's rules**, so the file holds both: `staging/` after 1 day (as today, §15.4) and `importFiles/` after 30 days.
+
+1. **Read the current rules first:**
+   ```bash
+   gcloud storage buckets describe gs://pilotbin-dev.firebasestorage.app --format="json(lifecycle_config)"
+   ```
+   Expect exactly §15.4's one rule (`Delete`, `age: 1`, `matchesPrefix: ["staging/"]`). If it shows anything else, stop and tell me.
+2. **Set both in one file:**
+   ```bash
+   printf '%s' '{"rule":[{"action":{"type":"Delete"},"condition":{"age":1,"matchesPrefix":["staging/"]}},{"action":{"type":"Delete"},"condition":{"age":30,"matchesPrefix":["importFiles/"]}}]}' > /tmp/pilotbin-lifecycle.json
+   gcloud storage buckets update gs://pilotbin-dev.firebasestorage.app --lifecycle-file=/tmp/pilotbin-lifecycle.json
+   ```
+3. **Read them back:**
+   ```bash
+   gcloud storage buckets describe gs://pilotbin-dev.firebasestorage.app --format="json(lifecycle_config)"
+   ```
+   It must show **both** rules: `age: 1` with `staging/`, and `age: 30` with `importFiles/`. The console (Cloud Storage → the bucket → **Lifecycle**) lists two "Delete object" rules.
+
+### 55.6 The web app
+
+Restart `pnpm dev:web:cloud` on the new tree (§3). Nothing on the screens changes yet; the restart only keeps it on the same commit as the functions.
+
+### 55.7 The imports check: `cloud-check-imports`
+
+`pnpm --filter @pilotbin/functions build:operator`, then, with `apps/web/.env.cloud.local` sourced and `APP_CHECK_DEBUG_TOKEN` set (§9):
+
+```bash
+node scripts/operator/dist/cloud-check-imports.mjs --project pilotbin-dev
+```
+- **Setup:** two throwaway accounts (`cloud-check-<random>-imports-manager` and `-employee@example.com`, the employee joining by invite) and one company.
+- **It prints seven lines:**
+  1. setup;
+  2. a manager uploads a small xlsx with the job's intent; `startParse` lists its one sheet (`Inks`, header row 1) and uses up the intent (a second upload to the path is refused);
+  3. the employee is refused by `createImportJob` (`PERMISSION_DENIED`) and by Storage on a manager's open job's path;
+  4. a second job while one is open is refused with `IMPORT_IN_PROGRESS`, naming the open job;
+  5. cancel deletes the source and frees the lock (a new job can start);
+  6. a zip bomb (a few kilobytes that inflate to 20 MB) is refused: the job `failed` with `IMPORT_FILE_UNSAFE`, its file deleted, the lock freed;
+  7. cleanup: the company, its Storage and import files, and both accounts deleted, even when a line fails.
+- **How long:** about one to two minutes. It refuses any project but `pilotbin-dev`, a bucket other than its default, emulator variables, a key file and a non-interactive terminal, before any request.
+
+### 55.8 If the order is wrong
+
+- **Functions before the Firestore rules (55.4 before 55.2):** nothing breaks on the server, but nobody can read a job: the screens (slice 6) would show nothing, and a manager reading `importJobs` directly is refused by the default deny. The check doesn't read jobs as a client, so it passes; deploy the rules.
+- **Functions before the Storage rule (55.4 before 55.1):** `createImportJob` works, but every upload is refused by the old rules (403), so `startParse` refuses with `INVALID_INPUT` until the intent expires, and then fails the job with `UPLOAD_EXPIRED`. The check's line 2 fails with `httpStatus:403`. Deploy the Storage rules; nothing needs cleaning (the failed job freed its lock).
+- **Functions before the config (55.4 before 55.3):** `createImportJob` refuses every call with `INTERNAL` (it fails closed without `createImportJobPerHourPerUser`); nothing is written. The check's line 2 fails with `INTERNAL`. Apply 55.3.
+- **The lifecycle with only one rule (55.5 done as §15.4, or with only `importFiles/`):** the other prefix stops ageing out. Nothing fails today; files just stay. Set both again and read them back.
+- **The rules after functions are rolled back:** harmless. The rules only allow reads of documents and an upload that the old functions never make an intent for.
+
+### 55.9 Then tell me
+
+The check's seven lines, the functions list (45, `startParse` at 1 GiB), the lifecycle read-back (both rules), and the seed dry run before and after.

@@ -211,6 +211,18 @@ beforeEach(async () => {
       await setDoc(doc(db, `companies/${cid}/itemCosts/item1/costHistory/0001`), {
         unitCostMinor: 1250,
       });
+      // Import (D-143): a job, two of its row documents, a template; managers read.
+      await setDoc(doc(db, `companies/${cid}/importJobs/job1`), {
+        status: 'needs_mapping',
+        createdAt: now(),
+      });
+      await setDoc(doc(db, `companies/${cid}/importJobs/job1/rows/sheet_0001`), { kind: 'sheet' });
+      await setDoc(doc(db, `companies/${cid}/importJobs/job1/rows/create_0001`), { rows: [] });
+      await setDoc(doc(db, `companies/${cid}/importTemplates/tpl1`), { name: 'Supplier sheet' });
+      await setDoc(doc(db, `companies/${cid}/meta/importLock`), {
+        jobId: 'job1',
+        until: now(),
+      });
       // Stock movements (D-075): members read; nobody writes.
       await setDoc(doc(db, `companies/${cid}/stockMovements/mv1`), { delta: 1 });
       // Rules v2 (D-067): managers read invites and meta/usage, never meta/counters.
@@ -366,6 +378,19 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
   'companies/{cid}/itemCosts/{itemId}/costHistory/{entryId}': [
     { cid: COMPANY_A, itemId: 'item1', entryId: '0001' },
     { cid: COMPANY_B, itemId: 'item1', entryId: '0001' },
+  ],
+  // D-143: imports, managers only.
+  'companies/{cid}/importJobs/{jobId}': [
+    { cid: COMPANY_A, jobId: 'job1' },
+    { cid: COMPANY_B, jobId: 'job1' },
+  ],
+  'companies/{cid}/importJobs/{jobId}/rows/{docId}': [
+    { cid: COMPANY_A, jobId: 'job1', docId: 'sheet_0001' },
+    { cid: COMPANY_B, jobId: 'job1', docId: 'sheet_0001' },
+  ],
+  'companies/{cid}/importTemplates/{templateId}': [
+    { cid: COMPANY_A, templateId: 'tpl1' },
+    { cid: COMPANY_B, templateId: 'tpl1' },
   ],
   'companies/{cid}/uniq/{guardId}': [
     { cid: COMPANY_A, guardId: `category_${'a'.repeat(64)}` },
@@ -965,6 +990,61 @@ describe('restock (D-125): the queries the app will run', () => {
     for (const q of [...tabs('alice', COMPANY_B), ...counts('alice', COMPANY_B)]) {
       await assertFails(getCountFromServer(q));
     }
+  });
+});
+
+describe('imports (D-143): the queries the app will run', () => {
+  const jobs = (name: string, cid: string = COMPANY_A) =>
+    collection((ACTORS[name] as Actor).context().firestore(), `companies/${cid}/importJobs`);
+  const rows = (name: string, cid: string = COMPANY_A) =>
+    collection(
+      (ACTORS[name] as Actor).context().firestore(),
+      `companies/${cid}/importJobs/job1/rows`,
+    );
+  /** Past imports, newest first, 25 a page; one outcome's row documents by an ID prefix. */
+  const pastImports = (name: string, cid?: string) =>
+    query(jobs(name, cid), orderBy('createdAt', 'desc'), limit(25));
+  const outcomePage = (name: string, cid?: string) =>
+    query(
+      rows(name, cid),
+      where(documentId(), '>=', 'create_'),
+      where(documentId(), '<', 'create`'),
+      limit(1),
+    );
+
+  it('a manager runs both in their company', async () => {
+    expect((await getDocs(pastImports('alice'))).size).toBe(1);
+    const page = await getDocs(outcomePage('alice'));
+    expect(page.docs.map((d) => d.id)).toEqual(['create_0001']);
+  });
+
+  it('employees, outsiders, removed and unverified callers run neither', async () => {
+    for (const name of ['bob', 'dave', 'eve', 'mallory', 'anon', 'bobUnverified']) {
+      await assertFails(getDocs(pastImports(name)));
+      await assertFails(getDocs(outcomePage(name)));
+    }
+  });
+
+  it("a manager of B runs neither in A, and A's manager neither in B", async () => {
+    await assertFails(getDocs(pastImports('carol')));
+    await assertFails(getDocs(outcomePage('carol')));
+    await assertFails(getDocs(pastImports('alice', COMPANY_B)));
+    await assertFails(getDocs(outcomePage('alice', COMPANY_B)));
+  });
+
+  it('collection-group reads of jobs, rows and templates are refused, even for managers', async () => {
+    for (const name of ['alice', 'carol']) {
+      const db = (ACTORS[name] as Actor).context().firestore();
+      for (const group of ['importJobs', 'rows', 'importTemplates']) {
+        await assertFails(getDocs(query(collectionGroup(db, group), limit(1))));
+      }
+    }
+  });
+
+  it('the import lock is server-only: no manager reads it', async () => {
+    const db = (ACTORS['alice'] as Actor).context().firestore();
+    await assertFails(getDoc(doc(db, `companies/${COMPANY_A}/meta/importLock`)));
+    await assertFails(setDoc(doc(db, `companies/${COMPANY_A}/meta/importLock`), { jobId: 'x' }));
   });
 });
 

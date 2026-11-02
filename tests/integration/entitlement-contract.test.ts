@@ -195,6 +195,24 @@ const INPUTS: Record<string, () => unknown> = {
     quantity: 1,
     complete: false,
   }),
+  // D-143: import upload and parse.
+  createImportJob: () => ({
+    companyId: COMPANY_A,
+    requestId: crypto.randomUUID(),
+    fileName: 'contract.xlsx',
+    sizeBytes: 100,
+    kind: 'xlsx',
+  }),
+  startParse: () => ({
+    companyId: COMPANY_A,
+    jobId: 'contractEntry0000001',
+    requestId: crypto.randomUUID(),
+  }),
+  cancelImport: () => ({
+    companyId: COMPANY_A,
+    jobId: 'contractEntry0000001',
+    requestId: crypto.randomUUID(),
+  }),
 };
 
 /** How each mode is reached: the subscription, as billing or an operator would leave it. */
@@ -259,6 +277,8 @@ async function snapshot() {
         'events',
         'meta',
         'purchaseRequests',
+        'importJobs',
+        'uploadIntents',
       ].map(async (name) => (await getDocs(collection(db, `companies/${COMPANY_A}/${name}`))).size),
     );
     state = JSON.stringify({ company, members, invites, audit, reference });

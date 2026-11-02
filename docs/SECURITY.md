@@ -179,17 +179,17 @@ Covered in TEST_STRATEGY §4: per-path positive/negative tests, role matrix, cro
 companies/{cid}/items/{itemId}/photos/{intentId}/photo.jpg   # checked, stripped photo (≤ 1600 px, D-094)
 companies/{cid}/items/{itemId}/photos/{intentId}/thumb.jpg   # its 320 px thumbnail
 staging/{cid}/{intentId}/{photo,thumb}.jpg                    # raw uploads awaiting the check (lifecycle: 1 day; top level so one prefix rule covers every company)
-companies/{cid}/imports/{jobId}/source            # uploaded spreadsheet (lifecycle: 30 days)
-companies/{cid}/imports/{jobId}/errors.csv        # generated
+importFiles/{cid}/{jobId}/source                  # uploaded spreadsheet (D-143; lifecycle: 30 days; top level, as staging/)
+importFiles/{cid}/{jobId}/problems.csv            # the problem report (slice 4); no client access
 companies/{cid}/exports/{jobId}/…                 # generated (lifecycle: 7 days)
 ```
 
 ### 6.2 Pre-authorized upload intents
 Uploads must be **authorized by the server before bytes are accepted**:
-1. Client calls `createUploadIntent({companyId, itemId, kind: 'item_photo', requestId})` (D-094; imports add their own kind in Phase 7).
+1. Client calls `createUploadIntent({companyId, itemId, kind: 'item_photo', requestId})` (D-094), or `createImportJob({companyId, requestId, fileName, sizeBytes, kind})` for an import (D-143), which writes the intent in the same transaction as the job and the company's import lock.
 2. Server runs the standard pipeline (membership/role/entitlement, the per-user hourly limit), then writes `companies/{cid}/uploadIntents/{intentId}` with `{ kind, itemId, createdBy, expiresAt (10 min), maxBytes (2 MB per file), contentType: 'image/jpeg', photoToken, thumbToken, used: false }` and returns the two staging paths.
-3. **Storage Rules** allow `create` only of `staging/{cid}/{intentId}/photo.jpg` or `thumb.jpg`, only for an active member (re-read), only if the intent was made for `request.auth.uid`, is unused and unexpired, and `request.resource.size <= maxBytes` and the content type matches. That is two cross-service Firestore reads, the most a Storage rules evaluation may make; they don't go through the Firestore rules. Everything else is denied (`update`, `delete`, reads of staging, lists). An upload over the intent's own staged file also counts as a create; that is harmless, because the server checks what it reads (§6.3).
-4. Server finalizes (`attachItemPhoto`; `startParse` for imports later) and marks the intent used, after which Storage refuses further uploads to it.
+3. **Storage Rules** allow `create` only of `staging/{cid}/{intentId}/photo.jpg` or `thumb.jpg` (intent kind `item_photo`), only for an active member (re-read), only if the intent was made for `request.auth.uid`, is unused and unexpired, and `request.resource.size <= maxBytes` and the content type matches. **Imports (D-143):** `create` only of `importFiles/{cid}/{jobId}/source`, only for an active **manager**, with the intent at `uploadIntents/{jobId}` of kind `import_source`, the same user, unused and unexpired, the size within `maxBytes` (the plan's cap, never above 5 MB) and the content type the intent fixed by the kind (the xlsx type or `text/csv`). No client reads, updates, deletes or lists anything under `importFiles/`. That is two cross-service Firestore reads, the most a Storage rules evaluation may make; they don't go through the Firestore rules. Everything else is denied (`update`, `delete`, reads of staging, lists). An upload over the intent's own staged file also counts as a create; that is harmless, because the server checks what it reads (§6.3).
+4. Server finalizes (`attachItemPhoto`; `startParse` for imports, which uses up the intent before it reads the file) and marks the intent used, after which Storage refuses further uploads to it.
 
 Effect: expired-trial or limit-exceeded companies cannot consume storage; arbitrary paths are impossible; sizes are bounded at the edge.
 
@@ -208,7 +208,8 @@ Effect: expired-trial or limit-exceeded companies cannot consume storage; arbitr
 - **Spreadsheets:** ≤ 5 MB; `.xlsx` (OOXML zip) and `.csv` only; reject `.xls` (OLE), `.xlsm`, `.xlsb`, files containing `vbaProject.bin`, external relationships/links, or DDE-style content; **inspect the ZIP central directory before inflating**: max entries (e.g. 200), max total uncompressed size (e.g. 100 MB), max compression ratio, no path traversal entries; parse with a streaming/limited reader under time and memory budgets; **never evaluate formulas** (use cached values; treat formulas as text/values); strip control characters; cap cell length; cap sheets/rows/columns.
 - **CSV:** UTF-8 (BOM stripped) with delimiter detection; cap rows/columns/line length; reject binary content.
 - **Malware scanning:** MVP relies on strict format validation and not serving files back to other users; add a scanning step (e.g., a scanning service/Cloud Run job) before enabling any user-to-user file sharing. Record as a hardening item.
-- **Failure handling:** parse errors mark the job `failed` with a safe error code; the source file remains private until lifecycle deletion.
+- **Where it runs (D-142, D-143):** `startParse`, a callable with 1 GiB and 120 s, reads the file with the readers of `functions/src/features/imports/reader/` (yauzl, sax with `strictEntities`, papaparse; our own xlsx reader) within a 60 s budget.
+- **Failure handling:** a refused file marks the job `failed` with its refusal code (never the reason, which is logged) and frees the import lock; the source file is deleted then (D-143), and otherwise ages out by the bucket lifecycle (30 days).
 
 ### 6.4 Reads
 - **Item photos (D-094):** active members may read their company's photo paths through Storage Rules (a direct authenticated read). The app doesn't use that path: it shows the **download URL stored on the item** (`photo.url`, `photo.thumbUrl`), which carries the file's download token.
@@ -217,7 +218,7 @@ Effect: expired-trial or limit-exceeded companies cannot consume storage; arbitr
   - **Removed members:** a member removed from the company who kept a URL can still open that photo until then.
   - **Discovery:** tokens are random UUIDs, never reused across files. The URLs live only in item documents, which only members can read.
   - **Accepted for item photos,** which are low-sensitivity. If photos become sensitive, serve them through short-lived signed URLs from a function, and rotate tokens on member removal.
-- **Imports, error reports, exports: never use download tokens.** Server issues **V4 signed URLs** (default 10 minutes) after authorization; downloads are audited. Rules deny direct client reads of these paths.
+- **Imports, problem reports, exports: never use download tokens.** No client reads `importFiles/` at all (D-143): the server reads the source itself, and the problem report comes back in `downloadImportReport`'s response (slice 4, D-133 §17 Q10). Exports (Phase 8) get **V4 signed URLs** (default 10 minutes) after authorization; downloads are audited. Rules deny direct client reads of these paths.
 
 ### 6.5 Output safety
 - Exports/error reports neutralize **CSV/XLSX formula injection** (prefix `'` for cells starting with `=`, `+`, `-`, `@`, tab/CR) and set `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`.

@@ -24,7 +24,7 @@ import {
   type ItemPhoto,
   type PhotoFile,
   type RemoveItemPhotoResult,
-  type UploadIntentDoc,
+  type PhotoUploadIntentDoc,
 } from '@pilotbin/shared';
 import * as logger from 'firebase-functions/logger';
 import {
@@ -102,9 +102,11 @@ async function readItem(tx: Transaction, context: CompanyContext, id: string): P
   return parsed.data;
 }
 
-function parseIntent(data: unknown): UploadIntentDoc {
+/** A photo's intent; another kind's (an import's file, D-143) is not one, as an unknown ID. */
+function parseIntent(data: unknown): PhotoUploadIntentDoc {
   const parsed = uploadIntentDocSchema.safeParse(data);
   if (!parsed.success) throw new AppError('INTERNAL', 'intent_unreadable');
+  if (parsed.data.kind !== 'item_photo') throw new AppError('ENTRY_NOT_FOUND', 'intent_kind');
   return parsed.data;
 }
 

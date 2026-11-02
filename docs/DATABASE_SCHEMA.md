@@ -39,6 +39,7 @@ companies/{companyId}
   settings-in-doc (company doc fields)
   meta/usage                              # transactional plan-limit counters
   meta/counters                           # per-company sequences (e.g. order numbers)
+  meta/importLock                         # the one active import, server-only (D-143)
   billing/subscription                    # server-write only
   categories/{categoryId}
   suppliers/{supplierId}
@@ -52,7 +53,7 @@ companies/{companyId}
     history/{historyId}
   purchaseOrders/{orderId}                # groups requests marked Ordered together
   importJobs/{jobId}
-    rows/{chunkId}                        # staged rows (≤50 per doc)
+    rows/{docId}                          # sheet previews (sheet_0001…); staged rows (≤50 per doc, slice 4)
   importTemplates/{templateId}
   exportJobs/{jobId}
   events/{eventId}                        # domain events (server)
@@ -132,7 +133,7 @@ Access: **R(active manager: all; another active member: their own only)** (D-096
 `inviteId` is a random auto-ID. `tokenHash` = SHA-256 (hex) of a 256-bit random token that is shown once, in the `inviteMember` response, and travels only in the link's fragment. **R(manager)**, **W server**. A pending invite counts toward `maxMembers` until it is accepted, revoked, replaced (re-invite of the same email) or expired (marked lazily: on accept, or when `inviteMember` is at the limit).
 
 ### 3.6 `companies/{cid}/meta/usage` and `meta/counters`
-`usage`: `{ itemCount, activeMemberCount, pendingInviteCount, storageBytes }`. Created by `createCompany` (one active member); existing companies get it from `scripts/operator/backfill-usage.mjs`. A missing or malformed `usage` fails closed with `INTERNAL` (D-067). `counters`: `{ purchaseOrder: n }`. **R(manager)** (usage only), **W server** in the same transaction as the operation they gate. During imports they are updated **once per chunk**, not per row, to avoid hot-document contention (R-08).
+`usage`: `{ itemCount, activeMemberCount, pendingInviteCount, storageBytes }`. Created by `createCompany` (one active member); existing companies get it from `scripts/operator/backfill-usage.mjs`. A missing or malformed `usage` fails closed with `INTERNAL` (D-067). `counters`: `{ purchaseOrder: n }`. `importLock` (D-143): `{ jobId, until }`, the company's one active import; free when its job has ended or `until` has passed (and the job is still before its commit); **no client access**. **R(manager)** (usage only), **W server** in the same transaction as the operation they gate. During imports they are updated **once per chunk**, not per row, to avoid hot-document contention (R-08).
 
 ### 3.7 `companies/{cid}/billing/subscription`
 | Field | Type | Notes |
@@ -260,24 +261,23 @@ Low-stock/shortage reports are `purchaseRequests` (§3.12); there is no separate
 Receiving is recorded by a stock movement (`source.type='delivery'`, `refId=requestId`) plus the request's `receivedQuantity` and history entries; there is no separate receipts collection.
 
 
-### 3.16 `importJobs/{jobId}`
+### 3.16 `importJobs/{jobId}` (D-133, D-143)
 | Field | Notes |
 |---|---|
-| `status` | `uploaded, parsing, needs_mapping, validating, preview_ready, committing, completed, completed_with_errors, failed, cancelled, expired` |
-| `file` | `{ name, sizeBytes, contentType, storagePath, sha256?, kind: 'xlsx'\|'csv' }` |
-| `sheets` | `[{ name, rowCount, colCount }]` (≤50 sheets listed) |
-| `config` | `{ sheetName, headerRow, mapping: {sourceColumn → targetField}, matchKey: 'sku'\|'name', quantityMode: 'set'\|'add'\|'ignore', decimalSeparator, unknownRefs: 'create'\|'blank'\|'error', templateId? }` |
-| `summary` | `{ create, update, unchanged, error, conflict, total }` |
-| `progress` | `{ chunksTotal, chunksDone, lastChunk, lastError? }` (checkpoint for resume) |
-| `report` | `{ errorReportPath?, shortageSummary?: { lowCount, outCount, items[≤20] } }` |
-| `createdBy`, `createdByName`, `createdAt`, `startedAt?`, `completedAt?`, `expiresAt` | |
-| `errorCode?` | |
+| `status` | `uploaded, parsing, needs_mapping, validating, preview_ready, committing, paused, completed, completed_with_errors, failed, cancelled, expired`. Open (holds the lock, 24 hours of no activity at most): `uploaded` … `preview_ready`; ended: `completed`, `completed_with_errors`, `failed`, `cancelled`, `expired` |
+| `file` | `{ name (≤ 120, NFKC, control characters removed; display only), sizeBytes (as declared), kind: 'xlsx'\|'csv', format? (what the bytes were, after startParse) }`. The path is derived: `importFiles/{cid}/{jobId}/source` |
+| `sheets?` | `[{ name (≤ 100), rows, columns (estimates; null when unknown), headerRow (1-based; null without a preview), emptyFormulaCells, previewed }]` (≤ 50) |
+| `config?` | `{ sheetName, headerRow, mapping: { target → column }, matchKey: 'sku'\|'name', existing: 'update'\|'skip'\|'fail', createNew, quantityMode: 'set'\|'add'\|'ignore' (required, no default), decimalSeparator: '.'\|',', unknownRefs: 'create'\|'blank'\|'error', templateId? }` (slice 4) |
+| `summary?` | counts per outcome, new references, quantity totals (slice 4) |
+| `progress?` | `{ nextDoc, docsTotal, applied, skipped, conflicts, failed, pausedReason?: 'read_only'\|'committer'\|'retries' }` (the checkpoint for resume, slice 5) |
+| `errorCode?` | a refusal code (§13 of the design note) or `UPLOAD_EXPIRED`, when `failed` |
+| `createdBy`, `createdByName?`, `createdAt`, `updatedAt`, `expiresAt` (every step moves it 24 hours on), `parseStartedAt?`, `parsedAt?`, `previewAt?`, `committedBy?`, `committedAt?`, `completedAt?`, `cancelledBy?`, `cancelledAt?` | |
 
-`rows/{chunkId}`: `{ chunkIndex, rows: [{ rowNo, raw: {...}, normalized?, action: 'create'|'update'|'unchanged'|'error'|'conflict', targetItemId?, baseVersion?, diffs?, errors?: [{field, code, message}], result?: 'applied'|'skipped'|'conflict'|'failed' }] }` (≤50 rows per doc, keeps docs < ~200 KB).
-**R(manager)**, **W server**. Expiry: rows deleted after 30 days; job metadata retained (history).
+`rows/{docId}`: **`sheet_0001`…`sheet_0010`** (D-143): `{ kind: 'sheet', sheetIndex, sheetName, rows: [{ rowNo, cells[≤ 50] }] (≤ 20) }`, a sheet's first rows for the Sheet step, text trimmed to 150 characters (the job document can't hold 10 sheets' worth). From slice 4, the outcome documents `create_0001`, `update_0001`, `unchanged_0001`, `problem_0001` (≤ 50 rows each: `rowNo`, the cells used, normalized values, diffs, target item, `baseVersion`, `baseQuantity`, problems, and after the commit `result` and `committed`).
+**R(manager)**, **W server**. Expiry: rows deleted after 30 days (deferred to Phase 8, D-133 §17 Q17); job metadata retained (history).
 
 ### 3.17 `importTemplates/{templateId}`
-`{ name, mapping, headerSignature (hash of normalized header names), matchKey, quantityMode, createdBy, createdAt, lastUsedAt }` — **R(manager)**, **W server**. Used to auto-suggest mappings when a new file's `headerSignature` matches.
+`{ name (≤ 60), nameLower, mapping, headerSignature (hash of normalized header names), matchKey, createdBy, createdAt, updatedAt, lastUsedAt? }`, never a quantity mode (D-133 §17 Q2) — **R(manager)** (D-143), **W server** (`saveImportTemplate`, slice 4; at most 20). Used to auto-suggest mappings when a new file's `headerSignature` matches.
 
 ### 3.18 `exportJobs/{jobId}`
 `{ scope: ['items','movements','requests','orders','suppliers','categories','locations'], format: 'csv'|'xlsx', status: 'queued'|'building'|'ready'|'failed'|'expired', requestedBy, requestedByName, createdAt, completedAt?, storagePath?, sizeBytes?, expiresAt, rowCounts? }` — **R(manager)**, **W server**. Files in `companies/{cid}/exports/{jobId}/…`, downloadable only via short-lived signed URL.
@@ -305,7 +305,7 @@ There are no in-product support grants or platform-admin reads of tenant data. B
 
 
 ### 3.25a `uploadIntents/{intentId}`
-`{ kind: 'item_photo', itemId, createdBy, createdAt, expiresAt (10 min), maxBytes (2 MB, per file), contentType ('image/jpeg'), photoToken, thumbToken, used, usedAt? }` (D-094; `kind: 'import_source'` comes with Phase 7). Created by `createUploadIntent` after the role, entitlement and rate-limit checks; the ID is derived from the caller's requestId. Read by **Storage Rules** (cross-service) to allow the upload of `staging/{cid}/{intentId}/photo.jpg` and `thumb.jpg`; the tokens are the download tokens the stored files get, so every attach of one intent writes the same files. **No client access** through Firestore rules. Used intents stay as the record of the upload; a cleanup job for old intents is a later item.
+One kind per upload. **`item_photo`:** `{ kind, itemId, createdBy, createdAt, expiresAt (10 min), maxBytes (2 MB, per file), contentType ('image/jpeg'), photoToken, thumbToken, used, usedAt? }` (D-094). **`import_source`** (D-143): `{ kind, jobId, createdBy, createdAt, expiresAt (10 min), maxBytes (the plan's cap, ≤ 5 MB), contentType (the xlsx type or 'text/csv', by the job's kind), used, usedAt? }`, at `uploadIntents/{jobId}`, created by `createImportJob` with the job and used up by `startParse` (or `cancelImport`); Storage Rules allow `create` of `importFiles/{cid}/{jobId}/source` for an active manager with it. Created by `createUploadIntent` after the role, entitlement and rate-limit checks; the ID is derived from the caller's requestId. Read by **Storage Rules** (cross-service) to allow the upload of `staging/{cid}/{intentId}/photo.jpg` and `thumb.jpg`; the tokens are the download tokens the stored files get, so every attach of one intent writes the same files. **No client access** through Firestore rules. Used intents stay as the record of the upload; a cleanup job for old intents is a later item.
 
 ### 3.27 `confirmRequests/{requestId}` and `…/requestItems/{itemId}` (D-093, D-109, D-111)
 **The request:** `{ message (1–300, single line, D-086's rules), scope ({ kind: 'items' } | { kind: 'category' | 'location', id }), itemCount (1–200), remaining (0–itemCount), status ('open' | 'done' | 'cancelled'), dueAt, createdBy, createdByName (snapshot), createdAt, updatedAt, doneAt?, cancelledBy?, cancelledByName?, cancelledAt?, audience?, audienceKeys?, confirmRequestId? }`. Open has items left; **done** exactly when nothing remains, always with `doneAt` (and only then); **cancelled** always names who and when (and only then). No auto-close: past `dueAt` the app shows Overdue. The audit entry never holds the message.
@@ -318,7 +318,7 @@ Access (D-111): **managers read all; another active member reads a request only 
 
 ### 3.26 Global collections
 - **`plans/{planId}`:** `{ name, active, sortOrder, limits: { maxItems, maxMembers, maxImportRows, maxImportFileMb, maxStorageMb, maxCustomFields }, features: { importTemplates, notificationsSms, … }, stripe?: { productId, priceIds: {monthly,yearly} }, updatedAt, updatedBy }` — **no client access** (D-050; the UI gets plan details from callables), **W operator script only**. Seeded: `trial` (active; from `scripts/seed/config.json`, D-048; its limits are placeholders until confirmed) and the inactive placeholders `starter` and `business` (D-061; pricing is configuration, U-012). Limits are read from the plan named by `billing/subscription.planId`, with `limitOverrides` winning per key; a missing or malformed plan or subscription refuses the operation (D-061).
-- **`platformConfig/global`:** `{ trialDays: 30, repeatTrialDays: 0 (0–365, ≤ trialDays; D-057), rateLimits: { writesPerMinutePerUser: 60, companyCreationsPerHourPerUser: 5, invitesPerDayPerCompany: 20, photoUploadsPerHourPerUser: 60 (optional in the schema; createUploadIntent fails closed without it, D-094), and one per restock callable, per user per hour (D-125, each optional, each callable failing closed without its own): reportLowStockPerHourPerUser: 60, sendFollowUpPerHourPerUser: 30, cancelPurchaseRequestPerHourPerUser: 60, rejectPurchaseRequestPerHourPerUser: 120, markOrderedPerHourPerUser: 60, updateExpectedArrivalPerHourPerUser: 60, receiveItemPerHourPerUser: 120 } (D-062), inviteExpiryDays: 7 (D-063), recentSignInMinutes: 5 (D-064), trialBannerDays: 7 (D-065), maxCompaniesPerUser: 5, defaultUnits: { label, precision }[] (same rules as settings.units, D-049), defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...}, updatedAt, updatedBy }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `repeatTrialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031, D-057); Phase 2 adds `rateLimits` and the other keys above. **`rateLimits` is required** (D-066): a config without it makes every authenticated callable fail closed with `INTERNAL`. **`inviteExpiryDays`, `recentSignInMinutes` and `trialBannerDays` are required** from slice 3 (D-067).
+- **`platformConfig/global`:** `{ trialDays: 30, repeatTrialDays: 0 (0–365, ≤ trialDays; D-057), rateLimits: { writesPerMinutePerUser: 60, companyCreationsPerHourPerUser: 5, invitesPerDayPerCompany: 20, photoUploadsPerHourPerUser: 60 (optional in the schema; createUploadIntent fails closed without it, D-094), and one per restock callable, per user per hour (D-125, each optional, each callable failing closed without its own): reportLowStockPerHourPerUser: 60, sendFollowUpPerHourPerUser: 30, cancelPurchaseRequestPerHourPerUser: 60, rejectPurchaseRequestPerHourPerUser: 120, markOrderedPerHourPerUser: 60, updateExpectedArrivalPerHourPerUser: 60, receiveItemPerHourPerUser: 120, and one per import callable (D-143, each optional, each failing closed without its own): createImportJobPerHourPerUser: 10, runPreviewPerHourPerUser: 30, commitImportPerHourPerUser: 5, downloadImportReportPerHourPerUser: 30 } (D-062), inviteExpiryDays: 7 (D-063), recentSignInMinutes: 5 (D-064), trialBannerDays: 7 (D-065), maxCompaniesPerUser: 5, defaultUnits: { label, precision }[] (same rules as settings.units, D-049), defaultTimezone, graceDays: 7, webhookToleranceHours: 72, exportLinkMinutes: 10, exportRetentionDays: 7, importRowLimitDefault: 5000, featureFlags: {...}, updatedAt, updatedBy }` — **no client access** (D-040); the UI gets only needed values through callable responses. **W operator script / seed only.** Phase 1 seeds `trialDays`, `repeatTrialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone` (D-031, D-057); Phase 2 adds `rateLimits` and the other keys above. **`rateLimits` is required** (D-066): a config without it makes every authenticated callable fail closed with `INTERNAL`. **`inviteExpiryDays`, `recentSignInMinutes` and `trialBannerDays` are required** from slice 3 (D-067).
 - **`trialClaims/{claimId}`:** `{ kind: 'email'|'uid', keyVersion: 1, firstClaimedAt, lastClaimedAt, claimCount }`. The ID is `v1_e_<HMAC(normalized email)>` or `v1_u_<HMAC(uid)>` (key in Secret Manager). It never holds the email, the uid or a company ID. Written only in the `createCompany` transaction (D-057). It survives company and account deletion; retention is 3 years after `lastClaimedAt` (cleanup job later). **No client access.**
 - **`rateLimits/{limit}:{subject}:{windowIndex}`:** `{ limit, subject, windowStart, count, expiresAt }` (D-066). `subject` is `u:<uid>` or `c:<companyId>`, both verified on the server; `windowIndex = floor(now / windowMs)` with UTC-aligned windows (minute, hour, UTC day). `expiresAt` = window end + 1 day, deleted by a Firestore TTL policy. Written only by the server: the callable wrapper (per-user budget) and the business transactions (company creations, invites). Single-field indexes are exempted. **No client access.**
 - **`billingEvents/{providerEventId}`:** `{ type, receivedAt, processedAt?, companyId?, outcome }` — **no client access.**
@@ -522,8 +522,9 @@ Legend: M = active member, Mgr = active manager, S = self, ✖ = denied. Every a
 | `…/purchaseRequests` (+history), `…/purchaseOrders` | M | ✖ |
 | `…/itemCosts/{itemId}` | Mgr; M only while `settings.employees.seeItemCosts` is exactly `true` on the company document (D-136: the rule reads it; missing or not a boolean is off) | ✖ |
 | `…/itemCosts/{itemId}/costHistory` | Mgr | ✖ (append-only) |
-| `…/importJobs`, `importTemplates`, `exportJobs` | Mgr | ✖ |
-| `…/events`, `notificationDeliveries`, `uniq`, `uploadIntents`, `meta/counters` | ✖ | ✖ |
+| `…/importJobs` (+`rows`), `importTemplates` | Mgr (D-143; `get` and list, no collection-group query) | ✖ |
+| `…/exportJobs` | Mgr | ✖ |
+| `…/events`, `notificationDeliveries`, `uniq`, `uploadIntents`, `meta/counters`, `meta/importLock` | ✖ | ✖ |
 | `…/notifications` | S (+M) | S: `isRead`,`readAt` only |
 | `…/notificationPreferences/{uid}` | S | ✖ (callable) |
 | `…/auditLog` | Mgr | ✖ |
@@ -556,7 +557,7 @@ Removed members lose access immediately because rules re-check `members/{uid}.st
 | Expired/abandoned company data | **Kept indefinitely** (U-004 resolved). The manager may delete all company data and the account at any time (FR-LIFE-03). | — |
 | Company deletion | After manager request (re-auth + typed confirmation) + short grace (default 7 days, cancellable) → recursive delete of company subtree + Storage prefix + membership mirrors; tombstone kept | `processCompanyDeletion` job |
 | User account deletion | Remove `users/{uid}`, devices, membership mirrors, `members` → `removed`; history keeps `…ByName` snapshot + opaque uid | `deleteMyAccount` callable (blocked if sole manager) |
-| Import source files | Deleted after 30 days (job metadata kept) | Storage lifecycle + job |
+| Import source files (`importFiles/`) | Deleted after 30 days (job metadata kept); deleted at once when the job is cancelled or the file refused (D-143) | Bucket lifecycle rule by prefix, set with the `staging/` rule (CLOUD_DEV_RUNBOOK §55) |
 | Import `rows` staging | Deleted after 30 days | job |
 | Export files | 7 days (configurable) | Storage lifecycle + job |
 | Rate-limit counters (`rateLimits`) | 1 day after the window ends | Firestore TTL policy on `expiresAt` (D-066) |

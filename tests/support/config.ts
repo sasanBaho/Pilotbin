@@ -33,6 +33,10 @@ export const TEST_RATE_LIMITS = {
   markOrderedPerHourPerUser: 1_000,
   updateExpectedArrivalPerHourPerUser: 1_000,
   receiveItemPerHourPerUser: 1_000,
+  createImportJobPerHourPerUser: 1_000,
+  runPreviewPerHourPerUser: 1_000,
+  commitImportPerHourPerUser: 1_000,
+  downloadImportReportPerHourPerUser: 1_000,
 };
 
 /** Seeds platformConfig/global and plans/trial, with optional overrides for one test. */

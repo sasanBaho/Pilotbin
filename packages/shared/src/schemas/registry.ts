@@ -31,6 +31,7 @@ import {
   uniqGuardDocSchema,
 } from './inventory';
 import { itemCostDocSchema, itemCostHistoryDocSchema } from './item-costs';
+import { importJobDocSchema, importJobRowsDocSchema, importTemplateDocSchema } from './imports';
 import { eventDocSchema, operatorAuditEntryDocSchema } from './jobs';
 import { uploadIntentDocSchema } from './photos';
 
@@ -291,6 +292,29 @@ export const COLLECTION_REGISTRY = [
     read: 'member',
     clientWrite: 'none',
     phase: 6,
+  },
+  // Import (D-133 §10, D-143): managers read jobs, their row documents and templates; the server
+  // writes. The file itself is in Storage, which no client reads.
+  {
+    path: 'companies/{cid}/importJobs/{jobId}',
+    schema: importJobDocSchema,
+    read: 'manager',
+    clientWrite: 'none',
+    phase: 7,
+  },
+  {
+    path: 'companies/{cid}/importJobs/{jobId}/rows/{docId}',
+    schema: importJobRowsDocSchema,
+    read: 'manager',
+    clientWrite: 'none',
+    phase: 7,
+  },
+  {
+    path: 'companies/{cid}/importTemplates/{templateId}',
+    schema: importTemplateDocSchema,
+    read: 'manager',
+    clientWrite: 'none',
+    phase: 7,
   },
 ] as const satisfies readonly CollectionEntry[];
 

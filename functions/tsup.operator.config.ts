@@ -14,6 +14,7 @@ export default defineConfig({
     'cloud-check-photos': 'src/operator/cloud-check-photos.ts',
     'cloud-check-lifecycle': 'src/operator/cloud-check-lifecycle.ts',
     'cloud-check-restock': 'src/operator/cloud-check-restock.ts',
+    'cloud-check-imports': 'src/operator/cloud-check-imports.ts',
   },
   outDir: '../scripts/operator/dist',
   format: ['esm'],

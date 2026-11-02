@@ -1,0 +1,388 @@
+#!/usr/bin/env node
+// Cloud check for import upload and parse (D-143): CLOUD_DEV_RUNBOOK §17, automated.
+//
+//   node scripts/operator/dist/cloud-check-imports.mjs --project pilotbin-dev
+//
+// Runs only against pilotbin-dev, with the owner's Application Default Credentials, real ID
+// tokens and a real App Check token. It creates two throwaway accounts (a manager, and an
+// employee who joins by invite) and one company, and proves on the real services:
+// - a manager uploads a small xlsx with the job's intent, and startParse lists its sheet;
+// - the employee is refused by createImportJob and, uploading to the manager's path, by Storage;
+// - a second job while one is open is refused (IMPORT_IN_PROGRESS, naming the open job);
+// - cancel deletes the source and frees the lock;
+// - a zip bomb is refused with IMPORT_FILE_UNSAFE, its file deleted and the lock freed.
+// It deletes everything it made, the Storage files included, even when a check fails.
+//
+// Input:
+// - APP_CHECK_DEBUG_TOKEN: an App Check debug token registered for the web app (runbook §9).
+// - NEXT_PUBLIC_FIREBASE_API_KEY, NEXT_PUBLIC_FIREBASE_APP_ID, NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET:
+//   the public web config, as in apps/web/.env.cloud.local (source that file).
+// - The password for the throwaway accounts, typed at a hidden prompt (twice).
+//
+// Output: one `PASS <check>` or `FAIL <check> (<detail>)` line per check, and nothing else.
+// Details come only from scripts/lib/check-detail.mjs. Exit 0 only when every check passed.
+import { randomUUID } from 'node:crypto';
+
+import {
+  companyStoragePrefixes,
+  FUNCTIONS_REGION,
+  importJobDocSchema,
+  importSourcePath,
+  type CompanyId,
+  type ImportJobDoc,
+} from '@pilotbin/shared';
+import { applicationDefault, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
+
+import {
+  countDetail,
+  exceptionDetail,
+  failLine,
+  fixedDetail,
+  responseDetail,
+  stepOf,
+} from '../../../scripts/lib/check-detail.mjs';
+import { jobCompanyCollection, jobCompanyDoc } from '../core/repo';
+import { askPassword, CHECK_PROJECT, guard, postJson, say } from './cloud-check-common';
+import { Refusal } from './guards';
+import { CHECK_SHEET_NAME, checkWorkbook, checkZipBomb } from './import-fixtures';
+import { isRefused } from './photo-check-rules';
+
+const PROJECT = CHECK_PROJECT;
+const FUNCTIONS = `https://${FUNCTIONS_REGION}-${PROJECT}.cloudfunctions.net`;
+const IDENTITY = 'https://identitytoolkit.googleapis.com/v1';
+const STORAGE = 'https://firebasestorage.googleapis.com/v0/b';
+const BUCKET_PATTERN = /^pilotbin-dev\.(firebasestorage\.app|appspot\.com)$/;
+
+/** The checks, in the order they run; each prints exactly one PASS or FAIL line. */
+export const CHECKS = {
+  setup: 'setup: App Check token, two accounts, a company, an employee by invite',
+  parse:
+    'a manager uploads a small xlsx with its intent; startParse lists its sheet and uses up the intent',
+  employee: 'an employee is refused by createImportJob, and by Storage on the manager’s path',
+  second: 'a second job while one is open is refused with IMPORT_IN_PROGRESS, naming the open job',
+  cancel: 'cancel deletes the source and frees the lock: a new job can start',
+  bomb: 'a zip bomb is refused with IMPORT_FILE_UNSAFE: the job failed, its file deleted, the lock freed',
+} as const;
+
+interface User {
+  email: string;
+  uid?: string;
+  idToken?: string;
+}
+
+interface Upload {
+  jobId: string;
+  path: string;
+  contentType: string;
+}
+
+/** Where the run is, for an exception's detail (`exception:<step>:<kind>`). */
+let step = 'main';
+
+async function main(): Promise<void> {
+  // Checked first, so a wrong bucket is refused before anything else.
+  const bucketName = process.env['NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET'] ?? '';
+  if (!BUCKET_PATTERN.test(bucketName)) {
+    throw new Refusal(
+      'Refusing: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET must be the pilotbin-dev default bucket.',
+    );
+  }
+  const cfg = guard(
+    'cloud-check-imports',
+    process.argv.slice(2),
+    process.env,
+    process.stdin.isTTY && process.stdout.isTTY,
+  );
+  const password = await askPassword('Password for the two throwaway accounts');
+
+  initializeApp({ projectId: PROJECT, credential: applicationDefault() });
+  const auth = getAuth();
+  const db = getFirestore();
+  const bucket = getStorage().bucket(bucketName);
+  const runId = randomUUID().slice(0, 8);
+  const users: Record<'manager' | 'employee', User> = {
+    manager: { email: `cloud-check-${runId}-imports-manager@example.com` },
+    employee: { email: `cloud-check-${runId}-imports-employee@example.com` },
+  };
+  let company: CompanyId | undefined;
+  let appCheck = '';
+  const outcomes: boolean[] = [];
+
+  const report = (name: string, ok: boolean, detail: string) => {
+    outcomes.push(ok);
+    say(ok ? `PASS ${name}` : failLine(name, detail));
+  };
+  const check = async (name: string, run: () => Promise<true | string>): Promise<boolean> => {
+    let result: true | string;
+    step = stepOf(Object.keys(CHECKS).find((key) => CHECKS[key as keyof typeof CHECKS] === name));
+    try {
+      result = await run();
+    } catch (error) {
+      result = exceptionDetail(step, error);
+    }
+    report(name, result === true, typeof result === 'string' ? result : '');
+    return result === true;
+  };
+  const notRun = fixedDetail('not-run');
+
+  const call = (name: string, user: User, data: unknown) =>
+    postJson(
+      `${FUNCTIONS}/${name}`,
+      { data },
+      { Authorization: `Bearer ${user.idToken ?? ''}`, 'X-Firebase-AppCheck': appCheck },
+    );
+  const cid = () => company as CompanyId;
+  /** An upload as the web app makes it (Storage REST, with App Check and the content type). */
+  const upload = async (user: User, target: Upload, bytes: Buffer) =>
+    (
+      await fetch(`${STORAGE}/${bucketName}/o?name=${encodeURIComponent(target.path)}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Firebase ${user.idToken ?? ''}`,
+          'X-Firebase-AppCheck': appCheck,
+          'Content-Type': target.contentType,
+        },
+        body: bytes,
+      })
+    ).status;
+  const newJob = async (user: User): Promise<Upload | string> => {
+    const res = await call('createImportJob', user, {
+      companyId: cid(),
+      requestId: randomUUID(),
+      fileName: 'cloud-check.xlsx',
+      sizeBytes: 4096,
+      kind: 'xlsx',
+    });
+    if (res.status !== 200) return responseDetail(res);
+    const result = res.body.result as
+      { jobId?: unknown; upload?: { path?: unknown; contentType?: unknown } } | undefined;
+    const { jobId } = result ?? {};
+    const path = result?.upload?.path;
+    const contentType = result?.upload?.contentType;
+    if (typeof jobId !== 'string' || typeof path !== 'string' || typeof contentType !== 'string') {
+      return fixedDetail('unexpected-result');
+    }
+    if (path !== importSourcePath(cid(), jobId)) return fixedDetail('wrong-job');
+    return { jobId, path, contentType };
+  };
+  const parse = (jobId: string) =>
+    call('startParse', users.manager, { companyId: cid(), jobId, requestId: randomUUID() });
+  const cancel = (jobId: string) =>
+    call('cancelImport', users.manager, { companyId: cid(), jobId, requestId: randomUUID() });
+  const job = async (jobId: string): Promise<ImportJobDoc> =>
+    importJobDocSchema.parse(
+      (await jobCompanyCollection(cid(), 'importJobs').doc(jobId).get()).data(),
+    );
+  const intentUsed = async (jobId: string) =>
+    (await jobCompanyCollection(cid(), 'uploadIntents').doc(jobId).get()).get('used') === true;
+  const sourceLeft = async (jobId: string) =>
+    (await bucket.file(importSourcePath(cid(), jobId)).exists())[0];
+  const lockFree = async () =>
+    !(await jobCompanyCollection(cid(), 'meta').doc('importLock').get()).exists;
+
+  /** The open job of the parse line, which the second-job and cancel lines use. */
+  let open: Upload | undefined;
+
+  try {
+    const setupOk = await check(CHECKS.setup, async () => {
+      step = 'token-exchange';
+      const exchanged = await postJson(
+        `https://firebaseappcheck.googleapis.com/v1/projects/${cfg.projectNumber}/apps/${cfg.appId}:exchangeDebugToken?key=${cfg.apiKey}`,
+        { debugToken: cfg.debugToken },
+      );
+      if (exchanged.status !== 200 || typeof exchanged.body['token'] !== 'string') {
+        return countDetail('httpStatus', exchanged.status);
+      }
+      appCheck = exchanged.body['token'];
+      for (const [role, user] of Object.entries(users)) {
+        step = 'create-accounts';
+        const made = await auth.createUser({
+          email: user.email,
+          password,
+          emailVerified: true,
+          displayName: `Cloud Check ${role}`,
+        });
+        user.uid = made.uid;
+        step = 'sign-in';
+        const signedIn = await postJson(
+          `${IDENTITY}/accounts:signInWithPassword?key=${cfg.apiKey}`,
+          { email: user.email, password, returnSecureToken: true },
+        );
+        if (signedIn.status !== 200 || typeof signedIn.body['idToken'] !== 'string') {
+          return countDetail('httpStatus', signedIn.status);
+        }
+        user.idToken = signedIn.body['idToken'];
+      }
+      step = 'create-company';
+      const res = await call('createCompany', users.manager, {
+        name: `Cloud check ${runId} imports`,
+        timezone: 'America/Toronto',
+        requestId: randomUUID(),
+      });
+      const id = res.body.result?.['companyId'];
+      if (res.status !== 200 || typeof id !== 'string') return responseDetail(res);
+      company = id;
+      step = 'invite';
+      const invited = await call('inviteMember', users.manager, {
+        companyId: company,
+        email: users.employee.email,
+        role: 'employee',
+      });
+      if (invited.status !== 200) return responseDetail(invited);
+      step = 'accept-invite';
+      const joined = await call('acceptInvite', users.employee, {
+        companyId: company,
+        inviteId: invited.body.result?.['inviteId'],
+        token: invited.body.result?.['token'],
+      });
+      return joined.status === 200 || responseDetail(joined);
+    });
+    if (!setupOk) {
+      for (const [key, name] of Object.entries(CHECKS))
+        if (key !== 'setup') report(name, false, notRun);
+      return;
+    }
+
+    await check(CHECKS.parse, async () => {
+      const created = await newJob(users.manager);
+      if (typeof created === 'string') return created;
+      open = created;
+      const status = await upload(users.manager, created, checkWorkbook());
+      if (status !== 200) return countDetail('httpStatus', status);
+      const parsed = await parse(created.jobId);
+      if (parsed.status !== 200) return responseDetail(parsed);
+      if (parsed.body.result?.['status'] !== 'needs_mapping')
+        return fixedDetail('unexpected-result');
+      const stored = await job(created.jobId);
+      const sheet = stored.sheets?.[0];
+      if (
+        stored.sheets?.length !== 1 ||
+        sheet?.name !== CHECK_SHEET_NAME ||
+        sheet.headerRow !== 1
+      ) {
+        return fixedDetail('sheet-not-listed');
+      }
+      if (!(await intentUsed(created.jobId))) return fixedDetail('intent-not-used');
+      // Used up: Storage refuses another upload to the path.
+      const again = await upload(users.manager, created, checkWorkbook());
+      return isRefused(again) || countDetail('httpStatus', again);
+    });
+
+    await check(CHECKS.employee, async () => {
+      if (open === undefined) return notRun;
+      const refused = await call('createImportJob', users.employee, {
+        companyId: cid(),
+        requestId: randomUUID(),
+        fileName: 'x.xlsx',
+        sizeBytes: 10,
+        kind: 'xlsx',
+      });
+      if (refused.body.error?.message !== 'PERMISSION_DENIED') {
+        return refused.status === 200 ? fixedDetail('writes-allowed') : responseDetail(refused);
+      }
+      // The manager's job is open with its intent used; a fresh intent is needed to tell the
+      // rule's manager check apart: the open job is cancelled first, then a new one is made.
+      const cancelled = await cancel(open.jobId);
+      if (cancelled.status !== 200) return responseDetail(cancelled);
+      const fresh = await newJob(users.manager);
+      if (typeof fresh === 'string') return fresh;
+      open = fresh;
+      const status = await upload(users.employee, fresh, checkWorkbook());
+      if (!isRefused(status)) return countDetail('httpStatus', status);
+      return !(await sourceLeft(fresh.jobId)) || fixedDetail('writes-allowed');
+    });
+
+    await check(CHECKS.second, async () => {
+      if (open === undefined) return notRun;
+      const res = await call('createImportJob', users.manager, {
+        companyId: cid(),
+        requestId: randomUUID(),
+        fileName: 'second.xlsx',
+        sizeBytes: 10,
+        kind: 'xlsx',
+      });
+      if (res.body.error?.message !== 'IMPORT_IN_PROGRESS') {
+        return res.status === 200 ? fixedDetail('writes-allowed') : responseDetail(res);
+      }
+      const details = (res.body.error as { details?: { jobId?: unknown } }).details;
+      return details?.jobId === open.jobId || fixedDetail('wrong-job');
+    });
+
+    await check(CHECKS.cancel, async () => {
+      if (open === undefined) return notRun;
+      const status = await upload(users.manager, open, checkWorkbook());
+      if (status !== 200) return countDetail('httpStatus', status);
+      const res = await cancel(open.jobId);
+      if (res.status !== 200) return responseDetail(res);
+      if ((await job(open.jobId)).status !== 'cancelled') return fixedDetail('not-cancelled');
+      if (await sourceLeft(open.jobId)) return fixedDetail('source-left');
+      if (!(await lockFree())) return fixedDetail('lock-not-freed');
+      const next = await newJob(users.manager);
+      if (typeof next === 'string') return next;
+      const ended = await cancel(next.jobId);
+      return ended.status === 200 || responseDetail(ended);
+    });
+
+    await check(CHECKS.bomb, async () => {
+      const bomb = await newJob(users.manager);
+      if (typeof bomb === 'string') return bomb;
+      const status = await upload(users.manager, bomb, checkZipBomb());
+      if (status !== 200) return countDetail('httpStatus', status);
+      const res = await parse(bomb.jobId);
+      if (res.status !== 200) return responseDetail(res);
+      if (
+        res.body.result?.['status'] !== 'failed' ||
+        res.body.result['errorCode'] !== 'IMPORT_FILE_UNSAFE'
+      ) {
+        return fixedDetail('not-failed');
+      }
+      const stored = await job(bomb.jobId);
+      if (stored.status !== 'failed' || stored.errorCode !== 'IMPORT_FILE_UNSAFE') {
+        return fixedDetail('not-failed');
+      }
+      if (await sourceLeft(bomb.jobId)) return fixedDetail('source-left');
+      return (await lockFree()) || fixedDetail('lock-not-freed');
+    });
+  } finally {
+    let cleaned = true;
+    let cleanupFailure: string | undefined;
+    if (company !== undefined) {
+      try {
+        await db.recursiveDelete(jobCompanyDoc(company));
+        for (const prefix of companyStoragePrefixes(company)) {
+          await bucket.deleteFiles({ prefix, force: true });
+          const [left] = await bucket.getFiles({ prefix });
+          if (left.length > 0) cleaned = false;
+        }
+      } catch (error) {
+        cleaned = false;
+        cleanupFailure ??= exceptionDetail('cleanup', error);
+      }
+    }
+    for (const user of Object.values(users)) {
+      if (user.uid === undefined) continue;
+      try {
+        await db.recursiveDelete(db.collection('users').doc(user.uid));
+        await auth.deleteUser(user.uid);
+      } catch (error) {
+        cleaned = false;
+        cleanupFailure ??= exceptionDetail('cleanup', error);
+      }
+    }
+    report(
+      'cleanup: the test company, its Storage and import files, and the two accounts deleted',
+      cleaned,
+      cleanupFailure ?? fixedDetail('storage-left'),
+    );
+    process.exitCode = outcomes.every(Boolean) ? 0 : 1;
+  }
+}
+
+main().catch((error: unknown) => {
+  // A refusal explains itself; anything else is reported without its message.
+  say(error instanceof Refusal ? error.message : failLine('setup', exceptionDetail(step, error)));
+  process.exitCode = 1;
+});

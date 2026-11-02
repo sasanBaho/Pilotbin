@@ -45,9 +45,8 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
       return { kind: 'message', text: CREATE_COMPANY_MESSAGES.managersOnly };
     // Not returned by createCompany (company-scoped write codes, D-058/D-059, the member and
     // invite codes, D-067, the name and SKU codes, D-072, the reference-data, custom-field and
-    // item codes, D-073–D-075, the stock codes, D-083, D-091, the restock codes, D-125, and the
-    // cost code, D-136);
-    // generic if seen.
+    // item codes, D-073–D-075, the stock codes, D-083, D-091, the restock codes, D-125, the
+    // cost code, D-136, and the import codes, D-143); generic if seen.
     case 'ENTITLEMENT_READ_ONLY':
     case 'ENTITLEMENT_BLOCKED':
     case 'STALE_VERSION':
@@ -90,6 +89,18 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'RECEIPT_LIMIT_REACHED':
     case 'DELIVERY_NOT_CORRECTABLE':
     case 'COST_HISTORY_FULL':
+    case 'IMPORT_FILE_TYPE':
+    case 'IMPORT_FILE_PROTECTED':
+    case 'IMPORT_FILE_UNSAFE':
+    case 'IMPORT_FILE_UNREADABLE':
+    case 'IMPORT_FILE_TOO_LARGE':
+    case 'IMPORT_TOO_MANY_ROWS':
+    case 'IMPORT_TOO_MANY_COLUMNS':
+    case 'IMPORT_IN_PROGRESS':
+    case 'IMPORT_NOT_READY':
+    case 'IMPORT_EXPIRED':
+    case 'IMPORT_MAPPING_INVALID':
+    case 'TEMPLATE_LIMIT_REACHED':
     case 'INTERNAL':
     case null:
       return { kind: 'message', text: CREATE_COMPANY_MESSAGES.retry };

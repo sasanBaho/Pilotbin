@@ -349,4 +349,38 @@ export const validDocs = {
     at: ts(),
     by: UID,
   },
+  // D-143: an import job after startParse, a sheet's preview, and a saved mapping (slice 4).
+  'companies/{cid}/importJobs/{jobId}': {
+    status: 'needs_mapping',
+    file: { name: 'stock.xlsx', sizeBytes: 18_204, kind: 'xlsx', format: 'xlsx' },
+    sheets: [
+      { name: 'Inks', rows: 41, columns: 6, headerRow: 1, emptyFormulaCells: 0, previewed: true },
+    ],
+    createdBy: UID,
+    createdByName: 'Alice Manager',
+    createdAt: ts(),
+    updatedAt: ts(),
+    expiresAt: ts(Date.UTC(2026, 9, 19)),
+    parseStartedAt: ts(),
+    parsedAt: ts(),
+  },
+  'companies/{cid}/importJobs/{jobId}/rows/{docId}': {
+    kind: 'sheet',
+    sheetIndex: 0,
+    sheetName: 'Inks',
+    rows: [
+      { rowNo: 1, cells: ['Name', 'SKU', 'Qty', 'Unit', 'Bought', 'Ok'] },
+      { rowNo: 2, cells: ['Black ink', 'INK-BK', 12, 'box', { date: '2026-10-01' }, true] },
+    ],
+  },
+  'companies/{cid}/importTemplates/{templateId}': {
+    name: 'Supplier sheet',
+    nameLower: 'supplier sheet',
+    mapping: { name: 0, sku: 1, quantity: 2, unit: 3 },
+    headerSignature: 'a'.repeat(64),
+    matchKey: 'sku',
+    createdBy: UID,
+    createdAt: ts(),
+    updatedAt: ts(),
+  },
 } as const;

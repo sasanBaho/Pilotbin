@@ -1,3 +1,5 @@
+import { IMPORT_REFUSAL_CODES } from './import-codes';
+
 /**
  * Stable, machine-readable error codes sent as the HttpsError message. The UI maps codes to
  * user messages; codes never carry internals or reveal other tenants (AI guide §3 "Errors").
@@ -100,6 +102,11 @@ export const ERROR_CODES = [
   'DELIVERY_NOT_CORRECTABLE',
   /** An item's 501st unit-cost change (D-136): its history is full. */
   'COST_HISTORY_FULL',
+  /**
+   * Import refusals (D-133 §13), thrown from slice 3 on (D-143), with their messages in
+   * `importRefusalMessage`. IMPORT_IN_PROGRESS is sent with `{ jobId }`, the open import.
+   */
+  ...IMPORT_REFUSAL_CODES,
   'INTERNAL',
 ] as const;
 

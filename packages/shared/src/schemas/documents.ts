@@ -319,6 +319,14 @@ export const platformConfigDocSchema = z
       markOrderedPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
       updateExpectedArrivalPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
       receiveItemPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+      /**
+       * Import (D-133 §10, D-143), one per callable. Optional like D-125's: each callable alone
+       * refuses (INTERNAL) until its key is set (seed --set rateLimits).
+       */
+      createImportJobPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+      runPreviewPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+      commitImportPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+      downloadImportReportPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
     }),
     /** Invitation link lifetime (D-063); required from slice 3 (D-067). */
     inviteExpiryDays: z.number().int().min(1).max(30),

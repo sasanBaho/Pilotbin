@@ -28,6 +28,14 @@ export const RATE_LIMITS = {
   markOrderedPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
   updateExpectedArrivalPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
   receiveItemPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
+  /**
+   * Import (D-133 §10, D-143): one per callable, each per user per hour. Retries of the same
+   * requestId and refused calls don't count.
+   */
+  createImportJobPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
+  runPreviewPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
+  commitImportPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
+  downloadImportReportPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
 } as const satisfies Record<string, { windowMs: number; subject: 'user' | 'company' }>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

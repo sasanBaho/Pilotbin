@@ -114,6 +114,8 @@ interface Definition<
   rateLimiter?: RateLimiter;
   /** Secret Manager secrets bound to this function only (SECURITY §10). */
   secrets?: SecretParam[];
+  /** More memory or time than the default, for one function (startParse: 1 GiB, 120 s, D-143). */
+  runtime?: Pick<CallableOptions, 'memory' | 'timeoutSeconds'>;
 }
 
 function assertDefinable(name: string, spec: OperationSpec, input: z.ZodType) {
@@ -149,13 +151,17 @@ export function createCallableDefiner<Manifest extends OperationManifest>(
   return function define<Name extends keyof Manifest & string, Schema extends z.ZodType, Result>(
     definition: Definition<Manifest[Name], Name, Schema, Result>,
   ) {
-    const { name, input, handler, rateLimiter = defaultRateLimiter, secrets } = definition;
+    const { name, input, handler, rateLimiter = defaultRateLimiter, secrets, runtime } = definition;
     const spec = manifest[name];
     if (spec === undefined) throw new Error(`Callable "${name}" is not in the operation manifest`);
     assertSafeRuntime();
     assertDefinable(name, spec, input);
 
-    const options = secrets === undefined ? callableOptions() : { ...callableOptions(), secrets };
+    const options: CallableOptions = {
+      ...callableOptions(),
+      ...(secrets === undefined ? {} : { secrets }),
+      ...runtime,
+    };
     return onCall<unknown, Promise<Result>>(options, async (request) => {
       const requestId = randomUUID();
       const auth = authFromRequest(request);

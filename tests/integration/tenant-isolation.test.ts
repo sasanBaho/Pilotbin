@@ -182,6 +182,8 @@ OPERATIONS.push(...MEMBER_OPERATIONS);
 
 /** D-073. A fresh name and requestId every call; the others name an entry that doesn't exist. */
 const UNKNOWN_ENTRY = 'A'.repeat(20);
+/** One import job per company and caller, however often the battery calls (D-143). */
+const IMPORT_REQUEST = '00000000-0000-4000-8000-000000000143';
 const REFERENCE_OPERATIONS: Operation[] = [
   {
     // Any member may add a category (D-077); suppliers and locations are checked by kind.
@@ -448,6 +450,38 @@ const REFERENCE_OPERATIONS: Operation[] = [
     name: 'removeItemPhoto',
     managerOnly: false,
     payload: (companyId) => ({ companyId, itemId: UNKNOWN_ENTRY, requestId: crypto.randomUUID() }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  // D-143: imports are managers only. createImportJob repeats one requestId, so every call after
+  // the first returns the same job (a different one would meet the import lock).
+  {
+    name: 'createImportJob',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      requestId: IMPORT_REQUEST,
+      fileName: 'tenant.csv',
+      sizeBytes: 100,
+      kind: 'csv',
+    }),
+    ok: () =>
+      result(
+        expect.objectContaining({
+          jobId: expect.stringMatching(/^[A-Za-z0-9]{20}$/) as unknown,
+          status: 'uploaded',
+        }),
+      ),
+  },
+  {
+    name: 'startParse',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, jobId: UNKNOWN_ENTRY, requestId: crypto.randomUUID() }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'cancelImport',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, jobId: UNKNOWN_ENTRY, requestId: crypto.randomUUID() }),
     ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
   },
 ];

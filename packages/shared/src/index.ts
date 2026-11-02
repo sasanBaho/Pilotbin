@@ -45,6 +45,7 @@ export * from './schemas/order-link';
 export * from './schemas/movements';
 export * from './schemas/stock';
 export * from './schemas/photos';
+export * from './schemas/imports';
 export * from './schemas/registry';
 export * from './health/ping';
 export * from './time/zoned';

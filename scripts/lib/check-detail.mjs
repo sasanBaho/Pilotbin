@@ -56,6 +56,18 @@ export const ERROR_CODES = Object.freeze([
   'RECEIPT_LIMIT_REACHED',
   'DELIVERY_NOT_CORRECTABLE',
   'COST_HISTORY_FULL',
+  'IMPORT_FILE_TYPE',
+  'IMPORT_FILE_PROTECTED',
+  'IMPORT_FILE_UNSAFE',
+  'IMPORT_FILE_UNREADABLE',
+  'IMPORT_FILE_TOO_LARGE',
+  'IMPORT_TOO_MANY_ROWS',
+  'IMPORT_TOO_MANY_COLUMNS',
+  'IMPORT_IN_PROGRESS',
+  'IMPORT_NOT_READY',
+  'IMPORT_EXPIRED',
+  'IMPORT_MAPPING_INVALID',
+  'TEMPLATE_LIMIT_REACHED',
   'INTERNAL',
 ]);
 
@@ -191,6 +203,13 @@ export const FIXED_LABELS = Object.freeze([
   'not-ordered',
   'not-received',
   'date-not-changed',
+  // Imports (D-143).
+  'sheet-not-listed',
+  'intent-not-used',
+  'source-left',
+  'lock-not-freed',
+  'wrong-job',
+  'not-failed',
 ]);
 
 /** What a value outside the allowlist turns into. */
@@ -298,6 +317,11 @@ export const EXCEPTION_STEPS = Object.freeze([
   'complete',
   'overdue',
   'cancel-order',
+  // Imports (D-143); 'setup' and 'employee' are listed above.
+  'parse',
+  'second',
+  'cancel',
+  'bomb',
 ]);
 
 const HTTP_STATUSES = [400, 401, 403, 404, 408, 409, 412, 429, 500, 502, 503, 504];

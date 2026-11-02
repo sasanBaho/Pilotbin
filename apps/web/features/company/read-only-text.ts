@@ -24,6 +24,8 @@ export const READ_ONLY_EFFECTS = {
   deleting: 'deleting items is turned off.',
   /** Restock (D-126): reporting low stock, following up and withdrawing. */
   restock: 'restocking is turned off.',
+  /** Import (D-133 §9, D-143): every step; Past imports and the report stay readable. */
+  import: 'importing is turned off.',
 } as const;
 export type ReadOnlyEffect = keyof typeof READ_ONLY_EFFECTS;
 

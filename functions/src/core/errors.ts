@@ -49,6 +49,18 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   RECEIPT_LIMIT_REACHED: 'failed-precondition',
   DELIVERY_NOT_CORRECTABLE: 'failed-precondition',
   COST_HISTORY_FULL: 'failed-precondition',
+  IMPORT_FILE_TYPE: 'invalid-argument',
+  IMPORT_FILE_PROTECTED: 'invalid-argument',
+  IMPORT_FILE_UNSAFE: 'invalid-argument',
+  IMPORT_FILE_UNREADABLE: 'invalid-argument',
+  IMPORT_FILE_TOO_LARGE: 'invalid-argument',
+  IMPORT_TOO_MANY_ROWS: 'invalid-argument',
+  IMPORT_TOO_MANY_COLUMNS: 'invalid-argument',
+  IMPORT_IN_PROGRESS: 'failed-precondition',
+  IMPORT_NOT_READY: 'failed-precondition',
+  IMPORT_EXPIRED: 'failed-precondition',
+  IMPORT_MAPPING_INVALID: 'invalid-argument',
+  TEMPLATE_LIMIT_REACHED: 'failed-precondition',
   LAST_MANAGER: 'failed-precondition',
   RECENT_SIGN_IN_REQUIRED: 'failed-precondition',
   INTERNAL: 'internal',
@@ -61,7 +73,10 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
  * becomes possible (FOLLOW_UP_TOO_SOON, D-125).
  */
 export type ErrorDetails =
-  { retryAfterSeconds: number } | { purchaseRequestId: string } | { availableAtMs: number };
+  | { retryAfterSeconds: number }
+  | { purchaseRequestId: string }
+  | { availableAtMs: number }
+  | { jobId: string };
 
 /**
  * An expected failure with a stable code. Services throw these; the wrapper maps them.
@@ -109,6 +124,10 @@ function allowedDetails(code: ErrorCode, details: ErrorDetails | undefined): Err
     const id = details.purchaseRequestId;
     return typeof id === 'string' && AUTO_ID_PATTERN.test(id) ? { purchaseRequestId: id } : null;
   }
+  if (code === 'IMPORT_IN_PROGRESS' && 'jobId' in details) {
+    const id = details.jobId;
+    return typeof id === 'string' && AUTO_ID_PATTERN.test(id) ? { jobId: id } : null;
+  }
   if (code === 'FOLLOW_UP_TOO_SOON' && 'availableAtMs' in details) {
     const ms = details.availableAtMs;
     return Number.isSafeInteger(ms) && ms >= 0 ? { availableAtMs: ms } : null;
@@ -117,10 +136,10 @@ function allowedDetails(code: ErrorCode, details: ErrorDetails | undefined): Err
 }
 
 /**
- * The only shape errors leave a callable in: Firebase code + stable machine code. Three codes may
+ * The only shape errors leave a callable in: Firebase code + stable machine code. Four codes may
  * carry one detail each (ErrorDetails): RATE_LIMITED `{ retryAfterSeconds }` (whole seconds,
- * 1–86400), REQUEST_ALREADY_OPEN `{ purchaseRequestId }` (an auto ID) and FOLLOW_UP_TOO_SOON
- * `{ availableAtMs }`; nothing else is ever sent.
+ * 1–86400), REQUEST_ALREADY_OPEN `{ purchaseRequestId }` (an auto ID), FOLLOW_UP_TOO_SOON
+ * `{ availableAtMs }` and IMPORT_IN_PROGRESS `{ jobId }` (an auto ID); nothing else is ever sent.
  */
 export function toHttpsError(code: ErrorCode, details?: ErrorDetails): HttpsError {
   const allowed = allowedDetails(code, details);

@@ -39,9 +39,11 @@ export function itemPhotosFolder(companyId: string, itemId: string): string {
 }
 
 /**
- * Everything a company has in Storage: its files and its staging uploads. Phase 8 company
- * deletion deletes both (D-094); the photos cloud check cleans up with them.
+ * Everything a company has in Storage: its files, its staging uploads and its import files
+ * (D-143). Phase 8 company deletion deletes all three (D-094); the cloud checks clean up with them.
  */
-export function companyStoragePrefixes(companyId: string): [files: string, staging: string] {
-  return [`companies/${companyId}/`, `staging/${companyId}/`];
+export function companyStoragePrefixes(
+  companyId: string,
+): [files: string, staging: string, imports: string] {
+  return [`companies/${companyId}/`, `staging/${companyId}/`, `importFiles/${companyId}/`];
 }
