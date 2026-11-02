@@ -2018,7 +2018,7 @@ The design note (`docs/design/company-deactivation.md`) is approved with every r
   - **Landing:** a deactivated company never opens by itself: one active plus deactivated ones opens the active one. An employee whose companies are all deactivated is told "Your company has been deactivated. Ask a manager if you need it back." The header's company switcher still counts every company, so the list stays reachable.
   - **The bell:** hidden while deactivated. **Activity:** "deactivated the company" and "reactivated the company".
   - **Tests:** the wording (deactivated, then trial ended after reactivating), the banner for both roles with Reactivate and a suspension refused, the trial banner standing aside, Settings' dialog and both actions, the company list, the landing, the bell hidden, Activity's words; E2E journey 19 at 390 and 1280 px, light and dark.
-### D-141 — Phase 7 slice 2: the import readers, and their three dependencies (owner, 2026-11-02)
+### D-142 — Phase 7 slice 2: the import readers, and their three dependencies (owner, 2026-11-02)
 Functions only; nothing calls the readers yet (slice 3's callables will); no deploy.
 - **Dependencies (owner's yes on the slice 2 report):** devDependencies of `functions`, pinned exactly, **bundled into `lib/`** like zod, so the deployed `package.json` still lists only firebase-functions and firebase-admin. No install scripts anywhere (`allowBuilds` unchanged); no `minimumReleaseAgeExclude` written; pnpm's supply-chain check passed. The lockfile gained six packages:
 
@@ -2364,7 +2364,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.
 - **2026-10-29 — D-126 added:** Restock slice 3, the report screens (web only).
-- **2026-11-02 — D-141 added:** Phase 7 slice 2, the import readers on yauzl 3.4.0, sax 1.6.1 (not saxes) and papaparse 5.7.0, bundled into `lib/`.
+- **2026-11-02 — D-142 added (numbered D-141 in commit bbdcc70, renumbered after merging the hosting D-141):** Phase 7 slice 2, the import readers on yauzl 3.4.0, sax 1.6.1 (not saxes) and papaparse 5.7.0, bundled into `lib/`.
 - **2026-11-01 — D-140 added:** Phase 7 slice 1, the import's shared foundations (`packages/shared` only).
 - **2026-11-01 — D-139 added:** the item page on a phone puts Details under Restock and Usage last; no line under Unit cost; one focus ring on boxed fields.
 - **2026-11-01 — D-136 slice A3 built:** currency and "See item costs" saved by `updateCompanySettings`; the Unit cost field, Duplicate, the Details row, Settings, Activity; journey 24; `cloud-check-items` 30 lines.

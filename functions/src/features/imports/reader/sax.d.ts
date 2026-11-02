@@ -1,5 +1,5 @@
 /**
- * The part of sax 1.6.1 the import's XML reader uses (D-141): a strict parser with only the five
+ * The part of sax 1.6.1 the import's XML reader uses (D-142): a strict parser with only the five
  * XML entities. Declared here because `@types/sax` describes an older version.
  */
 declare module 'sax' {
