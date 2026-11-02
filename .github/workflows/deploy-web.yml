@@ -46,7 +46,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Build and deploy to ${{ inputs.target || 'staging' }}
+    name: Build and deploy
     # Pull requests from forks get no deploy (they cannot get an OIDC token for this repo anyway).
     # Production only from main.
     if: >-
