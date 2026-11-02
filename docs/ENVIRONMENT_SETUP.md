@@ -17,12 +17,11 @@ Related: [ARCHITECTURE](ARCHITECTURE.md) · [SECURITY](SECURITY.md) · [TEST_STR
 | Java (JDK) | 21 (present) | Required by Firebase emulators (Firestore/Storage). Verify the minimum for the pinned `firebase-tools`. |
 | Firebase CLI (`firebase-tools`) | latest stable (15.x observed) | **Not installed in the planning sandbox.** Install as a dev dependency in the repo (`pnpm add -Dw firebase-tools`) and run via `pnpm exec firebase` to pin the version. |
 | Google Cloud CLI (`gcloud`) | latest | For IAM, Workload Identity Federation, Secret Manager, backups. |
-| Vercel CLI | optional | Vercel's Git integration is the default deploy path. |
 | GitHub CLI (`gh`) | optional | Repo/secret/environment management. |
 | Playwright browsers | via `pnpm exec playwright install` | Chromium + WebKit (for iOS-like checks). |
 | Editor | any with ESLint/Prettier/TS support | |
 
-Accounts: Google Cloud/Firebase (Blaze billing required for Functions, Secret Manager, Cloud Tasks), GitHub, Vercel. Later: Stripe, email provider, SMS provider, Apple Developer, Google Play.
+Accounts: Google Cloud/Firebase (Blaze billing required for Functions, Secret Manager, Cloud Tasks; Firebase Hosting serves the web app, D-141), GitHub. Later: Stripe, email provider, SMS provider, Apple Developer, Google Play.
 
 ---
 
@@ -31,9 +30,9 @@ Accounts: Google Cloud/Firebase (Blaze billing required for Functions, Secret Ma
 | Environment | Firebase project (placeholder IDs) | Web | Purpose | Data |
 |---|---|---|---|---|
 | **local** | Emulator Suite (no cloud) | `localhost:3000` | Daily development, automated tests | Synthetic seed data |
-| **dev** | `pilotbin-dev` | Vercel preview/dev or local pointing to dev | Shared integration playground | Synthetic only |
-| **staging** | `pilotbin-staging` | Vercel Preview + `staging.<domain>` | Pre-release verification, E2E smoke, restore drills | Synthetic only (no real customers) |
-| **prod** | `pilotbin-prod` | Vercel Production, `app.<domain>` | Customers | Real data — strictest access |
+| **dev** | `pilotbin-dev` | Local pointing to dev (`pnpm dev:web:cloud`); Hosting optional | Shared integration playground | Synthetic only |
+| **staging** | `pilotbin-staging` | Firebase Hosting: `staging.<domain>` + PR preview channels | Pre-release verification, E2E smoke, restore drills | Synthetic only (no real customers) |
+| **prod** | `pilotbin-prod` | Firebase Hosting: `app.<domain>` | Customers | Real data — strictest access |
 
 Rules: separate Firebase projects per environment; separate secrets; separate Stripe modes (test for local/dev/staging, live for prod); prod deploys only from CI after checks (D-019). Choose the **same region** everywhere: `northamerica-northeast2` (Toronto) pending U-001 — **Firestore location cannot be changed after creation.**
 
@@ -60,7 +59,7 @@ Rules: separate Firebase projects per environment; separate secrets; separate St
 
 **Read by code today** (Phase 1 task 1, validated by `apps/web/lib/env.ts`): `APP_ENV`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_APP_ID`, `FUNCTIONS_REGION`, `USE_EMULATORS`, `EMULATOR_HOST` (optional), `APP_CHECK_SITE_KEY` (required outside the emulator), all `NEXT_PUBLIC_`-prefixed. `APP_URL`, `FIREBASE_MESSAGING_SENDER_ID`, and `APP_CHECK_DEBUG_TOKEN` are planned and are added to `env.ts` and `.env.example` when first read. The `NEXT_PUBLIC_*` secret-name lint check below is planned, not yet implemented.
 
-**Do not** define `FIREBASE_ADMIN_*`, `GOOGLE_APPLICATION_CREDENTIALS`, or any provider key in Vercel (D-003). CI lint fails on `NEXT_PUBLIC_*` names containing `SECRET`, `PRIVATE`, `TOKEN` (except the explicit debug-token exception for non-prod).
+**Do not** define `FIREBASE_ADMIN_*`, `GOOGLE_APPLICATION_CREDENTIALS`, or any provider key in the web build or its GitHub environments (D-003); the web host serves static files only. CI lint fails on `NEXT_PUBLIC_*` names containing `SECRET`, `PRIVATE`, `TOKEN` (except the explicit debug-token exception for non-prod).
 
 ### 3.2 Cloud Functions — non-secret parameters (`defineString`/`.env.<project>` files kept out of git if they contain anything environment-specific)
 | Name | Meaning |
@@ -85,10 +84,10 @@ Rules: separate Firebase projects per environment; separate secrets; separate St
 ### 3.4 CI/CD (GitHub Actions)
 | Name | Kind | Notes |
 |---|---|---|
-| `GCP_WORKLOAD_IDENTITY_PROVIDER` | repo/environment **variable** (identifier, not secret) | OIDC federation |
-| `GCP_DEPLOY_SERVICE_ACCOUNT_STAGING` / `_PROD` | variables | least-privilege deployer SAs |
-| `FIREBASE_PROJECT_ID_STAGING` / `_PROD` | variables | |
-| `VERCEL_*` | only if deploying via CLI rather than Git integration | prefer Git integration |
+| `HOSTING_DEPLOYS` | repo **variable** | `true` turns on `deploy-web.yml` (D-141); unset, its job is skipped |
+| `GCP_WORKLOAD_IDENTITY_PROVIDER` | environment **variable** (identifier, not secret) | OIDC federation |
+| `GCP_DEPLOY_SERVICE_ACCOUNT` | environment variable, one per environment | least-privilege deployer SA of that environment's project |
+| `NEXT_PUBLIC_*` (§3.1: `APP_ENV`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_APP_ID`, `APP_CHECK_SITE_KEY`, `APP_URL`, `SUPPORT_EMAIL`) | environment variables | the web build's public config; `FIREBASE_PROJECT_ID` is also the deploy target. Never `APP_CHECK_DEBUG_TOKEN` (D-095) |
 | Environment protection | GitHub Environments `staging`, `production` with required reviewers for prod | |
 
 No long-lived JSON service-account keys anywhere (SECURITY §7).
@@ -113,7 +112,7 @@ No long-lived JSON service-account keys anywhere (SECURITY §7).
 9. **Budgets & alerts:** Cloud Billing budgets with alert thresholds (e.g., 50/90/100 %) per project; Firestore/Functions usage alerts; error-rate alerting.
 10. **Audit logs:** enable Data Access audit logs for Firestore and Storage in **prod**.
 11. **Seed config:** `node scripts/seed-config.mjs --project <id>` prints what it would write; add `--apply` to write `platformConfig/global` and `plans/trial` from `scripts/seed/config.json` (existing documents are skipped unless `--overwrite`). Locally, with the emulators running: `pnpm seed:emulator` (D-048).
-12. **Operator scripts:** `pnpm operator extend-trial | suspend-company | unsuspend-company --project pilotbin-dev --company <id> --reason "…" [--until YYYY-MM-DD] [--apply]` (D-069; built from `functions/src/operator/` into `scripts/operator/dist/`, runbook §11). The broader set: `scripts/operator/*` (extend-trial, suspend-company, update-plan, seed-config) run locally or from a protected CI job using the owner's Google Cloud IAM identity (Application Default Credentials or service-account impersonation; no downloaded keys, no secrets in Vercel). They require an explicit `--project`, default to dry-run on prod, and write `operatorAuditLog` + the company `auditLog`. They are never exposed as callables and there is no admin claim to bootstrap (D-024).
+12. **Operator scripts:** `pnpm operator extend-trial | suspend-company | unsuspend-company --project pilotbin-dev --company <id> --reason "…" [--until YYYY-MM-DD] [--apply]` (D-069; built from `functions/src/operator/` into `scripts/operator/dist/`, runbook §11). The broader set: `scripts/operator/*` (extend-trial, suspend-company, update-plan, seed-config) run locally or from a protected CI job using the owner's Google Cloud IAM identity (Application Default Credentials or service-account impersonation; no downloaded keys, no secrets in the web build). They require an explicit `--project`, default to dry-run on prod, and write `operatorAuditLog` + the company `auditLog`. They are never exposed as callables and there is no admin claim to bootstrap (D-024).
 
 Rules/indexes deploy: `pnpm exec firebase deploy --only firestore:rules,firestore:indexes,storage --project <alias>` (verify flags). Functions: `pnpm exec firebase deploy --only functions --project <alias>` after building the bundle.
 
@@ -128,7 +127,7 @@ pnpm install                           # frozen lockfile in CI
 # no .env files needed in Phase 0; see .env.example and §3.5
 
 # run everything locally
-pnpm dev:emulators                     # build functions, then firebase emulators:start (firebase.json, demo-pilotbin)
+pnpm dev:emulators                     # build functions, then firebase emulators:start --only auth,firestore,functions,storage,eventarc,tasks (firebase.json, demo-pilotbin)
 pnpm seed:emulator                     # with the emulators running: seed platformConfig/global + plans/trial
 pnpm dev:web                           # next dev; needs apps/web/.env.local (copy the web section of .env.example)
 pnpm dev:web:cloud                     # next dev against pilotbin-dev; needs apps/web/.env.cloud.local (.env.example §3, incl. the App Check site key); see docs/CLOUD_DEV_RUNBOOK.md
@@ -177,29 +176,41 @@ Use `--import/--export-on-exit` for reproducible seed state if desired (syntheti
 
 ---
 
-## 6. Vercel deployment
+## 6. Web hosting (Firebase Hosting, D-141)
 
-1. Import the GitHub repo; set **Root Directory** to `apps/web`; framework preset Next.js; install command `pnpm install --frozen-lockfile` (monorepo-aware; enable "Include source files outside of the Root Directory").
-2. Environments:
-   - **Preview** → staging Firebase project values (`NEXT_PUBLIC_*`).
-   - **Production** → prod Firebase project values.
-   - Development (`vercel dev`) → dev or emulators.
-3. Set `NEXT_PUBLIC_*` variables only (§3.1). **No secrets.**
-4. Domains: `app.<domain>` (prod), `staging.<domain>`; add them to Firebase Auth **authorized domains** and to the API key referrer allow-list.
-5. Security headers in `vercel.json` (CSP incl. Firebase endpoints, HSTS, frame-ancestors none, nosniff, referrer policy, permissions policy) — Phase 0 task 8 / Phase 10. `next.config` `headers()` does not apply to a static export (D-042).
+The web app is a static export (`apps/web/out`, D-042) served by Firebase Hosting from each environment's own Firebase project. `firebase.json` → `hosting` holds the config: the export as the public folder, `trailingSlash` (so `/login` redirects to `/login/`), the security headers and caching, and a predeploy check. Deploys never build: a build takes whatever `NEXT_PUBLIC_*` values are around, so building is a separate, explicit step, and `scripts/check-hosting-build.mjs` refuses to upload an export made for any other project (an emulator build from `apps/web/.env.local`, or staging's build going to prod) or one holding the App Check debug path (D-095).
+
+1. **Turn on Hosting** in each project that serves the app (staging, prod; dev only if wanted): Firebase console → Hosting → Get started (skip the CLI steps; the repo is already set up). Then Hosting → the site's "⋯" → **Release storage settings**: keep about 10 releases, since every release counts toward the free 10 GB.
+2. **Deploy by hand** (until `deploy-web.yml` is on), from a clean shell with every public value set for that project (the same names as `.env.example` §3; `NEXT_PUBLIC_USE_EMULATORS=false`, never the debug token):
+   ```bash
+   pnpm --filter @pilotbin/web build            # with the project's NEXT_PUBLIC_* values exported
+   pnpm exec firebase deploy --only hosting --project staging
+   ```
+   The predeploy check runs first and stops the deploy if the export is not that project's build.
+3. **Domains:** Hosting → **Add custom domain**: `app.<domain>` on prod, `staging.<domain>` on staging; add the DNS records the console shows (the certificate is automatic). Then add each domain to Firebase Auth **authorized domains**, the web API key's **referrer allow-list**, and the reCAPTCHA Enterprise key's **domains** (App Check). Once `app.<domain>` serves, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` can be `app.<domain>` itself, because Hosting serves Firebase Auth's `/__/auth/*` pages on the site's own domains (SECURITY §8: keep `authDomain` aligned with the production domain).
+4. **Preview channels (staging only):** `deploy-web.yml` deploys each pull request to a channel `pr-<number>` that expires after 7 days, at `pilotbin-staging--pr-<number>-<hash>.web.app`, with staging data. That host is not a subdomain of `pilotbin-staging.web.app`, so: allow `https://pilotbin-staging--*.web.app/*` on staging's API key; for App Check, add the preview's host to staging's reCAPTCHA key, or turn off that key's domain verification (**staging's key only, never prod's**); Google sign-in from a preview also needs its host in Auth's authorized domains (email and password works without). Previews are unlisted, not private.
+5. **Automated deploys (`.github/workflows/deploy-web.yml`):**
+   - GitHub → Settings → Environments: `staging`, and `production` with a **required reviewer** and **deployment branches: `main` only**.
+   - Each environment's variables (§3.4): its `NEXT_PUBLIC_*` values, `GCP_WORKLOAD_IDENTITY_PROVIDER` and `GCP_DEPLOY_SERVICE_ACCOUNT`.
+   - Google Cloud, per project: a Workload Identity pool and GitHub OIDC provider whose attribute condition admits only this repository (and, on prod, only the `production` environment); a deployer service account with **Firebase Hosting Admin** (`roles/firebasehosting.admin`) and **Service Usage Consumer**, impersonable only through that provider. No JSON keys (SECURITY §7).
+   - Then set the repository variable `HOSTING_DEPLOYS=true`. Until then every run is skipped.
+   - What runs: a pull request → its preview channel (forks get none); a push to `main` → staging's live site; **Run workflow** → staging or production (production only from `main`, after the reviewer approves).
+6. **Security headers** live in `firebase.json` → `hosting.headers` (`next.config` `headers()` does not apply to a static export, D-042). **On every response today:** HSTS (one year, subdomains), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` with the camera, microphone, location, payment and USB off, `X-Frame-Options: SAMEORIGIN`, and a CSP limited to `frame-ancestors 'self'; base-uri 'self'; object-src 'none'` (`'self'`, not `'none'`, so Firebase Auth's own `/__/auth/iframe` keeps working when `authDomain` is the app's domain). Pages are `Cache-Control: no-cache` (a new release shows on the next load); `/_next/static/**` is cached for a year as immutable (hashed file names). **The full CSP** (`script-src`, `connect-src` with the Firebase Auth, Firestore, Functions, Storage and App Check endpoints, `img-src`, `frame-src` for the Auth and reCAPTCHA frames) is Phase 10, checked in a browser against staging before prod.
    - **Item photos (D-094) need:**
      - `img-src`: `'self' https://firebasestorage.googleapis.com blob:`. The photos and thumbnails are Storage download URLs; `blob:` is the Add item preview.
      - `connect-src`: `https://firebasestorage.googleapis.com`, for the uploads, next to the Firebase Auth, Firestore, Functions and App Check endpoints.
-     - No `camera` permission: the photo picker is a file input, not `getUserMedia`, so `Permissions-Policy: camera=()` is fine.
+     - No `camera` permission: the photo picker is a file input, not `getUserMedia`, so `Permissions-Policy: camera=()` is fine (barcode scanning, if it comes back, will need to revisit this).
      - Locally, the Storage emulator (`http://127.0.0.1:9199`) is only used in emulator mode; no CSP applies to `next dev`.
-6. Branch protections: only `main` deploys to Production; PR previews are protected from indexing (`noindex`) and use staging data only.
-7. There is one build profile: `next build` always produces a static export in `apps/web/out` (D-042). Vercel serves it as static output (set the output directory to `out`); Capacitor packages the same files.
+7. There is one build profile: `next build` always produces a static export in `apps/web/out` (D-042). Hosting serves those files as they are; Capacitor packages the same files.
+8. **Cost:** Hosting's no-cost allowance (10 GB stored, 360 MB a day transferred) covers the expected traffic; most phone users load the app from the Capacitor bundle, not from Hosting. Keep the release retention from step 1 and a Cloud Billing budget alert per project.
+9. **Local check of the hosting config:** `pnpm dev:emulators` does not start the Hosting emulator (it runs with `--only`); to see the headers and redirects, build, then run `pnpm exec firebase emulators:start --only hosting --project demo-pilotbin` (port 5000 by default, which macOS's AirPlay receiver may hold).
 
 ---
 
 ## 7. CI/CD (GitHub Actions) outline
 - `ci.yml` (PR): install → typecheck → lint → unit/component → start emulators → rules/integration/concurrency/import tests → build web + functions → Playwright critical paths → budgets → audit/secret scan.
-- `deploy-staging.yml` (push to `main`): authenticate with OIDC → deploy rules/indexes → deploy functions → run staging smoke → (Vercel preview/production handled by Vercel Git integration).
+- `deploy-web.yml` (built, off until §6 step 5, D-141): pull request → staging preview channel; push to `main` → staging; manual → staging or production (reviewer).
+- `deploy-staging.yml` (push to `main`, planned): authenticate with OIDC → deploy rules/indexes → deploy functions → run staging smoke. The web app is deployed by `deploy-web.yml`.
 - `deploy-prod.yml` (manual/tag, protected environment with reviewers): same steps to prod + prod smoke test.
 - Pin third-party Actions to commit SHAs; set minimal `permissions:`; cache pnpm store.
 - **As built (D-123):** `ci.yml` runs on pull requests and pushes to `main`, in two jobs: **checks** (install, typecheck, lint, format, unit tests, build) and **emulators-e2e** (the emulator suite, then the E2E journeys, on one runner; E2E runs even if the suite fails). It is skipped when a change touches only `docs/**`, except this file and TEST_STRATEGY.md (a test reads their ports tables). Cached across runs: the pnpm store (`setup-node`) and the Firebase emulator JARs (`actions/cache`, keyed on the firebase-tools version). No browser is downloaded: E2E uses the runner's Google Chrome (D-045). A newer run on the same branch cancels the older one.

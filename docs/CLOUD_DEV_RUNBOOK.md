@@ -62,7 +62,7 @@ What it changes:
 - **App Check is enforced** on every callable in the cloud (D-039). Until the web app is registered with App Check and has a site key (check 2), every browser call is rejected with `UNAUTHENTICATED`. The dry-run output must list the three functions with region `northamerica-northeast2`.
 - **The D-044 runtime guard passes:** no emulator or debug variables exist in the cloud. Confirm in Cloud Logging that each function starts without errors.
 
-Not deployed: Hosting (the web app goes to Vercel later, Phase 0 task 8), Firestore indexes, any other codebase.
+Not deployed: Hosting (the web app goes to Firebase Hosting later, D-141; ENVIRONMENT_SETUP §6), Firestore indexes, any other codebase.
 
 ---
 
@@ -490,7 +490,7 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
   - **Cross-service rules:** the first deploy of `storage.rules` asks to grant Storage's rules service account access to Firestore (the upload rule reads the membership and the intent). Answer **yes**; without it every upload is refused.
   - **Config:** `rateLimits.photoUploadsPerHourPerUser` (seed: 60). Use `node scripts/seed-config.mjs --project <id> --set rateLimits --apply`. `--add-missing` adds only top-level keys, and `rateLimits` already exists. `--set` replaces the whole map with the seed's values, so check the project's current values first. Until it's set, `createUploadIntent` refuses with `INTERNAL`; nothing else is affected.
   - **App Check on Storage:** enforced, and proven by `cloud-check-photos` (7c), which also records what a tokened download URL is served without (SECURITY §6.4).
-  - **Security headers for photos (owner, D-094), when the production host's headers are written** (`vercel.json`; ENVIRONMENT_SETUP §6 step 5):
+  - **Security headers for photos (owner, D-094), when the full CSP is written** (`firebase.json` → `hosting.headers`, D-141; ENVIRONMENT_SETUP §6 step 6):
     - `img-src 'self' https://firebasestorage.googleapis.com blob:`. The photos and thumbnails are Storage download URLs; `blob:` is the Add item preview.
     - `connect-src` must include `https://firebasestorage.googleapis.com` (the uploads), next to the Auth, Firestore, Functions and App Check endpoints.
     - `Permissions-Policy: camera=()` is fine: the picker is a file input, never `getUserMedia`.

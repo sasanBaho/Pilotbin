@@ -16,7 +16,7 @@ Numbered so tests and reviews can cite them.
 | **S-3** | **Rules independently deny** cross-tenant reads and **all** direct client writes to business data. |
 | **S-4** | **Stock history is append-only:** no client or ordinary server path updates or deletes `stockMovements`, `auditLog`. |
 | **S-5** | **Billing state is server-owned:** clients can never modify subscription/plan/entitlement fields; the server never trusts a client-supplied entitlement. |
-| **S-6** | **No privileged credentials reach browsers or Vercel** (D-003). Only public Firebase web config is shipped. |
+| **S-6** | **No privileged credentials reach browsers or the web host** (D-003; the host is Firebase Hosting, serving static files only, D-141). Only public Firebase web config is shipped. |
 | **S-7** | **Uploaded files are untrusted** until validated server-side; uploads are pre-authorized and private. |
 | **S-8** | **Notifications are server-originated** only; provider credentials live in Secret Manager. |
 | **S-9** | **No in-product operator or cross-tenant access:** the product has only Manager and Employee roles (D-024). Operator tasks run only as IAM-authenticated admin scripts, are logged, and any direct access to customer data is break-glass by named owners and logged. |
@@ -229,12 +229,12 @@ Effect: expired-trial or limit-exceeded companies cannot consume storage; arbitr
 
 | Secret / config | Where it lives | Never |
 |---|---|---|
-| Firebase **web config** (apiKey, authDomain, projectId…) | Vercel/`NEXT_PUBLIC_*` env (public by design; protected by rules, App Check, API-key restrictions) | — |
-| `TRIAL_CLAIM_HMAC_KEY` (trial-claim hashing key, D-057) | **Secret Manager**, bound only to `createCompany` via `defineSecret`; the emulators use a public test key that the code refuses outside the emulator | Vercel, repo, browser, logs |
-| Stripe secret key, webhook signing secret (later) | **Secret Manager**, bound only to billing functions via `defineSecret` | Vercel, repo, browser, logs |
-| Email/SMS/push provider keys (later) | Secret Manager, bound only to the notification dispatcher | Vercel, repo, browser |
+| Firebase **web config** (apiKey, authDomain, projectId…) | `NEXT_PUBLIC_*` build env: `apps/web/.env*.local`, GitHub environment variables (public by design; protected by rules, App Check, API-key restrictions) | — |
+| `TRIAL_CLAIM_HMAC_KEY` (trial-claim hashing key, D-057) | **Secret Manager**, bound only to `createCompany` via `defineSecret`; the emulators use a public test key that the code refuses outside the emulator | The web build, repo, browser, logs |
+| Stripe secret key, webhook signing secret (later) | **Secret Manager**, bound only to billing functions via `defineSecret` | The web build, repo, browser, logs |
+| Email/SMS/push provider keys (later) | Secret Manager, bound only to the notification dispatcher | The web build, repo, browser |
 | Service-account JSON keys | **Do not create them.** Functions use their runtime identity; CI uses GitHub OIDC → Workload Identity Federation | Repo, CI secrets, laptops |
-| Operator access (IAM identities, MFA) | Google Cloud IAM with short-lived credentials/impersonation; no keys | Repo, Vercel, shared accounts |
+| Operator access (IAM identities, MFA) | Google Cloud IAM with short-lived credentials/impersonation; no keys | Repo, the web build, shared accounts |
 | Emulator seed data | Fake data only | Real customer data |
 
 Practices: separate secrets per environment; rotate on suspicion or staff change; secret scanning (GitHub push protection + CI check) and `.gitignore`d env files; API-key restrictions (HTTP referrers, API scopes); least-privilege IAM for each function service account (custom service accounts per function group where practical); no secrets in logs or error messages.
@@ -302,7 +302,7 @@ Practices: separate secrets per environment; rotate on suspicion or staff change
 | T-10 | Invite abuse / account takeover via invite | Guessable/leaked links, wrong-email acceptance, replay, enumeration | 256-bit tokens in the URL fragment, hashed storage, constant-time comparison, email binding, expiry, single use, uniform `INVITE_INVALID`, per-user and per-company rate limits (D-066, D-067) |
 | T-11 | Credential stuffing / signup abuse | Auth endpoints | Firebase protections, App Check, enumeration protection, rate limits, MFA for privileged users |
 | T-12 | Owner/operator account compromise | Stolen Google account or CI identity | MFA on Google accounts, least-privilege IAM, short-lived credentials/WIF, alerts on IAM and Secret Manager changes, scripts dry-run by default, audit logs |
-| T-13 | Secret leakage | Repo, logs, bundle, Vercel env | Secret Manager, WIF (no JSON keys), secret scanning, no `NEXT_PUBLIC_` for secrets, log scrubbing |
+| T-13 | Secret leakage | Repo, logs, bundle, build env | Secret Manager, WIF (no JSON keys), secret scanning, no `NEXT_PUBLIC_` for secrets, log scrubbing |
 | T-14 | Denial of wallet / DoS | Floods of callables, huge listeners, import abuse | App Check, per-uid/company rate limits, plan limits, budgets + alerts, pagination, max instances caps |
 | T-15 | XSS / injection in UI | User-provided names, notes, custom fields | React escaping, no `dangerouslySetInnerHTML`, strict CSP (nonce/hash), input schemas, output encoding in exports and notifications |
 | T-16 | CSRF / clickjacking | Cross-site requests | Callables require bearer ID token (not cookies); `X-Frame-Options`/CSP `frame-ancestors`; no cookie-based auth |
@@ -317,7 +317,7 @@ Practices: separate secrets per environment; rotate on suspicion or staff change
 | T-25 | Item procurement status tampering ("Ordered" shown falsely) | Client write to `items.procurement` | Field written only inside request transactions (server); rules deny client writes; test asserts consistency between item and open request |
 
 ### Web hardening checklist (Phase 0–1)
-Strict CSP; `Referrer-Policy: strict-origin-when-cross-origin`; `Permissions-Policy` minimal; `X-Content-Type-Options: nosniff`; HSTS (Vercel); `frame-ancestors 'none'`; restrict Firebase API key by referrer; keep `authDomain` aligned with the production domain; Subresource Integrity for third-party scripts (avoid them).
+Strict CSP; `Referrer-Policy: strict-origin-when-cross-origin`; `Permissions-Policy` minimal; `X-Content-Type-Options: nosniff`; HSTS (Firebase Hosting, `firebase.json`; the baseline headers are live, the full CSP is Phase 10: ENVIRONMENT_SETUP §6 step 6); `frame-ancestors 'none'`; restrict Firebase API key by referrer; keep `authDomain` aligned with the production domain; Subresource Integrity for third-party scripts (avoid them).
 
 ---
 
@@ -325,7 +325,7 @@ Strict CSP; `Referrer-Policy: strict-origin-when-cross-origin`; `Permissions-Pol
 - Structured logs with `requestId`, `companyId`, `uid`; **no** payload bodies, emails, tokens, or file contents.
 - Minimize personal data (display name, email). Treat inventory data as confidential business data.
 - Audit entries never hold supplier contact details (contact name, email, phone) or free-text notes, only the names of the fields that changed (D-072, D-073); tests fail if a value appears.
-- Privacy/legal review (PIPEDA, Quebec Law 25), data-processing terms with subprocessors (Firebase/Google, Vercel, Stripe, email/SMS providers), breach-notification process → U-005, before public launch.
+- Privacy/legal review (PIPEDA, Quebec Law 25), data-processing terms with subprocessors (Firebase/Google, Stripe, email/SMS providers), breach-notification process → U-005, before public launch.
 - Right-to-erasure and export procedures: DATABASE_SCHEMA §10.
 
 ## 14. Backup and recovery
