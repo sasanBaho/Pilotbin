@@ -35,31 +35,7 @@ export async function parseXmlPart(
   handlers: XmlHandlers,
   budget: ReadBudget,
 ): Promise<void> {
-  const parser = sax.parser(true, {
-    strictEntities: true,
-    trim: false,
-    normalize: false,
-    position: false,
-  });
-  let depth = 0;
-  parser.ondoctype = () => {
-    throw unsafe('xml_doctype');
-  };
-  parser.onerror = () => {
-    throw unsafe('xml_invalid');
-  };
-  parser.onopentag = (tag) => {
-    depth += 1;
-    if (depth > XML_MAX_DEPTH) throw unsafe('xml_depth');
-    handlers.open?.(localName(tag.name), tag.attributes);
-  };
-  parser.onclosetag = (name) => {
-    depth -= 1;
-    handlers.close?.(localName(name));
-  };
-  parser.ontext = (text) => handlers.text?.(text);
-  parser.oncdata = (text) => handlers.text?.(text);
-
+  const parser = createXmlParser(handlers);
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false });
   let first = true;
   let tail = '';
@@ -95,6 +71,39 @@ export async function parseXmlPart(
     if (error instanceof ImportReadError) throw error;
     throw unsafe('xml_invalid');
   }
+}
+
+/**
+ * The strict sax parser behind `parseXmlPart`, with the refusals the parser itself makes: a
+ * DOCTYPE (the second line of defence after the byte scan), invalid XML, and nesting past 64.
+ * Exported so a test can reach it without the scan.
+ */
+export function createXmlParser(handlers: XmlHandlers): ReturnType<typeof sax.parser> {
+  const parser = sax.parser(true, {
+    strictEntities: true,
+    trim: false,
+    normalize: false,
+    position: false,
+  });
+  let depth = 0;
+  parser.ondoctype = () => {
+    throw unsafe('xml_doctype');
+  };
+  parser.onerror = () => {
+    throw unsafe('xml_invalid');
+  };
+  parser.onopentag = (tag) => {
+    depth += 1;
+    if (depth > XML_MAX_DEPTH) throw unsafe('xml_depth');
+    handlers.open?.(localName(tag.name), tag.attributes);
+  };
+  parser.onclosetag = (name) => {
+    depth -= 1;
+    handlers.close?.(localName(name));
+  };
+  parser.ontext = (text) => handlers.text?.(text);
+  parser.oncdata = (text) => handlers.text?.(text);
+  return parser;
 }
 
 /** A UTF-8 BOM is fine; any other BOM, or UTF-16 without one ("<\0" or "\0<"), is not. */

@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { addDays, zonedDayKey, zonedDayStart, zonedWallTime } from '@pilotbin/shared';
 import { doc, setDoc, Timestamp } from 'firebase/firestore';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -35,7 +36,6 @@ const VIEWPORTS = {
 const ZONE = 'America/Toronto';
 const LONG_NOTE =
   'Counted twice: the second box on the top shelf was opened for the front counter and half of it went to the Thursday print run for the Harbourfront banner order, so expect it to run out early';
-const DAY = 86_400_000;
 
 let env: RulesTestEnvironment;
 let site: { url: string; close: () => Promise<void> };
@@ -56,15 +56,6 @@ afterAll(async () => {
   await site.close();
   await env.cleanup();
 });
-
-/** The company calendar day of an instant, as the Dates inputs take it. */
-const dayKey = (ms: number) =>
-  new Intl.DateTimeFormat('en-CA', {
-    timeZone: ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(ms));
 
 async function setUp(name: string) {
   const managerEmail = `history-${name}@example.com`;
@@ -97,7 +88,14 @@ async function setUp(name: string) {
     manager.idToken,
   );
   const itemId = (item.body.result as { id: string }).id;
+  // Calendar days in the company's zone, not now minus 24 hours: a day is 23 or 25 hours when the
+  // clocks change, and just after midnight "now minus a minute" is yesterday.
   const now = Date.now();
+  const today = zonedDayKey(now, ZONE);
+  const yesterday = addDays(today, -1);
+  const fourDaysAgo = addDays(today, -4);
+  const at = (day: string, time: string) => zonedWallTime(day, time, ZONE);
+  const todayStart = zonedDayStart(today, ZONE);
   const base = `companies/${companyId}`;
   const movement = (
     id: string,
@@ -154,7 +152,7 @@ async function setUp(name: string) {
   });
   // Four days ago: the employee used 3 (with a long note), the manager renamed nothing but
   // edited the description.
-  await movement('mv_d4use', now - 4 * DAY, staff, {
+  await movement('mv_d4use', at(fourDaysAgo, '10:00'), staff, {
     previousQuantity: 20,
     newQuantity: 17,
     delta: -3,
@@ -162,27 +160,27 @@ async function setUp(name: string) {
     mode: 'delta',
     note: LONG_NOTE,
   });
-  await audit('au_d4edit', now - 4 * DAY + 60_000, 'item.updated', {
+  await audit('au_d4edit', at(fourDaysAgo, '10:01'), 'item.updated', {
     changedFields: 'description',
   });
   // Yesterday: the manager added 5; a photo; the employee's Update to 21 (sent as a count, D-087).
-  await movement('mv_d1add', now - DAY, boss, {
+  await movement('mv_d1add', at(yesterday, '10:00'), boss, {
     previousQuantity: 17,
     newQuantity: 22,
     delta: 5,
     source: { type: 'manual' },
     mode: 'delta',
   });
-  await audit('au_d1photo', now - DAY + 60_000, 'item.photo_added', {});
-  await movement('mv_d1count', now - DAY + 120_000, staff, {
+  await audit('au_d1photo', at(yesterday, '10:01'), 'item.photo_added', {});
+  await movement('mv_d1count', at(yesterday, '10:02'), staff, {
     previousQuantity: 22,
     newQuantity: 21,
     delta: -1,
     source: { type: 'manual' },
     mode: 'set',
   });
-  // Today: the manager corrects the employee's use (used 3 → used 2).
-  await movement('mv_d0fix', now - 60_000, boss, {
+  // Today: the manager corrects the employee's use (used 3 → used 2), between midnight and now.
+  await movement('mv_d0fix', todayStart + Math.floor((now - todayStart) / 2), boss, {
     previousQuantity: 21,
     newQuantity: 22,
     delta: 1,
@@ -190,7 +188,7 @@ async function setUp(name: string) {
     correctsMovementId: 'mv_d4use',
     note: 'Miscounted.',
   });
-  return { managerEmail, employeeEmail, companyId, itemId, yesterday: dayKey(now - DAY) };
+  return { managerEmail, employeeEmail, companyId, itemId, yesterday };
 }
 
 describe.each(Object.entries(VIEWPORTS))('journey 9 (History, D-100) at %s', (name, viewport) => {

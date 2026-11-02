@@ -13,6 +13,7 @@ import {
   type ZipEntrySpec,
 } from './fixtures.testkit';
 import { importReadCaps, inspectImportFile, readImportSheet, type ImportFileFormat } from './index';
+import { createXmlParser } from './xml';
 
 /**
  * The hostile fixtures (D-133 §3, §11, §15; TEST_STRATEGY §7): each is built here at test time,
@@ -323,6 +324,17 @@ describe('XML parts (§3; owner at slice 2)', () => {
       sheet(sheetXml([[{ t: 's', v: '0' }]]), { sharedStrings: laughs }),
       UNSAFE,
       'xml_doctype',
+    );
+  });
+
+  // The byte scan runs first, so these reach sax's own refusal only by going around it.
+  it.each([
+    ['a DOCTYPE', '<?xml version="1.0"?><!DOCTYPE x><a/>'],
+    ['a DOCTYPE with an internal subset', '<!DOCTYPE x [<!ENTITY y "z">]><a>&y;</a>'],
+  ])('the parser itself refuses %s, without the byte scan', (_label, xml) => {
+    const parser = createXmlParser({});
+    expect(() => parser.write(xml).close()).toThrow(
+      expect.objectContaining({ code: UNSAFE, reason: 'xml_doctype' }),
     );
   });
 
