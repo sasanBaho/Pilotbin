@@ -218,10 +218,10 @@ Effect: expired-trial or limit-exceeded companies cannot consume storage; arbitr
   - **Removed members:** a member removed from the company who kept a URL can still open that photo until then.
   - **Discovery:** tokens are random UUIDs, never reused across files. The URLs live only in item documents, which only members can read.
   - **Accepted for item photos,** which are low-sensitivity. If photos become sensitive, serve them through short-lived signed URLs from a function, and rotate tokens on member removal.
-- **Imports, problem reports, exports: never use download tokens.** No client reads `importFiles/` at all (D-143): the server reads the source itself, and the problem report comes back in `downloadImportReport`'s response (slice 4, D-133 §17 Q10). Exports (Phase 8) get **V4 signed URLs** (default 10 minutes) after authorization; downloads are audited. Rules deny direct client reads of these paths.
+- **Imports, problem reports, exports: never use download tokens.** No client reads `importFiles/` at all (D-143): the server reads the source itself, and the problem report comes back in `downloadImportReport`'s response (D-133 §17 Q10, built in D-144): managers only (`import_data`), class `read` (a read-only company still can), rate-limited, audited (`import.report_downloaded`), at most 2 MB (the report stops at a whole row and says how many rows it left out), named `import-problems-{date}.csv`, never after the uploaded file. Exports (Phase 8) get **V4 signed URLs** (default 10 minutes) after authorization; downloads are audited. Rules deny direct client reads of these paths.
 
 ### 6.5 Output safety
-- Exports/error reports neutralize **CSV/XLSX formula injection** (prefix `'` for cells starting with `=`, `+`, `-`, `@`, tab/CR) and set `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`.
+- Exports/error reports neutralize **CSV/XLSX formula injection** (prefix `'` for cells starting with `=`, `+`, `-`, `@`, tab/CR) and set `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`. The import's problem report (D-144) neutralizes every cell, the file's own cells included; it reaches the browser as text in a callable's response, which the screen saves as a file (slice 6).
 - User-supplied file names are never used as storage paths or in headers without sanitization.
 
 ---

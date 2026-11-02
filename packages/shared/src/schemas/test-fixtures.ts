@@ -377,7 +377,7 @@ export const validDocs = {
     name: 'Supplier sheet',
     nameLower: 'supplier sheet',
     mapping: { name: 0, sku: 1, quantity: 2, unit: 3 },
-    headerSignature: 'a'.repeat(64),
+    headerSignature: 'h1-0123456789abcdef',
     matchKey: 'sku',
     createdBy: UID,
     createdAt: ts(),

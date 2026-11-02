@@ -210,6 +210,9 @@ export const FIXED_LABELS = Object.freeze([
   'lock-not-freed',
   'wrong-job',
   'not-failed',
+  // Import preview and mappings (D-144).
+  'not-previewed',
+  'template-not-listed',
 ]);
 
 /** What a value outside the allowlist turns into. */
@@ -322,6 +325,12 @@ export const EXCEPTION_STEPS = Object.freeze([
   'second',
   'cancel',
   'bomb',
+  // Import preview and mappings (D-144).
+  'preview',
+  'templates',
+  'save-template',
+  'list-templates',
+  'delete-template',
 ]);
 
 const HTTP_STATUSES = [400, 401, 403, 404, 408, 409, 412, 429, 500, 502, 503, 504];

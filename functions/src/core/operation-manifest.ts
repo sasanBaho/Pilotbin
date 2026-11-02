@@ -285,6 +285,30 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'import_data' },
   },
+  /**
+   * Import, slice 4 (D-133 §5.3, §6, §9; D-144): the preview (no item is written), the problem
+   * report (class `read`: a read-only company can still download it), and saved mappings.
+   */
+  runPreview: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'import_data' },
+  },
+  downloadImportReport: {
+    operationClass: 'read',
+    auth: 'required',
+    company: { capability: 'import_data' },
+  },
+  saveImportTemplate: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'import_data' },
+  },
+  deleteImportTemplate: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'import_data' },
+  },
 } as const satisfies OperationManifest;
 
 export type OperationName = keyof typeof OPERATION_MANIFEST;

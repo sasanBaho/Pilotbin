@@ -10,6 +10,8 @@ export interface ImportFiles {
   size(path: string): Promise<number | null>;
   /** The file's bytes, or null if there is none. */
   read(path: string): Promise<Buffer | null>;
+  /** Writes a text file the server made (the problem report), private, never cached. */
+  save(path: string, text: string, contentType: string): Promise<void>;
   /** Deletes the files; a missing one is not an error. */
   remove(paths: readonly string[]): Promise<void>;
 }
@@ -34,6 +36,15 @@ export const storageImportFiles: ImportFiles = {
       if (notFound(error)) return null;
       throw error;
     }
+  },
+  async save(path, text, contentType) {
+    await storageBucket()
+      .file(path)
+      .save(Buffer.from(text, 'utf8'), {
+        resumable: false,
+        contentType,
+        metadata: { cacheControl: 'private, no-store' },
+      });
   },
   async remove(paths) {
     await Promise.all(

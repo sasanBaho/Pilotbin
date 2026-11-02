@@ -29,6 +29,8 @@ describe('importMessage', () => {
 
   it.each([
     [callable('UPLOAD_EXPIRED'), IMPORT_MESSAGES.expired],
+    [callable('NAME_TAKEN'), IMPORT_MESSAGES.nameTaken],
+    [callable('ENTRY_NOT_FOUND'), IMPORT_MESSAGES.gone],
     [
       callable('RATE_LIMITED', { retryAfterSeconds: 120 }),
       'Too many attempts. Try again in 2 minutes.',

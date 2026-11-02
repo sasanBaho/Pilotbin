@@ -213,6 +213,41 @@ const INPUTS: Record<string, () => unknown> = {
     jobId: 'contractEntry0000001',
     requestId: crypto.randomUUID(),
   }),
+  // D-144: the preview, the report (class read) and saved mappings.
+  runPreview: () => ({
+    companyId: COMPANY_A,
+    jobId: 'contractEntry0000001',
+    requestId: crypto.randomUUID(),
+    config: {
+      sheetName: 'Sheet1',
+      headerRow: 1,
+      mapping: { name: 0, unit: 1 },
+      matchKey: 'sku',
+      existing: 'update',
+      createNew: true,
+      quantityMode: 'set',
+      decimalSeparator: '.',
+      unknownRefs: 'create',
+    },
+  }),
+  downloadImportReport: () => ({
+    companyId: COMPANY_A,
+    jobId: 'contractEntry0000001',
+    requestId: crypto.randomUUID(),
+  }),
+  saveImportTemplate: () => ({
+    companyId: COMPANY_A,
+    requestId: crypto.randomUUID(),
+    name: 'Contract mapping',
+    mapping: { name: 0, unit: 1 },
+    headerSignature: 'h1-0123456789abcdef',
+    matchKey: 'sku',
+  }),
+  deleteImportTemplate: () => ({
+    companyId: COMPANY_A,
+    requestId: crypto.randomUUID(),
+    templateId: 'contractEntry0000001',
+  }),
 };
 
 /** How each mode is reached: the subscription, as billing or an operator would leave it. */
@@ -279,6 +314,7 @@ async function snapshot() {
         'purchaseRequests',
         'importJobs',
         'uploadIntents',
+        'importTemplates',
       ].map(async (name) => (await getDocs(collection(db, `companies/${COMPANY_A}/${name}`))).size),
     );
     state = JSON.stringify({ company, members, invites, audit, reference });

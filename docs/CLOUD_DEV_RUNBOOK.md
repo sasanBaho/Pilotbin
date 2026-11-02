@@ -2593,6 +2593,16 @@ pnpm exec firebase deploy --project dev --only storage
 ```
 - **What changes:** one new `create` rule, for `importFiles/{cid}/{jobId}/source`: an active **manager**, with the intent at `companies/{cid}/uploadIntents/{jobId}` of kind `import_source`, made for that user, unused, unexpired, the size within its `maxBytes` and the content type equal to its own. Two Firestore reads, as for photos. No read, update, delete or list of `importFiles/` for anyone. The photo rules are unchanged (they now also check the intent's kind is `item_photo`, which every photo intent already is).
 - **No cross-service prompt is expected:** Storage's rules already read Firestore (§15.1). If it asks again, answer **yes** and tell me.
+- **Proof it went out:** the deploy prints `released rules firebase/storage.rules to firebase.storage`. Then read the live rules and look for the new path:
+  ```bash
+  TOKEN=$(gcloud auth print-access-token)
+  RULESET=$(curl -s -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: pilotbin-dev" \
+    "https://firebaserules.googleapis.com/v1/projects/pilotbin-dev/releases/firebase.storage/pilotbin-dev.firebasestorage.app" \
+    | sed -n 's/.*"rulesetName": "\(.*\)".*/\1/p')
+  curl -s -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: pilotbin-dev" \
+    "https://firebaserules.googleapis.com/v1/$RULESET" | grep -o 'importFiles' | sort -u
+  ```
+  It must print `importFiles`. In the console: Storage → **Rules** shows `match /importFiles/{cid}/{jobId}/{file}` and today's publish time.
 
 ### 55.2 Firestore rules
 
@@ -2601,6 +2611,16 @@ pnpm exec firebase deploy --project dev --only firestore:rules --dry-run
 pnpm exec firebase deploy --project dev --only firestore:rules
 ```
 - **What changes:** three new read rules, for active managers only: `importJobs/{jobId}`, `importJobs/{jobId}/rows/{docId}` and `importTemplates/{templateId}`. No client writes; `meta/importLock` stays unreadable (only `meta/usage` is); collection-group reads stay denied.
+- **Proof it went out:** the deploy prints `released rules firebase/firestore.rules to cloud.firestore`. Then read the live rules and look for the new path:
+  ```bash
+  TOKEN=$(gcloud auth print-access-token)
+  RULESET=$(curl -s -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: pilotbin-dev" \
+    "https://firebaserules.googleapis.com/v1/projects/pilotbin-dev/releases/cloud.firestore" \
+    | sed -n 's/.*"rulesetName": "\(.*\)".*/\1/p')
+  curl -s -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: pilotbin-dev" \
+    "https://firebaserules.googleapis.com/v1/$RULESET" | grep -oE 'importJobs|importTemplates|rows/' | sort -u
+  ```
+  It must print `importJobs`, `importTemplates` and `rows/`. In the console: Firestore → **Rules** shows `match /importJobs/{jobId}` (with `match /rows/{docId}` inside) and `match /importTemplates/{templateId}`, published today.
 
 ### 55.3 Config: the import rate limits (dry run, then apply)
 
@@ -2625,6 +2645,11 @@ pnpm exec firebase deploy --project dev --only functions
 - **New:** `createImportJob`, `startParse` (1 GiB, 120 s) and `cancelImport`. Every function is redeployed.
 - **Deletion prompt:** answer **No**, and tell me what it lists.
 - **List them:** `pnpm exec firebase functions:list --project dev`: **45 functions**, all in `northamerica-northeast2` (43 callables, `sweepTrials` and `integrityCheck`); `startParse` shows 1 GiB.
+- **Proof it went out:**
+  ```bash
+  pnpm exec firebase functions:list --project dev | grep -E 'createImportJob|startParse|cancelImport'
+  ```
+  It must print exactly three lines, with `startParse` at 1024 MB.
 
 ### 55.5 The bucket lifecycle: `staging/` and `importFiles/` together
 
@@ -2667,6 +2692,7 @@ node scripts/operator/dist/cloud-check-imports.mjs --project pilotbin-dev
   6. a zip bomb (a few kilobytes that inflate to 20 MB) is refused: the job `failed` with `IMPORT_FILE_UNSAFE`, its file deleted, the lock freed;
   7. cleanup: the company, its Storage and import files, and both accounts deleted, even when a line fails.
 - **How long:** about one to two minutes. It refuses any project but `pilotbin-dev`, a bucket other than its default, emulator variables, a key file and a non-interactive terminal, before any request.
+- **From slice 4 on (D-144) the same check prints nine lines** (§56.4): built from a tree with slice 4, its two new lines fail until §56.2 is deployed. Rolling out slices 3 and 4 together: do §55.1–§55.6, then §56.1–§56.3, and run the check once, at §56.4.
 
 ### 55.8 If the order is wrong
 
@@ -2679,3 +2705,59 @@ node scripts/operator/dist/cloud-check-imports.mjs --project pilotbin-dev
 ### 55.9 Then tell me
 
 The check's seven lines, the functions list (45, `startParse` at 1 GiB), the lifecycle read-back (both rules), and the seed dry run before and after.
+
+## 56. Import, slice 4: the preview and saved mappings on the server (D-144)
+
+**Functions only:** no rules, index or config change (`git diff --stat 7be8b7d -- firebase/ firestore.indexes.json scripts/seed/` is empty). Slice 3's rules already let managers read the row documents and templates, and `runPreviewPerHourPerUser` and `downloadImportReportPerHourPerUser` were seeded in §55.3. No screen yet (slice 6): until then only the cloud check reaches the four new callables. **§55 must be done first.** Run from the repo root after the commit is pushed, in an interactive terminal; credentials as in §11 step 1.
+
+### 56.1 Confirm the config (dry run only)
+
+```bash
+node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
+```
+- **Expected:** both sides equal, with `runPreviewPerHourPerUser` 30 and `downloadImportReportPerHourPerUser` 30 among the fifteen keys. **This is the proof §55.3 went out.** If they're missing, do §55.3's apply; until then `runPreview` and `downloadImportReport` refuse with `INTERNAL`.
+
+### 56.2 Functions
+
+```bash
+pnpm build:functions
+pnpm exec firebase deploy --project dev --only functions
+```
+- **New:** `runPreview` (1 GiB, 120 s), `downloadImportReport`, `saveImportTemplate` and `deleteImportTemplate`. Every function is redeployed.
+- **Deletion prompt:** answer **No**, and tell me what it lists.
+- **Proof it went out:**
+  ```bash
+  pnpm exec firebase functions:list --project dev | grep -E 'runPreview|downloadImportReport|saveImportTemplate|deleteImportTemplate'
+  pnpm exec firebase functions:list --project dev | grep -c northamerica-northeast2
+  ```
+  The first must print exactly four lines, with `runPreview` at 1024 MB; the second **49** (47 callables, `sweepTrials` and `integrityCheck`).
+
+### 56.3 The web app
+
+Restart `pnpm dev:web:cloud` on the new tree (§3). Nothing on the screens changes yet.
+
+### 56.4 The imports check: `cloud-check-imports`
+
+`pnpm --filter @pilotbin/functions build:operator`, then, with `apps/web/.env.cloud.local` sourced and `APP_CHECK_DEBUG_TOKEN` set (§9):
+
+```bash
+node scripts/operator/dist/cloud-check-imports.mjs --project pilotbin-dev
+```
+It now prints **nine** lines: §55.7's seven, with two new ones after line 2:
+- **Line 3 (preview):** `runPreview` on the parsed workbook: `preview_ready` with two New rows and no problems; the manager reads `rows/create_0001` through the rules (Firestore REST, with App Check); the company still has no items.
+- **Line 4 (mappings):** the manager saves a mapping, lists it through the rules (exactly that one), the employee's list is refused (403), and deleting it leaves none.
+
+What a `FAIL` most likely means:
+- line 3 `INTERNAL`: §55.3's keys aren't there (56.1); line 3 or 4 `PERMISSION_DENIED` or a 404 from the callable: the functions aren't slice 4's (56.2);
+- line 3 `httpStatus:403`: the Firestore rules aren't slice 3's (§55.2);
+- line 3 `not-previewed`: tell me the line as printed.
+
+### 56.5 If the order is wrong
+
+- **The check before 56.2:** lines 3 and 4 fail (the callables don't exist yet); the rest pass. Deploy and run it again.
+- **56.2 before §55:** `runPreview` refuses every job (there are none: `createImportJob` doesn't exist or uploads are refused), and the templates' list is denied by the old rules. Roll out §55 first.
+- **Rolling back to slice 3's functions:** harmless. Row documents and templates already written stay readable by managers and are replaced or ignored.
+
+### 56.6 Then tell me
+
+The check's nine lines, the two `functions:list` outputs, and the config dry run.

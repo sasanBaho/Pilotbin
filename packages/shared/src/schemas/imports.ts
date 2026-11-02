@@ -6,10 +6,12 @@ import {
   IMPORT_REFUSAL_CODES,
 } from '../errors/import-codes';
 import { IMPORT_HEADER_SCAN_ROWS } from '../import/headers';
+import { ROW_PROBLEM_CODES } from '../import/problems';
 import { importMappingSchema, importOptionsSchema } from '../import/targets';
+import { MAX_REFERENCE_ENTRIES, REFERENCE_KINDS } from './reference-data';
 import { requestIdSchema, timestampSchema, uidSchema } from './common';
 import { companyIdSchema } from './ids';
-import { autoIdSchema } from './inventory';
+import { autoIdSchema, REFERENCE_NAME_MAX } from './inventory';
 
 /**
  * Excel/CSV import, the server side (Phase 7, D-133 §4, §10, §11; slice 3, D-143).
@@ -83,6 +85,8 @@ export const IMPORT_SHEET_NAME_MAX = 100;
 /** Preview cells are for the screens only, trimmed to this so 10 sheets fit their documents. */
 export const IMPORT_PREVIEW_CELL_MAX = 150;
 export const IMPORT_MAX_SHEETS = 50;
+/** A saved mapping's name (§5.3). */
+export const IMPORT_TEMPLATE_NAME_MAX = 60;
 export const IMPORT_PREVIEW_SHEETS = 10;
 
 /** The uploaded file, in a top-level folder so one lifecycle rule ages them out (§4). */
@@ -112,6 +116,8 @@ export function cleanImportFileName(raw: string): string {
 }
 
 const count = z.number().int().min(0);
+/** `headerSignature` of slice 1: `h1-` and 16 hex digits. */
+const importHeaderSignatureSchema = z.string().regex(/^h1-[0-9a-f]{16}$/);
 const importJobIdSchema = autoIdSchema;
 
 /** A cell as the preview keeps it: the reader's value, with text trimmed for display. */
@@ -160,6 +166,173 @@ export type ImportConfig = z.infer<typeof importConfigSchema>;
 /** Why a job failed: a refusal of §13, or an upload that never arrived. */
 export const importFailureCodeSchema = z.enum([...IMPORT_REFUSAL_CODES, 'UPLOAD_EXPIRED']);
 
+// The preview (§6; slice 4, D-144) -------------------------------------------------------------
+
+/** A preview is valid this long; then Import asks for it again (IMPORT_EXPIRED, §6). */
+export const IMPORT_PREVIEW_TTL_MS = 24 * 60 * 60 * 1000;
+/** A preview that started this long ago and never finished runs again (as a parse, §4). */
+export const IMPORT_PREVIEW_STALE_MS = 150 * 1000;
+/** Row documents hold at most 50 rows (the commit's unit, §7) … */
+export const IMPORT_ROWS_PER_DOC = 50;
+/** … and stay well under Firestore's 1 MiB: a long row closes its document early (D-144). */
+export const IMPORT_ROW_DOC_MAX_BYTES = 700_000;
+/** The problem report is returned in the download's response (§17 Q10): at most 2 MB (D-144). */
+export const IMPORT_REPORT_MAX_BYTES = 2 * 1024 * 1024;
+/** A row's "Also in rows …" keeps this many row numbers; the count says the rest (D-144). */
+export const IMPORT_DUPLICATE_ROWS_KEPT = 20;
+
+export const IMPORT_OUTCOMES = ['new', 'updated', 'unchanged', 'problem'] as const;
+export type ImportRowOutcome = (typeof IMPORT_OUTCOMES)[number];
+
+/** Row documents are grouped by outcome (§6): an `__name__` range on one prefix pages a tab. */
+export const IMPORT_ROW_DOC_PREFIX = {
+  new: 'create',
+  updated: 'update',
+  unchanged: 'unchanged',
+  problem: 'problem',
+} as const satisfies Record<ImportRowOutcome, string>;
+
+/** `create_0001` for the first document of New rows. */
+export const importRowDocId = (outcome: ImportRowOutcome, index: number) =>
+  `${IMPORT_ROW_DOC_PREFIX[outcome]}_${String(index + 1).padStart(4, '0')}`;
+
+const diffValueSchema = z.union([z.string().max(4000), z.number(), z.boolean(), z.null()]);
+const targetKeySchema = z.string().regex(/^[a-zA-Z]{1,40}$|^custom:[A-Za-z0-9]{20}$/);
+
+export const importChangeSchema = z.union([
+  z.strictObject({
+    field: z.literal('quantity'),
+    mode: z.literal('set'),
+    from: z.number(),
+    to: z.number(),
+  }),
+  z.strictObject({
+    field: z.literal('quantity'),
+    mode: z.literal('add'),
+    from: z.number(),
+    add: z.number(),
+    to: z.number(),
+  }),
+  z.strictObject({ field: targetKeySchema, from: diffValueSchema, to: diffValueSchema }),
+]);
+
+const refWriteSchema = z.union([
+  z.strictObject({ id: autoIdSchema }),
+  z.strictObject({ create: z.string().min(1).max(REFERENCE_NAME_MAX) }),
+]);
+
+/** What a row writes at the commit (slice 5): a new item's every value, an update's changes. */
+export const importWriteSchema = z.strictObject({
+  name: z.string().max(200).optional(),
+  sku: z.string().max(100).optional(),
+  description: z.string().max(2000).optional(),
+  orderLink: z.string().max(2048).optional(),
+  unit: z.string().max(40).optional(),
+  precision: z.number().int().min(0).max(3).optional(),
+  minQuantity: z.number().optional(),
+  unitCostMinor: z.number().int().min(0).optional(),
+  refs: z.strictObject({
+    category: refWriteSchema.optional(),
+    supplier: refWriteSchema.optional(),
+    location: refWriteSchema.optional(),
+  }),
+  custom: z.record(
+    z.string().regex(/^[A-Za-z0-9]{20}$/),
+    z.union([z.string().max(500), z.number(), z.boolean(), z.strictObject({ date: z.number() })]),
+  ),
+  quantity: z
+    .union([
+      z.strictObject({ mode: z.literal('set'), to: z.number() }),
+      z.strictObject({ mode: z.literal('add'), add: z.number() }),
+    ])
+    .optional(),
+});
+
+export const importRowProblemSchema = z.strictObject({
+  code: z.enum(ROW_PROBLEM_CODES),
+  column: z.string().max(200).optional(),
+  value: z.string().max(2001).optional(),
+  limit: z.number().int().optional(),
+  rows: z.array(z.number().int().min(1)).max(IMPORT_DUPLICATE_ROWS_KEPT).optional(),
+  count: z.number().int().min(0).optional(),
+  kind: z.enum(REFERENCE_KINDS).optional(),
+  reason: z.string().max(40).optional(),
+});
+
+/** One row of a row document: what the preview shows and what the commit writes. */
+export const importPreviewRowSchema = z.strictObject({
+  rowNo: z.number().int().min(1),
+  /** The mapped columns' cells, trimmed for display (the report has them whole). */
+  cells: z
+    .array(
+      z.strictObject({
+        column: z
+          .number()
+          .int()
+          .min(0)
+          .max(IMPORT_MAX_COLUMNS - 1),
+        value: importPreviewCellSchema,
+      }),
+    )
+    .max(IMPORT_MAX_COLUMNS),
+  skipped: z.literal(true).optional(),
+  itemId: autoIdSchema.optional(),
+  /** What the item was at the preview: the commit compares them (§7, Changed meanwhile). */
+  baseVersion: z.number().int().min(1).optional(),
+  baseQuantity: z.number().optional(),
+  changes: z.array(importChangeSchema).max(200),
+  write: importWriteSchema.optional(),
+  problems: z.array(importRowProblemSchema).max(100),
+});
+export type ImportPreviewRow = z.infer<typeof importPreviewRowSchema>;
+
+/** companies/{cid}/importJobs/{jobId}/rows/{create|update|unchanged|problem}_{nnnn} (§6). */
+export const importRowsDocSchema = z.strictObject({
+  kind: z.literal('rows'),
+  outcome: z.enum(IMPORT_OUTCOMES),
+  rows: z.array(importPreviewRowSchema).min(1).max(IMPORT_ROWS_PER_DOC),
+  /** Set by the commit (slice 5) once every row is applied. */
+  committed: z.boolean().optional(),
+});
+export type ImportRowsDoc = z.infer<typeof importRowsDocSchema>;
+
+const outcomeCounts = z.strictObject({
+  new: count,
+  updated: count,
+  unchanged: count,
+  problem: count,
+});
+
+/** What the preview found (§6), on the job: the counts the screens and the commit read. */
+export const importSummarySchema = outcomeCounts.extend({
+  /** Rows whose quantity changes (the confirm sheet's sentence). */
+  quantityChanges: count,
+  /** Names to create, by kind, in file order. */
+  newReferences: z.strictObject(
+    Object.fromEntries(
+      REFERENCE_KINDS.map((kind) => [
+        kind,
+        z.array(z.string().max(REFERENCE_NAME_MAX)).max(MAX_REFERENCE_ENTRIES),
+      ]),
+    ) as Record<(typeof REFERENCE_KINDS)[number], z.ZodArray<z.ZodString>>,
+  ),
+  /** Row documents per outcome: `create_0001` … up to this many. */
+  docs: outcomeCounts,
+  /** Data rows read (after the header row). */
+  rowsRead: count,
+  /** Each column's name as the screens show it ("Qty (column C)"). */
+  columns: z.array(z.string().max(200)).max(IMPORT_MAX_COLUMNS),
+  emptyFormulaCells: count,
+  /** The first value that reads either way ("1,500"): the screen asks, nothing preselected. */
+  decimalAsk: z.string().max(40).optional(),
+  /** How many more items the plan allows; Import stays off while `new` is above it (§17 Q8). */
+  planRoom: count,
+  /** Rows in the problem report, and whether it had to stop at its 2 MB. */
+  reportRows: count,
+  reportTruncated: z.boolean(),
+});
+export type ImportPreviewSummary = z.infer<typeof importSummarySchema>;
+
 /** companies/{cid}/importJobs/{jobId}: managers read; only the server writes (§10). */
 export const importJobDocSchema = z.strictObject({
   status: z.enum(IMPORT_JOB_STATUSES),
@@ -177,7 +350,10 @@ export const importJobDocSchema = z.strictObject({
   }),
   sheets: z.array(importSheetSummarySchema).max(IMPORT_MAX_SHEETS).optional(),
   config: importConfigSchema.optional(),
-  summary: z.record(z.string().regex(/^[a-zA-Z]{1,40}$/), count).optional(),
+  summary: importSummarySchema.optional(),
+  /** The request that made the current preview: its retry returns it and counts nothing. */
+  previewRequestId: requestIdSchema.optional(),
+  previewStartedAt: timestampSchema.optional(),
   progress: importProgressSchema.optional(),
   errorCode: importFailureCodeSchema.optional(),
   createdBy: uidSchema,
@@ -219,20 +395,23 @@ export const importSheetPreviewDocSchema = z.strictObject({
 export type ImportSheetPreviewDoc = z.infer<typeof importSheetPreviewDocSchema>;
 
 /**
- * companies/{cid}/importJobs/{jobId}/rows/{docId}. Slice 3 writes the sheet previews; slice 4 adds
- * the row documents grouped by outcome (`create_0001`, …).
+ * companies/{cid}/importJobs/{jobId}/rows/{docId}: the sheet previews (slice 3) and the row
+ * documents grouped by outcome (`create_0001`, …; slice 4, D-144).
  */
-export const importJobRowsDocSchema = importSheetPreviewDocSchema;
+export const importJobRowsDocSchema = z.discriminatedUnion('kind', [
+  importSheetPreviewDocSchema,
+  importRowsDocSchema,
+]);
 
 /**
  * companies/{cid}/importTemplates/{templateId}: a saved mapping (§5.3), managers read. Written by
  * slice 4's `saveImportTemplate`; never a quantity mode (§17 Q2).
  */
 export const importTemplateDocSchema = z.strictObject({
-  name: z.string().min(1).max(60),
-  nameLower: z.string().min(1).max(60),
+  name: z.string().min(1).max(IMPORT_TEMPLATE_NAME_MAX),
+  nameLower: z.string().min(1).max(IMPORT_TEMPLATE_NAME_MAX),
   mapping: importMappingSchema,
-  headerSignature: z.string().min(1).max(128),
+  headerSignature: importHeaderSignatureSchema,
   matchKey: z.enum(['sku', 'name']),
   createdBy: uidSchema,
   createdAt: timestampSchema,
@@ -312,3 +491,53 @@ export const importJobStateSchema = z.strictObject({
   errorCode: importFailureCodeSchema.optional(),
 });
 export type ImportJobState = z.infer<typeof importJobStateSchema>;
+
+export const runPreviewInputSchema = z.strictObject({
+  companyId: companyIdSchema,
+  jobId: importJobIdSchema,
+  requestId: requestIdSchema,
+  /** The sheet, the header row, the mapping and every option; `quantityMode` has no default. */
+  config: importConfigSchema,
+});
+export type RunPreviewInput = z.input<typeof runPreviewInputSchema>;
+
+export const runPreviewResultSchema = z.strictObject({
+  jobId: importJobIdSchema,
+  status: z.enum(IMPORT_JOB_STATUSES),
+  summary: importSummarySchema.optional(),
+});
+export type RunPreviewResult = z.infer<typeof runPreviewResultSchema>;
+
+export const downloadImportReportInputSchema = jobStepInputSchema;
+export type DownloadImportReportInput = z.input<typeof downloadImportReportInputSchema>;
+export const downloadImportReportResultSchema = z.strictObject({
+  /** `import-problems-YYYY-MM-DD.csv`, never the uploaded file's name (§11). */
+  fileName: z.string().regex(/^import-problems-\d{4}-\d{2}-\d{2}\.csv$/),
+  csv: z.string().max(IMPORT_REPORT_MAX_BYTES),
+});
+export type DownloadImportReportResult = z.infer<typeof downloadImportReportResultSchema>;
+
+// Templates (§5.3) -------------------------------------------------------------------------------
+
+export const saveImportTemplateInputSchema = z.strictObject({
+  companyId: companyIdSchema,
+  requestId: requestIdSchema,
+  /** Set to rename or remap a saved template; absent to save a new one. */
+  templateId: autoIdSchema.optional(),
+  name: z.string().trim().min(1).max(IMPORT_TEMPLATE_NAME_MAX),
+  mapping: importMappingSchema,
+  headerSignature: importHeaderSignatureSchema,
+  matchKey: z.enum(['sku', 'name']),
+});
+export type SaveImportTemplateInput = z.input<typeof saveImportTemplateInputSchema>;
+export const saveImportTemplateResultSchema = z.strictObject({ templateId: autoIdSchema });
+export type SaveImportTemplateResult = z.infer<typeof saveImportTemplateResultSchema>;
+
+export const deleteImportTemplateInputSchema = z.strictObject({
+  companyId: companyIdSchema,
+  requestId: requestIdSchema,
+  templateId: autoIdSchema,
+});
+export type DeleteImportTemplateInput = z.input<typeof deleteImportTemplateInputSchema>;
+export const deleteImportTemplateResultSchema = z.strictObject({ deleted: z.boolean() });
+export type DeleteImportTemplateResult = z.infer<typeof deleteImportTemplateResultSchema>;

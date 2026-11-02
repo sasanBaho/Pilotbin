@@ -68,7 +68,7 @@ export interface ImportJobDeps {
   writeAudit: typeof defaultWriteAudit;
 }
 
-const defaultDeps: ImportJobDeps = {
+export const defaultImportJobDeps: ImportJobDeps = {
   clock: systemClock,
   files: storageImportFiles,
   inspect: inspectImportFile,
@@ -80,16 +80,16 @@ export function importJobIdFor(context: CompanyContext, requestId: string): stri
   return deriveRequestDocId(context, 'import', requestId);
 }
 
-const jobRef = (context: CompanyContext, jobId: string): DocumentReference =>
+export const jobRef = (context: CompanyContext, jobId: string): DocumentReference =>
   companyCollection(context, 'importJobs').doc(jobId);
 const intentRef = (context: CompanyContext, jobId: string): DocumentReference =>
   companyCollection(context, 'uploadIntents').doc(jobId);
-const lockRef = (context: CompanyContext): DocumentReference =>
+export const lockRef = (context: CompanyContext): DocumentReference =>
   companyCollection(context, 'meta').doc('importLock');
 const previewRef = (context: CompanyContext, jobId: string, index: number): DocumentReference =>
   jobRef(context, jobId).collection('rows').doc(importSheetDocId(index));
 
-const stateOf = (jobId: string, job: ImportJobDoc): ImportJobState => ({
+export const stateOf = (jobId: string, job: ImportJobDoc): ImportJobState => ({
   jobId,
   status: job.status,
   ...(job.errorCode === undefined ? {} : { errorCode: job.errorCode }),
@@ -101,7 +101,7 @@ function parseJob(data: unknown): ImportJobDoc {
   return parsed.data;
 }
 
-async function readJob(tx: Transaction, context: CompanyContext, jobId: string) {
+export async function readJob(tx: Transaction, context: CompanyContext, jobId: string) {
   const snapshot = await tx.get(jobRef(context, jobId));
   // Another company's job, or a made-up ID: this company has none by that ID.
   if (!snapshot.exists) throw new AppError('ENTRY_NOT_FOUND');
@@ -122,7 +122,10 @@ async function readIntent(
   return parsed.data;
 }
 
-async function readLock(tx: Transaction, context: CompanyContext): Promise<ImportLockDoc | null> {
+export async function readLock(
+  tx: Transaction,
+  context: CompanyContext,
+): Promise<ImportLockDoc | null> {
   const snapshot = await tx.get(lockRef(context));
   if (!snapshot.exists) return null;
   const parsed = importLockDocSchema.safeParse(snapshot.data());
@@ -130,21 +133,21 @@ async function readLock(tx: Transaction, context: CompanyContext): Promise<Impor
   return parsed.data;
 }
 
-const millis = (value: unknown) => (value as Timestamp).toMillis();
+export const millis = (value: unknown) => (value as Timestamp).toMillis();
 
 /** An open job past its 24 hours of no activity has expired (§11). */
-const idleExpired = (job: ImportJobDoc, nowMs: number) =>
+export const idleExpired = (job: ImportJobDoc, nowMs: number) =>
   isImportOpen(job.status) && millis(job.expiresAt) <= nowMs;
 
 /** Every step moves the job's 24 hours on, and the lock with it. */
-function touch(tx: Transaction, context: CompanyContext, jobId: string, nowMs: number) {
+export function touch(tx: Transaction, context: CompanyContext, jobId: string, nowMs: number) {
   const until = Timestamp.fromMillis(nowMs + IMPORT_JOB_IDLE_MS);
   tx.set(lockRef(context), importLockDocSchema.parse({ jobId, until }));
   return { updatedAt: Timestamp.fromMillis(nowMs), expiresAt: until };
 }
 
 /** Frees the lock if this job holds it; another job's lock is never touched. */
-function release(
+export function release(
   tx: Transaction,
   context: CompanyContext,
   lock: ImportLockDoc | null,
@@ -177,7 +180,7 @@ const uploadOf = (
 export async function createImportJob(
   context: CompanyContext,
   input: CreateInput,
-  deps: ImportJobDeps = defaultDeps,
+  deps: ImportJobDeps = defaultImportJobDeps,
 ): Promise<CreateImportJobResult> {
   const jobId = importJobIdFor(context, input.requestId);
   return db().runTransaction(async (tx) => {
@@ -258,7 +261,7 @@ export async function createImportJob(
 type JobStepInput = z.output<typeof startParseInputSchema>;
 
 /** A preview cell for the screens: the reader's value, text trimmed to 150 characters. */
-function previewCell(cell: ImportCell): ImportCell {
+export function previewCell(cell: ImportCell): ImportCell {
   if (typeof cell !== 'string') return cell;
   const chars = Array.from(cell);
   return chars.length > IMPORT_PREVIEW_CELL_MAX
@@ -329,7 +332,7 @@ async function parseFile(
 export async function startParse(
   context: CompanyContext,
   input: JobStepInput,
-  deps: ImportJobDeps = defaultDeps,
+  deps: ImportJobDeps = defaultImportJobDeps,
 ): Promise<ImportJobState> {
   const { jobId } = input;
   const sourcePath = importSourcePath(context.companyId, jobId);
@@ -434,7 +437,7 @@ export async function startParse(
 type CancelInput = z.output<typeof cancelImportInputSchema>;
 
 /** Deletes a job's files after its transaction. A failure leaves files for the lifecycle rule. */
-async function removeFiles(
+export async function removeFiles(
   context: CompanyContext,
   jobId: string,
   deps: ImportJobDeps,
@@ -464,7 +467,7 @@ async function removeFiles(
 export async function cancelImport(
   context: CompanyContext,
   input: CancelInput,
-  deps: ImportJobDeps = defaultDeps,
+  deps: ImportJobDeps = defaultImportJobDeps,
 ): Promise<ImportJobState> {
   const { jobId } = input;
   const state = await db().runTransaction(async (tx) => {

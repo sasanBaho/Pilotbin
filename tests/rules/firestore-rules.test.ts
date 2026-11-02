@@ -1032,6 +1032,22 @@ describe('imports (D-143): the queries the app will run', () => {
     await assertFails(getDocs(outcomePage('alice', COMPANY_B)));
   });
 
+  // D-144: the screens list the saved mappings (at most 20) and offer the one whose signature
+  // matches; no index, no order.
+  const savedMappings = (name: string, cid: string = COMPANY_A) =>
+    query(
+      collection((ACTORS[name] as Actor).context().firestore(), `companies/${cid}/importTemplates`),
+      limit(20),
+    );
+
+  it('a manager lists the saved mappings; nobody else does, and not across companies', async () => {
+    expect((await getDocs(savedMappings('alice'))).docs.map((d) => d.id)).toEqual(['tpl1']);
+    for (const name of ['bob', 'dave', 'eve', 'mallory', 'anon', 'bobUnverified', 'carol']) {
+      await assertFails(getDocs(savedMappings(name)));
+    }
+    await assertFails(getDocs(savedMappings('alice', COMPANY_B)));
+  });
+
   it('collection-group reads of jobs, rows and templates are refused, even for managers', async () => {
     for (const name of ['alice', 'carol']) {
       const db = (ACTORS[name] as Actor).context().firestore();

@@ -411,3 +411,382 @@ describe('createImportJob limits', () => {
     ).toBe(403);
   });
 });
+
+// --- Slice 4: the preview, the report and saved mappings (D-144) -------------------------------
+
+const PREVIEW_BOOK = xlsxFile({
+  sheets: [
+    {
+      name: 'Inks',
+      xml: sheetXml([
+        ['Name', 'SKU', 'Qty', 'Unit'],
+        ['Cyan ink', 'INK-CY', 4, 'each'],
+        ['Magenta ink', 'INK-MG', 5, 'each'],
+        ['Black ink', 'INK-BK', 12, 'box'],
+      ]),
+    },
+  ],
+});
+const CONFIG = {
+  sheetName: 'Inks',
+  headerRow: 1,
+  mapping: { name: 0, sku: 1, quantity: 2, unit: 3 },
+  matchKey: 'sku',
+  existing: 'update',
+  createNew: true,
+  quantityMode: 'set',
+  decimalSeparator: '.',
+  unknownRefs: 'create',
+};
+
+/** A job at the Columns step, with PREVIEW_BOOK uploaded and parsed. */
+async function parsedJob(user: TestUser = actors.alice, cid = COMPANY_A): Promise<string> {
+  const res = await call(
+    'createImportJob',
+    { ...newJobInput(cid), sizeBytes: PREVIEW_BOOK.length },
+    user.idToken,
+  );
+  const made = res.body.result as Created;
+  expect(await put(user, made.upload.path, PREVIEW_BOOK, made.upload.contentType)).toBe(200);
+  expect((await step('startParse', user, made.jobId, cid)).body.result).toMatchObject({
+    status: 'needs_mapping',
+  });
+  return made.jobId;
+}
+const previewInput = (jobId: string, cid = COMPANY_A, config: object = CONFIG) => ({
+  companyId: cid,
+  jobId,
+  requestId: crypto.randomUUID(),
+  config,
+});
+
+async function magentaInk(): Promise<string> {
+  const res = await call(
+    'createItem',
+    {
+      companyId: COMPANY_A,
+      requestId: crypto.randomUUID(),
+      item: {
+        name: 'Magenta ink',
+        sku: 'INK-MG',
+        categoryId: null,
+        supplierId: null,
+        locationId: null,
+        unit: { label: 'each' },
+        precision: 0,
+        quantity: 3,
+        minQuantity: null,
+        custom: {},
+      },
+    },
+    actors.alice.idToken,
+  );
+  expect(res.status).toBe(200);
+  return (res.body.result as { id: string }).id;
+}
+
+describe('runPreview over the wire (§6)', () => {
+  it('classifies the rows, stores row documents the manager reads, and writes no item', async () => {
+    const itemId = await magentaInk();
+    const before = await adminRead(`${A}/items/${itemId}`);
+    const jobId = await parsedJob();
+    const res = await call('runPreview', previewInput(jobId), actors.alice.idToken);
+    expect(res.body.result).toMatchObject({
+      jobId,
+      status: 'preview_ready',
+      summary: { new: 1, updated: 1, unchanged: 0, problem: 1, rowsRead: 3, reportRows: 1 },
+    });
+    expect(await adminRead(`${A}/items/${itemId}`)).toEqual(before);
+    let itemCount = 0;
+    await asAdmin(env, async (db) => {
+      itemCount = (await getDocs(collection(db, `${A}/items`))).size;
+    });
+    expect(itemCount).toBe(1);
+
+    const aliceDb = env
+      .authenticatedContext(actors.alice.uid, { email_verified: true })
+      .firestore();
+    const update = await getDoc(doc(aliceDb, `${A}/importJobs/${jobId}/rows/update_0001`));
+    expect(update.get('rows')).toEqual([
+      expect.objectContaining({
+        rowNo: 3,
+        itemId,
+        baseVersion: 1,
+        baseQuantity: 3,
+        changes: [{ field: 'quantity', mode: 'set', from: 3, to: 5 }],
+      }),
+    ]);
+    const bobDb = env.authenticatedContext(actors.bob.uid, { email_verified: true }).firestore();
+    await expect(getDoc(doc(bobDb, `${A}/importJobs/${jobId}/rows/update_0001`))).rejects.toThrow();
+  });
+
+  it('the problem report comes back in the response, audited; no client reads the file', async () => {
+    const jobId = await parsedJob();
+    await call('runPreview', previewInput(jobId), actors.alice.idToken);
+    const res = await call(
+      'downloadImportReport',
+      { companyId: COMPANY_A, jobId, requestId: crypto.randomUUID() },
+      actors.alice.idToken,
+    );
+    const { fileName, csv } = res.body.result as { fileName: string; csv: string };
+    expect(fileName).toMatch(/^import-problems-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(csv).toContain('Black ink');
+    expect(csv).toContain('box');
+    const reportPath = `importFiles/${COMPANY_A}/${jobId}/problems.csv`;
+    const status = await fetch(
+      `${STORAGE}/v0/b/${BUCKET}/o/${encodeURIComponent(reportPath)}?alt=media`,
+      { headers: { Authorization: `Bearer ${actors.alice.idToken}` } },
+    );
+    expect(status.status).toBe(403);
+    let actions: string[] = [];
+    await asAdmin(env, async (db) => {
+      actions = (await getDocs(collection(db, `${A}/auditLog`))).docs.map(
+        (d) => d.get('action') as string,
+      );
+    });
+    expect(actions).toContain('import.report_downloaded');
+  });
+
+  it('a read-only company still downloads the report (class read), and can’t preview', async () => {
+    const jobId = await parsedJob();
+    await call('runPreview', previewInput(jobId), actors.alice.idToken);
+    await seedSubscription(env, COMPANY_A, {
+      status: 'trial_expired',
+      trialEndsAt: Timestamp.fromMillis(Date.now() - 1000),
+    });
+    const download = await call(
+      'downloadImportReport',
+      { companyId: COMPANY_A, jobId, requestId: crypto.randomUUID() },
+      actors.alice.idToken,
+    );
+    expect(download.status).toBe(200);
+    expect(codeOf(await call('runPreview', previewInput(jobId), actors.alice.idToken))).toBe(
+      'ENTITLEMENT_READ_ONLY',
+    );
+  });
+
+  it('no quantity mode: refused as invalid input; nothing has a default', async () => {
+    const jobId = await parsedJob();
+    const config: Record<string, unknown> = { ...CONFIG };
+    delete config['quantityMode'];
+    expect(
+      codeOf(
+        await call('runPreview', previewInput(jobId, COMPANY_A, config), actors.alice.idToken),
+      ),
+    ).toBe('INVALID_INPUT');
+    expect((await job(jobId)).status).toBe('needs_mapping');
+  });
+});
+
+describe('saved mappings (§5.3)', () => {
+  const template = (name: string, requestId: string = crypto.randomUUID()) => ({
+    companyId: COMPANY_A,
+    requestId,
+    name,
+    mapping: { name: 0, sku: 1, quantity: 2, unit: 3 },
+    headerSignature: 'h1-0123456789abcdef',
+    matchKey: 'sku',
+  });
+
+  it('saved, listed by the manager through the rules, and deleted', async () => {
+    const saved = await call(
+      'saveImportTemplate',
+      template('Supplier sheet'),
+      actors.alice.idToken,
+    );
+    const { templateId } = saved.body.result as { templateId: string };
+    const aliceDb = env
+      .authenticatedContext(actors.alice.uid, { email_verified: true })
+      .firestore();
+    const listed = await getDocs(collection(aliceDb, `${A}/importTemplates`));
+    expect(
+      listed.docs.map((d): unknown[] => [d.id, d.get('name'), d.get('headerSignature')]),
+    ).toEqual([[templateId, 'Supplier sheet', 'h1-0123456789abcdef']]);
+    const deleted = await call(
+      'deleteImportTemplate',
+      { companyId: COMPANY_A, requestId: crypto.randomUUID(), templateId },
+      actors.alice.idToken,
+    );
+    expect(deleted.body.result).toEqual({ deleted: true });
+    expect((await getDocs(collection(aliceDb, `${A}/importTemplates`))).size).toBe(0);
+  });
+
+  it('20 at most, names unique ignoring case', async () => {
+    for (let i = 0; i < 20; i += 1) {
+      expect(
+        (await call('saveImportTemplate', template(`Mapping ${String(i)}`), actors.alice.idToken))
+          .status,
+      ).toBe(200);
+    }
+    expect(
+      codeOf(await call('saveImportTemplate', template('One more'), actors.alice.idToken)),
+    ).toBe('TEMPLATE_LIMIT_REACHED');
+    await call(
+      'deleteImportTemplate',
+      {
+        companyId: COMPANY_A,
+        requestId: crypto.randomUUID(),
+        templateId: (await templateIds())[0],
+      },
+      actors.alice.idToken,
+    );
+    expect(
+      codeOf(await call('saveImportTemplate', template('MAPPING 3'), actors.alice.idToken)),
+    ).toBe('NAME_TAKEN');
+  });
+
+  it('two saves at once with the 20th place free: one is saved', async () => {
+    for (let i = 0; i < 19; i += 1) {
+      await call('saveImportTemplate', template(`Mapping ${String(i)}`), actors.alice.idToken);
+    }
+    const results = await Promise.all([
+      call('saveImportTemplate', template('Last A'), actors.alice.idToken),
+      call('saveImportTemplate', template('Last B'), actors.alice.idToken),
+    ]);
+    const codes = results.map((r) => (r.status === 200 ? 'ok' : codeOf(r))).sort();
+    expect(codes).toEqual(['TEMPLATE_LIMIT_REACHED', 'ok']);
+    expect(await templateIds()).toHaveLength(20);
+  });
+});
+
+async function templateIds(cid = COMPANY_A): Promise<string[]> {
+  let ids: string[] = [];
+  await asAdmin(env, async (db) => {
+    ids = (await getDocs(collection(db, `companies/${cid}/importTemplates`))).docs.map((d) => d.id);
+  });
+  return ids;
+}
+
+/** The standard battery (TEST_STRATEGY §5) for slice 4's callables. */
+describe.each([
+  'runPreview',
+  'downloadImportReport',
+  'saveImportTemplate',
+  'deleteImportTemplate',
+] as const)('%s: the battery', (name) => {
+  /** A valid input on `cid`, and the state the call must leave alone when it is refused. */
+  const ready = async (cid = COMPANY_A) => {
+    const manager = cid === COMPANY_A ? actors.alice : actors.carol;
+    if (name === 'runPreview' || name === 'downloadImportReport') {
+      const jobId = await parsedJob(manager, cid);
+      if (name === 'downloadImportReport') {
+        await call('runPreview', previewInput(jobId, cid), manager.idToken);
+        return { input: { companyId: cid, jobId, requestId: crypto.randomUUID() }, jobId };
+      }
+      return { input: previewInput(jobId, cid), jobId };
+    }
+    const save = {
+      companyId: cid,
+      requestId: crypto.randomUUID(),
+      name: 'Supplier sheet',
+      mapping: { name: 0, unit: 3 },
+      headerSignature: 'h1-0123456789abcdef',
+      matchKey: 'sku',
+    };
+    if (name === 'saveImportTemplate') return { input: save, jobId: undefined };
+    const saved = await call('saveImportTemplate', save, manager.idToken);
+    const { templateId } = saved.body.result as { templateId: string };
+    return {
+      input: { companyId: cid, requestId: crypto.randomUUID(), templateId },
+      jobId: undefined,
+    };
+  };
+  const state = async (cid = COMPANY_A, jobId?: string) =>
+    JSON.stringify({
+      job: jobId === undefined ? null : await adminRead(`companies/${cid}/importJobs/${jobId}`),
+      templates: (await templateIds(cid)).sort(),
+    });
+
+  it('unauthenticated', async () => {
+    const { input } = await ready();
+    expect(codeOf(await call(name, input))).toBe('UNAUTHENTICATED');
+  });
+
+  it('not a member (Dave), a removed member (Eve), an employee (Bob): denied, nothing written', async () => {
+    const { input, jobId } = await ready();
+    const before = await state(COMPANY_A, jobId);
+    for (const user of [actors.dave, actors.eve, actors.bob]) {
+      expect(codeOf(await call(name, input, user.idToken))).toBe('PERMISSION_DENIED');
+    }
+    expect(await state(COMPANY_A, jobId)).toBe(before);
+  });
+
+  it('read-only, blocked and deactivated companies', async () => {
+    const { input } = await ready();
+    const readOnly = name === 'downloadImportReport' ? undefined : 'ENTITLEMENT_READ_ONLY';
+    await seedSubscription(env, COMPANY_A, {
+      status: 'trial_expired',
+      trialEndsAt: Timestamp.fromMillis(Date.now() - 1000),
+    });
+    expect(codeOf(await call(name, input, actors.alice.idToken))).toBe(readOnly);
+    await seedSubscription(env, COMPANY_A, { status: 'suspended' });
+    expect(codeOf(await call(name, input, actors.alice.idToken))).toBe('ENTITLEMENT_BLOCKED');
+    await seedSubscription(env, COMPANY_A);
+    await asAdmin(env, (db) => updateDoc(doc(db, A), { status: 'deactivated' }));
+    expect(
+      codeOf(await call(name, { ...input, requestId: crypto.randomUUID() }, actors.alice.idToken)),
+    ).toBe(readOnly);
+  });
+
+  it('invalid input: an unknown key, a missing one', async () => {
+    const { input } = await ready();
+    expect(codeOf(await call(name, { ...input, injected: true }, actors.alice.idToken))).toBe(
+      'INVALID_INPUT',
+    );
+    const missing: Record<string, unknown> = { ...input };
+    delete missing['requestId'];
+    expect(codeOf(await call(name, missing, actors.alice.idToken))).toBe('INVALID_INPUT');
+  });
+
+  it("a member of B in A is denied; A's manager with B's job or template finds nothing in A", async () => {
+    const { input } = await ready();
+    expect(codeOf(await call(name, input, actors.carol.idToken))).toBe('PERMISSION_DENIED');
+    if (name === 'saveImportTemplate') return;
+    const inB = await ready(COMPANY_B);
+    const bState = await state(COMPANY_B, inB.jobId);
+    const crossed = {
+      ...input,
+      ...('jobId' in inB.input ? { jobId: inB.input.jobId } : {}),
+      ...('templateId' in inB.input ? { templateId: inB.input.templateId } : {}),
+    };
+    const res = await call(name, crossed, actors.alice.idToken);
+    if (name === 'deleteImportTemplate') expect(res.body.result).toEqual({ deleted: false });
+    else expect(codeOf(res)).toBe('ENTRY_NOT_FOUND');
+    expect(await state(COMPANY_B, inB.jobId)).toBe(bState);
+  });
+
+  it('a retry with the same requestId: the same answer', async () => {
+    const { input } = await ready();
+    const first = await call(name, input, actors.alice.idToken);
+    const again = await call(name, input, actors.alice.idToken);
+    expect(first.status).toBe(200);
+    if (name === 'deleteImportTemplate') {
+      // Deleted once; the retry finds nothing left to delete.
+      expect(again.body.result).toEqual({ deleted: false });
+    } else expect(again.body.result).toEqual(first.body.result);
+    if (name === 'saveImportTemplate') expect(await templateIds()).toHaveLength(1);
+  });
+
+  it('rate limited where a limit applies; fails closed without it', async () => {
+    const key =
+      name === 'runPreview'
+        ? 'runPreviewPerHourPerUser'
+        : name === 'downloadImportReport'
+          ? 'downloadImportReportPerHourPerUser'
+          : undefined;
+    if (key === undefined) return;
+    const { input } = await ready();
+    await seedConfig(env, { config: { rateLimits: { ...TEST_RATE_LIMITS, [key]: 1 } } });
+    expect((await call(name, input, actors.alice.idToken)).status).toBe(200);
+    expect(
+      codeOf(await call(name, { ...input, requestId: crypto.randomUUID() }, actors.alice.idToken)),
+    ).toBe('RATE_LIMITED');
+    const rest = Object.fromEntries(
+      Object.entries(TEST_RATE_LIMITS).filter(([limit]) => limit !== key),
+    );
+    await seedConfig(env, { config: { rateLimits: rest } });
+    expect(
+      codeOf(await call(name, { ...input, requestId: crypto.randomUUID() }, actors.alice.idToken)),
+    ).toBe('INTERNAL');
+  });
+});

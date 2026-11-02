@@ -14,6 +14,10 @@ import { MEMBER_MESSAGES } from '../members/member-errors';
 export const IMPORT_MESSAGES = {
   managersOnly: 'Only managers can import.',
   expired: 'The upload took too long. Choose the file again.',
+  /** saveImportTemplate (D-144): another saved mapping has the name, ignoring case. */
+  nameTaken: 'You already have a mapping with that name. Choose another name.',
+  /** A step on an import, or a mapping, that no longer exists. */
+  gone: 'That import or mapping no longer exists. Reload the page.',
   /** The company can't write (D-120); the cause comes from the entitlement. */
   readOnly: (reason: Parameters<typeof readOnlyText>[0]) => readOnlyText(reason, 'import'),
 } as const;
@@ -34,6 +38,10 @@ export function importMessage(
   switch (code) {
     case 'UPLOAD_EXPIRED':
       return IMPORT_MESSAGES.expired;
+    case 'NAME_TAKEN':
+      return IMPORT_MESSAGES.nameTaken;
+    case 'ENTRY_NOT_FOUND':
+      return IMPORT_MESSAGES.gone;
     case 'RATE_LIMITED':
       return rateLimitedMessage(error);
     case 'PERMISSION_DENIED':

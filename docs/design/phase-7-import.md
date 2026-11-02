@@ -4,7 +4,9 @@ Status: **approved by the owner on 2026-10-31, with the answers in §17 (D-133).
 (D-140): `packages/shared/src/import/` and `packages/shared/src/errors/import-codes.ts`. Slice 2
 built (D-142): the readers in `functions/src/features/imports/reader/`. Slice 3 built (D-143):
 upload and parse on the server (`createImportJob`, `startParse`, `cancelImport`, the lock, the
-rules); the sheet previews live in `rows/sheet_{nnnn}`, not on the job (§4).**
+rules); the sheet previews live in `rows/sheet_{nnnn}`, not on the job (§4). Slice 4 built
+(D-144): `runPreview`, the row documents (≤ 50 rows and < 700 KB each), the problem report (≤ 2 MB)
+and `downloadImportReport`, and saved mappings (`saveImportTemplate`, `deleteImportTemplate`).**
 Sources: PRODUCT_SPEC US-IMP-01..04, US-NOT-03, FR-IMP-01..12, FR-STK-02, FR-AUD-01, FR-INV-01e;
 IMPLEMENTATION_PLAN Phase 7; ARCHITECTURE §6.3, §7.3; SECURITY S-1..S-11, §6; DATABASE_SCHEMA
 §3.10, §3.11, §3.16, §3.17, §3.20 (`uploadIntents`), §4 (`plans`, `platformConfig`); TEST_STRATEGY §6.6,
@@ -256,13 +258,15 @@ stays off until the file fits (§17 Q8).
   and `baseQuantity`**, and its problems. A rerun replaces them.
   - **Why grouped by outcome:** the preview's tabs page with an `__name__` range on one prefix,
     so no new index is needed.
-  - **Why 50 rows:** the commit's unit is one document (§7).
+  - **Why 50 rows:** the commit's unit is one document (§7). A document also closes early before
+    700 KB (D-144): 50 rows of long text and custom values could pass Firestore's 1 MiB.
 - **The job:** the config, `summary` (counts per outcome, new references, quantity totals), status
   `preview_ready`, and `previewAt`. **A preview is valid for 24 hours**; after that, Import asks to
   run the preview again (`IMPORT_EXPIRED`).
 - **The problem report:** `importFiles/{cid}/{jobId}/problems.csv`. It holds the original row
   number, the original cells, and the problem in words. Every cell is neutralized against formula
-  injection (a `'` before `=`, `+`, `-`, `@`, tab and CR; SECURITY §6.5).
+  injection (a `'` before `=`, `+`, `-`, `@`, tab and CR; SECURITY §6.5). At most 2 MB (D-144):
+  past it the report stops at a whole row and its last line says how many rows were left out.
 
 ## 7. How it writes
 

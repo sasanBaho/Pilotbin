@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Cloud check for import upload and parse (D-143): CLOUD_DEV_RUNBOOK §17, automated.
+// Cloud check for import upload, parse, preview and saved mappings (D-143, D-144):
+// CLOUD_DEV_RUNBOOK §55 and §56, automated.
 //
 //   node scripts/operator/dist/cloud-check-imports.mjs --project pilotbin-dev
 //
@@ -7,6 +8,9 @@
 // tokens and a real App Check token. It creates two throwaway accounts (a manager, and an
 // employee who joins by invite) and one company, and proves on the real services:
 // - a manager uploads a small xlsx with the job's intent, and startParse lists its sheet;
+// - runPreview classifies it (two New rows) into row documents the manager reads, writing no item
+//   (D-144);
+// - a manager saves a mapping, lists it through the rules (the employee can't), and deletes it;
 // - the employee is refused by createImportJob and, uploading to the manager's path, by Storage;
 // - a second job while one is open is refused (IMPORT_IN_PROGRESS, naming the open job);
 // - cancel deletes the source and frees the lock;
@@ -54,6 +58,7 @@ const PROJECT = CHECK_PROJECT;
 const FUNCTIONS = `https://${FUNCTIONS_REGION}-${PROJECT}.cloudfunctions.net`;
 const IDENTITY = 'https://identitytoolkit.googleapis.com/v1';
 const STORAGE = 'https://firebasestorage.googleapis.com/v0/b';
+const FIRESTORE = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
 const BUCKET_PATTERN = /^pilotbin-dev\.(firebasestorage\.app|appspot\.com)$/;
 
 /** The checks, in the order they run; each prints exactly one PASS or FAIL line. */
@@ -61,6 +66,10 @@ export const CHECKS = {
   setup: 'setup: App Check token, two accounts, a company, an employee by invite',
   parse:
     'a manager uploads a small xlsx with its intent; startParse lists its sheet and uses up the intent',
+  preview:
+    'runPreview classifies the file: two New rows in a row document the manager reads; no item written',
+  templates:
+    'a manager saves a mapping, lists it through the rules (the employee is refused) and deletes it',
   employee: 'an employee is refused by createImportJob, and by Storage on the manager’s path',
   second: 'a second job while one is open is refused with IMPORT_IN_PROGRESS, naming the open job',
   cancel: 'cancel deletes the source and frees the lock: a new job can start',
@@ -269,6 +278,89 @@ async function main(): Promise<void> {
       // Used up: Storage refuses another upload to the path.
       const again = await upload(users.manager, created, checkWorkbook());
       return isRefused(again) || countDetail('httpStatus', again);
+    });
+
+    await check(CHECKS.preview, async () => {
+      if (open === undefined) return notRun;
+      const res = await call('runPreview', users.manager, {
+        companyId: cid(),
+        jobId: open.jobId,
+        requestId: randomUUID(),
+        config: {
+          sheetName: CHECK_SHEET_NAME,
+          headerRow: 1,
+          mapping: { name: 0, sku: 1, quantity: 2, unit: 3 },
+          matchKey: 'sku',
+          existing: 'update',
+          createNew: true,
+          quantityMode: 'set',
+          decimalSeparator: '.',
+          unknownRefs: 'create',
+        },
+      });
+      if (res.status !== 200) return responseDetail(res);
+      const summary = res.body.result?.['summary'] as
+        { new?: number; problem?: number } | undefined;
+      if (res.body.result?.['status'] !== 'preview_ready' || summary?.new !== 2) {
+        return fixedDetail('not-previewed');
+      }
+      if (summary.problem !== 0) return countDetail('items', summary.problem ?? 0);
+      // The manager reads the row document through the rules, as the screens will.
+      const rows = await fetch(
+        `${FIRESTORE}/companies/${cid()}/importJobs/${open.jobId}/rows/create_0001`,
+        {
+          headers: {
+            Authorization: `Bearer ${users.manager.idToken ?? ''}`,
+            'X-Firebase-AppCheck': appCheck,
+          },
+        },
+      );
+      if (rows.status !== 200) return countDetail('httpStatus', rows.status);
+      const items = (await jobCompanyCollection(cid(), 'items').count().get()).data().count;
+      return items === 0 || countDetail('items', items);
+    });
+
+    await check(CHECKS.templates, async () => {
+      step = 'save-template';
+      const saved = await call('saveImportTemplate', users.manager, {
+        companyId: cid(),
+        requestId: randomUUID(),
+        name: 'Cloud check mapping',
+        mapping: { name: 0, sku: 1, quantity: 2, unit: 3 },
+        headerSignature: 'h1-0123456789abcdef',
+        matchKey: 'sku',
+      });
+      const templateId = saved.body.result?.['templateId'];
+      if (saved.status !== 200 || typeof templateId !== 'string') return responseDetail(saved);
+      step = 'list-templates';
+      const list = (user: User) =>
+        fetch(`${FIRESTORE}/companies/${cid()}/importTemplates`, {
+          headers: {
+            Authorization: `Bearer ${user.idToken ?? ''}`,
+            'X-Firebase-AppCheck': appCheck,
+          },
+        });
+      const listed = await list(users.manager);
+      if (listed.status !== 200) return countDetail('httpStatus', listed.status);
+      const body = (await listed.json()) as { documents?: Array<{ name?: string }> };
+      const names = (body.documents ?? []).map((d) => d.name ?? '');
+      if (names.length !== 1 || !names[0]?.endsWith(`/importTemplates/${templateId}`)) {
+        return fixedDetail('template-not-listed');
+      }
+      const employee = await list(users.employee);
+      if (!isRefused(employee.status)) return countDetail('httpStatus', employee.status);
+      step = 'delete-template';
+      const deleted = await call('deleteImportTemplate', users.manager, {
+        companyId: cid(),
+        requestId: randomUUID(),
+        templateId,
+      });
+      if (deleted.status !== 200 || deleted.body.result?.['deleted'] !== true) {
+        return responseDetail(deleted);
+      }
+      const left = (await jobCompanyCollection(cid(), 'importTemplates').count().get()).data()
+        .count;
+      return left === 0 || countDetail('documents', left);
     });
 
     await check(CHECKS.employee, async () => {

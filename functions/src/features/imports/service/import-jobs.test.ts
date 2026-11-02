@@ -65,6 +65,10 @@ const fakeFiles: ImportFiles = {
     reads += 1;
     return Promise.resolve(files.get(path) ?? null);
   },
+  save: (path, text) => {
+    files.set(path, Buffer.from(text, 'utf8'));
+    return Promise.resolve();
+  },
   remove: (paths) => {
     for (const path of paths) files.delete(path);
     return Promise.resolve();

@@ -182,6 +182,18 @@ OPERATIONS.push(...MEMBER_OPERATIONS);
 
 /** D-073. A fresh name and requestId every call; the others name an entry that doesn't exist. */
 const UNKNOWN_ENTRY = 'A'.repeat(20);
+/** A complete preview config (D-144): every option chosen, no default quantity mode. */
+const PREVIEW_CONFIG = {
+  sheetName: 'Sheet1',
+  headerRow: 1,
+  mapping: { name: 0, unit: 1 },
+  matchKey: 'sku',
+  existing: 'update',
+  createNew: true,
+  quantityMode: 'set',
+  decimalSeparator: '.',
+  unknownRefs: 'create',
+};
 /** One import job per company and caller, however often the battery calls (D-143). */
 const IMPORT_REQUEST = '00000000-0000-4000-8000-000000000143';
 const REFERENCE_OPERATIONS: Operation[] = [
@@ -483,6 +495,48 @@ const REFERENCE_OPERATIONS: Operation[] = [
     managerOnly: true,
     payload: (companyId) => ({ companyId, jobId: UNKNOWN_ENTRY, requestId: crypto.randomUUID() }),
     ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  // D-144: the preview, the report and saved mappings, managers only; on a missing job here.
+  {
+    name: 'runPreview',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      jobId: UNKNOWN_ENTRY,
+      requestId: crypto.randomUUID(),
+      config: PREVIEW_CONFIG,
+    }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'downloadImportReport',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, jobId: UNKNOWN_ENTRY, requestId: crypto.randomUUID() }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    // One requestId: every call after the first returns the same template.
+    name: 'saveImportTemplate',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      requestId: IMPORT_REQUEST,
+      name: 'Supplier sheet',
+      mapping: { name: 0, unit: 1 },
+      headerSignature: 'h1-0123456789abcdef',
+      matchKey: 'sku',
+    }),
+    ok: () => result({ templateId: expect.stringMatching(/^[A-Za-z0-9]{20}$/) as unknown }),
+  },
+  {
+    name: 'deleteImportTemplate',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      requestId: crypto.randomUUID(),
+      templateId: UNKNOWN_ENTRY,
+    }),
+    ok: () => result({ deleted: false }),
   },
 ];
 OPERATIONS.push(...REFERENCE_OPERATIONS);

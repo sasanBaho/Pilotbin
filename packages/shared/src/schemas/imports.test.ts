@@ -3,12 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { ERROR_CODES } from '../errors/codes';
 import { IMPORT_REFUSAL_CODES } from '../errors/import-codes';
 import { RATE_LIMIT_NAMES } from '../entitlement/rate-limits';
+import { boundedProblemReport } from '../import/report';
 import {
   cleanImportFileName,
   createImportJobInputSchema,
   IMPORT_CONTENT_TYPES,
   importConfigSchema,
   importJobDocSchema,
+  importJobRowsDocSchema,
+  importRowDocId,
+  importTemplateDocSchema,
   importSheetDocId,
   importSheetPreviewDocSchema,
   importSourcePath,
@@ -132,6 +136,77 @@ describe('slice 3 wiring', () => {
         'commitImportPerHourPerUser',
         'downloadImportReportPerHourPerUser',
       ]),
+    );
+  });
+});
+
+describe('the preview’s documents (D-144)', () => {
+  const row = {
+    rowNo: 3,
+    cells: [{ column: 0, value: 'Black ink' }],
+    itemId: 'itemAAAAAAAAAAAAAAA1',
+    baseVersion: 4,
+    baseQuantity: 7,
+    changes: [
+      { field: 'quantity', mode: 'set', from: 7, to: 9 },
+      { field: 'supplier', from: null, to: 'Acme' },
+    ],
+    write: { refs: { supplier: { create: 'Acme' } }, custom: {}, quantity: { mode: 'set', to: 9 } },
+    problems: [],
+  };
+
+  it('a row document: 1–50 rows of one outcome, each with its base version and quantity', () => {
+    const doc = { kind: 'rows', outcome: 'updated', rows: [row] };
+    expect(importJobRowsDocSchema.safeParse(doc).success).toBe(true);
+    expect(importJobRowsDocSchema.safeParse({ ...doc, rows: Array(51).fill(row) }).success).toBe(
+      false,
+    );
+    expect(importJobRowsDocSchema.safeParse({ ...doc, rows: [] }).success).toBe(false);
+    expect(importJobRowsDocSchema.safeParse({ ...doc, outcome: 'conflict' }).success).toBe(false);
+  });
+
+  it('row documents are grouped by outcome prefix', () => {
+    expect([
+      importRowDocId('new', 0),
+      importRowDocId('updated', 1),
+      importRowDocId('problem', 9),
+    ]).toEqual(['create_0001', 'update_0002', 'problem_0010']);
+  });
+
+  it('a template: a slice 1 header signature, a name of at most 60', () => {
+    const template = validDocs['companies/{cid}/importTemplates/{templateId}'];
+    expect(
+      importTemplateDocSchema.safeParse({ ...template, headerSignature: 'h1-0123456789abcdef' })
+        .success,
+    ).toBe(true);
+    expect(
+      importTemplateDocSchema.safeParse({ ...template, headerSignature: 'anything' }).success,
+    ).toBe(false);
+    expect(importTemplateDocSchema.safeParse({ ...template, quantityMode: 'set' }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe('the problem report, bounded (D-144)', () => {
+  const rows = Array.from({ length: 50 }, (_, i) => ({
+    rowNo: i + 2,
+    cells: ['=cmd|x', 'y'.repeat(200)],
+    problems: [{ code: 'ROW_NAME_MISSING' as const }],
+  }));
+
+  it('whole when it fits; neutralized either way', () => {
+    const report = boundedProblemReport({ headers: ['Name', 'Note'], rows, maxBytes: 1_000_000 });
+    expect(report).toMatchObject({ rows: 50, truncated: false });
+    expect(report.csv).toContain("'=cmd|x");
+  });
+
+  it('stops before the limit, and its last line says how many rows were left out', () => {
+    const report = boundedProblemReport({ headers: ['Name', 'Note'], rows, maxBytes: 3000 });
+    expect(new TextEncoder().encode(report.csv).length).toBeLessThanOrEqual(3000);
+    expect(report.truncated).toBe(true);
+    expect(report.csv.trimEnd().split('\r\n').at(-1)).toContain(
+      `${String(50 - report.rows)} more rows with problems aren’t listed`,
     );
   });
 });
