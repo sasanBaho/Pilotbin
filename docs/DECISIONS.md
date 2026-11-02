@@ -2017,6 +2017,20 @@ The design note (`docs/design/company-deactivation.md`) is approved with every r
   - **Landing:** a deactivated company never opens by itself: one active plus deactivated ones opens the active one. An employee whose companies are all deactivated is told "Your company has been deactivated. Ask a manager if you need it back." The header's company switcher still counts every company, so the list stays reachable.
   - **The bell:** hidden while deactivated. **Activity:** "deactivated the company" and "reactivated the company".
   - **Tests:** the wording (deactivated, then trial ended after reactivating), the banner for both roles with Reactivate and a suspension refused, the trial banner standing aside, Settings' dialog and both actions, the company list, the landing, the bell hidden, Activity's words; E2E journey 19 at 390 and 1280 px, light and dark.
+### D-140 — Phase 7 slice 1: the import's shared foundations (owner, 2026-11-01)
+`packages/shared` only: no functions, rules, screens, config or dependencies. Built from `docs/design/phase-7-import.md` (D-133, with D-136's amendments).
+- **What's built (`packages/shared/src/import/`):** cells and parsing (numbers in both decimal styles, thousands only in the chosen style, decimals counted from what was typed so nothing is ever rounded; money through the shared helper; dates; yes/no; `decimalStyleOf`, which asks when a value reads both ways); header detection in the first 20 rows; the English synonym table; `suggestMapping` (a matching template wins); template signatures; row normalization; classification (New, Updated, No change, Problem) with the per-field diff and what each row would write; the problem report with formula neutralization; the row problems and their sentences.
+- **The refusal codes** (`IMPORT_FILE_TYPE` … `TEMPLATE_LIMIT_REACHED`) live in `packages/shared/src/errors/import-codes.ts` with their messages and the hard caps (`importCaps`: a plan only lowers 5 MB and 5,000 rows). They join the thrown `ErrorCode` list in slice 3: that list is mapped in functions and the web, which this slice doesn't touch.
+- **Choices the note left open, settled here:**
+  - **A row's SKU always matches first.** A row carrying an archived item's SKU is that item ("Archived; restore it first"), and one carrying another item's SKU updates that item, even when matching by name. So `ROW_SKU_TAKEN_ARCHIVED` can't arise in the preview; it stays for the commit. A SKU in another case is the same SKU: no change.
+  - **Name matching counts active items:** two active items with the name is a Problem; one active and one archived matches the active one; only archived ones is "Archived".
+  - **Decimals on an existing item** that differ are a Problem (`ROW_UNIT_CHANGE`, "decimals can't change"), never silently ignored.
+  - **The decimal separator:** besides asking on "1,500"/"1.500" (§6), the values themselves decide when they can ("2,5" is a comma; "2.5" a point); two that disagree also ask. Nothing tells: a point.
+  - **xlsx numbers** read as Excel shows them (15 significant digits), so a stored 0.30000000000000004 is 0.3; that is Excel's precision, not rounding.
+  - **An unknown unit's words** point to how units are added today (an item's Unit → Other, D-070), not the note's "Settings → Units", which no longer exists.
+  - **A new item in `add` mode** starts at the amount added; in `ignore` mode it starts at 0.
+- **Tests:** 84 unit tests over synthetic fixtures (`import-fixtures.ts`); the words are checked for "conflict" and "error". **Mutation checks: 16 of 16 caught** (§15's 1, 3, 7, 14, 15, the float unit cost, and six more).
+
 ### D-139 — The item page on a phone: Details under Restock, Usage last; no line under Unit cost (owner, 2026-11-01)
 Web only; amends D-129's phone order and D-136 §5's Unit cost description.
 - **On a phone (below 1024 px):** the dark item card, then **Restock, Details, History, Usage** (was Restock, Usage, History, Details). The markup follows this order, so screen readers and keyboards read it as a phone shows it. From 1024 px nothing moves: History is the wide left column, and Restock, Usage and Details keep their places on the right (each has its own grid position).
@@ -2312,6 +2326,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.
 - **2026-10-29 — D-126 added:** Restock slice 3, the report screens (web only).
+- **2026-11-01 — D-140 added:** Phase 7 slice 1, the import's shared foundations (`packages/shared` only).
 - **2026-11-01 — D-139 added:** the item page on a phone puts Details under Restock and Usage last; no line under Unit cost; one focus ring on boxed fields.
 - **2026-11-01 — D-136 slice A3 built:** currency and "See item costs" saved by `updateCompanySettings`; the Unit cost field, Duplicate, the Details row, Settings, Activity; journey 24; `cloud-check-items` 30 lines.
 - **2026-11-01 — D-136 slice A2 built:** money helpers; `currency` and `seeItemCosts` read, not written; `itemCosts` and `costHistory` with the first switch-reading rule; `unitCost` in createItem/updateItem; `reorderTarget` refused; `cloud-check-items` 29 lines.

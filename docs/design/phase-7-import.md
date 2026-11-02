@@ -1,7 +1,7 @@
 # Phase 7, Excel/CSV import: design note
 
-Status: **approved by the owner on 2026-10-31, with the answers in §17 (D-133). Nothing built;
-slice 1 not started.** The parser dependencies need the owner's yes, on the report of §17 Q9, before
+Status: **approved by the owner on 2026-10-31, with the answers in §17 (D-133). Slice 1 built
+(D-140): `packages/shared/src/import/` and `packages/shared/src/errors/import-codes.ts`.** The parser dependencies need the owner's yes, on the report of §17 Q9, before
 slice 2 adds them.
 Sources: PRODUCT_SPEC US-IMP-01..04, US-NOT-03, FR-IMP-01..12, FR-STK-02, FR-AUD-01, FR-INV-01e;
 IMPLEMENTATION_PLAN Phase 7; ARCHITECTURE §6.3, §7.3; SECURITY S-1..S-11, §6; DATABASE_SCHEMA
@@ -527,6 +527,9 @@ that add the screens.
 
 These are reused as they are: `UPLOAD_EXPIRED`, `PLAN_LIMIT_EXCEEDED`, `RATE_LIMITED`,
 `ENTITLEMENT_READ_ONLY`, `PERMISSION_DENIED` and `INVALID_INPUT`.
+
+(Built in slice 1 as `IMPORT_REFUSAL_CODES` with their messages, beside the thrown codes; they join
+the thrown `ErrorCode` list in slice 3, with the callables that throw them, D-140.)
 
 **Row problems** are stored on rows, never thrown. Each has a code (`ROW_NAME_MISSING`,
 `ROW_UNIT_MISSING`, `ROW_UNIT_UNKNOWN`, `ROW_UNIT_CHANGE`, `ROW_NUMBER_INVALID`, `ROW_TOO_PRECISE`,
