@@ -317,7 +317,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 |---|---|
 | **Responsive & accessible** | Mobile-first layouts from 360 px; WCAG 2.2 AA target; keyboard navigable; labelled controls; sufficient contrast; touch targets ≥ 44 px. |
 | **Performance** | Item list first paint < 2 s on a mid-range phone over 4G for 1,000 items; stock adjustment round trip p95 < 1.5 s excluding cold starts. (Targets, to be validated.) |
-| **Availability** | Rely on managed Firebase/Vercel SLAs; no custom infrastructure in MVP. |
+| **Availability** | Rely on managed Firebase SLAs (Hosting serves the web app, D-141); no custom infrastructure in MVP. |
 | **Offline** | MVP: online-only with graceful errors. Firestore persistence is **not** relied on for writes (writes go through callables). Offline queueing is post-MVP (U-008). |
 | **Security** | See SECURITY.md. Tenant isolation is the top invariant. |
 | **Privacy** | Collect minimum personal data (name, email). Canadian (PIPEDA) and Quebec Law 25 implications to be reviewed before public launch (U-005). |

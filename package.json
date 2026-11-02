@@ -14,7 +14,7 @@
     "build": "pnpm -r --if-present build",
     "build:functions": "pnpm --filter @pilotbin/functions build",
     "seed:emulator": "FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node scripts/seed-config.mjs --project demo-pilotbin --apply",
-    "dev:emulators": "node scripts/write-emulator-secrets.mjs && pnpm build:functions && firebase emulators:start --project demo-pilotbin",
+    "dev:emulators": "node scripts/write-emulator-secrets.mjs && pnpm build:functions && firebase emulators:start --only auth,firestore,functions,storage,eventarc,tasks --project demo-pilotbin",
     "dev:web": "pnpm --filter @pilotbin/web dev",
     "dev:web:cloud": "pnpm --filter @pilotbin/web dev:cloud",
     "dev:functions": "pnpm --filter @pilotbin/functions dev",

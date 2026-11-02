@@ -10,7 +10,7 @@ Decision references look like `D-00x`; open questions `U-0xx`; risks `R-xx` (see
 ## 1. Goals and constraints
 
 - Multi-tenant SaaS; **company isolation is the top invariant**.
-- Stack (required): Next.js App Router · TypeScript strict · Tailwind · Firebase Auth · Firestore · Cloud Functions · Firebase Storage · Vercel · GitHub · (later) Capacitor, Stripe Billing, notification providers.
+- Stack (required): Next.js App Router · TypeScript strict · Tailwind · Firebase Auth · Firestore · Cloud Functions · Firebase Storage · Firebase Hosting (D-141; replaced Vercel) · GitHub · (later) Capacitor, Stripe Billing, notification providers.
 - Small team + AI-assisted development → **few moving parts**, strong conventions, shared validation, test-first for business rules.
 - Launch as responsive web; keep a clean path to Capacitor (D-010).
 
@@ -21,7 +21,7 @@ Decision references look like `D-00x`; open questions `U-0xx`; risks `R-xx` (see
 3. **Server decides entitlement.** No client flag is trusted (D-006).
 4. **Pure rules in `packages/shared`.** Entitlement, low-stock, quantity math, role permissions, import row validation are pure, side-effect-free, heavily unit-tested.
 5. **Idempotent, atomic, auditable** stock changes (D-007, D-008).
-6. **No secrets in the browser or in Vercel** beyond public Firebase web config (D-003).
+6. **No secrets in the browser or on the web host** beyond public Firebase web config (D-003). The web host serves static files only (D-141).
 7. **Boring technology.** No microservices; no extra frameworks without a recorded decision.
 
 ## 3. System context
@@ -33,11 +33,8 @@ flowchart LR
     FBSDK["Firebase JS SDK<br/>Auth + Firestore reads + Storage upload"]
   end
 
-  subgraph Vercel["Vercel"]
-    WEB["Next.js hosting<br/>(static UI + marketing pages)"]
-  end
-
   subgraph GCP["Firebase / Google Cloud (northamerica-northeast2)"]
+    WEB["Firebase Hosting<br/>(static export: app + marketing pages)"]
     AUTH["Firebase Authentication"]
     FS[("Cloud Firestore<br/>+ Security Rules")]
     ST[("Cloud Storage<br/>+ Storage Rules")]
@@ -258,9 +255,9 @@ flowchart LR
 
 | Layer | Target | Notes |
 |---|---|---|
-| Web UI | **Vercel** (project root `apps/web`) | Preview deployments per PR using the **staging** Firebase project; production from `main` using **prod**. |
+| Web UI | **Firebase Hosting** in each environment's project, serving the static export `apps/web/out` (D-141) | `.github/workflows/deploy-web.yml`: a preview channel per PR on **staging**, `main` to staging, production by a reviewed manual run from `main`. Headers and caching in `firebase.json`; a predeploy check refuses a build made for another project. |
 | Functions, Firestore rules/indexes, Storage rules | **Firebase** via `firebase deploy` from CI | Only CI with Workload Identity Federation deploys prod (no long-lived keys). |
-| Environments | local emulators → `dev` → `staging` → `prod` (D-019) | Separate Firebase projects, Stripe test/live (later), env vars per Vercel environment. |
+| Environments | local emulators → `dev` → `staging` → `prod` (D-019) | Separate Firebase projects, Stripe test/live (later), public web config per GitHub environment. |
 | Region | `northamerica-northeast2` for Firestore, Storage, Functions (D-011, U-001) | Verify per-product availability at project creation. |
 | CI (GitHub Actions) | lint, typecheck, unit tests, rules tests (emulator), functions integration tests, build, Playwright smoke (staging) | Gates merge to `main`. |
 | Observability | Cloud Logging/Error Reporting, structured logs, uptime check on a health callable, Firebase budget alerts | No PII or secrets in logs. |
@@ -346,7 +343,7 @@ Class = entitlement class (§7.3). Role = minimum company role.
 ```
 pilotbin/
 ├─ apps/
-│  └─ web/                               # Next.js (App Router) — Vercel project root
+│  └─ web/                               # Next.js (App Router) — static export to apps/web/out, served by Firebase Hosting
 │     ├─ app/
 │     │  ├─ (marketing)/                 # SSG pages: /, /pricing, /terms, /privacy
 │     │  ├─ login/ signup/ check-email/ reset-password/   # auth screens (D-045); no route group needed

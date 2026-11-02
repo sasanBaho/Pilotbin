@@ -27,6 +27,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Trade-offs:** Added latency/cold starts for writes (mitigate with `minInstances` on hot functions later, Toronto region); realtime reads remain direct and cheap; more server code to test (accepted).
 
 ### D-003 — No Firebase Admin credentials in Vercel; the Next.js app is a Firebase *client*
+- **Amended (D-141, 2026-11-01):** the UI is hosted on Firebase Hosting, not Vercel; the rule is unchanged: the web host serves static files and holds no privileged credential.
 - **Decision:** Vercel hosts the UI only. Anything privileged runs in Cloud Functions, whose runtime identity comes from Google Cloud (no downloaded service-account keys anywhere).
 - **Alternatives:** Next.js Server Actions/route handlers with Admin SDK.
 - **Trade-offs:** Fewer secrets to leak and a smaller trust boundary; loses server-side rendering of authenticated data (acceptable — see D-010).
@@ -106,7 +107,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Decision:** Trial/subscription lapse changes access mode only; data is **kept indefinitely** (owner-confirmed). The manager can delete all company data and the account through an explicit flow (re-auth, typed confirmation, final export offered, short cancellable grace — default 7 days); user deletion preserves history via snapshots.
 
 ### D-019 — Three Firebase projects: `dev`, `staging`, `prod` (+ local emulators)
-- **Decision:** Separate projects (and Vercel environments) to isolate data and credentials. Production deploys via CI from `main` after checks, with GitHub OIDC → Google Workload Identity Federation (no long-lived keys).
+- **Decision:** Separate projects (and Vercel environments; since D-141, GitHub environments `staging` and `production` for the web build and its deploy) to isolate data and credentials. Production deploys via CI from `main` after checks, with GitHub OIDC → Google Workload Identity Federation (no long-lived keys).
 - **Trade-offs:** Slightly more setup; prevents test data/keys touching production.
 
 ### D-020 — Time & identity conventions
@@ -205,7 +206,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Decision:** company pages are fixed static files addressed as `/c/<page>/?company=<companyId>` (FR-AUTH-05 updated). `apps/web` always builds with `output: 'export'` and `trailingSlash: true`; there is a single build profile.
 - **One place for the URL shape:** `apps/web/lib/routes/company-href.ts` — `companyHref(companyId, page)` builds every company link and `readCompanyId()` parses the URL. An ESLint rule rejects `/c/…` string or template literals anywhere else in `apps/web` (tests exempt).
 - **Untrusted input:** `readCompanyId` accepts exactly one value matching `companyIdSchema` (32 lowercase hex, D-034); missing, repeated, or malformed values become `null` and nothing is read from Firestore. `CompanyGate` (wrapping all of `/c`) then listens to the user's own `companies/{id}/members/{uid}` doc; a missing doc, a non-active status, an unknown role, `permission-denied`, `not-found`, or being signed out all render one identical "no access" screen that never echoes the URL value. Only transient failures (e.g. `unavailable`) show a generic "couldn't load" screen. The gate is UX; rules and callables enforce access independently (S-2, S-3).
-- **Consequences:** no middleware, route handlers, Server Actions, or image optimizer in the web app; `next.config` `headers()`/`redirects()` don't apply, so security headers go in host config (`vercel.json`) when Phase 0 task 8 runs; `next start` is not used. `NEXT_PUBLIC_*` values are referenced literally (typed in `apps/web/env.d.ts`) so Next inlines them, and are read lazily so the export builds without config.
+- **Consequences:** no middleware, route handlers, Server Actions, or image optimizer in the web app; `next.config` `headers()`/`redirects()` don't apply, so security headers go in host config (`vercel.json`; since D-141, `firebase.json` → `hosting.headers`) when Phase 0 task 8 runs; `next start` is not used. `NEXT_PUBLIC_*` values are referenced literally (typed in `apps/web/env.d.ts`) so Next inlines them, and are read lazily so the export builds without config.
 
 ### D-043 — App Check web provider: reCAPTCHA Enterprise (2026-10-18; revisit at project creation)
 - **Decision:** the web client uses Firebase's built-in `ReCaptchaEnterpriseProvider`, created only when not using the emulators (D-039). A cloud build without `NEXT_PUBLIC_APP_CHECK_SITE_KEY` fails closed (the client refuses to initialize). Server-side enforcement (`enforceAppCheck` on callables) is part of the Phase 1 task 4 wrapper.
@@ -1480,7 +1481,7 @@ The owner's answers to the photos design note, in one message replacing the earl
   - **Upload retries:** the Storage SDK retries a failing upload for up to 10 minutes by default. The client caps it at 30 seconds, so a bad connection gets "didn't upload, try again" quickly.
   - **Local development and E2E:** a new public variable `NEXT_PUBLIC_EMULATOR_STORAGE_PORT` (default 9199, the dev emulators), and the E2E runner now starts the Storage emulator too.
   - **Hosting (ENVIRONMENT_SETUP §6):**
-    - **Today:** there is no Content-Security-Policy yet (`vercel.json` doesn't exist; Phase 0 task 8 / Phase 10), so nothing blocks the images now.
+    - **Today:** there is no Content-Security-Policy yet (`vercel.json` doesn't exist; Phase 0 task 8 / Phase 10), so nothing blocks the images now. (Since D-141 the host is Firebase Hosting; its baseline CSP sets only `frame-ancestors`, `base-uri` and `object-src`, so it still blocks no image.)
     - **When it is added:** `img-src` must allow `https://firebasestorage.googleapis.com` (photos and thumbnails) and `blob:` (the Add item preview). `connect-src` must allow `https://firebasestorage.googleapis.com` (the uploads), next to the existing Firebase endpoints.
     - **No camera permission is needed:** the file picker doesn't use `getUserMedia`, so a `Permissions-Policy` of `camera=()` is fine.
 - **7b tests:**
@@ -2294,6 +2295,22 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
 - **Tests:** unit and component tests for the tabs, the counts, select mode (managers only, all lines in one call, a stale selection), On order's rows and "⋯" (managers only), Closed (no notes), the sheets (Mark as ordered: the date required and the range, the prefills, `kind: 'item'`; Receive: the prefill, the default, the 20th, 0, the delivery gone; Don't order, Cancel order), the Update dialog's question (not preselected, Save off, not asked for a decrease or an item not on order, Yes and No, the 20th, the order gone), the card (who gets which action, the group), Archive off on order, History and Activity sentences, the error words, the tab indexes, and the read budgets; E2E journey 21 (report → follow up → order → partial delivery → complete delivery, then a date change and a cancel, Activity, deactivated) at 390 and 1280 px, light and dark.
 - **Mutation checks (19, all caught by the unit tests):** an employee given Mark as ordered (the card, an unreported item) or select mode (the page); "Is this the order arriving?" preselecting No, Save on with nothing chosen, or asked on a decrease; the 20th receipt off by one, or still offering No; an employee given Change arrival date and Cancel order (the card, the On order "⋯"); On order sorted the wrong way; the bell reading its own counts on Items → Restock; Archive on while on order; 0 accepted before anything arrived; the Update delivery without `expectedQuantity`; a delivery made correctable; a Restock word saying "request"; Activity showing a reason. The server's own refusals (an employee's `markOrdered`, cancelling an order, the 20th receipt) are slice 2's, unchanged and tested there.
 
+### D-141 — The web app moves from Vercel to Firebase Hosting (owner, 2026-11-01)
+- **Context:** the web app is a static export by design (D-010, D-042): no route handlers, Server Actions or middleware, and all server work (callables, schedulers, and later the Stripe webhook, ARCHITECTURE §7.4) runs in Cloud Functions. The host only serves files. Vercel's free plan forbids commercial use, so a paying product needs Pro (US$20 a month per member) to serve static files.
+- **Decision (owner):** serve `apps/web/out` from **Firebase Hosting** in each environment's own project (staging, prod; dev optional). **Replaces Vercel** in D-003 (the rule stands: the web host holds no privileged credential), D-019 (GitHub environments carry the web build's public config), D-042 (headers in `firebase.json`, not `vercel.json`) and Phase 0 task 8.
+- **Why:** no seat fee, and the no-cost allowance (10 GB stored, 360 MB a day) covers the expected traffic, since phone users load the Capacitor bundle; one project per environment for data, functions and web (one console, one bill, one IAM); Hosting serves Firebase Auth's `/__/auth/*` pages on the app's own domain, so `authDomain` can match the production domain (SECURITY §8); preview channels replace Vercel's PR previews.
+- **Alternatives:** Vercel Pro (works with no code change; costs more for what it does here); Cloudflare Pages (free, but another vendor and account).
+- **Built:**
+  - `firebase.json` → `hosting`: the export as the public folder, `trailingSlash: true`; baseline security headers on every response (HSTS, nosniff, referrer policy, permissions policy, `X-Frame-Options: SAMEORIGIN`, a CSP of `frame-ancestors 'self'; base-uri 'self'; object-src 'none'`); pages `no-cache`, `/_next/static/**` immutable for a year. The full CSP stays in Phase 10 (ENVIRONMENT_SETUP §6 step 6, with D-094's photo needs). `frame-ancestors 'self'`, not `'none'`, so Auth's own iframe works when `authDomain` is the app's domain.
+  - **Predeploy check** `scripts/check-hosting-build.mjs` (logic in `scripts/lib/hosting-build.mjs`): a deploy never builds, so it refuses an export with no config for the target project, one that mentions any other project in `.firebaserc` (an emulator build from `apps/web/.env.local`, or staging's build going to prod), a demo target, or the App Check debug path (D-095, the same checks as `run-e2e.mjs`).
+  - **`.github/workflows/deploy-web.yml`:** a pull request → a preview channel `pr-<number>` on staging (7 days; none for forks); a push to `main` → staging's live site; a manual run → staging or production (production only from `main`, behind the `production` environment's reviewer). Workload Identity Federation, no keys; public values from environment variables; skipped until the repository variable `HOSTING_DEPLOYS` is `true`.
+  - `pnpm dev:emulators` now runs with `--only auth,firestore,functions,storage,eventarc,tasks`, so the new `hosting` block does not start a Hosting emulator on port 5000 (macOS AirPlay).
+  - `firebase.test.json` carries the same `hosting` block, since it must stay the deploy config plus the probe codebase (D-032, `probe-exclusion.test.ts`); the test emulator runs use `--only`, so it starts nothing.
+  - Tests: `tests/integration/hosting-build.test.ts` (the check's rules, the export reader, and the `firebase.json` hosting block).
+- **Verified (2026-11-01, sandbox):** an export built with `pilotbin-staging` values passes the check for staging and is refused for `pilotbin-prod` and `demo-pilotbin`. Served by the Hosting emulator: every header above on `/`, `/login` → 301 `/login/`, `/_next/static/**` immutable, an unknown path 404, and `/c/items/?company=…` 200.
+- **Not verified:** the emulator suite and E2E journeys in this sandbox (the Firestore emulator JAR could not be downloaded; to run on CI or locally), a real deploy, a preview channel with App Check and Auth, the custom domains, the Workload Identity setup, a run of `deploy-web.yml`. The owner's setup steps are ENVIRONMENT_SETUP §6.
+- **Unchanged:** ENVIRONMENT_SETUP §7's planned `deploy-staging.yml` for rules, indexes and functions; production still deploys only from `main` through CI after checks.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2305,7 +2322,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 | Firestore location | Immutable | D-011 / U-001 |
 | Rules + multi-doc consistency | Rules can't enforce cross-document invariants well | D-002 (server write path) |
 | Cloud Functions in a pnpm workspace | Deploy friction | D-001 bundling |
-| Vercel ↔ Firebase region latency | Vercel serves static UI; data calls go browser → Firebase directly | Not on the critical path |
+| Web host ↔ Firebase region latency | The host serves static UI (Firebase Hosting's CDN since D-141, Vercel before); data calls go browser → Firebase directly | Not on the critical path |
 
 ---
 
@@ -2343,6 +2360,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-01 — D-141 added; D-003, D-019 and D-042 amended:** the web app moves from Vercel to Firebase Hosting (hosting config and headers, predeploy build check, `deploy-web.yml` off until the cloud setup).
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.
 - **2026-10-29 — D-126 added:** Restock slice 3, the report screens (web only).
