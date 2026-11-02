@@ -2358,6 +2358,13 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
 - **Not verified:** the emulator suite and E2E journeys in this sandbox (the Firestore emulator JAR could not be downloaded; to run on CI or locally), a real deploy, a preview channel with App Check and Auth, the custom domains, the Workload Identity setup, a run of `deploy-web.yml`. The owner's setup steps are ENVIRONMENT_SETUP §6.
 - **Unchanged:** ENVIRONMENT_SETUP §7's planned `deploy-staging.yml` for rules, indexes and functions; production still deploys only from `main` through CI after checks.
 
+### D-145 — Functions deploys: `functions/.npmrc` with `legacy-peer-deps` (owner, 2026-11-02)
+- **Context:** the first functions deploy to `pilotbin-prod` failed in Cloud Build: `npm error Cannot read properties of null (reading 'edgesOut')`. Cloud Build runs `npm install` on `functions/package.json`, with no lockfile (D-001), so peer dependencies are resolved against today's registry. npm 10 crashes resolving vitest 5's optional peer dependencies (`@vitest/browser-*` and others), even with `--omit=dev`. Reproduced in the sandbox with npm 10.9.9: the crash needs only `vitest` in devDependencies; without it, or with `legacy-peer-deps`, the install succeeds. `pilotbin-dev` deployed before, so a peer published since then is the likely trigger; it hits every project's next deploy, not only production.
+- **Decision:** `functions/.npmrc` sets `legacy-peer-deps=true`, and the deploy ignore list `**/.*` becomes `**/.!(npmrc)` (in `firebase.json` and `firebase.test.json`), so `.npmrc` is uploaded and every other dotfile (the emulators' `.secret.local`, any `.env`) still is not. `firebase-admin` and `firebase-functions` are listed explicitly, so skipping automatic peer installs changes nothing at run time. pnpm ignores the file.
+- **Tests:** `probe-exclusion.test.ts` now expects exactly `.npmrc`, `lib/index.js` and `package.json` to deploy, checks the setting, and its ignore helper handles `!(name)` as minimatch does (checked against firebase-tools' own matcher: `.npmrc` kept; `.secret.local`, `.env*`, `.npmrc.bak` ignored).
+- **Verified (sandbox):** firebase-tools' own file walk with the new list collects `.npmrc`, `lib/index.js`, `package.json`; `npm install` of the deployed `package.json` with the `.npmrc` succeeds and loads `firebase-functions` and `firebase-admin`. **Not verified:** a Cloud Build run (the owner's next deploy).
+- **Alternatives:** moving the functions' dev dependencies out of `functions/package.json` (larger change to the workspace layout); deploying a generated `package.json` without devDependencies (changes D-032's checked file set more).
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2407,6 +2414,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-02 — D-145 added:** functions deploys ship `functions/.npmrc` (`legacy-peer-deps`), fixing Cloud Build's npm `edgesOut` crash on the first `pilotbin-prod` deploy.
 - **2026-11-01 — D-141 added; D-003, D-019 and D-042 amended:** the web app moves from Vercel to Firebase Hosting (hosting config and headers, predeploy build check, `deploy-web.yml` off until the cloud setup).
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).
 - **2026-10-29 — D-122 and D-124 committed:** the item page's top card; teal add buttons and Items header icon; the Stock counts as one compact row.

@@ -51,7 +51,7 @@
         "vitest.config.mts",
         "**/*.map",
         "**/*.log",
-        "**/.*"
+        "**/.!(npmrc)"
       ],
       "predeploy": ["pnpm --dir \"$PROJECT_DIR\" build:functions"]
     }

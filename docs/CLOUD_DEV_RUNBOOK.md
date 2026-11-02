@@ -55,7 +55,8 @@ pnpm exec firebase deploy --project dev --only functions
 ```
 
 What it changes:
-- **Build:** the predeploy hook runs `pnpm build:functions` (tsup). It uploads only `functions/package.json` and `functions/lib/index.js`; the test probe cannot be included (D-032; `probe-exclusion.test.ts`).
+- **Build:** the predeploy hook runs `pnpm build:functions` (tsup). It uploads only `functions/package.json`, `functions/.npmrc` (D-145) and `functions/lib/index.js`; the test probe cannot be included (D-032; `probe-exclusion.test.ts`).
+- **If Cloud Build fails with `Cannot read properties of null (reading 'edgesOut')`:** `functions/.npmrc` is missing from the upload (D-145).
 - **Creates three HTTPS callable functions,** 2nd gen, Node.js 22, in **`northamerica-northeast2`**: `ping`, `ensureProfile`, `createCompany`. Each becomes a Cloud Run service. Callables are publicly invokable at the IAM level; access is enforced in code (auth, App Check, input, membership).
 - **Cloud Build** runs `npm install` on `functions/package.json` (`firebase-admin` 14.5.0, `firebase-functions` 7.4.0, exact pins; their own dependencies resolve at build time, since there is no lockfile in `functions/`). `gcp-build` is empty, so nothing else is built. Images go to Artifact Registry in the same region.
 - **APIs:** the first deploy enables Cloud Functions, Cloud Build, Artifact Registry, Cloud Run, Eventarc and Pub/Sub if they are off, and asks for an **Artifact Registry cleanup policy**: answer with a number of days (e.g. 1), or set one later with `pnpm exec firebase functions:artifacts:setpolicy --project dev`.

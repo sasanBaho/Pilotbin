@@ -47,10 +47,13 @@ function ignored(path: string, patterns: string[]): boolean {
   const base = segments.at(-1) ?? '';
   return patterns.some((pattern) => {
     if (pattern.startsWith('**/')) {
+      // `!(name)` is minimatch's extglob "anything but name" (D-145: `**/.!(npmrc)`).
+      const glob = (part: string) => part.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
       const rest = pattern
         .slice(3)
-        .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-        .replace(/\*/g, '.*');
+        .split(/!\(([^)]*)\)/)
+        .map((part, i) => (i % 2 === 1 ? `(?!${glob(part)}$).*` : glob(part)))
+        .join('');
       return segments.some((segment) => new RegExp(`^${rest}$`).test(segment)) || base === rest;
     }
     return segments[0] === pattern;
@@ -81,14 +84,26 @@ describe('test probe exclusion (D-032)', () => {
     });
   });
 
-  it('the deployable functions/ files are exactly package.json and the production bundle', () => {
+  it('the deployable functions/ files are exactly package.json, its .npmrc and the production bundle', () => {
     const [functions] = deployConfig.functions;
     const root = join(REPO_ROOT, 'functions');
     const deployable = filesUnder(root)
       .map((path) => relative(root, path))
       .filter((path) => !ignored(path, functions?.ignore ?? []))
       .sort();
-    expect(deployable).toEqual(['lib/index.js', 'package.json']);
+    // .npmrc lets Cloud Build's npm install the runtime dependencies (D-145); every other dotfile,
+    // such as the emulators' .secret.local, stays out.
+    expect(deployable).toEqual(['.npmrc', 'lib/index.js', 'package.json']);
+    expect(readFileSync(join(root, '.npmrc'), 'utf8')).toMatch(/^legacy-peer-deps=true$/m);
+  });
+
+  it('the ignore helper reads `!(name)` as minimatch does', () => {
+    const patterns = ['**/.!(npmrc)'];
+    expect(ignored('.npmrc', patterns)).toBe(false);
+    for (const path of ['.secret.local', '.env', '.env.pilotbin-prod', '.npmrc.bak', 'a/.git']) {
+      expect(ignored(path, patterns), path).toBe(true);
+    }
+    expect(ignored('package.json', patterns)).toBe(false);
   });
 
   it('the production bundle contains no probe code', () => {
