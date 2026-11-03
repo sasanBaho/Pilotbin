@@ -11,19 +11,22 @@ export function Switch({
   checked,
   disabled,
   onChange,
+  placement = 'start',
 }: {
   label: string;
   description?: string;
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
+  /** Where the track sits: before the words, or at the row's end (settings rows, D-158). */
+  placement?: 'start' | 'end';
 }) {
   const id = useId();
   const labelId = `${id}-label`;
   const descriptionId = `${id}-description`;
   return (
     <label
-      className={`group flex min-h-12 items-start gap-3 ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+      className={`group flex min-h-12 items-start gap-3 ${placement === 'end' ? 'flex-row-reverse justify-between sm:items-center sm:gap-5' : ''} ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
     >
       <input
         type="checkbox"
@@ -43,8 +46,11 @@ export function Switch({
       >
         <span className="ml-0.5 size-5 rounded-full bg-control-border group-has-checked:translate-x-5 group-has-checked:bg-on-primary group-has-disabled:bg-disabled-fg" />
       </span>
-      <span className="flex flex-col">
-        <span id={labelId} className="font-semibold text-fg">
+      <span className={`flex flex-col ${placement === 'end' ? 'min-w-0 flex-1 gap-0.5' : ''}`}>
+        <span
+          id={labelId}
+          className={placement === 'end' ? 'font-bold text-fg' : 'font-semibold text-fg'}
+        >
           {label}
         </span>
         {description ? (

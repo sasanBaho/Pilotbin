@@ -7,6 +7,9 @@ export const SETTINGS_MESSAGES = {
   readOnly: readOnlyText('trial', 'settings'),
   unchanged: 'No changes to save.',
   saved: 'Saved.',
+  /** A card's bar (D-158). */
+  unsaved: 'Unsaved changes',
+  allSaved: 'All saved',
   conflict: 'Another manager changed this while you were editing.',
   loadFailed: "We couldn't load the settings. Check your connection and reload the page.",
 } as const;

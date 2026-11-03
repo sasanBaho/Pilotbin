@@ -133,27 +133,37 @@ describe('who sees the settings', () => {
     expect(state.hookCalls).toBe(0);
   });
 
-  it('a manager sees the three sections with the live values (D-070)', async () => {
+  it('a manager sees the four cards with the live values (D-070, D-158)', async () => {
     const { container } = renderView();
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby'))).toEqual([
-      'profile-heading',
-      // The currency (D-136), right under the profile.
-      'currency-heading',
+      // The profile and the currency (D-136).
+      'company-heading',
+      // The below-zero switch and the follow-up limits.
       'stock-heading',
-      'follow-up-heading',
       // What employees can do (D-135).
       'employees-heading',
       // Deactivate the company (D-120), last.
       'settings-lifecycle',
     ]);
+    // Jump links to each card (D-158).
+    expect(
+      within(screen.getByRole('navigation', { name: 'Settings sections' }))
+        .getAllByRole('link')
+        .map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['Company', '#settings-company'],
+      ['Stock and follow-ups', '#settings-stock'],
+      ['Employees', '#settings-employees'],
+      ['Company status', '#settings-status'],
+    ]);
     expect(valueOf(screen.getByLabelText('Company name'))).toBe('Acme Signs');
     expect(valueOf(screen.getByLabelText('Time zone'))).toBe('America/Toronto');
     // Nothing stored: US dollar.
-    expect(valueOf(within(section('Currency')).getByRole('combobox'))).toBe('USD');
+    expect(valueOf(screen.getByRole('combobox', { name: 'Currency' }))).toBe('USD');
     // Removed in D-070: no units, phone or address on the page.
     expect(screen.queryByRole('region', { name: 'Units' })).toBeNull();
     expect(screen.queryByLabelText(/Unit|Phone|Address|City|Country/)).toBeNull();
-    expect(valueOf(screen.getByLabelText('Wait before allowing a follow-up (days)'))).toBe('1');
+    expect(valueOf(screen.getByLabelText('Wait before the first follow-up'))).toBe('1');
     expect(valueOf(screen.getByLabelText('Days between follow-ups'))).toBe('1');
     expect(isChecked(screen.getByRole('switch', { name: 'Allow stock to go below zero' }))).toBe(
       false,
@@ -177,7 +187,7 @@ describe('Currency (D-136)', () => {
   it('the ten by name, the line under it, and Save sends the code only', async () => {
     state.api.updateCompanySettings.mockResolvedValue({ version: 4, changed: true });
     renderView();
-    const select = within(section('Currency')).getByRole('combobox');
+    const select = screen.getByRole('combobox', { name: 'Currency' });
     const options = within(select)
       .getAllByRole('option')
       .map((o) => o.textContent);
@@ -189,7 +199,7 @@ describe('Currency (D-136)', () => {
     );
     fireEvent.change(select, { target: { value: 'CAD' } });
     await act(async () => {
-      fireEvent.click(saveIn('Currency'));
+      fireEvent.click(saveIn('Company'));
       await Promise.resolve();
     });
     expect(state.api.updateCompanySettings).toHaveBeenCalledWith(C, 3, { currency: 'CAD' });
@@ -200,9 +210,11 @@ describe('Currency (D-136)', () => {
     const doc = company(3);
     state.company = ready({ ...doc, settings: { ...doc.settings, currency: 'EUR' } });
     renderView();
-    expect(valueOf(within(section('Currency')).getByRole('combobox'))).toBe('EUR');
+    const select = screen.getByRole('combobox', { name: 'Currency' });
+    expect(valueOf(select)).toBe('EUR');
+    fireEvent.change(select, { target: { value: 'EUR' } });
     await act(async () => {
-      fireEvent.click(saveIn('Currency'));
+      fireEvent.click(saveIn('Company'));
       await Promise.resolve();
     });
     expect(state.api.updateCompanySettings).not.toHaveBeenCalled();
@@ -217,7 +229,7 @@ describe('read-only company', () => {
     for (const field of [
       ...screen.getAllByRole('textbox'),
       ...screen.getAllByRole('combobox'),
-      within(section('Stock')).getByRole('switch'),
+      within(section('Stock and follow-ups')).getByRole('switch'),
     ]) {
       expect(isDisabled(field)).toBe(true);
     }
@@ -228,7 +240,9 @@ describe('read-only company', () => {
         button.textContent !== 'Deactivate company',
       );
     }
-    fireEvent.submit(within(section('Stock')).getByRole('switch').closest('form') as HTMLElement);
+    fireEvent.submit(
+      within(section('Stock and follow-ups')).getByRole('switch').closest('form') as HTMLElement,
+    );
     expect(state.api.updateCompanySettings).not.toHaveBeenCalled();
     await expectNoAxeViolations(container);
   });
@@ -237,12 +251,16 @@ describe('read-only company', () => {
 describe('turning read-only while editing', () => {
   it('an edit made before the company turned read-only is never sent', () => {
     const { rerender } = render(tree('manager', entitlement('full')));
-    fireEvent.click(within(section('Stock')).getByRole('switch'));
-    expect(isChecked(within(section('Stock')).getByRole('switch'))).toBe(true);
+    fireEvent.click(within(section('Stock and follow-ups')).getByRole('switch'));
+    expect(isChecked(within(section('Stock and follow-ups')).getByRole('switch'))).toBe(true);
     rerender(tree('manager', entitlement('read_only')));
-    expect(within(section('Stock')).queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(
+      within(section('Stock and follow-ups')).queryByRole('button', { name: 'Save' }),
+    ).toBeNull();
     // Submitting anyway (e.g. Enter in a field) sends nothing.
-    fireEvent.submit(within(section('Stock')).getByRole('switch').closest('form') as HTMLElement);
+    fireEvent.submit(
+      within(section('Stock and follow-ups')).getByRole('switch').closest('form') as HTMLElement,
+    );
     expect(state.api.updateCompanySettings).not.toHaveBeenCalled();
   });
 });
@@ -252,11 +270,9 @@ describe('saving and versions', () => {
     state.api.updateCompany.mockResolvedValue({ version: 4, changed: true });
     const { live } = renderView();
     fireEvent.change(screen.getByLabelText('Company name'), { target: { value: 'Acme Ltd' } });
-    fireEvent.click(saveIn('Company profile'));
+    fireEvent.click(saveIn('Company'));
     await waitFor(() => {
-      expect(within(section('Company profile')).getByRole('status').textContent).toContain(
-        'Saved.',
-      );
+      expect(within(section('Company')).getByRole('status').textContent).toContain('Saved.');
     });
     expect(state.api.updateCompany).toHaveBeenCalledExactlyOnceWith(C, 3, { name: 'Acme Ltd' });
     // The saved values stay until the live document catches up, then the section follows it.
@@ -264,6 +280,30 @@ describe('saving and versions', () => {
     live(company(4, { name: 'Acme Ltd' }));
     live(company(5, { name: 'Acme Renamed Elsewhere' }));
     expect(valueOf(screen.getByLabelText('Company name'))).toBe('Acme Renamed Elsewhere');
+  });
+
+  it('one Save on a card saves each edited part with its own callable; Undo drops edits (D-158)', async () => {
+    state.api.updateCompany.mockResolvedValue({ version: 4, changed: true });
+    state.api.updateCompanySettings.mockResolvedValue({ version: 5, changed: true });
+    renderView();
+    fireEvent.change(screen.getByLabelText('Company name'), { target: { value: 'Acme Ltd' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Currency' }), {
+      target: { value: 'CAD' },
+    });
+    fireEvent.click(saveIn('Company'));
+    await waitFor(() => {
+      expect(within(section('Company')).getByRole('status').textContent).toBe('Saved.');
+    });
+    expect(state.api.updateCompany).toHaveBeenCalledExactlyOnceWith(C, 3, { name: 'Acme Ltd' });
+    expect(state.api.updateCompanySettings).toHaveBeenCalledExactlyOnceWith(C, 3, {
+      currency: 'CAD',
+    });
+
+    // Undo puts the live values back and turns Save off again.
+    fireEvent.change(screen.getByLabelText('Days between follow-ups'), { target: { value: '3' } });
+    fireEvent.click(within(section('Stock and follow-ups')).getByRole('button', { name: 'Undo' }));
+    expect(valueOf(screen.getByLabelText('Days between follow-ups'))).toBe('1');
+    expect(isDisabled(saveIn('Stock and follow-ups'))).toBe(true);
   });
 
   it('an untouched section follows the live document; an edited one keeps its edits', () => {
@@ -280,7 +320,7 @@ describe('saving and versions', () => {
     );
     expect(valueOf(screen.getByLabelText('Company name'))).toBe('Other Name');
     expect(valueOf(screen.getByLabelText('Days between follow-ups'))).toBe('3');
-    expect(valueOf(screen.getByLabelText('Wait before allowing a follow-up (days)'))).toBe('1');
+    expect(valueOf(screen.getByLabelText('Wait before the first follow-up'))).toBe('1');
   });
 
   it('an edited section sends its base version even after the live version moved', async () => {
@@ -288,11 +328,13 @@ describe('saving and versions', () => {
     state.api.readCompanyFromServer.mockResolvedValue(company(4, { name: 'Elsewhere' }));
     state.api.updateCompanySettings.mockResolvedValueOnce({ version: 5, changed: true });
     const { live } = renderView();
-    fireEvent.click(within(section('Stock')).getByRole('switch'));
+    fireEvent.click(within(section('Stock and follow-ups')).getByRole('switch'));
     live(company(4, { name: 'Elsewhere' }));
-    fireEvent.click(saveIn('Stock'));
+    fireEvent.click(saveIn('Stock and follow-ups'));
     await waitFor(() => {
-      expect(within(section('Stock')).getByRole('status').textContent).toContain('Saved.');
+      expect(within(section('Stock and follow-ups')).getByRole('status').textContent).toContain(
+        'Saved.',
+      );
     });
     // Base version 3 first; the server's stock is unchanged, so one silent retry with 4.
     expect(state.api.updateCompanySettings.mock.calls).toEqual([
@@ -307,7 +349,7 @@ describe('saving and versions', () => {
     state.api.readCompanyFromServer.mockResolvedValue(company(4, { name: 'Their Name' }));
     const { live } = renderView();
     fireEvent.change(screen.getByLabelText('Company name'), { target: { value: 'My Name' } });
-    fireEvent.click(saveIn('Company profile'));
+    fireEvent.click(saveIn('Company'));
     const heading = await screen.findByRole('heading', {
       name: 'Another manager changed this while you were editing.',
     });
@@ -315,7 +357,7 @@ describe('saving and versions', () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(heading);
     });
-    const profile = section('Company profile');
+    const profile = section('Company');
     expect(within(profile).getByText('Name: Their Name')).toBeTruthy();
     expect(within(profile).getByText('Name: My Name')).toBeTruthy();
     expect(isDisabled(screen.getByLabelText('Company name'))).toBe(true);
@@ -337,7 +379,7 @@ describe('saving and versions', () => {
     state.api.readCompanyFromServer.mockResolvedValue(company(4, { name: 'Their Name' }));
     const { live } = renderView();
     fireEvent.change(screen.getByLabelText('Company name'), { target: { value: 'My Name' } });
-    fireEvent.click(saveIn('Company profile'));
+    fireEvent.click(saveIn('Company'));
     await screen.findByRole('button', { name: 'Use their version' });
     live(company(4, { name: 'Their Name' }));
     fireEvent.click(screen.getByRole('button', { name: 'Use their version' }));
@@ -346,11 +388,21 @@ describe('saving and versions', () => {
     expect(state.api.updateCompany).toHaveBeenCalledOnce();
   });
 
-  it('saving without changes says so and calls nothing', async () => {
+  it('Save is off until something is edited; an edit put back says there is nothing to save', async () => {
     renderView();
-    fireEvent.click(saveIn('Follow-up timing'));
+    expect(isDisabled(saveIn('Stock and follow-ups'))).toBe(true);
+    expect(within(section('Stock and follow-ups')).getByRole('status').textContent).toBe(
+      'All saved',
+    );
+    const toggle = screen.getByRole('switch', { name: 'Allow stock to go below zero' });
+    fireEvent.click(toggle);
+    expect(within(section('Stock and follow-ups')).getByRole('status').textContent).toBe(
+      'Unsaved changes',
+    );
+    fireEvent.click(toggle);
+    fireEvent.click(saveIn('Stock and follow-ups'));
     await waitFor(() => {
-      expect(within(section('Follow-up timing')).getByRole('status').textContent).toContain(
+      expect(within(section('Stock and follow-ups')).getByRole('status').textContent).toContain(
         'No changes to save.',
       );
     });
@@ -365,13 +417,15 @@ describe('saving and versions', () => {
       }),
     );
     renderView();
-    fireEvent.click(within(section('Stock')).getByRole('switch'));
-    const form = within(section('Stock')).getByRole('switch').closest('form') as HTMLElement;
+    fireEvent.click(within(section('Stock and follow-ups')).getByRole('switch'));
+    const form = within(section('Stock and follow-ups'))
+      .getByRole('switch')
+      .closest('form') as HTMLElement;
     fireEvent.submit(form);
     fireEvent.submit(form);
-    expect(isDisabled(within(section('Stock')).getByRole('button', { name: 'Saving…' }))).toBe(
-      true,
-    );
+    expect(
+      isDisabled(within(section('Stock and follow-ups')).getByRole('button', { name: 'Saving…' })),
+    ).toBe(true);
     await act(async () => {
       finish({ version: 4, changed: true });
       await Promise.resolve();
@@ -387,9 +441,9 @@ describe('saving and versions', () => {
   ])('%s: a message (never the code), focused', async (code, message, refreshes) => {
     state.api.updateCompanySettings.mockRejectedValue(new Error(`${code} [400]`));
     renderView();
-    fireEvent.click(within(section('Stock')).getByRole('switch'));
-    fireEvent.click(saveIn('Stock'));
-    const alert = await within(section('Stock')).findByRole('alert');
+    fireEvent.click(within(section('Stock and follow-ups')).getByRole('switch'));
+    fireEvent.click(saveIn('Stock and follow-ups'));
+    const alert = await within(section('Stock and follow-ups')).findByRole('alert');
     expect(alert.textContent).toContain(message);
     expect(alert.textContent).not.toContain(code);
     // Focus moves in an effect after the render that made it appear.
@@ -408,7 +462,7 @@ describe('stock and follow-up timing', () => {
     const toggle = screen.getByRole('switch', { name: 'Allow stock to go below zero' });
     fireEvent.click(toggle);
     expect(isChecked(toggle)).toBe(true);
-    fireEvent.click(saveIn('Stock'));
+    fireEvent.click(saveIn('Stock and follow-ups'));
     await waitFor(() => {
       expect(state.api.updateCompanySettings).toHaveBeenCalledExactlyOnceWith(C, 3, {
         allowNegativeStock: true,
@@ -419,15 +473,15 @@ describe('stock and follow-up timing', () => {
   it('an out-of-range number is refused with its range; a valid one is sent', async () => {
     state.api.updateCompanySettings.mockResolvedValue({ version: 4, changed: true });
     renderView();
-    const first = screen.getByLabelText('Wait before allowing a follow-up (days)');
+    const first = screen.getByLabelText('Wait before the first follow-up');
     expect(descriptionOf(first)).toMatch(/1 to 30 days\./);
     fireEvent.change(first, { target: { value: '31' } });
-    fireEvent.click(saveIn('Follow-up timing'));
+    fireEvent.click(saveIn('Stock and follow-ups'));
     expect(descriptionOf(first)).toMatch(/Enter a whole number from 1 to 30\./);
     expect(document.activeElement).toBe(first);
     expect(state.api.updateCompanySettings).not.toHaveBeenCalled();
     fireEvent.change(first, { target: { value: '2' } });
-    fireEvent.click(saveIn('Follow-up timing'));
+    fireEvent.click(saveIn('Stock and follow-ups'));
     await waitFor(() => {
       expect(state.api.updateCompanySettings).toHaveBeenCalledExactlyOnceWith(C, 3, {
         followUp: { minDaysBeforeFirst: 2, minDaysBetween: 1, maxPerRequest: 5 },
@@ -439,10 +493,10 @@ describe('stock and follow-up timing', () => {
     renderView();
     const between = screen.getByLabelText('Days between follow-ups');
     fireEvent.change(between, { target: { value: '0' } });
-    fireEvent.blur(between, { relatedTarget: saveIn('Follow-up timing') });
+    fireEvent.blur(between, { relatedTarget: saveIn('Stock and follow-ups') });
     expect(between.getAttribute('aria-invalid')).toBeNull();
     fireEvent.blur(between, {
-      relatedTarget: screen.getByLabelText('Wait before allowing a follow-up (days)'),
+      relatedTarget: screen.getByLabelText('Wait before the first follow-up'),
     });
     expect(between.getAttribute('aria-invalid')).toBe('true');
   });
@@ -464,7 +518,7 @@ describe('nothing sensitive is logged', () => {
     state.api.readCompanyFromServer.mockResolvedValue(company(4, { name: 'Their Name' }));
     renderView();
     fireEvent.change(screen.getByLabelText('Company name'), { target: { value: 'My Name' } });
-    fireEvent.click(saveIn('Company profile'));
+    fireEvent.click(saveIn('Company'));
     await screen.findByRole('button', { name: 'Save mine anyway' });
     for (const spy of consoleSpies) expect(spy).not.toHaveBeenCalled();
   });
@@ -489,7 +543,7 @@ describe('deactivating the company (D-120)', () => {
 
   it('a plain confirm dialog naming the company; confirmed: the callable, then a re-read', async () => {
     const { container } = renderView();
-    const section = screen.getByRole('region', { name: 'Deactivate the company' });
+    const section = screen.getByRole('region', { name: 'Company status' });
     fireEvent.click(within(section).getByRole('button', { name: 'Deactivate company' }));
     const dialog = screen.getByRole('dialog', { name: 'Deactivate Acme Signs?' });
     expect(dialog.textContent).toContain(
@@ -515,7 +569,7 @@ describe('deactivating the company (D-120)', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       'This company is deactivated, so changes are turned off. You can still view the settings.',
     );
-    expect(screen.getByRole('region', { name: 'Deactivated' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Company status' })).toBeTruthy();
     // Reactivated after its trial ended: read-only for the trial now.
     rerender(tree('manager', entitlement('read_only')));
     expect(screen.getByRole('alert').textContent).toBe(

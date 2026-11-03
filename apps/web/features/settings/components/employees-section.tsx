@@ -7,10 +7,13 @@ import {
   type EmployeeSwitches,
 } from '@pilotbin/shared';
 
+import { Check, Lock } from 'lucide-react';
+
+import { Icon } from '../../../components/ui/icons';
 import { Switch } from '../../../components/ui/switch';
 import { updateCompanySettings } from '../api/settings-client';
 import { employeesChanges, type Versioned } from '../settings-model';
-import { SectionFrame, useSection } from './section';
+import { CardFrame, Part, useSection } from './section';
 
 /**
  * Settings → "What employees can do" (D-135 §2, §8.1), managers only like the whole page: the
@@ -88,38 +91,54 @@ export function EmployeesSection({
   const levelsIdle = !draft.addItems && !draft.editItems;
 
   return (
-    <SectionFrame
+    <CardFrame
       id="employees"
       title="What employees can do"
       description="These apply to every employee in this company. Managers can always do all of it."
       canWrite={canWrite}
-      controller={section}
-      describe={describeEmployees}
-      onSubmit={() => void section.save(draft)}
+      parts={[{ controller: section, submit: () => void section.save(draft) }]}
     >
-      <div className="flex flex-col gap-4">
-        {ALL_EMPLOYEE_SWITCH_KEYS.map((key) => {
-          const text = EMPLOYEE_SWITCH_TEXT[key];
-          const note = key === 'setStockLevels' && levelsIdle ? ` ${LEVELS_APPLY_NOTE}` : '';
-          return (
-            <Switch
-              key={key}
-              label={text.label}
-              description={`${text.description}${note}`}
-              checked={draft[key]}
-              disabled={!canWrite}
-              onChange={(checked) => {
-                section.edit((current) => ({ ...current, [key]: checked }));
-              }}
+      <Part
+        legend="What employees can do"
+        canWrite={canWrite}
+        controller={section}
+        describe={describeEmployees}
+        className="py-0 sm:py-0"
+      >
+        <div className="-mx-4.5 flex flex-col divide-y divide-border sm:-mx-6">
+          {ALL_EMPLOYEE_SWITCH_KEYS.map((key) => {
+            const text = EMPLOYEE_SWITCH_TEXT[key];
+            const note = key === 'setStockLevels' && levelsIdle ? ` ${LEVELS_APPLY_NOTE}` : '';
+            return (
+              <div key={key} className="px-4.5 py-2 sm:px-6">
+                <Switch
+                  label={text.label}
+                  description={`${text.description}${note}`}
+                  checked={draft[key]}
+                  disabled={!canWrite}
+                  placement="end"
+                  onChange={(checked) => {
+                    section.edit((current) => ({ ...current, [key]: checked }));
+                  }}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </Part>
+      {/* What no switch changes (D-158): a quiet panel under the switches. */}
+      <ul className="mx-4.5 mb-5 grid list-none gap-2.5 rounded-control bg-surface-sunken p-3.5 text-sm text-fg sm:mx-6 sm:grid-cols-2">
+        {EMPLOYEES_FIXED_LINES.map((line, index) => (
+          <li key={line} className="flex gap-2">
+            <Icon
+              icon={index === 0 ? Check : Lock}
+              className={`mt-0.5 size-4 flex-none ${index === 0 ? 'text-success-fg' : 'text-fg-muted'}`}
+              strokeWidth={2.4}
             />
-          );
-        })}
-      </div>
-      <ul className="flex list-none flex-col gap-1 p-0 text-sm text-fg-muted">
-        {EMPLOYEES_FIXED_LINES.map((line) => (
-          <li key={line}>{line}</li>
+            <span>{line}</span>
+          </li>
         ))}
       </ul>
-    </SectionFrame>
+    </CardFrame>
   );
 }

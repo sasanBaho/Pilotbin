@@ -155,9 +155,10 @@ describe.each(Object.entries(DEVICES))('journey 24 (unit cost, D-136) at %s', (n
 
     // 1. Settings: USD (nothing stored), the line under it; "See item costs" off, last.
     await manager.goto(at('settings'));
-    const currency = region(manager, 'Currency');
+    // The currency is in the Company card (D-158).
+    const currency = manager.getByRole('region', { name: 'Company', exact: true });
     await currency.waitFor();
-    expect(await currency.getByRole('combobox').inputValue()).toBe('USD');
+    expect(await currency.getByRole('combobox', { name: 'Currency' }).inputValue()).toBe('USD');
     await currency
       .getByText("Costs already entered keep their numbers; they aren't converted.")
       .waitFor();
@@ -191,9 +192,10 @@ describe.each(Object.entries(DEVICES))('journey 24 (unit cost, D-136) at %s', (n
 
     // 4. The currency to CAD: a relabel, never a conversion (the same 12.50, now CA$).
     await manager.goto(at('settings'));
-    await region(manager, 'Currency').getByRole('combobox').selectOption('CAD');
-    await tap(region(manager, 'Currency').getByRole('button', { name: 'Save' }));
-    await region(manager, 'Currency').getByText('Saved.').waitFor();
+    const company = manager.getByRole('region', { name: 'Company', exact: true });
+    await company.getByRole('combobox', { name: 'Currency' }).selectOption('CAD');
+    await tap(company.getByRole('button', { name: 'Save' }));
+    await company.getByText('Saved.').waitFor();
 
     // 5. "See item costs" on: the employee's open page shows it without a reload.
     await setSeeCosts(manager, true);

@@ -105,11 +105,11 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (activity) on %s', (name, vi
 
     // Rename, and allow negative stock.
     await openSection(manager, 'Settings');
-    const profile = manager.getByRole('region', { name: 'Company profile' });
+    const profile = manager.getByRole('region', { name: 'Company', exact: true });
     await profile.getByLabel('Company name').fill('Harbour Supply Co');
     await profile.getByRole('button', { name: 'Save' }).click();
     await profile.getByText('Saved.').waitFor();
-    const stock = manager.getByRole('region', { name: 'Stock' });
+    const stock = manager.getByRole('region', { name: 'Stock and follow-ups' });
     await stock.getByText('Allow stock to go below zero').click();
     await stock.getByRole('button', { name: 'Save' }).click();
     await stock.getByText('Saved.').waitFor();

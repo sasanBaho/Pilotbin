@@ -52,16 +52,18 @@ export function LifecycleSection({
 
   return (
     <section
+      id="settings-status"
       aria-labelledby="settings-lifecycle"
-      className="flex flex-col gap-3 rounded-card border border-border bg-surface p-5"
+      className="flex scroll-mt-6 flex-col gap-3 rounded-card border border-border bg-surface px-4.5 py-5 sm:px-6 sm:py-6"
     >
-      <h2 id="settings-lifecycle" className="text-xl font-bold text-fg">
-        {deactivated ? 'Deactivated' : 'Deactivate the company'}
+      {/* One heading in both states (D-158); the line says which. */}
+      <h2 id="settings-lifecycle" className="text-xl font-extrabold text-fg">
+        Company status
       </h2>
       <p className="text-fg-muted">
         {deactivated
-          ? 'Everyone can view it; nobody can make changes. Reactivate it to use it again.'
-          : 'Makes it read-only for everyone and takes it off the company list. Nothing is deleted; any manager can reactivate it.'}
+          ? `${name} is deactivated. Everyone can view it; nobody can make changes. Reactivate it to use it again.`
+          : `Deactivating makes ${name} read-only for everyone and takes it off the company list. Nothing is deleted; any manager can reactivate it.`}
       </p>
       {notice !== null ? (
         <FormAlert ref={noticeRef} tone={notice.tone}>
@@ -75,7 +77,7 @@ export function LifecycleSection({
       ) : (
         <Button
           variant="secondary"
-          className="sm:w-auto sm:self-start"
+          className="border-attention-tint-fg text-attention-tint-fg sm:w-auto sm:self-start"
           onClick={() => {
             setNotice(null);
             setConfirm({

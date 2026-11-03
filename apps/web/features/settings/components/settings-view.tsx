@@ -50,8 +50,8 @@ import {
 import { timeZoneLabel, timeZoneOptions } from '../time-zones';
 import { EmployeesSection } from './employees-section';
 import { LifecycleSection } from './lifecycle-section';
-import { SectionFrame, useSection } from './section';
-import { PageHeader } from '../../../components/ui/page-header';
+import { CardFrame, Part, useSection } from './section';
+import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { useReadOnlyText } from '../../company/entitlement-context';
 
 /**
@@ -65,15 +65,58 @@ import { useReadOnlyText } from '../../company/entitlement-context';
  */
 export function SettingsView() {
   const { companyId, role } = useActiveCompany();
+  const { name } = useCompanyHeader(companyId);
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <PageHeader section="settings" title="Settings" />
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+      <div className="flex min-w-0 flex-col gap-1">
+        <h1 className="text-3xl leading-tight font-extrabold tracking-tight text-fg sm:text-4xl">
+          Settings
+        </h1>
+        <p className="text-fg-muted">{settingsIntro(name)}</p>
+      </div>
       {role === 'manager' ? (
         <Settings companyId={companyId} />
       ) : (
         <FormAlert tone="info">{SETTINGS_MESSAGES.managersOnly}</FormAlert>
       )}
     </main>
+  );
+}
+
+/** "How North York Print Co. runs in Pilotbin", or without the name while it loads. */
+export const settingsIntro = (name: string | null) =>
+  name === null || name === ''
+    ? 'How your company runs in Pilotbin'
+    : `How ${name} runs in Pilotbin`;
+
+/** The cards, for the jump links (D-158). */
+const CARDS = [
+  { id: 'company', label: 'Company' },
+  { id: 'stock', label: 'Stock and follow-ups' },
+  { id: 'employees', label: 'Employees' },
+  { id: 'status', label: 'Company status' },
+] as const;
+
+/**
+ * Jump links to the cards (D-158): a scrolling row of pills on a phone, a column beside the cards
+ * from 1024 px that stays in view.
+ */
+function SettingsNav() {
+  return (
+    <nav aria-label="Settings sections" className="lg:sticky lg:top-6 lg:self-start">
+      <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-0">
+        {CARDS.map((card) => (
+          <li key={card.id} className="flex-none">
+            <a
+              href={`#settings-${card.id}`}
+              className="inline-flex min-h-11 items-center rounded-full border border-control-border bg-surface px-4 text-sm font-bold whitespace-nowrap text-fg hover:bg-surface-sunken lg:flex lg:border-transparent lg:bg-transparent lg:text-base lg:font-semibold lg:text-fg-muted lg:hover:bg-surface lg:hover:text-fg"
+            >
+              {card.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
@@ -108,20 +151,37 @@ function Settings({ companyId }: { companyId: CompanyId }) {
   const common = { companyId, canWrite, onEntitlementChange: refresh };
 
   return (
-    <>
-      {!canWrite ? <FormAlert tone="warning">{readOnly('settings')}</FormAlert> : null}
-      <ProfileSection {...common} live={live('profile')} readServer={readServer('profile')} />
-      <CurrencySection {...common} live={live('currency')} readServer={readServer('currency')} />
-      <StockSection {...common} live={live('stock')} readServer={readServer('stock')} />
-      <FollowUpSection {...common} live={live('followUp')} readServer={readServer('followUp')} />
-      <EmployeesSection {...common} live={live('employees')} readServer={readServer('employees')} />
-      <LifecycleSection
-        companyId={companyId}
-        name={values.profile.name}
-        deactivated={readOnlyReasonOf(entitlement) === 'deactivated'}
-        onChanged={refresh}
-      />
-    </>
+    <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-7">
+      <SettingsNav />
+      <div className="flex min-w-0 flex-col gap-5">
+        {!canWrite ? <FormAlert tone="warning">{readOnly('settings')}</FormAlert> : null}
+        <CompanyCard
+          {...common}
+          live={live('profile')}
+          readServer={readServer('profile')}
+          liveCurrency={live('currency')}
+          readCurrency={readServer('currency')}
+        />
+        <StockCard
+          {...common}
+          live={live('stock')}
+          readServer={readServer('stock')}
+          liveFollowUp={live('followUp')}
+          readFollowUp={readServer('followUp')}
+        />
+        <EmployeesSection
+          {...common}
+          live={live('employees')}
+          readServer={readServer('employees')}
+        />
+        <LifecycleSection
+          companyId={companyId}
+          name={values.profile.name}
+          deactivated={readOnlyReasonOf(entitlement) === 'deactivated'}
+          onChanged={refresh}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -166,19 +226,37 @@ function describeProfile(values: ProfileValues): string[] {
   return [`Name: ${values.name}`, `Time zone: ${timeZoneLabel(values.timezone)}`];
 }
 
-function ProfileSection({
+/**
+ * The Company card (D-158): the profile (name and time zone, updateCompany) and the currency
+ * (a setting, updateCompanySettings), each saved by its own callable with its own version; one
+ * Save saves whichever has edits.
+ */
+function CompanyCard({
   companyId,
   canWrite,
   live,
   readServer,
+  liveCurrency,
+  readCurrency,
   onEntitlementChange,
-}: SectionProps<ProfileValues>) {
+}: SectionProps<ProfileValues> & {
+  liveCurrency: Versioned<Currency>;
+  readCurrency: () => Promise<Versioned<Currency>>;
+}) {
   const section = useSection({
     live,
     toDraft: profileDraft,
     diff: profileChanges,
     send: (expectedVersion, changes) => updateCompany(companyId, expectedVersion, changes),
     readServer,
+    onEntitlementChange,
+  });
+  const currency = useSection({
+    live: liveCurrency,
+    toDraft: (value: Currency) => value,
+    diff: currencyChanges,
+    send: (expectedVersion, changes) => updateCompanySettings(companyId, expectedVersion, changes),
+    readServer: readCurrency,
     onEntitlementChange,
   });
   const [errors, setErrors] = useState<Partial<Record<ProfileField, string>>>({});
@@ -193,162 +271,112 @@ function ProfileSection({
     const result = parseProfile(draft);
     setErrors((current) => ({ ...current, [field]: result.ok ? undefined : result.errors[field] }));
   };
-  const text = (field: ProfileField, extra: { hint?: string; autoComplete?: string } = {}) => (
-    <TextField
-      label={PROFILE_LABELS[field]}
-      value={draft[field]}
-      error={errors[field]}
-      onChange={(event) => {
-        set(field, event.target.value);
-      }}
-      onBlur={(event) => {
-        if (focusMovedToButton(event)) return;
-        checkField(field);
-      }}
-      {...extra}
-    />
-  );
 
   return (
     <div ref={ref}>
-      <SectionFrame
-        id="profile"
-        title="Company profile"
+      <CardFrame
+        id="company"
+        title="Company"
+        description="Your name, the clock Pilotbin uses for dates, and your currency."
         canWrite={canWrite}
-        controller={section}
-        describe={describeProfile}
-        onSubmit={() => {
-          const result = parseProfile(draft);
-          if (!result.ok) {
-            setErrors(result.errors);
-            focusInvalid();
-            return;
-          }
+        onDiscard={() => {
           setErrors({});
-          void section.save(result.value);
         }}
+        parts={[
+          {
+            controller: section,
+            submit: () => {
+              const result = parseProfile(draft);
+              if (!result.ok) {
+                setErrors(result.errors);
+                focusInvalid();
+                return;
+              }
+              setErrors({});
+              void section.save(result.value);
+            },
+          },
+          { controller: currency, submit: () => void currency.save(currency.draft) },
+        ]}
       >
-        {text('name', { autoComplete: 'organization' })}
-        <SelectField
-          label={PROFILE_LABELS.timezone}
-          hint="Dates in Pilotbin, like trial and invite expiry, are shown in this zone."
-          value={draft.timezone}
-          error={errors.timezone}
-          onChange={(event) => {
-            set('timezone', event.target.value);
-          }}
+        <Part
+          legend="Company profile"
+          canWrite={canWrite}
+          controller={section}
+          describe={describeProfile}
+          className="pb-2 sm:pb-2"
         >
-          {zones.map((zone) => (
-            <option key={zone} value={zone}>
-              {timeZoneLabel(zone)}
-            </option>
-          ))}
-        </SelectField>
-      </SectionFrame>
+          <TextField
+            label={PROFILE_LABELS.name}
+            value={draft.name}
+            error={errors.name}
+            autoComplete="organization"
+            onChange={(event) => {
+              set('name', event.target.value);
+            }}
+            onBlur={(event) => {
+              if (focusMovedToButton(event)) return;
+              checkField('name');
+            }}
+          />
+          <SelectField
+            label={PROFILE_LABELS.timezone}
+            hint="Dates in Pilotbin, like trial and invite expiry, are shown in this zone."
+            value={draft.timezone}
+            error={errors.timezone}
+            onChange={(event) => {
+              set('timezone', event.target.value);
+            }}
+          >
+            {zones.map((zone) => (
+              <option key={zone} value={zone}>
+                {timeZoneLabel(zone)}
+              </option>
+            ))}
+          </SelectField>
+        </Part>
+        <Part
+          legend="Currency"
+          canWrite={canWrite}
+          controller={currency}
+          describe={describeCurrency}
+          className="pt-2 sm:pt-2 pb-5 sm:pb-6"
+        >
+          <SelectField
+            label="Currency"
+            hint={CURRENCY_LINE}
+            value={currency.draft}
+            disabled={!canWrite}
+            onChange={(event) => {
+              const parsed = currencySchema.safeParse(event.target.value);
+              if (parsed.success) currency.edit(() => parsed.data);
+            }}
+          >
+            {CURRENCIES.map((code) => (
+              <option key={code} value={code}>
+                {currencyLabel(code)}
+              </option>
+            ))}
+          </SelectField>
+        </Part>
+      </CardFrame>
     </div>
   );
 }
 
-// Currency (D-136) ---------------------------------------------------------------------------
-
 /** Under the select (§17 Q3): no dialog, no lock, no confirm. */
 export const CURRENCY_LINE = "Costs already entered keep their numbers; they aren't converted.";
 
-const describeCurrency = (currency: Currency) => [`Currency: ${currencyLabel(currency)}`];
-
-/**
- * The company's currency, its own section right under the profile: it is a setting
- * (updateCompanySettings), and the profile is updateCompany, so one Save never calls both.
- */
-function CurrencySection({
-  companyId,
-  canWrite,
-  live,
-  readServer,
-  onEntitlementChange,
-}: SectionProps<Currency>) {
-  const section = useSection({
-    live,
-    toDraft: (currency: Currency) => currency,
-    diff: currencyChanges,
-    send: (expectedVersion, changes) => updateCompanySettings(companyId, expectedVersion, changes),
-    readServer,
-    onEntitlementChange,
-  });
-  return (
-    <SectionFrame
-      id="currency"
-      title="Currency"
-      canWrite={canWrite}
-      controller={section}
-      describe={describeCurrency}
-      onSubmit={() => void section.save(section.draft)}
-    >
-      <SelectField
-        label="Currency"
-        hint={CURRENCY_LINE}
-        value={section.draft}
-        disabled={!canWrite}
-        onChange={(event) => {
-          const parsed = currencySchema.safeParse(event.target.value);
-          if (parsed.success) section.edit(() => parsed.data);
-        }}
-      >
-        {CURRENCIES.map((currency) => (
-          <option key={currency} value={currency}>
-            {currencyLabel(currency)}
-          </option>
-        ))}
-      </SelectField>
-    </SectionFrame>
-  );
-}
+const describeCurrency = (value: Currency) => [`Currency: ${currencyLabel(value)}`];
 
 // Stock ---------------------------------------------------------------------------------------
 
 const describeStock = (allow: boolean) => [`Stock can go below zero: ${allow ? 'On' : 'Off'}`];
 
-function StockSection({
-  companyId,
-  canWrite,
-  live,
-  readServer,
-  onEntitlementChange,
-}: SectionProps<boolean>) {
-  const section = useSection({
-    live,
-    toDraft: (allow: boolean) => allow,
-    diff: stockChanges,
-    send: (expectedVersion, changes) => updateCompanySettings(companyId, expectedVersion, changes),
-    readServer,
-    onEntitlementChange,
-  });
-  return (
-    <SectionFrame
-      id="stock"
-      title="Stock"
-      canWrite={canWrite}
-      controller={section}
-      describe={describeStock}
-      onSubmit={() => void section.save(section.draft)}
-    >
-      <Switch
-        label="Allow stock to go below zero"
-        description="When on, taking out more than is in stock is recorded and the quantity goes negative. When off, it is refused."
-        checked={section.draft}
-        disabled={!canWrite}
-        onChange={(checked) => {
-          section.edit(() => checked);
-        }}
-      />
-    </SectionFrame>
-  );
-}
-
 // Follow-up timing ----------------------------------------------------------------------------
 
 const FOLLOW_UP_LABELS: Record<FollowUpField, string> = {
-  minDaysBeforeFirst: 'Wait before allowing a follow-up (days)',
+  minDaysBeforeFirst: 'Wait before the first follow-up',
   minDaysBetween: 'Days between follow-ups',
   maxPerRequest: 'Follow-ups per report, at most',
 };
@@ -365,19 +393,36 @@ function describeFollowUp(values: SectionValues['followUp']): string[] {
   );
 }
 
-function FollowUpSection({
+/**
+ * The Stock and follow-ups card (D-158): the below-zero switch and the follow-up limits, two
+ * parts of the company settings saved apart (each with its own version), under one Save.
+ */
+function StockCard({
   companyId,
   canWrite,
   live,
   readServer,
+  liveFollowUp,
+  readFollowUp,
   onEntitlementChange,
-}: SectionProps<SectionValues['followUp']>) {
-  const section = useSection({
+}: SectionProps<boolean> & {
+  liveFollowUp: Versioned<SectionValues['followUp']>;
+  readFollowUp: () => Promise<Versioned<SectionValues['followUp']>>;
+}) {
+  const stock = useSection({
     live,
+    toDraft: (allow: boolean) => allow,
+    diff: stockChanges,
+    send: (expectedVersion, changes) => updateCompanySettings(companyId, expectedVersion, changes),
+    readServer,
+    onEntitlementChange,
+  });
+  const section = useSection({
+    live: liveFollowUp,
     toDraft: followUpDraft,
     diff: followUpChanges,
     send: (expectedVersion, changes) => updateCompanySettings(companyId, expectedVersion, changes),
-    readServer,
+    readServer: readFollowUp,
     onEntitlementChange,
   });
   const [errors, setErrors] = useState<Partial<Record<FollowUpField, string>>>({});
@@ -386,50 +431,79 @@ function FollowUpSection({
 
   return (
     <div ref={ref}>
-      <SectionFrame
-        id="follow-up"
-        title="Follow-up timing"
-        description="Limits for reminders about low-stock reports."
+      <CardFrame
+        id="stock"
+        title="Stock and follow-ups"
+        description="How quantities and low-stock reports behave."
         canWrite={canWrite}
-        controller={section}
-        describe={describeFollowUp}
-        onSubmit={() => {
-          const result = parseFollowUp(draft);
-          if (!result.ok) {
-            setErrors(result.errors);
-            focusInvalid();
-            return;
-          }
+        onDiscard={() => {
           setErrors({});
-          void section.save(result.value);
         }}
+        parts={[
+          { controller: stock, submit: () => void stock.save(stock.draft) },
+          {
+            controller: section,
+            submit: () => {
+              const result = parseFollowUp(draft);
+              if (!result.ok) {
+                setErrors(result.errors);
+                focusInvalid();
+                return;
+              }
+              setErrors({});
+              void section.save(result.value);
+            },
+          },
+        ]}
       >
-        <div className="grid gap-4 sm:grid-cols-3">
-          {(Object.keys(FOLLOW_UP_LABELS) as FollowUpField[]).map((field): ReactNode => (
-            <TextField
-              key={field}
-              label={FOLLOW_UP_LABELS[field]}
-              hint={`${FOLLOW_UP_HELP[field] === undefined ? '' : `${FOLLOW_UP_HELP[field]} `}${String(
-                FOLLOW_UP_RANGE[field][0],
-              )} to ${String(FOLLOW_UP_RANGE[field][1])}${field === 'maxPerRequest' ? '' : ' days'}.`}
-              inputMode="numeric"
-              value={draft[field]}
-              error={errors[field]}
-              onChange={(event) => {
-                section.edit((current) => ({ ...current, [field]: event.target.value }));
-              }}
-              onBlur={(event) => {
-                if (focusMovedToButton(event)) return;
-                const result = parseFollowUp(draft);
-                setErrors((current) => ({
-                  ...current,
-                  [field]: result.ok ? undefined : result.errors[field],
-                }));
-              }}
-            />
-          ))}
-        </div>
-      </SectionFrame>
+        <Part legend="Stock" canWrite={canWrite} controller={stock} describe={describeStock}>
+          <Switch
+            label="Allow stock to go below zero"
+            description="When on, taking out more than is in stock is recorded and the quantity goes negative. When off, it is refused."
+            checked={stock.draft}
+            disabled={!canWrite}
+            placement="end"
+            onChange={(checked) => {
+              stock.edit(() => checked);
+            }}
+          />
+        </Part>
+        <Part
+          legend="Low-stock follow-ups"
+          canWrite={canWrite}
+          controller={section}
+          describe={describeFollowUp}
+          className="border-t border-border pb-5 sm:pb-6"
+        >
+          <h3 className="font-bold text-fg">Low-stock follow-ups</h3>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {(Object.keys(FOLLOW_UP_LABELS) as FollowUpField[]).map((field): ReactNode => (
+              <TextField
+                key={field}
+                label={FOLLOW_UP_LABELS[field]}
+                hint={`${FOLLOW_UP_HELP[field] === undefined ? '' : `${FOLLOW_UP_HELP[field]} `}${String(
+                  FOLLOW_UP_RANGE[field][0],
+                )} to ${String(FOLLOW_UP_RANGE[field][1])}${field === 'maxPerRequest' ? '' : ' days'}.`}
+                suffix={field === 'maxPerRequest' ? 'times' : 'days'}
+                inputMode="numeric"
+                value={draft[field]}
+                error={errors[field]}
+                onChange={(event) => {
+                  section.edit((current) => ({ ...current, [field]: event.target.value }));
+                }}
+                onBlur={(event) => {
+                  if (focusMovedToButton(event)) return;
+                  const result = parseFollowUp(draft);
+                  setErrors((current) => ({
+                    ...current,
+                    [field]: result.ok ? undefined : result.errors[field],
+                  }));
+                }}
+              />
+            ))}
+          </div>
+        </Part>
+      </CardFrame>
     </div>
   );
 }

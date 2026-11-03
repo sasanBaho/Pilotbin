@@ -1,10 +1,12 @@
 'use client';
 
 import type { UpdateCompanyResult } from '@pilotbin/shared';
+import { Check } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
+import { Icon } from '../../../components/ui/icons';
 import { changesEntitlement } from '../../members/member-errors';
 import { SETTINGS_MESSAGES, settingsSaveMessage } from '../settings-errors';
 import { saveWithRebase, type Versioned } from '../settings-model';
@@ -15,6 +17,10 @@ export interface SectionController<V, D> {
   /** What the form shows: the person's edits, or the live values while untouched. */
   draft: D;
   edit: (update: (draft: D) => D) => void;
+  /** The person has edits not yet saved (D-158). */
+  dirty: boolean;
+  /** Drops the edits and follows the live values again (Undo, D-158). */
+  discard: () => void;
   busy: boolean;
   notice: Notice | null;
   conflict: { theirs: V; mine: V } | null;
@@ -107,6 +113,11 @@ export function useSection<V, D, C>({
   return {
     draft: draft ?? toDraft(live.values),
     edit,
+    dirty: draft !== null && settleAt === null,
+    discard: () => {
+      reset();
+      setNotice(null);
+    },
     busy,
     notice,
     conflict: conflict === null ? null : { theirs: conflict.theirs.values, mine: conflict.mine },
@@ -124,27 +135,143 @@ export function useSection<V, D, C>({
   };
 }
 
-/** A section card: heading, its own form and Save, its notices and its conflict choice. */
-export function SectionFrame<V>({
+type PartController = Pick<
+  SectionController<unknown, unknown>,
+  'busy' | 'notice' | 'conflict' | 'dirty' | 'discard' | 'takeTheirs' | 'saveMineAnyway'
+>;
+
+/** One saved part of a card: its controller and what Save runs for it. */
+export interface CardPart {
+  controller: PartController;
+  /** Checks the part's fields and saves it; runs only while the part has edits. */
+  submit: () => void;
+}
+
+/**
+ * A settings card (D-158): heading, description, its fields, and one bar at the bottom with
+ * "Unsaved changes", Undo and Save, or "All saved". A card may hold several parts, each saved by
+ * its own callable with its own version (D-068 §5): Save saves every part with edits, and each
+ * part shows its own error or conflict choice (`Part`). In a read-only company there is no bar.
+ */
+export function CardFrame({
   id,
   title,
   description,
   canWrite,
-  controller,
-  describe,
-  onSubmit,
+  parts,
+  onDiscard,
   children,
 }: {
   id: string;
   title: string;
   description?: ReactNode;
   canWrite: boolean;
+  parts: CardPart[];
+  /** Clears the card's own field errors on Undo. */
+  onDiscard?: () => void;
+  children: ReactNode;
+}) {
+  const busy = parts.some((part) => part.controller.busy);
+  const dirty = parts.some((part) => part.controller.dirty);
+  const conflict = parts.some((part) => part.controller.conflict !== null);
+  // A save outranks "No changes to save." from a part whose edit came to nothing.
+  const notices = parts.map((part) => part.controller.notice);
+  const said =
+    notices.find((notice) => notice?.tone === 'success')?.text ??
+    notices.find((notice) => notice?.tone === 'info')?.text ??
+    '';
+  return (
+    <section
+      id={`settings-${id}`}
+      aria-labelledby={`${id}-heading`}
+      className="scroll-mt-6 rounded-card border border-border bg-surface"
+    >
+      <div className="flex flex-col gap-1 px-4.5 pt-5 pb-1.5 sm:px-6 sm:pt-6">
+        <h2 id={`${id}-heading`} className="text-xl font-extrabold text-fg">
+          {title}
+        </h2>
+        {description ? <p className="text-fg-muted">{description}</p> : null}
+      </div>
+      <form
+        noValidate
+        className="flex flex-col"
+        onSubmit={(event: SyntheticEvent<HTMLFormElement>) => {
+          event.preventDefault();
+          if (!canWrite) return;
+          for (const part of parts) if (part.controller.dirty) part.submit();
+        }}
+      >
+        {children}
+        {canWrite ? (
+          <div
+            className={`flex flex-wrap items-center justify-between gap-3 rounded-b-card border-t border-border px-4.5 py-3 sm:px-6 ${
+              dirty && !conflict ? 'bg-attention-tint/40' : ''
+            }`}
+          >
+            <p role="status" className="flex items-center gap-2 text-sm font-bold text-fg">
+              {dirty && !busy && !conflict ? (
+                <>
+                  <span aria-hidden="true" className="size-2 flex-none rounded-full bg-attention" />
+                  {SETTINGS_MESSAGES.unsaved}
+                </>
+              ) : said !== '' ? (
+                said
+              ) : (
+                <span className="flex items-center gap-1.5 font-normal text-fg-muted">
+                  <Icon icon={Check} className="size-4 text-success-fg" strokeWidth={2.6} />
+                  {SETTINGS_MESSAGES.allSaved}
+                </span>
+              )}
+            </p>
+            <div className="flex items-center gap-2">
+              {dirty && !busy && !conflict ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    for (const part of parts) if (part.controller.dirty) part.controller.discard();
+                    onDiscard?.();
+                  }}
+                  className="inline-flex min-h-11 items-center rounded-full px-4 text-sm font-bold text-fg hover:bg-surface-sunken"
+                >
+                  Undo
+                </button>
+              ) : null}
+              <Button
+                type="submit"
+                className="w-auto px-6"
+                busy={busy}
+                disabled={!dirty || conflict}
+              >
+                {busy ? 'Saving…' : 'Save'}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </form>
+    </section>
+  );
+}
+
+/**
+ * One part's fields (D-158): off while it saves, while the company is read-only, and while its
+ * conflict waits for a choice; then its own error (focused) and its conflict choice.
+ */
+export function Part<V>({
+  legend,
+  canWrite,
+  controller,
+  describe,
+  className = '',
+  children,
+}: {
+  legend: string;
+  canWrite: boolean;
   controller: Pick<
     SectionController<V, unknown>,
     'busy' | 'notice' | 'conflict' | 'takeTheirs' | 'saveMineAnyway'
   >;
   describe: (values: V) => string[];
-  onSubmit: () => void;
+  className?: string;
   children: ReactNode;
 }) {
   const alertRef = useRef<HTMLDivElement>(null);
@@ -159,67 +286,40 @@ export function SectionFrame<V>({
   }, [conflict]);
 
   return (
-    <section
-      aria-labelledby={`${id}-heading`}
-      className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4 sm:p-6"
-    >
-      <div className="flex flex-col gap-1">
-        <h2 id={`${id}-heading`} className="text-xl font-bold text-fg">
-          {title}
-        </h2>
-        {description ? <p className="text-fg-muted">{description}</p> : null}
-      </div>
-      <form
-        noValidate
-        className="flex flex-col gap-4"
-        onSubmit={(event: SyntheticEvent<HTMLFormElement>) => {
-          event.preventDefault();
-          if (canWrite) onSubmit();
-        }}
-      >
-        {notice?.tone === 'error' ? (
-          <FormAlert ref={alertRef} tone="error">
-            {notice.text}
-          </FormAlert>
-        ) : null}
-        <fieldset disabled={!canWrite || busy || conflict !== null} className="flex flex-col gap-4">
-          <legend className="sr-only">{title}</legend>
-          {children}
-        </fieldset>
-        {conflict !== null ? (
-          <div className="flex flex-col gap-3 rounded-control border-l-4 border-warning-fg bg-warning-bg p-4 text-warning-fg">
-            <h3 ref={conflictRef} tabIndex={-1} className="font-semibold outline-none">
-              {SETTINGS_MESSAGES.conflict}
-            </h3>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Version heading="Their version" lines={describe(conflict.theirs)} />
-              <Version heading="Your version" lines={describe(conflict.mine)} />
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button variant="secondary" className="sm:w-auto" onClick={controller.takeTheirs}>
-                Use their version
-              </Button>
-              <Button
-                className="sm:w-auto"
-                busy={busy}
-                onClick={() => void controller.saveMineAnyway()}
-              >
-                {busy ? 'Saving…' : 'Save mine anyway'}
-              </Button>
-            </div>
+    <div className={`flex flex-col gap-4 px-4.5 py-4 sm:px-6 ${className}`}>
+      {notice?.tone === 'error' ? (
+        <FormAlert ref={alertRef} tone="error">
+          {notice.text}
+        </FormAlert>
+      ) : null}
+      <fieldset disabled={!canWrite || busy || conflict !== null} className="flex flex-col gap-4">
+        <legend className="sr-only">{legend}</legend>
+        {children}
+      </fieldset>
+      {conflict !== null ? (
+        <div className="flex flex-col gap-3 rounded-control border-l-4 border-warning-fg bg-warning-bg p-4 text-warning-fg">
+          <h3 ref={conflictRef} tabIndex={-1} className="font-semibold outline-none">
+            {SETTINGS_MESSAGES.conflict}
+          </h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Version heading="Their version" lines={describe(conflict.theirs)} />
+            <Version heading="Your version" lines={describe(conflict.mine)} />
           </div>
-        ) : canWrite ? (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <Button type="submit" className="sm:w-auto" busy={busy}>
-              {busy ? 'Saving…' : 'Save'}
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button variant="secondary" className="sm:w-auto" onClick={controller.takeTheirs}>
+              Use their version
+            </Button>
+            <Button
+              className="sm:w-auto"
+              busy={busy}
+              onClick={() => void controller.saveMineAnyway()}
+            >
+              {busy ? 'Saving…' : 'Save mine anyway'}
             </Button>
           </div>
-        ) : null}
-        <p role="status" className="text-sm font-semibold text-fg">
-          {notice !== null && notice.tone !== 'error' ? notice.text : ''}
-        </p>
-      </form>
-    </section>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

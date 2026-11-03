@@ -2493,6 +2493,14 @@ The owner approved the Catalog mock-ups (phone and desktop, the Design canvas). 
 - **One white list card:** rows split by lines, each with the list's icon, the name, its detail line (a supplier's contact, notes, a field's type) under the name on a phone and as its own column from 640 px (Supplier / Contact, Category / Notes, Field / Type), then **Edit** and **"⋯"**. **Archive moves into "⋯" for every list** (suppliers and custom fields too); categories and locations keep Stock count request there (D-150), off with why in a read-only company.
 - **Archived:** a dashed "Archived suppliers" panel with its count, folded; each row has Restore.
 - No reads, writes, permissions or messages change.
+
+### D-158 — Settings in the Graphite & tangerine style: four cards, one Save bar each (owner, 2026-11-03)
+The owner approved the Settings mock-ups (phone and desktop, the Design canvas). Amends D-068 §5's one card per section, D-120's Deactivate heading and D-135/D-136's card titles; the saving rules (base version, silent rebase, conflict choice) are unchanged.
+- **Header:** a large "Settings" title with "How <company> runs in Pilotbin". Jump links to the cards: a scrolling row of pills on a phone, a column beside the cards from 1024 px that stays in view.
+- **Four cards:** **Company** (name and time zone, `updateCompany`; currency, `updateCompanySettings`), **Stock and follow-ups** (the below-zero switch; the three follow-up limits, with "days" or "times" inside each box), **What employees can do** (the switches at each row's end; under them a grey panel with what everyone always can and what only managers can), **Company status** (one heading in both states; Deactivate as an outlined tangerine button; Reactivate unchanged).
+- **One bar per card:** "Unsaved changes" with Undo and Save while anything in it is edited; otherwise "All saved" (or "Saved.") and Save off. Save saves each edited part with its own callable and version; each part shows its own error or conflict choice, and its fields are off while it saves or waits for a choice. A part edited back to its saved value says "No changes to save." unless another part saved. No bar in a read-only company.
+- Labels: "Wait before allowing a follow-up (days)" is "Wait before the first follow-up", the unit now inside the box.
+- No reads, writes, permissions or callables change.
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2542,6 +2550,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-03 — D-158 added; D-068 §5, D-120, D-135 and D-136 amended:** Settings as four cards with a Save bar each, jump links, switches at the row end.
 - **2026-11-03 — D-157 added; D-109 amended:** Catalog in the Graphite & tangerine style (header Add button, graphite tabs, one list card, Archive in "⋯" everywhere).
 - **2026-11-03 — D-156 added; D-127's logo replaced:** the new five-block logo, with no tile.
 - **2026-11-03 — D-155 added (D-149 in PR #4, renumbered at the merge); D-069 and D-117 amended:** Activity in the Graphite & tangerine style with day headings; Home's Recent activity gets them too.

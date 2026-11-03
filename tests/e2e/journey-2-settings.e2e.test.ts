@@ -157,7 +157,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     // Whole days only: 0 is refused in the browser, and going straight from the field to Save
     // still lands the click (the error appears from Save itself).
     const settingsCalls = countCalls(a, 'updateCompanySettings');
-    const followUp = a.getByRole('region', { name: 'Follow-up timing' });
+    const followUp = a.getByRole('region', { name: 'Stock and follow-ups' });
     const between = followUp.getByLabel('Days between follow-ups');
     await between.fill('0');
     await followUp.getByRole('button', { name: 'Save' }).click();
@@ -168,7 +168,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     await between.fill('1');
 
     // Stock: the switch.
-    const stock = a.getByRole('region', { name: 'Stock' });
+    const stock = a.getByRole('region', { name: 'Stock and follow-ups' });
     // Clicked where a person clicks: the visible label (the input itself is visually hidden).
     await stock.getByText('Allow stock to go below zero').click();
     expect(
@@ -189,10 +189,10 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     // Conflict: both edit the name; B saves first.
     await a.getByLabel('Company name').fill('Maple Hardware East');
     await b.getByLabel('Company name').fill('Maple Hardware West');
-    const bProfile = b.getByRole('region', { name: 'Company profile' });
+    const bProfile = b.getByRole('region', { name: 'Company', exact: true });
     await bProfile.getByRole('button', { name: 'Save' }).click();
     await bProfile.getByText('Saved.').waitFor();
-    const aProfile = a.getByRole('region', { name: 'Company profile' });
+    const aProfile = a.getByRole('region', { name: 'Company', exact: true });
     await aProfile.getByRole('button', { name: 'Save' }).click();
     await aProfile.getByRole('heading', { name: CONFLICT }).waitFor();
     await aProfile.getByText('Name: Maple Hardware West').waitFor();
@@ -204,7 +204,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     expect((await adminRead(companyPath))?.['name']).toBe('Maple Hardware East');
 
     // Silent rebase: A edits follow-up timing, B saves the profile, A's save still goes through.
-    const aFollowUp = a.getByRole('region', { name: 'Follow-up timing' });
+    const aFollowUp = a.getByRole('region', { name: 'Stock and follow-ups' });
     await aFollowUp.getByLabel('Days between follow-ups').fill('3');
     await b.getByLabel('Company name').waitFor();
     await bProfile.getByLabel('Time zone').selectOption('America/Vancouver');
