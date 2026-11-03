@@ -20,6 +20,11 @@ export declare function siteProblems(
   projects: readonly string[],
   webApps: WebApps,
 ): string[];
+export declare function liveOriginProblems(
+  origin: string,
+  target: string,
+  webApps: WebApps,
+): string[];
 export declare function ignoredSiteKeyLike(site: string, webApps: WebApps): string[];
 export declare function webAppsProblems(
   webApps: Readonly<Record<string, object>>,

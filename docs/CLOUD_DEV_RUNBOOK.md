@@ -214,7 +214,7 @@ With protection on, the Auth API gives the same answer whether or not an account
 
 ## 6. Before the next deploy: trial claims and the profile callable (D-057–D-059, 2026-10-20)
 
-**Done on `pilotbin-dev` (owner, 2026-10-20):** all three steps run, and checked in the console. Keep these steps for every new project (staging, production).
+**Done on `pilotbin-dev` (owner, 2026-10-20):** all three steps run, and checked in the console. Keep these steps for every new project (production; staging is `pilotbin-dev`, D-149).
 
 Run these in order, from the repo root. Each must succeed before the next.
 
@@ -477,7 +477,7 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
 - **Authentication App Check enforcement is in preview** and was left on **Monitoring**, not enforced. Revisit before launch.
 - **Password policy (set on `pilotbin-dev` 2026-10-20):** Authentication → Settings → Password policy → **Require enforcement**, minimum length **10**, no other character rules.
   - It must equal `PASSWORD_MIN_LENGTH` in `packages/shared` (the client validation and the on-screen rule); change both together.
-  - Every new project (staging, production) needs the same setting.
+  - Every new project (production; staging is `pilotbin-dev`, D-149) needs the same setting.
   - **Check:** a 9-character sign-up is refused with `auth/password-does-not-meet-requirements`, which the app shows as "Choose a stronger password (at least 10 characters)". A 10-character one succeeds.
     - **Done on `pilotbin-dev`:** passed (owner, 2026-10-27).
   - **Older accounts** with a shorter password are forced to upgrade at sign-in. The app says "Your password no longer meets our requirements… use 'Forgot your password?'".
@@ -486,7 +486,7 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
 - **`ensureProfile` returned HTTP 500 on the fresh project, and the first logs did not capture the cause:** `logUnexpected` logged only the error type. `logUnexpected` must log a safe error name and code, so cloud-only failures can be diagnosed.
   - This is now done (D-054): the name, code and a scrubbed message are logged.
   - With that logging the cause showed as `app/no-app`, and it was fixed in D-055. The cause was not the fresh database.
-- **Item photos (D-094), in every project (staging, production; `pilotbin-dev` at the 7c rollout):**
+- **Item photos (D-094), in every project (production; `pilotbin-dev`, which is also staging since D-149, at the 7c rollout):**
   - **Staging lifecycle rule:** Cloud Storage → the default bucket → **Lifecycle** → add a rule: **Delete object**, conditions **Age: 1 day** and **Object name matches prefix** `staging/` (with `gcloud storage buckets update gs://<bucket> --lifecycle-file=…`: `{"rule":[{"action":{"type":"Delete"},"condition":{"age":1,"matchesPrefix":["staging/"]}}]}`). Staging is top level (`staging/{cid}/…`) so this one prefix covers every company. Code and deploys don't set it. Without it, uploads that were never attached stay forever.
   - **Cross-service rules:** the first deploy of `storage.rules` asks to grant Storage's rules service account access to Firestore (the upload rule reads the membership and the intent). Answer **yes**; without it every upload is refused.
   - **Config:** `rateLimits.photoUploadsPerHourPerUser` (seed: 60). Use `node scripts/seed-config.mjs --project <id> --set rateLimits --apply`. `--add-missing` adds only top-level keys, and `rateLimits` already exists. `--set` replaces the whole map with the seed's values, so check the project's current values first. Until it's set, `createUploadIntent` refuses with `INTERNAL`; nothing else is affected.
@@ -523,7 +523,7 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
     - **Order:** rules and indexes before the functions, and the web app with the functions (§28, §29).
     - **Caps are code, not config:** 200 items a request, 100 open requests a company, 20 people a request; nothing to seed.
     - **Not measured on dev (D-111), to watch after launch:** what the send's `count()` locks in production (look for `sendConfirmRequest` retries or slow sends in its logs); the banner's two aggregation reads on every Items view and again when the page comes back into view (part of the read-budget review); the rules' read of a request item's request (R-06, with the D-060 item in IMPLEMENTATION_PLAN).
-  - **The cloud checks and the leftovers sweep (D-113):** every cloud check refuses any project but `pilotbin-dev`: never point one at staging or production. The sweep matches only the items check's own names. Before launch, confirm production holds no `cloud-check-…@example.com` account and no company named `Cloud check …`. The items check's output now names test company IDs and throwaway accounts' emails: keep it out of shared channels like any operator output.
+  - **The cloud checks and the leftovers sweep (D-113):** every cloud check refuses any project but `pilotbin-dev`: never point one at production. `pilotbin-dev` is also staging (D-149, `staging.pilotbin.com`), so the checks' test companies and throwaway accounts live in staging's data while they run (each company sees only its own data). The sweep matches only the items check's own names. Before launch, confirm production holds no `cloud-check-…@example.com` account and no company named `Cloud check …`. The items check's output now names test company IDs and throwaway accounts' emails: keep it out of shared channels like any operator output.
   - **Photos:** the Android HEIC step of §15.6 was skipped on dev (no Android phone): pick, re-encode and upload a HEIC photo on a real Android phone in staging before launch.
   - **New projects and App Engine:** a scheduled-function deploy to a new project must not ask to create an App Engine app (on `pilotbin-dev` the deploy never asked: confirmed by the owner, 2026-10-27). If it asks, stop.
   - **The project `pilotbin`** (not `pilotbin-dev`; closed as an open item, owner, 2026-10-27): a bare, unused project, kept and reserved for production. A duplicate reCAPTCHA key named like the dev key was found in it; the app never used it (`apps/web/.env.cloud.local` and App Check use `pilotbin-dev`'s key). That key was deleted and billing unlinked on 2026-10-27. **When production is set up in it:** relink billing, and create production's own reCAPTCHA Enterprise key for App Check there (with production's domains only), then register it in App Check and in production's web config; never reuse the dev key.
@@ -2770,8 +2770,8 @@ The web app only. **No functions, rules, index, config or data change** (`git di
 ### 57.1 Roll out
 
 - **pilotbin-dev:** restart `pnpm dev:web:cloud` on the new tree (§3).
-- **Production (Firebase Hosting):** [RELEASE_RUNBOOK](RELEASE_RUNBOOK.md) §1 (since D-147: `node scripts/build-web.mjs --project pilotbin-prod`, then deploy with `--project pilotbin-prod`; no hand-exported values).
-- **Rolling back:** RELEASE_RUNBOOK §2 (Hosting → release history → Rollback, then the live check). Nothing stored changes either way.
+- **Production (Firebase Hosting):** [RELEASE_RUNBOOK](RELEASE_RUNBOOK.md) §2, after staging (§1, since D-149) (since D-147: `node scripts/build-web.mjs --project pilotbin-prod`, then deploy with `--project pilotbin-prod`; no hand-exported values).
+- **Rolling back:** RELEASE_RUNBOOK §3 (Hosting → release history → Rollback, then the live check). Nothing stored changes either way.
 
 ### 57.2 Check it on a phone (390 px), then on desktop
 
@@ -2794,8 +2794,8 @@ The web app only. **No functions, rules, index, config or data change** (`git di
 ### 58.1 Roll out
 
 - **pilotbin-dev:** restart `pnpm dev:web:cloud` on the new tree (§3).
-- **Production (Firebase Hosting):** [RELEASE_RUNBOOK](RELEASE_RUNBOOK.md) §1, every step with its proof line: the live site before (`--live-only`), `node scripts/build-web.mjs --project pilotbin-prod`, the same config as the live site (`--live`), `pnpm exec firebase deploy --only hosting --project pilotbin-prod`, the live site after, then the phone check.
-- **Rolling back:** RELEASE_RUNBOOK §2. Nothing stored changes either way.
+- **Staging, then production (Firebase Hosting):** [RELEASE_RUNBOOK](RELEASE_RUNBOOK.md) §1 (`--project pilotbin-dev`, `https://staging.pilotbin.com`, with §58.2 on staging), then §2 (`--project pilotbin-prod`), every step with its proof line: the live site before (`--live-only`), `node scripts/build-web.mjs --project <id>`, the same config as the live site (`--live`), `pnpm exec firebase deploy --only hosting --project <id>`, the live site after, then the phone check.
+- **Rolling back:** RELEASE_RUNBOOK §3. Nothing stored changes either way.
 
 ### 58.2 Check it on a phone (390 px), then on desktop
 

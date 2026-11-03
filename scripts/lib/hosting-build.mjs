@@ -29,7 +29,13 @@ const APP_ID = /(?<![0-9A-Za-z_:-])1:(\d+):web:[0-9a-f]+(?![0-9A-Za-z_-])/g;
 // A reCAPTCHA site key's shape. Minified code is full of such runs, so an unknown one is ignored.
 const SITE_KEY_LIKE = /6L[0-9A-Za-z_-]{38}/g;
 
+const CONFIG_FIELDS = ['authDomain', 'storageBucket', 'appEnv', 'appUrl', 'supportEmail'];
 const unique = (values) => [...new Set(values)].sort();
+/** A readPublicEnv value as the bundle holds it (`appUrl:"…"`), each once; empty is none. */
+const configValues = (site, field) =>
+  unique([...site.matchAll(new RegExp(`\\b${field}:"([^"]*)"`, 'g'))].map((m) => m[1])).filter(
+    (value) => value !== '',
+  );
 const ownerOf = (webApps, field, value) =>
   Object.keys(webApps).find((project) => webApps[project][field] === value);
 
@@ -39,7 +45,9 @@ const ownerOf = (webApps, field, value) =>
  * demo, emulator or other cloud project: an emulator build from apps/web/.env.local would deploy
  * a site that cannot reach any data), must hold no App Check debug path (D-095), the same checks
  * run-e2e.mjs makes on its builds, and must hold the target's own web app ID, API key and App
- * Check site key and no other project's (D-147).
+ * Check site key and no other project's (D-147), and the entry's auth domain, bucket, appEnv,
+ * appUrl and support email (D-149: pilotbin-dev's site is staging, so a staging build differs
+ * from a cloud-dev one only there, and from a production one everywhere).
  */
 export function siteProblems(site, target, projects, webApps) {
   const problems = [];
@@ -101,7 +109,46 @@ function webAppProblems(site, target, webApps) {
       problems.push(`the build holds ${project}'s App Check site key`);
     }
   }
+
+  for (const field of CONFIG_FIELDS) {
+    const values = configValues(site, field);
+    const expected = own[field];
+    if (expected === undefined) {
+      if (values.length > 0) {
+        problems.push(`the build's ${field} is ${values.join(', ')}; ${target}'s entry has none`);
+      }
+    } else if (values.length === 0) {
+      problems.push(`the build has no ${field}; ${target}'s is ${expected}`);
+    } else if (values.length > 1 || values[0] !== expected) {
+      problems.push(`the build's ${field} is ${values.join(', ')}, not ${target}'s ${expected}`);
+    }
+  }
   return problems;
+}
+
+/**
+ * Why `origin` is not `target`'s Hosting site, or [] when it is: its entry's appUrl or Firebase's
+ * own addresses for it (D-149). `--live` must never compare a staging build with production's
+ * site, or the reverse.
+ */
+export function liveOriginProblems(origin, target, webApps) {
+  const own = webApps[target];
+  if (own === undefined) return [`${target} has no entry in firebase/web-apps.json`];
+  const sitesOf = (project, app) => [
+    ...(app.appUrl === undefined ? [] : [app.appUrl]),
+    `https://${project}.web.app`,
+    `https://${project}.firebaseapp.com`,
+  ];
+  const allowed = sitesOf(target, own);
+  if (allowed.includes(origin)) return [];
+  const owner = Object.entries(webApps).find(([project, app]) =>
+    sitesOf(project, app).includes(origin),
+  )?.[0];
+  return [
+    owner === undefined
+      ? `${origin} is not ${target}'s site (${allowed.join(', ')})`
+      : `${origin} is ${owner}'s site, not ${target}'s (${allowed.join(', ')})`,
+  ];
 }
 
 /** The site-key-shaped strings siteProblems ignored: in no entry of firebase/web-apps.json. */
@@ -169,8 +216,6 @@ export function webAppsProblems(webApps, projects) {
   return problems;
 }
 
-const CONFIG_FIELDS = ['authDomain', 'storageBucket', 'appEnv', 'appUrl', 'supportEmail'];
-
 /** The web config a site holds, as [name, value] rows, to compare two sites (`--live`). */
 export function configRows(site, projects, webApps) {
   const list = (values) => (values.length === 0 ? '(none)' : values.join(', '));
@@ -197,10 +242,7 @@ export function configRows(site, projects, webApps) {
       list(keys.map((key) => `${named('apiKeySha256', key)} (sha256 ${key.slice(0, 12)}…)`)),
     ],
     ['App Check site keys', list(siteKeys.sort())],
-    ...CONFIG_FIELDS.map((field) => [
-      field,
-      list(unique([...site.matchAll(new RegExp(`\\b${field}:"([^"]*)"`, 'g'))].map((m) => m[1]))),
-    ]),
+    ...CONFIG_FIELDS.map((field) => [field, list(configValues(site, field))]),
   ];
 }
 

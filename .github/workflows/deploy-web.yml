@@ -1,6 +1,9 @@
 name: Deploy web (Firebase Hosting)
 
 # D-141: the web app (a static export, D-042) is served by Firebase Hosting.
+# Staging is the pilotbin-dev project's site, https://staging.pilotbin.com, with dev's data (D-149):
+# the `staging` environment holds pilotbin-dev's values. Releases by hand follow
+# docs/RELEASE_RUNBOOK.md (staging first); Phase 10 moves the build step to scripts/build-web.mjs.
 #   - pull request  → a preview channel on staging (pr-<number>, expires after 7 days)
 #   - push to main  → staging's live site
 #   - manual run    → staging or production (the `production` environment requires a reviewer)

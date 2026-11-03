@@ -255,9 +255,9 @@ flowchart LR
 
 | Layer | Target | Notes |
 |---|---|---|
-| Web UI | **Firebase Hosting** in each environment's project, serving the static export `apps/web/out` (D-141) | `.github/workflows/deploy-web.yml`: a preview channel per PR on **staging**, `main` to staging, production by a reviewed manual run from `main`. Headers and caching in `firebase.json`; a predeploy check refuses a build made for another project. |
+| Web UI | **Firebase Hosting** in each environment's project, serving the static export `apps/web/out` (D-141): staging is `pilotbin-dev`'s site at `staging.pilotbin.com`, production `pilotbin-prod`'s at `app.pilotbin.com` (D-149) | Built only by `scripts/build-web.mjs` and released staging first ([RELEASE_RUNBOOK](RELEASE_RUNBOOK.md), D-147, D-149). `.github/workflows/deploy-web.yml` (off): a preview channel per PR on **staging**, `main` to staging, production by a reviewed manual run from `main`. Headers and caching in `firebase.json`; a predeploy check refuses a build made for another project. |
 | Functions, Firestore rules/indexes, Storage rules | **Firebase** via `firebase deploy` from CI | Only CI with Workload Identity Federation deploys prod (no long-lived keys). |
-| Environments | local emulators → `dev` → `staging` → `prod` (D-019) | Separate Firebase projects, Stripe test/live (later), public web config per GitHub environment. |
+| Environments | local emulators → `dev` → `staging` → `prod` (D-019) | Separate Firebase projects, except that staging is `pilotbin-dev`'s Hosting site with dev's data (D-149); Stripe test/live (later); public web config in `firebase/web-apps.json` (D-147). |
 | Region | `northamerica-northeast2` for Firestore, Storage, Functions (D-011, U-001) | Verify per-product availability at project creation. |
 | CI (GitHub Actions) | lint, typecheck, unit tests, rules tests (emulator), functions integration tests, build, Playwright smoke (staging) | Gates merge to `main`. |
 | Observability | Cloud Logging/Error Reporting, structured logs, uptime check on a health callable, Firebase budget alerts | No PII or secrets in logs. |
@@ -403,7 +403,7 @@ pilotbin/
 │  ├─ firestore.indexes.json
 │  ├─ storage.rules
 │  └─ emulator/ (seed data, fixtures — fake data only)
-├─ firebase.json  .firebaserc            # project aliases only (dev/staging/prod)
+├─ firebase.json  .firebaserc            # project aliases only (default and emulator-tests demo projects, dev, prod; staging is dev, D-149)
 ├─ tests/
 │  ├─ rules/                             # Firestore + Storage rules tests (emulator)
 │  ├─ integration/                       # functions against emulators (tenancy, stock, import, entitlement, purchasing)
