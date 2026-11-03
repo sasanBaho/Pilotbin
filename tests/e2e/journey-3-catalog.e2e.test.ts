@@ -163,7 +163,8 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (catalog) on %s', (name, vie
     expect(supplier).not.toHaveProperty('phone');
 
     // Archive: the name stays reserved, and the message says an archived supplier has it.
-    await manager.getByRole('button', { name: 'Archive Acme Paints' }).click();
+    await manager.getByRole('button', { name: 'More actions for Acme Paints' }).click();
+    await manager.getByRole('menuitem', { name: 'Archive' }).click();
     await dialog(manager).getByRole('button', { name: 'Archive' }).click();
     await manager.getByRole('status').filter({ hasText: 'Archived “Acme Paints”.' }).waitFor();
     await addEntry(manager, 'supplier', { Name: 'acme paints' });
@@ -172,7 +173,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (catalog) on %s', (name, vie
       .filter({ hasText: 'An archived supplier already uses the name “acme paints”.' })
       .waitFor();
     await dialog(manager).getByRole('button', { name: 'Cancel' }).click();
-    await manager.getByText('Archived (1)').click();
+    await manager.getByText('Archived suppliers').click();
     await manager.getByRole('button', { name: 'Restore Acme Paints' }).click();
     await manager.getByRole('status').filter({ hasText: 'Restored “Acme Paints”.' }).waitFor();
     await manager.getByRole('list', { name: 'Suppliers' }).getByText('Acme Paints').waitFor();
@@ -272,10 +273,11 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (catalog) on %s', (name, vie
     ]);
 
     // Archive the field, then restore it.
-    await manager.getByRole('button', { name: 'Archive Surface' }).click();
+    await manager.getByRole('button', { name: 'More actions for Surface' }).click();
+    await manager.getByRole('menuitem', { name: 'Archive' }).click();
     await dialog(manager).getByRole('button', { name: 'Archive' }).click();
     await manager.getByRole('status').filter({ hasText: 'Archived “Surface”.' }).waitFor();
-    await manager.getByText('Archived (1)').click();
+    await manager.getByText('Archived custom fields').click();
     await manager.getByRole('button', { name: 'Restore Surface' }).click();
     await manager.getByRole('status').filter({ hasText: 'Restored “Surface”.' }).waitFor();
     await manager.getByRole('list', { name: 'Custom fields' }).getByText('Surface').waitFor();

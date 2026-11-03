@@ -2411,6 +2411,15 @@ The owner supplied a new logo and asked for no orange background behind it. **Re
 - **The mark:** five rounded blocks reading as a "P": three graphite squares down the left (#23262B), a grey block (#5E6164) and an orange block (#E27838) to their right. `LogoMark` in `components/ui/logo.tsx`, drawn straight on the chrome, 40 px tall, beside "Pilotbin" and the company (the header and the sign-in screens).
 - **Tokens:** `brand-mark`, `brand-mark-soft`, `brand-mark-accent`; in the dark theme the graphite and grey blocks turn light (#E8EAED, #9AA1AC) and the orange brightens (#F5843D), so the mark stays visible. Each passes 3:1 on the chrome in both themes (`theme-contrast.test.ts`). `brand-tile` and `brand-tile-fg` are gone.
 - **Favicon** (`app/icon.svg`): the same mark on a transparent background, with light blocks when the browser is in dark mode.
+
+### D-151 — Catalog in the Graphite & tangerine style (owner, 2026-11-03)
+The owner approved the Catalog mock-ups (phone and desktop, the Design canvas). Amends D-073/D-074's list layout and D-109's row actions.
+- **Header:** a large "Catalog" title with "The lists your items pick from"; the open list's Add button (tangerine: "Add category", "Add supplier", "Add custom field") beside it from 640 px, full width under the tabs on a phone. One button, placed through a header slot; a list shown on its own keeps it inline.
+- **Tabs:** Categories, Suppliers, Locations, Custom fields as a graphite switch (2 × 2 on a phone, one row from 640 px); still WAI-ARIA tabs with arrow keys, Home and End.
+- **Counts:** the open list shows how many active entries it has ("7 categories"). The mock-up's count on every tab was left out: it would need a live listener per list on every visit, where the page now reads only the open one.
+- **One white list card:** rows split by lines, each with the list's icon, the name, its detail line (a supplier's contact, notes, a field's type) under the name on a phone and as its own column from 640 px (Supplier / Contact, Category / Notes, Field / Type), then **Edit** and **"⋯"**. **Archive moves into "⋯" for every list** (suppliers and custom fields too); categories and locations keep Ask to confirm there, off with why in a read-only company.
+- **Archived:** a dashed "Archived suppliers" panel with its count, folded; each row has Restore.
+- No reads, writes, permissions or messages change.
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2460,6 +2469,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-03 — D-151 added; D-109 amended:** Catalog in the Graphite & tangerine style (header Add button, graphite tabs, one list card, Archive in "⋯" everywhere).
 - **2026-11-03 — D-150 added; D-127's logo replaced:** the new five-block logo, with no tile.
 - **2026-11-03 — D-149 added; D-069 and D-117 amended:** Activity in the Graphite & tangerine style with day headings; Home's Recent activity gets them too.
 - **2026-11-03 — D-148 added; D-127 amended:** the dashboard's overview card loses its "N things need you" line and its loading text; the counts and To do stay.

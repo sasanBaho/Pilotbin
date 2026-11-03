@@ -3,7 +3,6 @@
 import { MAX_ACTIVE_CUSTOM_FIELDS, type CompanyId, type FieldWithId } from '@pilotbin/shared';
 import { useEffect, useRef, useState } from 'react';
 
-import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
@@ -11,7 +10,14 @@ import { archiveCustomField, restoreCustomField } from '../api/custom-fields-cli
 import { CATALOG_MESSAGES, catalogActionMessage } from '../catalog-errors';
 import { fieldSummary } from '../field-form';
 import { useCustomFields } from '../queries/use-custom-fields';
-import { ArchivedSection, CatalogRow } from './catalog-rows';
+import {
+  AddButton,
+  ArchivedSection,
+  CatalogList,
+  CatalogRow,
+  RestoreButton,
+  RowActions,
+} from './catalog-rows';
 import { FieldDialog, type FieldDialogRequest } from './field-dialog';
 
 type Notice = { tone: 'error' | 'success'; text: string };
@@ -72,16 +78,13 @@ export function CustomFieldList({
         {fields.state === 'ready' ? ` (${String(active)} in use)` : ''}.
       </p>
       {canWrite && !full ? (
-        <Button
-          variant="add"
-          className="sm:w-auto sm:self-start"
+        <AddButton
+          label="Add custom field"
           onClick={() => {
             setNotice(null);
             setDialog({ mode: 'add' });
           }}
-        >
-          Add custom field
-        </Button>
+        />
       ) : null}
       {canWrite && full ? (
         <FormAlert tone="info">{`All ${String(MAX_ACTIVE_CUSTOM_FIELDS)} active fields are in use. Archive one to add another.`}</FormAlert>
@@ -106,63 +109,61 @@ export function CustomFieldList({
         </p>
       ) : null}
       {fields.state === 'ready' && fields.active.length > 0 ? (
-        <ul aria-label="Custom fields" className="flex flex-col gap-2">
+        <CatalogList kind="customField" label="Custom fields" nameHeading="Field">
           {fields.active.map((entry) => (
-            <CatalogRow key={entry.id} name={entry.field.label} line={fieldSummary(entry.field)}>
+            <CatalogRow
+              key={entry.id}
+              kind="customField"
+              name={entry.field.label}
+              line={fieldSummary(entry.field)}
+            >
               {canWrite ? (
-                <>
-                  <Button
-                    variant="secondary"
-                    className="sm:w-auto"
-                    aria-label={`Edit ${entry.field.label}`}
-                    onClick={() => {
-                      setNotice(null);
-                      setDialog({ mode: 'edit', field: entry });
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    className="sm:w-auto"
-                    aria-label={`Archive ${entry.field.label}`}
-                    onClick={() => {
-                      askArchive(entry);
-                    }}
-                  >
-                    Archive
-                  </Button>
-                </>
+                <RowActions
+                  name={entry.field.label}
+                  onEdit={() => {
+                    setNotice(null);
+                    setDialog({ mode: 'edit', field: entry });
+                  }}
+                  menu={[
+                    {
+                      label: 'Archive',
+                      onSelect: () => {
+                        askArchive(entry);
+                      },
+                    },
+                  ]}
+                />
               ) : null}
             </CatalogRow>
           ))}
-        </ul>
+        </CatalogList>
       ) : null}
 
       {fields.state === 'ready' && fields.archived.length > 0 ? (
-        <ArchivedSection count={fields.archived.length} listLabel="Archived custom fields">
+        <ArchivedSection
+          count={fields.archived.length}
+          title="Archived custom fields"
+          listLabel="Archived custom fields"
+        >
           {fields.archived.map((entry) => (
             <CatalogRow
               key={entry.id}
+              kind="customField"
               name={entry.field.label}
               line={fieldSummary(entry.field)}
               archived
             >
               {canWrite ? (
-                <Button
-                  variant="secondary"
-                  className="sm:w-auto"
-                  aria-label={`Restore ${entry.field.label}`}
-                  onClick={() =>
+                <RestoreButton
+                  name={entry.field.label}
+                  onRestore={() =>
                     void act(
                       entry,
                       () => restoreCustomField(companyId, entry.id),
                       `Restored “${entry.field.label}”.`,
                     )
                   }
-                >
-                  Restore
-                </Button>
+                />
               ) : null}
             </CatalogRow>
           ))}
