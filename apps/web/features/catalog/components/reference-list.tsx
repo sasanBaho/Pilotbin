@@ -8,6 +8,7 @@ import { FormAlert } from '../../../components/ui/form-alert';
 import { MenuButton, type MenuAction } from '../../../components/ui/menu-button';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
+import { CONFIRM_MESSAGES } from '../../confirm/confirm-messages';
 import { rememberReferenceName } from '../../items/queries/reference-names';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
@@ -37,8 +38,8 @@ function details(entry: ReferenceEntry): string | undefined {
  * One kind's list (D-073): add, edit and archive active entries; restore archived ones. There
  * is no delete (FR-REF-04). Read-only companies see the lists with every action off.
  *
- * Categories and locations (D-109): Edit, and a "⋯" menu with Ask to confirm (every active item
- * in it, D-093) and Archive. In a read-only company the menu holds Ask to confirm, off, with why.
+ * Categories and locations (D-109): Edit, and a "⋯" menu with Stock count request (every active
+ * item in it, D-093, D-150) and Archive. In a read-only company the menu holds it, off, with why.
  */
 export function ReferenceList({
   companyId,
@@ -246,7 +247,7 @@ export function ReferenceList({
   );
 }
 
-/** A category's or location's actions (D-109): Edit, then "⋯" with Ask to confirm and Archive. */
+/** A category's or location's actions (D-109): Edit, then "⋯" with Stock count request and Archive. */
 function RowActions({
   name,
   canWrite,
@@ -263,10 +264,10 @@ function RowActions({
   const readOnly = useReadOnlyText();
   const actions: MenuAction[] = canWrite
     ? [
-        { label: 'Ask to confirm', onSelect: onAsk },
+        { label: CONFIRM_MESSAGES.ask, onSelect: onAsk },
         { label: 'Archive', onSelect: onArchive },
       ]
-    : [{ label: 'Ask to confirm', disabledReason: readOnly('requests') }];
+    : [{ label: CONFIRM_MESSAGES.ask, disabledReason: readOnly('requests') }];
   return (
     // Both columns on a phone, at the row's end: the menu opens leftwards from "⋯" and must
     // stay on screen.

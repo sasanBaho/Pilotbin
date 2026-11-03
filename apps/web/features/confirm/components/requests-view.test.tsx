@@ -137,7 +137,12 @@ describe('the list (D-109)', () => {
   it('empty, failed and denied each say so', async () => {
     api.requestsApi.page.mockResolvedValueOnce(page([]));
     const first = renderView();
-    expect(await screen.findByText(/No requests yet/)).toBeTruthy();
+    // It names the button that sends one (D-150).
+    expect(
+      await screen.findByText(
+        'No requests yet. Send a stock count request from a category, a location or an item.',
+      ),
+    ).toBeTruthy();
     first.unmount();
     api.requestsApi.page.mockRejectedValueOnce(
       Object.assign(new Error('x'), { code: 'permission-denied' }),

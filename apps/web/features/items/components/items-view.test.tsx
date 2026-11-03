@@ -68,7 +68,7 @@ vi.mock('../../confirm/components/ask-confirm-sheet', () => ({
         <button
           type="button"
           onClick={() => {
-            onDone('Asked 2 people to confirm 1 item.', 'success');
+            onDone('Stock count request sent to 2 people for 1 item.', 'success');
           }}
         >
           Done
@@ -315,7 +315,7 @@ describe('the "items to confirm" banner (D-111)', () => {
   });
 });
 
-describe('Ask to confirm from a row (D-111)', () => {
+describe('Stock count request from a row (D-111)', () => {
   const moreFor = (name: string) =>
     screen.getByRole('button', { name: `More actions for ${name}` });
   const open = async (name: string) => {
@@ -326,11 +326,11 @@ describe('Ask to confirm from a row (D-111)', () => {
     return screen.getAllByRole('menuitem');
   };
 
-  it('managers: Ask to confirm, then Duplicate; it opens the sheet for that item, focus back on "⋯" first', async () => {
+  it('managers: Stock count request, then Duplicate; it opens the sheet for that item, focus back on "⋯" first', async () => {
     const { container } = renderView('manager');
     const items = await open('Item 1');
     expect(items.map((m) => m.textContent)).toEqual([
-      'Ask to confirm',
+      'Stock count request',
       'Report low stock',
       'Duplicate',
       'Delete item',
@@ -342,10 +342,10 @@ describe('Ask to confirm from a row (D-111)', () => {
     expect(sheet.getAttribute('aria-label')).toBe(`Sheet item ${listed(1).id} Item 1`);
     fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByText('Asked 2 people to confirm 1 item.')).toBeTruthy();
+    expect(screen.getByText('Stock count request sent to 2 people for 1 item.')).toBeTruthy();
   });
 
-  it('an archived item: Ask to confirm off, with why; no Duplicate', async () => {
+  it('an archived item: Stock count request off, with why; no Duplicate', async () => {
     state.list = ready([listed(2, { status: 'archived' })]);
     state.search = new URLSearchParams({ company: C, show: 'archived' });
     renderView('manager');
@@ -353,17 +353,17 @@ describe('Ask to confirm from a row (D-111)', () => {
     expect(items).toHaveLength(1);
     expect(items[0]?.getAttribute('aria-disabled')).toBe('true');
     expect(items[0]?.textContent).toBe(
-      'Ask to confirmThis item is archived, so nobody can be asked about it.',
+      'Stock count requestThis item is archived, so nobody can be asked about it.',
     );
     fireEvent.click(items[0] as HTMLElement);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('a read-only company: Ask to confirm off, with why; no Duplicate', async () => {
+  it('a read-only company: Stock count request off, with why; no Duplicate', async () => {
     renderView('manager', entitlement('read_only'));
     const items = await open('Item 1');
     expect(items.map((m) => m.textContent)).toEqual([
-      'Ask to confirmYour trial has ended, so requests are turned off.',
+      'Stock count requestYour trial has ended, so requests are turned off.',
       'Report low stockYour trial has ended, so restocking is turned off.',
       `Delete item${DELETE_MESSAGES.readOnly}`,
     ]);

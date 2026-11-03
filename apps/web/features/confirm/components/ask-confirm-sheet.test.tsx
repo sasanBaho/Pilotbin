@@ -87,7 +87,7 @@ beforeEach(() => {
 describe('AskConfirmSheet (D-093, D-109)', () => {
   it('opens prefilled: the message with its counter, 7 days with the date it lands on', async () => {
     const { baseElement } = renderSheet();
-    expect(screen.getByRole('dialog', { name: 'Ask to confirm “Inks”' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Stock count request for “Inks”' })).toBeTruthy();
     expect(message().value).toBe('Please confirm quantity. Thanks!');
     expect(message().maxLength).toBe(300);
     expect(screen.getByText('32/300')).toBeTruthy();
@@ -132,7 +132,7 @@ describe('AskConfirmSheet (D-093, D-109)', () => {
       14,
     );
     expect(onDone).toHaveBeenCalledWith(
-      'Asked the team to confirm 9 items. 3 items were already waiting for a confirmation and were skipped.',
+      'Stock count request sent to the team for 9 items. 3 items were already in an open stock count request and were skipped.',
       'success',
     );
   });
@@ -152,7 +152,7 @@ describe('AskConfirmSheet (D-093, D-109)', () => {
       itemIds: [ITEM.id],
     });
     expect(onDone).toHaveBeenCalledWith(
-      'Nothing to send: every item here is already waiting for a confirmation.',
+      'Nothing to send: every item here is already in an open stock count request.',
       'info',
     );
   });
@@ -256,7 +256,10 @@ describe('who is asked (D-111)', () => {
     expect(screen.queryByRole('list', { name: 'People to ask' })).toBeNull();
     await send();
     expect(sent()).toEqual({ kind: 'everyone' });
-    expect(onDone).toHaveBeenCalledWith('Asked the team to confirm 1 item.', 'success');
+    expect(onDone).toHaveBeenCalledWith(
+      'Stock count request sent to the team for 1 item.',
+      'success',
+    );
     rerender(
       <AskConfirmSheet
         companyId={C}
@@ -336,7 +339,10 @@ describe('who is asked (D-111)', () => {
     fireEvent.click(box('Bob Employee'));
     await send();
     expect(sent()).toEqual({ kind: 'people', uids: [MO.uid, BOB.uid] });
-    expect(onDone).toHaveBeenCalledWith('Asked 2 people to confirm 4 items.', 'success');
+    expect(onDone).toHaveBeenCalledWith(
+      'Stock count request sent to 2 people for 4 items.',
+      'success',
+    );
     expect(JSON.parse(localStorage.getItem(storageKey) ?? 'null')).toEqual({
       mode: 'people',
       uids: [MO.uid, BOB.uid],

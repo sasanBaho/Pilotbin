@@ -18,7 +18,7 @@ D-070, D-093, D-109, D-111, D-116–D-121; the owner's additions and answers of 
 - **The dashboard gets the cards left out of Phase 5:** Reported, On order and Overdue. The
   managers' bell gets "N low-stock reports" and "N orders overdue" (§12).
 - **No muting** of reminders or follow-ups in this phase.
-- **Names that never clash with "Ask to confirm"** (D-093): §2.
+- **Names that never clash with "Ask to confirm"** (D-093; named "Stock count request" since D-150): §2.
 
 ## 2. Names
 
@@ -430,7 +430,7 @@ or a manager).
 
 **Report low stock** opens one sheet from three places, each passing the item:
 - the item page's restock card;
-- the item row's "⋯" menu (every member; today it holds Ask to confirm, Duplicate and Delete item);
+- the item row's "⋯" menu (every member; today it holds Stock count request (D-150; was Ask to confirm), Duplicate and Delete item);
 - the dashboard's low-stock list (a "⋯" beside Update, holding Report low stock and Follow up).
 
 The sheet asks for a suggested quantity (prefilled with `reorderTarget − quantity` when a reorder

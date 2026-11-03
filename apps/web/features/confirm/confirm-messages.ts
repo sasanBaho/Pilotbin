@@ -9,8 +9,13 @@ import { callableErrorCode, rateLimitedMessage } from '../../lib/errors/callable
 import { MEMBER_MESSAGES } from '../members/member-errors';
 import { READ_ONLY_REFUSAL, readOnlyText } from '../company/read-only-text';
 
-/** "Please confirm quantity" (D-093, D-109): the manager's screens. */
+/**
+ * "Please confirm quantity" (D-093, D-109): the manager's screens. The button that starts it and
+ * the sheet it opens are a **stock count request** (D-150); what members answer keeps its words.
+ */
 export const CONFIRM_MESSAGES = {
+  ask: 'Stock count request',
+  askTitle: (name: string) => `Stock count request for “${name}”`,
   defaultMessage: 'Please confirm quantity. Thanks!',
   readOnly: readOnlyText('trial', 'requests'),
   failed:
@@ -22,7 +27,7 @@ export const CONFIRM_MESSAGES = {
   notFound: 'It no longer exists. Refresh and try again.',
   archived: 'This item is archived, so nobody can be asked about it.',
   nothingEmpty: (name: string) => `Nothing to send: “${name}” has no active items.`,
-  nothingWaiting: 'Nothing to send: every item here is already waiting for a confirmation.',
+  nothingWaiting: 'Nothing to send: every item here is already in an open stock count request.',
   cancelled: 'Request cancelled. Items not answered yet are no longer waiting.',
   // Who is asked (D-111).
   memberGone: 'Someone you chose is no longer a member. Choose again, or send to everyone.',
@@ -41,8 +46,9 @@ export function askedWho(people: number | null): string {
 }
 
 /**
- * "Asked the team to confirm 12 items." ("Asked 3 people…" when people were chosen, D-111), plus
- * the skipped line, or the nothing-to-send line. `people` is null for everyone.
+ * "Stock count request sent to the team for 12 items." ("…to 3 people…" when people were chosen,
+ * D-111; D-150's words), plus the skipped line, or the nothing-to-send line. `people` is null for
+ * everyone.
  */
 export function sendResultText(
   result: SendConfirmRequestResult,
@@ -55,12 +61,12 @@ export function sendResultText(
       : CONFIRM_MESSAGES.nothingEmpty(name);
   }
   const items = result.itemCount === 1 ? '1 item' : `${String(result.itemCount)} items`;
-  const asked = `Asked ${askedWho(people)} to confirm ${items}.`;
+  const asked = `Stock count request sent to ${askedWho(people)} for ${items}.`;
   if (result.skipped === 0) return asked;
   const skipped =
     result.skipped === 1
-      ? '1 item was already waiting for a confirmation and was skipped.'
-      : `${String(result.skipped)} items were already waiting for a confirmation and were skipped.`;
+      ? '1 item was already in an open stock count request and was skipped.'
+      : `${String(result.skipped)} items were already in an open stock count request and were skipped.`;
   return `${asked} ${skipped}`;
 }
 

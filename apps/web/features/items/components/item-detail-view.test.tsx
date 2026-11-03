@@ -376,7 +376,7 @@ describe('what an item is', () => {
     },
   );
 
-  it('Update is the one tangerine action; Edit, Ask to confirm and "⋯" are outlined (managers, D-129)', async () => {
+  it('Update is the one tangerine action; Edit, Stock count request and "⋯" are outlined (managers, D-129)', async () => {
     await renderView('manager');
     const primary = [...document.querySelectorAll('main a, main button')].filter((el) =>
       el.className.includes('bg-attention'),
@@ -388,7 +388,7 @@ describe('what an item is', () => {
     expect(icon?.querySelectorAll('path')).toHaveLength(3);
     expect(screen.getByRole('button', { name: 'Update' })).toBe(primary[0]);
     expect(screen.getByRole('link', { name: 'Edit' }).className).toContain('border-border-strong');
-    expect(screen.getByRole('button', { name: 'Ask to confirm' }).className).toContain(
+    expect(screen.getByRole('button', { name: 'Stock count request' }).className).toContain(
       'border-border-strong',
     );
     // Archive is in "⋯", marked as the dangerous choice.
@@ -396,19 +396,19 @@ describe('what an item is', () => {
     expect(screen.getByRole('menuitem', { name: 'Archive' })).toBeTruthy();
   });
 
-  describe('Ask to confirm (D-093, D-109)', () => {
+  describe('Stock count request (D-093, D-109)', () => {
     it('managers: a secondary button that opens the sheet for this item', async () => {
       await renderView('manager');
-      const ask = screen.getByRole('button', { name: 'Ask to confirm' });
+      const ask = screen.getByRole('button', { name: 'Stock count request' });
       expect(ask.className).not.toContain('bg-primary');
       fireEvent.click(ask);
-      expect(screen.getByRole('dialog', { name: /^Ask to confirm “/ })).toBeTruthy();
+      expect(screen.getByRole('dialog', { name: /^Stock count request for “/ })).toBeTruthy();
       expect(screen.getByText('This item.')).toBeTruthy();
     });
 
     it('read-only: shown, off, with why', async () => {
       await renderView('manager', entitlement('read_only'));
-      const ask = screen.getByRole('button', { name: 'Ask to confirm' });
+      const ask = screen.getByRole('button', { name: 'Stock count request' });
       expect((ask as HTMLButtonElement).disabled).toBe(true);
       expect(document.getElementById(ask.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
         'Your trial has ended, so requests are turned off.',
@@ -417,11 +417,11 @@ describe('what an item is', () => {
 
     it('employees, and archived items, have none', async () => {
       const employee = await renderView('employee');
-      expect(screen.queryByRole('button', { name: 'Ask to confirm' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Stock count request' })).toBeNull();
       employee.unmount();
       state.item = { ...itemDoc(), status: 'archived' };
       await renderView('manager');
-      expect(screen.queryByRole('button', { name: 'Ask to confirm' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Stock count request' })).toBeNull();
     });
   });
 
@@ -546,7 +546,7 @@ describe('archive and restore (managers)', () => {
       expect(screen.getByRole('link', { name: 'Edit' }).getAttribute('href')).toMatch(
         new RegExp(`^/c/items/edit/?\\?item=${ID}&company=${C}$`),
       );
-      expect(screen.queryByRole('button', { name: 'Ask to confirm' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Stock count request' })).toBeNull();
       expect(screen.queryByRole('button', { name: /More actions for/ })).toBeNull();
       employee.unmount();
       // Read-only names its reason elsewhere; Edit isn't offered.

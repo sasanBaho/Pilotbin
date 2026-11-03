@@ -14,15 +14,15 @@ const result = (fields: Partial<Parameters<typeof sendResultText>[0]>) => ({
 
 describe('sendResultText (D-109)', () => {
   it.each([
-    [result({}), 'Asked the team to confirm 12 items.'],
-    [result({ itemCount: 1 }), 'Asked the team to confirm 1 item.'],
+    [result({}), 'Stock count request sent to the team for 12 items.'],
+    [result({ itemCount: 1 }), 'Stock count request sent to the team for 1 item.'],
     [
       result({ itemCount: 9, skipped: 3 }),
-      'Asked the team to confirm 9 items. 3 items were already waiting for a confirmation and were skipped.',
+      'Stock count request sent to the team for 9 items. 3 items were already in an open stock count request and were skipped.',
     ],
     [
       result({ itemCount: 2, skipped: 1 }),
-      'Asked the team to confirm 2 items. 1 item was already waiting for a confirmation and was skipped.',
+      'Stock count request sent to the team for 2 items. 1 item was already in an open stock count request and was skipped.',
     ],
     // Nothing sent: everything already waiting, or nothing active at all.
     [
@@ -69,10 +69,10 @@ describe('sendErrorText (D-109)', () => {
 describe('who was asked, in the result (D-111)', () => {
   it('"the team" for everyone; "1 person" or "N people" when chosen', () => {
     const r = result({ itemCount: 12, skipped: 0 });
-    expect(sendResultText(r, 'Inks')).toBe('Asked the team to confirm 12 items.');
-    expect(sendResultText(r, 'Inks', 1)).toBe('Asked 1 person to confirm 12 items.');
+    expect(sendResultText(r, 'Inks')).toBe('Stock count request sent to the team for 12 items.');
+    expect(sendResultText(r, 'Inks', 1)).toBe('Stock count request sent to 1 person for 12 items.');
     expect(sendResultText(result({ itemCount: 1, skipped: 0 }), 'Ink', 3)).toBe(
-      'Asked 3 people to confirm 1 item.',
+      'Stock count request sent to 3 people for 1 item.',
     );
   });
 

@@ -255,7 +255,7 @@ function ItemList({
   state: ReturnType<typeof useItemList>['state'];
   names: Parameters<typeof ItemRow>[0]['names'];
   isManager: boolean;
-  /** The company can write: Duplicate (every member, D-098) and Ask to confirm (managers). */
+  /** The company can write: Duplicate (every member, D-098) and Stock count request (managers). */
   canWrite: boolean;
   /** This member may add items (D-135): Duplicate. */
   canAdd: boolean;

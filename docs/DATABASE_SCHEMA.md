@@ -503,7 +503,7 @@ For the Firebase usage check: what one load of each screen reads, from the code.
 | Activity → Requests (managers) | requests 25; members listener N; a request's items when opened: 25 a page, and their answers' movements (D-121): one `__name__ in` query per page, ≤ 25 reads | |
 | Members (managers) | members listener N; pending invites listener N; usage document 1 | |
 | Settings (managers) | company document listener 1 | |
-| Ask to confirm sheet (managers) | members listener N; for a category or location, one `count()` (1) | when opened |
+| Stock count request sheet (managers) | members listener N; for a category or location, one `count()` (1) | when opened |
 
 ---
 

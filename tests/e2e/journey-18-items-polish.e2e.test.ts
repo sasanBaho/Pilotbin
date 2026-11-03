@@ -167,7 +167,7 @@ describe.each(Object.entries(DEVICES))(
       const more = manager.getByRole('button', { name: 'More actions for Tape' });
       await tap(more);
       expect(await manager.getByRole('menuitem').allInnerTexts()).toEqual([
-        'Ask to confirm',
+        'Stock count request',
         'Report low stock',
         'Duplicate',
         'Delete item',

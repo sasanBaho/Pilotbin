@@ -34,7 +34,7 @@ import { serveStaticSite } from './support/static-site';
  * location with 201 is refused with its count and what to do; sending the category again has
  * nothing to send. Activity's Log words the send without the message; Requests lists it; an
  * Update on one item answers it; the request shows the answer and "Waiting"; Cancel asks first
- * and leaves the answer. Read-only: Ask to confirm is shown, off, with why. Who is asked
+ * and leaves the answer. Read-only: Stock count request is shown, off, with why. Who is asked
  * (D-111): the Items row menu for a manager, an employee, an archived item and a read-only
  * company; the sheet's Send to (arrow keys), Choose people (search, Space, the count, the
  * nobody-ticked refusal, 20 at most, the footer in view on a phone), the remembered people, the
@@ -181,18 +181,18 @@ describe.each(Object.entries(DEVICES))(
       await nav(page).getByRole('link', { name: 'Catalog' }).click();
       await page.getByRole('heading', { level: 1, name: 'Catalog' }).waitFor();
 
-      // The row menu by keyboard: Enter opens it on Ask to confirm, Enter opens the sheet,
+      // The row menu by keyboard: Enter opens it on Stock count request, Enter opens the sheet,
       // Escape closes it and focus returns to the menu button.
       const menu = page.getByRole('button', { name: 'More actions for Inks' });
       await menu.focus();
       await page.keyboard.press('Enter');
       expect(await page.getByRole('menuitem').allInnerTexts()).toEqual([
-        'Ask to confirm',
+        'Stock count request',
         'Archive',
       ]);
       await menuOnScreen(page);
       await page.keyboard.press('Enter');
-      const sheet = page.getByRole('dialog', { name: 'Ask to confirm “Inks”' });
+      const sheet = page.getByRole('dialog', { name: 'Stock count request for “Inks”' });
       await sheet.waitFor();
       expect(await sheet.getByLabel('Message').inputValue()).toBe(
         'Please confirm quantity. Thanks!',
@@ -215,14 +215,14 @@ describe.each(Object.entries(DEVICES))(
       const open = async () => {
         if (name === 'phone') await menu.tap();
         else await menu.click();
-        await page.getByRole('menuitem', { name: 'Ask to confirm' }).click();
+        await page.getByRole('menuitem', { name: 'Stock count request' }).click();
         await sheet.waitFor();
       };
       await open();
       await sheet.getByRole('button', { name: 'Send' }).click();
       await page
         .getByRole('status')
-        .filter({ hasText: 'Asked the team to confirm 3 items.' })
+        .filter({ hasText: 'Stock count request sent to the team for 3 items.' })
         .waitFor();
 
       // Again: nothing to send, said as information.
@@ -231,15 +231,15 @@ describe.each(Object.entries(DEVICES))(
       await page
         .getByRole('status')
         .filter({
-          hasText: 'Nothing to send: every item here is already waiting for a confirmation.',
+          hasText: 'Nothing to send: every item here is already in an open stock count request.',
         })
         .waitFor();
 
       // A location with 201 active items: refused, with its count and what to do.
       await page.getByRole('tab', { name: 'Locations' }).click();
       await page.getByRole('button', { name: 'More actions for Back room' }).click();
-      await page.getByRole('menuitem', { name: 'Ask to confirm' }).click();
-      const roomSheet = page.getByRole('dialog', { name: 'Ask to confirm “Back room”' });
+      await page.getByRole('menuitem', { name: 'Stock count request' }).click();
+      const roomSheet = page.getByRole('dialog', { name: 'Stock count request for “Back room”' });
       await roomSheet.getByRole('button', { name: 'Send' }).click();
       await roomSheet
         .getByRole('alert')
@@ -270,6 +270,12 @@ describe.each(Object.entries(DEVICES))(
 
       // An Update on one item answers it.
       await page.goto(`${site.url}/c/items/item/?item=ink0AAAAAAAAAAAAAAAA&company=${companyId}`);
+      // The header's longer label (D-150): one line (an icon only on a phone), inside the page.
+      const header = page.getByRole('button', { name: 'Stock count request' });
+      const box = (await header.boundingBox()) ?? { x: 0, width: 0, height: 99 };
+      expect(box.height).toBeLessThanOrEqual(48);
+      expect(box.x + box.width).toBeLessThanOrEqual(Number(width));
+      await checkAndShoot(page, 'item-header');
       await page.getByRole('button', { name: 'Update' }).click();
       const update = page.getByRole('dialog');
       await update.getByLabel('Quantity').fill('9');
@@ -352,20 +358,23 @@ describe.each(Object.entries(DEVICES))(
         else await target.click();
       };
 
-      // The Items row menu: Ask to confirm, Report low stock (D-126), then Duplicate.
+      // The Items row menu: Stock count request, Report low stock (D-126), then Duplicate.
       await page.goto(`${site.url}/c/items/?company=${companyId}&q=black`);
       const more = page.getByRole('button', { name: 'More actions for Black ink' });
       await tap(more);
       expect(await page.getByRole('menuitem').allInnerTexts()).toEqual([
-        'Ask to confirm',
+        'Stock count request',
         'Report low stock',
         'Duplicate',
         'Delete item',
       ]);
+      // The longer label stays on one line, at 390 px too (D-150): one 44 px row.
+      const ask = await page.getByRole('menuitem', { name: 'Stock count request' }).boundingBox();
+      expect(ask?.height ?? 99).toBeLessThanOrEqual(44);
       await menuOnScreen(page);
       await checkAndShoot(page, 'items-menu-manager');
-      await page.getByRole('menuitem', { name: 'Ask to confirm' }).click();
-      const sheet = page.getByRole('dialog', { name: 'Ask to confirm “Black ink”' });
+      await page.getByRole('menuitem', { name: 'Stock count request' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Stock count request for “Black ink”' });
       await sheet.waitFor();
       await sheet.getByText('This item.').waitFor();
       expect(await sheet.getByRole('radio', { name: 'Everyone' }).isChecked()).toBe(true);
@@ -420,13 +429,13 @@ describe.each(Object.entries(DEVICES))(
       await checkAndShoot(page, 'people-three');
       await sheet.getByRole('button', { name: 'Send' }).click();
       await sheet.waitFor({ state: 'hidden' });
-      await page.getByText('Asked 3 people to confirm 1 item.').waitFor();
+      await page.getByText('Stock count request sent to 3 people for 1 item.').waitFor();
 
       // Another item: it opens on Choose people with nobody ticked; one tap brings the three back.
       await page.goto(`${site.url}/c/items/?company=${companyId}&q=cyan`);
       await tap(page.getByRole('button', { name: 'More actions for Cyan ink' }));
-      await page.getByRole('menuitem', { name: 'Ask to confirm' }).click();
-      const cyan = page.getByRole('dialog', { name: 'Ask to confirm “Cyan ink”' });
+      await page.getByRole('menuitem', { name: 'Stock count request' }).click();
+      const cyan = page.getByRole('dialog', { name: 'Stock count request for “Cyan ink”' });
       expect(await cyan.getByRole('radio', { name: 'Choose people' }).isChecked()).toBe(true);
       expect(await cyan.getByRole('status').innerText()).toBe('0 selected');
       await cyan.getByRole('button', { name: 'Same people as last time (3)' }).click();
@@ -442,10 +451,10 @@ describe.each(Object.entries(DEVICES))(
       await checkAndShoot(page, 'people-limit');
       await cyan.getByRole('button', { name: 'Cancel' }).click();
 
-      // An archived item: Ask to confirm off, with why; no Duplicate.
+      // An archived item: Stock count request off, with why; no Duplicate.
       await page.goto(`${site.url}/c/items/?company=${companyId}&show=archived`);
       await tap(page.getByRole('button', { name: 'More actions for Old ink' }));
-      const off = page.getByRole('menuitem', { name: /Ask to confirm/ });
+      const off = page.getByRole('menuitem', { name: /Stock count request/ });
       expect(await off.getAttribute('aria-disabled')).toBe('true');
       await off.getByText('This item is archived, so nobody can be asked about it.').waitFor();
       expect(await page.getByRole('menuitem').count()).toBe(1);
@@ -470,7 +479,7 @@ describe.each(Object.entries(DEVICES))(
       await employee.waitForURL((url) => url.pathname.startsWith('/c/'));
       await employee.goto(`${site.url}/c/items/?company=${companyId}&q=black`);
       await tap(employee.getByRole('button', { name: 'More actions for Black ink' }));
-      // No Ask to confirm for employees; Report low stock (D-126) and Duplicate.
+      // No Stock count request for employees; Report low stock (D-126) and Duplicate.
       expect(await employee.getByRole('menuitem').allInnerTexts()).toEqual([
         'Report low stock',
         'Duplicate',
@@ -481,7 +490,7 @@ describe.each(Object.entries(DEVICES))(
       for (const list of blocked) expect(list).toEqual([]);
     }, 300_000);
 
-    it('read-only: Ask to confirm is shown, off, with why', async () => {
+    it('read-only: Stock count request is shown, off, with why', async () => {
       const page = await newPage();
       const { uid, companyId } = await managerWithCompany(
         page,
@@ -502,18 +511,18 @@ describe.each(Object.entries(DEVICES))(
       await page.getByRole('heading', { level: 1, name: 'Catalog' }).waitFor();
       await page.getByText('Your trial has ended.').first().waitFor();
       await page.getByRole('button', { name: 'More actions for Inks' }).click();
-      const ask = page.getByRole('menuitem', { name: /Ask to confirm/ });
+      const ask = page.getByRole('menuitem', { name: /Stock count request/ });
       expect(await ask.getAttribute('aria-disabled')).toBe('true');
       await ask.getByText('Your trial has ended, so requests are turned off.').waitFor();
       expect(await page.getByRole('menuitem').count()).toBe(1);
       await menuOnScreen(page);
       await checkAndShoot(page, 'read-only-menu');
 
-      // The Items row menu too (D-111): Ask to confirm off, with why; no Duplicate.
+      // The Items row menu too (D-111): Stock count request off, with why; no Duplicate.
       await page.goto(`${site.url}/c/items/?company=${companyId}&q=black`);
       await page.getByText('Your trial has ended.').first().waitFor();
       await page.getByRole('button', { name: 'More actions for Black ink' }).click();
-      const rowAsk = page.getByRole('menuitem', { name: /Ask to confirm/ });
+      const rowAsk = page.getByRole('menuitem', { name: /Stock count request/ });
       expect(await rowAsk.getAttribute('aria-disabled')).toBe('true');
       await rowAsk.getByText('Your trial has ended, so requests are turned off.').waitFor();
       // And Report low stock (D-126) and Delete item (D-119), off with why too.
@@ -531,7 +540,7 @@ describe.each(Object.entries(DEVICES))(
 
       await page.goto(`${site.url}/c/items/item/?item=ink0AAAAAAAAAAAAAAAA&company=${companyId}`);
       await page.getByText('Your trial has ended.').first().waitFor();
-      const button = page.getByRole('button', { name: 'Ask to confirm' });
+      const button = page.getByRole('button', { name: 'Stock count request' });
       await button.waitFor();
       expect(await button.isDisabled()).toBe(true);
       await page.getByText('Your trial has ended, so requests are turned off.').waitFor();

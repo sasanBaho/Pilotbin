@@ -23,7 +23,7 @@ export function matchingMembers(active: readonly MemberDoc[], search: string): M
 }
 
 /**
- * "Send to" in the Ask to confirm sheet (D-111): Everyone, or Choose people. Choose people has a
+ * "Send to" in the stock count request sheet (D-111): Everyone, or Choose people. Choose people has a
  * search (name or email) and a checklist of the active members, of any role, each with their
  * role and email; nobody is ticked to begin with. At 20 the other boxes turn off and say why. A
  * remembered audience (this device, the last send) is offered as "Same people as last time (N)",

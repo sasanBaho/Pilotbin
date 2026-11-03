@@ -2415,6 +2415,27 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
 - **No new dependency** (D-045).
 - **Tests:** `hosting-build.test.ts`: a staging build passes for `pilotbin-dev` and is refused for `pilotbin-prod`, a production build the reverse (each with its full list); a cloud-dev `appUrl`, no `appUrl`, production's `appUrl`, another `appEnv`, a support email the entry lacks, and a second `appUrl` each refused alone; `--live` origins (the target's three sites accepted; the other project's named; an unknown one and a project with no entry refused); the committed file (dev's `appUrl` staging, prod's `app.pilotbin.com`). `build-web.test.ts`: a `pilotbin-dev` build gets `https://staging.pilotbin.com` and no support email. Checked on the real live bundles: staging passes as `pilotbin-dev`, production as `pilotbin-prod`; each is refused as the other.
 
+### D-150 — Bug batch 3 (part 1): "Ask to confirm" becomes "Stock count request" (owner, 2026-11-03)
+- **Screen only.** No route, callable, data field, audit action, event or error code changes (`sendConfirmRequest`, `confirmRequests`, `/c/items/confirm/`, `confirm_request.created` stay).
+- **Renamed, as one flow** (the label and title live in `CONFIRM_MESSAGES`, `features/confirm/confirm-messages.ts`, so every screen uses one string):
+  - the button: **Stock count request**, on the Items row menu (managers), on an active item's page (the header pill, an icon with a hidden name on phones, labelled from 1024 px; and the read-only button, off, with why), and on a category's and a location's Catalog row menu;
+  - the sheet's title: **Stock count request for “Inks”** (category, location or item);
+  - the result: "Stock count request sent to the team for 12 items." ("to 3 people", "to 1 person"), and the skipped lines "N items were already in an open stock count request and were skipped.";
+  - nothing to send: "Nothing to send: every item here is already in an open stock count request.";
+  - Activity → Requests, empty: "No requests yet. Send a stock count request from a category, a location or an item."
+- **Unchanged, for the owner to decide** (each still says "confirm"):
+  - the sheet's prefilled message "Please confirm quantity. Thanks!" (what members read);
+  - the member's side: the **To confirm** page (title, "Nothing to confirm right now.", "N items to confirm"), the Items banner, the item card's "Please confirm quantity" with **Confirm N each**, the Update dialog's "Confirm quantity …"/**Confirm**, and "Confirmed …" after it;
+  - History and Activity lines: "confirmed 10 each", "asked the team to confirm 12 items in …", "cancelled a request to confirm quantities";
+  - the dashboard's To do row "N items to confirm" and its "Inventory check requests" row, and the bell's lines;
+  - unrelated uses: "Confirm it's you" (members' sign-in check) and the unit-change confirmation.
+- **The Restock naming rule holds** (Restock screens never say request, confirm or check): the new label is on no Restock screen, and the Restock messages' test still refuses those words. **Shared screens:** the Items row menu and the item page hold both features' actions ("Stock count request" next to "Report low stock" in the row menu; the header pill above the item card, whose Restock panel says "Report low stock" and "Mark as ordered"). That was already so with "Ask to confirm".
+- **The menu fits its longest label:** at 390 px "Stock count request" wrapped to two lines in the 176 px row menu. `MenuButton`'s menu is now `w-max` (at least `min-w-44`, at most the screen less 2 rem), and an off item's reason no longer widens it (`contain: inline-size`), so it wraps under the labels. Every menu in the app gets this; a long label (a custom field name in "Add field") still wraps at the screen's edge.
+- **Tests:**
+  - component tests: catalog, items view, item page, the sheet, the result lines, the Requests empty state, and the menu width;
+  - E2E: journeys 7, 12 and 18. Journey 12 adds the item page's header button (one line, inside the page, at 390 and 1280 px) and the row menu's item (one 44 px row).
+  - The 18 renamed component tests failed before the change, and the menu test and journey 12's row check before the width fix.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2464,6 +2485,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-03 — D-150 added:** "Ask to confirm" is "Stock count request" (the button, its sheet and result lines); menus fit their longest label.
 - **2026-11-03 — D-149 added; D-019, D-095, D-141 and D-147 amended; the `.firebaserc` alias `staging` removed:** staging is `pilotbin-dev`'s site at `staging.pilotbin.com`; every web change goes there first (RELEASE_RUNBOOK §1); the predeploy check also checks the auth domain, bucket, appEnv, appUrl and support email, and `--live` only compares with the target's own site.
 - **2026-11-03 — D-148 added; D-127 amended:** the dashboard's overview card loses its "N things need you" line and its loading text; the counts and To do stay.
 - **2026-11-03 — D-147 added; D-141 amended:** production web builds come from `firebase/web-apps.json` through `scripts/build-web.mjs`; the predeploy check also checks the web app ID, API key (by fingerprint) and App Check site key, and can compare with the live site; RELEASE_RUNBOOK added.

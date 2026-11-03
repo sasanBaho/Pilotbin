@@ -155,7 +155,7 @@ describe('MenuButton options (D-099)', () => {
         label="More actions for Inks"
         actions={[
           {
-            label: 'Ask to confirm',
+            label: 'Stock count request',
             disabledReason: 'Your trial has ended, so requests are turned off.',
           },
           { label: 'Archive', onSelect: onArchive },
@@ -176,6 +176,27 @@ describe('MenuButton options (D-099)', () => {
     expect(screen.getByRole('menu')).toBeTruthy();
     expect(onArchive).not.toHaveBeenCalled();
     await expectNoAxeViolations(view.container);
+  });
+
+  it('as wide as its longest label, never past the screen; a reason wraps instead of widening it (D-150)', async () => {
+    render(
+      <MenuButton
+        label="More actions for Inks"
+        actions={[
+          { label: 'Stock count request', disabledReason: 'A long reason that should wrap.' },
+          { label: 'Archive', onSelect: vi.fn() },
+        ]}
+      />,
+    );
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More actions for Inks' }), {
+      key: 'ArrowDown',
+    });
+    await flush();
+    const menu = screen.getByRole('menu');
+    expect(menu.className).toMatch(/\bw-max\b/);
+    expect(menu.className).toContain('max-w-[calc(100vw-2rem)]');
+    const reason = screen.getByText('A long reason that should wrap.');
+    expect(reason.className).toContain('[contain:inline-size]');
   });
 
   it('buttonRef reaches the button, so a caller can move focus back to it', () => {

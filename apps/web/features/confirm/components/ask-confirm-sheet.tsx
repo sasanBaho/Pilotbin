@@ -37,12 +37,6 @@ export const ASK_MESSAGES = {
   daysRange: `Choose ${String(CONFIRM_DUE_DAYS.min)} to ${String(CONFIRM_DUE_DAYS.max)} days.`,
 } as const;
 
-const TITLES: Record<AskTarget['kind'], (name: string) => string> = {
-  category: (name) => `Ask to confirm “${name}”`,
-  location: (name) => `Ask to confirm “${name}”`,
-  item: (name) => `Ask to confirm “${name}”`,
-};
-
 const SCOPE_LINE: Record<AskTarget['kind'], string> = {
   category: 'Every active item in this category, as it is now.',
   location: 'Every active item in this location, as it is now.',
@@ -56,7 +50,7 @@ function scopeOf(target: AskTarget): SendConfirmRequestInput['scope'] {
 }
 
 /**
- * "Ask to confirm" (D-093, D-109): one sheet with the message (prefilled, 300 characters at
+ * "Stock count request" (D-093, D-109; named in D-150): one sheet with the message (prefilled, 300 characters at
  * most, with a counter), the due date in days (7 by default, 1–30, with the date it lands on),
  * who is asked (D-111: Everyone, or chosen people; it opens on the mode used last on this
  * device, ticking nobody), and Send. On a phone the "N selected" counter and the buttons stay
@@ -186,7 +180,7 @@ export function AskConfirmSheet({
   return (
     <Dialog
       open={target !== null}
-      title={target === null ? '' : TITLES[target.kind](target.name)}
+      title={target === null ? '' : CONFIRM_MESSAGES.askTitle(target.name)}
       placement="sheet"
       onCancel={onClose}
     >
