@@ -2436,6 +2436,21 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
   - E2E: journeys 7, 12 and 18. Journey 12 adds the item page's header button (one line, inside the page, at 390 and 1280 px) and the row menu's item (one 44 px row).
   - The 18 renamed component tests failed before the change, and the menu test and journey 12's row check before the width fix.
 
+### D-151 — Permanently deleting an archived item: the design (proposed, not approved)
+- **Status: proposed.** Docs only: [design/item-deletion.md](design/item-deletion.md). Nothing is built until the owner approves it and answers its questions (§14 there).
+- **The owner's decisions it follows (option B):**
+  - deleting erases the item and all its history, leaving one Activity line (who, which item by name, when);
+  - managers only (never switchable), archived items only, nothing open on it, not restorable;
+  - the manager types the item's name to confirm;
+  - the SKU is freed.
+- **The proposal in short:**
+  - **The callable** `deleteArchivedItem` (class `write`, uniform `ITEM_NOT_FOUND`, `requestId` idempotency, rate limit `deleteArchivedItemPerHourPerUser` failing closed). One transaction deletes the item and its SKU guard (only its own), creates a server-only tombstone `itemDeletions/{itemId}`, and writes the audit entry `item.deleted_permanently` (`targetType: 'deleted_item'`, metadata the name only).
+  - **The purge:** a private Cloud Tasks function, `purgeItemChunk`, then removes the history in chunks of 2,000 from a checkpoint. A sweep re-enqueues a stalled one. The item goes first, so a half-deleted item can't be read, restored or flagged by `integrityCheck`.
+  - **One fenced exception to S-4 / D-008:** one delete function each for movements and audit entries, importable only from the deletion folder, refusing without a tombstone, with a source scan test. A registry coverage test makes every item-keyed collection declare its deletion.
+- **Already true, so not new:** an archived item has nothing open, isn't counted in `itemCount`, and its name was never unique. Only its SKU guard is held.
+- **Depends on** Phase 7 slice 5's Cloud Tasks setup.
+- **Open:** orders and stock count requests shared with other items (Q1, Q2); ended imports' rows (Q3); how to find its stock count rows (Q4: a scan, or a new field and collection-group index); read-only companies (Q5); renaming D-119's "Delete item" (which archives) to "Archive" (Q6); the name match (Q7); the rate limit (Q8).
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2485,6 +2500,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-03 — D-151 proposed:** the design note for permanently deleting an archived item (`docs/design/item-deletion.md`); not approved, nothing built.
 - **2026-11-03 — D-150 added:** "Ask to confirm" is "Stock count request" (the button, its sheet and result lines); menus fit their longest label.
 - **2026-11-03 — D-149 added; D-019, D-095, D-141 and D-147 amended; the `.firebaserc` alias `staging` removed:** staging is `pilotbin-dev`'s site at `staging.pilotbin.com`; every web change goes there first (RELEASE_RUNBOOK §1); the predeploy check also checks the auth domain, bucket, appEnv, appUrl and support email, and `--live` only compares with the target's own site.
 - **2026-11-03 — D-148 added; D-127 amended:** the dashboard's overview card loses its "N things need you" line and its loading text; the counts and To do stay.
