@@ -2405,6 +2405,12 @@ The owner approved the Activity mock-ups (phone and desktop, the Design canvas) 
 - **Activity:** a large title with "What your team did, newest first"; Log and Requests as a two-way switch; Refresh as an icon beside the title on a phone and a labelled pill from 640 px. A row: the person's initials (a neutral mark for Pilotbin or no person), the sentence, the time, and a decorative tag for the kind of change: Report (tangerine), +N or Received for a delivery (green), Confirm (honey), Order, Item, Member, Settings, Catalog or Account (grey). The log never holds stock used or counted, so those have no amounts here; they stay on History and Home.
 - **Home's Recent activity:** the same day headings above its rows; each row's line ends with the time.
 - No reads, writes, permissions or messages change (one new line, the Activity intro).
+
+### D-150 — The new Pilotbin logo, with no tile (owner, 2026-11-03)
+The owner supplied a new logo and asked for no orange background behind it. **Replaces D-127's Block P mark and its tangerine tile.**
+- **The mark:** five rounded blocks reading as a "P": three graphite squares down the left (#23262B), a grey block (#5E6164) and an orange block (#E27838) to their right. `LogoMark` in `components/ui/logo.tsx`, drawn straight on the chrome, 40 px tall, beside "Pilotbin" and the company (the header and the sign-in screens).
+- **Tokens:** `brand-mark`, `brand-mark-soft`, `brand-mark-accent`; in the dark theme the graphite and grey blocks turn light (#E8EAED, #9AA1AC) and the orange brightens (#F5843D), so the mark stays visible. Each passes 3:1 on the chrome in both themes (`theme-contrast.test.ts`). `brand-tile` and `brand-tile-fg` are gone.
+- **Favicon** (`app/icon.svg`): the same mark on a transparent background, with light blocks when the browser is in dark mode.
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2454,6 +2460,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-03 — D-150 added; D-127's logo replaced:** the new five-block logo, with no tile.
 - **2026-11-03 — D-149 added; D-069 and D-117 amended:** Activity in the Graphite & tangerine style with day headings; Home's Recent activity gets them too.
 - **2026-11-03 — D-148 added; D-127 amended:** the dashboard's overview card loses its "N things need you" line and its loading text; the counts and To do stay.
 - **2026-11-03 — D-147 added; D-141 amended:** production web builds come from `firebase/web-apps.json` through `scripts/build-web.mjs`; the predeploy check also checks the web app ID, API key (by fingerprint) and App Check site key, and can compare with the live site; RELEASE_RUNBOOK added.

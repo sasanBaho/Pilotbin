@@ -28,9 +28,10 @@
   --color-chrome: #ffffff;
   --color-on-chrome: #353c45;
   --color-on-chrome-muted: #5b6370;
-  /* The Block P logo tile: graphite mark on tangerine, in both themes. */
-  --color-brand-tile: #f26b1d;
-  --color-brand-tile-fg: #262a30;
+  /* The logo (D-150): three graphite blocks, one grey, one orange, on the chrome with no tile. */
+  --color-brand-mark: #23262b;
+  --color-brand-mark-soft: #5e6164;
+  --color-brand-mark-accent: #e27838;
 
   /* Primary: graphite buttons with white text (Save, Sign in, Start). */
   --color-primary: #353c45;
@@ -133,8 +134,9 @@
     --color-chrome: #1f2328;
     --color-on-chrome: #e8eaed;
     --color-on-chrome-muted: #aeb4be;
-    --color-brand-tile: #f5843d;
-    --color-brand-tile-fg: #262a30;
+    --color-brand-mark: #e8eaed;
+    --color-brand-mark-soft: #9aa1ac;
+    --color-brand-mark-accent: #f5843d;
 
     --color-primary: #e8eaed;
     --color-primary-hover: #ffffff;
