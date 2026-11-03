@@ -369,6 +369,7 @@ Mutation checks:
 - [ ] Security headers allow item photos (D-094): `img-src` `https://firebasestorage.googleapis.com` and `blob:`, `connect-src` `https://firebasestorage.googleapis.com`; checked with no CSP violation while adding, replacing and removing a photo (runbook §10).
 - [ ] No test-only entry point (probe callable) in any deployed bundle (D-032).
 - [ ] No App Check debug token in any build or hosting environment; staging's and production's debug-token lists empty (D-095, runbook §10).
+- [ ] `deploy-web.yml` builds with `scripts/build-web.mjs` instead of its own `NEXT_PUBLIC_*` list, so CI builds from `firebase/web-apps.json` like a release by hand; staging has its entry there first (D-147, RELEASE_RUNBOOK §4).
 - [ ] 49 composite indexes `READY` and the `items.confirmRequestId` exemption in every cloud project; confirm requests' rules and indexes deployed before their functions (D-093, D-111, runbook §10).
 - [ ] The `integrityCheck` drift alert set up (runbook §33.3); the missed-run alert built as decided (Phase 10: `integrityCheck` twice a day, an alert after 23.5 hours without a healthy run, §33.4).
 - [ ] The production project `pilotbin` (bare and unused, reserved for production; identified 2026-10-27): when it is set up, relink billing and create its own reCAPTCHA Enterprise key for App Check (runbook §10). Nothing points at it until then.

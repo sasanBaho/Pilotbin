@@ -1,0 +1,22 @@
+{
+  "pilotbin-dev": {
+    "projectNumber": "585833052930",
+    "appId": "1:585833052930:web:5c01a989371955dd1e201b",
+    "apiKeySha256": "f638b2b3399a83e97f26a117043d1a459cb973feeee020a707ffccd9bebb77e4",
+    "appCheckSiteKey": "6LdoHfctAAAAAEhoWBZYuixS5206mjWAZ4F3uMCV",
+    "authDomain": "pilotbin-dev.firebaseapp.com",
+    "storageBucket": "pilotbin-dev.firebasestorage.app",
+    "appEnv": "dev"
+  },
+  "pilotbin-prod": {
+    "projectNumber": "517494891946",
+    "appId": "1:517494891946:web:0998189a5619af3dbaf7d3",
+    "apiKeySha256": "8cb651a54c7fd87989ab537a48950b07c70eba1279df3079eea58a9c216fe88e",
+    "appCheckSiteKey": "6LdoPQ0uAAAAAJWrFU-i-ir4Akj500DFclUWPAD0",
+    "authDomain": "pilotbin-prod.firebaseapp.com",
+    "storageBucket": "pilotbin-prod.firebasestorage.app",
+    "appEnv": "prod",
+    "appUrl": "https://app.pilotbin.com",
+    "supportEmail": "support@pilotbin.com"
+  }
+}

@@ -2770,8 +2770,8 @@ The web app only. **No functions, rules, index, config or data change** (`git di
 ### 57.1 Roll out
 
 - **pilotbin-dev:** restart `pnpm dev:web:cloud` on the new tree (§3).
-- **Production (Firebase Hosting, ENVIRONMENT_SETUP §6 step 2):** from a clean shell with prod's `NEXT_PUBLIC_*` values exported, `pnpm --filter @pilotbin/web build`, then `pnpm exec firebase deploy --only hosting --project prod`. The predeploy check stops it if the export isn't prod's build.
-- **Rolling back:** deploy the previous build (Hosting → release history → Roll back). Nothing stored changes either way.
+- **Production (Firebase Hosting):** [RELEASE_RUNBOOK](RELEASE_RUNBOOK.md) §1 (since D-147: `node scripts/build-web.mjs --project pilotbin-prod`, then deploy with `--project pilotbin-prod`; no hand-exported values).
+- **Rolling back:** RELEASE_RUNBOOK §2 (Hosting → release history → Rollback, then the live check). Nothing stored changes either way.
 
 ### 57.2 Check it on a phone (390 px), then on desktop
 
