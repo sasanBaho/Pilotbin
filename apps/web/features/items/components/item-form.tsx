@@ -73,8 +73,10 @@ const filled = (custom: Record<string, string> | undefined) =>
  * required custom field (when creating). Starting quantity is required but starts at 0, so it is
  * left unmarked (owner). On Add item (`removable`), Order link, SKU, Description and the custom
  * fields that aren't required have a × that takes them off, and "Add field" lists those taken
- * off; Edit keeps every field. Decimals (`showPrecision`) is left off a new item, which takes its
- * unit's precision; Edit and Duplicate keep it. The photo (Add item) comes first.
+ * off; Edit keeps every field. The photo (Add item) comes first.
+ *
+ * D-146: no Decimals on any item form. The unit decides: picking one sets the item's precision to
+ * the unit's, as before; the "Other…" dialog asks for a new unit's decimal places.
  *
  * D-130: the name (and on Add item the photo) in a dark card, as the item page's; then Stock,
  * Where it belongs, and More details (SKU, order link, description, custom fields). Cancel and
@@ -97,7 +99,6 @@ export function ItemForm({
   photo,
   addField,
   removable,
-  showPrecision = true,
   cost,
   unitLocked = false,
   onEdit,
@@ -138,16 +139,14 @@ export function ItemForm({
     onRemove: (key: string) => void;
     onRestore: (key: string) => void;
   };
-  /** Decimals: Edit and Duplicate; not a new item (D-119). */
-  showPrecision?: boolean;
   /**
    * Unit cost (D-136), managers only: the company's currency for the field's symbol. Missing: no
    * field (an employee, or the currency not loaded yet).
    */
   cost?: { currency: Currency } | undefined;
   /**
-   * An employee's Edit (D-135 §3): the unit and decimals are shown, not offered; only managers
-   * change them (FR-INV-09).
+   * An employee's Edit (D-135 §3): the unit is shown, not offered; only managers change it
+   * (FR-INV-09).
    */
   unitLocked?: boolean;
   onEdit: (patch: Partial<ItemDraft>) => void;
@@ -313,23 +312,6 @@ export function ItemForm({
               }}
             />
           )}
-          {showPrecision && !unitLocked ? (
-            <SelectField
-              label="Decimals"
-              hint="How precisely this item is counted. Changing the unit fills this in."
-              value={draft.precision}
-              error={errors.precision}
-              onChange={(event) => {
-                onEdit({ precision: event.target.value });
-              }}
-            >
-              {['0', '1', '2', '3'].map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </SelectField>
-          ) : null}
           {creating ? (
             <TextField
               label="Starting quantity"

@@ -232,7 +232,7 @@ describe('an employee with "Edit item details" on (D-135 §3)', () => {
   it('a manager keeps every field whatever the switches say', () => {
     on({ editItems: false, setStockLevels: false });
     renderView('manager');
-    expect(screen.getByLabelText('Decimals')).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: /^Unit/ })).toBeTruthy();
     expect(screen.getByLabelText(/^Minimum/)).toBeTruthy();
   });
 });
@@ -243,11 +243,11 @@ describe('saving', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('Black ink 700 ml');
     expect(screen.getByLabelText<HTMLInputElement>(/^Minimum/).value).toBe('4');
     expect(screen.queryByLabelText('Starting quantity')).toBeNull();
-    // Edit keeps every field (D-119): no ×, no "Add field", Decimals still here; no "(optional)"
-    // on the item's fields, and Name marked required.
+    // Edit keeps every field (D-119): no ×, no "Add field"; no "(optional)" on the item's fields,
+    // and Name marked required. No Decimals: the unit decides (D-146).
     expect(screen.queryByRole('button', { name: /^Remove / })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add field' })).toBeNull();
-    expect(screen.getByLabelText('Decimals')).toBeTruthy();
+    expect(screen.queryByLabelText('Decimals')).toBeNull();
     for (const label of ['Order link', 'SKU', 'Description']) {
       expect(screen.getByLabelText(label)).toBeTruthy();
     }

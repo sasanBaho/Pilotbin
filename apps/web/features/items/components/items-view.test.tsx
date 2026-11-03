@@ -190,6 +190,27 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('the line under the name (D-146)', () => {
+  it('a SKU shows; without one, the category alone (phones) and no "No SKU"', () => {
+    state.list = ready([
+      listed(1),
+      listed(2, { sku: undefined, skuLower: undefined }),
+      listed(3, { categoryId: null, sku: undefined, skuLower: undefined }),
+    ]);
+    renderView();
+    const rows = within(screen.getByRole('list', { name: 'Items' })).getAllByRole('link');
+    const meta = rows.map((row) => row.querySelector('[data-item-meta]'));
+    expect(meta[0]?.textContent).toBe('Ink · SKU-1');
+    // The category on phones only (desktop has its own column), and no separator after it.
+    expect(meta[1]?.textContent).toBe('Ink');
+    expect(meta[1]?.className).toContain('lg:hidden');
+    expect(meta[0]?.className).not.toContain('lg:hidden');
+    // Neither a category nor a SKU: no line at all.
+    expect(meta[2]).toBeNull();
+    for (const row of rows) expect(row.textContent).not.toContain('No SKU');
+  });
+});
+
 describe('the list', () => {
   it('rows: name, SKU, category, quantity and a status with a text label', async () => {
     const { container } = renderView();
@@ -201,7 +222,9 @@ describe('the list', () => {
     expect(rows[0]?.textContent).toContain('Out of stock');
     expect(rows[1]?.textContent).toContain('Low stock');
     expect(rows[2]?.textContent).toContain('In stock');
-    expect(rows[2]?.textContent).toContain('No SKU');
+    // No "No SKU" placeholder (D-146): the line under the name goes when there's nothing for it.
+    expect(rows[2]?.textContent).not.toContain('SKU');
+    expect(rows[2]?.querySelector('[data-item-meta]')).toBeNull();
     // next/link drops the trailing slash outside a build; the export adds it (trailingSlash).
     expect(rows[0]?.getAttribute('href')).toMatch(
       new RegExp(`^/c/items/item/?\\?item=${listed(1).id}&company=${C}$`),

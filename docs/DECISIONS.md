@@ -2365,6 +2365,16 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
 - **Verified (sandbox):** firebase-tools' own file walk with the new list collects `.npmrc`, `lib/index.js`, `package.json`; `npm install` of the deployed `package.json` with the `.npmrc` succeeds and loads `firebase-functions` and `firebase-admin`. **Not verified:** a Cloud Build run (the owner's next deploy).
 - **Alternatives:** moving the functions' dev dependencies out of `functions/package.json` (larger change to the workspace layout); deploying a generated `package.json` without devDependencies (changes D-032's checked file set more).
 
+### D-146 — Bug batch 1: no Decimals on the item forms; no "No SKU" in the item list (owner, 2026-11-02)
+- **Screens only.** No change to stored data, the server, quantity display, stock arithmetic, restock, import or Activity text (`added the unit “crate” (0 decimals)` and "updated decimals" stay).
+- **Decimals (owner's option A): the unit decides.** The "Decimals" field is gone from Edit and Duplicate; Add item had none since D-119, and the item page's Details none since D-099. Picking a unit sets the item's precision to the unit's, as before.
+  - **Edit is unchanged otherwise.** Managers can still change the unit: the precision follows it and is sent with it, and with recorded stock the confirmation stays ("Change the unit to “kg”? … Quantities won't be converted"). An employee's Edit still shows the unit as text ("Only managers change the unit."). The only thing gone is a precision change on its own, without a unit change.
+  - **Duplicate (owner's choice):** a copy takes its **unit's** precision, not the original's. This changes what `createItem` receives only for an original whose precision was set by hand to differ from its unit's.
+  - **Data left as it is:** an item's stored precision can still differ from its unit's (set by hand in Edit or Duplicate before D-146, or by an import's Decimals column). Nothing rewrites it, and no form can now change it except by changing the unit.
+  - **The "Other…" dialog** still asks for a new unit's precision, in plain words: label **"Decimal places"**, hint "0 for whole pieces, 2 for litres or metres."
+- **"No SKU"** is gone from the item list's rows, which are also the search results. A SKU still shows. On phones the line under the name is "Category · SKU", the category alone without a SKU, and no line at all with neither; on desktop the category has its own column, so the line shows only a SKU. No other screen had the placeholder: the item card has no SKU (D-129), Details shows one only when set, and restock, history and the dashboard lists never show it. Duplicate's notice ("A copy of “…”, with no SKU, …") is a sentence about the copy, and stays.
+- **Tests:** `duplicate.test.ts` and `item-create-duplicate.test.tsx` (litre at 2, not the hand-set 1, in the draft and in what is sent), `item-edit-view.test.tsx` (no Decimals for a manager; the unit-change confirmation sends the new unit's precision, unchanged), `item-create-fields.test.tsx` and `item-create-view.test.tsx` ("Decimal places" and its hint), `items-view.test.tsx` (the three line cases). The 8 changed tests failed before the change. E2E journey 18 at 390 px and 1280 px, light and dark: the list without "No SKU" (Paint's line "Inks" on the phone, hidden on desktop; none for Rag), Edit with no Decimals, "Decimal places" in "Other…", and a copy of a hand-set litre item saved at precision 2 with the original still at 1.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2414,6 +2424,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-02 — D-146 added:** bug batch 1, screens only: no Decimals on the item forms (the unit decides; a copy takes its unit's precision) and no "No SKU" in the item list.
 - **2026-11-02 — D-145 added:** functions deploys ship `functions/.npmrc` (`legacy-peer-deps`), fixing Cloud Build's npm `edgesOut` crash on the first `pilotbin-prod` deploy.
 - **2026-11-01 — D-141 added; D-003, D-019 and D-042 amended:** the web app moves from Vercel to Firebase Hosting (hosting config and headers, predeploy build check, `deploy-web.yml` off until the cloud setup).
 - **2026-10-30 — D-128 added:** Restock slice 4, the manager and receiving screens (web only).

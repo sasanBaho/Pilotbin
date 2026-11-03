@@ -1,7 +1,18 @@
 import { mkdirSync } from 'node:fs';
 
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
+import { categoryDocSchema, nameKey } from '@pilotbin/shared';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
 import type { Browser, BrowserContext, Locator, Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -31,7 +42,9 @@ import { serveStaticSite } from './support/static-site';
  * menu's Delete item (managers only; a confirmation; an archive, restorable; Cancel back on "⋯");
  * an item page leaving unset fields out; Add item with the square photo tile first, the × on
  * removable fields, "Add field", the red asterisks and no Decimals, the removal remembered; the
- * "+ / −" Update icon; the dashboard's Add item, off with why in a read-only company.
+ * "+ / −" Update icon; the dashboard's Add item, off with why in a read-only company. D-146: no
+ * Decimals on Edit or a copy (which takes its unit's precision), "Decimal places" in "Other…", and
+ * no "No SKU" in the list (the category alone on phones; no line with neither).
  */
 const DEVICES = {
   phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
@@ -40,6 +53,10 @@ const DEVICES = {
 const DAY = 86_400_000;
 const TAPE = 'polishTapeAAAAAAAAA1';
 const GLUE = 'polishGlueAAAAAAAAA1';
+const PEN = 'polishPenAAAAAAAAAA1';
+const PAINT = 'polishPaintAAAAAAAA1';
+const RAG = 'polishRagAAAAAAAAAA1';
+const INKS = 'catInksAAAAAAAAAAAA1';
 
 let env: RulesTestEnvironment;
 let site: { url: string; close: () => Promise<void> };
@@ -287,6 +304,101 @@ describe.each(Object.entries(DEVICES))(
       const del = manager.getByRole('menuitem', { name: /^Delete item/ });
       expect(await del.getAttribute('aria-disabled')).toBe('true');
       expect(await del.innerText()).toContain('deleting items is turned off');
+
+      for (const list of blocked) expect(list).toEqual([]);
+    }, 300_000);
+
+    it('D-146: no Decimals on Edit or a copy, "Decimal places" in Other…, no "No SKU" in the list', async () => {
+      const manager = await newPage();
+      const { companyId, uid } = await managerWithCompany(
+        manager,
+        site.url,
+        `polish2-units-${name}@example.com`,
+        'Harbour Units',
+      );
+      const at = (page: string, extra = '') =>
+        `${site.url}/c/${page}/?company=${companyId}${extra}`;
+      const created = Timestamp.fromMillis(Date.UTC(2026, 9, 1));
+      await asAdmin(env, async (db) => {
+        await setDoc(
+          doc(db, `companies/${companyId}/categories/${INKS}`),
+          categoryDocSchema.parse({
+            name: 'Inks',
+            nameLower: nameKey('Inks'),
+            status: 'active',
+            createdAt: created,
+            createdBy: uid,
+            updatedAt: created,
+            version: 1,
+          }),
+        );
+        await setDoc(
+          doc(db, `companies/${companyId}/items/${PEN}`),
+          itemDoc({ name: 'Pen', sku: 'PEN-1', categoryId: INKS }),
+        );
+        // Paint: litres (2 decimal places) with 1 set by hand before D-146; no SKU.
+        await setDoc(doc(db, `companies/${companyId}/items/${PAINT}`), {
+          ...itemDoc({ name: 'Paint', categoryId: INKS, quantity: 4 }),
+          unit: 'litre',
+          precision: 1,
+        });
+        // Rag: neither a category nor a SKU.
+        await setDoc(doc(db, `companies/${companyId}/items/${RAG}`), itemDoc({ name: 'Rag' }));
+        await updateDoc(doc(db, `companies/${companyId}/meta/usage`), { itemCount: 3 });
+      });
+
+      // The list: a SKU shows; no "No SKU"; Paint's line is the category alone, on phones only
+      // (desktop has a Category column); Rag has no line under its name.
+      await manager.goto(at('items'));
+      const row = (item: string) => manager.getByRole('link', { name: new RegExp(`^${item}`) });
+      await row('Pen').waitFor();
+      expect(await manager.getByText('No SKU').count()).toBe(0);
+      expect(await row('Pen').locator('[data-item-meta]').innerText()).toContain('PEN-1');
+      const paintLine = row('Paint').locator('[data-item-meta]');
+      if (name === 'phone') expect(await paintLine.innerText()).toBe('Inks');
+      else expect(await paintLine.isVisible()).toBe(false);
+      expect(await row('Rag').locator('[data-item-meta]').count()).toBe(0);
+      await checkAndShoot(manager, 'list-no-sku');
+
+      // Edit (a manager): the unit is offered, Decimals is not.
+      await manager.goto(`${site.url}/c/items/edit/?item=${PAINT}&company=${companyId}`);
+      await manager.getByLabel('Unit', { exact: true }).waitFor();
+      expect(await manager.getByLabel('Decimals').count()).toBe(0);
+      await checkAndShoot(manager, 'edit-no-decimals');
+
+      // "Other…": the new unit's decimal places, in plain words; Cancel changes nothing.
+      await manager.getByLabel('Unit', { exact: true }).selectOption('__other__');
+      const other = manager.getByRole('dialog', { name: 'Another unit' });
+      await other.getByLabel('Decimal places').waitFor();
+      await other.getByText('0 for whole pieces, 2 for litres or metres.').waitFor();
+      await checkAndShoot(manager, 'other-unit-decimal-places');
+      await tap(other.getByRole('button', { name: 'Cancel' }));
+
+      // Duplicate Paint: no Decimals; the copy takes litre's 2, not Paint's hand-set 1.
+      await manager.goto(at('items'));
+      await tap(manager.getByRole('button', { name: 'More actions for Paint' }));
+      await tap(manager.getByRole('menuitem', { name: 'Duplicate' }));
+      await manager.getByLabel('Name', { exact: true }).waitFor();
+      expect(await manager.getByLabel('Name', { exact: true }).inputValue()).toBe('Paint (copy)');
+      expect(await manager.getByLabel('Decimals').count()).toBe(0);
+      await checkAndShoot(manager, 'duplicate-no-decimals');
+      await manager.getByRole('button', { name: 'Add item' }).click();
+      await manager.getByRole('heading', { level: 1, name: 'Paint (copy)' }).waitFor();
+      await asAdmin(env, async (db) => {
+        const copies = await getDocs(
+          query(
+            collection(db, `companies/${companyId}/items`),
+            where('name', '==', 'Paint (copy)'),
+          ),
+        );
+        expect(
+          copies.docs.map((d) => `${String(d.get('unit'))}:${String(d.get('precision'))}`),
+        ).toEqual(['litre:2']);
+        // The original keeps its stored precision (data left as it is).
+        expect(
+          (await getDoc(doc(db, `companies/${companyId}/items/${PAINT}`))).get('precision'),
+        ).toBe(1);
+      });
 
       for (const list of blocked) expect(list).toEqual([]);
     }, 300_000);

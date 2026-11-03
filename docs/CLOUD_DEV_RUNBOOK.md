@@ -1281,7 +1281,7 @@ The items check's eighteen lines, and anything from 17.3 that looked wrong.
 
 1. **The list,** on a phone and on a desktop: each active row has a "⋯" button at its right end; tapping the row elsewhere still opens the item. Archived rows (managers' Archived filter) have none.
 2. **Keyboard** (desktop): Tab to a row's "⋯", press Enter: the menu opens on **Duplicate**. Escape closes it and focus is back on "⋯". Arrow Down opens it again; Enter on Duplicate opens the form.
-3. **The form:** the name is "… (copy)" with the cursor in it; SKU empty; starting quantity 0; no photo; category, supplier, location, unit, decimals, minimum, reorder level, custom fields and order link as on the original. A notice says it's a copy and nothing is saved until Add item. Go back without saving: no new item in the list.
+3. **The form:** the name is "… (copy)" with the cursor in it; SKU empty; starting quantity 0; no photo; category, supplier, location, unit, decimals, minimum, reorder level, custom fields and order link as on the original (since D-146 there is no Decimals field, and a copy takes its unit's decimals, §57). A notice says it's a copy and nothing is saved until Add item. Go back without saving: no new item in the list.
 4. **Save it,** then Duplicate the original again: the name is now "… (copy 2)".
 5. **As an employee,** duplicate an item that has a minimum: the notice says the minimum and reorder level weren't copied, and the copy saves without them.
 6. **An archived category:** archive the category of an item (Catalog), then Duplicate it: the category is empty and the notice names it.
@@ -1305,7 +1305,7 @@ Anything from 18.1 that looked wrong.
 2. **The viewer:** tap the thumbnail: the photo fills the screen width, upright, not cropped. Close returns to the page where you were. With VoiceOver (or TalkBack), the thumbnail reads "View the photo of <item>, button"; inside the viewer, swiping never leaves it until Close.
 3. **The Photo menu** (under the thumbnail): Add photo offers the camera and the library; Replace and Remove appear once there is a photo; Remove asks first. Airplane mode mid-upload: "The photo didn't upload…" and Try again, as before (§15.6 step 8).
 4. **The stock card:** quantity, status and **Update** together; on a phone the button is full width under the quantity. On a Low or Out item with an order link, **Where to order** is in the card.
-5. **Details:** each label and its value on one line; a long supplier name wraps in its own column; empty values say "Not set"; no Decimals row (it's in Edit).
+5. **Details:** each label and its value on one line; a long supplier name wraps in its own column; empty values say "Not set"; no Decimals row (since D-146 not in Edit either, §57).
 6. **The end of the page:** scroll to the bottom: History's last entry sits fully above the bottom bar, including with the home indicator (iPhone without a home button).
 7. **Archived item, or an ended trial:** the photo shows and opens, with no Photo menu and no Update.
 8. **Dark mode** (Settings → Display → Dark): readable everywhere, nothing pure black.
@@ -1988,7 +1988,7 @@ Run §13.5: still twenty-six lines, unchanged (Add item sends what it sent befor
 4. **Item page:** an item with no supplier, location, order link, reorder level or description shows none of those rows; an empty custom field shows nothing. Edit still shows every field.
 5. **Add item:** the photo tile first (a small square, "Choose a photo"); tap it: the camera and library offer; the photo fills the tile; save: the item opens with its photo. The red asterisk on Name (and on a required custom field), and on the name in the "Other…" unit and "New category…" dialogs; Starting quantity unmarked. No "(optional)" anywhere on the form; no Decimals.
 6. **Remove a field (×):** it goes; **Add field** lists it and puts it back. Leave Add item and come back: still removed on this phone; on another phone or as another person, all fields show. A private/incognito tab: all fields show.
-7. **Duplicate** an item with a description after removing Description: the copy still shows the description; Decimals is there.
+7. **Duplicate** an item with a description after removing Description: the copy still shows the description; Decimals is there (until D-146, which removed it, §57).
 8. **Update buttons:** "+ / −" before Update on the item page and on the dashboard's low-stock list; with VoiceOver/TalkBack it is read as "Update" (or "Update <item>").
 9. **Dashboard:** Add item in the header (desktop) or the round + (phone), as on Items.
 10. **Dark mode** for all of the above, and no sideways scrolling.
@@ -2762,3 +2762,27 @@ What a `FAIL` most likely means:
 ### 56.6 Then tell me
 
 The check's nine lines, the two `functions:list` outputs, and the config dry run.
+
+## 57. Bug batch 1: no Decimals, no "No SKU" (D-146)
+
+The web app only. **No functions, rules, index, config or data change** (`git diff --stat main -- functions/ firebase/ packages/` is empty).
+
+### 57.1 Roll out
+
+- **pilotbin-dev:** restart `pnpm dev:web:cloud` on the new tree (§3).
+- **Production (Firebase Hosting, ENVIRONMENT_SETUP §6 step 2):** from a clean shell with prod's `NEXT_PUBLIC_*` values exported, `pnpm --filter @pilotbin/web build`, then `pnpm exec firebase deploy --only hosting --project prod`. The predeploy check stops it if the export isn't prod's build.
+- **Rolling back:** deploy the previous build (Hosting → release history → Roll back). Nothing stored changes either way.
+
+### 57.2 Check it on a phone (390 px), then on desktop
+
+1. **Items list:** an item with a SKU shows "Category · SKU" under its name; one without a SKU shows only its category; one with neither has no line under the name. "No SKU" appears nowhere, in search results too. On desktop the line shows only the SKU (the category has its column).
+2. **Edit (a manager):** no Decimals field. Change the unit of an item with stock: the confirmation still asks "Change the unit to “…”? … Quantities won't be converted". After saving, a quantity shows at the new unit's decimals.
+3. **Edit (an employee):** unchanged: the unit as text, "Only managers change the unit."
+4. **Unit → Other…:** the dialog asks for **Decimal places**, with "0 for whole pieces, 2 for litres or metres." under it.
+5. **Duplicate** an item in litres: no Decimals field; the saved copy's quantities take litre's decimals (2), whatever the original's.
+6. **Add item:** unchanged (no Decimals since D-119).
+7. **Dark mode,** no sideways scrolling at 390 px; VoiceOver/TalkBack reads the row's name and its line, and the dialog's "Decimal places" with its hint.
+
+### 57.3 Then tell me
+
+What each step showed, and anything that looks off.

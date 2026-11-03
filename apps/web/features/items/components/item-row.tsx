@@ -205,10 +205,22 @@ export function ItemRow({
           <PhotoThumb photo={item.photo} />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="font-bold break-words text-fg">{item.name}</span>
-            <span className="text-sm text-fg-muted">
-              {category !== undefined ? <span className="lg:hidden">{category} · </span> : null}
-              {item.sku ?? 'No SKU'}
-            </span>
+            {/* D-146: no "No SKU". The category is here on phones only (desktop has a column for
+                it), so a line with no SKU is phones only, and with neither there is no line. */}
+            {item.sku === undefined && category === undefined ? null : (
+              <span
+                data-item-meta=""
+                className={`text-sm text-fg-muted ${item.sku === undefined ? 'lg:hidden' : ''}`}
+              >
+                {category === undefined ? null : (
+                  <span className="lg:hidden">
+                    {category}
+                    {item.sku === undefined ? null : ' · '}
+                  </span>
+                )}
+                {item.sku}
+              </span>
+            )}
             <span className="mt-1 flex flex-wrap items-center gap-1.5 lg:hidden">{chips}</span>
           </span>
         </span>

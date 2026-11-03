@@ -174,7 +174,9 @@ describe('the asterisk is the only marker (D-119 follow-up)', () => {
     fireEvent.change(screen.getByLabelText('Unit'), { target: { value: '__other__' } });
     const dialog = within(screen.getByRole('dialog'));
     expectMarked(dialog.getByLabelText('Unit name'));
-    expect(dialog.getByLabelText('Decimals').getAttribute('aria-required')).toBeNull();
+    expect(dialog.getByLabelText('Decimal places').getAttribute('aria-required')).toBeNull();
+    // Plain words (D-146).
+    expect(dialog.getByText('0 for whole pieces, 2 for litres or metres.')).toBeTruthy();
     await expectNoAxeViolations(container);
   });
 

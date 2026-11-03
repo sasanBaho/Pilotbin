@@ -105,7 +105,7 @@ const copy = (source: ItemDoc, options: Partial<Parameters<typeof duplicateDraft
   });
 
 describe('duplicateDraft (D-098)', () => {
-  it('copies everything but the name, SKU, photo and quantity', () => {
+  it("copies everything but the name, SKU, photo and quantity; the decimals are the unit's (D-146)", () => {
     const { draft, leftOut } = copy(item());
     expect(draft).toEqual({
       name: 'Black ink 700 ml (copy)',
@@ -116,7 +116,8 @@ describe('duplicateDraft (D-098)', () => {
       supplierId: SUP,
       locationId: LOC,
       unit: { label: 'litre' },
-      precision: '1',
+      // The source's decimals were set by hand (1); the copy takes litre's (2).
+      precision: '2',
       quantity: '0',
       minQuantity: '2',
       unitCost: '',

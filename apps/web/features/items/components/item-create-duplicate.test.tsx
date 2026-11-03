@@ -195,7 +195,8 @@ describe('Duplicate (D-098)', () => {
     expect(value('Category')).toBe(CAT);
     expect(value('Supplier')).toBe(SUP);
     expect(value('Unit')).toBe('litre');
-    expect(value('Decimals')).toBe('1');
+    // No Decimals on any item form (D-146): the copy takes its unit's precision.
+    expect(screen.queryByLabelText('Decimals')).toBeNull();
     expect(value('Starting quantity')).toBe('0');
     expect(value(/^Minimum/)).toBe('2');
     // "Reorder up to" isn't offered or copied (D-136, D-137).
@@ -230,7 +231,8 @@ describe('Duplicate (D-098)', () => {
       supplierId: SUP,
       locationId: null,
       unit: { label: 'litre' },
-      precision: 1,
+      // litre's precision, not the source's hand-set 1 (D-146).
+      precision: 2,
       quantity: 0,
       minQuantity: 2,
       custom: { [FIELD]: 54 },

@@ -14,8 +14,9 @@ const DECIMALS = ['0', '1', '2', '3'];
 
 /**
  * The unit (FR-INV-03a, D-049, D-071): the company's units, then "Other…", which asks for a
- * label and its decimals. "Other" itself is never stored; the server adds the new unit with the
- * item, or uses an existing one that matches ignoring case. Picking a unit fills in its decimals.
+ * label and its decimal places. "Other" itself is never stored; the server adds the new unit with
+ * the item, or uses an existing one that matches ignoring case. Picking a unit sets the item's
+ * precision to the unit's; no item form asks for it separately (D-146).
  */
 export function UnitPicker({
   units,
@@ -115,8 +116,8 @@ function OtherUnitDialog({
           }}
         />
         <SelectField
-          label="Decimals"
-          hint="How precisely this unit is counted, for example 2 for litres."
+          label="Decimal places"
+          hint="0 for whole pieces, 2 for litres or metres."
           value={decimals}
           onChange={(event) => {
             setDecimals(event.target.value);

@@ -84,8 +84,8 @@ export function copyNotice(name: string, leftOut: readonly LeftOut[]): string {
  * until Add item, and the normal create rules apply.
  *
  * D-119: fields taken off here (×) stay off for this person and company on this device, and are
- * never sent; a copy shows what it copied even so. Decimals isn't asked for a new item (its
- * unit's precision); a copy keeps the field and the source's precision.
+ * never sent; a copy shows what it copied even so. No item form asks for decimals (D-146): a new
+ * item and a copy both take their unit's precision.
  *
  * An optional photo (D-094) is prepared when it is picked and sent after the item is saved. If
  * sending it fails, the item stays saved: "Item saved, photo failed, try again", with the same
@@ -302,7 +302,6 @@ export function ItemCreateView() {
             : null,
         }}
         removable={{ hidden, onRemove: removable.remove, onRestore: removable.restore }}
-        showPrecision={copied !== null}
         cost={canSetCost && currency !== undefined ? { currency } : undefined}
         photo={
           <PhotoChooser

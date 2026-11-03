@@ -25,9 +25,10 @@ const KINDS = [
 ] as const;
 
 /**
- * The draft for a copy of `item`: the same category, supplier, location, unit and decimals,
- * minimum, custom values and order link; the copy name; no SKU, no photo, starting
- * quantity 0. What can no longer be picked for a new item is left out and listed: an archived
+ * The draft for a copy of `item`: the same category, supplier, location and unit, minimum, custom
+ * values and order link; the copy name; no SKU, no photo, starting quantity 0. The decimals are the
+ * unit's (D-146), not the source's: an item whose decimals were set by hand before D-146 has a copy
+ * at its unit's precision. What can no longer be picked for a new item is left out and listed: an archived
  * category, supplier or location; a unit no longer in the company's list; an archived option of
  * a choice field; and, in an employee's copy without "Set the minimum", the minimum. Values of archived
  * custom fields aren't copied (the form shows active fields only).
@@ -72,11 +73,14 @@ export function duplicateDraft(
       leftOut.push({ kind, name: entry?.name ?? '' });
     }
   }
-  if (!units.some((unit) => unit.label === item.unit)) {
+  const unit = units.find((entry) => entry.label === item.unit);
+  if (unit === undefined) {
     const fallback = emptyDraft(units[0]);
     draft.unit = fallback.unit;
     draft.precision = fallback.precision;
     leftOut.push({ kind: 'unit', name: item.unit });
+  } else {
+    draft.precision = String(unit.precision);
   }
   if (cost === 'unreadable') leftOut.push({ kind: 'cost' });
   if (!canSetLevels && source.minQuantity !== '') {

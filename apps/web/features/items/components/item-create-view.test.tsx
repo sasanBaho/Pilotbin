@@ -371,7 +371,7 @@ describe('the order link (D-097)', () => {
 });
 
 describe('the unit and the category', () => {
-  it('"Other…" asks for a label and decimals; the item is sent with it', async () => {
+  it('"Other…" asks for a label and its decimal places; the item is sent with it', async () => {
     state.createItem.mockResolvedValue({ id: 'itemNEWNEWNEWNEWNEW1', created: true });
     const { container } = renderView();
     fireEvent.change(screen.getByLabelText('Unit'), { target: { value: '__other__' } });
@@ -380,7 +380,7 @@ describe('the unit and the category', () => {
     expect(dialog.getByText('Name the unit, like crate or sheet.')).toBeTruthy();
     await expectNoAxeViolations(container);
     fireEvent.change(dialog.getByLabelText('Unit name'), { target: { value: ' crate ' } });
-    fireEvent.change(dialog.getByLabelText(/^Decimals/), { target: { value: '1' } });
+    fireEvent.change(dialog.getByLabelText(/^Decimal places/), { target: { value: '1' } });
     fireEvent.submit(dialog.getByRole('button', { name: 'Use this unit' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByLabelText<HTMLSelectElement>('Unit').selectedOptions[0]?.textContent).toBe(
