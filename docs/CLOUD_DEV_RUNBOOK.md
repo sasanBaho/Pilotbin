@@ -2833,3 +2833,27 @@ The web app only. **No functions, rules, index, config or data change.**
 ### 59.3 Then tell me
 
 What each step showed, and anything that looks off.
+
+## 60. Bug batch 4: "New supplier…" and "New location…" on the item form (D-152)
+
+The web app only. **No functions, rules, index, config or data change** (the existing `createReferenceEntry`, managers only for suppliers and locations).
+
+### 60.1 Roll out
+
+- **Staging, then production:** [RELEASE_RUNBOOK](RELEASE_RUNBOOK.md) §1 (`--project pilotbin-dev`, `https://staging.pilotbin.com`, with §60.2 on staging), then §2 (`--project pilotbin-prod`), every step with its proof line.
+- **Rolling back:** RELEASE_RUNBOOK §3. Suppliers and locations made meanwhile stay (they are ordinary Catalog entries).
+
+### 60.2 Check it on a phone (390 px), then on desktop
+
+1. **Add item, as a manager:** "Where it belongs": Supplier ends with **New supplier…**, Location with **New location…**, Category still with New category….
+2. **New supplier…:** the Catalog's "Add a supplier" dialog (Name, Contact name, Email, Phone, Notes). **Cancel:** the dropdown shows what it showed before, and the dropdown has focus. Again, fill Name and Email, **Add supplier:** the dialog closes, the supplier is selected, and everything already typed on the form is still there.
+3. **A taken name** (an existing supplier's name in other capitals, then an archived one's): the dialog stays open with "There's already a supplier called …" or "An archived supplier already uses the name …".
+4. **New location…:** "Add a location" (Name, Notes); save: selected.
+5. **Edit and Duplicate** an item: the same two options, working the same.
+6. **As an employee:** no "New supplier…" or "New location…" (New category… still there).
+7. **Catalog:** unchanged; the new supplier and location are listed there.
+8. **Dark mode** (both widths), no sideways scrolling; with VoiceOver/TalkBack the dialog's title and fields are read, and closing returns to the dropdown.
+
+### 60.3 Then tell me
+
+What each step showed, and anything that looks off.

@@ -25,6 +25,7 @@ const state = vi.hoisted(() => ({
   createItem: vi.fn(),
   createEntry: vi.fn(),
   remember: vi.fn(),
+  refresh: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -96,7 +97,7 @@ const DEFAULTS = {
 };
 const tree = (role: 'manager' | 'employee' = 'manager', ent = entitlement('full')) => (
   <CompanyContext value={{ companyId: C, role }}>
-    <EntitlementContext value={{ entitlement: ent, refresh: vi.fn() }}>
+    <EntitlementContext value={{ entitlement: ent, refresh: state.refresh }}>
       <ItemCreateView />
     </EntitlementContext>
   </CompanyContext>
@@ -131,6 +132,7 @@ beforeEach(() => {
   state.createItem.mockReset();
   state.createEntry.mockReset();
   state.remember.mockReset();
+  state.refresh.mockReset();
 });
 
 describe('who sees what', () => {
@@ -453,6 +455,118 @@ describe('the unit and the category', () => {
     expect(dialog.getByRole('alert').textContent).toBe(
       'An archived category already uses the name “Old”. A manager can restore it.',
     );
+  });
+});
+
+describe('"New supplier…" and "New location…" (D-152)', () => {
+  const NEW_SUP = 'supplierNEWNEWNEWNEW1';
+  const choose = (label: string, value: string) => {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  };
+  const add = async (button: string) => {
+    await act(async () => {
+      fireEvent.submit(within(screen.getByRole('dialog')).getByRole('button', { name: button }));
+      await Promise.resolve();
+    });
+  };
+
+  it('managers: each dropdown ends with its own "New …" option; employees get neither', () => {
+    const manager = renderView('manager');
+    const optionsOf = (label: string) =>
+      [...screen.getByLabelText<HTMLSelectElement>(label).options].map((o) => o.textContent);
+    expect(optionsOf('Supplier')).toEqual(['No supplier', 'Acme', 'New supplier…']);
+    expect(optionsOf('Location')).toEqual(['No location', 'New location…']);
+    manager.unmount();
+    renderView('employee');
+    expect(optionsOf('Supplier')).toEqual(['No supplier', 'Acme']);
+    expect(optionsOf('Location')).toEqual(['No location']);
+    // "New category…" is unchanged: every member (D-077).
+    expect(optionsOf('Category')).toContain('New category…');
+  });
+
+  it("opens the Catalog's dialog with every supplier field; saves, selects it, keeps the rest", async () => {
+    state.createEntry.mockResolvedValue({ id: NEW_SUP, created: true });
+    renderView();
+    type('Name', 'Blue ink');
+    choose('Supplier', '__new__');
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a supplier' }));
+    for (const label of [/^Name/, /^Contact name/, /^Email/, /^Phone/, /^Notes/]) {
+      expect(dialog.getByLabelText(label)).toBeTruthy();
+    }
+    fireEvent.change(dialog.getByLabelText(/^Name/), { target: { value: 'Bolt' } });
+    fireEvent.change(dialog.getByLabelText(/^Email/), { target: { value: 'orders@bolt.test' } });
+    await add('Add supplier');
+    expect(state.createEntry).toHaveBeenCalledWith(C, expect.any(String), {
+      kind: 'supplier',
+      name: 'Bolt',
+      email: 'orders@bolt.test',
+    });
+    expect(state.remember).toHaveBeenCalledWith(C, 'supplier', NEW_SUP, {
+      name: 'Bolt',
+      status: 'active',
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const supplier = screen.getByLabelText<HTMLSelectElement>('Supplier');
+    expect(supplier.value).toBe(NEW_SUP);
+    expect([...supplier.options].map((o) => o.textContent)).toContain('Bolt');
+    expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('Blue ink');
+  });
+
+  it('a location: its two fields; saved and selected', async () => {
+    state.createEntry.mockResolvedValue({ id: 'locationNEWNEWNEWNEW1', created: true });
+    renderView();
+    choose('Location', '__new__');
+    const dialog = within(screen.getByRole('dialog', { name: 'Add a location' }));
+    expect(dialog.getAllByRole('textbox')).toHaveLength(2);
+    fireEvent.change(dialog.getByLabelText(/^Name/), { target: { value: 'Back room' } });
+    await add('Add location');
+    expect(state.createEntry).toHaveBeenCalledWith(C, expect.any(String), {
+      kind: 'location',
+      name: 'Back room',
+    });
+    expect(screen.getByLabelText<HTMLSelectElement>('Location').value).toBe(
+      'locationNEWNEWNEWNEW1',
+    );
+  });
+
+  it('Cancel changes nothing: the dropdown keeps its previous value', () => {
+    renderView();
+    choose('Supplier', 'supplierAAAAAAAAAAA1');
+    choose('Supplier', '__new__');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByLabelText<HTMLSelectElement>('Supplier').value).toBe('supplierAAAAAAAAAAA1');
+    expect(state.createEntry).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['NAME_TAKEN [409]', "There's already a supplier called “Acme”. Choose another name."],
+    [
+      'NAME_TAKEN_ARCHIVED [409]',
+      'An archived supplier already uses the name “Acme”. Restore it from Archived, or choose another name.',
+    ],
+    ['offline', "That didn't work. Check your connection and try again."],
+  ])("%s: the server's message, and the dialog stays open", async (error, message) => {
+    state.createEntry.mockRejectedValue(new Error(error));
+    renderView();
+    choose('Supplier', '__new__');
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText(/^Name/), { target: { value: 'Acme' } });
+    await add('Add supplier');
+    expect(dialog.getByRole('alert').textContent).toBe(message);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLSelectElement>('Supplier').value).toBe('');
+  });
+
+  it('a company that became read-only meanwhile: said, and the page reads its access again', async () => {
+    state.createEntry.mockRejectedValue(new Error('ENTITLEMENT_READ_ONLY [403]'));
+    renderView();
+    choose('Location', '__new__');
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText(/^Name/), { target: { value: 'Shed' } });
+    await add('Add location');
+    expect(dialog.getByRole('alert')).toBeTruthy();
+    expect(state.refresh).toHaveBeenCalled();
   });
 });
 

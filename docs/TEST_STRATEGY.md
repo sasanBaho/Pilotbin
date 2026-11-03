@@ -269,6 +269,7 @@ Stress variants (nightly): 500–1,000 operations across 50 items; record retry 
 - **A manager:**
   - meets field errors;
   - adds an item with a category made through "New category";
+  - and, through "New supplier…" and "New location…" (D-152): Cancel keeps the dropdown's value and focus; a supplier saved and selected, the item's name kept; the same name in other letters refused in the open dialog; a location's dialog by keyboard alone (Escape cancels with focus back, typing and Enter saves); Firestore holds both and the item points at them. An employee's dropdowns have neither option;
   - edits it, adding a unit through "Other" and confirming the unit change (Firestore: the unit changed, quantity unchanged; the audit holds `unitChangeConfirmed` and `unit.added`).
 - **A SKU used by an archived item** gets its own message. **A double tap on Add item** makes one item and one initial movement.
 - **Also:** axe on every state; no sideways scroll at 360 px.

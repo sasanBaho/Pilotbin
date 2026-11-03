@@ -2451,6 +2451,27 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
 - **Depends on** Phase 7 slice 5's Cloud Tasks setup.
 - **Open:** orders and stock count requests shared with other items (Q1, Q2); ended imports' rows (Q3); how to find its stock count rows (Q4: a scan, or a new field and collection-group index); read-only companies (Q5); renaming D-119's "Delete item" (which archives) to "Archive" (Q6); the name match (Q7); the rate limit (Q8).
 
+### D-152 — Bug batch 4: "New supplier…" and "New location…" in the item form (owner, 2026-11-03)
+- **Screen only.** No functions, rules, index or data change: entries are made by the existing `createReferenceEntry`, which allows suppliers and locations to managers only (`manage_catalog`).
+- **How "New category…" works, unchanged (D-077):** `CategoryPicker` (`features/items/components/category-picker.tsx`) is the Category dropdown with a last option, "New category…" (value `__new__`), for **every member** (`create_categories`). Choosing it opens the picker's own small dialog (one name field); the dropdown is controlled, so it never shows `__new__`. Saved, the category is remembered in the session's names (`rememberReferenceName`, no read), added to the picker's own list, and selected.
+- **The two new options mirror it:** `ReferencePicker` (`features/items/components/reference-picker.tsx`) replaces the form's plain Supplier and Location dropdowns.
+  - For **managers only** (`canDo(role, 'manage_catalog')`, passed from Add item and Edit as `newReference`), the dropdown ends with **New supplier…** or **New location…**. Employees see the dropdowns as before.
+  - Choosing it opens the **Catalog's own dialog** (`EntryDialog`, the same fields, checks and messages: a supplier's name, contact name, email, phone and notes; a location's name and notes).
+  - Saved: the entry is selected and the rest of the form is untouched.
+  - Cancelled or closed: nothing changes and the dropdown keeps its value (it never changed), with focus back on it (the dialog returns focus to its opener).
+  - Keyboard: the dropdown is a native select, so choosing the option with the keyboard is the browser's own, as with "New category…"; the dialog then works by keyboard alone (Escape cancels, Enter saves).
+- **The reuse needed no boundary change:** web features have no import rule between them, and `CategoryPicker` already imports the catalog's client. `EntryDialog`'s `onDone` now also hands back an add's new entry (`{ id, name }`). The Catalog ignores it, so the Catalog page and its dialogs are unchanged.
+- **Where:** Add item, Edit, and Duplicate (which is Add item pre-filled), each through the one `ItemForm`; nowhere else has these dropdowns.
+- **Failures, in the open dialog (the Catalog's messages):**
+  - a name taken by an active entry, ignoring case ("There's already a supplier called …");
+  - a name taken by an archived one ("An archived supplier already uses the name “…”. Restore it from Archived, or choose another name.");
+  - a failed save (retrying reuses the request ID, so it can't add two);
+  - a company that became read-only or deactivated meanwhile: said, and the page reads its access again (`onEntitlementChange`), which replaces the form with its read-only notice.
+- **Not offered** in a read-only or deactivated company: Add item and Edit show their read-only notice instead of the form, as before.
+- **Tests:**
+  - **Component:** `item-create-view.test.tsx` covers the options for managers and not employees, the supplier dialog's fields, save, selection and the form kept, a location, Cancel, the taken and archived names, a failed save, and read-only meanwhile. `item-edit-view.test.tsx` covers the options on Edit, for a manager and not an employee allowed to edit. The 9 new tests failed before the change.
+  - **E2E journey 3** at both widths: Cancel (value and focus), save and select (the item's name kept), the same name in other letters refused, a location's dialog by keyboard alone (Escape cancels with focus back, typing and Enter saves), both in Firestore with the item pointing at them, the dialog in light and dark with axe, and an employee's dropdowns.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2500,6 +2521,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-03 — D-152 added:** "New supplier…" and "New location…" in the item form for managers, through the Catalog's dialog.
 - **2026-11-03 — D-151 proposed:** the design note for permanently deleting an archived item (`docs/design/item-deletion.md`); not approved, nothing built.
 - **2026-11-03 — D-150 added:** "Ask to confirm" is "Stock count request" (the button, its sheet and result lines); menus fit their longest label.
 - **2026-11-03 — D-149 added; D-019, D-095, D-141 and D-147 amended; the `.firebaserc` alias `staging` removed:** staging is `pilotbin-dev`'s site at `staging.pilotbin.com`; every web change goes there first (RELEASE_RUNBOOK §1); the predeploy check also checks the auth domain, bucket, appEnv, appUrl and support email, and `--live` only compares with the target's own site.

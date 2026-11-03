@@ -27,6 +27,12 @@ import {
 } from '../entry-form';
 import type { ReferenceEntry } from '../queries/use-reference-entries';
 
+/** The entry an add created. */
+export interface AddedEntry {
+  id: string;
+  name: string;
+}
+
 /** What the dialog is for: adding one, or editing `entry`. */
 export type EntryDialogRequest = { mode: 'add' } | { mode: 'edit'; entry: ReferenceEntry };
 
@@ -40,7 +46,8 @@ const INPUT_PROPS: Partial<Record<EntryField, Record<string, string>>> = {
 /**
  * Add or edit a category, supplier or location (D-073). Fields are checked when focus leaves
  * them and again on save, with the shared schemas. An add keeps one requestId for its retries,
- * so a second tap or a retry after a lost reply can't add a second entry.
+ * so a second tap or a retry after a lost reply can't add a second entry. An add also hands back
+ * the new entry (`added`), so the item form's "New supplier…" can select it (D-152).
  */
 export function EntryDialog({
   companyId,
@@ -54,7 +61,7 @@ export function EntryDialog({
   kind: ReferenceKind;
   request: EntryDialogRequest | null;
   onClose: () => void;
-  onDone: (message: string) => void;
+  onDone: (message: string, added?: AddedEntry) => void;
   onEntitlementChange: () => void;
 }) {
   const noun = NOUNS[kind].one;
@@ -88,7 +95,7 @@ function EntryForm({
   kind: ReferenceKind;
   request: EntryDialogRequest;
   onClose: () => void;
-  onDone: (message: string) => void;
+  onDone: (message: string, added?: AddedEntry) => void;
   onEntitlementChange: () => void;
 }) {
   const editing = request.mode === 'edit' ? request.entry : undefined;
@@ -127,7 +134,7 @@ function EntryForm({
         );
         // The item screens' copy of the names takes it at once, with no read (D-082).
         rememberReferenceName(companyId, kind, id, { name, status: 'active' });
-        onDone(`Added “${name}”.`);
+        onDone(`Added “${name}”.`, { id, name });
       } else {
         const changes = toChanges(kind, editing, parsed.values);
         if (changes !== null) {
