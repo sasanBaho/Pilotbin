@@ -3,7 +3,6 @@
     "default": "demo-pilotbin",
     "emulator-tests": "demo-pilotbin-test",
     "dev": "pilotbin-dev",
-    "staging": "pilotbin-staging",
     "prod": "pilotbin-prod"
   }
 }

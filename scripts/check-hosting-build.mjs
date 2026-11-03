@@ -9,7 +9,8 @@
 // --live also crawls the site at that origin, checks it the same way, and compares its web config
 // with the local build's (docs/RELEASE_RUNBOOK.md): before a deploy, the build must hold the same
 // config as the working live site; after it, the live site must hold the build's. --live-only
-// checks the live site alone (before a build, and after a rollback).
+// checks the live site alone (before a build, and after a rollback). The origin must be the
+// target's own site (D-149): https://staging.pilotbin.com for pilotbin-dev, never production's.
 //
 // The deploy itself never builds: a build picks up whatever NEXT_PUBLIC_* values are around
 // (apps/web/.env.local points at the emulators), so the build is a separate, explicit step
@@ -23,6 +24,7 @@ import {
   configRows,
   crawlSite,
   ignoredSiteKeyLike,
+  liveOriginProblems,
   outDirProblems,
   readSite,
   siteProblems,
@@ -66,7 +68,8 @@ function checkLocal() {
   }
   const own = webApps[target];
   console.log(
-    `check-hosting-build: apps/web/out is a build for ${target} (app ${own.appId}, ` +
+    `check-hosting-build: apps/web/out is a build for ${target} at ` +
+      `${own.appUrl ?? '(no appUrl)'} (app ${own.appId}, ` +
       `site key ${own.appCheckSiteKey}, API key sha256 ${own.apiKeySha256.slice(0, 12)}…)`,
   );
   const ignored = ignoredSiteKeyLike(site, webApps);
@@ -82,6 +85,13 @@ async function checkLive(url) {
   const origin = url.replace(/\/+$/, '');
   if (!/^https:\/\/[^/]+$/.test(origin)) {
     console.error(`check-hosting-build: --live needs an https origin, not "${url}"`);
+    process.exit(1);
+  }
+  const wrongSite = liveOriginProblems(origin, target, webApps);
+  if (wrongSite.length > 0) {
+    console.error(
+      `check-hosting-build: refusing to compare with ${origin}: ${wrongSite.join('; ')}`,
+    );
     process.exit(1);
   }
   const fromLive = async (path) => {

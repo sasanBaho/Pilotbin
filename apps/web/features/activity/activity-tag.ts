@@ -11,7 +11,7 @@ export const TAG_CLASS: Record<TagTone, string> = {
 };
 
 /**
- * The tag beside an Activity entry (D-149): what kind of change it was, in a word, or "+25" for a
+ * The tag beside an Activity entry (D-155): what kind of change it was, in a word, or "+25" for a
  * delivery with its quantity. It repeats the sentence, so it is decorative.
  */
 export function activityTag(entry: AuditEntryDoc): { text: string; tone: TagTone } {

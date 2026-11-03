@@ -293,6 +293,11 @@ export function ItemCreateView() {
         failure={failure}
         submitLabel="Add item"
         cancelHref={companyHref(companyId, 'items')}
+        // Managers only, as the server (manage_catalog, D-152).
+        newReference={{
+          canCreate: canDo(role, 'manage_catalog', switches),
+          onEntitlementChange: refresh,
+        }}
         addField={{
           read: addField,
           onEntitlementChange: refresh,

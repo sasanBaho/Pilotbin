@@ -10,6 +10,7 @@ import {
   crawlSite,
   fingerprint,
   ignoredSiteKeyLike,
+  liveOriginProblems,
   outDirProblems,
   readSite,
   siteProblems,
@@ -27,7 +28,14 @@ import { readRepoFile } from '../support/emulators';
  * D-147: it also refuses a build whose web app ID, API key or App Check site key is not the
  * target's own, from firebase/web-apps.json (a production build once shipped with pilotbin-prod's
  * project ID and pilotbin-dev's other three values).
+ *
+ * D-149: staging (staging.pilotbin.com) is pilotbin-dev's Hosting site. The build's appEnv,
+ * appUrl, support email, auth domain and bucket must be the entry's too, so a staging build never
+ * goes to production, a production build never goes to staging, and a cloud-dev build (another
+ * appUrl) never goes to staging.
  */
+// .firebaserc's projects, plus a made-up third cloud project (pilotbin-staging, D-149: none exists)
+// so the checks are exercised with more than two.
 const PROJECTS = [
   'demo-pilotbin',
   'demo-pilotbin-test',
@@ -46,7 +54,13 @@ const KEYS: Record<string, string> = {
   'pilotbin-staging': apiKey('S'),
   'pilotbin-prod': PROD_KEY,
 };
-const entry = (project: string, number: string, app: string, fill: string): WebApp => ({
+const entry = (
+  project: string,
+  number: string,
+  app: string,
+  fill: string,
+  appUrl?: string,
+): WebApp => ({
   projectNumber: number,
   appId: `1:${number}:web:${app}`,
   apiKeySha256: fingerprint(KEYS[project] ?? ''),
@@ -54,10 +68,14 @@ const entry = (project: string, number: string, app: string, fill: string): WebA
   authDomain: `${project}.firebaseapp.com`,
   storageBucket: `${project}.firebasestorage.app`,
   appEnv: project.replace('pilotbin-', ''),
+  ...(appUrl === undefined ? {} : { appUrl }),
 });
-const DEV = entry('pilotbin-dev', '111111111111', 'aaaaaaaaaaaaaaaaaaaaaa', 'd');
+// As in the committed file: dev's Hosting site is staging (D-149).
+const DEV_URL = 'https://staging.example.com';
+const PROD_URL = 'https://app.example.com';
+const DEV = entry('pilotbin-dev', '111111111111', 'aaaaaaaaaaaaaaaaaaaaaa', 'd', DEV_URL);
 const STAGING = entry('pilotbin-staging', '222222222222', 'bbbbbbbbbbbbbbbbbbbbbb', 's');
-const PROD = entry('pilotbin-prod', '333333333333', 'cccccccccccccccccccccc', 'p');
+const PROD = entry('pilotbin-prod', '333333333333', 'cccccccccccccccccccccc', 'p', PROD_URL);
 const WEB_APPS: WebApps = {
   'pilotbin-dev': DEV,
   'pilotbin-staging': STAGING,
@@ -67,7 +85,14 @@ const WEB_APPS: WebApps = {
 /** What readPublicEnv's literal NEXT_PUBLIC_* reads look like in the minified bundle. */
 function built(
   projectId: string,
-  over: { apiKey?: string; appId?: string; siteKey?: string } = {},
+  over: {
+    apiKey?: string;
+    appId?: string;
+    siteKey?: string;
+    appEnv?: string;
+    appUrl?: string;
+    supportEmail?: string;
+  } = {},
 ): string {
   const app = WEB_APPS[projectId];
   const config = [
@@ -78,7 +103,9 @@ function built(
     `appId:"${over.appId ?? app?.appId ?? 'demo-app'}"`,
   ].join(',');
   const key = over.siteKey ?? app?.appCheckSiteKey ?? '';
-  return `e.safeParse({appEnv:"${app?.appEnv ?? 'local'}",firebase:{${config}},appCheckSiteKey:"${key}"})`;
+  const appUrl = over.appUrl ?? app?.appUrl ?? '';
+  const env = `appEnv:"${over.appEnv ?? app?.appEnv ?? 'local'}",appUrl:"${appUrl}",supportEmail:"${over.supportEmail ?? ''}"`;
+  return `e.safeParse({${env},firebase:{${config}},appCheckSiteKey:"${key}"})`;
 }
 const check = (site: string, target: string) => siteProblems(site, target, PROJECTS, WEB_APPS);
 
@@ -101,6 +128,10 @@ describe('the Hosting predeploy check', () => {
       "the build holds pilotbin-staging's API key",
       `the build has no pilotbin-prod App Check site key (${PROD.appCheckSiteKey})`,
       "the build holds pilotbin-staging's App Check site key",
+      "the build's authDomain is pilotbin-staging.firebaseapp.com, not pilotbin-prod's pilotbin-prod.firebaseapp.com",
+      "the build's storageBucket is pilotbin-staging.firebasestorage.app, not pilotbin-prod's pilotbin-prod.firebasestorage.app",
+      "the build's appEnv is staging, not pilotbin-prod's prod",
+      `the build has no appUrl; pilotbin-prod's is ${PROD_URL}`,
     ]);
   });
 
@@ -174,6 +205,10 @@ describe('the Hosting predeploy check', () => {
       `the build has no pilotbin-dev app ID (${DEV.appId})`,
       'the build has no pilotbin-dev API key',
       `the build has no pilotbin-dev App Check site key (${DEV.appCheckSiteKey})`,
+      "the build's authDomain is demo-pilotbin.firebaseapp.com, not pilotbin-dev's pilotbin-dev.firebaseapp.com",
+      "the build's storageBucket is demo-pilotbin.firebasestorage.app, not pilotbin-dev's pilotbin-dev.firebasestorage.app",
+      "the build's appEnv is local, not pilotbin-dev's dev",
+      `the build has no appUrl; pilotbin-dev's is ${DEV_URL}`,
     ]);
   });
 
@@ -211,6 +246,101 @@ describe('the Hosting predeploy check', () => {
   });
 });
 
+describe('staging is pilotbin-dev: never deployed to production, or the reverse (D-149)', () => {
+  it('passes a staging build for pilotbin-dev, and a production build for pilotbin-prod', () => {
+    expect(check(built('pilotbin-dev'), 'pilotbin-dev')).toEqual([]);
+    expect(check(built('pilotbin-prod'), 'pilotbin-prod')).toEqual([]);
+  });
+
+  it('refuses a staging build deployed to production', () => {
+    expect(check(built('pilotbin-dev'), 'pilotbin-prod')).toEqual([
+      'the build has no pilotbin-prod config: it was built for another project',
+      'the build mentions "pilotbin-dev", not only pilotbin-prod',
+      `the build has no pilotbin-prod app ID (${PROD.appId})`,
+      `the build holds app ID ${DEV.appId} (pilotbin-dev's): project number 111111111111, not pilotbin-prod's 333333333333`,
+      'the build has no pilotbin-prod API key',
+      "the build holds pilotbin-dev's API key",
+      `the build has no pilotbin-prod App Check site key (${PROD.appCheckSiteKey})`,
+      "the build holds pilotbin-dev's App Check site key",
+      "the build's authDomain is pilotbin-dev.firebaseapp.com, not pilotbin-prod's pilotbin-prod.firebaseapp.com",
+      "the build's storageBucket is pilotbin-dev.firebasestorage.app, not pilotbin-prod's pilotbin-prod.firebasestorage.app",
+      "the build's appEnv is dev, not pilotbin-prod's prod",
+      `the build's appUrl is ${DEV_URL}, not pilotbin-prod's ${PROD_URL}`,
+    ]);
+  });
+
+  it('refuses a production build deployed to staging', () => {
+    expect(check(built('pilotbin-prod'), 'pilotbin-dev')).toEqual([
+      'the build has no pilotbin-dev config: it was built for another project',
+      'the build mentions "pilotbin-prod", not only pilotbin-dev',
+      `the build has no pilotbin-dev app ID (${DEV.appId})`,
+      `the build holds app ID ${PROD.appId} (pilotbin-prod's): project number 333333333333, not pilotbin-dev's 111111111111`,
+      'the build has no pilotbin-dev API key',
+      "the build holds pilotbin-prod's API key",
+      `the build has no pilotbin-dev App Check site key (${DEV.appCheckSiteKey})`,
+      "the build holds pilotbin-prod's App Check site key",
+      "the build's authDomain is pilotbin-prod.firebaseapp.com, not pilotbin-dev's pilotbin-dev.firebaseapp.com",
+      "the build's storageBucket is pilotbin-prod.firebasestorage.app, not pilotbin-dev's pilotbin-dev.firebasestorage.app",
+      "the build's appEnv is prod, not pilotbin-dev's dev",
+      `the build's appUrl is ${PROD_URL}, not pilotbin-dev's ${DEV_URL}`,
+    ]);
+  });
+
+  it("refuses each of the entry's other values on its own: a cloud-dev build is not staging", () => {
+    // pnpm dev:web:cloud's values (another appUrl), or none at all: invite links would be wrong.
+    expect(
+      check(built('pilotbin-dev', { appUrl: 'http://localhost:3000' }), 'pilotbin-dev'),
+    ).toEqual([`the build's appUrl is http://localhost:3000, not pilotbin-dev's ${DEV_URL}`]);
+    expect(check(built('pilotbin-dev', { appUrl: '' }), 'pilotbin-dev')).toEqual([
+      `the build has no appUrl; pilotbin-dev's is ${DEV_URL}`,
+    ]);
+    expect(check(built('pilotbin-dev', { appUrl: PROD_URL }), 'pilotbin-dev')).toEqual([
+      `the build's appUrl is ${PROD_URL}, not pilotbin-dev's ${DEV_URL}`,
+    ]);
+    expect(check(built('pilotbin-dev', { appEnv: 'staging' }), 'pilotbin-dev')).toEqual([
+      "the build's appEnv is staging, not pilotbin-dev's dev",
+    ]);
+    // An optional value the entry leaves out must be left out of the build too.
+    expect(
+      check(built('pilotbin-dev', { supportEmail: 'help@example.com' }), 'pilotbin-dev'),
+    ).toEqual(["the build's supportEmail is help@example.com; pilotbin-dev's entry has none"]);
+    expect(check(`${built('pilotbin-dev')};x({appUrl:"${PROD_URL}"})`, 'pilotbin-dev')).toEqual([
+      `the build's appUrl is ${PROD_URL}, ${DEV_URL}, not pilotbin-dev's ${DEV_URL}`,
+    ]);
+    // The target's value first, another after it: still refused.
+    expect(
+      check(`${built('pilotbin-dev')};x({appUrl:"https://zz.example.com"})`, 'pilotbin-dev'),
+    ).toEqual([
+      `the build's appUrl is ${DEV_URL}, https://zz.example.com, not pilotbin-dev's ${DEV_URL}`,
+    ]);
+  });
+
+  it("compares the live site only with the target's own site", () => {
+    expect(liveOriginProblems(DEV_URL, 'pilotbin-dev', WEB_APPS)).toEqual([]);
+    expect(liveOriginProblems('https://pilotbin-dev.web.app', 'pilotbin-dev', WEB_APPS)).toEqual(
+      [],
+    );
+    expect(
+      liveOriginProblems('https://pilotbin-dev.firebaseapp.com', 'pilotbin-dev', WEB_APPS),
+    ).toEqual([]);
+    expect(liveOriginProblems(PROD_URL, 'pilotbin-dev', WEB_APPS)).toEqual([
+      `${PROD_URL} is pilotbin-prod's site, not pilotbin-dev's (${DEV_URL}, https://pilotbin-dev.web.app, https://pilotbin-dev.firebaseapp.com)`,
+    ]);
+    expect(liveOriginProblems(DEV_URL, 'pilotbin-prod', WEB_APPS)).toEqual([
+      `${DEV_URL} is pilotbin-dev's site, not pilotbin-prod's (${PROD_URL}, https://pilotbin-prod.web.app, https://pilotbin-prod.firebaseapp.com)`,
+    ]);
+    expect(liveOriginProblems('https://pilotbin-dev.web.app', 'pilotbin-prod', WEB_APPS)).toEqual([
+      `https://pilotbin-dev.web.app is pilotbin-dev's site, not pilotbin-prod's (${PROD_URL}, https://pilotbin-prod.web.app, https://pilotbin-prod.firebaseapp.com)`,
+    ]);
+    expect(liveOriginProblems('https://example.org', 'pilotbin-prod', WEB_APPS)).toEqual([
+      `https://example.org is not pilotbin-prod's site (${PROD_URL}, https://pilotbin-prod.web.app, https://pilotbin-prod.firebaseapp.com)`,
+    ]);
+    expect(liveOriginProblems(DEV_URL, 'pilotbin-x', WEB_APPS)).toEqual([
+      'pilotbin-x has no entry in firebase/web-apps.json',
+    ]);
+  });
+});
+
 describe('firebase/web-apps.json (D-147)', () => {
   const committed = JSON.parse(readRepoFile('firebase/web-apps.json')) as WebApps;
   const projects = Object.values(
@@ -221,11 +351,28 @@ describe('firebase/web-apps.json (D-147)', () => {
     expect(webAppsProblems(committed, projects)).toEqual([]);
   });
 
-  it('holds dev and prod; staging is refused by name until it has an entry', () => {
+  it('holds dev and prod; there is no separate staging project (D-149)', () => {
     expect(Object.keys(committed).sort()).toEqual(['pilotbin-dev', 'pilotbin-prod']);
+    // The stale `staging` alias (a pilotbin-staging project that never existed) is gone.
+    expect(projects).not.toContain('pilotbin-staging');
     expect(siteProblems('', 'pilotbin-staging', projects, committed)).toContain(
       'pilotbin-staging has no entry in firebase/web-apps.json',
     );
+  });
+
+  it('serves staging.pilotbin.com from pilotbin-dev, and app.pilotbin.com from pilotbin-prod (D-149)', () => {
+    expect(committed['pilotbin-dev']?.appUrl).toBe('https://staging.pilotbin.com');
+    expect(committed['pilotbin-dev']?.appEnv).toBe('dev');
+    expect(committed['pilotbin-prod']?.appUrl).toBe('https://app.pilotbin.com');
+    expect(liveOriginProblems('https://staging.pilotbin.com', 'pilotbin-dev', committed)).toEqual(
+      [],
+    );
+    expect(liveOriginProblems('https://app.pilotbin.com', 'pilotbin-dev', committed)).toHaveLength(
+      1,
+    );
+    expect(
+      liveOriginProblems('https://staging.pilotbin.com', 'pilotbin-prod', committed),
+    ).toHaveLength(1);
   });
 
   it("refuses a prod build holding dev's real app ID and site key", () => {
@@ -276,7 +423,7 @@ describe('the same config as the live site (D-147)', () => {
       authDomain: 'pilotbin-prod.firebaseapp.com',
       storageBucket: 'pilotbin-prod.firebasestorage.app',
       appEnv: 'prod',
-      appUrl: '(none)',
+      appUrl: PROD_URL,
       supportEmail: '(none)',
     });
   });

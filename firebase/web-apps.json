@@ -6,7 +6,8 @@
     "appCheckSiteKey": "6LdoHfctAAAAAEhoWBZYuixS5206mjWAZ4F3uMCV",
     "authDomain": "pilotbin-dev.firebaseapp.com",
     "storageBucket": "pilotbin-dev.firebasestorage.app",
-    "appEnv": "dev"
+    "appEnv": "dev",
+    "appUrl": "https://staging.pilotbin.com"
   },
   "pilotbin-prod": {
     "projectNumber": "517494891946",

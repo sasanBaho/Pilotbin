@@ -78,7 +78,7 @@ export function ActivityView() {
   );
 }
 
-/** The page's title and line, with the views and Refresh beside them (D-149). */
+/** The page's title and line, with the views and Refresh beside them (D-155). */
 function ActivityHeader({ tabs, refresh }: { tabs?: ReactNode; refresh?: ReactNode }) {
   // One Refresh: beside the title on a phone with the views under them; from 640 px the views
   // and Refresh share the title's row.
@@ -324,7 +324,7 @@ function Activity({ companyId, tabs }: { companyId: CompanyId; tabs: ReactNode }
 }
 
 /**
- * One entry (D-149): the person's initials, the sentence, the time (the day is the heading
+ * One entry (D-155): the person's initials, the sentence, the time (the day is the heading
  * above), and a tag for the kind of change. Entries by Pilotbin or with no person get a neutral
  * mark instead of initials.
  */

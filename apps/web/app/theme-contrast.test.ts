@@ -115,7 +115,7 @@ const PAIRS: Array<[string, string, number]> = [
   ['success-fg', 'surface', TEXT],
   // Icons and control edges (WCAG 1.4.11).
   ['low-icon', 'low-bg', LARGE],
-  // The logo's blocks on the chrome (D-150).
+  // The logo's blocks on the chrome (D-156).
   ['brand-mark', 'chrome', LARGE],
   ['brand-mark-soft', 'chrome', LARGE],
   ['brand-mark-accent', 'chrome', LARGE],

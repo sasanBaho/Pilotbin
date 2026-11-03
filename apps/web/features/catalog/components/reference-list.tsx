@@ -7,6 +7,7 @@ import { FormAlert } from '../../../components/ui/form-alert';
 import type { MenuAction } from '../../../components/ui/menu-button';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
+import { CONFIRM_MESSAGES } from '../../confirm/confirm-messages';
 import { rememberReferenceName } from '../../items/queries/reference-names';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
@@ -27,7 +28,7 @@ import { useReadOnlyText } from '../../company/entitlement-context';
 
 type Notice = { tone: 'error' | 'success' | 'info'; text: string };
 
-/** The desktop list's first column (D-151). */
+/** The desktop list's first column (D-157). */
 const NAME_HEADING: Record<ReferenceKind, string> = {
   category: 'Category',
   supplier: 'Supplier',
@@ -51,9 +52,9 @@ function details(entry: ReferenceEntry): string | undefined {
  * One kind's list (D-073): add, edit and archive active entries; restore archived ones. There
  * is no delete (FR-REF-04). Read-only companies see the lists with every action off.
  *
- * Every row (D-109, D-151): Edit, and a "⋯" menu with Archive; categories and locations add Ask to
- * confirm (every active item in it, D-093). In a read-only company the menu holds Ask to confirm,
- * off, with why.
+ * Every row (D-109, D-157): Edit, and a "⋯" menu with Archive; categories and locations add Stock
+ * count request (every active item in it, D-093, D-150). In a read-only company the menu holds
+ * it, off, with why.
  */
 export function ReferenceList({
   companyId,
@@ -243,8 +244,8 @@ export function ReferenceList({
 }
 
 /**
- * A row's "⋯" menu (D-109, D-151): Ask to confirm for categories and locations (off, with why, in
- * a read-only company), then Archive when the company can write.
+ * A row's "⋯" menu (D-109, D-157): Stock count request for categories and locations (off, with
+ * why, in a read-only company), then Archive when the company can write.
  */
 function rowMenu({
   askable,
@@ -263,8 +264,8 @@ function rowMenu({
   if (askable) {
     actions.push(
       canWrite
-        ? { label: 'Ask to confirm', onSelect: onAsk }
-        : { label: 'Ask to confirm', disabledReason: readOnlyText },
+        ? { label: CONFIRM_MESSAGES.ask, onSelect: onAsk }
+        : { label: CONFIRM_MESSAGES.ask, disabledReason: readOnlyText },
     );
   }
   if (canWrite) actions.push({ label: 'Archive', onSelect: onArchive });

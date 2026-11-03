@@ -13,7 +13,7 @@ import { ReferenceList } from './reference-list';
 import { useReadOnlyText } from '../../company/entitlement-context';
 
 /**
- * /c/catalog/ (D-073, D-074, D-151), managers only: categories, suppliers, locations and custom
+ * /c/catalog/ (D-073, D-074, D-157), managers only: categories, suppliers, locations and custom
  * fields, one tab each, under a large title with the list's Add button. The callables decide every change; an employee who reaches this page gets a
  * notice and no list.
  */
@@ -85,7 +85,7 @@ function Catalog() {
 
   return (
     <AddSlotContext value={slot}>
-      {/* The title; the list's Add button beside it from 640 px, under the tabs on a phone (D-151). */}
+      {/* The title; the list's Add button beside it from 640 px, under the tabs on a phone (D-157). */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
         <CatalogTitle />
         <div

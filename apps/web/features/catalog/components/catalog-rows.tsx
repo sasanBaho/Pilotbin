@@ -10,7 +10,7 @@ import { MenuButton, type MenuAction } from '../../../components/ui/menu-button'
 
 export type CatalogKind = 'category' | 'supplier' | 'location' | 'customField';
 
-/** Each list's icon, in the row's tile (D-151). Decorative: the list's name says what it is. */
+/** Each list's icon, in the row's tile (D-157). Decorative: the list's name says what it is. */
 const KIND_ICON: Record<CatalogKind, LucideIcon> = {
   category: Tag,
   supplier: Truck,
@@ -18,7 +18,7 @@ const KIND_ICON: Record<CatalogKind, LucideIcon> = {
   customField: TextCursorInput,
 };
 
-/** The desktop columns' heading over the detail line (D-151). */
+/** The desktop columns' heading over the detail line (D-157). */
 const DETAIL_HEADING: Record<CatalogKind, string> = {
   category: 'Notes',
   supplier: 'Contact',
@@ -30,7 +30,7 @@ const DETAIL_HEADING: Record<CatalogKind, string> = {
 const ROW_GRID = 'sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] sm:gap-4';
 
 /**
- * Where the page puts the list's Add button (D-151): the Catalog header, beside the title from
+ * Where the page puts the list's Add button (D-157): the Catalog header, beside the title from
  * 640 px and under the tabs on a phone. Without one (a list on its own) the button stays inline.
  */
 export const AddSlotContext = createContext<HTMLElement | null>(null);
@@ -55,7 +55,7 @@ export function CountLine({ count, one, many }: { count: number; one: string; ma
   );
 }
 
-/** A list of active entries (D-151): one white card, rows split by lines, columns from 640 px. */
+/** A list of active entries (D-157): one white card, rows split by lines, columns from 640 px. */
 export function CatalogList({
   kind,
   label,
@@ -137,7 +137,7 @@ export function CatalogRow({
 }
 
 /**
- * A row's actions (D-151): Edit as a small outlined pill, then "⋯" with the rest (Archive, and
+ * A row's actions (D-157): Edit as a small outlined pill, then "⋯" with the rest (Archive, and
  * Ask to confirm for categories and locations). Nothing when there is nothing to offer.
  */
 export function RowActions({
@@ -180,7 +180,7 @@ export function RestoreButton({ name, onRestore }: { name: string; onRestore: ()
   );
 }
 
-/** The folded archived list under a catalog list, in a dashed panel (D-151). */
+/** The folded archived list under a catalog list, in a dashed panel (D-157). */
 export function ArchivedSection({
   count,
   title,

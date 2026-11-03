@@ -342,28 +342,28 @@ describe('archive and restore', () => {
       'Your trial has ended, so changes are turned off. You can still view these lists.',
     );
     expect(screen.queryByRole('button', { name: /^(Add|Edit|Archive|Restore)/ })).toBeNull();
-    // Only the row menus remain, with Ask to confirm off inside (D-109).
+    // Only the row menus remain, with Stock count request off inside (D-109).
     expect(screen.getByRole('list', { name: 'Categories' })).toBeTruthy();
     await expectNoAxeViolations(container);
   });
 
-  describe('Ask to confirm (D-093, D-109)', () => {
-    it("a category's row: Edit, then a menu with Ask to confirm and Archive; Ask opens the sheet", async () => {
+  describe('Stock count request (D-093, D-109)', () => {
+    it("a category's row: Edit, then a menu with Stock count request and Archive; Ask opens the sheet", async () => {
       const { container } = renderView();
       const menu = screen.getByRole('button', { name: 'More actions for Paint' });
       expect(menu.getAttribute('aria-haspopup')).toBe('menu');
       fireEvent.click(menu);
       expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-        'Ask to confirm',
+        'Stock count request',
         'Archive',
       ]);
       await expectNoAxeViolations(container);
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Ask to confirm' }));
-      expect(screen.getByRole('dialog', { name: 'Ask to confirm “Paint”' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Stock count request' }));
+      expect(screen.getByRole('dialog', { name: 'Stock count request for “Paint”' })).toBeTruthy();
       expect(screen.getByText('Every active item in this category, as it is now.')).toBeTruthy();
     });
 
-    it('a location too; a supplier menu has Archive only (D-151)', () => {
+    it('a location too; a supplier menu has Archive only, no Stock count request (D-157)', () => {
       set('location', ready([entry('Back room')]));
       renderView();
       fireEvent.click(screen.getByRole('tab', { name: 'Locations' }));
@@ -376,7 +376,7 @@ describe('archive and restore', () => {
       expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Archive']);
     });
 
-    it('read-only: Ask to confirm is in the menu, off, with why; choosing it opens nothing', () => {
+    it('read-only: Stock count request is in the menu, off, with why; choosing it opens nothing', () => {
       renderView('manager', entitlement('read_only'));
       fireEvent.click(screen.getByRole('button', { name: 'More actions for Paint' }));
       const [ask, ...rest] = screen.getAllByRole('menuitem');

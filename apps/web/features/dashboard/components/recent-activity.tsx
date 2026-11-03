@@ -46,7 +46,7 @@ export function initials(name: string): string {
 /**
  * Recent activity (FR-DASH-03, D-117): the company's latest 10 stock changes, newest first, in
  * History's words (the same describer): who, what, then the item, from and to, and the time,
- * under a heading for each day (D-149). Names
+ * under a heading for each day (D-155). Names
  * are the ones each movement stores, never the member list. Each row opens the item. Managers
  * get "See all in Activity"; employees don't (Activity is managers only).
  */
@@ -89,7 +89,7 @@ export function RecentActivity({
           {RECENT_MESSAGES.empty}
         </p>
       ) : (
-        // Grouped by day, with the day above its rows, as on Activity (D-149).
+        // Grouped by day, with the day above its rows, as on Activity (D-155).
         <div aria-label="Recent stock changes" role="group" className="flex flex-col gap-4">
           {groupByDay(
             state.value,

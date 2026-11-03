@@ -62,7 +62,7 @@ describe('the add button', () => {
   });
 });
 
-describe('the logo (D-150)', () => {
+describe('the logo (D-156)', () => {
   it('draws five blocks in the logo colours, with no tile, hidden from assistive technology', () => {
     const { container } = render(<LogoMark />);
     const svg = container.querySelector('svg');

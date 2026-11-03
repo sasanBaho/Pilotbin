@@ -4,7 +4,8 @@
 // it is looked up from Firebase with your own CLI login and must match the fingerprint. Never
 // prints the key. Does not deploy; docs/RELEASE_RUNBOOK.md has the whole sequence.
 //
-//   node scripts/build-web.mjs --project pilotbin-prod
+//   node scripts/build-web.mjs --project pilotbin-dev     (staging.pilotbin.com, D-149)
+//   node scripts/build-web.mjs --project pilotbin-prod    (app.pilotbin.com)
 //   node scripts/build-web.mjs --project pilotbin-prod --print-entry
 //
 // --print-entry builds nothing: it shows Firebase's values for the project's web app next to the
@@ -118,8 +119,9 @@ const check = run('node', ['scripts/check-hosting-build.mjs', '--project', proje
 });
 if (check.status !== 0) fail(['the build did not pass the predeploy check']);
 console.log(
-  `build-web: apps/web/out is ${projectId}'s build of ${sha} (app ${entry.appId}, site key ` +
-    `${entry.appCheckSiteKey}, API key sha256 ${entry.apiKeySha256.slice(0, 12)}…)`,
+  `build-web: apps/web/out is ${projectId}'s build of ${sha} for ${entry.appUrl ?? '(no appUrl)'} ` +
+    `(app ${entry.appId}, site key ${entry.appCheckSiteKey}, ` +
+    `API key sha256 ${entry.apiKeySha256.slice(0, 12)}…)`,
 );
 console.log(
   `Next (docs/RELEASE_RUNBOOK.md): compare with the live site, then deploy with --project ${projectId}.`,

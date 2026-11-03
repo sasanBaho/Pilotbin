@@ -17,6 +17,7 @@ import { canDo, canSeeCosts, switchesKnown } from '../../company/employee-access
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { memberRequestsApi } from '../../confirm/api/member-requests';
 import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
+import { CONFIRM_MESSAGES } from '../../confirm/confirm-messages';
 import { useItemRequest } from '../../confirm/queries/use-item-request';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
@@ -185,7 +186,7 @@ export function ItemDetailView() {
                   }}
                 >
                   <Icon icon={ClipboardCheck} className="size-4" strokeWidth={2.2} />
-                  <span className="sr-only lg:not-sr-only">Ask to confirm</span>
+                  <span className="sr-only lg:not-sr-only">{CONFIRM_MESSAGES.ask}</span>
                 </button>
                 <MenuButton
                   label={`More actions for ${ready.name}`}
@@ -353,7 +354,7 @@ export function ItemDetailView() {
                 disabled
                 aria-describedby={askWhyId}
               >
-                Ask to confirm
+                {CONFIRM_MESSAGES.ask}
               </Button>
               <p id={askWhyId} className="text-sm text-fg-muted">
                 {readOnly('requests')}

@@ -1,7 +1,7 @@
 import { addDays, zonedDayKey } from '@pilotbin/shared';
 
 /**
- * Day headings (D-100, D-149): "Today", "Yesterday", then "Fri 23 Oct" this year or "23 Oct 2025"
+ * Day headings (D-100, D-155): "Today", "Yesterday", then "Fri 23 Oct" this year or "23 Oct 2025"
  * before it, for a company-calendar day key (YYYY-MM-DD).
  */
 export function dayLabel(key: string, todayKey: string): string {

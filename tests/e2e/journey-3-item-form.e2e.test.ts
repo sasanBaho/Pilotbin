@@ -23,7 +23,8 @@ import { serveStaticSite } from './support/static-site';
 /**
  * E2E journey 3, items part 6b (TEST_STRATEGY §9, D-080): the item form. An employee adds an
  * item with no stock levels and sees no Edit. A manager adds an item and a category through
- * "New category", edits it, and changes its unit with the confirmation. A double tap on Save
+ * "New category", a supplier and a location through "New supplier…" and "New location…"
+ * (D-152), edits it, and changes its unit with the confirmation. A double tap on Save
  * makes one item; a SKU used by an archived item is refused with its own message.
  */
 let env: RulesTestEnvironment;
@@ -52,6 +53,15 @@ async function adminList(path: string): Promise<DocumentData[]> {
     docs = (await getDocs(collection(db, path))).docs.map((d) => d.data());
   });
   return docs;
+}
+
+/** The document IDs at `path`. */
+async function adminIds(path: string): Promise<string[]> {
+  let ids: string[] = [];
+  await asAdmin(env, async (db) => {
+    ids = (await getDocs(collection(db, path))).docs.map((d) => d.id);
+  });
+  return ids;
 }
 
 const dialog = (page: Page) => page.getByRole('dialog');
@@ -154,6 +164,12 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
     await login(page, email);
     await openForm(page);
     expect(await axeViolations(page)).toEqual([]);
+    // No "New supplier…" or "New location…" for an employee (D-152); "New category…" stays.
+    for (const label of ['Supplier', 'Location']) {
+      expect(
+        await page.getByLabel(label, { exact: true }).locator('option').allInnerTexts(),
+      ).toEqual([`No ${label.toLowerCase()}`]);
+    }
     await page.getByLabel('Name', { exact: true }).fill('Cleaning swabs');
     await page.getByLabel('Starting quantity').fill('5');
     await page.getByLabel(/^Minimum/).fill('2');
@@ -197,6 +213,72 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
     expect(
       await page.getByLabel('Category', { exact: true }).locator('option:checked').innerText(),
     ).toBe('Vinyl');
+
+    // "New supplier…" (D-152): Cancel leaves the dropdown as it was, focus back on it.
+    const supplier = page.getByLabel('Supplier', { exact: true });
+    // As a tap or Tab would: selectOption alone changes the value without focusing it.
+    await supplier.focus();
+    await supplier.selectOption('__new__');
+    await dialog(page).getByRole('heading', { name: 'Add a supplier' }).waitFor();
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      expect(await axeViolations(page)).toEqual([]);
+      await reviewShot(page, `new-supplier-${name}-${colorScheme}`);
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    await dialog(page)
+      .waitFor({ state: 'detached' })
+      .catch(() => undefined);
+    expect(await supplier.inputValue()).toBe('');
+    expect(await page.locator('select:focus').getAttribute('id')).toBe(
+      await supplier.getAttribute('id'),
+    );
+    // Saved: selected, and the name typed above kept.
+    await supplier.selectOption('__new__');
+    await dialog(page).getByLabel(/^Name/).fill('Bolt Supply');
+    await dialog(page)
+      .getByLabel(/^Email/)
+      .fill('orders@bolt.example');
+    await dialog(page).getByRole('button', { name: 'Add supplier' }).click();
+    await dialog(page)
+      .waitFor({ state: 'detached' })
+      .catch(() => undefined);
+    expect(await supplier.locator('option:checked').innerText()).toBe('Bolt Supply');
+    expect(await page.getByLabel('Name', { exact: true }).inputValue()).toBe('Matte vinyl 54 in');
+    // The same name again, in other letters: the server's message; the dialog stays open.
+    await supplier.selectOption('__new__');
+    await dialog(page).getByLabel(/^Name/).fill('bolt supply');
+    await dialog(page).getByRole('button', { name: 'Add supplier' }).click();
+    await dialog(page)
+      .getByText("There's already a supplier called “bolt supply”. Choose another name.")
+      .waitFor();
+    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    expect(await supplier.locator('option:checked').innerText()).toBe('Bolt Supply');
+    // "New location…", then the dialog by keyboard alone: Escape cancels (focus back on the
+    // dropdown), typing and Enter saves. (Choosing a native option is the browser's own.)
+    const location = page.getByLabel('Location', { exact: true });
+    await location.focus();
+    await location.selectOption('__new__');
+    await dialog(page).getByRole('heading', { name: 'Add a location' }).waitFor();
+    await page.keyboard.press('Escape');
+    await dialog(page)
+      .waitFor({ state: 'detached' })
+      .catch(() => undefined);
+    expect(await location.inputValue()).toBe('');
+    expect(await page.locator('select:focus').getAttribute('id')).toBe(
+      await location.getAttribute('id'),
+    );
+    await location.selectOption('__new__');
+    await dialog(page).getByRole('heading', { name: 'Add a location' }).waitFor();
+    await page.keyboard.type('Back room');
+    await page.keyboard.press('Enter');
+    await dialog(page)
+      .waitFor({ state: 'detached' })
+      .catch(() => undefined);
+    expect(await location.locator('option:checked').innerText()).toBe('Back room');
+    await reviewShot(page, `new-location-${name}-picked`);
+
     await page.getByLabel('Starting quantity').fill('3');
     await page.getByLabel(/^Minimum/).fill('1');
     const [scrollWidth, clientWidth] = await pageWidths(page);
@@ -205,6 +287,13 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (item form, 6b) on %s', (nam
     await page.getByRole('heading', { level: 1, name: 'Matte vinyl 54 in' }).waitFor();
     const categories = await adminList(`companies/${companyId}/categories`);
     expect(categories.map((c) => c['name'] as string)).toEqual(['Vinyl']);
+    const suppliers = await adminList(`companies/${companyId}/suppliers`);
+    expect(suppliers.map((c) => c['name'] as string)).toEqual(['Bolt Supply']);
+    const locations = await adminList(`companies/${companyId}/locations`);
+    expect(locations.map((c) => c['name'] as string)).toEqual(['Back room']);
+    const [made] = await adminList(`companies/${companyId}/items`);
+    expect(made?.['supplierId']).toBe((await adminIds(`companies/${companyId}/suppliers`))[0]);
+    expect(made?.['locationId']).toBe((await adminIds(`companies/${companyId}/locations`))[0]);
 
     // Edit: rename, then a unit change after stock was recorded asks first.
     await page.getByRole('link', { name: 'Edit', exact: true }).click();

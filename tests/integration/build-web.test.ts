@@ -9,7 +9,7 @@ import {
   publicVarNames,
   sdkConfigProblems,
 } from '../../scripts/lib/build-web.mjs';
-import { fingerprint, type WebApp } from '../../scripts/lib/hosting-build.mjs';
+import { fingerprint, type WebApp, type WebApps } from '../../scripts/lib/hosting-build.mjs';
 import { readRepoFile } from '../support/emulators';
 
 /**
@@ -61,6 +61,22 @@ describe('the build environment', () => {
       // D-095: never in a build.
       NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN: '',
       NEXT_PUBLIC_EMULATOR_HOST: '',
+    });
+  });
+
+  it("builds staging from pilotbin-dev's entry: staging.pilotbin.com, dev's App Check key (D-149)", () => {
+    const committed = JSON.parse(readRepoFile('firebase/web-apps.json')) as WebApps;
+    const dev = committed['pilotbin-dev'];
+    if (dev === undefined) throw new Error('no pilotbin-dev entry');
+    expect(buildEnv('pilotbin-dev', dev, `AIzaSy${'D'.repeat(33)}`, NAMES)).toMatchObject({
+      NEXT_PUBLIC_APP_ENV: 'dev',
+      NEXT_PUBLIC_USE_EMULATORS: 'false',
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: 'pilotbin-dev',
+      NEXT_PUBLIC_FIREBASE_APP_ID: dev.appId,
+      NEXT_PUBLIC_APP_CHECK_SITE_KEY: dev.appCheckSiteKey,
+      NEXT_PUBLIC_APP_URL: 'https://staging.pilotbin.com',
+      NEXT_PUBLIC_SUPPORT_EMAIL: '',
+      NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN: '',
     });
   });
 

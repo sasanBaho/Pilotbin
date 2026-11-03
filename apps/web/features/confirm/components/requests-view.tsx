@@ -34,7 +34,7 @@ import { useReadOnlyText } from '../../company/entitlement-context';
 export const REQUESTS_MESSAGES = {
   failed: "We couldn't load the requests. Check your connection and try again.",
   denied: 'You no longer have permission to see this.',
-  empty: 'No requests yet. Ask to confirm from a category, a location or an item.',
+  empty: 'No requests yet. Send a stock count request from a category, a location or an item.',
   missing: 'This request no longer exists.',
   end: "That's every request.",
   itemsEnd: "That's every item.",

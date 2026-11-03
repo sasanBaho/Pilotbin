@@ -214,7 +214,7 @@ With protection on, the Auth API gives the same answer whether or not an account
 
 ## 6. Before the next deploy: trial claims and the profile callable (D-057–D-059, 2026-10-20)
 
-**Done on `pilotbin-dev` (owner, 2026-10-20):** all three steps run, and checked in the console. Keep these steps for every new project (staging, production).
+**Done on `pilotbin-dev` (owner, 2026-10-20):** all three steps run, and checked in the console. Keep these steps for every new project (production; staging is `pilotbin-dev`, D-149).
 
 Run these in order, from the repo root. Each must succeed before the next.
 
@@ -477,7 +477,7 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
 - **Authentication App Check enforcement is in preview** and was left on **Monitoring**, not enforced. Revisit before launch.
 - **Password policy (set on `pilotbin-dev` 2026-10-20):** Authentication → Settings → Password policy → **Require enforcement**, minimum length **10**, no other character rules.
   - It must equal `PASSWORD_MIN_LENGTH` in `packages/shared` (the client validation and the on-screen rule); change both together.
-  - Every new project (staging, production) needs the same setting.
+  - Every new project (production; staging is `pilotbin-dev`, D-149) needs the same setting.
   - **Check:** a 9-character sign-up is refused with `auth/password-does-not-meet-requirements`, which the app shows as "Choose a stronger password (at least 10 characters)". A 10-character one succeeds.
     - **Done on `pilotbin-dev`:** passed (owner, 2026-10-27).
   - **Older accounts** with a shorter password are forced to upgrade at sign-in. The app says "Your password no longer meets our requirements… use 'Forgot your password?'".
@@ -486,7 +486,7 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
 - **`ensureProfile` returned HTTP 500 on the fresh project, and the first logs did not capture the cause:** `logUnexpected` logged only the error type. `logUnexpected` must log a safe error name and code, so cloud-only failures can be diagnosed.
   - This is now done (D-054): the name, code and a scrubbed message are logged.
   - With that logging the cause showed as `app/no-app`, and it was fixed in D-055. The cause was not the fresh database.
-- **Item photos (D-094), in every project (staging, production; `pilotbin-dev` at the 7c rollout):**
+- **Item photos (D-094), in every project (production; `pilotbin-dev`, which is also staging since D-149, at the 7c rollout):**
   - **Staging lifecycle rule:** Cloud Storage → the default bucket → **Lifecycle** → add a rule: **Delete object**, conditions **Age: 1 day** and **Object name matches prefix** `staging/` (with `gcloud storage buckets update gs://<bucket> --lifecycle-file=…`: `{"rule":[{"action":{"type":"Delete"},"condition":{"age":1,"matchesPrefix":["staging/"]}}]}`). Staging is top level (`staging/{cid}/…`) so this one prefix covers every company. Code and deploys don't set it. Without it, uploads that were never attached stay forever.
   - **Cross-service rules:** the first deploy of `storage.rules` asks to grant Storage's rules service account access to Firestore (the upload rule reads the membership and the intent). Answer **yes**; without it every upload is refused.
   - **Config:** `rateLimits.photoUploadsPerHourPerUser` (seed: 60). Use `node scripts/seed-config.mjs --project <id> --set rateLimits --apply`. `--add-missing` adds only top-level keys, and `rateLimits` already exists. `--set` replaces the whole map with the seed's values, so check the project's current values first. Until it's set, `createUploadIntent` refuses with `INTERNAL`; nothing else is affected.
@@ -523,7 +523,7 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
     - **Order:** rules and indexes before the functions, and the web app with the functions (§28, §29).
     - **Caps are code, not config:** 200 items a request, 100 open requests a company, 20 people a request; nothing to seed.
     - **Not measured on dev (D-111), to watch after launch:** what the send's `count()` locks in production (look for `sendConfirmRequest` retries or slow sends in its logs); the banner's two aggregation reads on every Items view and again when the page comes back into view (part of the read-budget review); the rules' read of a request item's request (R-06, with the D-060 item in IMPLEMENTATION_PLAN).
-  - **The cloud checks and the leftovers sweep (D-113):** every cloud check refuses any project but `pilotbin-dev`: never point one at staging or production. The sweep matches only the items check's own names. Before launch, confirm production holds no `cloud-check-…@example.com` account and no company named `Cloud check …`. The items check's output now names test company IDs and throwaway accounts' emails: keep it out of shared channels like any operator output.
+  - **The cloud checks and the leftovers sweep (D-113):** every cloud check refuses any project but `pilotbin-dev`: never point one at production. `pilotbin-dev` is also staging (D-149, `staging.pilotbin.com`), so the checks' test companies and throwaway accounts live in staging's data while they run (each company sees only its own data). The sweep matches only the items check's own names. Before launch, confirm production holds no `cloud-check-…@example.com` account and no company named `Cloud check …`. The items check's output now names test company IDs and throwaway accounts' emails: keep it out of shared channels like any operator output.
   - **Photos:** the Android HEIC step of §15.6 was skipped on dev (no Android phone): pick, re-encode and upload a HEIC photo on a real Android phone in staging before launch.
   - **New projects and App Engine:** a scheduled-function deploy to a new project must not ask to create an App Engine app (on `pilotbin-dev` the deploy never asked: confirmed by the owner, 2026-10-27). If it asks, stop.
   - **The project `pilotbin`** (not `pilotbin-dev`; closed as an open item, owner, 2026-10-27): a bare, unused project, kept and reserved for production. A duplicate reCAPTCHA key named like the dev key was found in it; the app never used it (`apps/web/.env.cloud.local` and App Check use `pilotbin-dev`'s key). That key was deleted and billing unlinked on 2026-10-27. **When production is set up in it:** relink billing, and create production's own reCAPTCHA Enterprise key for App Check there (with production's domains only), then register it in App Check and in production's web config; never reuse the dev key.
@@ -1570,14 +1570,14 @@ The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No funct
 
 ### 27.1 By hand, as a manager, on a phone and on a desktop
 
-1. **Catalog → Categories:** a category's row has Edit and "⋯". The menu holds **Ask to confirm** and **Archive**, and stays on screen. Ask to confirm: the sheet shows the message ("Please confirm quantity. Thanks!", 32/300) and "Due in (days)" 7 with its date. Send: "Asked the team to confirm N items."
-2. **The same category again:** "Nothing to send: every item here is already waiting for a confirmation."
-3. **An item's page:** **Ask to confirm** sits with Edit and Archive; send for one item.
+1. **Catalog → Categories:** a category's row has Edit and "⋯". The menu holds **Stock count request** and **Archive**, and stays on screen. Stock count request: the sheet shows the message ("Please confirm quantity. Thanks!", 32/300) and "Due in (days)" 7 with its date. Send: "Stock count request sent to the team for N items."
+2. **The same category again:** "Nothing to send: every item here is already in an open stock count request."
+3. **An item's page:** **Stock count request** sits with Edit and Archive; send for one item.
 4. **Activity → Log:** "asked the team to confirm N items in a category"; the message itself is nowhere.
 5. **Activity → Requests:** the request is Open, with its due date, "0 answered · N remaining" and "Sent by" you. **View N items**: each says Waiting.
 6. **Answer one** (as an employee, or yourself): Update on the item and Save. The request shows the quantity, the name and the time, and "1 answered".
 7. **Cancel request:** it asks first; afterwards the answer stays, the others say "Not answered", and the request is Cancelled.
-8. **VoiceOver or TalkBack:** the "⋯" reads as "More actions for <name>, menu"; the sheet's fields read with their hints and counter; the result is announced; a disabled Ask to confirm reads its reason.
+8. **VoiceOver or TalkBack:** the "⋯" reads as "More actions for <name>, menu"; the sheet's fields read with their hints and counter; the result is announced; a disabled Stock count request reads its reason.
 9. **Dark mode** on both, and no sideways scrolling on the phone.
 
 ### 27.2 Then tell me
@@ -1651,7 +1651,7 @@ Run §13.5. It now prints **twenty-four** lines; line 22 is new: one request to 
 
 ### 29.4 By hand (a minute)
 
-As a manager: **Ask to confirm** on a category; it sends ("Asked the team to confirm N items."); **Activity → Log** shows it as before; **Activity → Requests** shows it Open. Cancel it.
+As a manager: **Stock count request** on a category; it sends ("Stock count request sent to the team for N items."); **Activity → Log** shows it as before; **Activity → Requests** shows it Open. Cancel it.
 
 ### 29.5 Then tell me
 
@@ -1669,13 +1669,13 @@ The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No funct
 
 Your company needs a few active members for this; an employee you invited is enough for most of it.
 
-1. **Items:** an active item's "⋯" holds **Ask to confirm** then **Duplicate**, and the menu stays on screen. Choose Ask to confirm: the sheet opens on **Everyone**. Close it: focus is back on "⋯".
+1. **Items:** an active item's "⋯" holds **Stock count request** then **Duplicate**, and the menu stays on screen. Choose Stock count request: the sheet opens on **Everyone**. Close it: focus is back on "⋯".
 2. **Send to → Choose people** (on a desktop, the arrow keys move between the two): the list of people, nobody ticked, "0 selected". Tap **Send** with nobody ticked: "Choose at least one person, or send to everyone."
 3. **Find people:** type part of a name, then part of an email: the list narrows; ticks you made stay.
-4. **Tick two people, Send:** "Asked 2 people to confirm 1 item." On a phone, while the list scrolls, "N selected" and Send stay at the bottom.
-5. **Another item's Ask to confirm:** it opens on **Choose people**, nobody ticked, with **Same people as last time (2)**; tap it: both ticked. Cancel.
+4. **Tick two people, Send:** "Stock count request sent to 2 people for 1 item." On a phone, while the list scrolls, "N selected" and Send stay at the bottom.
+5. **Another item's Stock count request:** it opens on **Choose people**, nobody ticked, with **Same people as last time (2)**; tap it: both ticked. Cancel.
 6. **Activity → Log:** "asked 2 people to confirm 1 item". **Activity → Requests:** that request says "To:" with their names; an older request says "To: Everyone".
-7. **An archived item** (Items → Archived): its "⋯" has Ask to confirm, off, with "This item is archived, so nobody can be asked about it."
+7. **An archived item** (Items → Archived): its "⋯" has Stock count request, off, with "This item is archived, so nobody can be asked about it."
 8. **As your employee**, Items: "⋯" holds Duplicate only.
 9. **VoiceOver or TalkBack:** the radios read as "Send to"; the list as "People to ask"; ticking announces the count; a box turned off at 20 reads its reason.
 10. **Dark mode**, and no sideways scrolling on the phone. With a search typed on Items, the sort buttons wrap (they used to scroll sideways).
@@ -1694,7 +1694,7 @@ The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No funct
 
 ### 31.1 Set up (as the manager, a minute)
 
-From an item's row menu on Items, **Ask to confirm → Choose people →** your employee **→ Send**, for two items; then once more for a third item, to **Everyone**.
+From an item's row menu on Items, **Stock count request → Choose people →** your employee **→ Send**, for two items; then once more for a third item, to **Everyone**.
 
 ### 31.2 By hand, as the employee, on a phone (and once on a desktop)
 
@@ -1959,7 +1959,7 @@ The web app only: restart `pnpm dev:web:cloud` on the new tree (§3). **No funct
 1. **Dashboard:** each box in its colour (Active green, Low amber, Out rose, Items to confirm blue, Open requests violet) with a 2 px border and an icon; the three stock cards are small squares in one row; the number readable, the label not cut off. Try the smallest phone you have (320 px if possible).
 2. **Headings:** icons on Stock, Low stock, **Inventory check requests** (renamed) and Recent activity. Low-stock rows show **Out** or **Low**; recent activity rows show +N / −N / 0.
 3. **The bell, nobody to act:** with no open requests, no bell for anyone.
-4. **One kind:** ask one employee to confirm (Ask to confirm, chosen person). The employee's bell shows the count and goes straight to To confirm; the manager's shows 1 (open requests) and goes to Activity → Requests.
+4. **One kind:** ask one employee to confirm (Stock count request, chosen person). The employee's bell shows the count and goes straight to To confirm; the manager's shows 1 (open requests) and goes to Activity → Requests.
 5. **Two kinds:** ask everyone. The manager's bell shows the total and opens a small menu with both entries; each opens its page. Over 99 shows "99+".
 6. **Screen reader** (VoiceOver or TalkBack): the bell reads "Notifications, 3 items to confirm" (or both kinds, "menu button"); answer a confirm in another tab, come back to the first: the change is read out once; nothing is read on the first load.
 7. **Navigation:** each entry's icon in its colour (Home blue, Items green, Catalog purple, Activity amber, Members teal, Settings slate). The current page is bold, with a filled icon and a bar (above it on the phone, at its left on desktop). Open Settings through More: More takes the slate hue and the bar.
@@ -1982,7 +1982,7 @@ Run §13.5: still twenty-six lines, unchanged (Add item sends what it sent befor
 
 **Done 2026-10-28.**
 
-1. **Row menu, as a manager:** Items → "⋯" on an active item: Ask to confirm, Duplicate, **Delete item**. Choose it: "Delete “…”?" with the history-kept sentence. Cancel: back on the "⋯". Delete: "Deleted “…”…", the row goes; Items → Archived shows it, and Restore on its page brings it back with its history.
+1. **Row menu, as a manager:** Items → "⋯" on an active item: Stock count request, Duplicate, **Delete item**. Choose it: "Delete “…”?" with the history-kept sentence. Cancel: back on the "⋯". Delete: "Deleted “…”…", the row goes; Items → Archived shows it, and Restore on its page brings it back with its history.
 2. **As an employee:** the "⋯" has Duplicate only.
 3. **Read-only company** (if you have one): Delete item greyed with why; Add item greyed with why on Items and on the dashboard.
 4. **Item page:** an item with no supplier, location, order link, reorder level or description shows none of those rows; an empty custom field shows nothing. Edit still shows every field.
@@ -2770,8 +2770,8 @@ The web app only. **No functions, rules, index, config or data change** (`git di
 ### 57.1 Roll out
 
 - **pilotbin-dev:** restart `pnpm dev:web:cloud` on the new tree (§3).
-- **Production (Firebase Hosting):** [RELEASE_RUNBOOK](RELEASE_RUNBOOK.md) §1 (since D-147: `node scripts/build-web.mjs --project pilotbin-prod`, then deploy with `--project pilotbin-prod`; no hand-exported values).
-- **Rolling back:** RELEASE_RUNBOOK §2 (Hosting → release history → Rollback, then the live check). Nothing stored changes either way.
+- **Production (Firebase Hosting):** [RELEASE_RUNBOOK](RELEASE_RUNBOOK.md) §2, after staging (§1, since D-149) (since D-147: `node scripts/build-web.mjs --project pilotbin-prod`, then deploy with `--project pilotbin-prod`; no hand-exported values).
+- **Rolling back:** RELEASE_RUNBOOK §3 (Hosting → release history → Rollback, then the live check). Nothing stored changes either way.
 
 ### 57.2 Check it on a phone (390 px), then on desktop
 
@@ -2794,8 +2794,8 @@ The web app only. **No functions, rules, index, config or data change** (`git di
 ### 58.1 Roll out
 
 - **pilotbin-dev:** restart `pnpm dev:web:cloud` on the new tree (§3).
-- **Production (Firebase Hosting):** [RELEASE_RUNBOOK](RELEASE_RUNBOOK.md) §1, every step with its proof line: the live site before (`--live-only`), `node scripts/build-web.mjs --project pilotbin-prod`, the same config as the live site (`--live`), `pnpm exec firebase deploy --only hosting --project pilotbin-prod`, the live site after, then the phone check.
-- **Rolling back:** RELEASE_RUNBOOK §2. Nothing stored changes either way.
+- **Staging, then production (Firebase Hosting):** [RELEASE_RUNBOOK](RELEASE_RUNBOOK.md) §1 (`--project pilotbin-dev`, `https://staging.pilotbin.com`, with §58.2 on staging), then §2 (`--project pilotbin-prod`), every step with its proof line: the live site before (`--live-only`), `node scripts/build-web.mjs --project <id>`, the same config as the live site (`--live`), `pnpm exec firebase deploy --only hosting --project <id>`, the live site after, then the phone check.
+- **Rolling back:** RELEASE_RUNBOOK §3. Nothing stored changes either way.
 
 ### 58.2 Check it on a phone (390 px), then on desktop
 
@@ -2806,5 +2806,54 @@ The web app only. **No functions, rules, index, config or data change** (`git di
 5. **Dark mode** (both widths), no sideways scrolling at 390 px; VoiceOver/TalkBack reads the region as "Stock" and each count as "12 Active items".
 
 ### 58.3 Then tell me
+
+What each step showed, and anything that looks off.
+
+## 59. Bug batch 3 (part 1): "Stock count request" (D-150)
+
+The web app only. **No functions, rules, index, config or data change.**
+
+### 59.1 Roll out
+
+- **Staging, then production:** [RELEASE_RUNBOOK](RELEASE_RUNBOOK.md) §1 (`--project pilotbin-dev`, `https://staging.pilotbin.com`, with §59.2 on staging), then §2 (`--project pilotbin-prod`), every step with its proof line.
+- **Rolling back:** RELEASE_RUNBOOK §3. Nothing stored changes either way.
+
+### 59.2 Check it on a phone (390 px), then on desktop
+
+1. **Items, as a manager:** an active item's "⋯": **Stock count request**, Report low stock, Duplicate, Delete item, each on one line; the menu stays on screen.
+2. **Choose it:** the sheet's title is "Stock count request for “<item>”". Send to one person: "Stock count request sent to 1 person for 1 item."
+3. **The same item again:** "Nothing to send: every item here is already in an open stock count request."
+4. **An item's page (manager):** the header has Edit, **Stock count request** (an icon on the phone, labelled on desktop, on one line) and "⋯".
+5. **Catalog → a category's "⋯":** Stock count request, then Archive.
+6. **Activity → Requests** in a company with none: "No requests yet. Send a stock count request from a category, a location or an item."
+7. **Off, with why:** an archived item's "⋯" (and a read-only company's): Stock count request, greyed, with its reason wrapped under it, the menu no wider than the label.
+8. **Restock** (Items → Restock, and an item's Restock panel): no "Stock count request" anywhere.
+9. **Dark mode** (both widths), no sideways scrolling; VoiceOver/TalkBack reads the page's button as "Stock count request".
+
+### 59.3 Then tell me
+
+What each step showed, and anything that looks off.
+
+## 60. Bug batch 4: "New supplier…" and "New location…" on the item form (D-152)
+
+The web app only. **No functions, rules, index, config or data change** (the existing `createReferenceEntry`, managers only for suppliers and locations).
+
+### 60.1 Roll out
+
+- **Staging, then production:** [RELEASE_RUNBOOK](RELEASE_RUNBOOK.md) §1 (`--project pilotbin-dev`, `https://staging.pilotbin.com`, with §60.2 on staging), then §2 (`--project pilotbin-prod`), every step with its proof line.
+- **Rolling back:** RELEASE_RUNBOOK §3. Suppliers and locations made meanwhile stay (they are ordinary Catalog entries).
+
+### 60.2 Check it on a phone (390 px), then on desktop
+
+1. **Add item, as a manager:** "Where it belongs": Supplier ends with **New supplier…**, Location with **New location…**, Category still with New category….
+2. **New supplier…:** the Catalog's "Add a supplier" dialog (Name, Contact name, Email, Phone, Notes). **Cancel:** the dropdown shows what it showed before, and the dropdown has focus. Again, fill Name and Email, **Add supplier:** the dialog closes, the supplier is selected, and everything already typed on the form is still there.
+3. **A taken name** (an existing supplier's name in other capitals, then an archived one's): the dialog stays open with "There's already a supplier called …" or "An archived supplier already uses the name …".
+4. **New location…:** "Add a location" (Name, Notes); save: selected.
+5. **Edit and Duplicate** an item: the same two options, working the same.
+6. **As an employee:** no "New supplier…" or "New location…" (New category… still there).
+7. **Catalog:** unchanged; the new supplier and location are listed there.
+8. **Dark mode** (both widths), no sideways scrolling; with VoiceOver/TalkBack the dialog's title and fields are read, and closing returns to the dropdown.
+
+### 60.3 Then tell me
 
 What each step showed, and anything that looks off.

@@ -17,7 +17,6 @@ import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { Icon } from '../../../components/ui/icons';
-import { SelectField } from '../../../components/ui/select-field';
 import { TextArea } from '../../../components/ui/text-area';
 import { TextField } from '../../../components/ui/text-field';
 import {
@@ -30,6 +29,7 @@ import {
 import type { ReferenceNames } from '../queries/reference-names';
 import { ADD_FIELD_MESSAGES, AddFieldPanel } from './add-field-panel';
 import { CategoryPicker } from './category-picker';
+import { ReferencePicker } from './reference-picker';
 import { CustomFieldInput } from './custom-field-input';
 import { AddFieldMenu, RemoveFieldButton } from './removable-fields';
 import { UnitPicker } from './unit-picker';
@@ -82,6 +82,8 @@ const filled = (custom: Record<string, string> | undefined) =>
  * Where it belongs, and More details (SKU, order link, description, custom fields). Cancel and
  * the save button are pinned at the bottom.
  */
+const noop = () => undefined;
+
 export function ItemForm({
   companyId,
   creating,
@@ -101,6 +103,7 @@ export function ItemForm({
   removable,
   cost,
   unitLocked = false,
+  newReference,
   onEdit,
   onSubmit,
 }: {
@@ -133,6 +136,11 @@ export function ItemForm({
         canCreate: boolean | null;
       }
     | undefined;
+  /**
+   * "New supplier…" and "New location…" (D-152): `canCreate` for managers (manage_catalog), and
+   * what to do when a save finds the company's access changed.
+   */
+  newReference?: { canCreate: boolean; onEntitlementChange: () => void };
   /** Add item only (D-119): the hidden fields, and taking one off or putting it back. */
   removable?: {
     hidden: ReadonlySet<string>;
@@ -224,34 +232,6 @@ export function ItemForm({
       onEdit({ [field]: event.target.value });
     },
   });
-  const pick = (
-    kind: 'supplier' | 'location',
-    field: 'supplierId' | 'locationId',
-    label: string,
-  ) => {
-    const entries = Object.entries(names?.[kind] ?? {})
-      .filter(([id, entry]) => entry.status === 'active' || id === draft[field])
-      .sort(([, a], [, b]) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
-    return (
-      <SelectField
-        label={label}
-        value={draft[field]}
-        disabled={names === null}
-        onChange={(event) => {
-          onEdit({ [field]: event.target.value });
-        }}
-      >
-        <option value="">{`No ${label.toLowerCase()}`}</option>
-        {entries.map(([id, entry]) => (
-          <option key={id} value={id}>
-            {entry.name}
-            {entry.status === 'archived' ? ' (archived)' : ''}
-          </option>
-        ))}
-      </SelectField>
-    );
-  };
-
   return (
     <form
       noValidate
@@ -370,8 +350,21 @@ export function ItemForm({
               onEdit({ categoryId });
             }}
           />
-          {pick('supplier', 'supplierId', 'Supplier')}
-          {pick('location', 'locationId', 'Location')}
+          {(['supplier', 'location'] as const).map((kind) => (
+            <ReferencePicker
+              key={kind}
+              companyId={companyId}
+              kind={kind}
+              entries={names?.[kind] ?? {}}
+              value={draft[`${kind}Id`]}
+              disabled={names === null}
+              canCreate={newReference?.canCreate ?? false}
+              onChange={(id) => {
+                onEdit({ [`${kind}Id`]: id });
+              }}
+              onEntitlementChange={newReference?.onEntitlementChange ?? noop}
+            />
+          ))}
         </div>
       </Card>
       <Card title="More details">

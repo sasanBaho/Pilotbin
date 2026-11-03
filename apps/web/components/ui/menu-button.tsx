@@ -170,7 +170,7 @@ export function MenuButton({
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKey}
-          className={`absolute ${placement === 'above' ? 'bottom-full mb-1' : 'top-full mt-1'} ${align === 'end' ? 'right-0' : 'left-0'} z-20 flex min-w-44 flex-col rounded-control border border-border bg-surface p-1 shadow-lg`}
+          className={`absolute ${placement === 'above' ? 'bottom-full mb-1' : 'top-full mt-1'} ${align === 'end' ? 'right-0' : 'left-0'} z-20 flex w-max max-w-[calc(100vw-2rem)] min-w-44 flex-col rounded-control border border-border bg-surface p-1 shadow-lg`}
         >
           {actions.map((action, index) =>
             'disabledReason' in action ? (
@@ -186,7 +186,11 @@ export function MenuButton({
                 className="flex min-h-11 w-full cursor-not-allowed flex-col justify-center rounded-control px-3 py-2 text-left focus:bg-surface-sunken"
               >
                 <span className="font-medium text-disabled-fg">{action.label}</span>
-                <span id={`${menuId}-why-${String(index)}`} className="text-sm text-fg-muted">
+                {/* contain: the reason wraps within the labels' width instead of widening the menu. */}
+                <span
+                  id={`${menuId}-why-${String(index)}`}
+                  className="text-sm text-fg-muted [contain:inline-size]"
+                >
                   {action.disabledReason}
                 </span>
               </div>

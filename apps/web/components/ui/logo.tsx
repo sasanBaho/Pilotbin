@@ -1,5 +1,5 @@
 /**
- * The Pilotbin logo (D-150): five rounded blocks on a 2 × 3 grid that read as a "P": three
+ * The Pilotbin logo (D-156): five rounded blocks on a 2 × 3 grid that read as a "P": three
  * graphite squares down the left, a grey and an orange block to their right. No tile behind it.
  * Its colours are tokens, so it stays visible in the dark theme. Decorative: the name "Pilotbin"
  * always appears beside it, or the holder carries its own accessible name.

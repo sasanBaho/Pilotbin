@@ -47,7 +47,7 @@ export function stockPercent(quantity: number, minQuantity: number | null): numb
  *
  * A "⋯" button sits beside the link, in the last column on desktop, when it has something in it
  * (D-098, D-111): Duplicate (an active item, in a company that can write; every member), which
- * opens Add item pre-filled; and for managers Ask to confirm, on an active item in a company that
+ * opens Add item pre-filled; and for managers Stock count request, on an active item in a company that
  * can write, else shown off with why (archived, or read-only). Employees get no menu where
  * Duplicate isn't offered. The button is outside the link, so tapping the row still opens the
  * item.
@@ -100,10 +100,10 @@ export function rowActions({
   if (isManager) {
     actions.push(
       !active
-        ? { label: 'Ask to confirm', disabledReason: CONFIRM_MESSAGES.archived }
+        ? { label: CONFIRM_MESSAGES.ask, disabledReason: CONFIRM_MESSAGES.archived }
         : !canWrite
-          ? { label: 'Ask to confirm', disabledReason: readOnly('requests') }
-          : { label: 'Ask to confirm', onSelect: onAsk },
+          ? { label: CONFIRM_MESSAGES.ask, disabledReason: readOnly('requests') }
+          : { label: CONFIRM_MESSAGES.ask, onSelect: onAsk },
     );
   }
   if (restock !== null) actions.push(restock);
@@ -137,11 +137,11 @@ export function ItemRow({
   listed: ListedItem;
   names: ReferenceNames | null;
   isManager: boolean;
-  /** The company can write (D-068): Duplicate, and Ask to confirm on. */
+  /** The company can write (D-068): Duplicate, and Stock count request on. */
   canWrite: boolean;
   /** This member may add items (D-135): Duplicate shows only then. */
   canAdd: boolean;
-  /** Ask to confirm about this item (managers, D-111). */
+  /** A stock count request about this item (managers, D-111, D-150). */
   onAsk: (item: { id: string; name: string }) => void;
   /** Delete (archive) this item, after a confirmation (managers, D-119). */
   onDelete: (item: { id: string; name: string; reported: boolean }) => void;

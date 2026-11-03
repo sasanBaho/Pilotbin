@@ -165,6 +165,22 @@ describe('who may edit', () => {
   });
 });
 
+describe('"New supplier…" and "New location…" on Edit (D-152)', () => {
+  const optionsOf = (label: string) =>
+    [...screen.getByLabelText<HTMLSelectElement>(label).options].map((o) => o.textContent);
+
+  it('a manager has both; an employee allowed to edit has neither', () => {
+    const manager = renderView('manager');
+    expect(optionsOf('Supplier')).toEqual(['No supplier', 'New supplier…']);
+    expect(optionsOf('Location')).toEqual(['No location', 'New location…']);
+    manager.unmount();
+    state.switches = { ...state.switches, editItems: true };
+    renderView('employee');
+    expect(optionsOf('Supplier')).toEqual(['No supplier']);
+    expect(optionsOf('Location')).toEqual(['No location']);
+  });
+});
+
 describe('an employee with "Edit item details" on (D-135 §3)', () => {
   const on = (more: Record<string, boolean> = {}) => {
     state.switches = {

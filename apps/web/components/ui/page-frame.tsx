@@ -5,7 +5,7 @@ import { Icon } from './icons';
 import { LogoMark } from './logo';
 
 /**
- * The logo on the chrome (D-127): the logo with no tile behind it (D-150), the name, and the company. With
+ * The logo on the chrome (D-127): the logo with no tile behind it (D-156), the name, and the company. With
  * `switchHref` (two or more companies, D-105) the company name is itself the link to the company
  * list, with a chevron; with one company it is plain text.
  */
