@@ -2472,6 +2472,12 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
   - **Component:** `item-create-view.test.tsx` covers the options for managers and not employees, the supplier dialog's fields, save, selection and the form kept, a location, Cancel, the taken and archived names, a failed save, and read-only meanwhile. `item-edit-view.test.tsx` covers the options on Edit, for a manager and not an employee allowed to edit. The 9 new tests failed before the change.
   - **E2E journey 3** at both widths: Cancel (value and focus), save and select (the item's name kept), the same name in other letters refused, a location's dialog by keyboard alone (Escape cancels with focus back, typing and Enter saves), both in Firestore with the item pointing at them, the dialog in light and dark with axe, and an employee's dropdowns.
 
+### D-155 — Activity in the Graphite & tangerine style, with day headings; Home's Recent activity too (owner, 2026-11-03; numbered D-149 in PR #4, renumbered at the merge because our D-149 is staging)
+The owner approved the Activity mock-ups (phone and desktop, the Design canvas) and asked for the same day headings on Home's Recent activity. Amends D-069's log layout and D-117's Recent activity rows.
+- **Day headings:** entries are grouped by the company's calendar day under "TODAY", "YESTERDAY", then "MON 2 NOV" (History's labels, D-100, now shared in `lib/format/day-groups.ts`); each row shows only the time, as the heading gives the day. Each day's rows sit in one white card.
+- **Activity:** a large title with "What your team did, newest first"; Log and Requests as a two-way switch; Refresh as an icon beside the title on a phone and a labelled pill from 640 px. A row: the person's initials (a neutral mark for Pilotbin or no person), the sentence, the time, and a decorative tag for the kind of change: Report (tangerine), +N or Received for a delivery (green), Confirm (honey), Order, Item, Member, Settings, Catalog or Account (grey). The log never holds stock used or counted, so those have no amounts here; they stay on History and Home.
+- **Home's Recent activity:** the same day headings above its rows; each row's line ends with the time.
+- No reads, writes, permissions or messages change (one new line, the Activity intro).
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2521,6 +2527,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-03 — D-155 added (D-149 in PR #4, renumbered at the merge); D-069 and D-117 amended:** Activity in the Graphite & tangerine style with day headings; Home's Recent activity gets them too.
 - **2026-11-03 — D-151 approved:** the permanent-deletion design is approved with the owner's eight answers (the note's §15), to be built after Phase 7 slice 5 (D-153).
 - **2026-11-03 — D-152 added:** "New supplier…" and "New location…" in the item form for managers, through the Catalog's dialog.
 - **2026-11-03 — D-151 proposed:** the design note for permanently deleting an archived item (`docs/design/item-deletion.md`); not approved, nothing built.

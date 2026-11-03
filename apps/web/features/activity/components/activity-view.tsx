@@ -2,13 +2,18 @@
 
 import type { CompanyId } from '@pilotbin/shared';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
+import { Info, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
-import { formatDateTime } from '../../../lib/format/dates';
+import { formatTime } from '../../../lib/format/dates';
+import { groupByDay } from '../../../lib/format/day-groups';
+import { Icon } from '../../../components/ui/icons';
+import { initials } from '../../dashboard/components/recent-activity';
+import { activityTag, TAG_CLASS } from '../activity-tag';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
@@ -18,7 +23,6 @@ import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { loadActivityPage, loadInviteEmails } from '../api/activity-client';
 import type { ActivityEntry } from '../api/audit-page';
 import { describeEntry, inviteIdsToLookUp } from '../describe-entry';
-import { PageHeader } from '../../../components/ui/page-header';
 
 export const ACTIVITY_MESSAGES = {
   managersOnly: 'Only managers can see the activity log.',
@@ -26,6 +30,7 @@ export const ACTIVITY_MESSAGES = {
   failed: "We couldn't load the activity. Check your connection and try again.",
   empty: 'No activity yet.',
   end: "That's everything.",
+  intro: 'What your team did, newest first',
 } as const;
 
 /**
@@ -45,7 +50,7 @@ export function ActivityView() {
   const { timeZone } = useCompanyHeader(companyId);
   const tabs = <ActivityTabs companyId={companyId} view={view} />;
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       {/* D-111: the requests this manager was asked to answer, as on Items. */}
       {role === 'manager' ? <ConfirmBanner companyId={companyId} /> : null}
       {role === 'manager' ? (
@@ -53,8 +58,7 @@ export function ActivityView() {
           <Activity companyId={companyId} tabs={tabs} />
         ) : (
           <>
-            <PageHeader section="activity" title="Activity" />
-            {tabs}
+            <ActivityHeader tabs={tabs} />
             <RequestsView
               companyId={companyId}
               requestId={params.get('request')}
@@ -66,11 +70,35 @@ export function ActivityView() {
         )
       ) : (
         <>
-          <PageHeader section="activity" title="Activity" />
+          <ActivityHeader />
           <FormAlert tone="info">{ACTIVITY_MESSAGES.managersOnly}</FormAlert>
         </>
       )}
     </main>
+  );
+}
+
+/** The page's title and line, with the views and Refresh beside them (D-155). */
+function ActivityHeader({ tabs, refresh }: { tabs?: ReactNode; refresh?: ReactNode }) {
+  // One Refresh: beside the title on a phone with the views under them; from 640 px the views
+  // and Refresh share the title's row.
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-x-2.5">
+      <div className="col-start-1 row-start-1 flex min-w-0 flex-col gap-1">
+        <h1 className="text-3xl leading-tight font-extrabold tracking-tight text-fg sm:text-4xl">
+          Activity
+        </h1>
+        <p className="text-fg-muted">{ACTIVITY_MESSAGES.intro}</p>
+      </div>
+      {refresh !== undefined ? (
+        <div className="col-start-2 row-start-1 sm:col-start-3">{refresh}</div>
+      ) : null}
+      {tabs !== undefined ? (
+        <div className="col-span-2 row-start-2 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+          {tabs}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -80,17 +108,20 @@ function ActivityTabs({ companyId, view }: { companyId: CompanyId; view: 'log' |
     <Link
       href={companyHref(companyId, 'activity', to === 'requests' ? { view: 'requests' } : {})}
       aria-current={view === to ? 'page' : undefined}
-      className={`inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold ${
+      className={`inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm ${
         view === to
-          ? 'border-primary bg-primary text-on-primary'
-          : 'border-border-strong bg-surface text-fg hover:bg-surface-sunken'
+          ? 'bg-primary font-extrabold text-on-primary'
+          : 'font-bold text-fg hover:bg-surface'
       }`}
     >
       {label}
     </Link>
   );
   return (
-    <nav aria-label="Activity views" className="flex gap-2">
+    <nav
+      aria-label="Activity views"
+      className="grid w-full grid-cols-2 gap-1 rounded-full bg-border p-1 sm:inline-flex sm:w-auto"
+    >
       {link('log', 'Log')}
       {link('requests', 'Requests')}
     </nav>
@@ -115,7 +146,7 @@ function Activity({ companyId, tabs }: { companyId: CompanyId; tabs: ReactNode }
   /** Bumped by Refresh, so a slower answer from before it is ignored. */
   const generation = useRef(0);
   const focusId = useRef<string | null>(null);
-  const listRef = useRef<HTMLOListElement>(null);
+  const listRef = useRef<HTMLElement>(null);
 
   /** Looks up the invite emails a page needs and adds them to what is known. */
   const withEmails = useCallback(
@@ -195,18 +226,26 @@ function Activity({ companyId, tabs }: { companyId: CompanyId; tabs: ReactNode }
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageHeader section="activity" title="Activity" />
-        <Button
-          variant="secondary"
-          className="sm:w-auto"
-          busy={status === 'loading'}
-          onClick={() => void loadFirst()}
-        >
-          {status === 'loading' ? 'Refreshing…' : 'Refresh'}
-        </Button>
-      </div>
-      {tabs}
+      <ActivityHeader
+        tabs={tabs}
+        refresh={
+          <button
+            type="button"
+            aria-busy={status === 'loading'}
+            onClick={() => void loadFirst()}
+            className="inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-full border border-control-border bg-surface font-bold text-fg hover:bg-surface-sunken sm:px-5"
+          >
+            <Icon
+              icon={RefreshCw}
+              className={`size-[18px] flex-none ${status === 'loading' ? 'motion-safe:animate-spin' : ''}`}
+              strokeWidth={2.2}
+            />
+            <span className="sr-only sm:not-sr-only">
+              {status === 'loading' ? 'Refreshing…' : 'Refresh'}
+            </span>
+          </button>
+        }
+      />
       <p role="status" className="sr-only">
         {announcement}
       </p>
@@ -222,36 +261,42 @@ function Activity({ companyId, tabs }: { companyId: CompanyId; tabs: ReactNode }
 
       {(status === 'ready' || status === 'loading') && entries.length > 0 ? (
         <>
-          <ol ref={listRef} aria-label="Activity, newest first" className="flex flex-col gap-2">
-            {entries.map(({ id, entry }) => {
-              const described = describeEntry(entry, {
-                inviteEmail: (inviteId) => emails.get(inviteId),
-                timeZone,
-              });
-              const at = entry.createdAt.toMillis();
-              return (
-                <li
-                  key={id}
-                  data-entry-id={id}
-                  tabIndex={-1}
-                  className="flex flex-col gap-1 rounded-control border border-border bg-surface p-4"
+          <section
+            ref={listRef}
+            aria-label="Activity, newest first"
+            className="flex flex-col gap-5"
+          >
+            {groupByDay(entries, (e) => e.entry.createdAt.toMillis(), timeZone, Date.now()).map(
+              (day) => (
+                <section
+                  key={day.key}
+                  aria-labelledby={`day-${day.key}`}
+                  className="flex flex-col gap-2.5"
                 >
-                  <p className="break-words text-fg">
-                    {described.actor === undefined ? null : (
-                      <strong className="font-semibold">{described.actor} </strong>
-                    )}
-                    {described.text}
-                    {described.by === undefined ? null : (
-                      <span className="text-fg-muted"> · by {described.by}</span>
-                    )}
-                  </p>
-                  <time dateTime={new Date(at).toISOString()} className="text-sm text-fg-muted">
-                    {formatDateTime(at, timeZone)}
-                  </time>
-                </li>
-              );
-            })}
-          </ol>
+                  <h2
+                    id={`day-${day.key}`}
+                    className="px-1 text-xs font-extrabold tracking-[0.12em] text-fg-muted uppercase sm:text-[0.8125rem]"
+                  >
+                    {day.label}
+                  </h2>
+                  <ol className="flex flex-col rounded-card border border-border bg-surface">
+                    {day.entries.map(({ id, entry }) => (
+                      <ActivityRow
+                        key={id}
+                        id={id}
+                        entry={entry}
+                        described={describeEntry(entry, {
+                          inviteEmail: (inviteId) => emails.get(inviteId),
+                          timeZone,
+                        })}
+                        timeZone={timeZone}
+                      />
+                    ))}
+                  </ol>
+                </section>
+              ),
+            )}
+          </section>
           {malformed > 0 ? (
             <p className="text-sm text-fg-muted">
               {malformed === 1
@@ -263,17 +308,74 @@ function Activity({ companyId, tabs }: { companyId: CompanyId; tabs: ReactNode }
           {cursor !== null ? (
             <Button
               variant="secondary"
-              className="sm:w-auto sm:self-start"
+              className="sm:w-auto sm:self-center"
               busy={loadingMore}
               onClick={() => void loadOlder()}
             >
               {loadingMore ? 'Loading…' : 'Load older entries'}
             </Button>
           ) : (
-            <p className="text-sm text-fg-muted">{ACTIVITY_MESSAGES.end}</p>
+            <p className="text-center text-sm text-fg-muted">{ACTIVITY_MESSAGES.end}</p>
           )}
         </>
       ) : null}
     </>
+  );
+}
+
+/**
+ * One entry (D-155): the person's initials, the sentence, the time (the day is the heading
+ * above), and a tag for the kind of change. Entries by Pilotbin or with no person get a neutral
+ * mark instead of initials.
+ */
+function ActivityRow({
+  id,
+  entry,
+  described,
+  timeZone,
+}: {
+  id: string;
+  entry: ActivityEntry['entry'];
+  described: ReturnType<typeof describeEntry>;
+  timeZone: string | null;
+}) {
+  const at = entry.createdAt.toMillis();
+  const tag = activityTag(entry);
+  const person = described.actor !== undefined && entry.actorType === 'user';
+  return (
+    <li
+      data-entry-id={id}
+      tabIndex={-1}
+      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 border-t border-border px-4 py-3 first:border-t-0 sm:grid-cols-[auto_minmax(0,1fr)_auto_3.5rem] sm:items-center sm:gap-x-3.5 sm:px-5 sm:py-3.5"
+    >
+      <span
+        aria-hidden="true"
+        className="row-span-2 grid size-9 place-items-center rounded-full bg-tint text-xs font-extrabold text-tint-fg sm:row-span-1 sm:size-10 sm:text-sm"
+      >
+        {person ? initials(described.actor ?? '') : <Icon icon={Info} className="size-4" />}
+      </span>
+      <p className="col-start-2 row-start-1 break-words text-fg">
+        {described.actor === undefined ? null : (
+          <strong className="font-extrabold">{described.actor} </strong>
+        )}
+        {described.text}
+        {described.by === undefined ? null : (
+          <span className="text-fg-muted"> · by {described.by}</span>
+        )}
+      </p>
+      {/* It repeats the sentence, so it is hidden from assistive tech. */}
+      <span
+        aria-hidden="true"
+        className={`col-start-3 row-start-1 mt-0.5 rounded-full px-2.5 py-0.5 text-xs font-extrabold whitespace-nowrap sm:mt-0 ${TAG_CLASS[tag.tone]}`}
+      >
+        {tag.text}
+      </span>
+      <time
+        dateTime={new Date(at).toISOString()}
+        className="col-start-2 row-start-2 text-sm text-fg-muted tabular-nums sm:col-start-4 sm:row-start-1 sm:text-right"
+      >
+        {formatTime(at, timeZone)}
+      </time>
+    </li>
   );
 }

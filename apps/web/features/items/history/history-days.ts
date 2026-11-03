@@ -1,46 +1,16 @@
-import { addDays, zonedDayKey } from '@pilotbin/shared';
-
+import { groupByDay as groupEntriesByDay, type DayGroup } from '../../../lib/format/day-groups';
 import type { HistoryEntry } from './history-pager';
 import { STOCK_SOURCES, type HistoryFilter, type HistoryItem } from './history-sources';
 
-/**
- * History's day headings (D-100): entries grouped by their company-calendar day, newest first;
- * "Today", "Yesterday", then "Fri 23 Oct" this year or "23 Oct 2025" before it.
- */
-export function dayLabel(key: string, todayKey: string): string {
-  if (key === todayKey) return 'Today';
-  if (key === addDays(todayKey, -1)) return 'Yesterday';
-  const date = new Date(`${key}T00:00:00Z`);
-  const sameYear = key.slice(0, 4) === todayKey.slice(0, 4);
-  return new Intl.DateTimeFormat('en-GB', {
-    ...(sameYear ? { weekday: 'short' } : { year: 'numeric' }),
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  }).format(date);
-}
+export { dayLabel, type DayGroup } from '../../../lib/format/day-groups';
 
-export interface DayGroup<E extends HistoryEntry> {
-  key: string;
-  label: string;
-  entries: E[];
-}
-
-/** Consecutive entries of one day form one group; entries arrive newest first. */
+/** History's day groups (D-100): by each entry's time, in the company's time zone. */
 export function groupByDay<E extends HistoryEntry>(
   entries: readonly E[],
   timeZone: string,
   now: number,
 ): Array<DayGroup<E>> {
-  const todayKey = zonedDayKey(now, timeZone);
-  const groups: Array<DayGroup<E>> = [];
-  for (const entry of entries) {
-    const key = zonedDayKey(entry.at, timeZone);
-    const last = groups.at(-1);
-    if (last?.key === key) last.entries.push(entry);
-    else groups.push({ key, label: dayLabel(key, todayKey), entries: [entry] });
-  }
-  return groups;
+  return groupEntriesByDay(entries, (entry) => entry.at, timeZone, now);
 }
 
 /**
