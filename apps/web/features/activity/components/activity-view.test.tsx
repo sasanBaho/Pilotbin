@@ -69,7 +69,7 @@ function renderView(role: 'manager' | 'employee' = 'manager') {
   );
 }
 const rows = () =>
-  within(screen.getByRole('list', { name: 'Activity, newest first' }))
+  within(screen.getByRole('region', { name: 'Activity, newest first' }))
     .getAllByRole('listitem')
     .map((li) => li.querySelector('p')?.textContent ?? '');
 
@@ -147,7 +147,7 @@ describe('the first page', () => {
   it('shows the sentences newest first, with the time in the company time zone', async () => {
     api.loadActivityPage.mockResolvedValue(page(range(1, 3)));
     const { container } = renderView();
-    await screen.findByRole('list', { name: 'Activity, newest first' });
+    await screen.findByRole('region', { name: 'Activity, newest first' });
     expect(api.loadActivityPage).toHaveBeenCalledExactlyOnceWith(C, null);
     expect(rows()).toEqual([
       'Person 1 left the company',
@@ -155,7 +155,7 @@ describe('the first page', () => {
       'Person 3 left the company',
     ]);
     const time = container.querySelector('time');
-    expect(time?.textContent).toBe('Wed 21 Oct, 13:59');
+    expect(time?.textContent).toBe('13:59');
     expect(time?.getAttribute('dateTime')).toBe(new Date(BASE - 60_000).toISOString());
     expect(screen.getByText("That's everything.")).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Load older entries' })).toBeNull();
@@ -172,7 +172,7 @@ describe('the first page', () => {
     );
     api.loadInviteEmails.mockResolvedValue(new Map([['inviteA', 'pat@example.com']]));
     renderView();
-    await screen.findByRole('list', { name: 'Activity, newest first' });
+    await screen.findByRole('region', { name: 'Activity, newest first' });
     expect(api.loadInviteEmails).toHaveBeenCalledExactlyOnceWith(C, ['inviteA', 'inviteB']);
     expect(rows()).toEqual([
       'Person 1 invited pat@example.com as an employee',

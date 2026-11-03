@@ -52,7 +52,7 @@ afterAll(async () => {
 });
 
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Company' });
-const list = (page: Page) => page.getByRole('list', { name: 'Activity, newest first' });
+const list = (page: Page) => page.getByRole('region', { name: 'Activity, newest first' });
 /** The sentence of each row, in the order shown. */
 const sentences = async (page: Page) =>
   (await list(page).getByRole('listitem').locator('p').allInnerTexts()).map((t) => t.trim());

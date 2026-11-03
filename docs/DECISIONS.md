@@ -2398,6 +2398,13 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
 - **Screen readers and loading:** nothing depended on the line. The region's name is still its "Stock" heading; each count has its own loading placeholder said as "Loading Active items"; To do has its own loading rows. The headline was never announced (the page's live region says count changes only).
 - **Tests:** `dashboard-view.test.tsx`: the card's text is exactly its heading row and the three counts, it does not stretch on desktop, and no "need(s) you" or "caught up" text is on it while To do loads or with four, one or no To do rows, while the three counts and To do (its rows, or its empty message) stay. Both tests failed on the old card. E2E journey 16 at 390 and 1280 px, light and dark: the card's text with no items and with items, and the counts at most 48 px under the Today pill (failed on the old build, which still said "All caught up").
 
+
+### D-149 — Activity in the Graphite & tangerine style, with day headings; Home's Recent activity too (owner, 2026-11-03)
+The owner approved the Activity mock-ups (phone and desktop, the Design canvas) and asked for the same day headings on Home's Recent activity. Amends D-069's log layout and D-117's Recent activity rows.
+- **Day headings:** entries are grouped by the company's calendar day under "TODAY", "YESTERDAY", then "MON 2 NOV" (History's labels, D-100, now shared in `lib/format/day-groups.ts`); each row shows only the time, as the heading gives the day. Each day's rows sit in one white card.
+- **Activity:** a large title with "What your team did, newest first"; Log and Requests as a two-way switch; Refresh as an icon beside the title on a phone and a labelled pill from 640 px. A row: the person's initials (a neutral mark for Pilotbin or no person), the sentence, the time, and a decorative tag for the kind of change: Report (tangerine), +N or Received for a delivery (green), Confirm (honey), Order, Item, Member, Settings, Catalog or Account (grey). The log never holds stock used or counted, so those have no amounts here; they stay on History and Home.
+- **Home's Recent activity:** the same day headings above its rows; each row's line ends with the time.
+- No reads, writes, permissions or messages change (one new line, the Activity intro).
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2447,6 +2454,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-03 — D-149 added; D-069 and D-117 amended:** Activity in the Graphite & tangerine style with day headings; Home's Recent activity gets them too.
 - **2026-11-03 — D-148 added; D-127 amended:** the dashboard's overview card loses its "N things need you" line and its loading text; the counts and To do stay.
 - **2026-11-03 — D-147 added; D-141 amended:** production web builds come from `firebase/web-apps.json` through `scripts/build-web.mjs`; the predeploy check also checks the web app ID, API key (by fingerprint) and App Check site key, and can compare with the live site; RELEASE_RUNBOOK added.
 - **2026-11-02 — D-146 added:** bug batch 1, screens only: no Decimals on the item forms (the unit decides; a copy takes its unit's precision) and no "No SKU" in the item list.
