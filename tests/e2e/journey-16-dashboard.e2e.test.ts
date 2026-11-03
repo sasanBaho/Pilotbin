@@ -310,7 +310,7 @@ describe.each(Object.entries(DEVICES))(
       await tap(dialog.getByRole('button', { name: 'Save' }));
       await manager.getByRole('status').filter({ hasText: 'Now 1 each' }).waitFor();
       await low.getByText('1 of 5 each').waitFor();
-      const recent = manager.getByRole('list', { name: 'Recent stock changes' });
+      const recent = manager.getByRole('group', { name: 'Recent stock changes' });
       await recent.getByText('Morgan Manager used 1 each of “Cyan ink”').waitFor();
       expect(await recent.getByRole('link').first().getAttribute('href')).toContain(
         'item=dashLowAAAAAAAAAAAA1',
@@ -366,7 +366,7 @@ describe.each(Object.entries(DEVICES))(
       expect(await employee.getByText(/open request/i).count()).toBe(0);
       // Recent activity with the manager's name from the movement; no See all for employees.
       await employee
-        .getByRole('list', { name: 'Recent stock changes' })
+        .getByRole('group', { name: 'Recent stock changes' })
         .getByText('Morgan Manager used 1 each of “Cyan ink”')
         .waitFor();
       expect(await employee.getByRole('link', { name: 'See all in Activity' }).count()).toBe(0);

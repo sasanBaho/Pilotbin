@@ -128,7 +128,7 @@ const settle = () =>
   });
 const href = (el: Element) => el.getAttribute('href')?.replace('/?', '?');
 const lowList = () => screen.getByRole('list', { name: 'Low-stock items' });
-const recentList = () => screen.getByRole('list', { name: 'Recent stock changes' });
+const recentList = () => screen.getByRole('group', { name: 'Recent stock changes' });
 
 beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset();
@@ -262,9 +262,9 @@ describe('recent activity (FR-DASH-03, D-117)', () => {
     await settle();
     const rows = within(recentList()).getAllByRole('link');
     expect(rows.map((row) => row.textContent)).toEqual([
-      'SSSam Staff used 3 roll of “Tape”Tape · 5 → 2 roll · Tue 27 Oct, 14:05−3',
-      'SSomeone confirmed 4 rollTape · 4 → 4 roll · Tue 27 Oct, 14:050',
-      'AMAlice Manager corrected an earlier change to “Tape”Tape · 2 → 4 roll · Tue 27 Oct, 14:05+2',
+      'SSSam Staff used 3 roll of “Tape”Tape · 5 → 2 roll · 14:05−3',
+      'SSomeone confirmed 4 rollTape · 4 → 4 roll · 14:050',
+      'AMAlice Manager corrected an earlier change to “Tape”Tape · 2 → 4 roll · 14:05+2',
     ]);
     // The initials and the change chip repeat what the row says, so they are hidden from
     // assistive technology; the chip is tangerine for less, green for more, grey for none.
