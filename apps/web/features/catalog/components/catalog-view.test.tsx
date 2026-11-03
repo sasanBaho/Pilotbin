@@ -134,7 +134,9 @@ describe('who sees the catalog', () => {
         .getAllByRole('listitem')
         .map((li) => li.textContent),
     ).toEqual([expect.stringContaining('Paint'), expect.stringContaining('Brushes')]);
-    expect(screen.getByText('Archived (1)')).toBeTruthy();
+    expect(screen.getByText('Archived categories').parentElement?.textContent).toBe(
+      'Archived categories1',
+    );
     expect(screen.getByRole('button', { name: 'Restore Old stock' })).toBeTruthy();
     await expectNoAxeViolations(container);
   });
@@ -361,7 +363,7 @@ describe('archive and restore', () => {
       expect(screen.getByText('Every active item in this category, as it is now.')).toBeTruthy();
     });
 
-    it('a location too; a supplier keeps its two buttons and has no Stock count request', () => {
+    it('a location too; a supplier menu has Archive only, no Stock count request (D-157)', () => {
       set('location', ready([entry('Back room')]));
       renderView();
       fireEvent.click(screen.getByRole('tab', { name: 'Locations' }));
@@ -369,8 +371,9 @@ describe('archive and restore', () => {
         0,
       );
       fireEvent.click(screen.getByRole('tab', { name: 'Suppliers' }));
-      expect(screen.queryAllByRole('button', { name: /^More actions for / })).toHaveLength(0);
-      expect(screen.getAllByRole('button', { name: /^Archive / }).length).toBeGreaterThan(0);
+      const [first] = screen.getAllByRole('button', { name: /^More actions for / });
+      fireEvent.click(first as HTMLElement);
+      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Archive']);
     });
 
     it('read-only: Stock count request is in the menu, off, with why; choosing it opens nothing', () => {

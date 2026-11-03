@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { Button } from './button';
 import { Icon, SECTIONS, SectionTile } from './icons';
-import { BlockPMark, LogoTile } from './logo';
+import { LogoMark } from './logo';
 import { PageHeader } from './page-header';
 
 /** Icons are decorative (D-078): hidden from assistive technology, never focusable. */
@@ -62,18 +62,22 @@ describe('the add button', () => {
   });
 });
 
-describe('the Block P logo (D-127)', () => {
-  it('draws nine blocks in currentColor, hidden from assistive technology', () => {
-    const { container } = render(<BlockPMark />);
+describe('the logo (D-156)', () => {
+  it('draws five blocks in the logo colours, with no tile, hidden from assistive technology', () => {
+    const { container } = render(<LogoMark />);
     const svg = container.querySelector('svg');
+    expect(container.firstElementChild).toBe(svg);
     expect(svg?.getAttribute('aria-hidden')).toBe('true');
-    expect(svg?.getAttribute('fill')).toBe('currentColor');
-    expect(svg?.querySelectorAll('rect')).toHaveLength(9);
-  });
-
-  it('sits in the tangerine logo tile', () => {
-    const { container } = render(<LogoTile />);
-    expect(container.firstElementChild?.className).toContain('bg-brand-tile text-brand-tile-fg');
-    expect(container.querySelector('[data-logo="block-p"]')).toBeTruthy();
+    expect(svg?.getAttribute('data-logo')).toBe('pilotbin');
+    const fills = [...(svg?.querySelectorAll('rect') ?? [])].map((rect) =>
+      rect.getAttribute('class'),
+    );
+    expect(fills).toEqual([
+      'fill-brand-mark',
+      'fill-brand-mark-soft',
+      'fill-brand-mark',
+      'fill-brand-mark-accent',
+      'fill-brand-mark',
+    ]);
   });
 });

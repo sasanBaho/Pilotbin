@@ -272,7 +272,9 @@ describe('archive and restore', () => {
   it('archiving asks first and says items keep their values', async () => {
     state.api.archiveCustomField.mockResolvedValue({ changed: true });
     renderList();
-    fireEvent.click(screen.getByRole('button', { name: 'Archive Width (cm)' }));
+    // Archive is in the row's "⋯" menu (D-157).
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Width (cm)' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
     expect(inDialog().getByText(/Items keep their values for it/)).toBeTruthy();
     await settle(() => {
       fireEvent.click(inDialog().getByRole('button', { name: 'Archive' }));

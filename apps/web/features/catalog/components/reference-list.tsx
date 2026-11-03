@@ -3,9 +3,8 @@
 import type { CompanyId, ReferenceKind } from '@pilotbin/shared';
 import { useEffect, useRef, useState } from 'react';
 
-import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
-import { MenuButton, type MenuAction } from '../../../components/ui/menu-button';
+import type { MenuAction } from '../../../components/ui/menu-button';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
 import { CONFIRM_MESSAGES } from '../../confirm/confirm-messages';
@@ -15,11 +14,26 @@ import { changesEntitlement } from '../../members/member-errors';
 import { archiveReferenceEntry, restoreReferenceEntry } from '../api/catalog-client';
 import { CATALOG_MESSAGES, catalogActionMessage, NOUNS } from '../catalog-errors';
 import { useReferenceEntries, type ReferenceEntry } from '../queries/use-reference-entries';
-import { ArchivedSection, CatalogRow } from './catalog-rows';
+import {
+  AddButton,
+  ArchivedSection,
+  CatalogList,
+  CatalogRow,
+  CountLine,
+  RestoreButton,
+  RowActions,
+} from './catalog-rows';
 import { EntryDialog, type EntryDialogRequest } from './entry-dialog';
 import { useReadOnlyText } from '../../company/entitlement-context';
 
 type Notice = { tone: 'error' | 'success' | 'info'; text: string };
+
+/** The desktop list's first column (D-157). */
+const NAME_HEADING: Record<ReferenceKind, string> = {
+  category: 'Category',
+  supplier: 'Supplier',
+  location: 'Location',
+};
 
 const ARCHIVE_BODY: Record<ReferenceKind, string> = {
   category: 'Items in it keep it. You can’t pick it for new items until you restore it.',
@@ -38,8 +52,9 @@ function details(entry: ReferenceEntry): string | undefined {
  * One kind's list (D-073): add, edit and archive active entries; restore archived ones. There
  * is no delete (FR-REF-04). Read-only companies see the lists with every action off.
  *
- * Categories and locations (D-109): Edit, and a "⋯" menu with Stock count request (every active
- * item in it, D-093, D-150) and Archive. In a read-only company the menu holds it, off, with why.
+ * Every row (D-109, D-157): Edit, and a "⋯" menu with Archive; categories and locations add Stock
+ * count request (every active item in it, D-093, D-150). In a read-only company the menu holds
+ * it, off, with why.
  */
 export function ReferenceList({
   companyId,
@@ -61,6 +76,7 @@ export function ReferenceList({
   const noun = NOUNS[kind];
   const askable = kind === 'category' || kind === 'location';
   const { timeZone } = useCompanyHeader(companyId);
+  const readOnly = useReadOnlyText();
 
   useEffect(() => {
     if (notice?.tone === 'error') noticeRef.current?.focus();
@@ -111,16 +127,13 @@ export function ReferenceList({
   return (
     <div className="flex flex-col gap-4">
       {canWrite ? (
-        <Button
-          variant="add"
-          className="sm:w-auto sm:self-start"
+        <AddButton
+          label={`Add ${noun.one}`}
           onClick={() => {
             setNotice(null);
             setDialog({ mode: 'add' });
           }}
-        >
-          Add {noun.one}
-        </Button>
+        />
       ) : null}
       {notice !== null ? (
         <FormAlert ref={noticeRef} tone={notice.tone}>
@@ -143,68 +156,51 @@ export function ReferenceList({
         </p>
       ) : null}
       {entries.state === 'ready' && entries.active.length > 0 ? (
-        <ul aria-label={noun.title} className="flex flex-col gap-2">
-          {entries.active.map((entry) => (
-            <CatalogRow key={entry.id} name={entry.name} line={details(entry)}>
-              {askable ? (
+        <div className="flex flex-col gap-2">
+          <CountLine count={entries.active.length} one={noun.one} many={noun.many} />
+          <CatalogList kind={kind} label={noun.title} nameHeading={NAME_HEADING[kind]}>
+            {entries.active.map((entry) => (
+              <CatalogRow key={entry.id} kind={kind} name={entry.name} line={details(entry)}>
                 <RowActions
                   name={entry.name}
-                  canWrite={canWrite}
-                  onEdit={() => {
-                    setNotice(null);
-                    setDialog({ mode: 'edit', entry });
-                  }}
-                  onAsk={() => {
-                    setNotice(null);
-                    setAsking({ kind, id: entry.id, name: entry.name });
-                  }}
-                  onArchive={() => {
-                    askArchive(entry);
-                  }}
-                />
-              ) : canWrite ? (
-                <>
-                  <Button
-                    variant="secondary"
-                    className="sm:w-auto"
-                    aria-label={`Edit ${entry.name}`}
-                    onClick={() => {
+                  onEdit={
+                    canWrite
+                      ? () => {
+                          setNotice(null);
+                          setDialog({ mode: 'edit', entry });
+                        }
+                      : undefined
+                  }
+                  menu={rowMenu({
+                    askable,
+                    canWrite,
+                    readOnlyText: readOnly('requests'),
+                    onAsk: () => {
+                      if (kind === 'supplier') return;
                       setNotice(null);
-                      setDialog({ mode: 'edit', entry });
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    className="sm:w-auto"
-                    aria-label={`Archive ${entry.name}`}
-                    onClick={() => {
+                      setAsking({ kind, id: entry.id, name: entry.name });
+                    },
+                    onArchive: () => {
                       askArchive(entry);
-                    }}
-                  >
-                    Archive
-                  </Button>
-                </>
-              ) : null}
-            </CatalogRow>
-          ))}
-        </ul>
+                    },
+                  })}
+                />
+              </CatalogRow>
+            ))}
+          </CatalogList>
+        </div>
       ) : null}
 
       {entries.state === 'ready' && entries.archived.length > 0 ? (
-        <ArchivedSection count={entries.archived.length} listLabel={`Archived ${noun.many}`}>
+        <ArchivedSection
+          count={entries.archived.length}
+          title={`Archived ${noun.many}`}
+          listLabel={`Archived ${noun.many}`}
+        >
           {entries.archived.map((entry) => (
-            <CatalogRow key={entry.id} name={entry.name} line={details(entry)} archived>
+            <CatalogRow key={entry.id} kind={kind} name={entry.name} line={details(entry)} archived>
               {canWrite ? (
-                <Button
-                  variant="secondary"
-                  className="sm:w-auto"
-                  aria-label={`Restore ${entry.name}`}
-                  onClick={() => void restore(entry)}
-                >
-                  Restore
-                </Button>
+                <RestoreButton name={entry.name} onRestore={() => void restore(entry)} />
               ) : null}
             </CatalogRow>
           ))}
@@ -247,42 +243,31 @@ export function ReferenceList({
   );
 }
 
-/** A category's or location's actions (D-109): Edit, then "⋯" with Stock count request and Archive. */
-function RowActions({
-  name,
+/**
+ * A row's "⋯" menu (D-109, D-157): Stock count request for categories and locations (off, with
+ * why, in a read-only company), then Archive when the company can write.
+ */
+function rowMenu({
+  askable,
   canWrite,
-  onEdit,
+  readOnlyText,
   onAsk,
   onArchive,
 }: {
-  name: string;
+  askable: boolean;
   canWrite: boolean;
-  onEdit: () => void;
+  readOnlyText: string;
   onAsk: () => void;
   onArchive: () => void;
-}) {
-  const readOnly = useReadOnlyText();
-  const actions: MenuAction[] = canWrite
-    ? [
-        { label: CONFIRM_MESSAGES.ask, onSelect: onAsk },
-        { label: 'Archive', onSelect: onArchive },
-      ]
-    : [{ label: CONFIRM_MESSAGES.ask, disabledReason: readOnly('requests') }];
-  return (
-    // Both columns on a phone, at the row's end: the menu opens leftwards from "⋯" and must
-    // stay on screen.
-    <div className="col-span-2 flex items-center justify-end gap-2 sm:col-span-1">
-      {canWrite ? (
-        <Button
-          variant="secondary"
-          className="sm:w-auto"
-          aria-label={`Edit ${name}`}
-          onClick={onEdit}
-        >
-          Edit
-        </Button>
-      ) : null}
-      <MenuButton label={`More actions for ${name}`} actions={actions} />
-    </div>
-  );
+}): MenuAction[] {
+  const actions: MenuAction[] = [];
+  if (askable) {
+    actions.push(
+      canWrite
+        ? { label: CONFIRM_MESSAGES.ask, onSelect: onAsk }
+        : { label: CONFIRM_MESSAGES.ask, disabledReason: readOnlyText },
+    );
+  }
+  if (canWrite) actions.push({ label: 'Archive', onSelect: onArchive });
+  return actions;
 }

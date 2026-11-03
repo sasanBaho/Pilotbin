@@ -2,10 +2,10 @@ import { ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Icon } from './icons';
-import { LogoTile } from './logo';
+import { LogoMark } from './logo';
 
 /**
- * The logo on the chrome (D-127): the Block P mark in its tangerine tile, the name, and the company. With
+ * The logo on the chrome (D-127): the logo with no tile behind it (D-156), the name, and the company. With
  * `switchHref` (two or more companies, D-105) the company name is itself the link to the company
  * list, with a chevron; with one company it is plain text.
  */
@@ -18,7 +18,7 @@ export function BrandMark({
 }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-3">
-      <LogoTile className="size-10" />
+      <LogoMark className="h-10 w-auto" />
       <span className="flex min-w-0 flex-col">
         <span className="text-lg leading-tight font-extrabold tracking-tight text-on-chrome">
           Pilotbin

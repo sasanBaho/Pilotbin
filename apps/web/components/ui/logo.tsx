@@ -1,52 +1,23 @@
 /**
- * The Block P mark (D-127): nine rounded blocks on a 3 × 4 grid that read as a "P". Drawn in
- * `currentColor`, so it takes the colour of whatever holds it. Decorative: the name "Pilotbin"
+ * The Pilotbin logo (D-156): five rounded blocks on a 2 × 3 grid that read as a "P": three
+ * graphite squares down the left, a grey and an orange block to their right. No tile behind it.
+ * Its colours are tokens, so it stays visible in the dark theme. Decorative: the name "Pilotbin"
  * always appears beside it, or the holder carries its own accessible name.
  */
-const BLOCKS: Array<[number, number]> = [
-  [0, 0],
-  [1, 0],
-  [2, 0],
-  [0, 1],
-  [2, 1],
-  [0, 2],
-  [1, 2],
-  [2, 2],
-  [0, 3],
-];
-
-export function BlockPMark({ className = 'h-5 w-auto' }: { className?: string }) {
+export function LogoMark({ className = 'h-10 w-auto' }: { className?: string }) {
   return (
     <svg
       aria-hidden="true"
       focusable="false"
-      viewBox="0 0 62 84"
-      fill="currentColor"
-      data-logo="block-p"
-      className={className}
+      viewBox="0 0 1500 2000"
+      data-logo="pilotbin"
+      className={`flex-none ${className}`}
     >
-      {BLOCKS.map(([col, row]) => (
-        <rect
-          key={`${String(col)}-${String(row)}`}
-          x={col * 22}
-          y={row * 22}
-          width="18"
-          height="18"
-          rx="4"
-        />
-      ))}
+      <rect x="0" y="0" width="583" height="583" rx="125" className="fill-brand-mark" />
+      <rect x="708" y="0" width="792" height="583" rx="125" className="fill-brand-mark-soft" />
+      <rect x="0" y="708" width="583" height="583" rx="125" className="fill-brand-mark" />
+      <rect x="708" y="708" width="792" height="583" rx="125" className="fill-brand-mark-accent" />
+      <rect x="0" y="1416" width="583" height="584" rx="125" className="fill-brand-mark" />
     </svg>
-  );
-}
-
-/** The mark in its tangerine tile, as on the chrome and the sign-in screens. */
-export function LogoTile({ className = 'size-9' }: { className?: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`grid flex-none place-items-center rounded-tile bg-brand-tile text-brand-tile-fg ${className}`}
-    >
-      <BlockPMark className="h-[56%] w-auto" />
-    </span>
   );
 }

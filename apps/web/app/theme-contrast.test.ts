@@ -115,7 +115,10 @@ const PAIRS: Array<[string, string, number]> = [
   ['success-fg', 'surface', TEXT],
   // Icons and control edges (WCAG 1.4.11).
   ['low-icon', 'low-bg', LARGE],
-  ['brand-tile-fg', 'brand-tile', LARGE],
+  // The logo's blocks on the chrome (D-156).
+  ['brand-mark', 'chrome', LARGE],
+  ['brand-mark-soft', 'chrome', LARGE],
+  ['brand-mark-accent', 'chrome', LARGE],
   ['control-border', 'surface', LARGE],
   ['control-border', 'bg', LARGE],
   ['primary', 'surface', LARGE],
@@ -195,10 +198,9 @@ describe('one accent: tangerine, and red only for errors (D-127)', () => {
   });
 
   it.each(Object.entries(THEMES))(
-    '%s: the attention colour, the current tile and the logo tile are one tangerine',
+    '%s: the attention colour and the current tile are one tangerine',
     (_name, theme) => {
       expect(theme['tile-strong']).toBe(theme['attention']);
-      expect(theme['brand-tile']).toBe(theme['attention']);
       const h = hue(theme['attention'] ?? '');
       expect(h).toBeGreaterThan(15);
       expect(h).toBeLessThan(35);
