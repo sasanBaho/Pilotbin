@@ -29,7 +29,7 @@ import { RestockNoticeView, restockMenuAction, useRestockFlow } from '../../rest
 import { LowStockList } from './low-stock-list';
 import { DASHBOARD_MESSAGES, OverviewCard } from './overview-card';
 import { RecentActivity } from './recent-activity';
-import { todoCount, TodoList } from './todo-list';
+import { TodoList } from './todo-list';
 
 export { soonestDueText } from './todo-list';
 export { DASHBOARD_MESSAGES, ITEM_CARDS } from './overview-card';
@@ -39,8 +39,8 @@ export const ANNOUNCE_GATHER_MS = 400;
 
 /**
  * /c/dashboard/ (FR-DASH-01, D-116; laid out in D-126), every member, phone first. The overview
- * card (how many things need you, and the active, low-stock and out-of-stock counts, each a
- * `count()` and a link to that Items list) beside To do (out of stock, items to confirm, a
+ * card (the active, low-stock and out-of-stock counts, each a `count()` and a link to that Items
+ * list; D-148 took out its "N things need you" line) beside To do (out of stock, items to confirm, a
  * manager's open requests, low stock). Under them the 10 lowest low items with "+ / − Update"
  * (D-117, D-119) and recent activity. Each part loads, fails and retries on its own; all read
  * again when the page comes back into view. Restock (D-126): Running low's rows show their
@@ -158,12 +158,7 @@ export function DashboardView() {
       ) : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-5">
-        <OverviewCard
-          companyId={companyId}
-          counts={{ active, low, out }}
-          needsYou={todoCount(todo)}
-          announce={announce}
-        />
+        <OverviewCard companyId={companyId} counts={{ active, low, out }} announce={announce} />
         <TodoList {...todo} announce={announce} />
       </div>
 

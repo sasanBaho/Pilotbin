@@ -12,15 +12,7 @@ import { CARD_MESSAGES, plural, RetryButton, useAnnounceChange } from './dashboa
 
 export const DASHBOARD_MESSAGES = {
   noItems: 'No items yet.',
-  caughtUp: 'All caught up',
-  loadingTodo: 'Checking what needs you…',
 } as const;
-
-/** "1 thing needs you", "4 things need you". */
-export const needsYouText = (n: number) =>
-  n === 0
-    ? DASHBOARD_MESSAGES.caughtUp
-    : `${String(n)} ${n === 1 ? 'thing needs' : 'things need'} you`;
 
 /**
  * Each count (D-116): its words, the Items list it opens (the list its count filters), and the
@@ -37,43 +29,33 @@ export const ITEM_CARDS: Record<
 
 /**
  * The overview card (D-127, carrying D-116's stock counts): the one dark block on the page. Its
- * headline says how many things need the person (the To do list's rows; `needsYou` is null while
- * they load), and under it the active, low-stock and out-of-stock counts, each a `count()` and a
- * link to that Items list ("12 Active items"). Each count loads, fails and retries on its own.
+ * heading row, then the active, low-stock and out-of-stock counts, each a `count()` and a link to
+ * that Items list ("12 Active items"). Each count loads, fails and retries on its own. No
+ * "N things need you" headline (D-148): To do beside it says what needs the person.
  */
 export function OverviewCard({
   companyId,
   counts,
-  needsYou,
   announce,
 }: {
   companyId: CompanyId;
   counts: Record<ItemCountKind, ReturnType<typeof useCardValue<number>>>;
-  needsYou: number | null;
   announce: (message: string) => void;
 }) {
   return (
+    // lg:self-start: beside a taller To do the card keeps its own height, with no empty middle.
     <section
       aria-labelledby="dashboard-stock"
-      className="flex flex-col justify-between gap-6 rounded-card bg-hero p-5 text-on-hero shadow-md lg:p-6"
+      className="flex flex-col gap-6 rounded-card bg-hero p-5 text-on-hero shadow-md lg:self-start lg:p-6"
     >
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-attention px-2.5 py-1 text-xs font-extrabold text-on-attention">
-            <Icon icon={ListTodo} className="size-3.5" strokeWidth={2.6} />
-            Today
-          </span>
-          <h2 id="dashboard-stock" className="text-sm font-semibold text-on-hero-muted">
-            Stock
-          </h2>
-        </div>
-        <p className="text-2xl leading-tight font-extrabold tracking-tight lg:text-3xl">
-          {needsYou === null ? (
-            <span className="text-on-hero-muted">{DASHBOARD_MESSAGES.loadingTodo}</span>
-          ) : (
-            needsYouText(needsYou)
-          )}
-        </p>
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-attention px-2.5 py-1 text-xs font-extrabold text-on-attention">
+          <Icon icon={ListTodo} className="size-3.5" strokeWidth={2.6} />
+          Today
+        </span>
+        <h2 id="dashboard-stock" className="text-sm font-semibold text-on-hero-muted">
+          Stock
+        </h2>
       </div>
       <ul className="grid grid-cols-3 border-t border-hero-line pt-4">
         {(Object.keys(ITEM_CARDS) as ItemCountKind[]).map((kind, index) => (

@@ -158,6 +158,12 @@ describe.each(Object.entries(DEVICES))(
       await page.emulateMedia({ colorScheme: 'light' });
     }
 
+    /** The overview card's words, one space apart (D-148: nothing but its heading and counts). */
+    const stockText = async (page: Page) =>
+      (await page.getByRole('region', { name: 'Stock', exact: true }).innerText())
+        .replace(/\s+/g, ' ')
+        .trim();
+
     const tap = async (target: Locator) => {
       if (name === 'phone') await target.tap();
       else await target.click();
@@ -188,9 +194,12 @@ describe.each(Object.entries(DEVICES))(
       // The lists' empty states (D-117).
       await manager.getByText('Nothing is low right now.').waitFor();
       await manager.getByText('No stock changes yet.').waitFor();
-      // Nothing to do (D-127): To do says so, and the overview card is all caught up.
+      // Nothing to do (D-127): To do says so. The overview card has no "N things need you" or
+      // "All caught up" line (D-148): only its heading and the three counts.
       await manager.getByText('Nothing needs you right now.').waitFor();
-      await manager.getByText('All caught up').waitFor();
+      expect(await stockText(manager)).toBe(
+        'Today Stock 0 Active items 0 Low-stock items 0 Out-of-stock items',
+      );
       await checkAndShoot(manager, 'empty');
 
       await seed(companyId, uid);
@@ -217,6 +226,17 @@ describe.each(Object.entries(DEVICES))(
       );
       for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(44);
       expect(new Set(boxes.map((box) => Math.round(box.y))).size).toBe(1);
+      expect(await stockText(manager)).toBe(
+        'Today Stock 4 Active items 1 Low-stock item 2 Out-of-stock items',
+      );
+      // No empty middle where the line was (D-148): the counts sit just under the heading row
+      // (gap-6 and the divider's pt-4: 40 px), on the phone and beside a taller To do on desktop.
+      const pill = (await manager
+        .getByRole('region', { name: 'Stock', exact: true })
+        .getByText('Today')
+        .boundingBox()) ?? { y: 0, height: 0 };
+      const first = boxes[0] ?? { y: 0 };
+      expect(first.y - (pill.y + pill.height)).toBeLessThanOrEqual(48);
       await manager.getByRole('heading', { level: 2, name: 'To do' }).waitFor();
       await manager.getByRole('heading', { level: 2, name: 'Running low' }).waitFor();
       // The low-stock list (D-117): lowest first, out-of-stock items too, marked Out (D-121),

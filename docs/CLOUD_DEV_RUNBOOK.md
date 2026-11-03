@@ -2786,3 +2786,25 @@ The web app only. **No functions, rules, index, config or data change** (`git di
 ### 57.3 Then tell me
 
 What each step showed, and anything that looks off.
+
+## 58. Bug batch 2: no "N things need you" on the dashboard (D-148)
+
+The web app only. **No functions, rules, index, config or data change** (`git diff --stat main -- functions/ firebase/ packages/` is empty).
+
+### 58.1 Roll out
+
+- **pilotbin-dev:** restart `pnpm dev:web:cloud` on the new tree (§3).
+- **Production (Firebase Hosting):** [RELEASE_RUNBOOK](RELEASE_RUNBOOK.md) §1, every step with its proof line: the live site before (`--live-only`), `node scripts/build-web.mjs --project pilotbin-prod`, the same config as the live site (`--live`), `pnpm exec firebase deploy --only hosting --project pilotbin-prod`, the live site after, then the phone check.
+- **Rolling back:** RELEASE_RUNBOOK §2. Nothing stored changes either way.
+
+### 58.2 Check it on a phone (390 px), then on desktop
+
+1. **Dashboard, light mode:** the dark card shows the Today pill and "Stock", then a thin line and the three counts. No "… things need you", "1 thing needs you" or "All caught up" anywhere, and no empty band where it was.
+2. **Loading** (a slow connection; Chrome DevTools → Network → Slow 4G works): the card shows its three count placeholders only; there is no "Checking what needs you…".
+3. **To do** beside (desktop) or under (phone) the card: its rows as before; in a company with nothing to do, "Nothing needs you right now."
+4. **Desktop (1280 px) with several To do rows:** the card keeps its own height at the top of its column; the counts sit just under the heading row, not at the bottom of a tall dark block.
+5. **Dark mode** (both widths), no sideways scrolling at 390 px; VoiceOver/TalkBack reads the region as "Stock" and each count as "12 Active items".
+
+### 58.3 Then tell me
+
+What each step showed, and anything that looks off.

@@ -134,13 +134,6 @@ const shows = (t: Task) =>
   (t.state.status === 'error' && t.failsElsewhere !== true) ||
   (t.state.status === 'ready' && t.row !== null);
 
-/** How many To do rows show, once every part has loaded (the overview's headline); else null. */
-export function todoCount(args: Parameters<typeof todoTasks>[0]): number | null {
-  const tasks = todoTasks(args);
-  if (tasks.some((t) => t.state.status === 'loading')) return null;
-  return tasks.filter((t) => t.state.status === 'ready' && t.row !== null).length;
-}
-
 function todoTasks({
   companyId,
   isManager,

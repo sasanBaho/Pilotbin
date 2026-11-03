@@ -34,7 +34,6 @@ vi.mock('../../company/queries/use-company-name', () => ({
 
 import { CARD_MESSAGES } from './dashboard-card';
 import { ADD_ITEM_MESSAGES } from '../../items/components/add-item-button';
-import { needsYouText } from './overview-card';
 import { TODO_HEADING, TODO_MESSAGES } from './todo-list';
 import {
   ANNOUNCE_GATHER_MS,
@@ -127,36 +126,56 @@ describe('the overview card: stock counts (FR-DASH-01, D-116, D-127)', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('the one dark card: three counts in a row, and how many things need you', async () => {
+  it('the one dark card: its heading and three counts in a row, nothing else', async () => {
     renderView('manager');
     await settle();
     const stock = screen.getByRole('region', { name: 'Stock' });
     expect(stock.className).toContain('bg-hero');
+    // Beside a taller To do on desktop it keeps its own height: no empty middle (D-148).
+    expect(stock.className).toMatch(/\blg:self-start\b/);
+    expect(stock.className).not.toMatch(/\bjustify-between\b/);
     const counts = within(stock).getAllByRole('link');
     expect(counts).toHaveLength(3);
     expect(within(stock).getByRole('list').className).toMatch(/\bgrid-cols-3\b/);
-    // Out of stock, items to confirm, open requests, low stock: four rows in To do.
-    expect(stock.textContent).toContain(needsYouText(4));
+    // The heading row, then the counts: no headline between them (D-148).
+    expect(Array.from(stock.children, (child) => child.tagName)).toEqual(['DIV', 'UL']);
+    expect(stock.textContent).toBe('TodayStock12 Active items3 Low-stock items1 Out-of-stock item');
   });
 
-  it('the headline counts only rows with something to do, and is quiet while they load', async () => {
-    api.itemsToConfirm.mockResolvedValue(0);
-    api.openRequests.mockResolvedValue({ count: 0, soonestDueMs: null });
-    api.countItems.mockImplementation((_c, kind) =>
-      Promise.resolve(kind === 'out' ? 0 : COUNTS[kind]),
-    );
-    renderView('manager');
-    await settle();
-    expect(screen.getByRole('region', { name: 'Stock' }).textContent).toContain(needsYouText(1));
-    expect(needsYouText(0)).toBe('All caught up');
-    expect(needsYouText(1)).toBe('1 thing needs you');
-    cleanup();
+  // D-148: the card no longer says how many things need you, loading or loaded; To do does.
+  const NEEDS_YOU = /needs? you|caught up/i;
+
+  it('no "N things need you" line, while To do loads or once it has: the counts and To do stay', async () => {
     api.itemsToConfirm.mockReturnValue(new Promise(() => undefined));
     renderView('employee');
     await settle();
-    expect(screen.getByRole('region', { name: 'Stock' }).textContent).toContain(
-      DASHBOARD_MESSAGES.loadingTodo,
-    );
+    expect(screen.getByRole('region', { name: 'Stock' }).textContent).not.toMatch(NEEDS_YOU);
+    cleanup();
+
+    // Four To do rows (out, to confirm, open requests, low), one (low), none.
+    for (const { rows, toConfirm, open, out, low } of [
+      { rows: 4, toConfirm: 4, open: 2, out: 1, low: 3 },
+      { rows: 1, toConfirm: 0, open: 0, out: 0, low: 3 },
+      { rows: 0, toConfirm: 0, open: 0, out: 0, low: 0 },
+    ]) {
+      api.itemsToConfirm.mockResolvedValue(toConfirm);
+      api.openRequests.mockResolvedValue({
+        count: open,
+        soonestDueMs: open === 0 ? null : Date.now() + 3 * DAY,
+      });
+      api.countItems.mockImplementation((_c, kind) =>
+        Promise.resolve({ active: COUNTS.active, out, low }[kind]),
+      );
+      renderView('manager');
+      await settle();
+      const stock = within(screen.getByRole('region', { name: 'Stock' }));
+      expect(stock.queryByText(NEEDS_YOU)).toBeNull();
+      expect(stock.getAllByRole('link')).toHaveLength(3);
+      const todo = within(screen.getByRole('region', { name: TODO_HEADING }));
+      if (rows === 0) expect(todo.getByText(TODO_MESSAGES.empty)).toBeTruthy();
+      else expect(todo.getAllByRole('link')).toHaveLength(rows);
+      cleanup();
+    }
   });
 
   it('the dots beside low and out are decorative: the words say it', async () => {
