@@ -2436,8 +2436,8 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
   - E2E: journeys 7, 12 and 18. Journey 12 adds the item page's header button (one line, inside the page, at 390 and 1280 px) and the row menu's item (one 44 px row).
   - The 18 renamed component tests failed before the change, and the menu test and journey 12's row check before the width fix.
 
-### D-151 — Permanently deleting an archived item: the design (proposed, not approved)
-- **Status: proposed.** Docs only: [design/item-deletion.md](design/item-deletion.md). Nothing is built until the owner approves it and answers its questions (§14 there).
+### D-151 — Permanently deleting an archived item: the design (approved, not built)
+- **Status: approved (owner, 2026-11-03), with all eight recommendations** (the note's §15): orders lose the item's report (an order left with one is deleted); stock count requests lose only its row; ended imports' rows are rewritten without it; its rows are found by a scan, no new index; not in a read-only company; Q6's rename done as D-154; the name matched ignoring case and spacing; 30 an hour per manager, failing closed. **Built after Phase 7 slice 5 (D-153)**, which provides the Cloud Tasks setup. Docs only: [design/item-deletion.md](design/item-deletion.md).
 - **The owner's decisions it follows (option B):**
   - deleting erases the item and all its history, leaving one Activity line (who, which item by name, when);
   - managers only (never switchable), archived items only, nothing open on it, not restorable;
@@ -2521,6 +2521,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-03 — D-151 approved:** the permanent-deletion design is approved with the owner's eight answers (the note's §15), to be built after Phase 7 slice 5 (D-153).
 - **2026-11-03 — D-152 added:** "New supplier…" and "New location…" in the item form for managers, through the Catalog's dialog.
 - **2026-11-03 — D-151 proposed:** the design note for permanently deleting an archived item (`docs/design/item-deletion.md`); not approved, nothing built.
 - **2026-11-03 — D-150 added:** "Ask to confirm" is "Stock count request" (the button, its sheet and result lines); menus fit their longest label.

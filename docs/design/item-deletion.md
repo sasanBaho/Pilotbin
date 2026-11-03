@@ -1,6 +1,8 @@
-# Design note: permanently deleting an archived item (D-151, proposed)
+# Design note: permanently deleting an archived item (D-151, approved)
 
-Status: **proposed, not approved, nothing built.** Docs only. Read with
+Status: **approved (owner, 2026-11-03), with the answers in §15; not built.** Building it comes
+**after Phase 7 slice 5 (D-153)**, which provides the Cloud Tasks setup (queue, IAM, the task
+function pattern) this needs. Q6's rename is done on its own (D-154). Docs only. Read with
 [AI_DEVELOPMENT_GUIDE](../AI_DEVELOPMENT_GUIDE.md), [SECURITY](../SECURITY.md) (S-4),
 [DATABASE_SCHEMA](../DATABASE_SCHEMA.md) and the import note's Cloud Tasks pattern
 ([phase-7-import.md](phase-7-import.md) §7).
@@ -445,7 +447,7 @@ S-4 says no client and no **ordinary** server path updates or deletes `stockMove
 - **R-5** This depends on the Cloud Tasks setup from Phase 7 slice 5 (queue, IAM, the task
   function pattern). It is built after that slice.
 
-**Open questions for the owner:**
+**The questions the owner answered (§15 has the answers):**
 - **Q1** Stock orders that grouped this item with others: remove it from the order (and delete
   an order left with one request), or leave the order with a dangling request ID?
 - **Q2** Stock count requests that named this item and others: remove only its row (lower the
@@ -461,3 +463,27 @@ S-4 says no client and no **ordinary** server path updates or deletes `stockMove
 - **Q7** The typed-name check: by `nameKey` (case and spacing ignored, proposed) or exact?
 - **Q8** The rate limit's value (30 an hour proposed), and whether a company-wide daily cap is
   wanted too.
+
+---
+
+## 15. The owner's answers (2026-11-03): all eight recommendations
+
+- **Q1, orders:** remove the deleted item's report from each order that grouped it, lowering the
+  order's `itemCount`; an order left with fewer than 2 reports is deleted with its
+  `purchase_order` audit entry. A second fenced write to a "written once" document, like §7's.
+- **Q2, stock count requests:** remove only the item's `requestItems` row, lowering `itemCount` (and
+  `remaining` if the row was open); a request left with no rows is deleted with its
+  `confirm_request` audit entries and events. Other items' answers stay.
+- **Q3, ended imports:** rewrite each outcome document that holds the item's rows without them, so
+  the problem report no longer names it.
+- **Q4, finding the stock count rows:** the scan (2 reads per request in the company; no schema
+  change, no new index). A field and collection-group index can come later as their own change,
+  with the owner's approval of the index.
+- **Q5, read-only companies:** no. The callable is class `write`, as every other change. Deleting
+  data while leaving belongs to Phase 8's export and company deletion.
+- **Q6, "Delete item" that archives:** renamed **Archive item** (and matching wording) in its own
+  screen-only batch, D-154, done before this is built, so "delete" means one thing.
+- **Q7, the typed name:** compared by `nameKey` (case and spacing ignored), on the screen and again
+  on the server.
+- **Q8, the rate limit:** `deleteArchivedItemPerHourPerUser` 30, failing closed without it; no
+  company-wide cap for now.
