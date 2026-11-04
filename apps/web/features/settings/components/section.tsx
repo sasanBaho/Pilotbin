@@ -174,12 +174,16 @@ export function CardFrame({
   const busy = parts.some((part) => part.controller.busy);
   const dirty = parts.some((part) => part.controller.dirty);
   const conflict = parts.some((part) => part.controller.conflict !== null);
+  // The parts the latest Save sent: the line speaks for them only, never for an earlier save of
+  // another part (whose "Saved." would otherwise show while this one runs or waits for a choice).
+  const [sent, setSent] = useState<number[]>([]);
   // A save outranks "No changes to save." from a part whose edit came to nothing.
-  const notices = parts.map((part) => part.controller.notice);
-  const said =
-    notices.find((notice) => notice?.tone === 'success')?.text ??
-    notices.find((notice) => notice?.tone === 'info')?.text ??
-    '';
+  const notices = sent.map((index) => parts[index]?.controller.notice);
+  const said = conflict
+    ? ''
+    : (notices.find((notice) => notice?.tone === 'success')?.text ??
+      notices.find((notice) => notice?.tone === 'info')?.text ??
+      '');
   return (
     <section
       id={`settings-${id}`}
@@ -198,6 +202,7 @@ export function CardFrame({
         onSubmit={(event: SyntheticEvent<HTMLFormElement>) => {
           event.preventDefault();
           if (!canWrite) return;
+          setSent(parts.flatMap((part, index) => (part.controller.dirty ? [index] : [])));
           for (const part of parts) if (part.controller.dirty) part.submit();
         }}
       >
@@ -209,12 +214,14 @@ export function CardFrame({
             }`}
           >
             <p role="status" className="flex items-center gap-2 text-sm font-bold text-fg">
-              {dirty && !busy && !conflict ? (
+              {busy ? (
+                SETTINGS_MESSAGES.saving
+              ) : dirty && !conflict ? (
                 <>
                   <span aria-hidden="true" className="size-2 flex-none rounded-full bg-attention" />
                   {SETTINGS_MESSAGES.unsaved}
                 </>
-              ) : said !== '' ? (
+              ) : said !== '' || conflict ? (
                 said
               ) : (
                 <span className="flex items-center gap-1.5 font-normal text-fg-muted">

@@ -2501,6 +2501,8 @@ The owner approved the Settings mock-ups (phone and desktop, the Design canvas).
 - **One bar per card:** "Unsaved changes" with Undo and Save while anything in it is edited; otherwise "All saved" (or "Saved.") and Save off. Save saves each edited part with its own callable and version; each part shows its own error or conflict choice, and its fields are off while it saves or waits for a choice. A part edited back to its saved value says "No changes to save." unless another part saved. No bar in a read-only company.
 - Labels: "Wait before allowing a follow-up (days)" is "Wait before the first follow-up", the unit now inside the box.
 - No reads, writes, permissions or callables change.
+- **Fixed (2026-11-03; CI was red on `ec1d889`):** a card's status line showed an earlier part's "Saved." while another part of the same card was saving, and kept showing it (or "All saved") while a part waited for a conflict choice. Journey 2's silent-rebase step read that stale "Saved." as the end of its save and counted calls too early ("expected 1 to be 2"). Now the line speaks only for the parts the latest Save sent: "Saving…" while they run, their "Saved." or "No changes to save." after, and nothing positive while a conflict waits. Behaviour is otherwise as before: each part's own callable and version, the silent rebase, partial failures (a failed part keeps its edits, shows its error, the line says "Unsaved changes" and Save retries only it), read-only and deactivated companies, employees' notice, and the audit entries. Tests: two in `settings-view.test.tsx` (both failed before the fix); journey 2 unchanged and passing; journey 19's "is deactivated." notice looked up exactly, since the Company status card's new line starts with the same words. Also found by the full run: `imports.test.ts` (D-144's "20 at most, names unique ignoring case") deleted the first saved mapping by ID, which was "Mapping 3" itself one time in twenty; it now deletes one by name that isn't.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2550,6 +2552,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-03 — D-158 fixed:** the Settings card's status line speaks only for the latest save ("Saving…" while it runs; no stale "Saved." while saving or in a conflict); journey 19 looks up the deactivated notice exactly.
 - **2026-11-03 — D-158 added; D-068 §5, D-120, D-135 and D-136 amended:** Settings as four cards with a Save bar each, jump links, switches at the row end.
 - **2026-11-03 — D-157 added; D-109 amended:** Catalog in the Graphite & tangerine style (header Add button, graphite tabs, one list card, Archive in "⋯" everywhere).
 - **2026-11-03 — D-156 added; D-127's logo replaced:** the new five-block logo, with no tile.

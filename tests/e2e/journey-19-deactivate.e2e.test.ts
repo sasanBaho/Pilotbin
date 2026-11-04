@@ -144,7 +144,8 @@ describe.each(Object.entries(DEVICES))('journey 19 (deactivate, D-120) at %s', (
     expect(await dialog.getByRole('textbox').count()).toBe(0);
     await checkAndShoot(manager, 'confirm');
     await tap(dialog.getByRole('button', { name: 'Deactivate' }));
-    await manager.getByText('Harbour Lights is deactivated.').waitFor();
+    // The notice; the Company status card's line also starts with these words (D-158).
+    await manager.getByText('Harbour Lights is deactivated.', { exact: true }).waitFor();
     await asAdmin(env, async (db) => {
       const company = await getDoc(doc(db, `companies/${companyId}`));
       expect(company.get('status')).toBe('deactivated');
@@ -211,7 +212,7 @@ describe.each(Object.entries(DEVICES))('journey 19 (deactivate, D-120) at %s', (
         name: 'Deactivate',
       }),
     );
-    await manager.getByText('Harbour Lights is deactivated.').waitFor();
+    await manager.getByText('Harbour Lights is deactivated.', { exact: true }).waitFor();
     await asAdmin(env, async (db) => {
       await updateDoc(doc(db, `companies/${companyId}/billing/subscription`), {
         status: 'trial_expired',

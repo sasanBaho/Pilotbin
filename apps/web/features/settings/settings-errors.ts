@@ -9,6 +9,7 @@ export const SETTINGS_MESSAGES = {
   saved: 'Saved.',
   /** A card's bar (D-158). */
   unsaved: 'Unsaved changes',
+  saving: 'Saving…',
   allSaved: 'All saved',
   conflict: 'Another manager changed this while you were editing.',
   loadFailed: "We couldn't load the settings. Check your connection and reload the page.",

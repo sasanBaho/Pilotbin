@@ -409,6 +409,59 @@ describe('saving and versions', () => {
     expect(state.api.updateCompanySettings).not.toHaveBeenCalled();
   });
 
+  // A card's status line speaks for the save just made (D-158 fix): never an earlier part's
+  // "Saved." while this one runs or waits for a choice.
+  const status = () => within(section('Stock and follow-ups')).getByRole('status').textContent;
+  const saveStockFirst = async () => {
+    state.api.updateCompanySettings.mockResolvedValueOnce({ version: 4, changed: true });
+    const result = renderView();
+    fireEvent.click(screen.getByRole('switch', { name: 'Allow stock to go below zero' }));
+    fireEvent.click(saveIn('Stock and follow-ups'));
+    await waitFor(() => {
+      expect(status()).toBe('Saved.');
+    });
+    result.live(company(4, { settings: { ...company(4).settings, allowNegativeStock: true } }));
+    fireEvent.change(screen.getByLabelText('Days between follow-ups'), { target: { value: '2' } });
+    expect(status()).toBe('Unsaved changes');
+    return result;
+  };
+
+  it('while another part saves, the line says Saving…, not the earlier Saved.', async () => {
+    await saveStockFirst();
+    let finish: (value: unknown) => void = () => undefined;
+    state.api.updateCompanySettings.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    fireEvent.click(saveIn('Stock and follow-ups'));
+    expect(status()).toBe('Saving…');
+    await act(async () => {
+      finish({ version: 5, changed: true });
+      await Promise.resolve();
+    });
+    expect(status()).toBe('Saved.');
+  });
+
+  it('a conflict in one part: the line says neither Saved. nor All saved', async () => {
+    await saveStockFirst();
+    state.api.updateCompanySettings.mockRejectedValueOnce(stale());
+    state.api.readCompanyFromServer.mockResolvedValue(
+      company(5, {
+        settings: {
+          ...company(5).settings,
+          allowNegativeStock: true,
+          followUp: { minDaysBeforeFirst: 1, minDaysBetween: 7, maxPerRequest: 5 },
+        },
+      }),
+    );
+    fireEvent.click(saveIn('Stock and follow-ups'));
+    await screen.findByRole('heading', {
+      name: 'Another manager changed this while you were editing.',
+    });
+    expect(status()).not.toMatch(/Saved\.|All saved/);
+  });
+
   it('a second click while saving is ignored', async () => {
     let finish: (value: unknown) => void = () => undefined;
     state.api.updateCompanySettings.mockReturnValue(

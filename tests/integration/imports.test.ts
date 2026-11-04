@@ -626,7 +626,8 @@ describe('saved mappings (§5.3)', () => {
       {
         companyId: COMPANY_A,
         requestId: crypto.randomUUID(),
-        templateId: (await templateIds())[0],
+        // Never "Mapping 3" itself: IDs are random, so the first one was it 1 time in 20.
+        templateId: await templateIdNot('Mapping 3'),
       },
       actors.alice.idToken,
     );
@@ -648,6 +649,16 @@ describe('saved mappings (§5.3)', () => {
     expect(await templateIds()).toHaveLength(20);
   });
 });
+
+/** A saved mapping's ID whose name is not `name`. */
+async function templateIdNot(name: string, cid = COMPANY_A): Promise<string> {
+  let id = '';
+  await asAdmin(env, async (db) => {
+    const snap = await getDocs(collection(db, `companies/${cid}/importTemplates`));
+    id = snap.docs.find((d) => d.data()['name'] !== name)?.id ?? '';
+  });
+  return id;
+}
 
 async function templateIds(cid = COMPANY_A): Promise<string[]> {
   let ids: string[] = [];
