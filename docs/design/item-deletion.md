@@ -34,7 +34,7 @@ What already holds today, so the note builds on it:
   never come back, so it can never count again.
 - **Item names are not unique** (only the SKU has a guard, `uniq/sku_{hash}`, D-072), so the name
   is reusable today. The SKU is not: an archived item keeps its guard. Deletion releases it.
-- **The word "Delete" is taken.** "Delete item" in an active row's "⋯" menu archives the item
+- **The word "Delete" was taken.** "Delete item" in an active row's "⋯" menu archived the item
   (D-119: "a delete in words, an archive in fact"). This feature needs a different label (§9).
 
 ---
@@ -264,7 +264,7 @@ S-4 says no client and no **ordinary** server path updates or deletes `stockMove
   - `IMPORT_IN_PROGRESS`: "An import is running. Try again when it has finished."
   - `ITEM_NOT_FOUND`: "This item no longer exists." (Close returns to the list.)
   - `RATE_LIMITED`, read-only and the network failure: the shared texts.
-- **Wording:** "Delete permanently" sits next to D-119's "Delete item", which archives. Q6 asks
+- **Wording:** since D-154 the archive action says "Archive item", so "Delete permanently" is the only delete. Q6 asked
   whether D-119's label should become "Archive" now.
 
 ---

@@ -21,7 +21,7 @@ export const READ_ONLY_EFFECTS = {
   stock: 'stock changes are turned off. You can still view the item.',
   adding: 'adding items is turned off.',
   addingList: 'adding items is turned off. You can still view them.',
-  deleting: 'deleting items is turned off.',
+  archiving: 'archiving items is turned off.',
   /** Restock (D-126): reporting low stock, following up and withdrawing. */
   restock: 'restocking is turned off.',
   /** Import (D-133 §9, D-143): every step; Past imports and the report stay readable. */

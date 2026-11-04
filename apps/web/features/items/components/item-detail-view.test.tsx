@@ -131,6 +131,7 @@ vi.mock('../api/items-client', () => ({
 import { LIST_QUERY_KEY } from './items-view';
 import { STOCK_MESSAGES } from '../stock-adjust';
 import { DETAIL_MESSAGES, ItemDetailView } from './item-detail-view';
+import { ARCHIVE_ITEM_MESSAGES } from './item-row';
 
 function itemDoc(extra: Record<string, unknown> = {}) {
   return {
@@ -391,9 +392,9 @@ describe('what an item is', () => {
     expect(screen.getByRole('button', { name: 'Stock count request' }).className).toContain(
       'border-border-strong',
     );
-    // Archive is in "⋯", marked as the dangerous choice.
+    // Archive item is in "⋯", marked as the dangerous choice.
     fireEvent.click(screen.getByRole('button', { name: 'More actions for Black ink 700 ml' }));
-    expect(screen.getByRole('menuitem', { name: 'Archive' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Archive item' })).toBeTruthy();
   });
 
   describe('Stock count request (D-093, D-109)', () => {
@@ -574,16 +575,18 @@ describe('archive and restore (managers)', () => {
     state.archive.mockResolvedValue({ changed: true });
     await renderView();
     fireEvent.click(screen.getByRole('button', { name: 'More actions for Black ink 700 ml' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
-    const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/Its SKU stays reserved/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive item' }));
+    // The same words as the Items row (D-154).
+    const dialog = screen.getByRole('dialog', { name: 'Archive “Black ink 700 ml”?' });
+    expect(within(dialog).getByText(ARCHIVE_ITEM_MESSAGES.body(false))).toBeTruthy();
     state.item = itemDoc({ status: 'archived', version: 3 });
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Archive' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Archive item' }));
       await Promise.resolve();
     });
     expect(state.archive).toHaveBeenCalledWith(C, ID);
     await screen.findByText(DETAIL_MESSAGES.archived);
+    expect(screen.getByText(ARCHIVE_ITEM_MESSAGES.done('Black ink 700 ml'))).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Restore' })).toBeTruthy();
   });
 

@@ -366,7 +366,7 @@ describe.each(Object.entries(DEVICES))(
         'Stock count request',
         'Report low stock',
         'Duplicate',
-        'Delete item',
+        'Archive item',
       ]);
       // The longer label stays on one line, at 390 px too (D-150): one 44 px row.
       const ask = await page.getByRole('menuitem', { name: 'Stock count request' }).boundingBox();
@@ -525,7 +525,7 @@ describe.each(Object.entries(DEVICES))(
       const rowAsk = page.getByRole('menuitem', { name: /Stock count request/ });
       expect(await rowAsk.getAttribute('aria-disabled')).toBe('true');
       await rowAsk.getByText('Your trial has ended, so requests are turned off.').waitFor();
-      // And Report low stock (D-126) and Delete item (D-119), off with why too.
+      // And Report low stock (D-126) and Archive item (D-119, D-154), off with why too.
       expect(await page.getByRole('menuitem').count()).toBe(3);
       expect(
         await page
@@ -533,7 +533,7 @@ describe.each(Object.entries(DEVICES))(
           .getAttribute('aria-disabled'),
       ).toBe('true');
       expect(
-        await page.getByRole('menuitem', { name: /^Delete item/ }).getAttribute('aria-disabled'),
+        await page.getByRole('menuitem', { name: /^Archive item/ }).getAttribute('aria-disabled'),
       ).toBe('true');
       await menuOnScreen(page);
       await checkAndShoot(page, 'items-menu-read-only');

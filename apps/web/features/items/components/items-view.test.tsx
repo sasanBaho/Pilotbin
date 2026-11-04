@@ -45,7 +45,7 @@ vi.mock('../queries/use-item-list', () => ({
     return { state: state.list, loadMore: state.loadMore, retry: state.retry };
   },
 }));
-// Delete item archives through the existing action (D-119); never anything else.
+// Archive item archives through the existing action (D-119, named in D-154); nothing else.
 vi.mock('../api/items-client', () => ({ archiveItem: state.archive }));
 vi.mock('../queries/reference-names', () => ({
   useReferenceNames: () => ({ state: 'ready', names: state.names }),
@@ -79,7 +79,7 @@ vi.mock('../../confirm/components/ask-confirm-sheet', () => ({
 
 import { OUT_SEARCH_NOTE, OUT_SORT_NOTE, SEARCH_SORT_NOTE } from './item-filters';
 import { SEARCH_DELAY_MS } from './item-search';
-import { DELETE_MESSAGES } from './item-row';
+import { ARCHIVE_ITEM_MESSAGES } from './item-row';
 import { ITEMS_MESSAGES, ItemsView } from './items-view';
 
 const ts = { toMillis: () => 0, seconds: 0, nanoseconds: 0 };
@@ -333,7 +333,7 @@ describe('Stock count request from a row (D-111)', () => {
       'Stock count request',
       'Report low stock',
       'Duplicate',
-      'Delete item',
+      'Archive item',
     ]);
     await expectNoAxeViolations(container);
     fireEvent.click(items[0] as HTMLElement);
@@ -365,11 +365,11 @@ describe('Stock count request from a row (D-111)', () => {
     expect(items.map((m) => m.textContent)).toEqual([
       'Stock count requestYour trial has ended, so requests are turned off.',
       'Report low stockYour trial has ended, so restocking is turned off.',
-      `Delete item${DELETE_MESSAGES.readOnly}`,
+      `Archive item${ARCHIVE_ITEM_MESSAGES.readOnly}`,
     ]);
     expect(items[0]?.getAttribute('aria-disabled')).toBe('true');
     expect(items[1]?.getAttribute('aria-disabled')).toBe('true');
-    // Delete item off, with why (D-119): choosing it does nothing.
+    // Archive item off, with why (D-119): choosing it does nothing.
     expect(items[2]?.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(items[2] as HTMLElement);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -377,7 +377,7 @@ describe('Stock count request from a row (D-111)', () => {
   });
 });
 
-describe('Delete item from a row (D-119)', () => {
+describe('Archive item from a row (D-119, D-154)', () => {
   const moreFor = (name: string) =>
     screen.getByRole('button', { name: `More actions for ${name}` });
   const choose = async (name: string, label: string) => {
@@ -406,12 +406,14 @@ describe('Delete item from a row (D-119)', () => {
 
   it('asks first; Cancel leaves the item and returns focus to "⋯"', async () => {
     const { container } = renderView('manager');
-    await choose('Item 1', 'Delete item');
-    const dialog = screen.getByRole('dialog', { name: 'Delete “Item 1”?' });
-    expect(within(dialog).getByText(DELETE_MESSAGES.body)).toBeTruthy();
-    expect(DELETE_MESSAGES.body).toBe(
-      'This removes the item from your lists. Its history is kept, and a manager can restore it from Archived.',
+    await choose('Item 1', 'Archive item');
+    const dialog = screen.getByRole('dialog', { name: 'Archive “Item 1”?' });
+    // Archiving hides it, keeps its history, and can be undone (D-154): never "delete".
+    expect(within(dialog).getByText(ARCHIVE_ITEM_MESSAGES.body(false))).toBeTruthy();
+    expect(ARCHIVE_ITEM_MESSAGES.body(false)).toBe(
+      'Archiving hides the item from your lists and keeps all its history. Its SKU stays reserved. A manager can restore it from Archived.',
     );
+    expect(dialog.textContent).not.toMatch(/delet/i);
     await expectNoAxeViolations(container);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -423,14 +425,17 @@ describe('Delete item from a row (D-119)', () => {
     state.archive.mockResolvedValue({ status: 'archived' });
     renderView('manager');
     const reads = state.retry.mock.calls.length;
-    await choose('Item 1', 'Delete item');
-    const dialog = screen.getByRole('dialog', { name: 'Delete “Item 1”?' });
+    await choose('Item 1', 'Archive item');
+    const dialog = screen.getByRole('dialog', { name: 'Archive “Item 1”?' });
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete item' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Archive item' }));
       await Promise.resolve();
     });
     expect(state.archive).toHaveBeenCalledExactlyOnceWith(C, listed(1).id);
-    const notice = await screen.findByText(DELETE_MESSAGES.done('Item 1'));
+    const notice = await screen.findByText(ARCHIVE_ITEM_MESSAGES.done('Item 1'));
+    expect(ARCHIVE_ITEM_MESSAGES.done('Item 1')).toBe(
+      'Archived “Item 1”. Its history is kept, and a manager can restore it from Archived.',
+    );
     expect(state.retry.mock.calls.length).toBe(reads + 1);
     // The row is gone: focus goes to the result.
     await act(async () => {
@@ -443,10 +448,10 @@ describe('Delete item from a row (D-119)', () => {
     state.archive.mockRejectedValue(new Error('ENTITLEMENT_READ_ONLY [403]'));
     renderView('manager');
     const reads = state.retry.mock.calls.length;
-    await choose('Item 1', 'Delete item');
+    await choose('Item 1', 'Archive item');
     await act(async () => {
       fireEvent.click(
-        within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete item' }),
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Archive item' }),
       );
       await Promise.resolve();
     });

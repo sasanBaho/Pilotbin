@@ -231,8 +231,8 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (items 6a) on %s', (name, vi
     expect(await axeViolations(page)).toEqual([]);
     // Archive is in "⋯" (D-129).
     await page.getByRole('button', { name: 'More actions for Black ink 700 ml' }).click();
-    await page.getByRole('menuitem', { name: 'Archive' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
+    await page.getByRole('menuitem', { name: 'Archive item' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Archive item' }).click();
     await page.getByText(/This item is archived/).waitFor();
     await page.getByRole('button', { name: 'Restore' }).click();
     await page.getByText('Restored “Black ink 700 ml”.').waitFor();

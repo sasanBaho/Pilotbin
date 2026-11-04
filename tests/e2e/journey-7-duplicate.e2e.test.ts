@@ -211,9 +211,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 7 (duplicate, D-098) on %s', (
     await page.keyboard.press('Escape');
     expect(await page.getByRole('menu').count()).toBe(0);
     await page.locator('button:focus').and(more).waitFor();
-    // Arrow Up opens the menu on its last item, Delete item (D-119); once more: Duplicate.
+    // Arrow Up opens the menu on its last item, Archive item (D-119, D-154); once more: Duplicate.
     await page.keyboard.press('ArrowUp');
-    await page.locator('[role="menuitem"]:focus', { hasText: 'Delete item' }).waitFor();
+    await page.locator('[role="menuitem"]:focus', { hasText: 'Archive item' }).waitFor();
     await page.keyboard.press('ArrowUp');
     await page.locator('[role="menuitem"]:focus', { hasText: 'Duplicate' }).waitFor();
     await page.keyboard.press('Enter');

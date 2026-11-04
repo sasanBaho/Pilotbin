@@ -2820,7 +2820,7 @@ The web app only. **No functions, rules, index, config or data change.**
 
 ### 59.2 Check it on a phone (390 px), then on desktop
 
-1. **Items, as a manager:** an active item's "⋯": **Stock count request**, Report low stock, Duplicate, Delete item, each on one line; the menu stays on screen.
+1. **Items, as a manager:** an active item's "⋯": **Stock count request**, Report low stock, Duplicate, Archive item (Delete item before D-154), each on one line; the menu stays on screen.
 2. **Choose it:** the sheet's title is "Stock count request for “<item>”". Send to one person: "Stock count request sent to 1 person for 1 item."
 3. **The same item again:** "Nothing to send: every item here is already in an open stock count request."
 4. **An item's page (manager):** the header has Edit, **Stock count request** (an icon on the phone, labelled on desktop, on one line) and "⋯".
@@ -2855,5 +2855,28 @@ The web app only. **No functions, rules, index, config or data change** (the exi
 8. **Dark mode** (both widths), no sideways scrolling; with VoiceOver/TalkBack the dialog's title and fields are read, and closing returns to the dropdown.
 
 ### 60.3 Then tell me
+
+What each step showed, and anything that looks off.
+
+## 61. Bug batch 5: "Archive item" (D-154)
+
+The web app only. **No functions, rules, index, config or data change.**
+
+### 61.1 Roll out
+
+- **Staging, then production:** [RELEASE_RUNBOOK](RELEASE_RUNBOOK.md) §1 (`--project pilotbin-dev`, `https://staging.pilotbin.com`, with §61.2 on staging), then §2 (`--project pilotbin-prod`), every step with its proof line.
+- **Rolling back:** RELEASE_RUNBOOK §3. Nothing stored changes either way.
+
+### 61.2 Check it on a phone (390 px), then on desktop
+
+1. **Items, as a manager:** an active item's "⋯" ends with **Archive item** (red), on one line. No "Delete" anywhere in the menu.
+2. **Choose it:** "Archive “<name>”?", "Archiving hides the item from your lists and keeps all its history. Its SKU stays reserved. A manager can restore it from Archived.", **Archive item** and Cancel. Cancel: focus back on "⋯".
+3. **Archive it:** "Archived “<name>”. Its history is kept, and a manager can restore it from Archived."; the item is under Archived, with Restore.
+4. **An item's page:** its "⋯" has **Archive item**, with the same dialog and message; on an item on order it is off, with why.
+5. **A reported item:** the dialog adds "Its low-stock report will be cancelled."
+6. **Read-only company:** Archive item greyed, "… archiving items is turned off."
+7. **Activity:** "archived the item “<name>”", as before. **Dark mode**, both widths.
+
+### 61.3 Then tell me
 
 What each step showed, and anything that looks off.

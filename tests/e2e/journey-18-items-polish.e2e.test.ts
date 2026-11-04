@@ -39,7 +39,7 @@ import { serveStaticSite } from './support/static-site';
 
 /**
  * E2E journey 18: items polish 2 (D-119), at 390 px (touch) and 1280 px, light and dark. The row
- * menu's Delete item (managers only; a confirmation; an archive, restorable; Cancel back on "⋯");
+ * menu's Archive item (D-154; managers only; a confirmation; restorable; Cancel back on "⋯");
  * an item page leaving unset fields out; Add item with the square photo tile first, the × on
  * removable fields, "Add field", the red asterisks and no Decimals, the removal remembered; the
  * "+ / −" Update icon; the dashboard's Add item, off with why in a read-only company. D-146: no
@@ -162,7 +162,7 @@ describe.each(Object.entries(DEVICES))(
         await updateDoc(doc(db, `companies/${companyId}/meta/usage`), { itemCount: 2 });
       });
 
-      // The row menu: Delete item for a manager, never for an employee.
+      // The row menu: Archive item for a manager, never for an employee.
       await manager.goto(at('items'));
       const more = manager.getByRole('button', { name: 'More actions for Tape' });
       await tap(more);
@@ -170,7 +170,7 @@ describe.each(Object.entries(DEVICES))(
         'Stock count request',
         'Report low stock',
         'Duplicate',
-        'Delete item',
+        'Archive item',
       ]);
       await checkAndShoot(manager, 'row-menu-manager');
       await employee.goto(at('items'));
@@ -181,21 +181,25 @@ describe.each(Object.entries(DEVICES))(
       ]);
       await checkAndShoot(employee, 'row-menu-employee');
 
-      // The confirmation; Cancel returns to "⋯"; Delete archives (the item and its history stay).
-      await tap(manager.getByRole('menuitem', { name: 'Delete item' }));
-      const dialog = manager.getByRole('dialog', { name: 'Delete “Tape”?' });
+      // The confirmation; Cancel returns to "⋯"; Archive item archives (the item and its history stay).
+      await tap(manager.getByRole('menuitem', { name: 'Archive item' }));
+      const dialog = manager.getByRole('dialog', { name: 'Archive “Tape”?' });
       await dialog
         .getByText(
-          'This removes the item from your lists. Its history is kept, and a manager can restore it from Archived.',
+          'Archiving hides the item from your lists and keeps all its history. Its SKU stays reserved. A manager can restore it from Archived.',
         )
         .waitFor();
-      await checkAndShoot(manager, 'delete-confirm');
+      await checkAndShoot(manager, 'archive-confirm');
       await tap(dialog.getByRole('button', { name: 'Cancel' }));
       await more.and(manager.locator(':focus')).waitFor();
       await tap(more);
-      await tap(manager.getByRole('menuitem', { name: 'Delete item' }));
-      await tap(dialog.getByRole('button', { name: 'Delete item' }));
-      await manager.getByText('Deleted “Tape”. A manager can restore it from Archived.').waitFor();
+      await tap(manager.getByRole('menuitem', { name: 'Archive item' }));
+      await tap(dialog.getByRole('button', { name: 'Archive item' }));
+      await manager
+        .getByText(
+          'Archived “Tape”. Its history is kept, and a manager can restore it from Archived.',
+        )
+        .waitFor();
       await manager.getByRole('button', { name: 'More actions for Tape' }).waitFor({
         state: 'detached',
       });
@@ -298,12 +302,12 @@ describe.each(Object.entries(DEVICES))(
         .first()
         .waitFor();
       await checkAndShoot(manager, 'dashboard-add-item-read-only');
-      // And the row menu: Delete item off, with why.
+      // And the row menu: Archive item off, with why.
       await manager.goto(at('items'));
       await tap(manager.getByRole('button', { name: 'More actions for Glue' }));
-      const del = manager.getByRole('menuitem', { name: /^Delete item/ });
+      const del = manager.getByRole('menuitem', { name: /^Archive item/ });
       expect(await del.getAttribute('aria-disabled')).toBe('true');
-      expect(await del.innerText()).toContain('deleting items is turned off');
+      expect(await del.innerText()).toContain('archiving items is turned off');
 
       for (const list of blocked) expect(list).toEqual([]);
     }, 300_000);

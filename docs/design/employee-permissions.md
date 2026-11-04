@@ -31,7 +31,7 @@ Sources:
 does now. No migration is needed (§4).
 
 **Never switchable: manager-only in code, whatever is stored.**
-- archive, "Delete item" (an archive, D-119) and restore;
+- archive, "Archive item" (D-119; "Delete item" until D-154) and restore;
 - members, invites and roles;
 - company settings and the company profile;
 - deactivate and reactivate;

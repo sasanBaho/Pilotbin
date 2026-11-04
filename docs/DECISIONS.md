@@ -1934,6 +1934,7 @@ Phase 5, slice 3. **Web only: no functions, rules, index or data change, nothing
 
 ### D-119 — Items polish 2: Delete in the row menu, unset details hidden, a lighter Add item (owner, 2026-10-28)
 **Web only: no functions, rules, index or data change, nothing deployed.** Amends D-115 (an empty "all items" custom field no longer shows "—") and D-094 (the photo chooser's look and place).
+- **Amended (D-154):** the action below is now **Archive item**, with archiving's words (its dialog "Archive “<name>”?", the done message "Archived “<name>”. Its history is kept, and a manager can restore it from Archived."). The text below is as built in D-119.
 - **Delete item** in each active row's "⋯" menu on Items, **managers only**, after Ask to confirm and Duplicate. It **archives** the item through the existing `archiveItem` (a delete in words, an archive in fact: FR-INV-08, no hard deletion). It asks first, in the existing confirmation dialog: "Delete “<name>”?", "This removes the item from your lists. Its history is kept, and a manager can restore it from Archived.", **Delete item** / Cancel. Cancel returns focus to the row's "⋯" (the dialog's opener). Done: "Deleted “<name>”. A manager can restore it from Archived.", the list is read again, and focus moves to that message (the row is gone). A refusal shows its reason (the item page's messages, now in `item-errors.ts`). In a read-only company it is shown off, with "Your trial has ended, so deleting items is turned off." Employees never see it. Archived rows: the menu never offered Restore, so nothing new there (Restore stays on the item page).
 - **The item page's Details leave out any unset field** (category, supplier, location, order link, minimum, reorder level, description, and custom fields, "all items" ones included, which **amends D-115's "—"**). "Not set" and the managers' "Low stock isn’t tracked" hint are gone with them (the Items row still says "No minimum"). Edit still shows every field.
 - **Removable fields on Add item:** Order link, SKU, Description and every custom field that isn't required have a small × beside the label (a 44 px target named "Remove <field>"). A removed field is left blank and **never sent** (the draft is blanked before it is checked and sent). **"Add field"** (the existing menu button) lists the removed ones and puts one back, focused. Focus goes to "Add field" after a ×. The choice is **remembered per device, person and company** in localStorage (`pilotbin.addItem.removed.<uid>.<companyId>`, inside try/catch; blocked or unreadable storage: every field shows, and a removal still holds on the form). **Name and required fields can't be removed**, even if the device's list says so. **Duplicate shows what it copied** even in a field this person removed (the copy's data isn't silently dropped). Edit item keeps every field and has no ×.
@@ -2472,6 +2473,23 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
   - **Component:** `item-create-view.test.tsx` covers the options for managers and not employees, the supplier dialog's fields, save, selection and the form kept, a location, Cancel, the taken and archived names, a failed save, and read-only meanwhile. `item-edit-view.test.tsx` covers the options on Edit, for a manager and not an employee allowed to edit. The 9 new tests failed before the change.
   - **E2E journey 3** at both widths: Cancel (value and focus), save and select (the item's name kept), the same name in other letters refused, a location's dialog by keyboard alone (Escape cancels with focus back, typing and Enter saves), both in Firestore with the item pointing at them, the dialog in light and dark with axe, and an employee's dropdowns.
 
+### D-154 — Bug batch 5: "Delete item" is "Archive item" (owner, 2026-11-03)
+- **Screen only** (D-151's Q6, done before permanent deletion is built, so that "delete" means one thing). No callable, data, audit action or route changes: the action still calls `archiveItem`.
+- **Every place it appeared, and what it says now.** One set of words, `ARCHIVE_ITEM_MESSAGES` in `item-row.tsx`, shared by both screens:
+  - **The Items row "⋯" menu** (managers, active items): **Archive item** (was Delete item). Off in a read-only company with "Your trial has ended, so archiving items is turned off." (was "deleting items").
+  - **Its dialog:**
+    - title **Archive “<name>”?** (was Delete “<name>”?);
+    - body "Archiving hides the item from your lists and keeps all its history. Its SKU stays reserved. A manager can restore it from Archived.", plus "Its low-stock report will be cancelled." when reported;
+    - button **Archive item** (was Delete item), busy "Archiving…" (was "Deleting…").
+  - **Done:** "Archived “<name>”. Its history is kept, and a manager can restore it from Archived." (was "Deleted “<name>”. …").
+  - **The item page's "⋯" menu:** **Archive item** (was Archive), with the same dialog and done message. Its body was "It leaves the item list and keeps its history. Its SKU stays reserved. You can restore it." Off on an item on order with its reason, as before.
+  - **History and Activity** already said "archived" ("archived the item “Primer”", "the item was archived"): unchanged.
+- **Unchanged:** the Catalog's "Archive" for categories, suppliers, locations and custom fields (not the item action); Restore; the archived item's notice.
+- **Tests:**
+  - **Component:** `items-view.test.tsx` covers the menu, the dialog's title, body and button, the done message, no "delet" in the dialog, and the read-only reason. `item-detail-view.test.tsx` covers the menu and the same dialog and done message. `photo-thumb.test.tsx` covers the renamed prop.
+  - **E2E:** journeys 3-items, 7, 12 and 18.
+  - The changed tests failed before the change.
+
 ### D-155 — Activity in the Graphite & tangerine style, with day headings; Home's Recent activity too (owner, 2026-11-03; numbered D-149 in PR #4, renumbered at the merge because our D-149 is staging)
 The owner approved the Activity mock-ups (phone and desktop, the Design canvas) and asked for the same day headings on Home's Recent activity. Amends D-069's log layout and D-117's Recent activity rows.
 - **Day headings:** entries are grouped by the company's calendar day under "TODAY", "YESTERDAY", then "MON 2 NOV" (History's labels, D-100, now shared in `lib/format/day-groups.ts`); each row shows only the time, as the heading gives the day. Each day's rows sit in one white card.
@@ -2552,6 +2570,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-03 — D-154 added; D-119 amended:** "Delete item" (an archive) is "Archive item" with archiving's words.
 - **2026-11-03 — D-158 fixed:** the Settings card's status line speaks only for the latest save ("Saving…" while it runs; no stale "Saved." while saving or in a conflict); journey 19 looks up the deactivated notice exactly.
 - **2026-11-03 — D-158 added; D-068 §5, D-120, D-135 and D-136 amended:** Settings as four cards with a Save bar each, jump links, switches at the row end.
 - **2026-11-03 — D-157 added; D-109 amended:** Catalog in the Graphite & tangerine style (header Add button, graphite tabs, one list card, Archive in "⋯" everywhere).

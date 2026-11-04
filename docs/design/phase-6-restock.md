@@ -430,7 +430,7 @@ or a manager).
 
 **Report low stock** opens one sheet from three places, each passing the item:
 - the item page's restock card;
-- the item row's "⋯" menu (every member; today it holds Stock count request (D-150; was Ask to confirm), Duplicate and Delete item);
+- the item row's "⋯" menu (every member; today it holds Stock count request (D-150; was Ask to confirm), Duplicate and Archive item (D-154; was Delete item));
 - the dashboard's low-stock list (a "⋯" beside Update, holding Report low stock and Follow up).
 
 The sheet asks for a suggested quantity (prefilled with `reorderTarget − quantity` when a reorder

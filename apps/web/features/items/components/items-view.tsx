@@ -31,7 +31,7 @@ import { useReferenceNames } from '../queries/reference-names';
 import { useItemList } from '../queries/use-item-list';
 import { ItemFilters } from './item-filters';
 import { ADD_ITEM_MESSAGES, AddItemButton } from './add-item-button';
-import { DELETE_MESSAGES, ItemRow, ROW_GRID } from './item-row';
+import { ARCHIVE_ITEM_MESSAGES, ItemRow, ROW_GRID } from './item-row';
 import { RestockNoticeView, useRestockFlow } from '../../restock/restock-flow';
 import { ORDER_MESSAGES } from '../../restock/restock-messages';
 import { ItemSearch } from './item-search';
@@ -78,7 +78,7 @@ export function ItemsView() {
     tone: 'success' | 'info' | 'error';
     text: string;
   } | null>(null);
-  const [deleting, setDeleting] = useState<ConfirmRequest | null>(null);
+  const [archiving, setArchiving] = useState<ConfirmRequest | null>(null);
   // Restock (D-126): Report low stock and Follow up from each row's menu.
   const restock = useRestockFlow({
     companyId,
@@ -89,10 +89,10 @@ export function ItemsView() {
   const noticeRef = useRef<HTMLDivElement>(null);
   const [focusNotice, setFocusNotice] = useState(false);
   useEffect(() => {
-    if (!focusNotice || deleting !== null) return;
+    if (!focusNotice || archiving !== null) return;
     noticeRef.current?.focus();
     setFocusNotice(false);
-  }, [focusNotice, deleting, notice]);
+  }, [focusNotice, archiving, notice]);
 
   const navigate = useCallback(
     (next: ListParams) => {
@@ -175,21 +175,19 @@ export function ItemsView() {
           restock.clearNotice();
           setAsking({ kind: 'item', id: item.id, name: item.name });
         }}
-        onDelete={(item) => {
+        onArchive={(item) => {
           setNotice(null);
           restock.clearNotice();
-          setDeleting({
-            title: `Delete “${item.name}”?`,
-            body: item.reported
-              ? `${DELETE_MESSAGES.body} ${DELETE_MESSAGES.reported}`
-              : DELETE_MESSAGES.body,
-            confirmLabel: 'Delete item',
-            busyLabel: 'Deleting…',
+          setArchiving({
+            title: ARCHIVE_ITEM_MESSAGES.title(item.name),
+            body: ARCHIVE_ITEM_MESSAGES.body(item.reported),
+            confirmLabel: ARCHIVE_ITEM_MESSAGES.label,
+            busyLabel: ARCHIVE_ITEM_MESSAGES.busy,
             run: async () => {
               try {
                 // An archive (FR-INV-08): the item and its history stay, restorable.
                 await archiveItem(companyId, item.id);
-                setNotice({ tone: 'success', text: DELETE_MESSAGES.done(item.name) });
+                setNotice({ tone: 'success', text: ARCHIVE_ITEM_MESSAGES.done(item.name) });
                 retry();
               } catch (error) {
                 if (changesEntitlement(error)) refresh();
@@ -225,9 +223,9 @@ export function ItemsView() {
 
       {/* Cancel returns focus to the row's "⋯" button (the dialog's opener). */}
       <ConfirmDialog
-        request={deleting}
+        request={archiving}
         onClose={() => {
-          setDeleting(null);
+          setArchiving(null);
         }}
       />
     </main>
@@ -243,7 +241,7 @@ function ItemList({
   canAdd,
   askToAdd,
   onAsk,
-  onDelete,
+  onArchive,
   onReport,
   onFollowUp,
   filtered,
@@ -262,7 +260,7 @@ function ItemList({
   /** An empty list says "Ask a manager to add items." (D-135; only once known, D-138). */
   askToAdd: boolean;
   onAsk: Parameters<typeof ItemRow>[0]['onAsk'];
-  onDelete: Parameters<typeof ItemRow>[0]['onDelete'];
+  onArchive: Parameters<typeof ItemRow>[0]['onArchive'];
   onReport: Parameters<typeof ItemRow>[0]['onReport'];
   onFollowUp: Parameters<typeof ItemRow>[0]['onFollowUp'];
   filtered: boolean;
@@ -342,7 +340,7 @@ function ItemList({
               canWrite={canWrite}
               canAdd={canAdd}
               onAsk={onAsk}
-              onDelete={onDelete}
+              onArchive={onArchive}
               onReport={onReport}
               onFollowUp={onFollowUp}
               linkRef={(element) => {

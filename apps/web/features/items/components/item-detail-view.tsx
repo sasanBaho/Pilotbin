@@ -18,6 +18,7 @@ import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { memberRequestsApi } from '../../confirm/api/member-requests';
 import { AskConfirmSheet, type AskTarget } from '../../confirm/components/ask-confirm-sheet';
 import { CONFIRM_MESSAGES } from '../../confirm/confirm-messages';
+import { ARCHIVE_ITEM_MESSAGES } from './item-row';
 import { useItemRequest } from '../../confirm/queries/use-item-request';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
@@ -47,13 +48,6 @@ export const DETAIL_MESSAGES = {
 
 /** Why Archive is off on an item on order (D-125 §8.5). */
 export const ON_ORDER = 'This item is on order. Receive or cancel the order first.';
-
-/** The archive confirmation; a pending low-stock report is cancelled with it (D-125). */
-export function archiveBody(state: 'none' | 'reported' | 'ordered'): string {
-  const base =
-    'It leaves the item list and keeps its history. Its SKU stays reserved. You can restore it.';
-  return state === 'reported' ? `${base} Its low-stock report will be cancelled.` : base;
-}
 
 function listHref(companyId: CompanyId): string {
   let saved = '';
@@ -194,20 +188,23 @@ export function ItemDetailView() {
                   actions={[
                     // On order (D-125): archiving is refused, so it is off, with why.
                     onOrder
-                      ? { label: 'Archive', disabledReason: ON_ORDER }
+                      ? { label: ARCHIVE_ITEM_MESSAGES.label, disabledReason: ON_ORDER }
                       : {
-                          label: 'Archive',
+                          label: ARCHIVE_ITEM_MESSAGES.label,
                           tone: 'danger',
                           onSelect: () => {
                             setConfirm({
-                              title: `Archive “${ready.name}”?`,
-                              body: archiveBody(ready.procurement.state),
-                              confirmLabel: 'Archive',
-                              busyLabel: 'Archiving…',
+                              // The Items row's words (D-154).
+                              title: ARCHIVE_ITEM_MESSAGES.title(ready.name),
+                              body: ARCHIVE_ITEM_MESSAGES.body(
+                                ready.procurement.state === 'reported',
+                              ),
+                              confirmLabel: ARCHIVE_ITEM_MESSAGES.label,
+                              busyLabel: ARCHIVE_ITEM_MESSAGES.busy,
                               run: () =>
                                 act(
                                   () => archiveItem(companyId, id ?? ''),
-                                  `Archived “${ready.name}”.`,
+                                  ARCHIVE_ITEM_MESSAGES.done(ready.name),
                                 ),
                             });
                           },

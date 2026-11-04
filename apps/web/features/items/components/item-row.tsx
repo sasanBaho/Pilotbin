@@ -52,8 +52,8 @@ export function stockPercent(quantity: number, minQuantity: number | null): numb
  * Duplicate isn't offered. The button is outside the link, so tapping the row still opens the
  * item.
  *
- * Delete item (D-119), managers, on an active item: archives it through the archive action after
- * a confirmation (the item and its history are kept; it can be restored from Archived). Off with
+ * Archive item (D-119; "Delete item" until D-154), managers, on an active item: archives it after
+ * a confirmation (hidden from the lists, its history kept, restorable from Archived). Off with
  * why in a read-only company. Never offered to employees, and never a hard delete (FR-INV-08).
  * An archived row gets nothing new.
  *
@@ -62,12 +62,20 @@ export function stockPercent(quantity: number, minQuantity: number | null): numb
  * row shows the item's restock badge ("Reported", "Ordered · Thu 5 Nov", "Overdue · …") from the
  * item document, with no read.
  */
-export const DELETE_MESSAGES = {
-  body: 'This removes the item from your lists. Its history is kept, and a manager can restore it from Archived.',
-  readOnly: readOnlyText('trial', 'deleting'),
-  /** Deleting a reported item cancels its report (D-125). */
-  reported: 'Its low-stock report will be cancelled.',
-  done: (name: string) => `Deleted “${name}”. A manager can restore it from Archived.`,
+/**
+ * Archiving an item (D-154), on the Items row and the item page alike: it hides the item, keeps
+ * its history, and can be undone. Never "delete" (D-151's permanent deletion is another action).
+ */
+export const ARCHIVE_ITEM_MESSAGES = {
+  label: 'Archive item',
+  title: (name: string) => `Archive “${name}”?`,
+  /** With an open low-stock report, archiving cancels it (D-125). */
+  body: (reported: boolean) =>
+    `Archiving hides the item from your lists and keeps all its history. Its SKU stays reserved. A manager can restore it from Archived.${reported ? ' Its low-stock report will be cancelled.' : ''}`,
+  busy: 'Archiving…',
+  readOnly: readOnlyText('trial', 'archiving'),
+  done: (name: string) =>
+    `Archived “${name}”. Its history is kept, and a manager can restore it from Archived.`,
 } as const;
 
 export function rowActions({
@@ -78,7 +86,7 @@ export function rowActions({
   canWrite,
   canAdd = true,
   onAsk,
-  onDelete,
+  onArchive,
   readOnly,
   restock = null,
 }: {
@@ -90,7 +98,7 @@ export function rowActions({
   /** Duplicate is an add (D-135): managers, and employees while "Add items" is on. */
   canAdd?: boolean;
   onAsk: () => void;
-  onDelete: () => void;
+  onArchive: () => void;
   /** Report low stock or Follow up (D-126), for every member; null when none applies. */
   restock?: MenuAction | null;
   /** The read-only notice, naming why (D-120). */
@@ -113,8 +121,8 @@ export function rowActions({
   if (isManager && active) {
     actions.push(
       canWrite
-        ? { label: 'Delete item', onSelect: onDelete, tone: 'danger' }
-        : { label: 'Delete item', disabledReason: readOnly('deleting') },
+        ? { label: ARCHIVE_ITEM_MESSAGES.label, onSelect: onArchive, tone: 'danger' }
+        : { label: ARCHIVE_ITEM_MESSAGES.label, disabledReason: readOnly('archiving') },
     );
   }
   return actions;
@@ -128,7 +136,7 @@ export function ItemRow({
   canWrite,
   canAdd,
   onAsk,
-  onDelete,
+  onArchive,
   onReport,
   onFollowUp,
   linkRef,
@@ -144,7 +152,7 @@ export function ItemRow({
   /** A stock count request about this item (managers, D-111, D-150). */
   onAsk: (item: { id: string; name: string }) => void;
   /** Delete (archive) this item, after a confirmation (managers, D-119). */
-  onDelete: (item: { id: string; name: string; reported: boolean }) => void;
+  onArchive: (item: { id: string; name: string; reported: boolean }) => void;
   /** Report low stock, or follow up its report (D-126). */
   onReport: (listed: ListedItem) => void;
   onFollowUp: (listed: ListedItem) => void;
@@ -166,8 +174,8 @@ export function ItemRow({
     onAsk: () => {
       onAsk({ id, name: item.name });
     },
-    onDelete: () => {
-      onDelete({ id, name: item.name, reported: item.procurement.state === 'reported' });
+    onArchive: () => {
+      onArchive({ id, name: item.name, reported: item.procurement.state === 'reported' });
     },
     readOnly,
     restock: restockMenuAction({
