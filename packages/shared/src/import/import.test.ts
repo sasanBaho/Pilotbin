@@ -371,9 +371,16 @@ describe('classification (§6)', () => {
       'problem',
       'new',
     ]);
-    expect(rows[0]?.problems).toEqual([{ code: 'ROW_DUPLICATE_IN_FILE', rows: [3] }]);
-    expect(rows[1]?.problems).toEqual([{ code: 'ROW_DUPLICATE_IN_FILE', rows: [2] }]);
-    expect(rows[2]?.problems).toEqual([{ code: 'ROW_DUPLICATE_IN_FILE', rows: [5] }]);
+    // Each copy names the key and its own value as written (D-159).
+    expect(rows[0]?.problems).toEqual([
+      { code: 'ROW_DUPLICATE_IN_FILE', rows: [3], reason: 'sku', value: 'DUP-1' },
+    ]);
+    expect(rows[1]?.problems).toEqual([
+      { code: 'ROW_DUPLICATE_IN_FILE', rows: [2], reason: 'sku', value: 'dup-1' },
+    ]);
+    expect(rows[2]?.problems).toEqual([
+      { code: 'ROW_DUPLICATE_IN_FILE', rows: [5], reason: 'name', value: 'Twin' },
+    ]);
   });
 });
 
@@ -485,7 +492,11 @@ describe('the problem report (§6, SECURITY §6.5)', () => {
     const report = buildProblemReport({
       headers: ['Name', '=Qty'],
       rows: [
-        { rowNo: 4, cells: ['=1+1', 3], problems: [{ code: 'ROW_DUPLICATE_IN_FILE', rows: [9] }] },
+        {
+          rowNo: 4,
+          cells: ['=1+1', 3],
+          problems: [{ code: 'ROW_DUPLICATE_IN_FILE', rows: [9], reason: 'sku', value: 'A-9' }],
+        },
         { rowNo: 5, cells: ['Fine', 1], problems: [] },
         {
           rowNo: 9,
@@ -497,7 +508,7 @@ describe('the problem report (§6, SECURITY §6.5)', () => {
     expect(report.startsWith('﻿')).toBe(true);
     expect(report.slice(1).split('\r\n')).toEqual([
       "Row,Name,'=Qty,Problem",
-      "4,'=1+1,3,Also in row 9.",
+      "4,'=1+1,3,Same SKU (A-9) as row 9. Neither row will be imported.",
       "9,'-2,,Name is empty; a new item needs one. Unit is empty; a new item needs one.",
       '',
     ]);

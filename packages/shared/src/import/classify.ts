@@ -193,7 +193,14 @@ export function classifyImportRows(
     const key = keyOf(row);
     const same = key === undefined ? [] : (copies.get(key) ?? []);
     if (same.length > 1) {
-      problems.push({ code: 'ROW_DUPLICATE_IN_FILE', rows: same.filter((n) => n !== row.rowNo) });
+      // Which key the copies share, and this row's value as written (D-159: "Same SKU (GL-1)").
+      const bySku = row.values.sku !== undefined;
+      problems.push({
+        code: 'ROW_DUPLICATE_IN_FILE',
+        rows: same.filter((n) => n !== row.rowNo),
+        reason: bySku ? 'sku' : 'name',
+        value: (bySku ? row.values.sku : row.values.name) ?? '',
+      });
     }
     const problem = (): ClassifiedImportRow => ({
       rowNo: row.rowNo,

@@ -1,7 +1,7 @@
 'use client';
 
 import { ITEM_PAGE_SIZE, MAX_ITEM_PAGES, type CompanyId } from '@pilotbin/shared';
-import { Truck } from 'lucide-react';
+import { FileUp, Truck } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -34,6 +34,7 @@ import { ADD_ITEM_MESSAGES, AddItemButton } from './add-item-button';
 import { ARCHIVE_ITEM_MESSAGES, ItemRow, ROW_GRID } from './item-row';
 import { RestockNoticeView, useRestockFlow } from '../../restock/restock-flow';
 import { ORDER_MESSAGES } from '../../restock/restock-messages';
+import { IMPORT_TEXT } from '../../imports/import-text';
 import { ItemSearch } from './item-search';
 
 export const ITEMS_MESSAGES = {
@@ -134,6 +135,16 @@ export function ItemsView() {
             <Icon icon={Truck} className="size-[18px] flex-none" strokeWidth={2.2} />
             {ORDER_MESSAGES.link}
           </Link>
+          {/* Items → Import (D-159), managers only; a read-only company still opens Past imports. */}
+          {isManager ? (
+            <Link
+              href={companyHref(companyId, 'imports')}
+              className="inline-flex min-h-12 items-center gap-2 rounded-full border border-control-border bg-surface px-4 font-bold text-fg hover:bg-surface-sunken"
+            >
+              <Icon icon={FileUp} className="size-[18px] flex-none" strokeWidth={2.2} />
+              {IMPORT_TEXT.link}
+            </Link>
+          ) : null}
           <AddItemButton companyId={companyId} canAdd={canAdd} allowed={allowedToAdd} />
         </div>
       </div>

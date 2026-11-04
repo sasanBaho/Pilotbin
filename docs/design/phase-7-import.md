@@ -6,7 +6,10 @@ built (D-142): the readers in `functions/src/features/imports/reader/`. Slice 3 
 upload and parse on the server (`createImportJob`, `startParse`, `cancelImport`, the lock, the
 rules); the sheet previews live in `rows/sheet_{nnnn}`, not on the job (§4). Slice 4 built
 (D-144): `runPreview`, the row documents (≤ 50 rows and < 700 KB each), the problem report (≤ 2 MB)
-and `downloadImportReport`, and saved mappings (`saveImportTemplate`, `deleteImportTemplate`).**
+and `downloadImportReport`, and saved mappings (`saveImportTemplate`, `deleteImportTemplate`).
+Slice 5 built (D-153): the commit through Cloud Tasks. Slice 6 designed in
+[phase-7-import-screens.md](phase-7-import-screens.md) (D-159); 6a built: Past imports and File →
+Preview.**
 Sources: PRODUCT_SPEC US-IMP-01..04, US-NOT-03, FR-IMP-01..12, FR-STK-02, FR-AUD-01, FR-INV-01e;
 IMPLEMENTATION_PLAN Phase 7; ARCHITECTURE §6.3, §7.3; SECURITY S-1..S-11, §6; DATABASE_SCHEMA
 §3.10, §3.11, §3.16, §3.17, §3.20 (`uploadIntents`), §4 (`plans`, `platformConfig`); TEST_STRATEGY §6.6,
@@ -217,7 +220,8 @@ classified:
 - **The match is archived:** a Problem, "Archived; restore it first". SKU guards are kept for
   archived items (D-072).
 - **Duplicates within the file** (the same SKU, or the same name without a SKU): **every** copy
-  is a Problem, "Also in rows 4 and 9." The first row never wins silently.
+  is a Problem, "Same SKU (GL-1) as row 6. Neither row will be imported." (D-159; was "Also in rows 4
+  and 9."). The first row never wins silently.
 
 **Numbers:**
 - **The decimal separator is the manager's choice.** The screen asks only when the file is
@@ -589,7 +593,7 @@ preview):
 5. **Preview:**
    - count chips New 45 · Updated 120 · No change 300 · Problems 12;
    - tabs by outcome, 50 rows a page;
-   - each row shows its row number and its diff ("Quantity 12 → 20", "Supplier — → Acme"), or its
+   - each row shows its row number and its diff ("Quantity 12 → 20", "Supplier (empty) → Acme"), or its
      problem;
    - **Download problem report**; "Change options" goes back;
    - **Import** stays off until the preview is current and something will change.

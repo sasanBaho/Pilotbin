@@ -450,8 +450,10 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 | Inbox | `notifications` where `recipientUid==uid` order by `createdAt desc` limit 30 | unread count via `count()` with `isRead==false` |
 | Trial sweep (server) | collection group `billing` where `status=='trialing'` and `trialEndsAt<=now` | batched, paged |
 | Saved mappings (managers, D-144) | `importTemplates`, limit 20 (the cap), read all; the screen offers the one whose `headerSignature` matches | at most 20 reads; no index |
-| Past imports (managers, slice 6) | `importJobs` order by `createdAt desc` limit 25 + cursor | ≤ 25 reads a page; automatic single-field index |
-| A preview tab (managers, slice 6) | `importJobs/{id}/rows` where `__name__ >= '{prefix}_'` and `< '{prefix}`'`, one document (50 rows) a page | 1 read a page; no index |
+| Past imports (managers, D-159) | `importJobs` order by `createdAt desc` limit 25 + `startAfter(last document)` | ≤ 25 reads a page; automatic single-field index |
+| One import's page (managers, D-159) | a listener on `importJobs/{id}` | 1 read per change of the job; a 5,000-row commit changes it about 100 times |
+| A sheet's first rows (managers, D-159) | `importJobs/{id}/rows/sheet_{nnnn}` by ID, once per sheet viewed | 1 read a sheet |
+| A preview tab (managers, D-159) | `importJobs/{id}/rows/{create\|update\|unchanged\|problem}_{nnnn}` by ID, one document (50 rows) a page; the count of pages is on the job's `summary.docs` | 1 read a page; no query, no index (the rules suite also allows the `__name__` range form) |
 | Preview lookups (server, D-144) | `items` where `skuLower in [≤ 30]`, then `nameLower in [≤ 30]` (any status); `itemCosts` by ID only when Unit cost is mapped; `categories`/`suppliers`/`locations` where `nameLower in [≤ 30]` and `count()` for each kind named; `customFields` limit 100 | 5,000 rows: ~170 reads with nothing matched, ~10,000 with every row matched and costs read; worst about 2,600 + 3 × the company's items (D-144 has the table); automatic single-field indexes |
 | Export (server) | paged reads by `__name__` per collection | uses Admin SDK; off-peak |
 

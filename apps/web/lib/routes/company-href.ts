@@ -16,6 +16,10 @@ const COMPANY_PAGES = {
   toConfirm: '/c/items/confirm/',
   /** Items → Restock (D-128): low-stock reports, orders and what closed, for every member. */
   restock: '/c/items/restock/',
+  /** Items → Import (D-159), managers: Past imports and Import items. */
+  imports: '/c/items/import/',
+  /** One import, at whatever step it is (`?job=…`, D-159). */
+  importJob: '/c/items/import/job/',
   dashboard: '/c/dashboard/',
   members: '/c/members/',
   catalog: '/c/catalog/',

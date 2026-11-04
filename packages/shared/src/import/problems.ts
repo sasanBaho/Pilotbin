@@ -66,7 +66,10 @@ export interface RowProblem {
     | 'number'
     | 'date'
     | 'yesNo'
-    | 'too_large';
+    | 'too_large'
+    /** ROW_DUPLICATE_IN_FILE: the key the copies share (D-159). */
+    | 'sku'
+    | 'name';
 }
 
 const KIND_WORD: Record<ReferenceKind, [one: string, many: string]> = {
@@ -83,6 +86,26 @@ function rowList(rows: readonly number[]): string {
 }
 
 const quoted = (value: string | undefined) => (value === undefined ? '' : ` “${value}”`);
+
+/**
+ * "Same SKU (GL-1) as row 6. Neither row will be imported." (D-159): the key and value the copies
+ * share, the other rows (20 kept; `count` is all of them), and that no copy is imported. A preview
+ * stored before D-159 has no key or value: "Also in rows 4 and 9. …".
+ */
+function duplicateText(problem: RowProblem): string {
+  const rows = problem.rows ?? [];
+  const others = Math.max(problem.count ?? rows.length, rows.length);
+  const where =
+    others > rows.length
+      ? `rows ${rows.map(String).join(', ')} and ${String(others - rows.length)} more`
+      : rowList(rows);
+  const key = problem.reason === 'sku' ? 'SKU' : problem.reason === 'name' ? 'name' : undefined;
+  const what =
+    key === undefined || problem.value === undefined
+      ? `Also in ${where}.`
+      : `Same ${key} (${problem.value}) as ${where}.`;
+  return `${what} ${others === 1 ? 'Neither row' : 'None of these rows'} will be imported.`;
+}
 
 /** The sentence a screen and the problem report show for a problem (§6, §13). */
 export function rowProblemText(problem: RowProblem): string {
@@ -123,7 +146,7 @@ export function rowProblemText(problem: RowProblem): string {
     case 'ROW_TOO_LONG':
       return `${column} is longer than ${String(problem.limit ?? 0)} characters.`;
     case 'ROW_DUPLICATE_IN_FILE':
-      return `Also in ${rowList(problem.rows ?? [])}.`;
+      return duplicateText(problem);
     case 'ROW_AMBIGUOUS_NAME':
       return `${String(problem.count ?? 2)} items are called${value}; add a SKU to choose.`;
     case 'ROW_ITEM_ARCHIVED':

@@ -441,11 +441,14 @@ describe('runPreview (§6)', () => {
       r.rowNo,
       r.problems[0]?.code,
       r.problems[0]?.rows,
+      r.problems[0]?.reason,
+      r.problems[0]?.value,
     ]);
+    // Stored with the key and each row's value as written, for "Same SKU (…) as …" (D-159).
     expect(problems).toEqual([
-      [2, 'ROW_DUPLICATE_IN_FILE', [3, 4]],
-      [3, 'ROW_DUPLICATE_IN_FILE', [2, 4]],
-      [4, 'ROW_DUPLICATE_IN_FILE', [2, 3]],
+      [2, 'ROW_DUPLICATE_IN_FILE', [3, 4], 'sku', 'INK-MG'],
+      [3, 'ROW_DUPLICATE_IN_FILE', [2, 4], 'sku', 'ink-mg'],
+      [4, 'ROW_DUPLICATE_IN_FILE', [2, 3], 'sku', 'INK-MG'],
     ]);
   });
 

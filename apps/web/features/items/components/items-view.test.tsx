@@ -242,6 +242,15 @@ describe('the list', () => {
     expect(screen.queryByText('No minimum')).toBeNull();
   });
 
+  it('Import is in the header for managers only, read-only included (D-159)', () => {
+    const manager = renderView('manager', entitlement('read_only'));
+    const link = screen.getByRole('link', { name: 'Import' });
+    expect(link.getAttribute('href')).toMatch(new RegExp(`^/c/items/import/?\\?company=${C}$`));
+    manager.unmount();
+    renderView('employee');
+    expect(screen.queryByRole('link', { name: 'Import' })).toBeNull();
+  });
+
   it('Archived is a filter for managers only', () => {
     const manager = renderView('manager');
     expect(screen.getByRole('button', { name: 'Archived' })).toBeTruthy();

@@ -52,8 +52,31 @@ describe('import words (§2, §13)', () => {
     expect(importRefusalMessage('IMPORT_TOO_MANY_ROWS')).toBe(
       'This sheet has more than 5,000 rows. Split it and import each part.',
     );
+    // D-159: what is duplicated, and that none of the copies is imported.
+    expect(
+      rowProblemText({ code: 'ROW_DUPLICATE_IN_FILE', reason: 'sku', value: 'GL-1', rows: [6] }),
+    ).toBe('Same SKU (GL-1) as row 6. Neither row will be imported.');
+    expect(
+      rowProblemText({
+        code: 'ROW_DUPLICATE_IN_FILE',
+        reason: 'name',
+        value: 'Gloves',
+        rows: [4, 9],
+      }),
+    ).toBe('Same name (Gloves) as rows 4 and 9. None of these rows will be imported.');
+    // Over the 20 row numbers kept, the count says the rest.
+    expect(
+      rowProblemText({
+        code: 'ROW_DUPLICATE_IN_FILE',
+        reason: 'sku',
+        value: 'X',
+        rows: [2, 3],
+        count: 5,
+      }),
+    ).toBe('Same SKU (X) as rows 2, 3 and 3 more. None of these rows will be imported.');
+    // A preview stored before D-159 has neither the key nor the value.
     expect(rowProblemText({ code: 'ROW_DUPLICATE_IN_FILE', rows: [4, 9] })).toBe(
-      'Also in rows 4 and 9.',
+      'Also in rows 4 and 9. None of these rows will be imported.',
     );
     expect(rowProblemText({ code: 'ROW_AMBIGUOUS_NAME', value: 'Gloves', count: 2 })).toBe(
       '2 items are called “Gloves”; add a SKU to choose.',
