@@ -63,14 +63,27 @@ const xml = (text: string) => Buffer.from(`<?xml version="1.0" encoding="UTF-8"?
 export const CHECK_SHEET_NAME = 'Inks';
 
 /** A small valid workbook: one sheet, a header row and two items. */
-export function checkWorkbook(): Buffer {
-  const cell = (ref: string, text: string) =>
-    `<c r="${ref}" t="inlineStr"><is><t>${text}</t></is></c>`;
-  const rows = [
+/**
+ * The commit check's file (D-153): an update of CC-A, an update of CC-B (which the check changes
+ * after the preview, so it becomes Changed meanwhile), and a new item.
+ */
+export const COMMIT_CHECK_ROWS: readonly (readonly string[])[] = [
+  ['Name', 'SKU', 'Qty', 'Unit'],
+  ['Cloud ink A', 'CC-A', '9', 'box'],
+  ['Cloud ink B', 'CC-B', '7', 'box'],
+  ['Cloud new', 'CC-NEW', '4', 'box'],
+];
+
+export function checkWorkbook(
+  sheetRows: readonly (readonly string[])[] = [
     ['Name', 'SKU', 'Qty', 'Unit'],
     ['Black ink', 'INK-BK', '12', 'box'],
     ['Cyan ink', 'INK-CY', '4', 'box'],
-  ]
+  ],
+): Buffer {
+  const cell = (ref: string, text: string) =>
+    `<c r="${ref}" t="inlineStr"><is><t>${text}</t></is></c>`;
+  const rows = sheetRows
     .map(
       (cells, r) =>
         `<row r="${String(r + 1)}">${cells
@@ -106,7 +119,7 @@ export function checkWorkbook(): Buffer {
     {
       name: 'xl/worksheets/sheet1.xml',
       data: xml(
-        `<worksheet xmlns="${MAIN}"><dimension ref="A1:D3"/><sheetData>${rows}</sheetData></worksheet>`,
+        `<worksheet xmlns="${MAIN}"><dimension ref="A1:D${String(sheetRows.length)}"/><sheetData>${rows}</sheetData></worksheet>`,
       ),
     },
   ]);

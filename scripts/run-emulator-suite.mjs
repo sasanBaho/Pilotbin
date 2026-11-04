@@ -65,7 +65,8 @@ for (const [i, files] of groups.entries()) {
       '--project',
       'emulator-tests',
       '--only',
-      'auth,firestore,functions,storage',
+      // tasks: the import commit's chunks run through the Cloud Tasks emulator (D-153).
+      'auth,firestore,functions,storage,tasks',
       `pnpm --filter @pilotbin/tests exec vitest run ${files.join(' ')}`,
     ],
     { cwd: REPO, stdio: 'inherit' },

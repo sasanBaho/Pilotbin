@@ -226,6 +226,11 @@ export default tseslint.config(
               importNames: ['contextForInvitee'],
               message: 'Only acceptInvite may mint an invitee context (D-067).',
             },
+            {
+              regex: '(^|/)core/company-context$',
+              importNames: ['contextForImportCommitter'],
+              message: 'Only the import commit may act as its committer (D-153).',
+            },
           ],
         },
       ],
@@ -254,6 +259,11 @@ export default tseslint.config(
               importNames: ['contextForInvitee'],
               message: 'Only acceptInvite may mint an invitee context (D-067).',
             },
+            {
+              regex: '(^|/)core/company-context$',
+              importNames: ['contextForImportCommitter'],
+              message: 'Only the import commit may act as its committer (D-153).',
+            },
           ],
         },
       ],
@@ -280,6 +290,43 @@ export default tseslint.config(
               regex: '(^|/)core/company-context$',
               importNames: ['contextForNewCompany'],
               message: 'Only createCompany may mint a founder context (D-048).',
+            },
+            {
+              regex: '(^|/)core/company-context$',
+              importNames: ['contextForImportCommitter'],
+              message: 'Only the import commit may act as its committer (D-153).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // The import commit acts as its committer in the chunk task, which has no caller (D-153).
+    files: ['functions/src/features/imports/service/commit.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '(^|/)core/callable$',
+              importNames: ['createCallableDefiner'],
+              message: 'Use defineCallable; only the test probe binds its own manifest (D-032).',
+            },
+            {
+              regex: '(^|/)testing(/|$)',
+              message: 'Production code must never import the test probe (D-032).',
+            },
+            {
+              regex: '(^|/)core/company-context$',
+              importNames: ['contextForNewCompany'],
+              message: 'Only createCompany may mint a founder context (D-048).',
+            },
+            {
+              regex: '(^|/)core/company-context$',
+              importNames: ['contextForInvitee'],
+              message: 'Only acceptInvite may mint an invitee context (D-067).',
             },
           ],
         },

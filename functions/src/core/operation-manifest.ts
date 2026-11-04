@@ -309,6 +309,20 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'import_data' },
   },
+  /**
+   * Import, slice 5 (D-133 §7, D-153): the commit and its resume. The chunk task itself is not a
+   * callable (TASK_FUNCTIONS): only its Cloud Tasks queue invokes it.
+   */
+  commitImport: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'import_data' },
+  },
+  resumeImport: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'import_data' },
+  },
 } as const satisfies OperationManifest;
 
 export type OperationName = keyof typeof OPERATION_MANIFEST;

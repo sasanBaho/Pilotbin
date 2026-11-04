@@ -2473,6 +2473,66 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
   - **Component:** `item-create-view.test.tsx` covers the options for managers and not employees, the supplier dialog's fields, save, selection and the form kept, a location, Cancel, the taken and archived names, a failed save, and read-only meanwhile. `item-edit-view.test.tsx` covers the options on Edit, for a manager and not an employee allowed to edit. The 9 new tests failed before the change.
   - **E2E journey 3** at both widths: Cancel (value and focus), save and select (the item's name kept), the same name in other letters refused, a location's dialog by keyboard alone (Escape cancels with focus back, typing and Enter saves), both in Firestore with the item pointing at them, the dialog in light and dark with axe, and an employee's dropdowns.
 
+### D-153 — Phase 7, Import slice 5: the commit through Cloud Tasks, on the server (owner, 2026-11-03)
+**Server only, not deployed.** The design is D-133 §7–§9 ([design/phase-7-import.md](design/phase-7-import.md)), amended as below. Owner steps: CLOUD_DEV_RUNBOOK §62 (the Cloud Tasks API first; every function; 52 functions after it).
+- **The owner's answers:**
+  1. **A running commit can be cancelled:** the next row document stops, what is written stays, and the answer and `import.cancelled` say how far it got. Amends §7 ("A running commit can't be cancelled").
+  2. **Audit as the note says:** `import.started`, then `import.completed` or `import.paused`, and one `item.imported` per created or updated item (field names only).
+  3. **A full cost history (500, D-136):** the row's other changes apply, the cost stays as it was, and the row and the final report say "Cost not changed: this item’s cost history is full." (`ROW_COST_HISTORY_FULL`).
+- **Built:**
+  - **`commitImport`** (managers, `import_data`, class `write`, `commitImportPerHourPerUser`, failing closed): the job `preview_ready`, the preview under 24 hours old, at least one New or Updated row, room in the plan for its new items now (`PLAN_LIMIT_EXCEEDED`), the lock its own. It sets `committing`, the committer (uid and name), `commitRequestId`, `commitRound` 0 and `progress`, writes `import.started`, and enqueues the first task. A second call returns the state.
+  - **`importChunk`**, a Cloud Tasks function (`onTaskDispatched`), **private: no `invoker`**, so only its queue can invoke it. Queue settings (`TASK_FUNCTIONS`, pinned by a test): 5 attempts with backoff 10 s to 5 minutes, at most 10 at once and 5 a second, 300 s, 1 GiB. Retrying is always safe (below); an import's tasks run one after another anyway, so the rate only bounds how many companies' commits write at once. The last attempt's failure pauses the job instead of dropping it.
+    - **Who commits:** from the job, through `contextForImportCommitter` (ESLint: only the commit service), never from the task. Every transaction re-runs the access re-check (membership, the manager role, entitlement `write`); a refusal **pauses** the job (`read_only` or `committer`).
+    - **New references first,** 100 per transaction (the entry, its name guard, `{kind}.created` with the job's ID): 50 rows naming 3 new names each would pass a row document's 500-write limit. A name taken meanwhile is left alone and the rows use that entry; a kind at 500 entries makes no more, and rows naming those are Not imported (`ROW_REF_LIMIT`).
+    - **Each row document, one transaction, all or nothing:** the job still committing in this round; the document not yet `committed`.
+      - **A New row:** the item as `createItem` makes it, its ID derived from the company, job and row (never from who commits), its SKU guard, and one `imp_{jobId}_{rowNo}` movement (0 included) instead of `init_`. The plan's room is checked row by row (`ROW_PLAN_LIMIT`), and a SKU taken meanwhile gives `ROW_SKU_TAKEN`.
+      - **An Updated row:** re-read; a new `version` (`ROW_CHANGED`), archived (`ROW_ITEM_ARCHIVED`), or with `set` a quantity other than the preview's (`ROW_STOCK_CHANGED`) is **Changed meanwhile, never overwritten**. Only the fields in the write change: blank cells are absent from it, so they keep what's there, and custom values merge. Details bump `version`; a quantity, by the stock rules (precision, negative stock: `ROW_NEGATIVE`), doesn't. One `imp_` movement with usage zeros (D-101). Never `procurement`, the confirm-request fields or the photo.
+      - **Quantities follow the job's mode exactly:** a row's write that disagrees with it is a server fault, never applied.
+      - **Costs** go through the manager-only cost path, with history.
+      - **The document** marks itself `committed` with each row's `result`, and moves the job's `progress` in the same transaction, with usage written once per document.
+    - **The last task** ends the job: `completed`, or `completed_with_errors` when anything was changed meanwhile, not imported, or a problem at the preview. It frees the lock, writes `import.completed`, and the one `import.completed` event at `import_completed_{jobId}` with `{ jobId, created, updated, lowCount, outCount }` and up to 20 items it left low or out. The items sit beside the payload, which holds only scalars: a new event field allowed only on this type, as `audience` is. Then the final problem report: the preview's problems and the commit's, with each row's cells read again from the source. No `item.low_stock` events. A new item at 0 counts as out (D-121).
+  - **`resumeImport`** (as `commitImport`, the same limit): a paused job, or one with no progress for 15 minutes. The caller becomes the committer, and `commitRound` + 1 starts a new chain from the checkpoint; a task of an older round stops, so two chains never write. Rows not yet applied still compare their base, so anything edited meanwhile becomes Changed meanwhile.
+  - **`cancelImport`** now also takes a committing job (answer 1).
+  - **Not audited:** a resume, which isn't in the owner's list; the job keeps `resumedBy` and `resumedAt`.
+- **A retry writes nothing twice:** the job's `progress` and the document's results commit together, so a repeated task finds the document done. The `committed` flag is a second guard, tested on its own. Item and movement IDs are derived, task names are fixed (`imp-{jobId}-{round}-{n}`), and the end runs once (the job no longer committing).
+- **Cost (DATABASE_SCHEMA §7.0):**
+  - **Measured** for 5,000 rows (2,500 new, 2,500 updates): about 6,100 reads and 17,757 writes.
+  - **Worst case** (every row with a cost change, three new names, a SKU change): about 42,000 reads and 40,000 writes.
+- **Tests:**
+  - **`commit.test.ts`, 33 tests:**
+    - every refusal, and the rate limit failing closed;
+    - new items, references first, a SKU taken and the plan full meanwhile;
+    - each Changed meanwhile case, and each quantity mode, `ignore` included;
+    - a disagreeing write never applied; blank cells and custom merge; procurement untouched; negative stock;
+    - the cost path and the full history;
+    - a repeated task and a task cut off mid-way; the committed second guard;
+    - the end, its event, items and lock, and a repeated end;
+    - pause on read-only and on a demoted committer; resume by another manager; an edit during the pause; a stale chain;
+    - cancel during a commit;
+    - the 5,000-row cost.
+  - **Elsewhere:**
+    - `import-chunk.test.ts`: task queue only, no invoker, the settings;
+    - the shared schema tests;
+    - `import-jobs.test.ts`: cancel's statuses;
+    - `movement-repo.test.ts`: the new writer;
+    - over the wire (`tests/integration/imports.test.ts`): an end-to-end commit **through the Cloud Tasks emulator** (added to the emulator suite), the results read through the rules, and the battery for both callables (two companies, every actor);
+    - tenant isolation and the entitlement contract.
+- **Mutation checks (§15), 14:**
+  - **Caught, 13:**
+    - a chunk written twice (the committed guard);
+    - the quantity mode defaulting; a disagreeing write applied;
+    - a blank cell clearing a field (description; custom replaced);
+    - the conflict check removed (version; stock);
+    - an archived item updated;
+    - the lock not released;
+    - `import.completed` missing;
+    - an older chain writing;
+    - the task function made public (`invoker: 'public'`);
+    - cancel during a commit refused.
+  - **Survived, 1:** "`import.completed` repeated", with the end's own transaction guard removed. A repeated last task already stops before the end (the job is no longer committing). The guard matters only when two copies of the last task end at the same moment, which Cloud Tasks' at-least-once delivery allows, and which the in-memory Firestore (no optimistic locking) can't reproduce.
+- **Cloud check:** `cloud-check-imports.mjs` gains the commit line. It makes two items and previews a file that adds one and updates both. It changes one item's stock after the preview, commits, and checks the items, movements, audit, event, rules read and lock; cleanup as before. 612 lines (480 before).
+- **Not done here:** the screens, the Activity sentences for `import.*` and `item.imported`, and the result screen (slice 6). A real 5,000-row run in the cloud is the owner's (§62.11).
+
 ### D-154 — Bug batch 5: "Delete item" is "Archive item" (owner, 2026-11-03)
 - **Screen only** (D-151's Q6, done before permanent deletion is built, so that "delete" means one thing). No callable, data, audit action or route changes: the action still calls `archiveItem`.
 - **Every place it appeared, and what it says now.** One set of words, `ARCHIVE_ITEM_MESSAGES` in `item-row.tsx`, shared by both screens:
@@ -2570,6 +2630,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-03 — D-153 added; D-133 §7 amended (a running commit can be cancelled):** Import slice 5, the commit through Cloud Tasks on the server.
 - **2026-11-03 — D-154 added; D-119 amended:** "Delete item" (an archive) is "Archive item" with archiving's words.
 - **2026-11-03 — D-158 fixed:** the Settings card's status line speaks only for the latest save ("Saving…" while it runs; no stale "Saved." while saving or in a conflict); journey 19 looks up the deactivated notice exactly.
 - **2026-11-03 — D-158 added; D-068 §5, D-120, D-135 and D-136 amended:** Settings as four cards with a Save bar each, jump links, switches at the row end.

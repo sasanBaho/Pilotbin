@@ -4,9 +4,16 @@ import { ERROR_CODES } from '../errors/codes';
 import { IMPORT_REFUSAL_CODES } from '../errors/import-codes';
 import { RATE_LIMIT_NAMES } from '../entitlement/rate-limits';
 import { boundedProblemReport } from '../import/report';
+import { rowProblemText } from '../import/problems';
+import { eventDocSchema } from './jobs';
 import {
   cleanImportFileName,
+  commitImportInputSchema,
   createImportJobInputSchema,
+  importChunkTaskSchema,
+  importCommitDocIds,
+  importJobStateSchema,
+  resumeImportInputSchema,
   IMPORT_CONTENT_TYPES,
   importConfigSchema,
   importJobDocSchema,
@@ -185,6 +192,123 @@ describe('the preview’s documents (D-144)', () => {
     expect(importTemplateDocSchema.safeParse({ ...template, quantityMode: 'set' }).success).toBe(
       false,
     );
+  });
+});
+
+describe('the commit (slice 5, D-153)', () => {
+  const row = {
+    rowNo: 3,
+    cells: [{ column: 0, value: 'Black ink' }],
+    itemId: 'itemAAAAAAAAAAAAAAA1',
+    baseVersion: 4,
+    baseQuantity: 7,
+    changes: [],
+    problems: [],
+  };
+  const doc = (result: unknown) => ({
+    kind: 'rows',
+    outcome: 'updated',
+    rows: [{ ...row, result }],
+    committed: true,
+  });
+
+  it('a row keeps what the commit did with it: applied, changed meanwhile or not imported', () => {
+    for (const result of [
+      { status: 'applied' },
+      { status: 'applied', problems: [{ code: 'ROW_COST_HISTORY_FULL', column: 'Cost' }] },
+      { status: 'conflict', problems: [{ code: 'ROW_STOCK_CHANGED' }] },
+      { status: 'failed', problems: [{ code: 'ROW_SKU_TAKEN', column: 'SKU', value: 'INK-1' }] },
+    ]) {
+      expect(importJobRowsDocSchema.safeParse(doc(result)).success).toBe(true);
+    }
+    expect(importJobRowsDocSchema.safeParse(doc({ status: 'skipped' })).success).toBe(false);
+    expect(importJobRowsDocSchema.safeParse(doc({ status: 'applied', why: 'x' })).success).toBe(
+      false,
+    );
+  });
+
+  it('a full cost history says the cost was left as it was, in the owner’s words', () => {
+    expect(rowProblemText({ code: 'ROW_COST_HISTORY_FULL' })).toBe(
+      'Cost not changed: this item’s cost history is full.',
+    );
+  });
+
+  it('commits every New document, then every Updated one; never Unchanged or Problem', () => {
+    expect(importCommitDocIds({ new: 2, updated: 1 })).toEqual([
+      'create_0001',
+      'create_0002',
+      'update_0001',
+    ]);
+    expect(importCommitDocIds({ new: 0, updated: 0 })).toEqual([]);
+  });
+
+  it('commit and resume take the company, the job and a request ID, nothing else', () => {
+    const input = { companyId: COMPANY_ID, jobId: 'jobAAAAAAAAAAAAAAAA1', requestId: REQUEST_ID };
+    for (const schema of [commitImportInputSchema, resumeImportInputSchema]) {
+      expect(schema.safeParse(input).success).toBe(true);
+      expect(schema.safeParse({ ...input, quantityMode: 'set' }).success).toBe(false);
+      expect(schema.safeParse({ ...input, committedBy: UID }).success).toBe(false);
+    }
+  });
+
+  it('a chunk task: the IDs and its place in the chain, nothing about who commits', () => {
+    const task = { companyId: COMPANY_ID, jobId: 'jobAAAAAAAAAAAAAAAA1', n: 3, round: 0 };
+    expect(importChunkTaskSchema.safeParse(task).success).toBe(true);
+    expect(importChunkTaskSchema.safeParse({ ...task, uid: UID }).success).toBe(false);
+    expect(importChunkTaskSchema.safeParse({ ...task, jobId: '../x' }).success).toBe(false);
+    expect(importChunkTaskSchema.safeParse({ ...task, n: -1 }).success).toBe(false);
+  });
+
+  it('the job keeps its progress, the committer’s name and the pause and resume', () => {
+    const job = validDocs['companies/{cid}/importJobs/{jobId}'];
+    const committing = {
+      ...job,
+      status: 'committing',
+      committedBy: UID,
+      committedByName: 'Alice Manager',
+      committedAt: ts(),
+      progressAt: ts(),
+      progress: {
+        nextDoc: 1,
+        docsTotal: 4,
+        references: 3,
+        applied: 50,
+        skipped: 0,
+        conflicts: 1,
+        failed: 0,
+      },
+    };
+    expect(importJobDocSchema.safeParse(committing).success).toBe(true);
+    expect(
+      importJobDocSchema.safeParse({
+        ...committing,
+        status: 'paused',
+        pausedAt: ts(),
+        progress: { ...committing.progress, pausedReason: 'read_only' },
+      }).success,
+    ).toBe(true);
+    expect(
+      importJobStateSchema.safeParse({
+        jobId: 'jobAAAAAAAAAAAAAAAA1',
+        status: 'committing',
+        progress: committing.progress,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('one import.completed event, with at most 20 low or out items; no other event lists items', () => {
+    const item = { itemId: 'itemAAAAAAAAAAAAAAA1', itemName: 'Ink', quantity: 0, minQuantity: 2 };
+    const event = {
+      type: 'import.completed',
+      dedupeKey: 'import_completed_0123456789abcdef',
+      payload: { jobId: 'jobAAAAAAAAAAAAAAAA1', created: 4, updated: 9, lowCount: 1, outCount: 1 },
+      items: [item],
+      createdAt: ts(),
+      processing: 'pending',
+    };
+    expect(eventDocSchema.safeParse(event).success).toBe(true);
+    expect(eventDocSchema.safeParse({ ...event, items: Array(21).fill(item) }).success).toBe(false);
+    expect(eventDocSchema.safeParse({ ...event, type: 'item.low_stock' }).success).toBe(false);
   });
 });
 

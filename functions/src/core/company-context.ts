@@ -157,6 +157,37 @@ export function contextForInvitee(
 }
 
 /**
+ * The committer's context for an import's chunk task (D-153), which has no caller: only Cloud
+ * Tasks invokes it (private). The task carries the company and job IDs, checked for shape here;
+ * who commits comes from the job document (`committedBy`, `committedByName`), never from the task.
+ * Nothing about the committer is verified here: every transaction that writes through the context
+ * runs `reverifyAccessInTransaction` first, so a committer removed or demoted, or a company turned
+ * read-only, writes nothing (the commit pauses). Null when there is no such job or no committer.
+ * ESLint allows this import only in features/imports/service/commit.ts.
+ */
+export async function contextForImportCommitter(
+  companyId: string,
+  jobId: string,
+): Promise<CompanyContext | null> {
+  if (!isCompanyId(companyId) || !/^[A-Za-z0-9]{20}$/.test(jobId)) {
+    throw new AppError('INTERNAL', 'bad_task_ids');
+  }
+  const snapshot = await db().doc(`companies/${companyId}/importJobs/${jobId}`).get();
+  const uid: unknown = snapshot.get('committedBy');
+  if (!snapshot.exists || typeof uid !== 'string' || !uidSchema.safeParse(uid).success) {
+    return null;
+  }
+  const name: unknown = snapshot.get('committedByName');
+  return {
+    companyId,
+    uid,
+    role: 'manager',
+    capability: 'import_data',
+    displayName: typeof name === 'string' ? name : null,
+  } as CompanyContext;
+}
+
+/**
  * Re-checks membership inside a write transaction, so a member removed or demoted after the
  * pipeline check cannot complete the write (the transaction retries if the doc changes). Role
  * only: a switchable capability (D-135) is refused with INTERNAL, because its switch would go

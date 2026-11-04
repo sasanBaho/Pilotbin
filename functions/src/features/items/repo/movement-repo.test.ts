@@ -121,6 +121,8 @@ describe('every movement writer passes usage', () => {
       visit(source);
     }
     expect(calls.sort()).toEqual([
+      // An import's commit (D-153): one imp_ movement per quantity change, usage zeros.
+      ['features/imports/service/commit.ts', true],
       ['features/items/service/correction.ts', true],
       ['features/items/service/items.ts', true],
       ['features/items/service/stock.ts', true],

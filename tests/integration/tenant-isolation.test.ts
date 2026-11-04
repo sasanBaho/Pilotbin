@@ -538,6 +538,19 @@ const REFERENCE_OPERATIONS: Operation[] = [
     }),
     ok: () => result({ deleted: false }),
   },
+  // D-153: the commit and its resume, managers only; on a missing job here.
+  {
+    name: 'commitImport',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, jobId: UNKNOWN_ENTRY, requestId: crypto.randomUUID() }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
+  {
+    name: 'resumeImport',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, jobId: UNKNOWN_ENTRY, requestId: crypto.randomUUID() }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
 ];
 OPERATIONS.push(...REFERENCE_OPERATIONS);
 

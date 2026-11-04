@@ -33,6 +33,8 @@ export const ROW_PROBLEM_CODES = [
   'ROW_STOCK_CHANGED',
   'ROW_SKU_TAKEN',
   'ROW_PLAN_LIMIT',
+  /** The row's other changes applied; its cost was left as it was (D-136's 500 cap, D-153). */
+  'ROW_COST_HISTORY_FULL',
 ] as const;
 export type RowProblemCode = (typeof ROW_PROBLEM_CODES)[number];
 
@@ -171,5 +173,7 @@ export function rowProblemText(problem: RowProblem): string {
       return `${column}:${value} is already used by another item.`;
     case 'ROW_PLAN_LIMIT':
       return 'Your plan has no room for more items.';
+    case 'ROW_COST_HISTORY_FULL':
+      return 'Cost not changed: this item’s cost history is full.';
   }
 }

@@ -1,6 +1,12 @@
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { IMPORT_CONTENT_TYPES, importJobDocSchema, type ImportJobDoc } from '@pilotbin/shared';
-import { collection, doc, getDoc, getDocs, Timestamp, updateDoc } from 'firebase/firestore';
+import {
+  IMPORT_CONTENT_TYPES,
+  importJobDocSchema,
+  RATE_LIMITS,
+  windowIndex,
+  type ImportJobDoc,
+} from '@pilotbin/shared';
+import { collection, doc, getDoc, getDocs, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 import { listAll, ref } from 'firebase/storage';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -799,5 +805,214 @@ describe.each([
     expect(
       codeOf(await call(name, { ...input, requestId: crypto.randomUUID() }, actors.alice.idToken)),
     ).toBe('INTERNAL');
+  });
+});
+
+// --- Slice 5: the commit (D-153) ----------------------------------------------------------------
+
+/** A job previewed from PREVIEW_BOOK: Cyan ink new, Magenta ink updated (when it exists). */
+async function previewed(user: TestUser = actors.alice, cid = COMPANY_A): Promise<string> {
+  const jobId = await parsedJob(user, cid);
+  expect((await call('runPreview', previewInput(jobId, cid), user.idToken)).status).toBe(200);
+  return jobId;
+}
+const jobInput = (jobId: string, cid = COMPANY_A) => ({
+  companyId: cid,
+  jobId,
+  requestId: crypto.randomUUID(),
+});
+
+/** The job once its chain of tasks has stopped moving it (Cloud Tasks runs them). */
+async function settled(jobId: string, cid = COMPANY_A): Promise<ImportJobDoc> {
+  for (let i = 0; i < 120; i += 1) {
+    const job = importJobDocSchema.parse(await adminRead(`companies/${cid}/importJobs/${jobId}`));
+    if (job.status !== 'committing') return job;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error('the commit never finished');
+}
+
+describe('commitImport over the wire, through Cloud Tasks (§7)', () => {
+  it('a manager commits: the new item, the update and their movements; the lock freed, one event', async () => {
+    const magenta = await magentaInk();
+    const jobId = await previewed();
+    const res = await call('commitImport', jobInput(jobId), actors.alice.idToken);
+    expect(res.body.result).toMatchObject({ jobId, status: 'committing' });
+
+    const job = await settled(jobId);
+    // Black ink's row was a Problem at the preview (its unit), so not everything was imported.
+    expect(job).toMatchObject({
+      status: 'completed_with_errors',
+      progress: { applied: 2, conflicts: 0, failed: 0 },
+    });
+    expect(await adminRead(`${A}/items/${magenta}`)).toMatchObject({ quantity: 5 });
+    let cyan: Record<string, unknown> | undefined;
+    await asAdmin(env, async (db) => {
+      const items = await getDocs(collection(db, `${A}/items`));
+      cyan = items.docs.map((d) => d.data()).find((item) => item['name'] === 'Cyan ink');
+    });
+    expect(cyan).toMatchObject({ sku: 'INK-CY', quantity: 4, createdBy: actors.alice.uid });
+    expect(await adminRead(`${A}/stockMovements/imp_${jobId}_2`)).toMatchObject({
+      source: { type: 'import', refId: jobId },
+      usage: { used: 0, received: 0 },
+    });
+    expect(await adminRead(`${A}/meta/importLock`)).toBeUndefined();
+    let events: string[] = [];
+    await asAdmin(env, async (db) => {
+      events = (await getDocs(collection(db, `${A}/events`))).docs.map(
+        (d) => d.data()['type'] as string,
+      );
+    });
+    expect(events).toEqual(['import.completed']);
+  });
+
+  it('a manager reads the results on the row documents; an employee reads no job at all', async () => {
+    const jobId = await previewed();
+    await call('commitImport', jobInput(jobId), actors.alice.idToken);
+    await settled(jobId);
+    const aliceDb = env
+      .authenticatedContext(actors.alice.uid, { email_verified: true })
+      .firestore();
+    const row = await getDoc(doc(aliceDb, `${A}/importJobs/${jobId}/rows/create_0001`));
+    expect(row.data()?.['committed']).toBe(true);
+    // No Magenta ink here: both rows are new, and both were applied.
+    expect(row.get('rows')).toEqual([
+      expect.objectContaining({ rowNo: 2, result: { status: 'applied' } }),
+      expect.objectContaining({ rowNo: 3, result: { status: 'applied' } }),
+    ]);
+    const bobDb = env.authenticatedContext(actors.bob.uid, { email_verified: true }).firestore();
+    await expect(getDoc(doc(bobDb, `${A}/importJobs/${jobId}/rows/create_0001`))).rejects.toThrow();
+  });
+});
+
+/** The standard battery (TEST_STRATEGY §5) for slice 5's callables. */
+describe.each(['commitImport', 'resumeImport'] as const)('%s: the battery', (name) => {
+  /** A valid input on `cid`: a previewed job, or for resume one paused mid-commit. */
+  const ready = async (cid = COMPANY_A) => {
+    const manager = cid === COMPANY_A ? actors.alice : actors.carol;
+    const jobId = await previewed(manager, cid);
+    if (name === 'resumeImport') {
+      await asAdmin(env, (db) =>
+        updateDoc(doc(db, `companies/${cid}/importJobs/${jobId}`), {
+          status: 'paused',
+          committedBy: manager.uid,
+          committedByName: 'A manager',
+          commitRequestId: crypto.randomUUID(),
+          commitRound: 0,
+          committedAt: Timestamp.now(),
+          progressAt: Timestamp.now(),
+          pausedAt: Timestamp.now(),
+          progress: {
+            nextDoc: 0,
+            docsTotal: 1,
+            references: 0,
+            applied: 0,
+            skipped: 0,
+            conflicts: 0,
+            failed: 0,
+            pausedReason: 'read_only',
+          },
+        }),
+      );
+    }
+    return { input: jobInput(jobId, cid), jobId };
+  };
+  const state = async (cid: string, jobId: string) =>
+    JSON.stringify(await adminRead(`companies/${cid}/importJobs/${jobId}`));
+
+  it('unauthenticated', async () => {
+    const { input } = await ready();
+    expect(codeOf(await call(name, input))).toBe('UNAUTHENTICATED');
+  });
+
+  it('not a member (Dave), a removed member (Eve), an employee (Bob): denied, nothing written', async () => {
+    const { input, jobId } = await ready();
+    const before = await state(COMPANY_A, jobId);
+    for (const user of [actors.dave, actors.eve, actors.bob]) {
+      expect(codeOf(await call(name, input, user.idToken))).toBe('PERMISSION_DENIED');
+    }
+    expect(await state(COMPANY_A, jobId)).toBe(before);
+  });
+
+  it('read-only, blocked and deactivated companies', async () => {
+    const { input, jobId } = await ready();
+    const before = await state(COMPANY_A, jobId);
+    await seedSubscription(env, COMPANY_A, {
+      status: 'trial_expired',
+      trialEndsAt: Timestamp.fromMillis(Date.now() - 1000),
+    });
+    expect(codeOf(await call(name, input, actors.alice.idToken))).toBe('ENTITLEMENT_READ_ONLY');
+    await seedSubscription(env, COMPANY_A, { status: 'suspended' });
+    expect(codeOf(await call(name, input, actors.alice.idToken))).toBe('ENTITLEMENT_BLOCKED');
+    await seedSubscription(env, COMPANY_A);
+    await asAdmin(env, (db) => updateDoc(doc(db, A), { status: 'deactivated' }));
+    expect(codeOf(await call(name, jobInput(jobId), actors.alice.idToken))).toBe(
+      'ENTITLEMENT_READ_ONLY',
+    );
+    expect(await state(COMPANY_A, jobId)).toBe(before);
+  });
+
+  it('invalid input: an unknown key, a missing one', async () => {
+    const { input } = await ready();
+    expect(codeOf(await call(name, { ...input, quantityMode: 'set' }, actors.alice.idToken))).toBe(
+      'INVALID_INPUT',
+    );
+    const missing: Record<string, unknown> = { ...input };
+    delete missing['requestId'];
+    expect(codeOf(await call(name, missing, actors.alice.idToken))).toBe('INVALID_INPUT');
+  });
+
+  it("a member of B in A is denied; A's manager with B's job finds nothing in A", async () => {
+    const { input } = await ready();
+    expect(codeOf(await call(name, input, actors.carol.idToken))).toBe('PERMISSION_DENIED');
+    const inB = await ready(COMPANY_B);
+    const bState = await state(COMPANY_B, inB.jobId);
+    const res = await call(name, { ...input, jobId: inB.jobId }, actors.alice.idToken);
+    expect(codeOf(res)).toBe('ENTRY_NOT_FOUND');
+    expect(await state(COMPANY_B, inB.jobId)).toBe(bState);
+  });
+
+  it('a second call: the state, nothing started twice', async () => {
+    const { input, jobId } = await ready();
+    expect((await call(name, input, actors.alice.idToken)).status).toBe(200);
+    const again = await call(name, jobInput(jobId), actors.alice.idToken);
+    if (name === 'commitImport') expect(again.status).toBe(200);
+    else expect(codeOf(again)).toBe('IMPORT_NOT_READY');
+    await settled(jobId);
+    let started = 0;
+    await asAdmin(env, async (db) => {
+      started = (await getDocs(collection(db, `${A}/auditLog`))).docs.filter(
+        (d) => d.data()['action'] === 'import.started',
+      ).length;
+    });
+    expect(started).toBe(name === 'commitImport' ? 1 : 0);
+  });
+
+  it('rate limited (commitImportPerHourPerUser, shared); fails closed without it', async () => {
+    const { input, jobId } = await ready();
+    const before = await state(COMPANY_A, jobId);
+    await seedConfig(env, {
+      config: { rateLimits: { ...TEST_RATE_LIMITS, commitImportPerHourPerUser: 1 } },
+    });
+    // This hour's one call is used up (one import at a time, so not by another job's commit).
+    const { windowMs } = RATE_LIMITS.commitImportPerHourPerUser;
+    const index = windowIndex(Date.now(), windowMs);
+    const subject = `u:${actors.alice.uid}`;
+    await asAdmin(env, (db) =>
+      setDoc(doc(db, `rateLimits/commitImportPerHourPerUser:${subject}:${String(index)}`), {
+        limit: 'commitImportPerHourPerUser',
+        subject,
+        windowStart: Timestamp.fromMillis(index * windowMs),
+        count: 1,
+        expiresAt: Timestamp.fromMillis((index + 1) * windowMs + 86_400_000),
+      }),
+    );
+    expect(codeOf(await call(name, input, actors.alice.idToken))).toBe('RATE_LIMITED');
+    const rest = Object.fromEntries(
+      Object.entries(TEST_RATE_LIMITS).filter(([limit]) => limit !== 'commitImportPerHourPerUser'),
+    );
+    await seedConfig(env, { config: { rateLimits: rest } });
+    expect(codeOf(await call(name, jobInput(jobId), actors.alice.idToken))).toBe('INTERNAL');
+    expect(await state(COMPANY_A, jobId)).toBe(before);
   });
 });

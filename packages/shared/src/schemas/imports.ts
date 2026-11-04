@@ -145,8 +145,11 @@ export const importSheetSummarySchema = z.strictObject({
 export type ImportSheetSummary = z.infer<typeof importSheetSummarySchema>;
 
 export const importProgressSchema = z.strictObject({
+  /** The next row document to commit, an index into `importCommitDocIds` (create, then update). */
   nextDoc: count,
   docsTotal: count,
+  /** New references created so far (they come first, in their own transactions, D-153). */
+  references: count.optional(),
   applied: count,
   skipped: count,
   conflicts: count,
@@ -259,6 +262,27 @@ export const importRowProblemSchema = z.strictObject({
   reason: z.string().max(40).optional(),
 });
 
+/**
+ * What the commit did with a row (slice 5, D-153): applied (with any note, such as a cost left
+ * unchanged), changed meanwhile (`conflict`), or not imported (`failed`), with the problem(s) the
+ * final report and the result screen show.
+ */
+export const IMPORT_ROW_RESULTS = ['applied', 'conflict', 'failed'] as const;
+export type ImportRowResultStatus = (typeof IMPORT_ROW_RESULTS)[number];
+export const importRowResultSchema = z.strictObject({
+  status: z.enum(IMPORT_ROW_RESULTS),
+  problems: z.array(importRowProblemSchema).max(5).optional(),
+  /** An applied row that left its item low or out: what `import.completed` lists (§8). */
+  left: z
+    .strictObject({
+      itemName: z.string().max(120),
+      quantity: z.number(),
+      minQuantity: z.number().nullable(),
+    })
+    .optional(),
+});
+export type ImportRowResult = z.infer<typeof importRowResultSchema>;
+
 /** One row of a row document: what the preview shows and what the commit writes. */
 export const importPreviewRowSchema = z.strictObject({
   rowNo: z.number().int().min(1),
@@ -283,6 +307,8 @@ export const importPreviewRowSchema = z.strictObject({
   changes: z.array(importChangeSchema).max(200),
   write: importWriteSchema.optional(),
   problems: z.array(importRowProblemSchema).max(100),
+  /** Set by the commit, in the same transaction as the row's writes (slice 5). */
+  result: importRowResultSchema.optional(),
 });
 export type ImportPreviewRow = z.infer<typeof importPreviewRowSchema>;
 
@@ -366,7 +392,18 @@ export const importJobDocSchema = z.strictObject({
   parsedAt: timestampSchema.optional(),
   previewAt: timestampSchema.optional(),
   committedBy: uidSchema.optional(),
+  /** The committer's name, for the movements and audit entries the tasks write (D-153). */
+  committedByName: z.string().max(80).optional(),
+  /** The commit's request: every movement and audit entry the commit writes carries it. */
+  commitRequestId: requestIdSchema.optional(),
+  /** 0 for the commit's chain of tasks, +1 per resume: a task of an older chain stops (D-153). */
+  commitRound: z.number().int().min(0).max(1_000).optional(),
   committedAt: timestampSchema.optional(),
+  /** The last time a task moved the commit on: a resume is offered after 15 minutes without. */
+  progressAt: timestampSchema.optional(),
+  pausedAt: timestampSchema.optional(),
+  resumedBy: uidSchema.optional(),
+  resumedAt: timestampSchema.optional(),
   completedAt: timestampSchema.optional(),
   cancelledBy: uidSchema.optional(),
   cancelledAt: timestampSchema.optional(),
@@ -489,6 +526,8 @@ export const importJobStateSchema = z.strictObject({
   jobId: importJobIdSchema,
   status: z.enum(IMPORT_JOB_STATUSES),
   errorCode: importFailureCodeSchema.optional(),
+  /** During and after a commit: what it has done so far (D-153). */
+  progress: importProgressSchema.optional(),
 });
 export type ImportJobState = z.infer<typeof importJobStateSchema>;
 
@@ -516,6 +555,43 @@ export const downloadImportReportResultSchema = z.strictObject({
   csv: z.string().max(IMPORT_REPORT_MAX_BYTES),
 });
 export type DownloadImportReportResult = z.infer<typeof downloadImportReportResultSchema>;
+
+// The commit (§7; slice 5, D-153) ---------------------------------------------------------------
+
+/** A task commits at most this many row documents (200 rows), one transaction each (§7). */
+export const IMPORT_CHUNK_DOCS = 4;
+/** New references are created first, at most this many per transaction (3 writes each). */
+export const IMPORT_REFERENCES_PER_TRANSACTION = 100;
+/** A commit with no progress for this long can be resumed: a lost task can't strand it (§7). */
+export const IMPORT_COMMIT_STALL_MS = 15 * 60 * 1000;
+
+/** The row documents a commit writes, in order: every New document, then every Updated one. */
+export function importCommitDocIds(docs: { new: number; updated: number }): string[] {
+  return [
+    ...Array.from({ length: docs.new }, (_, i) => importRowDocId('new', i)),
+    ...Array.from({ length: docs.updated }, (_, i) => importRowDocId('updated', i)),
+  ];
+}
+
+export const commitImportInputSchema = jobStepInputSchema;
+export type CommitImportInput = z.input<typeof commitImportInputSchema>;
+export const resumeImportInputSchema = jobStepInputSchema;
+export type ResumeImportInput = z.input<typeof resumeImportInputSchema>;
+
+/**
+ * What a chunk task carries: which company and job, and its place in the chain. Only Cloud Tasks
+ * can invoke the task function; it trusts nothing here beyond the IDs' shape, and reads who
+ * commits from the job.
+ */
+export const importChunkTaskSchema = z.strictObject({
+  companyId: companyIdSchema,
+  jobId: importJobIdSchema,
+  /** The task's place in the chain: its deterministic ID is `imp-{jobId}-{n}` (§7). */
+  n: z.number().int().min(0).max(100_000),
+  /** A resume's chain, so its IDs never collide with the stalled chain's. */
+  round: z.number().int().min(0).max(1_000),
+});
+export type ImportChunkTask = z.infer<typeof importChunkTaskSchema>;
 
 // Templates (§5.3) -------------------------------------------------------------------------------
 

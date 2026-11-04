@@ -213,6 +213,12 @@ export const FIXED_LABELS = Object.freeze([
   // Import preview and mappings (D-144).
   'not-previewed',
   'template-not-listed',
+  // Import commit (D-153).
+  'not-committed',
+  'row-not-applied',
+  'not-changed-meanwhile',
+  'history-missing',
+  'event-missing',
 ]);
 
 /** What a value outside the allowlist turns into. */
@@ -328,6 +334,11 @@ export const EXCEPTION_STEPS = Object.freeze([
   // Import preview and mappings (D-144).
   'preview',
   'templates',
+  // Import commit (D-153).
+  'commit',
+  'commit-items',
+  'commit-preview',
+  'commit-wait',
   'save-template',
   'list-templates',
   'delete-template',

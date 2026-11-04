@@ -248,6 +248,17 @@ const INPUTS: Record<string, () => unknown> = {
     requestId: crypto.randomUUID(),
     templateId: 'contractEntry0000001',
   }),
+  // D-153: the commit and its resume.
+  commitImport: () => ({
+    companyId: COMPANY_A,
+    jobId: 'contractEntry0000001',
+    requestId: crypto.randomUUID(),
+  }),
+  resumeImport: () => ({
+    companyId: COMPANY_A,
+    jobId: 'contractEntry0000001',
+    requestId: crypto.randomUUID(),
+  }),
 };
 
 /** How each mode is reached: the subscription, as billing or an operator would leave it. */

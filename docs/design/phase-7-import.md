@@ -311,7 +311,11 @@ stays off until the file fits (§17 Q8).
        - The plan limit is checked against usage. Over it → **Not imported**
          (`PLAN_LIMIT_EXCEEDED`).
        - The item is written as `createItem` writes it, with `version: 1`.
-       - New references are created with their guards, idempotently by a derived ID.
+       - New references are created with their guards, idempotently by a derived ID. **As built
+         (D-153):** they are created first, before any row, 100 per transaction (3 writes each), so a
+         row document's transaction never has to: 50 rows naming 3 new names each would pass the
+         500-write limit. A name someone took meanwhile is left alone and the rows use that entry;
+         a kind at 500 entries makes no more, and rows naming those are Not imported.
      - **The movement:** for each row whose quantity changes, including a new item's starting
        quantity:
        - ID `imp_{jobId}_{rowNo}`;
@@ -361,8 +365,12 @@ stays off until the file fits (§17 Q8).
   files are deleted.
 - **A paused job can be cancelled too:** what was imported stays, as with no undo, and the result
   says so.
-- **A running commit can't be cancelled.** It is short: 5,000 rows is about 2–4 minutes, to be
-  measured in slice 5.
+- **A running commit can be cancelled** (owner, 2026-11-03, D-153; this replaces "A running commit
+  can't be cancelled"). Cancel takes the job to `cancelled` and frees the lock; the task working on
+  it stops before its next row document (each document's transaction reads the job, so one that
+  races the cancel runs again and stops). What is already written stays, and the answer and the
+  `import.cancelled` audit entry say how far it got (`progress`: applied, changed meanwhile, not
+  imported).
 
 **No all-or-nothing** (D-009). The trade-off is covered by the preview, the conflict check,
 idempotency, the problem report and the result screen. These say exactly what was and wasn't
@@ -381,7 +389,9 @@ imported.
   rule). Fix a wrong quantity with Update.
 - **No `item.low_stock` events during an import** (FR-IMP-11). Instead, at the end, **one
   `import.completed` event** at `import_completed_{jobId}`, with payload
-  `{ jobId, created, updated, lowCount, outCount, items[≤ 20]: { itemId, itemName, quantity, minQuantity } }`.
+  `{ jobId, created, updated, lowCount, outCount }`, with `items[≤ 20]: { itemId, itemName, quantity, minQuantity }`
+  beside the payload (D-153: payloads hold scalars only, so the list is its own field, allowed only
+  on this type, as `audience` is on a confirm request).
   Items are counted when the import left them low or out. The Phase 9 dispatcher turns that event
   into the one summary (US-NOT-03).
 - **Until then,** the result screen shows the summary: "4 items are now low, 1 is out", linking to
@@ -687,7 +697,7 @@ client writes.
 | 2 | **The readers:** first, a report on yauzl, saxes and papaparse: for each, the exact version, licence, known advisories, install scripts and the number of transitive dependencies. Nothing is added before the owner's yes (§17 Q9). ZIP inspection, the xlsx reader (shared strings, number formats, cached values), the CSV reader, budgets. The hostile fixture suite. | 4 |
 | 3 | **Upload and parse (server):** schemas, the `import_source` intent, the Storage and Firestore rules (tests first), `createImportJob`, `startParse`, `cancelImport`, the lock, rate-limit keys and seed, the manifest, the callable battery. **Owner deploy:** rules → config → functions; the `importFiles/` lifecycle rule, merged with `staging/`'s (§10). | 3 |
 | 4 | **Preview (server):** `runPreview`, row documents, the problem report, `downloadImportReport`, templates. Integration tests. | 3 |
-| 5 | **Commit (server):** the Cloud Tasks queue, `importChunk`, conflicts, usage, the event, audit, pause and resume. Concurrency and kill/resume tests; the 5,000-row performance run. **Owner:** enable the Cloud Tasks API on `pilotbin-dev`; deploy functions. | 4 |
+| 5 | **Commit (server):** the Cloud Tasks queue, `importChunk`, conflicts, usage, the event, audit, pause and resume. Concurrency and kill/resume tests; the 5,000-row performance run. **Owner:** enable the Cloud Tasks API on `pilotbin-dev`; deploy functions. **Built (D-153), not deployed:** `commitImport`, `resumeImport`, `importChunk` (private), cancel during a commit (owner), the measured cost (DATABASE_SCHEMA §7.0); owner steps in CLOUD_DEV_RUNBOOK §62. | 4 |
 | 6 | **Screens:** Past imports, the steps, preview, confirm, progress, result, read-only states, Activity sentences, read budget. Component tests. | 5 |
 | 7 | **E2E journey 22,** screenshots, runbook section and cloud check, by-hand phone checks, DATABASE_SCHEMA §7 and the docs. | 2 |
 

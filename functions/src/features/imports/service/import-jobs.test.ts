@@ -512,9 +512,9 @@ describe('cancelImport (§7)', () => {
     expect(audit()).toHaveLength(1);
   });
 
-  it('a running commit or an ended job is IMPORT_NOT_READY', async () => {
+  it('an ended job is IMPORT_NOT_READY (a running commit can be cancelled since D-153)', async () => {
     const { jobId } = await newJob();
-    for (const status of ['committing', 'failed', 'completed']) {
+    for (const status of ['failed', 'completed', 'completed_with_errors', 'expired']) {
       store.docs.set(`${base}/importJobs/${jobId}`, { ...job(jobId), status });
       expect(await failure(cancelImport(alice, step(jobId), deps()))).toMatchObject({
         code: 'IMPORT_NOT_READY',

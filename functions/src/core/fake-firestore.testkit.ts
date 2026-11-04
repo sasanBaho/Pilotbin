@@ -20,6 +20,11 @@ export interface FakeStore {
   reads: string[][];
   beforeCommit?: ((attempt: number) => void) | undefined;
   autoId: number;
+  /**
+   * Documents read inside transactions, as Firestore bills them: one per document fetched, at least
+   * one per query (an empty result is one read), one per count of up to 1,000 matches.
+   */
+  billedReads?: number | undefined;
 }
 
 export function createFakeStore(): FakeStore {
@@ -178,14 +183,25 @@ export function fakeAdmin(store: FakeStore) {
         const buffered: Array<[string, string, Data | undefined]> = [];
         const tx = {
           get: (target: Ref | Query | Aggregate) => {
+            const bill = (n: number) => {
+              if (store.billedReads !== undefined) store.billedReads += n;
+            };
             if ('countOf' in target) {
               const { size } = runQuery(target.countOf);
+              bill(Math.max(1, Math.ceil(size / 1000)));
               return Promise.resolve({ data: () => ({ count: size }) });
             }
-            return Promise.resolve('filters' in target ? runQuery(target) : snapshot(target.path));
+            if ('filters' in target) {
+              const result = runQuery(target);
+              bill(Math.max(1, result.size));
+              return Promise.resolve(result);
+            }
+            bill(1);
+            return Promise.resolve(snapshot(target.path));
           },
           getAll: (...refs: Ref[]) => {
             store.reads.push(refs.map((r) => r.path));
+            if (store.billedReads !== undefined) store.billedReads += refs.length;
             return Promise.resolve(refs.map((r) => snapshot(r.path)));
           },
           create: (r: Ref, data: Data) => buffered.push(['create', r.path, data]),

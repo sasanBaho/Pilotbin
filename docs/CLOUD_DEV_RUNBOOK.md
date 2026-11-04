@@ -2880,3 +2880,107 @@ The web app only. **No functions, rules, index, config or data change.**
 ### 61.3 Then tell me
 
 What each step showed, and anything that looks off.
+
+## 62. Import, slice 5: the commit through Cloud Tasks (D-153)
+
+Server only (the screens are slice 6). **No rules, index or config change:** `commitImportPerHourPerUser` (5) was seeded in §55.3, and resume shares it. **New:** the Cloud Tasks API, the `importChunk` queue, and three functions (`commitImport`, `resumeImport`, `importChunk`): **52 functions** after the deploy (49 before).
+
+Do these in order. Each step ends with what it must print; if it prints anything else, stop and tell me.
+
+### 62.1 The Cloud Tasks API
+
+```bash
+gcloud services enable cloudtasks.googleapis.com --project pilotbin-dev
+gcloud services list --enabled --project pilotbin-dev --filter=name:cloudtasks --format='value(config.name)'
+```
+**Proof:** `cloudtasks.googleapis.com`.
+
+### 62.2 The rate limit is there
+
+```bash
+node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
+```
+**Proof:** both sides equal, with `commitImportPerHourPerUser: 5` on both. (Without it, `commitImport` and `resumeImport` refuse with `INTERNAL`: they fail closed.)
+
+### 62.3 Deploy every function
+
+All of them, not only the three new ones: the import job document gains fields (the commit's), and every import function reads it with the strict schema, so an older `runPreview` or `cancelImport` would refuse a committing job.
+
+```bash
+pnpm exec firebase deploy --only functions --project pilotbin-dev
+```
+**Proof:** `✔  Deploy complete!`. The deploy creates the `importChunk` queue.
+
+### 62.4 The new functions are there
+
+```bash
+pnpm exec firebase functions:list --project pilotbin-dev
+```
+**Proof:** 52 rows, among them `commitImport` and `resumeImport` (callable) and `importChunk` (task queue), all in `northamerica-northeast2`.
+
+### 62.5 Who may call them
+
+RELEASE_RUNBOOK §4's loop, with `--project pilotbin-dev` in both commands. **Proof:** exactly
+
+```
+PRIVATE: importchunk
+PRIVATE: integritycheck
+PRIVATE: sweeptrials
+```
+
+So `commitimport` and `resumeimport` allow `allUsers` (as every callable; App Check and the callable wrapper protect them), and `importchunk` does **not**. To see it directly:
+
+```bash
+for s in commitimport resumeimport importchunk; do
+  echo "$s: $(gcloud run services get-iam-policy $s --project pilotbin-dev --region northamerica-northeast2 \
+    --flatten=bindings --filter='bindings.role=roles/run.invoker' --format='value(bindings.members)')"
+done
+```
+**Proof:** `commitimport` and `resumeimport` list `allUsers`; `importchunk` lists only a service account, never `allUsers`.
+
+### 62.6 The queue and its settings
+
+```bash
+gcloud tasks queues list --location northamerica-northeast2 --project pilotbin-dev
+```
+**Proof:** one queue for `importChunk` (its name contains `importchunk`). Then `gcloud tasks queues describe <that name> --location northamerica-northeast2 --project pilotbin-dev` shows `maxConcurrentDispatches: 10`, `maxDispatchesPerSecond: 5.0` and `maxAttempts: 5` (minimum backoff 10 s, maximum 300 s).
+
+### 62.7 The functions' service account
+
+The functions run as the default compute service account, `<project number>-compute@developer.gserviceaccount.com` (585833052930 on dev), unless the console says otherwise (Cloud Run → `importchunk` → Security). It needs:
+- **Cloud Tasks Enqueuer** (`roles/cloudtasks.enqueuer`) on the project: `commitImport`, `resumeImport` and each task enqueue the next task.
+- **Service Account User** (`roles/iam.serviceAccountUser`) on itself: Cloud Tasks calls `importChunk` with an OIDC token for this account.
+- **Cloud Run Invoker** (`roles/run.invoker`) on `importchunk` only (§62.5 shows it), never `allUsers`.
+- Firestore and Storage access, as every function already has (Editor on dev, or Datastore User and Storage Object Admin).
+
+```bash
+SA=585833052930-compute@developer.gserviceaccount.com
+gcloud projects get-iam-policy pilotbin-dev --flatten=bindings \
+  --filter="bindings.members:serviceAccount:$SA" --format='value(bindings.role)'
+gcloud iam service-accounts get-iam-policy $SA --project pilotbin-dev \
+  --flatten=bindings --format='value(bindings.role)'
+```
+**Proof:** the first lists `roles/cloudtasks.enqueuer` (or `roles/editor`, which includes it); the second lists `roles/iam.serviceAccountUser` (or the project's `roles/editor` covers it). If either is missing, tell me before granting anything.
+
+### 62.8 The cloud check
+
+```bash
+pnpm --filter @pilotbin/functions build:operator
+node scripts/operator/dist/cloud-check-imports.mjs --project pilotbin-dev
+```
+(With `apps/web/.env.cloud.local` sourced and a registered App Check debug token, as §55; delete the token afterwards, D-149.) **Proof:** every line `PASS`, now ten: the eight from §55–§56, then `a manager commits a previewed file through Cloud Tasks: …`, then `cleanup: …`. The new check makes two items, previews a file that adds one and updates both, changes one item's stock after the preview, commits, and checks: the job `completed_with_errors` with 2 applied and 1 changed meanwhile; CC-A at 9, CC-B at 6 (5 + 1, never the file's 7), the new item at 4; the two import movements and two `item.imported` entries, none for CC-B; the `import.completed` event; the manager reading the results through the rules; the lock freed. Cleanup deletes it all.
+
+### 62.9 If the order is wrong
+
+- **Functions before the API (§62.1):** the deploy can't create `importChunk`'s queue and fails for it. A `commitImport` that runs meanwhile can't enqueue, so the job **pauses** (`retries`): nothing is written, and Resume works once the API is on and the functions are deployed.
+- **Without Cloud Tasks Enqueuer (§62.7):** the same pause; grant it, then Resume.
+- **Only the three new functions deployed (§62.3):** the older import functions refuse jobs with the new fields (`INTERNAL`); deploy all of them.
+- **`importchunk` public (§62.5 shows it missing from the PRIVATE lines):** stop and tell me; redeploy it from this commit (`--only functions:importChunk`), which has no `invoker`.
+
+### 62.10 Rolling back
+
+Let no commit be running (cancel it, §7 of the note: it stops before its next document and keeps what is written), then deploy the previous commit's functions. Jobs already committed keep their items, movements and audit entries; a job left `committing` or `paused` by the rollback stays that way until this slice is deployed again.
+
+### 62.11 Then tell me
+
+Each step's output, the cloud check's lines, and how long the check's commit took (the line's time).

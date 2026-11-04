@@ -35,6 +35,11 @@ export const EVENT_TYPES = [
   'request.cancelled',
   /** Reserved for Phase 9 (D-125): no job writes it in Phase 6; overdue is derived at read time. */
   'order.overdue',
+  /**
+   * One per finished import (D-133 §8, D-153), in place of per-item low-stock events: the counts
+   * in `payload`, the items it left low or out (at most 20) in `items`.
+   */
+  'import.completed',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
@@ -56,12 +61,27 @@ export const eventDocSchema = z
      * D-111. Not in `payload`: its values are single scalars.
      */
     audience: confirmAudienceSchema.optional(),
+    /** The items an import left low or out, at most 20 (only on `import.completed`, D-153). */
+    items: z
+      .array(
+        z.strictObject({
+          itemId: z.string().regex(/^[A-Za-z0-9]{20}$/),
+          itemName: z.string().max(120),
+          quantity: z.number(),
+          minQuantity: z.number().nullable(),
+        }),
+      )
+      .max(20)
+      .optional(),
     createdAt: timestampSchema,
     processing: z.enum(['pending', 'done', 'failed']),
     processedAt: timestampSchema.optional(),
   })
   .refine((e) => e.audience === undefined || e.type === 'stock.confirm_requested', {
     error: 'Only a confirm request event names an audience (D-111).',
+  })
+  .refine((e) => e.items === undefined || e.type === 'import.completed', {
+    error: 'Only an import.completed event lists items (D-153).',
   });
 export type EventDoc = z.infer<typeof eventDocSchema>;
 

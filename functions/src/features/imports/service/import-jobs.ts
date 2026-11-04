@@ -93,6 +93,7 @@ export const stateOf = (jobId: string, job: ImportJobDoc): ImportJobState => ({
   jobId,
   status: job.status,
   ...(job.errorCode === undefined ? {} : { errorCode: job.errorCode }),
+  ...(job.progress === undefined ? {} : { progress: job.progress }),
 });
 
 function parseJob(data: unknown): ImportJobDoc {
@@ -459,10 +460,12 @@ export async function removeFiles(
 }
 
 /**
- * Ends a job before its commit (§7 Cancel): any open job, or a paused one (what was imported
- * stays). The intent is used up, the lock freed if the job holds it, `import.cancelled` audited,
- * and the files deleted. Cancelling a cancelled job again returns its state; a running commit or an
- * ended job is IMPORT_NOT_READY.
+ * Cancels a job (§7 Cancel): any open job, a paused commit, or a running one (owner, D-153). A
+ * running commit stops before its next row document (each document's transaction reads the job);
+ * what is already written stays, and the state returned says how far it got (`progress`). The
+ * intent is used up, the lock freed if the job holds it, `import.cancelled` audited (with the
+ * counts when a commit had begun), and the files deleted. Cancelling a cancelled job again returns
+ * its state; an ended job is IMPORT_NOT_READY.
  */
 export async function cancelImport(
   context: CompanyContext,
@@ -476,7 +479,7 @@ export async function cancelImport(
     const intent = await readIntent(tx, context, jobId);
     const lock = await readLock(tx, context);
     if (job.status === 'cancelled') return stateOf(jobId, job);
-    if (!isImportOpen(job.status) && job.status !== 'paused') {
+    if (!isImportOpen(job.status) && job.status !== 'paused' && job.status !== 'committing') {
       throw new AppError('IMPORT_NOT_READY', `status_${job.status}`);
     }
     const now = Timestamp.fromDate(deps.clock.now());
@@ -495,10 +498,24 @@ export async function cancelImport(
       targetType: 'import',
       targetId: jobId,
       summary: 'Cancelled an import',
-      metadata: { jobId, fileKind: job.file.kind },
+      metadata: {
+        jobId,
+        fileKind: job.file.kind,
+        ...(job.progress === undefined
+          ? {}
+          : {
+              applied: job.progress.applied,
+              conflicts: job.progress.conflicts,
+              failed: job.progress.failed,
+            }),
+      },
       requestId: input.requestId,
     });
-    return { jobId, status: 'cancelled' } satisfies ImportJobState;
+    return {
+      jobId,
+      status: 'cancelled',
+      ...(job.progress === undefined ? {} : { progress: job.progress }),
+    } satisfies ImportJobState;
   });
   await removeFiles(context, jobId, deps, 'cancelled');
   return state;

@@ -15,7 +15,7 @@ import { resolve } from 'node:path';
 const ROOT = new URL('../', import.meta.url).pathname;
 const TEST_ALIAS = 'emulator-tests';
 
-/** Emulators that `emulators:exec --only auth,firestore,functions,storage` starts (with hub/logging). */
+/** Emulators the suites' `emulators:exec --only …` start (with hub/logging; tasks since D-153). */
 const REQUIRED_TEST_PORTS = [
   'auth.port',
   'firestore.port',

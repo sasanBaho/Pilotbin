@@ -229,14 +229,17 @@ for s in $(gcloud run services list --project pilotbin-prod --region northameric
 done
 ```
 
-**Proof:** exactly these two lines, in any order, and nothing else:
+**Proof:** exactly these three lines, in any order, and nothing else:
 
 ```
+PRIVATE: importchunk
 PRIVATE: integritycheck
 PRIVATE: sweeptrials
 ```
 
-Any other `PRIVATE:` service is a callable the app cannot reach (its calls fail as `unauthenticated` or `internal`): redeploy that function (`pnpm exec firebase deploy --only functions:<name> --project pilotbin-prod`) and run the loop again. If `integritycheck` or `sweeptrials` is missing from the output, it has been made public: stop and tell me before anything else.
+(`importchunk` since D-153: the import commit's Cloud Tasks function, which only its queue invokes. Before slice 5 is deployed, only the other two.)
+
+Any other `PRIVATE:` service is a callable the app cannot reach (its calls fail as `unauthenticated` or `internal`): redeploy that function (`pnpm exec firebase deploy --only functions:<name> --project pilotbin-prod`) and run the loop again. If `importchunk`, `integritycheck` or `sweeptrials` is missing from the output, it has been made public: stop and tell me before anything else.
 
 ---
 
