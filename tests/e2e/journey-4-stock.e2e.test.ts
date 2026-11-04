@@ -260,8 +260,8 @@ describe.each(Object.entries(VIEWPORTS))(
       await managerPage.reload();
       expect((await historyLines(managerPage)).slice(0, 3)).toEqual([
         ['Morgan Manager confirmed “Tiramisu”: 13 box', 'No change, 13 box'],
-        ['Morgan Manager added 3 box to “Tiramisu”', '+3 → 13 box'],
-        ['Bob Employee used 2 box of “Tiramisu”', '−2 → 10 box', 'Note: Spilled two'],
+        ['Morgan Manager added 3 box to “Tiramisu”', '10 → 13 box'],
+        ['Bob Employee used 2 box of “Tiramisu”', '12 → 10 box', 'Note: Spilled two'],
       ]);
       const all = await manualMovements(s);
       expect(all.filter((m) => m.note !== undefined)).toHaveLength(1);
@@ -342,11 +342,11 @@ describe.each(Object.entries(VIEWPORTS))(
       // At the top at once, from the result (no read), and read back after a reload.
       expect((await historyLines(page))[0]).toEqual([
         'Bob Employee used 1 box of “Tiramisu”',
-        '−1 → 11 box',
+        '12 → 11 box',
       ]);
       await page.reload();
       expect(await historyLines(page)).toEqual([
-        ['Bob Employee used 1 box of “Tiramisu”', '−1 → 11 box'],
+        ['Bob Employee used 1 box of “Tiramisu”', '12 → 11 box'],
         ['Morgan Manager added the item “Tiramisu”', 'Started at 12 box'],
       ]);
       expect(await axeViolations(page)).toEqual([]);
@@ -355,7 +355,7 @@ describe.each(Object.entries(VIEWPORTS))(
       await login(managerPage, s.managerEmail);
       await openItem(managerPage, s);
       expect(await historyLines(managerPage)).toEqual([
-        ['Bob Employee used 1 box of “Tiramisu”', '−1 → 11 box'],
+        ['Bob Employee used 1 box of “Tiramisu”', '12 → 11 box'],
         ['Morgan Manager updated the item “Tiramisu”: description'],
         ['Morgan Manager added the item “Tiramisu” (12 box)'],
       ]);
@@ -400,7 +400,7 @@ describe.each(Object.entries(VIEWPORTS))(
       expect(lines[0]?.[0]).toMatch(
         /^Morgan Manager corrected Bob Employee’s change from .+: used 2 box → used 1 box$/,
       );
-      expect(lines[0]?.[1]).toBe('+1 → 11 box');
+      expect(lines[0]?.[1]).toBe('10 → 11 box');
       expect(lines[0]?.[2]).toBe('Note: Bob used one, not two');
       expect(lines[1]?.[0]).toBe('Bob Employee used 2 box of “Tiramisu”');
       await historyList(page).getByRole('listitem').nth(1).getByText('Corrected').waitFor();

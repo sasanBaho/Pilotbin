@@ -280,7 +280,8 @@ describe('the note (D-086)', () => {
     const [first, second] = screen.getAllByRole('listitem');
     // The sentence, the stock line, then the note (D-100).
     const noteLine = first?.querySelectorAll('p')[2];
-    expect(first?.querySelectorAll('p')[1]?.textContent).toBe('−2 → 10 box');
+    // The stock line: the old and the new quantity (the 6b review); the change is the row's chip.
+    expect(first?.querySelectorAll('p')[1]?.textContent).toBe('12 → 10 box');
     expect(noteLine?.textContent).toBe(`Note: ${markup}`);
     expect(first?.querySelector('b, img')).toBeNull();
     expect(second?.textContent).not.toContain('Note:');
@@ -389,7 +390,7 @@ describe('Correct (D-091)', () => {
     fireEvent.click(correctButtons()[0] as HTMLElement);
     expect(dialog().getByRole('heading', { name: 'Correct a change' })).toBeTruthy();
     expect(dialog().getByText('used 2 box of “Tiramisu”')).toBeTruthy();
-    expect(dialog().getByText('−2 → 10 box')).toBeTruthy();
+    expect(dialog().getByText('12 → 10 box')).toBeTruthy();
     expect(dialog().getByLabelText<HTMLSelectElement>('Used or added').value).toBe('used');
     expect(dialog().getByLabelText<HTMLInputElement>('Amount').value).toBe('2');
     expect(dialog().getByText('That’s what was recorded: nothing to correct.')).toBeTruthy();

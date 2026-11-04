@@ -21,6 +21,26 @@ const movement = (extra: Partial<StockMovementDoc>): StockMovementDoc => ({
   ...extra,
 });
 
+describe('an import’s movement (D-159 §10): the numbers stay in the stock line', () => {
+  const imported = { source: { type: 'import' as const, refId: 'jobAAAAAAAAAAAAAAAA1' } };
+  it.each([
+    [
+      { ...imported, mode: 'set' as const, previousQuantity: 12, newQuantity: 20, delta: 8 },
+      'replaced the stock of “Tiramisu” by import',
+    ],
+    [
+      { ...imported, mode: 'delta' as const, previousQuantity: 12, newQuantity: 20, delta: 8 },
+      'added 8 box to “Tiramisu” by import',
+    ],
+    [
+      { ...imported, mode: 'set' as const, previousQuantity: 0, newQuantity: 0, delta: 0 },
+      'replaced the stock of “Tiramisu” by import',
+    ],
+  ])('%#', (extra, text) => {
+    expect(describeMovement(movement(extra))).toEqual({ actor: 'Bob Employee', text });
+  });
+});
+
 describe('describeMovement', () => {
   it.each([
     [{}, 'used 2 box of “Tiramisu”'],
@@ -120,12 +140,12 @@ describe('corrections (D-091)', () => {
   });
 });
 
-describe('stockLine (D-100)', () => {
+describe('stockLine (D-100, amended in the 6b review: the old and the new quantity)', () => {
   it.each([
-    [{}, '−2 → 10 box'],
-    [{ previousQuantity: 10, newQuantity: 15, delta: 5 }, '+5 → 15 box'],
-    [{ mode: 'set' as const, previousQuantity: 12, newQuantity: 11, delta: -1 }, '−1 → 11 box'],
-    [{ mode: 'set' as const, previousQuantity: 12, newQuantity: 15, delta: 3 }, '+3 → 15 box'],
+    [{}, '12 → 10 box'],
+    [{ previousQuantity: 10, newQuantity: 15, delta: 5 }, '10 → 15 box'],
+    [{ mode: 'set' as const, previousQuantity: 12, newQuantity: 11, delta: -1 }, '12 → 11 box'],
+    [{ mode: 'set' as const, previousQuantity: 12, newQuantity: 15, delta: 3 }, '12 → 15 box'],
     [
       { mode: 'set' as const, previousQuantity: 12, newQuantity: 12, delta: 0 },
       'No change, 12 box',
@@ -140,7 +160,7 @@ describe('stockLine (D-100)', () => {
       },
       'Started at 10 box',
     ],
-    [{ previousQuantity: 1.5, newQuantity: 1.25, delta: -0.25, unit: 'kg' }, '−0.25 → 1.25 kg'],
+    [{ previousQuantity: 1.5, newQuantity: 1.25, delta: -0.25, unit: 'kg' }, '1.5 → 1.25 kg'],
     [
       {
         source: { type: 'correction' as const, refId: 'mv_orig' },
@@ -150,14 +170,22 @@ describe('stockLine (D-100)', () => {
         newQuantity: 9,
         delta: 2,
       },
-      '+2 → 9 box',
+      '7 → 9 box',
+    ],
+    // An import that replaced 4 with 2 (the owner's 6b review: the old quantity, not the change).
+    [
+      {
+        source: { type: 'import' as const, refId: 'jobAAAAAAAAAAAAAAAA1' },
+        mode: 'set' as const,
+        previousQuantity: 4,
+        newQuantity: 2,
+        delta: -2,
+        unit: 'each',
+      },
+      '4 → 2 each',
     ],
   ])('%j → %s', (extra, line) => {
     expect(stockLine(movement(extra))).toBe(line);
-  });
-
-  it('the minus is a real minus sign (U+2212), not a hyphen', () => {
-    expect(stockLine(movement({})).codePointAt(0)).toBe(0x2212);
   });
 });
 

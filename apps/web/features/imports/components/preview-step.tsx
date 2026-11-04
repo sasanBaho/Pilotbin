@@ -15,6 +15,7 @@ import { FormAlert } from '../../../components/ui/form-alert';
 import { newRequestId } from '../../../lib/ids';
 import { runPreview } from '../api/imports-client';
 import { saveProblemReport } from '../download-report';
+import { decimalAnsweredFor } from '../import-draft';
 import { importMessage } from '../import-messages';
 import { IMPORT_TEXT, importBlocker, OUTCOME_ORDER } from '../import-text';
 import { PreviewRows } from './preview-rows';
@@ -25,8 +26,10 @@ const NAMES_SHOWN = 10;
 
 /**
  * The Preview step (D-159 §5.5): the counts as tabs (one row document per page), the names that
- * will be added, the problem report, and Change options. What would keep Import off (nothing to
- * import, over the plan, over a day old) is said here; Import and its confirm sheet are slice 6b.
+ * will be added, the problem report, and Change options. Import… opens the confirm sheet; it is
+ * off, with why under it, when there is nothing to import, the file is over the plan's room, the
+ * preview is over a day old (Run it again), the decimal question wasn't answered in this visit, or
+ * the company can't write.
  */
 export function PreviewStep({
   companyId,
@@ -39,6 +42,7 @@ export function PreviewStep({
   readOnlyNotice,
   onEdit,
   onCancel,
+  onImport,
 }: {
   companyId: CompanyId;
   jobId: string;
@@ -50,6 +54,7 @@ export function PreviewStep({
   readOnlyNotice: string;
   onEdit: () => void;
   onCancel: () => void;
+  onImport: () => void;
 }) {
   const summary = job.summary;
   const config = job.config;
@@ -61,7 +66,11 @@ export function PreviewStep({
   const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
   if (summary === undefined || config === undefined) return null;
 
-  const blocker = importBlocker(summary, job.previewAt?.toMillis() ?? 0, nowMs);
+  const decimalsOpen =
+    summary.decimalAsk !== undefined && !decimalAnsweredFor(jobId, config.decimalSeparator);
+  const blocker =
+    importBlocker(summary, job.previewAt?.toMillis() ?? 0, nowMs) ??
+    (decimalsOpen ? IMPORT_TEXT.confirm.decimals : null);
   const expired = blocker === P.expired;
   const act = (kind: 'report' | 'rerun', work: () => Promise<unknown>, done?: string) => {
     setBusy(kind);
@@ -96,7 +105,7 @@ export function PreviewStep({
           </p>
         );
       })}
-      {summary.decimalAsk === undefined ? null : (
+      {!decimalsOpen || summary.decimalAsk === undefined ? null : (
         <FormAlert tone="info">{IMPORT_TEXT.options.decimalQuestion(summary.decimalAsk)}</FormAlert>
       )}
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
@@ -142,8 +151,20 @@ export function PreviewStep({
           </div>
         </section>
         <aside className="flex flex-col gap-3">
-          {blocker === null ? null : <FormAlert tone="info">{blocker}</FormAlert>}
+          {blocker === null ? null : (
+            <p id={`${id}-blocker`} className="text-sm font-semibold text-fg-muted">
+              {blocker}
+            </p>
+          )}
           {notice === null ? null : <FormAlert tone={notice.tone}>{notice.text}</FormAlert>}
+          <Button
+            variant="attention"
+            disabled={blocker !== null || !canWrite}
+            aria-describedby={blocker === null ? undefined : `${id}-blocker`}
+            onClick={onImport}
+          >
+            {IMPORT_TEXT.confirm.open}
+          </Button>
           {summary.problem > 0 ? (
             <Button
               variant="secondary"
@@ -170,7 +191,6 @@ export function PreviewStep({
           <Button variant="secondary" disabled={!canWrite} onClick={onEdit}>
             {P.changeOptions}
           </Button>
-          <p className="text-sm text-fg-muted">{P.nextSlice}</p>
         </aside>
       </div>
     </StepFrame>

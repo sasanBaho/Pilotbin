@@ -21,6 +21,8 @@ export interface Described {
   text: string;
   /** For a standalone summary: who did it, shown after the text. */
   by?: string;
+  /** An import's own entries (D-159 §10): the import the row links to ("View import"). */
+  importJobId?: string;
 }
 
 export interface DescribeContext {
@@ -96,7 +98,9 @@ const REFERENCE_FIELD_LABELS: Record<string, string> = {
 function describeReference(kind: string, verb: string, m: AuditEntryDoc['metadata']): string {
   const name = str(m['name']);
   const the = name === undefined ? `a ${kind}` : `the ${kind} “${name}”`;
-  if (verb === 'created') return `added ${the}`;
+  // An import makes its new names first (D-153): the entry carries its job. "by import", as for
+  // items (the 6b review).
+  if (verb === 'created') return `added ${the}${str(m['jobId']) === undefined ? '' : ' by import'}`;
   if (verb === 'archived') return `archived ${the}`;
   if (verb === 'restored') return `restored ${the}`;
   const fields = (str(m['changedFields']) ?? '').split(',');
@@ -320,6 +324,153 @@ function describeRestock(action: string, m: AuditEntryDoc['metadata']): string |
 
 const CUSTOM_FIELD_ACTION = /^custom_field\.(created|updated|archived|restored)$/;
 
+/** The fields `item.imported` names (D-153: names only, never values). */
+const IMPORTED_FIELD_LABELS: Record<string, string> = {
+  name: 'name',
+  sku: 'SKU',
+  description: 'description',
+  orderLink: 'order link',
+  minQuantity: 'minimum',
+  categoryId: 'category',
+  supplierId: 'supplier',
+  locationId: 'location',
+  custom: 'custom fields',
+  unitCost: 'unit cost',
+};
+
+/** "45 new items", "1 update": a count with its noun, or nothing at 0. */
+const counted = (value: unknown, one: string, many: string) => {
+  const n = num(value);
+  return n === undefined || n === 0 ? undefined : `${String(n)} ${n === 1 ? one : many}`;
+};
+const rowsOf = (value: number) => `${String(value)} ${value === 1 ? 'row' : 'rows'}`;
+
+const IMPORT_MODE_WORDS: Record<string, string> = {
+  set: 'quantities replaced',
+  add: 'quantities added to',
+  ignore: 'quantities unchanged',
+};
+const PAUSED_WORDS: Record<string, string> = {
+  read_only: ": the company can't make changes",
+  committer: ': the person importing is no longer a manager',
+  retries: ' after repeated errors',
+};
+
+/**
+ * Imports (D-159 §10), from counts, the mode, the pause reason and field names only: the file's
+ * name and every value stay out of the log. A pause is the commit's own doing, so it stands alone
+ * with who it ran as after it.
+ */
+function describeImport(
+  action: string,
+  m: AuditEntryDoc['metadata'],
+  actor: string,
+): Described | undefined {
+  const applied = num(m['applied']) ?? 0;
+  switch (action) {
+    case 'import.started': {
+      const what = list(
+        [
+          counted(m['create'], 'new item', 'new items'),
+          counted(m['update'], 'update', 'updates'),
+        ].filter((part): part is string => part !== undefined),
+      );
+      const mode = IMPORT_MODE_WORDS[str(m['quantityMode']) ?? ''];
+      const parts = [what === '' ? undefined : what, mode].filter(
+        (p): p is string => p !== undefined,
+      );
+      return {
+        actor,
+        text: parts.length === 0 ? 'started an import' : `started an import: ${parts.join(', ')}`,
+      };
+    }
+    case 'import.completed': {
+      const created = counted(m['created'], 'new item', 'new items');
+      const updated = counted(m['updated'], 'updated', 'updated');
+      const done = [created, updated].filter((p): p is string => p !== undefined).join(' and ');
+      const extras = [
+        counted(m['changedMeanwhile'], 'changed meanwhile', 'changed meanwhile'),
+        counted(m['notImported'], 'not imported', 'not imported'),
+      ].filter((p): p is string => p !== undefined);
+      const all = [done === '' ? undefined : done, ...extras].filter(
+        (p): p is string => p !== undefined,
+      );
+      return {
+        actor,
+        text: all.length === 0 ? 'finished an import' : `finished an import: ${all.join(', ')}`,
+      };
+    }
+    case 'import.paused': {
+      const why = PAUSED_WORDS[str(m['reason']) ?? ''] ?? '';
+      const sofar = applied > 0 ? ` (${rowsOf(applied)} imported so far)` : '';
+      return { text: `An import paused${why}${sofar}`, by: actor };
+    }
+    case 'import.resumed':
+      return {
+        actor,
+        text:
+          applied > 0
+            ? `resumed an import (${rowsOf(applied)} already imported)`
+            : 'resumed an import',
+      };
+    case 'import.cancelled': {
+      const done = applied + (num(m['conflicts']) ?? 0) + (num(m['failed']) ?? 0);
+      return {
+        actor,
+        text:
+          m['applied'] === undefined
+            ? 'cancelled an import'
+            : `stopped an import after ${rowsOf(done)} (what was imported stays)`,
+      };
+    }
+    case 'import.report_downloaded': {
+      const rows = num(m['rows']);
+      return {
+        actor,
+        text:
+          rows === undefined || rows === 0
+            ? "downloaded an import's problem report"
+            : `downloaded an import's problem report (${rowsOf(rows)})`,
+      };
+    }
+    case 'import.template_saved':
+      return {
+        actor,
+        text: m['created'] === false ? 'updated an import mapping' : 'saved an import mapping',
+      };
+    case 'import.template_deleted':
+      return { actor, text: 'deleted an import mapping' };
+    case 'item.imported': {
+      const name = str(m['name']);
+      const the = name === undefined ? 'an item' : `the item “${name}”`;
+      if (m['created'] === true) return { actor, text: `added ${the} by import` };
+      const fields = (str(m['fields']) ?? '')
+        .split(',')
+        .map((field) => IMPORTED_FIELD_LABELS[field])
+        .filter((label): label is string => label !== undefined);
+      // "updated the supplier and quantity of “Primer 1 L” by import" (the 6b review): the
+      // fields, then the quantity when it changed (History says how).
+      if (m['quantity'] === 'set' || m['quantity'] === 'added') fields.push('quantity');
+      const of = name === undefined ? 'an item' : `“${name}”`;
+      const text =
+        fields.length === 0
+          ? `updated ${of} by import`
+          : `updated the ${list(fields)} of ${of} by import`;
+      return { actor, text };
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** An import entry's job, when well formed: the row links to it. */
+const importJobOf = (entry: AuditEntryDoc) => {
+  const id = str(entry.metadata['jobId']);
+  return entry.action.startsWith('import.') && id !== undefined && /^[A-Za-z0-9]{20}$/.test(id)
+    ? id
+    : undefined;
+};
+
 function actorOf(entry: AuditEntryDoc): string {
   if (entry.actorType !== 'user') return PILOTBIN;
   return entry.actorName ?? 'Someone';
@@ -344,6 +495,12 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
 
   const restock = describeRestock(entry.action, m);
   if (restock !== undefined) return { actor, text: restock };
+
+  const imported = describeImport(entry.action, m, actor);
+  if (imported !== undefined) {
+    const jobId = importJobOf(entry);
+    return jobId === undefined ? imported : { ...imported, importJobId: jobId };
+  }
 
   const customField = CUSTOM_FIELD_ACTION.exec(entry.action);
   if (customField !== null) {

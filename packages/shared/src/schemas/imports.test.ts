@@ -17,6 +17,7 @@ import {
   IMPORT_CONTENT_TYPES,
   importConfigSchema,
   importJobDocSchema,
+  importJobResultSchema,
   importJobRowsDocSchema,
   importRowDocId,
   importTemplateDocSchema,
@@ -294,6 +295,42 @@ describe('the commit (slice 5, D-153)', () => {
         progress: committing.progress,
       }).success,
     ).toBe(true);
+  });
+
+  it('the end writes the result on the job: counts, 20 items left low or out, 20 rows not applied (D-159 §9)', () => {
+    const job = validDocs['companies/{cid}/importJobs/{jobId}'];
+    const item = { itemId: 'itemAAAAAAAAAAAAAAA1', itemName: 'Ink', quantity: 0, minQuantity: 2 };
+    const row = {
+      rowNo: 12,
+      label: 'Masking tape',
+      status: 'conflict' as const,
+      problem: { code: 'ROW_CHANGED' as const },
+    };
+    const result = {
+      created: 45,
+      updated: 118,
+      changedMeanwhile: 2,
+      notImported: 14,
+      lowCount: 4,
+      outCount: 1,
+      items: [item],
+      notApplied: [row],
+    };
+    const done = { ...job, status: 'completed_with_errors', result };
+    expect(importJobDocSchema.safeParse(done).success).toBe(true);
+    expect(importJobResultSchema.safeParse({ ...result, reportRows: 16 }).success).toBe(true);
+    expect(
+      importJobResultSchema.safeParse({ ...result, items: Array(21).fill(item) }).success,
+    ).toBe(false);
+    expect(
+      importJobResultSchema.safeParse({ ...result, notApplied: Array(21).fill(row) }).success,
+    ).toBe(false);
+    // Applied rows are never listed; unknown keys are refused.
+    expect(
+      importJobResultSchema.safeParse({ ...result, notApplied: [{ ...row, status: 'applied' }] })
+        .success,
+    ).toBe(false);
+    expect(importJobResultSchema.safeParse({ ...result, extra: 1 }).success).toBe(false);
   });
 
   it('one import.completed event, with at most 20 low or out items; no other event lists items', () => {

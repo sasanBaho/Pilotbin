@@ -492,6 +492,50 @@ describe('runPreview (§6)', () => {
     ).toBe('ENTRY_NOT_FOUND');
   });
 
+  it('a clean preview whose commit left a final report: the report downloads (D-159 §9)', async () => {
+    const jobId = await jobWith([['Cyan ink', 'INK-CY', 4, 'box', null, null, null]]);
+    await preview(jobId);
+    // The commit's last task wrote the final report (a row Changed meanwhile); the preview had no
+    // problems, which used to refuse the download (ENTRY_NOT_FOUND).
+    const csv = '\uFEFFRow,Name,Problem\r\n2,Cyan ink,Changed meanwhile.\r\n';
+    files.set(importProblemsPath(CID, jobId), Buffer.from(csv, 'utf8'));
+    const jobPath = `${base}/importJobs/${jobId}`;
+    store.docs.set(jobPath, { ...store.docs.get(jobPath), status: 'completed_with_errors' });
+    const download = await downloadImportReport(
+      alice,
+      { companyId: CID, jobId, requestId: nextReq() },
+      deps(),
+    );
+    expect(download.csv).toBe(csv);
+  });
+
+  it('after a commit, the audit counts the final report’s rows (result.reportRows)', async () => {
+    const jobId = await jobWith([['Cyan ink', 'INK-CY', 4, 'box', null, null, null]]);
+    await preview(jobId);
+    files.set(importProblemsPath(CID, jobId), Buffer.from('\uFEFFRow,Problem\r\n2,x\r\n3,y\r\n'));
+    const jobPath = `${base}/importJobs/${jobId}`;
+    store.docs.set(jobPath, {
+      ...store.docs.get(jobPath),
+      status: 'completed_with_errors',
+      result: {
+        created: 0,
+        updated: 0,
+        changedMeanwhile: 2,
+        notImported: 0,
+        lowCount: 0,
+        outCount: 0,
+        items: [],
+        notApplied: [],
+        reportRows: 2,
+      },
+    });
+    await downloadImportReport(alice, { companyId: CID, jobId, requestId: nextReq() }, deps());
+    const entry = [...store.docs.entries()].find(
+      ([p, d]) => p.startsWith(`${base}/auditLog/`) && d['action'] === 'import.report_downloaded',
+    );
+    expect(entry?.[1]['metadata']).toEqual({ jobId, rows: 2 });
+  });
+
   it('the report stops at 2 MB and says how many rows it left out', async () => {
     const long = 'x'.repeat(2000);
     const rows: CellSpec[][] = Array.from({ length: 1500 }, (_, i) => [

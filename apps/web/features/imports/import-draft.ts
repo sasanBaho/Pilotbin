@@ -211,3 +211,30 @@ export function saveDraft(jobId: string, draft: ImportDraft): void {
     // Storage blocked: a reload starts from the suggestions again.
   }
 }
+
+const answered = new Map<string, DecimalSeparator>();
+const answerKey = (jobId: string) => `pilotbin.importDecimal.${jobId}`;
+
+/**
+ * The decimal question's answer a preview ran with (D-159 §5.5). The server's `decimalAsk` stays
+ * set whatever the answer, so Import asks for one given in this visit: kept per job in
+ * sessionStorage, and in memory when storage is blocked.
+ */
+export function rememberDecimalAnswer(jobId: string, separator: DecimalSeparator): void {
+  answered.set(jobId, separator);
+  try {
+    sessionStorage.setItem(answerKey(jobId), separator);
+  } catch {
+    // Storage blocked: this visit still remembers it.
+  }
+}
+
+/** Whether the preview's separator was the manager's answer in this visit. */
+export function decimalAnsweredFor(jobId: string, separator: DecimalSeparator): boolean {
+  if (answered.get(jobId) === separator) return true;
+  try {
+    return sessionStorage.getItem(answerKey(jobId)) === separator;
+  } catch {
+    return false;
+  }
+}

@@ -73,19 +73,22 @@ export function describeMovement(
   if (m.source.type === 'delivery') {
     return { actor, text: `received a delivery of ${amount(m.delta)} of ${item}` };
   }
-  // Imports have no writer yet (Phase 7).
-  return { actor, text: `changed the stock of ${item}` };
+  // What is left is an import (D-153, D-159 §10): "Replace" or "Add" as the manager chose, and
+  // never correctable.
+  return m.mode === 'delta'
+    ? { actor, text: `added ${amount(m.delta)} to ${item} by import` }
+    : { actor, text: `replaced the stock of ${item} by import` };
 }
 
 /**
- * The stock line under a stock row (D-100): the change and where it left the stock, with a real
- * minus sign: "−3 → 12 box", "+5 → 17 box"; "No change, 15 box" for a confirmation; "Started at
- * 12 box" for the starting quantity. (Every Update is sent as a count, D-087, so the mode says
+ * The stock line under a stock row (D-100; the owner's 6b review: the old quantity, not the
+ * change): "15 → 12 box", "12 → 17 box". The change is the row's chip (`changeChip`, as on
+ * Home). "No change, 15 box" for a confirmation; "Started at 12 box" for the starting quantity. (Every Update is sent as a count, D-087, so the mode says
  * nothing about whether someone counted: it isn't shown.)
  */
 export function stockLine(m: StockMovementDoc): string {
   const unit = m.unit;
   if (m.source.type === 'initial') return `Started at ${qty(m.newQuantity)} ${unit}`;
   if (m.delta === 0) return `No change, ${qty(m.newQuantity)} ${unit}`;
-  return `${m.delta < 0 ? '−' : '+'}${qty(Math.abs(m.delta))} → ${qty(m.newQuantity)} ${unit}`;
+  return `${qty(m.previousQuantity)} → ${qty(m.newQuantity)} ${unit}`;
 }

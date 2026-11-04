@@ -266,8 +266,8 @@ describe.each(Object.entries(VIEWPORTS))('journey 9 (History, D-100) at %s', (na
       const days = await headings(page);
       expect(days.slice(0, 2)).toEqual(['Today', 'Yesterday']);
       expect(days).toHaveLength(3);
-      await history(page).getByText('−3 → 17 box').waitFor();
-      await history(page).getByText('−1 → 21 box').waitFor();
+      await history(page).getByText('20 → 17 box').waitFor();
+      await history(page).getByText('22 → 21 box').waitFor();
       await history(page).getByText(LONG_NOTE, { exact: false }).waitFor();
       const [scrollWidth, clientWidth] = await pageWidths(page);
       expect(scrollWidth).toBe(clientWidth);
@@ -279,7 +279,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 9 (History, D-100) at %s', (na
       await chip(page, 'Corrections').click();
       await settle(page, 1);
       expect(await chip(page, 'Corrections').getAttribute('aria-pressed')).toBe('true');
-      await history(page).getByText('+1 → 22 box').waitFor();
+      await history(page).getByText('21 → 22 box').waitFor();
       await reviewShot(page, `history-${name}-corrections`);
       await chip(page, 'Edits').click();
       await settle(page, 2); // the creation and the description edit

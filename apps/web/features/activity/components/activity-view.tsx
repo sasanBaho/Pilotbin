@@ -323,6 +323,19 @@ function Activity({ companyId, tabs }: { companyId: CompanyId; tabs: ReactNode }
   );
 }
 
+/** "View import" on an import's entries (D-159 §10): Activity and the import are managers-only. */
+function ImportLink({ jobId }: { jobId: string }) {
+  const { companyId } = useActiveCompany();
+  return (
+    <Link
+      href={companyHref(companyId, 'importJob', { job: jobId })}
+      className="font-semibold whitespace-nowrap text-link underline underline-offset-2"
+    >
+      View import
+    </Link>
+  );
+}
+
 /**
  * One entry (D-155): the person's initials, the sentence, the time (the day is the heading
  * above), and a tag for the kind of change. Entries by Pilotbin or with no person get a neutral
@@ -361,6 +374,12 @@ function ActivityRow({
         {described.text}
         {described.by === undefined ? null : (
           <span className="text-fg-muted"> · by {described.by}</span>
+        )}
+        {described.importJobId === undefined ? null : (
+          <>
+            {' '}
+            <ImportLink jobId={described.importJobId} />
+          </>
         )}
       </p>
       {/* It repeats the sentence, so it is hidden from assistive tech. */}

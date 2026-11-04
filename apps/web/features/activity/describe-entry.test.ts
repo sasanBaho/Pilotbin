@@ -717,3 +717,143 @@ describe('Restock entries (D-125, D-128), in Restock’s words', () => {
     }
   });
 });
+
+describe('imports (D-159 §10): counts and field names only, never the file name or a value', () => {
+  const JOB = 'jobAAAAAAAAAAAAAAAA1';
+  const imp = (action: string, metadata: AuditEntryDoc['metadata']) =>
+    entry(action, { jobId: JOB, ...metadata }, { targetType: 'import', targetId: JOB });
+
+  it.each([
+    [
+      imp('import.started', {
+        fileKind: 'xlsx',
+        rows: 500,
+        create: 45,
+        update: 120,
+        quantityMode: 'set',
+      }),
+      'Alice Manager | started an import: 45 new items and 120 updates, quantities replaced',
+    ],
+    [
+      imp('import.started', { create: 1, update: 0, quantityMode: 'add' }),
+      'Alice Manager | started an import: 1 new item, quantities added to',
+    ],
+    [
+      imp('import.started', { create: 0, update: 3, quantityMode: 'ignore' }),
+      'Alice Manager | started an import: 3 updates, quantities unchanged',
+    ],
+    [
+      imp('import.completed', { created: 45, updated: 118, changedMeanwhile: 2, notImported: 14 }),
+      'Alice Manager | finished an import: 45 new items and 118 updated, 2 changed meanwhile, 14 not imported',
+    ],
+    [
+      imp('import.completed', { created: 1, updated: 0, changedMeanwhile: 0, notImported: 0 }),
+      'Alice Manager | finished an import: 1 new item',
+    ],
+    [
+      imp('import.paused', { reason: 'read_only', applied: 600, conflicts: 0, failed: 0 }),
+      "An import paused: the company can't make changes (600 rows imported so far) | Alice Manager",
+    ],
+    [
+      imp('import.paused', { reason: 'committer', applied: 1, conflicts: 0, failed: 0 }),
+      'An import paused: the person importing is no longer a manager (1 row imported so far) | Alice Manager',
+    ],
+    [
+      imp('import.paused', { reason: 'retries', applied: 0 }),
+      'An import paused after repeated errors | Alice Manager',
+    ],
+    [
+      imp('import.resumed', { reason: 'committer', applied: 600, conflicts: 2, failed: 0 }),
+      'Alice Manager | resumed an import (600 rows already imported)',
+    ],
+    [imp('import.cancelled', { fileKind: 'csv' }), 'Alice Manager | cancelled an import'],
+    [
+      imp('import.cancelled', { applied: 590, conflicts: 8, failed: 2 }),
+      'Alice Manager | stopped an import after 600 rows (what was imported stays)',
+    ],
+    [
+      imp('import.report_downloaded', { rows: 12 }),
+      "Alice Manager | downloaded an import's problem report (12 rows)",
+    ],
+    [
+      entry('import.template_saved', {
+        templateId: 'tplAAAAAAAAAAAAAAAA1',
+        created: true,
+        columns: 4,
+      }),
+      'Alice Manager | saved an import mapping',
+    ],
+    [
+      entry('import.template_saved', { templateId: 'tplAAAAAAAAAAAAAAAA1', created: false }),
+      'Alice Manager | updated an import mapping',
+    ],
+    [
+      entry('import.template_deleted', { templateId: 'tplAAAAAAAAAAAAAAAA1' }),
+      'Alice Manager | deleted an import mapping',
+    ],
+    [
+      entry('item.imported', { name: 'Primer 1 L', jobId: JOB, created: true }),
+      'Alice Manager | added the item “Primer 1 L” by import',
+    ],
+    [
+      entry('item.imported', {
+        name: 'Primer 1 L',
+        jobId: JOB,
+        fields: 'sku,supplierId,unitCost',
+        quantity: 'set',
+      }),
+      'Alice Manager | updated the SKU, supplier, unit cost and quantity of “Primer 1 L” by import',
+    ],
+    [
+      entry('item.imported', { name: 'Primer 1 L', jobId: JOB, quantity: 'added' }),
+      'Alice Manager | updated the quantity of “Primer 1 L” by import',
+    ],
+    // The owner's example (6b review): one field and the quantity.
+    [
+      entry('item.imported', {
+        name: 'Primer 1 L',
+        jobId: JOB,
+        fields: 'supplierId',
+        quantity: 'set',
+      }),
+      'Alice Manager | updated the supplier and quantity of “Primer 1 L” by import',
+    ],
+    [
+      entry('item.imported', { name: 'Primer 1 L', jobId: JOB }),
+      'Alice Manager | updated “Primer 1 L” by import',
+    ],
+    [
+      entry('supplier.created', { name: 'Acme', jobId: JOB }),
+      'Alice Manager | added the supplier “Acme” by import',
+    ],
+    [
+      entry('category.created', { name: 'Paint', jobId: JOB }),
+      'Alice Manager | added the category “Paint” by import',
+    ],
+    [
+      entry('location.created', { name: 'Van', jobId: JOB }),
+      'Alice Manager | added the location “Van” by import',
+    ],
+    // Made by hand: no "by import".
+    [entry('location.created', { name: 'Van' }), 'Alice Manager | added the location “Van”'],
+  ])('%#', (e, sentence) => {
+    expect(say(e)).toBe(sentence);
+  });
+
+  it('import entries name their import, for “View import”; others don’t', () => {
+    expect(describeEntry(imp('import.completed', { created: 1 }), context).importJobId).toBe(JOB);
+    expect(
+      describeEntry(entry('item.imported', { name: 'Ink', jobId: JOB }), context).importJobId,
+    ).toBeUndefined();
+    // A malformed ID is never linked.
+    expect(
+      describeEntry(imp('import.started', { jobId: '../x' }), context).importJobId,
+    ).toBeUndefined();
+  });
+
+  it('a file name or anything not allowlisted in the metadata is never shown', () => {
+    const text = say(imp('import.started', { create: 1, fileName: 'secret-list.xlsx', note: 'x' }));
+    expect(text).not.toContain('secret');
+    expect(text).not.toContain('x)');
+  });
+});

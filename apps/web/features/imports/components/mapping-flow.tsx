@@ -22,6 +22,7 @@ import {
   headerCellsOf,
   loadDraft,
   previewBlocker,
+  rememberDecimalAnswer,
   sampleSeparatorOf,
   saveDraft,
   setTarget,
@@ -130,6 +131,10 @@ export function MappingFlow({
   const run = () => {
     setRunning(true);
     setError(null);
+    // The answer, if the question was asked: Import needs one given in this visit (§5.5).
+    if (ask !== null && draft.decimalAnswer !== undefined) {
+      rememberDecimalAnswer(jobId, draft.decimalAnswer);
+    }
     runPreview(
       companyId,
       jobId,

@@ -208,6 +208,15 @@
 }
 
 /*
+ * A heading a script focused after a pointer or a page load (lib/focus/quiet-focus.ts): no ring,
+ * since nobody reached it with the keyboard. After keyboard use it is unmarked and rings as usual.
+ */
+[data-quiet-focus]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/*
  * Red belongs to a field the app has found invalid (aria-invalid, with its message), never to the
  * browser's own idea of it: some browsers draw a red glow on :user-invalid (an empty required or a
  * malformed email field after editing). The focus ring, which also uses box-shadow, is kept.

@@ -9,6 +9,9 @@ import {
   IMPORT_REFERENCES_PER_TRANSACTION,
   IMPORT_REPORT_MAX_BYTES,
   importChunkTaskSchema,
+  IMPORT_RESULT_LIST_MAX,
+  cellText,
+  type ImportJobResult,
   importCommitDocIds,
   importProblemsPath,
   importRowsDocSchema,
@@ -253,6 +256,21 @@ export async function resumeImport(
       progressAt: now,
       updatedAt: now,
       progress,
+    });
+    // Audited (D-159 §9): the resumer becomes who the rest of the commit runs as.
+    deps.writeAudit(tx, context, {
+      action: 'import.resumed',
+      summary: 'Resumed an import',
+      targetType: 'import',
+      targetId: jobId,
+      metadata: {
+        jobId,
+        reason: job.status === 'paused' ? (job.progress.pausedReason ?? 'retries') : 'stalled',
+        applied: progress.applied,
+        conflicts: progress.conflicts,
+        failed: progress.failed,
+      },
+      requestId: input.requestId,
     });
     return {
       state: { jobId, status: 'committing', progress } satisfies ImportJobState,
@@ -1050,18 +1068,39 @@ async function finishCommit(
   }> = [];
   let lowCount = 0;
   let outCount = 0;
+  const notApplied: ImportJobResult['notApplied'] = [];
+  // A row's label on the result screen: its Name cell, else its SKU (D-159 §9).
+  const labelColumn = first.config.mapping['name'] ?? first.config.mapping['sku'];
+  const labelOf = (row: { cells: Array<{ column: number; value: unknown }> }) => {
+    const cell = row.cells.find((c) => c.column === labelColumn);
+    const text = cell === undefined ? '' : cellText(cell.value as Parameters<typeof cellText>[0]);
+    return text === '' ? {} : { label: text.slice(0, 120) };
+  };
   for (const snapshot of docs) {
     const parsed = importRowsDocSchema.safeParse(snapshot.data());
     if (!parsed.success) throw new AppError('INTERNAL', 'row_doc_unreadable');
     for (const row of parsed.data.rows) {
-      if (row.result?.status !== 'applied') continue;
+      const result = row.result;
+      if (result !== undefined && result.status !== 'applied') {
+        if (notApplied.length < IMPORT_RESULT_LIST_MAX) {
+          const problem = result.problems?.[0];
+          notApplied.push({
+            rowNo: row.rowNo,
+            ...labelOf(row),
+            status: result.status,
+            ...(problem === undefined ? {} : { problem }),
+          });
+        }
+        continue;
+      }
+      if (result?.status !== 'applied') continue;
       if (parsed.data.outcome === 'new') created += 1;
       else updated += 1;
-      const note = row.result.left;
+      const note = result.left;
       if (note === undefined || row.itemId === undefined) continue;
       if (note.quantity <= 0) outCount += 1;
       else lowCount += 1;
-      if (left.length < 20) left.push({ itemId: row.itemId, ...note });
+      if (left.length < IMPORT_RESULT_LIST_MAX) left.push({ itemId: row.itemId, ...note });
     }
   }
 
@@ -1076,8 +1115,20 @@ async function finishCommit(
     const { progress, summary } = active;
     const errors = progress.conflicts + progress.failed + summary.problem > 0;
     const now = Timestamp.fromDate(deps.clock.now());
+    const result: ImportJobResult = {
+      created,
+      updated,
+      changedMeanwhile: progress.conflicts,
+      notImported: progress.failed + summary.problem,
+      lowCount,
+      outCount,
+      items: left,
+      notApplied,
+    };
     tx.update(jobRef(context, jobId), {
       status: errors ? 'completed_with_errors' : 'completed',
+      // What the result screen shows, read with the job (D-159 §9).
+      result,
       completedAt: now,
       progressAt: now,
       updatedAt: now,
@@ -1093,8 +1144,8 @@ async function finishCommit(
         fileKind: job.file.kind,
         created,
         updated,
-        changedMeanwhile: progress.conflicts,
-        notImported: progress.failed + summary.problem,
+        changedMeanwhile: result.changedMeanwhile,
+        notImported: result.notImported,
       },
       requestId: active.commitRequestId,
     });
@@ -1173,6 +1224,12 @@ async function writeFinalReport(
       maxBytes: IMPORT_REPORT_MAX_BYTES,
     });
     await deps.files.save(path, report.csv, 'text/csv; charset=utf-8');
+    // Its row count, for the result screen and the download's audit entry (D-159 §9).
+    await db().runTransaction(async (tx) => {
+      const ended = await readJob(tx, context, jobId);
+      if (ended.result === undefined) return;
+      tx.update(jobRef(context, jobId), { result: { ...ended.result, reportRows: report.rows } });
+    });
   } catch (error) {
     logger.warn('import final report not written', {
       companyId: context.companyId,

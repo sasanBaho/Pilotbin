@@ -2,9 +2,11 @@
 
 Status: **approved by the owner on 2026-11-04 (D-159), with the five answers in §12 as
 recommended.** Built in two commits: **6a** (Past imports and File → Preview; built) and **6b**
-(the commit onward, with §9's server additions; next). Two changes while building 6a: the job's
+(the commit onward, with §9's server additions; built, not deployed: CLOUD_DEV_RUNBOOK §63). Two changes while building 6a: the job's
 page is `?job=…` (not `?id=`), like `?item=` (D-042); and the decimal question names the mark
-(§5.4).
+(§5.4). In 6b: "added to the stock of 120 items" for the add mode's line (§6), and Import… also
+waits for the decimal question to be answered in this visit, since the server's `decimalAsk`
+stays set whatever the answer.
 Builds on [phase-7-import.md](phase-7-import.md) (D-133), mainly §2 (names), §6 (preview), §7
 (commit, pause, resume, cancel), §8–§9 (History, audit, Activity), §13 (messages), §14 (screens)
 and §16 (slice 6). Server pieces it uses: D-143 (upload, parse, cancel), D-144 (preview, report,
@@ -70,7 +72,7 @@ Bring items in from a spreadsheet
 │ ◷ stock-nov.xlsx                     In progress · 40%   │
 │   Sam Lee · Today 14:02                        Open →     │
 ├──────────────────────────────────────────────────────────┤
-│ ✓ suppliers.csv                      Done with problems  │
+│ ✓ suppliers.csv                  Finished with problems  │
 │   Sam Lee · Mon 2 Nov · 45 new, 120 updated, 12 not imported │
 └──────────────────────────────────────────────────────────┘
                      [ Show more ]
@@ -91,8 +93,8 @@ Bring items in from a spreadsheet
 | `uploaded`, `parsing`, `needs_mapping`, `validating`, `preview_ready` | **Not imported yet** (grey) |
 | `committing` | **Importing… 40%** (tangerine) |
 | `paused` | **Paused** (honey) |
-| `completed` | **Done** (green) |
-| `completed_with_errors` | **Done with problems** (honey) |
+| `completed` | **Finished** (green; the heading says "Import finished") |
+| `completed_with_errors` | **Finished with problems** (honey; one wording with the heading, 6b review) |
 | `cancelled` | **Cancelled** (grey); "Stopped after 600 rows" when it had progress |
 | `failed` | **Couldn't read the file** (grey) |
 | `expired` | **Expired** (grey) |

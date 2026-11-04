@@ -19,6 +19,7 @@ import {
 import { checkChosenFile } from '../chosen-file';
 import { importMessage, openImportJobId } from '../import-messages';
 import { IMPORT_TEXT } from '../import-text';
+import { ProgressBar } from './progress-bar';
 import { newRequestId } from '../../../lib/ids';
 
 type Sending = { state: 'idle' } | { state: 'sending'; percent: number | null };
@@ -115,12 +116,7 @@ export function FileStep({
             : IMPORT_TEXT.file.uploading(percent)}
         </p>
         {percent === null || reading ? null : (
-          <progress
-            className="h-2 w-full accent-attention"
-            max={100}
-            value={percent}
-            aria-label={IMPORT_TEXT.file.uploading(percent)}
-          />
+          <ProgressBar percent={percent} label={IMPORT_TEXT.file.uploading(percent)} />
         )}
       </div>
     );

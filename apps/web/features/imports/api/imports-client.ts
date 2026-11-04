@@ -1,5 +1,6 @@
 import {
   cancelImportInputSchema,
+  commitImportInputSchema,
   createImportJobInputSchema,
   createImportJobResultSchema,
   deleteImportTemplateInputSchema,
@@ -7,6 +8,7 @@ import {
   downloadImportReportInputSchema,
   downloadImportReportResultSchema,
   importJobStateSchema,
+  resumeImportInputSchema,
   runPreviewInputSchema,
   runPreviewResultSchema,
   saveImportTemplateInputSchema,
@@ -96,3 +98,19 @@ export const deleteImportTemplate = (companyId: CompanyId, requestId: string, te
       templateId,
     },
   );
+
+/** The commit (D-153): one request per confirm sheet, so a retry returns the state. */
+export const commitImport = (companyId: CompanyId, jobId: string, requestId: string) =>
+  invoke('commitImport', commitImportInputSchema, importJobStateSchema, {
+    companyId,
+    jobId,
+    requestId,
+  });
+
+/** Resume a paused or stalled commit; the caller becomes who it runs as (D-153, D-159 §7). */
+export const resumeImport = (companyId: CompanyId, jobId: string, requestId: string) =>
+  invoke('resumeImport', resumeImportInputSchema, importJobStateSchema, {
+    companyId,
+    jobId,
+    requestId,
+  });

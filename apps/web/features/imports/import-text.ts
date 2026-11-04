@@ -134,13 +134,81 @@ export const IMPORT_TEXT = {
       `Your plan has room for ${plural(room, 'more item', 'more items')}; this file adds ${n(adds)}.`,
     expired: 'This preview is over a day old. Run it again to see the latest.',
     runAgain: 'Run it again',
-    nextSlice: 'Importing from this screen comes with the next update.',
+  },
+  confirm: {
+    open: 'Import…',
+    title: (count: number) => `Import ${plural(count, 'item', 'items')}?`,
+    counts: (created: number, updated: number) =>
+      `${[
+        created > 0 ? plural(created, 'new item', 'new items') : null,
+        updated > 0 ? plural(updated, 'update', 'updates') : null,
+      ]
+        .filter((part): part is string => part !== null)
+        .join(' and ')}.`,
+    names: (parts: string[]) => `${parts.join(' and ')} will be added.`,
+    problems: (count: number) => `${plural(count, 'row', 'rows')} with problems won’t be imported.`,
+    leave: 'Items are imported in order; you can leave this page.',
+    history: 'Each change is recorded in the item’s History.',
+    cancel: 'Cancel',
+    confirm: 'Import',
+    starting: 'Starting…',
+    planReached: 'Your plan’s item limit was reached since the preview.',
+    decimals: 'Answer the question about decimals: choose Change options.',
+  },
+  progress: {
+    heading: 'Importing',
+    pausedHeading: 'Import paused',
+    line: (done: number, total: number) => `Imported ${n(done)} of ${n(total)} rows`,
+    names: (parts: string[]) => `Adding ${parts.join(' and ')}…`,
+    changed: (count: number) => `${n(count)} changed meanwhile`,
+    notImported: (count: number) => `${n(count)} not imported`,
+    leave: 'It keeps going if you leave this page.',
+    mayHaveStopped: 'It may have stopped. Resume continues it from where it got to.',
+    stalled: 'This import hasn’t moved for 15 minutes.',
+    resume: 'Resume',
+    resumeHint: 'You’ll be shown as the person importing.',
+    stop: 'Stop import',
+  },
+  stop: {
+    title: 'Stop this import?',
+    body: (done: number, left: number) =>
+      `The ${plural(done, 'row', 'rows')} already imported stay. ${
+        left === 1 ? 'The other row' : `The other ${n(left)} rows`
+      } won’t be imported.`,
+    keep: 'Keep importing',
+    confirm: 'Stop import',
+  },
+  result: {
+    tiles: {
+      created: 'new',
+      updated: 'updated',
+      imported: 'imported',
+      changed: 'changed meanwhile',
+      notImported: 'not imported',
+    },
+    counts: 'What happened',
+    showLow: 'Show low items',
+    out: 'out',
+    min: (value: string) => `min ${value}`,
+    /** Under the tiles: changed meanwhile is counted apart from not imported (6b review). */
+    tilesNote:
+      'Rows changed meanwhile were left as they were. They are counted apart from rows not imported.',
+    changedTitle: (count: number) => `Changed meanwhile · ${n(count)}`,
+    changedIntro: 'These items changed after the preview, so their rows were left as they were.',
+    notImportedTitle: (count: number) => `Not imported · ${n(count)}`,
+    seeReport: 'Download the problem report below to see which rows and why.',
+    moreBelow: (count: number) =>
+      `…and ${n(count)} more: download the problem report below to see them all.`,
+    more: (count: number) => `…and ${n(count)} more in the problem report.`,
+    changedWord: 'Someone changed this item after the preview.',
+    notImportedWord: 'It could not be imported.',
+    stopped: 'What was imported before you stopped it stays.',
+    viewItems: 'View items',
+    pastImports: 'Past imports',
   },
   ended: {
     cancelled: 'This import was cancelled.',
     expired: 'This import expired: nothing happened for a day.',
-    importing: 'This import is running. Its progress shows here with the next update.',
-    finished: 'This import has finished. Its result shows here with the next update.',
     startNew: 'Start a new import',
   },
 } as const;

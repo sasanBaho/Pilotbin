@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SHEET_ROWS } from './import-fixtures.testkit';
 import {
   configOf,
+  decimalAnsweredFor,
+  rememberDecimalAnswer,
   decimalAskOf,
   draftFromConfig,
   headerCellsOf,
@@ -183,5 +185,32 @@ describe('the draft survives a reload, per job', () => {
     vi.restoreAllMocks();
     sessionStorage.setItem('pilotbin.importDraft.JobJobJobJobJobJob01', '{"nope":1}');
     expect(loadDraft('JobJobJobJobJobJob01')).toBeNull();
+  });
+});
+
+describe('the decimal answer a preview ran with (D-159 §5.5: Import stays off until answered)', () => {
+  afterEach(() => {
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('remembered per job, only as the separator the preview used', () => {
+    expect(decimalAnsweredFor('JobJobJobJobJobJob01', ',')).toBe(false);
+    rememberDecimalAnswer('JobJobJobJobJobJob01', ',');
+    expect(decimalAnsweredFor('JobJobJobJobJobJob01', ',')).toBe(true);
+    // A preview run since with the other separator wasn't answered that way.
+    expect(decimalAnsweredFor('JobJobJobJobJobJob01', '.')).toBe(false);
+    expect(decimalAnsweredFor('OtherOtherOtherOther', ',')).toBe(false);
+  });
+
+  it('kept for this visit even when storage is blocked', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    rememberDecimalAnswer('BlockedBlockedBlock1', '.');
+    expect(decimalAnsweredFor('BlockedBlockedBlock1', '.')).toBe(true);
   });
 });

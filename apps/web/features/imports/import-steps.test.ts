@@ -56,8 +56,8 @@ describe('importStatusLabel: Past imports’ pills', () => {
     ['validating', 'Not imported yet'],
     ['preview_ready', 'Not imported yet'],
     ['paused', 'Paused'],
-    ['completed', 'Done'],
-    ['completed_with_errors', 'Done with problems'],
+    ['completed', 'Finished'],
+    ['completed_with_errors', 'Finished with problems'],
     ['cancelled', 'Cancelled'],
     ['failed', 'Couldn’t read the file'],
     ['expired', 'Expired'],
@@ -102,6 +102,24 @@ describe('importCountsText', () => {
       progress: { nextDoc: 1, docsTotal: 2, applied: 600, skipped: 0, conflicts: 0, failed: 0 },
     });
     expect(importCountsText(job)).toBe('Stopped after 600 rows');
+  });
+
+  it('a finished commit: its result, leaving out zeros (D-159 §9)', () => {
+    const job = jobFixture({
+      status: 'completed_with_errors',
+      summary: summaryFixture({ new: 50, updated: 120, problem: 12 }),
+      result: {
+        created: 45,
+        updated: 118,
+        changedMeanwhile: 2,
+        notImported: 14,
+        lowCount: 0,
+        outCount: 0,
+        items: [],
+        notApplied: [],
+      },
+    });
+    expect(importCountsText(job)).toBe('45 new, 118 updated, 2 changed meanwhile, 14 not imported');
   });
 
   it('nothing to say before a preview', () => {

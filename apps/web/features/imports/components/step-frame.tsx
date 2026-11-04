@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 
+import { focusHeading } from '../../../lib/focus/quiet-focus';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
 import { stepNumberOf, stepTitleOf, type ImportStepKey } from '../import-steps';
@@ -32,7 +33,8 @@ export function StepFrame({
   const { companyId } = useActiveCompany();
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    ref.current?.focus();
+    // Focus moves to the heading every time; its ring shows only after keyboard use.
+    if (ref.current !== null) focusHeading(ref.current);
   }, [heading]);
   const number = step === null ? null : stepNumberOf(step);
   const reasonId = useId();

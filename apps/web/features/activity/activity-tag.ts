@@ -37,6 +37,8 @@ export function activityTag(entry: AuditEntryDoc): { text: string; tone: TagTone
     return { text: 'Member', tone: 'plain' };
   }
   if (action.startsWith('company.')) return { text: 'Settings', tone: 'plain' };
+  // D-159: the import's own entries; `item.imported` stays Item, its new names stay Catalog.
+  if (action.startsWith('import.')) return { text: 'Import', tone: 'plain' };
   if (action.startsWith('billing.') || action.startsWith('operator.')) {
     return { text: 'Account', tone: 'plain' };
   }

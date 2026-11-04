@@ -73,9 +73,9 @@ export function importStatusLabel(job: ImportJobDoc): { text: string; tone: Impo
     case 'paused':
       return { text: 'Paused', tone: 'attention' };
     case 'completed':
-      return { text: 'Done', tone: 'done' };
+      return { text: 'Finished', tone: 'done' };
     case 'completed_with_errors':
-      return { text: 'Done with problems', tone: 'attention' };
+      return { text: 'Finished with problems', tone: 'attention' };
     case 'cancelled':
       return { text: 'Cancelled', tone: 'plain' };
     case 'failed':
@@ -89,12 +89,26 @@ export function importStatusLabel(job: ImportJobDoc): { text: string; tone: Impo
 
 const plural = (n: number, one: string, many = one) => `${String(n)} ${n === 1 ? one : many}`;
 
-/** The counts under a Past imports row: what the preview found, or how far a commit got. */
+/**
+ * The counts under a Past imports row: what a finished commit did (its `result`), how far a stopped
+ * one got, or what the preview found.
+ */
 export function importCountsText(job: ImportJobDoc): string {
   const progress = job.progress;
   if (job.status === 'cancelled' && job.committedAt !== undefined && progress !== undefined) {
     const done = progress.applied + progress.skipped + progress.conflicts + progress.failed;
     return `Stopped after ${plural(done, 'row', 'rows')}`;
+  }
+  const r = job.result;
+  if (r !== undefined) {
+    return [
+      r.created > 0 ? `${String(r.created)} new` : null,
+      r.updated > 0 ? `${String(r.updated)} updated` : null,
+      r.changedMeanwhile > 0 ? `${String(r.changedMeanwhile)} changed meanwhile` : null,
+      r.notImported > 0 ? `${String(r.notImported)} not imported` : null,
+    ]
+      .filter((part): part is string => part !== null)
+      .join(', ');
   }
   const s = job.summary;
   if (s === undefined) return '';

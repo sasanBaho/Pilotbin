@@ -2984,3 +2984,60 @@ Let no commit be running (cancel it, §7 of the note: it stops before its next d
 ### 62.11 Then tell me
 
 Each step's output, the cloud check's lines, and how long the check's commit took (the line's time).
+
+## 63. Import, slice 6: the screens, and the commit's result (D-159)
+
+**Web:** Items → Import, Past imports, the steps from File to Preview (6a), and the confirm sheet, progress, Stop and Resume, and the result (6b). **Functions:** the end of a commit writes `result` on the job; `downloadImportReport` serves the final report after a clean preview (it refused it before); a resume is audited (`import.resumed`). The preview's duplicate problem names what is duplicated (6a, shared). **No rules, index, config or IAM change; no new function: still 52.**
+
+Do these in order. Each step ends with what it must print; if it prints anything else, stop and tell me.
+
+### 63.1 Deploy every function
+
+All of them: the import job document gains `result`, and every import function reads the job with the strict schema, so an older one would refuse a finished job.
+
+```bash
+pnpm exec firebase deploy --only functions --project pilotbin-dev
+```
+**Proof:** `✔  Deploy complete!`.
+
+### 63.2 Still 52 functions
+
+```bash
+pnpm exec firebase functions:list --project pilotbin-dev
+```
+**Proof:** 52 rows, as after §62.
+
+### 63.3 The cloud check
+
+```bash
+pnpm --filter @pilotbin/functions build:operator
+node scripts/operator/dist/cloud-check-imports.mjs --project pilotbin-dev
+```
+(With `apps/web/.env.cloud.local` sourced and a registered App Check debug token, as §55; delete the token afterwards, D-149.) **Proof:** every line `PASS`, still ten. The commit line now also checks the result on the import (1 new, 1 updated, 1 changed meanwhile, that row listed), the final report's row count (1), and that the manager downloads the report: its preview had no problems, which is the case the old download refused.
+
+### 63.4 The web app on staging
+
+Right after §63.1, so the screens and the functions match: RELEASE_RUNBOOK §1 (staging, `pilotbin-dev`), from this commit. **Proof:** as §1 says.
+
+### 63.5 By hand, on your phone (staging)
+
+As a manager of a test company:
+1. **Items:** Restock, Import and the + button fit the header (it may wrap; you said you'd check).
+2. **Import → Import items:** choose a small `.csv` (a few rows, one SKU twice). Columns shows the suggestions; Options has no quantity mode chosen and Run preview off until you choose one.
+3. **Preview:** the duplicate says "Same SKU (…) as row …. Neither row will be imported."; an update says "(empty) →" for a field that was blank.
+4. **Import…:** the sheet's summary, then Import. The progress, then the result, with the counts.
+5. **Activity:** "started an import: …" and "finished an import: …" with **View import**; the item's History says "… by import".
+6. **Past imports:** the import with its counts.
+
+### 63.6 If the order is wrong
+
+- **The web before the functions (§63.4 before §63.1):** an import finished by the old functions has no `result`; its result screen shows the progress counts instead, and nothing else changes. Deploy the functions.
+- **The functions before the web:** the 6a-or-older web app reads a finished job with the old strict schema and says the import doesn't exist. Deploy the web app.
+
+### 63.7 Rolling back
+
+Let no commit be running, then deploy the previous commit's functions and web app together (RELEASE_RUNBOOK §3). Imports finished by this slice keep their `result`, which the old strict schema doesn't know: after the rollback, their page and their report download refuse (`INTERNAL`) until this slice is deployed again. Imports not yet committed, and the items, movements and audit entries already written, are unaffected.
+
+### 63.8 Then tell me
+
+Each step's output, the cloud check's lines, and what you saw on your phone.

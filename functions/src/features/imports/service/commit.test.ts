@@ -877,6 +877,21 @@ describe('the end of a commit (§7, §8, §9)', () => {
     expect(
       (events[0]?.['items'] as Array<{ itemName: string }>).map((i) => i.itemName).sort(),
     ).toEqual(['Black ink', 'Cyan ink']);
+    // The same on the job, for the result screen (D-159 §9); nothing left out here.
+    expect(jobDoc()['result']).toMatchObject({
+      created: 1,
+      updated: 1,
+      changedMeanwhile: 0,
+      notImported: 0,
+      lowCount: 1,
+      outCount: 1,
+      notApplied: [],
+    });
+    expect(
+      (jobDoc()['result'] as { items: Array<{ itemName: string }> }).items
+        .map((i) => i.itemName)
+        .sort(),
+    ).toEqual(['Black ink', 'Cyan ink']);
   });
 
   it('finishing again (a retried last task) writes no second event or audit entry', async () => {
@@ -887,6 +902,59 @@ describe('the end of a commit (§7, §8, §9)', () => {
     await runImportChunk(task ?? { companyId: CID, jobId: JOB, n: 0, round: 0 }, deps);
     expect(paths(`${base}/events/`)).toHaveLength(1);
     expect(audits('import.completed')).toHaveLength(1);
+  });
+
+  it('the result lists the first 20 rows not applied, in file order, with a label and why', async () => {
+    const ids = Array.from({ length: 21 }, (_, i) => `itemDup${String(i).padStart(13, 'A')}`);
+    seed(
+      {
+        create: [[newRow(2, 'Cyan ink', { sku: 'INK-CY' })]],
+        update: [
+          ids.map((id, i) =>
+            updateRow(
+              10 + i,
+              id,
+              { version: 4, quantity: 7 },
+              { quantity: { mode: 'set', to: 9 } },
+            ),
+          ),
+        ],
+        problem: 3,
+      },
+      { itemCount: 23 },
+    );
+    // Every item moved on since the preview (its stock), and INK-CY was taken meanwhile.
+    for (const [i, id] of ids.entries()) {
+      store.docs.set(`${base}/items/${id}`, item(`Item ${String(i)}`, { quantity: 1 }));
+    }
+    store.docs.set(`${base}/uniq/${guardId('sku', 'INK-CY')}`, {
+      kind: 'sku',
+      refId: INK,
+      createdAt: ts(0),
+    });
+    await commitAndDrain();
+    const result = jobDoc()['result'] as {
+      changedMeanwhile: number;
+      notImported: number;
+      notApplied: Array<{ rowNo: number; label?: string; status: string; problem?: object }>;
+    };
+    expect(result.changedMeanwhile).toBe(21);
+    // Not imported at the commit (1) and the preview's problem rows (3), as import.completed says.
+    expect(result.notImported).toBe(4);
+    expect(result.notApplied).toHaveLength(20);
+    expect(result.notApplied[0]).toEqual({
+      rowNo: 2,
+      label: 'Cyan ink',
+      status: 'failed',
+      problem: { code: 'ROW_SKU_TAKEN', column: 'SKU', value: 'INK-CY' },
+    });
+    expect(result.notApplied[1]).toEqual({
+      rowNo: 10,
+      label: ids[0],
+      status: 'conflict',
+      problem: { code: 'ROW_STOCK_CHANGED' },
+    });
+    expect(result.notApplied.at(-1)?.rowNo).toBe(28);
   });
 
   it('with preview problems or commit-time ones it ends completed_with_errors', async () => {
@@ -939,6 +1007,14 @@ describe('pause and resume (§7, §17 Q13)', () => {
     const state = await resumeImport(carol, input(), deps);
     expect(state.status).toBe('committing');
     expect(jobDoc()).toMatchObject({ committedBy: 'carol', resumedBy: 'carol', commitRound: 1 });
+    // A resume is audited (D-159 §9): it changes who the commit runs as.
+    const resumed = audits('import.resumed');
+    expect(resumed).toHaveLength(1);
+    expect(resumed[0]).toMatchObject({
+      actorUid: 'carol',
+      targetId: JOB,
+      metadata: { jobId: JOB, reason: 'committer', applied: 0, conflicts: 0, failed: 0 },
+    });
     expect(enqueued).toEqual([{ companyId: CID, jobId: JOB, n: 0, round: 1 }]);
     await drain();
     expect(jobDoc()['status']).toBe('completed');
@@ -984,6 +1060,8 @@ describe('pause and resume (§7, §17 Q13)', () => {
     nowMs += IMPORT_COMMIT_STALL_MS + 1;
     expect((await resumeImport(carol, input(), deps)).status).toBe('committing');
     await expectCode(resumeImport(bob, input(), deps), 'PERMISSION_DENIED');
+    // A stalled commit's resume says so; a refused one writes nothing.
+    expect(audits('import.resumed').map((e) => e.metadata['reason'])).toEqual(['stalled']);
   });
 });
 

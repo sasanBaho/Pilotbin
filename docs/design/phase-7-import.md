@@ -9,7 +9,7 @@ rules); the sheet previews live in `rows/sheet_{nnnn}`, not on the job (§4). Sl
 and `downloadImportReport`, and saved mappings (`saveImportTemplate`, `deleteImportTemplate`).
 Slice 5 built (D-153): the commit through Cloud Tasks. Slice 6 designed in
 [phase-7-import-screens.md](phase-7-import-screens.md) (D-159); 6a built: Past imports and File →
-Preview.**
+Preview; 6b built: the commit onward, with the job's `result`.**
 Sources: PRODUCT_SPEC US-IMP-01..04, US-NOT-03, FR-IMP-01..12, FR-STK-02, FR-AUD-01, FR-INV-01e;
 IMPLEMENTATION_PLAN Phase 7; ARCHITECTURE §6.3, §7.3; SECURITY S-1..S-11, §6; DATABASE_SCHEMA
 §3.10, §3.11, §3.16, §3.17, §3.20 (`uploadIntents`), §4 (`plans`, `platformConfig`); TEST_STRATEGY §6.6,

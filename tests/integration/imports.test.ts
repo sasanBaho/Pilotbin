@@ -864,6 +864,25 @@ describe('commitImport over the wire, through Cloud Tasks (§7)', () => {
       );
     });
     expect(events).toEqual(['import.completed']);
+
+    // The result on the job, for the result screen (D-159 §9); the final report's row count
+    // follows once the report is written, just after the end.
+    expect(job.result).toMatchObject({
+      created: 1,
+      updated: 1,
+      changedMeanwhile: 0,
+      notImported: 1,
+      notApplied: [],
+    });
+    let reportRows: number | undefined;
+    for (let i = 0; i < 40 && reportRows === undefined; i += 1) {
+      const now = importJobDocSchema.parse(await adminRead(`${A}/importJobs/${jobId}`));
+      reportRows = now.result?.reportRows;
+      if (reportRows === undefined) await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    expect(reportRows).toBe(1);
+    const download = await call('downloadImportReport', jobInput(jobId), actors.alice.idToken);
+    expect(download.status).toBe(200);
   });
 
   it('a manager reads the results on the row documents; an employee reads no job at all', async () => {

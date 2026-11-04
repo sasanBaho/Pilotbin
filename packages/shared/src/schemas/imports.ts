@@ -359,6 +359,48 @@ export const importSummarySchema = outcomeCounts.extend({
 });
 export type ImportPreviewSummary = z.infer<typeof importSummarySchema>;
 
+/** The result screen lists at most this many items left low or out, and rows not applied. */
+export const IMPORT_RESULT_LIST_MAX = 20;
+
+/**
+ * What a finished commit did (D-159 §9), written on the job by the end's own transaction, so the
+ * result screen reads it with the job (no row documents): the counts, the items it left low or
+ * out (the event's list), and the first rows changed meanwhile or not imported, each with its
+ * label (the Name cell, else the SKU) and its first problem; the problem report has them all.
+ * `reportRows` is set once the final report is written.
+ */
+export const importJobResultSchema = z.strictObject({
+  created: count,
+  updated: count,
+  changedMeanwhile: count,
+  /** Not imported at the commit, plus the preview's problem rows (as `import.completed` says). */
+  notImported: count,
+  lowCount: count,
+  outCount: count,
+  items: z
+    .array(
+      z.strictObject({
+        itemId: autoIdSchema,
+        itemName: z.string().max(120),
+        quantity: z.number(),
+        minQuantity: z.number().nullable(),
+      }),
+    )
+    .max(IMPORT_RESULT_LIST_MAX),
+  notApplied: z
+    .array(
+      z.strictObject({
+        rowNo: z.number().int().min(1),
+        label: z.string().max(120).optional(),
+        status: z.enum(['conflict', 'failed']),
+        problem: importRowProblemSchema.optional(),
+      }),
+    )
+    .max(IMPORT_RESULT_LIST_MAX),
+  reportRows: count.optional(),
+});
+export type ImportJobResult = z.infer<typeof importJobResultSchema>;
+
 /** companies/{cid}/importJobs/{jobId}: managers read; only the server writes (§10). */
 export const importJobDocSchema = z.strictObject({
   status: z.enum(IMPORT_JOB_STATUSES),
@@ -381,6 +423,8 @@ export const importJobDocSchema = z.strictObject({
   previewRequestId: requestIdSchema.optional(),
   previewStartedAt: timestampSchema.optional(),
   progress: importProgressSchema.optional(),
+  /** Set when a commit finishes (D-159 §9). */
+  result: importJobResultSchema.optional(),
   errorCode: importFailureCodeSchema.optional(),
   createdBy: uidSchema,
   createdByName: z.string().max(80).optional(),

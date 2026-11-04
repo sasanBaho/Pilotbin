@@ -181,6 +181,31 @@ describe('the first page', () => {
     ]);
   });
 
+  it('an import’s entries say so, with the Import tag and a link to the import (D-159)', async () => {
+    const JOB = 'jobAAAAAAAAAAAAAAAA1';
+    api.loadActivityPage.mockResolvedValue(
+      page([
+        item(1, 'import.completed', { jobId: JOB, created: 2, updated: 1 }),
+        item(2, 'item.imported', { jobId: JOB, name: 'Primer', created: true }),
+      ]),
+    );
+    const { container } = renderView();
+    await screen.findByRole('region', { name: 'Activity, newest first' });
+    expect(rows()).toEqual([
+      'Person 1 finished an import: 2 new items and 1 updated View import',
+      'Person 2 added the item “Primer” by import',
+    ]);
+    expect(screen.getByRole('link', { name: 'View import' }).getAttribute('href')).toContain(
+      `job=${JOB}`,
+    );
+    const tags = [...container.querySelectorAll('li > span[aria-hidden="true"]')].map(
+      (s) => s.textContent,
+    );
+    expect(tags).toContain('Import');
+    expect(tags).toContain('Item');
+    await expectNoAxeViolations(container);
+  });
+
   it('empty: says so, shows no list', async () => {
     api.loadActivityPage.mockResolvedValue(page([]));
     renderView();

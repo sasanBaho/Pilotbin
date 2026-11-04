@@ -547,13 +547,7 @@ describe('Preview (D-159 §5.5)', () => {
   });
 });
 
-describe('after the preview (slice 6b)', () => {
-  it('a running or finished import says so, for now', () => {
-    atJob(jobFixture({ status: 'committing' }));
-    renderView();
-    expect(screen.getByText(/This import is running/)).toBeTruthy();
-  });
-
+describe('an import that ended before any commit', () => {
   it('a cancelled import offers a new one', () => {
     atJob(jobFixture({ status: 'cancelled' }));
     renderView();

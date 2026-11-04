@@ -21,6 +21,9 @@ import { stageOf } from '../import-steps';
 import { IMPORT_TEXT } from '../import-text';
 import { useImportJob } from '../queries/use-import-job';
 import { CancelImportSheet } from './cancel-import-sheet';
+import { CommitProgressView } from './commit-progress-view';
+import { ConfirmImportSheet } from './confirm-import-sheet';
+import { ImportResultView } from './import-result-view';
 import { FileStep } from './file-step';
 import { MappingFlow } from './mapping-flow';
 import { PreviewStep } from './preview-step';
@@ -64,13 +67,14 @@ function ManagerJobView() {
   const ownJobs = useRef(new Set<string>());
   const loaded = useImportJob(companyId, jobId);
   const fields = useCustomFields(companyId);
-  const { currency } = useCompanyHeader(companyId);
+  const { currency, timeZone } = useCompanyHeader(companyId);
   const { entitlement } = useCompanyEntitlement();
   const readOnly = useReadOnlyText()('import');
   const canWrite = writesAllowed(entitlement);
   const nowMs = useMinuteClock();
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   const onJob = (id: string) => {
     ownJobs.current.add(id);
@@ -185,19 +189,42 @@ function ManagerJobView() {
             setEditing(true);
           }}
           onCancel={openCancel}
+          onImport={() => {
+            setConfirming(true);
+          }}
+        />
+        <ConfirmImportSheet
+          companyId={companyId}
+          jobId={jobId}
+          job={job}
+          open={confirming}
+          onClose={() => {
+            setConfirming(false);
+          }}
+          onExpired={() => {
+            setConfirming(false);
+          }}
         />
         {cancelSheet}
       </>
     );
   }
-  const text =
-    stage === 'importing'
-      ? IMPORT_TEXT.ended.importing
-      : stage === 'finished'
-        ? IMPORT_TEXT.ended.finished
-        : job.status === 'expired'
-          ? IMPORT_TEXT.ended.expired
-          : IMPORT_TEXT.ended.cancelled;
+  if (jobId !== null && stage === 'importing') {
+    return (
+      <CommitProgressView
+        companyId={companyId}
+        jobId={jobId}
+        job={job}
+        nowMs={nowMs}
+        canWrite={canWrite}
+        readOnlyNotice={readOnly}
+      />
+    );
+  }
+  if (jobId !== null && stage === 'finished') {
+    return <ImportResultView companyId={companyId} jobId={jobId} job={job} timeZone={timeZone} />;
+  }
+  const text = job.status === 'expired' ? IMPORT_TEXT.ended.expired : IMPORT_TEXT.ended.cancelled;
   return (
     <StepFrame step={null} heading={IMPORT_TEXT.title} fileName={job.file.name}>
       <FormAlert tone="info">{text}</FormAlert>

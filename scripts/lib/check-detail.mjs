@@ -219,6 +219,9 @@ export const FIXED_LABELS = Object.freeze([
   'not-changed-meanwhile',
   'history-missing',
   'event-missing',
+  // The import's result and the final report (D-159).
+  'result-missing',
+  'report-not-downloaded',
 ]);
 
 /** What a value outside the allowlist turns into. */
@@ -339,6 +342,7 @@ export const EXCEPTION_STEPS = Object.freeze([
   'commit-items',
   'commit-preview',
   'commit-wait',
+  'commit-result',
   'save-template',
   'list-templates',
   'delete-template',

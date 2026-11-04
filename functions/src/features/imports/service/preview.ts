@@ -490,7 +490,8 @@ type DownloadInput = z.output<typeof downloadImportReportInputSchema>;
 
 /**
  * The problem report (§6, §17 Q10): returned in the response, never as a link. Class `read`, so a
- * read-only company can still download what its preview found (§9). Counted against
+ * read-only company can still download what its preview, or its commit, found (§9). After a
+ * commit it is the final report (§7), which also lists rows changed meanwhile or not imported. Counted against
  * downloadImportReportPerHourPerUser and audited (`import.report_downloaded`).
  */
 export async function downloadImportReport(
@@ -509,14 +510,16 @@ export async function downloadImportReport(
     const max = (await readRateLimitsInTransaction(tx)).downloadImportReportPerHourPerUser;
     const counter = await readCounter(tx, 'downloadImportReportPerHourPerUser', context.uid, nowMs);
     if (max === undefined) throw new AppError('INTERNAL', 'rate_limit_unconfigured');
-    if (csv === null || (job.summary?.problem ?? 0) === 0) throw new AppError('ENTRY_NOT_FOUND');
+    // Refused only when there is no report: a clean preview's commit can still write one, with
+    // its rows changed meanwhile or not imported (D-159 §9; it used to be refused then).
+    if (csv === null) throw new AppError('ENTRY_NOT_FOUND');
     consumeCounter(tx, counter, max);
     deps.writeAudit(tx, context, {
       action: 'import.report_downloaded',
       targetType: 'import',
       targetId: jobId,
       summary: "Downloaded an import's problem report",
-      metadata: { jobId, rows: job.summary?.reportRows ?? 0 },
+      metadata: { jobId, rows: job.result?.reportRows ?? job.summary?.reportRows ?? 0 },
       requestId: input.requestId,
     });
     return {

@@ -101,7 +101,8 @@ export function HistoryFilters({
       <div
         role="group"
         aria-label="Show"
-        className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]"
+        // They wrap, never scroll out of sight (the owner's 6b review: "Correct…" was cut off).
+        className="flex flex-wrap gap-2"
       >
         {chipsFor(isManager).map((chip) => {
           const on = filter.chip === chip;

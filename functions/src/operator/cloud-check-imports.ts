@@ -83,7 +83,7 @@ export const CHECKS = {
   cancel: 'cancel deletes the source and frees the lock: a new job can start',
   bomb: 'a zip bomb is refused with IMPORT_FILE_UNSAFE: the job failed, its file deleted, the lock freed',
   commit:
-    'a manager commits a previewed file through Cloud Tasks: a new item, an update, a row changed meanwhile left alone; movements, audit, one event, the lock freed',
+    'a manager commits a previewed file through Cloud Tasks: a new item, an update, a row changed meanwhile left alone; movements, audit, one event, the lock freed; the result on the import, and its final report downloads',
 } as const;
 
 interface User {
@@ -568,7 +568,33 @@ async function main(): Promise<void> {
         },
       );
       if (rows.status !== 200) return countDetail('httpStatus', rows.status);
-      return (await lockFree()) || fixedDetail('lock-not-freed');
+      if (!(await lockFree())) return fixedDetail('lock-not-freed');
+
+      // D-159: the result on the job, and the final report, which a clean preview's commit
+      // writes (the row changed meanwhile) and the manager can now download.
+      step = 'commit-result';
+      const result = ended.result;
+      if (
+        result?.created !== 1 ||
+        result.updated !== 1 ||
+        result.changedMeanwhile !== 1 ||
+        result.notApplied[0]?.status !== 'conflict'
+      ) {
+        return fixedDetail('result-missing');
+      }
+      let reportRows = result.reportRows;
+      for (let i = 0; i < 30 && reportRows === undefined; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        reportRows = (await job(made.jobId)).result?.reportRows;
+      }
+      if (reportRows !== 1) return fixedDetail('result-missing');
+      const download = await call('downloadImportReport', users.manager, {
+        companyId: cid(),
+        jobId: made.jobId,
+        requestId: randomUUID(),
+      });
+      if (download.status !== 200) return fixedDetail('report-not-downloaded');
+      return true;
     });
   } finally {
     let cleaned = true;
