@@ -2643,6 +2643,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-04 — D-128 amended (layout only):** Items → Restock is as wide as Items (`max-w-5xl`, was `max-w-3xl`), so its content lines up with its parent page, as Import's does (D-159). No reads, writes or words change.
 - **2026-11-04 — D-159 added (6a built):** Import slice 6's design approved; Past imports and File → Preview on the web.
 - **2026-11-03 — D-153 added; D-133 §7 amended (a running commit can be cancelled):** Import slice 5, the commit through Cloud Tasks on the server.
 - **2026-11-03 — D-154 added; D-119 amended:** "Delete item" (an archive) is "Archive item" with archiving's words.

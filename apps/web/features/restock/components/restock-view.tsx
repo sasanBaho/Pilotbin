@@ -47,7 +47,8 @@ export function RestockView() {
     report?.({ pending: cardOf(counts.pending), overdue: cardOf(counts.overdue) });
   }, [report, counts.pending, counts.overdue]);
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+    // As wide as Items, its parent page, so the two line up (owner, 2026-11-04; was max-w-3xl).
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-5">
       <Link
         href={companyHref(companyId, 'items')}
         className="inline-flex min-h-11 items-center gap-1 self-start font-medium text-link underline underline-offset-2"
