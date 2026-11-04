@@ -77,7 +77,8 @@ import callables:
   `preview_ready`.
 - **Entitlement class: `write`.** Nothing business-related is written, but importing is off in a
   read-only or deactivated company (D-159 §2), so it can't spend there either.
-- **Writes:** the three rate counters, the stored answer (below), and one audit entry. Nothing
+- **Writes:** the three rate counters (hourly per user, monthly per company, daily for the
+  project), the stored answer (below), and one audit entry. Nothing
   else.
 
 **The switch and the limits, all failing closed** (as D-125's keys do):
@@ -86,12 +87,27 @@ import callables:
 |---|---|---|---|
 | `platformConfig.featureFlags` | `aiColumnMatching` | `false`, and it stays off until §5 is checked | treated as off |
 | `platformConfig.rateLimits` | `suggestColumnsPerHourPerUser` | 10 | refused (unavailable) |
-| `platformConfig.rateLimits` | `suggestColumnsPerDayPerCompany` | 30 | refused (unavailable) |
+| `platformConfig.rateLimits` | `suggestColumnsPerMonthPerCompany` | 20 (owner, 2026-11-04): a company's calls per calendar month, in the company's time zone | refused (unavailable) |
 | `platformConfig.rateLimits` | `suggestColumnsPerDayGlobal` | 2,000 (owner, §9 Q4): the whole project's calls a day | refused (unavailable) |
 | Secret Manager | `ANTHROPIC_API_KEY` | set by the owner | refused (unavailable) |
 
 - **The kill switch** is the existing `featureFlags` map, so turning it off is one config write
   (`seed-config --set featureFlags`), with no deploy. Every call reads it.
+- **The per-company cap is monthly, by the calendar** (owner, 2026-11-04; it replaced a daily cap
+  of 30). It counts from midnight on the 1st to midnight on the 1st, in the company's own time
+  zone (`company.timezone`), as the rest of the app reads days. A company in Toronto starts
+  December at 00:00 Toronto time, not UTC.
+  - **A new kind of window:** today's rate limits count fixed windows in milliseconds
+    (`windowMs`). This one is keyed by the company's calendar month (`2026-11`), worked out from
+    the company's time zone with the same zoned-date helpers the report's file name uses. The
+    counter document is `rateLimits/suggestColumnsPerMonthPerCompany:{companyId}:{YYYY-MM}`, read
+    and written in the call's transaction, failing closed like the others.
+  - **Its answer:** `RATE_LIMITED` with `retryAfter` set to the start of the next month in the
+    company's zone. The screen says "Your company has used this month's 20 AI suggestions. They
+    come back on 1 Dec." and the Columns step carries on as it does without them.
+- **Imports themselves are not capped by this.** The caps count suggestion calls only. A company
+  that has used its 20 imports as often as before, within the import's own limits (D-133 §11,
+  unchanged), and matches the columns itself or with the built-in suggestions.
 - **The project-wide ceiling** is one counter for the whole project, per day. It bounds the bill
   if a bug or abuse slipped past the other two.
   - **Its cost:** the counter is one document every call writes, a hot spot at high volume. At 2,000
@@ -107,7 +123,7 @@ import callables:
 
   The screen says one sentence and carries on (§4). The server logs which one, without the
   headings.
-- `RATE_LIMITED` (with `retryAfter`) for the caller's own hourly or the company's daily limit.
+- `RATE_LIMITED` (with `retryAfter`) for the caller's own hourly limit or the company's monthly cap.
 - The import's usual codes for everything else (`PERMISSION_DENIED`, `ENTRY_NOT_FOUND`,
   `IMPORT_NOT_READY`, `ENTITLEMENT_READ_ONLY`, `INVALID_INPUT`).
 
@@ -242,10 +258,22 @@ tokens in / out:**
 
 - **"About one cent per import at generous prices"** holds with a wide margin, even if a manager
   presses the button several times.
-- **The worst month, per company** (30 calls a day): about $1.10.
-- **The worst month, the whole project** (the 2,000-a-day ceiling): about $72.
+**Cost per company-month, at the monthly cap of 20 calls (Claude Haiku 5.5):**
+
+| | Typical | Worst case |
+|---|---|---|
+| Per call (the table above) | ~$0.0005 | ~$0.0012 |
+| 20 calls, one company, one month | **~$0.010** | **~$0.024** |
+
+- The second row is the per-call estimate × 20. **The measured cost from the cloud check (§8)
+  replaces both rows** once the slice runs in `pilotbin-dev`.
+- **The worst month, the whole project** (the 2,000-a-day ceiling, which the monthly caps make
+  hard to reach): about $72.
 - These are estimates. The slice's cloud check logs the reply's token usage, and the runbook
   section records the measured figure.
+- **Haiku 5.5's price per token is checked against Anthropic's pricing page when the slice is
+  built** ($0.10 / $0.50 per million tokens in / out here, from the reference used for this note,
+  for prompts up to 100K tokens). If it has changed, these tables are recomputed before the build.
 
 **Tests:**
 - **Shared (pure):**
@@ -267,7 +295,10 @@ tokens in / out:**
   - the stored answer returned on a retried `requestId`, with no second provider call;
   - the switch off, a missing key, each missing limit key, the global ceiling reached:
     unavailable, and the provider never called;
-  - the hourly and daily limits.
+  - the hourly limit, and the monthly cap: the 21st call in a month refused, the first call of
+    the next month allowed, with the month taken in the company's time zone (a call at 23:30 on
+    30 Nov in Toronto counts in November, though it is already December in UTC);
+  - `retryAfter` on the monthly cap: the start of the next month in the company's zone;
 - **The standard callable battery:** unauthenticated, non-member, employee, read-only,
   deactivated, blocked, unknown keys, another company's job, a retry. Plus tenant isolation and the
   entitlement contract.
@@ -283,6 +314,7 @@ tokens in / out:**
 - **Mutation checks:**
   - the switch ignored;
   - a limit or the global ceiling not checked;
+  - the month counted in UTC instead of the company's time zone;
   - a cell value in the payload;
   - an unknown target accepted;
   - a duplicate kept;
@@ -304,7 +336,8 @@ tokens in / out:**
 
 **Rollout order (owner steps, a runbook section with the slice):**
 1. **The slice, deployed with the switch off.** It is built after Phase 7 slice 7.
-   - `seed-config --set rateLimits` (the three limit keys) and `featureFlags.aiColumnMatching:
+   - `seed-config --set rateLimits` (the three limit keys: hourly per user, monthly per
+     company, daily for the project) and `featureFlags.aiColumnMatching:
      false`;
    - deploy the functions (`--project pilotbin-dev`);
    - the cloud check's switch-off line passes;
@@ -332,3 +365,6 @@ tokens in / out:**
 6. **The model:** Claude Haiku 5.5.
 7. **The mark:** "Suggested by AI".
 8. **When it is built:** after Phase 7 slice 7, not before.
+9. **The per-company cap** (later the same day): 20 calls per calendar month in the company's
+   time zone, replacing the daily cap of 30; the per-user hourly limit of 10 and the
+   project-wide 2,000 a day stay. Imports themselves are not capped (§3).
