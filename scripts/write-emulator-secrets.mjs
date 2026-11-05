@@ -11,9 +11,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 const REPO = new URL('../', import.meta.url);
 
-/** Must equal EMULATOR_TRIAL_CLAIM_KEY in functions/src/core/secrets.ts (a test checks it). */
+/** Must equal EMULATOR_TRIAL_CLAIM_KEY and EMULATOR_SITE_IP_SALT in functions/src/core/secrets.ts (a test checks them). */
 const SECRETS = {
   TRIAL_CLAIM_HMAC_KEY: 'emulator-only-trial-claim-key-not-secret-0000000000',
+  SITE_IP_SALT: 'emulator-only-site-ip-salt-not-secret-000000000000000',
 };
 
 const CODEBASES = ['functions', 'tests/probe-functions'];

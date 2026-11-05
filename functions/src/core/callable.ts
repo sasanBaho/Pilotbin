@@ -45,6 +45,11 @@ export type CallableContext<Spec extends OperationSpec, Input> = {
   input: Input;
   auth: AuthFor<Spec>;
   requestId: string;
+  /**
+   * Public callables only: the caller's address as Google's front end saw it (`rawRequest.ip`).
+   * The site forms hash it with a secret salt; it is never stored or logged.
+   */
+  clientIp?: string;
 } & CompanyFor<Spec>;
 
 /** App Check: enforced everywhere except the local emulator (D-039). */
@@ -67,8 +72,20 @@ export function assertSafeRuntime(env: NodeJS.ProcessEnv = process.env): void {
   }
 }
 
-export function callableOptions(env: NodeJS.ProcessEnv = process.env): CallableOptions {
-  return { region: FUNCTIONS_REGION, enforceAppCheck: shouldEnforceAppCheck(env) };
+/**
+ * `limited-use` (the site forms, marketing-site.md §4) also consumes each App Check token, so a
+ * captured one cannot be replayed; only where App Check is enforced, as the emulator sends none.
+ */
+export function callableOptions(
+  env: NodeJS.ProcessEnv = process.env,
+  appCheck: 'standard' | 'limited-use' = 'standard',
+): CallableOptions {
+  const enforceAppCheck = shouldEnforceAppCheck(env);
+  return {
+    region: FUNCTIONS_REGION,
+    enforceAppCheck,
+    ...(appCheck === 'limited-use' && enforceAppCheck ? { consumeAppCheckToken: true } : {}),
+  };
 }
 
 /**
@@ -102,6 +119,30 @@ function authFromRequest(request: CallableRequest): AuthContext | null {
   };
 }
 
+/** The address the emulator stands in with: its requests carry none. Never used in the cloud. */
+export const EMULATOR_CLIENT_IP = 'emulator';
+
+const ADDRESS = /^[0-9A-Fa-f:.]{2,45}$/;
+
+/**
+ * The caller's address, for the site forms' per-IP limit (marketing-site.md §4). Google's front
+ * end appends the address it saw as the LAST X-Forwarded-For entry and keeps whatever the caller
+ * sent before it, so only the last entry can be trusted: Express's `rawRequest.ip` under
+ * `trust proxy` is the first, which a caller can forge. Without the header, `rawRequest.ip`; in
+ * the emulator, which has neither, a fixed stand-in.
+ */
+export function clientIpOf(
+  request: Pick<CallableRequest, 'rawRequest'>,
+  env: NodeJS.ProcessEnv = process.env,
+): { clientIp?: string } {
+  const raw = request.rawRequest as { ip?: unknown; headers?: Record<string, unknown> } | undefined;
+  const forwarded = raw?.headers?.['x-forwarded-for'];
+  const last = typeof forwarded === 'string' ? forwarded.split(',').at(-1)?.trim() : undefined;
+  const ip = last !== undefined && last !== '' ? last : raw?.ip;
+  if (typeof ip === 'string' && ADDRESS.test(ip)) return { clientIp: ip };
+  return env['FUNCTIONS_EMULATOR'] === 'true' ? { clientIp: EMULATOR_CLIENT_IP } : {};
+}
+
 interface Definition<
   Spec extends OperationSpec,
   Name extends string,
@@ -116,6 +157,8 @@ interface Definition<
   secrets?: SecretParam[];
   /** More memory or time than the default, for one function (startParse: 1 GiB, 120 s, D-143). */
   runtime?: Pick<CallableOptions, 'memory' | 'timeoutSeconds'>;
+  /** `limited-use`: each App Check token is accepted once (the site forms); see callableOptions. */
+  appCheck?: 'standard' | 'limited-use';
 }
 
 function assertDefinable(name: string, spec: OperationSpec, input: z.ZodType) {
@@ -151,14 +194,22 @@ export function createCallableDefiner<Manifest extends OperationManifest>(
   return function define<Name extends keyof Manifest & string, Schema extends z.ZodType, Result>(
     definition: Definition<Manifest[Name], Name, Schema, Result>,
   ) {
-    const { name, input, handler, rateLimiter = defaultRateLimiter, secrets, runtime } = definition;
+    const {
+      name,
+      input,
+      handler,
+      rateLimiter = defaultRateLimiter,
+      secrets,
+      runtime,
+      appCheck = 'standard',
+    } = definition;
     const spec = manifest[name];
     if (spec === undefined) throw new Error(`Callable "${name}" is not in the operation manifest`);
     assertSafeRuntime();
     assertDefinable(name, spec, input);
 
     const options: CallableOptions = {
-      ...callableOptions(),
+      ...callableOptions(process.env, appCheck),
       ...(secrets === undefined ? {} : { secrets }),
       ...runtime,
     };
@@ -168,6 +219,10 @@ export function createCallableDefiner<Manifest extends OperationManifest>(
       const log: LogContext = { requestId, operation: name, uid: auth?.uid ?? null };
       try {
         if (spec.auth === 'required' && auth === null) throw new AppError('UNAUTHENTICATED');
+        // A limited-use token seen before: Firebase verifies it but leaves refusing to us.
+        if (appCheck === 'limited-use' && request.app?.alreadyConsumed === true) {
+          throw new AppError('UNAUTHENTICATED', 'app_check_token_reused');
+        }
         // D-066: one per-user budget, keyed only on the verified uid, before input validation so
         // invalid and refused requests count too. Company-scoped quotas run inside the business
         // transaction, after the membership check, keyed on the verified company.
@@ -185,10 +240,13 @@ export function createCallableDefiner<Manifest extends OperationManifest>(
         }
 
         // Safe: a null auth for 'required' and a missing company context were rejected above.
-        const context = { input: parsed.data, auth, requestId, company } as CallableContext<
-          Manifest[Name],
-          z.output<Schema>
-        >;
+        const context = {
+          input: parsed.data,
+          auth,
+          requestId,
+          company,
+          ...(spec.auth === 'public' ? clientIpOf(request) : {}),
+        } as CallableContext<Manifest[Name], z.output<Schema>>;
         const result = await handler(context);
         logInfo('callable ok', { ...log, outcome: 'ok' });
         return result;

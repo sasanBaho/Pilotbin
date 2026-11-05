@@ -34,3 +34,34 @@ export function validateTrialClaimKey(
 export function trialClaimKey(): string {
   return validateTrialClaimKey(TRIAL_CLAIM_HMAC_KEY.value());
 }
+
+/**
+ * Salt for the marketing site's IP hashes (docs/design/marketing-site.md §4): the forms count
+ * submissions per HMAC of the caller's address, never the address. Bound only to joinWaitlist and
+ * sendContactMessage. Set it once per project before deploying:
+ *   firebase functions:secrets:set SITE_IP_SALT --project pilotbin-prod
+ */
+export const SITE_IP_SALT = defineSecret('SITE_IP_SALT');
+
+/** The emulators' salt (scripts/write-emulator-secrets.mjs); refused anywhere but the emulator. */
+export const EMULATOR_SITE_IP_SALT = 'emulator-only-site-ip-salt-not-secret-000000000000000';
+
+export const MIN_SITE_IP_SALT_LENGTH = 32;
+
+/** The salt, validated as the trial key is: long enough, and never the emulator's outside it. */
+export function validateSiteIpSalt(
+  salt: string | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  if (salt === undefined || salt.length < MIN_SITE_IP_SALT_LENGTH) {
+    throw new AppError('INTERNAL', 'site_ip_salt_missing');
+  }
+  if (salt === EMULATOR_SITE_IP_SALT && env['FUNCTIONS_EMULATOR'] !== 'true') {
+    throw new AppError('INTERNAL', 'emulator_site_salt_outside_emulator');
+  }
+  return salt;
+}
+
+export function siteIpSalt(): string {
+  return validateSiteIpSalt(SITE_IP_SALT.value());
+}

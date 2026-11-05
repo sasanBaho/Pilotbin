@@ -323,6 +323,12 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'import_data' },
   },
+  /**
+   * The marketing site's forms (docs/design/marketing-site.md §4): the only public callables that
+   * write, with limited-use App Check tokens, an IP-hash limit and a project-wide ceiling.
+   */
+  joinWaitlist: { operationClass: 'account', auth: 'public' },
+  sendContactMessage: { operationClass: 'account', auth: 'public' },
 } as const satisfies OperationManifest;
 
 export type OperationName = keyof typeof OPERATION_MANIFEST;

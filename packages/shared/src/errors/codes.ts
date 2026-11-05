@@ -107,6 +107,8 @@ export const ERROR_CODES = [
    * `importRefusalMessage`. IMPORT_IN_PROGRESS is sent with `{ jobId }`, the open import.
    */
   ...IMPORT_REFUSAL_CODES,
+  /** The marketing site's forms while `featureFlags.siteForms` is off (marketing-site.md §4). */
+  'SITE_FORMS_OFF',
   'INTERNAL',
 ] as const;
 

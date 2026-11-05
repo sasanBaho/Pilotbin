@@ -15,6 +15,8 @@ export default defineConfig({
     'cloud-check-lifecycle': 'src/operator/cloud-check-lifecycle.ts',
     'cloud-check-restock': 'src/operator/cloud-check-restock.ts',
     'cloud-check-imports': 'src/operator/cloud-check-imports.ts',
+    'cloud-check-site-forms': 'src/operator/cloud-check-site-forms.ts',
+    'export-site-forms': 'src/operator/site-forms-bin.ts',
   },
   outDir: '../scripts/operator/dist',
   format: ['esm'],

@@ -327,6 +327,9 @@ export const platformConfigDocSchema = z
       runPreviewPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
       commitImportPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
       downloadImportReportPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+      /** The marketing site's forms (marketing-site.md §4); each refuses without its key. */
+      siteFormsPerHourPerIp: z.number().int().min(1).max(1_000).optional(),
+      siteFormsPerDayGlobal: z.number().int().min(1).max(100_000).optional(),
     }),
     /** Invitation link lifetime (D-063); required from slice 3 (D-067). */
     inviteExpiryDays: z.number().int().min(1).max(30),

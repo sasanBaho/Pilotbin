@@ -68,6 +68,7 @@ export const ERROR_CODES = Object.freeze([
   'IMPORT_EXPIRED',
   'IMPORT_MAPPING_INVALID',
   'TEMPLATE_LIMIT_REACHED',
+  'SITE_FORMS_OFF',
   'INTERNAL',
 ]);
 
@@ -98,6 +99,9 @@ export const COUNT_NAMES = Object.freeze([
   'remaining',
   // Restock (D-125).
   'followUps',
+  // The marketing site's forms (marketing-site.md §8).
+  'submissions',
+  'messages',
 ]);
 
 /** Fixed labels for failures that are neither a code nor a count. */
@@ -222,6 +226,16 @@ export const FIXED_LABELS = Object.freeze([
   // The import's result and the final report (D-159).
   'result-missing',
   'report-not-downloaded',
+  // The marketing site's forms (marketing-site.md §8).
+  'forms-off',
+  'not-stored',
+  'stored',
+  'wrong-consent',
+  'wrong-submissions',
+  'wrong-delete-at',
+  'new-counter',
+  'counter-not-counted',
+  'readable',
 ]);
 
 /** What a value outside the allowlist turns into. */
@@ -346,6 +360,15 @@ export const EXCEPTION_STEPS = Object.freeze([
   'save-template',
   'list-templates',
   'delete-template',
+  // The marketing site's forms (marketing-site.md §8); 'setup' and 'again' are listed above.
+  'waitlist',
+  'honeypot',
+  'malformed',
+  'contact',
+  'no-app-check',
+  'token-reuse',
+  'forged-forwarded',
+  'rules',
 ]);
 
 const HTTP_STATUSES = [400, 401, 403, 404, 408, 409, 412, 429, 500, 502, 503, 504];

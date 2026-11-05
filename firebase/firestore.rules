@@ -233,6 +233,17 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // siteWaitlist/{entryId}, siteContactMessages/{messageId}: the marketing site's forms
+    // (marketing-site.md §4). Server-only: joinWaitlist and sendContactMessage write them, the
+    // operator script reads them; no client reads or writes.
+    match /siteWaitlist/{entryId} {
+      allow read, write: if false;
+    }
+
+    match /siteContactMessages/{messageId} {
+      allow read, write: if false;
+    }
+
     // operatorAuditLog/{auditId}: who ran which operator script and why (D-024, D-069). Only the
     // scripts write it; the company sees a mirrored entry without the operator or the reason.
     match /operatorAuditLog/{auditId} {

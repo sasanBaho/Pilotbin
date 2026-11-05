@@ -36,7 +36,16 @@ export const RATE_LIMITS = {
   runPreviewPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
   commitImportPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
   downloadImportReportPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
-} as const satisfies Record<string, { windowMs: number; subject: 'user' | 'company' }>;
+  /**
+   * The marketing site's forms (docs/design/marketing-site.md §4): per IP address, kept only as a
+   * salted hash, and a ceiling for the whole project; both forms share them.
+   */
+  siteFormsPerHourPerIp: { windowMs: 3_600_000, subject: 'ip' },
+  siteFormsPerDayGlobal: { windowMs: 86_400_000, subject: 'global' },
+} as const satisfies Record<
+  string,
+  { windowMs: number; subject: 'user' | 'company' | 'ip' | 'global' }
+>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;
 export const RATE_LIMIT_NAMES = Object.keys(RATE_LIMITS) as RateLimitName[];
@@ -56,13 +65,16 @@ export function retryAfterSeconds(nowMs: number, windowMs: number): number {
 }
 
 /**
- * The subject a counter is kept for: only a verified uid (`u:`) or a verified company ID (`c:`),
- * never anything the caller sent. Both formats are validated, so they cannot change the shape of
- * the document ID.
+ * The subject a counter is kept for: only a verified uid (`u:`), a verified company ID (`c:`), a
+ * salted SHA-256 of an IP address (`i:`, 64 hex: never the address itself), or the whole project
+ * (`g:all`); never anything the caller sent. Every format is validated, so none can change the
+ * shape of the document ID.
  */
-export function rateLimitSubject(kind: 'user' | 'company', id: string): string {
+export function rateLimitSubject(kind: 'user' | 'company' | 'ip' | 'global', id: string): string {
   if (kind === 'user' && uidSchema.safeParse(id).success) return `u:${id}`;
   if (kind === 'company' && COMPANY_ID_PATTERN.test(id)) return `c:${id}`;
+  if (kind === 'ip' && /^[0-9a-f]{64}$/.test(id)) return `i:${id}`;
+  if (kind === 'global' && id === 'all') return 'g:all';
   throw new Error('Invalid rate-limit subject');
 }
 
@@ -72,12 +84,12 @@ export function rateLimitCounterId(limit: RateLimitName, subject: string, index:
 }
 
 export const RATE_LIMIT_COUNTER_ID_PATTERN =
-  /^[a-zA-Z]+:(u:[A-Za-z0-9_-]{1,128}|c:[0-9a-f]{32}):[0-9]{1,15}$/;
+  /^[a-zA-Z]+:(u:[A-Za-z0-9_-]{1,128}|c:[0-9a-f]{32}|i:[0-9a-f]{64}|g:all):[0-9]{1,15}$/;
 
 /** rateLimits/{counterId} — server-only (D-066). */
 export const rateLimitCounterDocSchema = z.strictObject({
   limit: z.enum(RATE_LIMIT_NAMES as [RateLimitName, ...RateLimitName[]]),
-  subject: z.string().regex(/^(u:[A-Za-z0-9_-]{1,128}|c:[0-9a-f]{32})$/),
+  subject: z.string().regex(/^(u:[A-Za-z0-9_-]{1,128}|c:[0-9a-f]{32}|i:[0-9a-f]{64}|g:all)$/),
   windowStart: timestampSchema,
   count: z.number().int().min(0),
   expiresAt: timestampSchema,

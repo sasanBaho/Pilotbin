@@ -101,6 +101,7 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'IMPORT_EXPIRED':
     case 'IMPORT_MAPPING_INVALID':
     case 'TEMPLATE_LIMIT_REACHED':
+    case 'SITE_FORMS_OFF':
     case 'INTERNAL':
     case null:
       return { kind: 'message', text: CREATE_COMPANY_MESSAGES.retry };

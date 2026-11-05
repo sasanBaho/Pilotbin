@@ -50,3 +50,5 @@ export { importChunk } from './features/imports/handlers/import-chunk';
 export { downloadImportReport } from './features/imports/handlers/download-import-report';
 export { saveImportTemplate } from './features/imports/handlers/save-import-template';
 export { deleteImportTemplate } from './features/imports/handlers/delete-import-template';
+export { joinWaitlist } from './features/site-forms/handlers/join-waitlist';
+export { sendContactMessage } from './features/site-forms/handlers/send-contact-message';

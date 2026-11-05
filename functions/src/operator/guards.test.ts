@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkTarget, OPERATOR_PROJECTS, Refusal } from './guards';
+import { checkTarget, OPERATOR_PROJECTS, Refusal, SITE_FORMS_PROJECTS } from './guards';
 
 describe('checkTarget (D-069)', () => {
   it('only pilotbin-dev in the cloud, for now', () => {
@@ -33,5 +33,20 @@ describe('checkTarget (D-069)', () => {
       mode: 'emulator',
       project: 'demo-pilotbin',
     });
+  });
+});
+
+describe('checkTarget for the site-forms script (marketing-site.md §4)', () => {
+  it('both projects by name, and nothing else', () => {
+    expect(SITE_FORMS_PROJECTS).toEqual(['pilotbin-dev', 'pilotbin-prod']);
+    expect(checkTarget('pilotbin-prod', {}, SITE_FORMS_PROJECTS)).toEqual({
+      mode: 'cloud',
+      project: 'pilotbin-prod',
+    });
+    for (const project of ['prod', 'default', 'pilotbin-prod-marketing', 'pilotbin-staging']) {
+      expect(() => checkTarget(project, {}, SITE_FORMS_PROJECTS)).toThrow(
+        /only against pilotbin-dev, pilotbin-prod/,
+      );
+    }
   });
 });

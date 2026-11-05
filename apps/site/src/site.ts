@@ -1,0 +1,195 @@
+/**
+ * The site's script (the owner's page script, moved out of the HTML for the CSP): the menu, the
+ * hash views, the pricing toggle, the copy button and the two forms. Firebase is loaded only when
+ * a form is sent (./send).
+ */
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/u;
+
+const MESSAGES = {
+  waitlist: 'You’re on the list. We’ll email you when your early access is ready.',
+  contact: 'Thanks. Your message is in, and we reply within one business day.',
+  incomplete: 'That doesn’t look complete. Check it and try again.',
+  email: 'That email address looks incomplete. Check it and try again.',
+  failed: 'We couldn’t send that. Try again later, or email hello@pilotbin.com.',
+} as const;
+
+function show(form: HTMLFormElement, text: string, kind: 'ok' | 'err') {
+  const msg = form.querySelector<HTMLElement>('.form-msg');
+  if (!msg) return;
+  msg.textContent = text;
+  msg.className = `form-msg ${kind}`;
+}
+
+function field(form: HTMLFormElement, name: string): string {
+  const el = form.elements.namedItem(name);
+  return el instanceof HTMLInputElement ||
+    el instanceof HTMLTextAreaElement ||
+    el instanceof HTMLSelectElement
+    ? el.value.normalize('NFKC').trim()
+    : '';
+}
+
+function currentView(): string {
+  return document.querySelector<HTMLElement>('.view:not([hidden])')?.dataset['view'] ?? 'home';
+}
+
+/** The payload, as the functions' strict input schemas take it, or why it can't be sent. */
+export function formPayload(
+  form: HTMLFormElement,
+): { data: Record<string, string> } | { problem: keyof typeof MESSAGES; focus: string } {
+  const kind = form.dataset['form'];
+  const email = field(form, 'email');
+  if (!EMAIL.test(email)) return { problem: 'email', focus: 'email' };
+  const common = {
+    email,
+    consentVersion: form.dataset['consent'] ?? '',
+    companyWebsite: field(form, 'company_website'),
+    page: currentView(),
+  };
+  if (kind === 'waitlist') {
+    const shopAnswer = field(form, 'shopAnswer');
+    return { data: { ...common, ...(shopAnswer === '' ? {} : { shopAnswer }) } };
+  }
+  const name = field(form, 'name');
+  const message = field(form, 'message');
+  if (name === '') return { problem: 'incomplete', focus: 'name' };
+  if (message === '') return { problem: 'incomplete', focus: 'message' };
+  const business = field(form, 'business');
+  return {
+    data: {
+      ...common,
+      name,
+      ...(business === '' ? {} : { business }),
+      topic: field(form, 'topic'),
+      message,
+    },
+  };
+}
+
+function errorCode(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : '';
+}
+
+export async function submit(form: HTMLFormElement): Promise<void> {
+  const kind = form.dataset['form'] === 'contact' ? 'contact' : 'waitlist';
+  const payload = formPayload(form);
+  if ('problem' in payload) {
+    show(form, MESSAGES[payload.problem], 'err');
+    const el = form.elements.namedItem(payload.focus);
+    if (el instanceof HTMLElement) el.focus();
+    return;
+  }
+  const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+  if (button) button.disabled = true;
+  try {
+    const { send } = await import('./send');
+    await send(kind === 'waitlist' ? 'joinWaitlist' : 'sendContactMessage', payload.data);
+    form.reset();
+    // Sent: the button stays off, so the same form isn't sent twice (owner, 2026-11-04).
+    show(form, MESSAGES[kind], 'ok');
+  } catch (error) {
+    // Uniform answers (§4): a field the server refused, or anything else. Try again is allowed.
+    show(
+      form,
+      errorCode(error) === 'functions/invalid-argument' ? MESSAGES.incomplete : MESSAGES.failed,
+      'err',
+    );
+    if (button) button.disabled = false;
+  }
+}
+
+function menu() {
+  const button = document.querySelector<HTMLButtonElement>('.menu-btn');
+  const nav = document.getElementById('site-nav');
+  if (!button || !nav) return;
+  const close = () => {
+    nav.classList.remove('open');
+    button.setAttribute('aria-expanded', 'false');
+    button.textContent = 'Menu';
+  };
+  button.addEventListener('click', () => {
+    const open = nav.classList.toggle('open');
+    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+    button.textContent = open ? 'Close' : 'Menu';
+  });
+  nav.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest('a')) close();
+  });
+}
+
+function billing() {
+  const toggles = document.querySelectorAll<HTMLButtonElement>('.billing button');
+  for (const button of toggles) {
+    button.addEventListener('click', () => {
+      const yearly = button.dataset['billing'] === 'yearly';
+      button.closest('.billing')?.classList.toggle('is-yearly', yearly);
+      for (const t of toggles) t.setAttribute('aria-pressed', t === button ? 'true' : 'false');
+      for (const el of document.querySelectorAll<HTMLElement>('[data-monthly]')) {
+        el.textContent = (yearly ? el.dataset['yearly'] : el.dataset['monthly']) ?? '';
+      }
+      for (const el of document.querySelectorAll<HTMLElement>('[data-per]')) {
+        el.textContent = '/month';
+      }
+      for (const el of document.querySelectorAll<HTMLElement>('[data-billed]')) {
+        el.textContent = yearly ? (el.dataset['billed'] ?? '') : 'Billed monthly';
+        el.classList.toggle('yearly', yearly);
+      }
+    });
+  }
+}
+
+function copyButtons() {
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.copy-btn')) {
+    button.addEventListener('click', () => {
+      const code = button.parentElement?.querySelector('code');
+      const select = () => {
+        if (!code) return;
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      };
+      navigator.clipboard.writeText(code?.textContent ?? '').then(() => {
+        button.textContent = 'Copied';
+        setTimeout(() => (button.textContent = 'Copy'), 1500);
+      }, select);
+    });
+  }
+}
+
+/** The hash views. A hash that names an element, not a view (the skip link's #main), keeps the view. */
+export function route() {
+  const views = [...document.querySelectorAll<HTMLElement>('.view')];
+  const id = (location.hash || '#home').slice(1);
+  const view = views.find((v) => v.dataset['view'] === id);
+  if (view === undefined && id !== '' && document.getElementById(id) !== null) return;
+  const shown = view ?? views[0];
+  if (shown === undefined) return;
+  for (const v of views) v.hidden = v !== shown;
+  for (const a of document.querySelectorAll('#site-nav a')) {
+    if (a.getAttribute('href') === shown.dataset['nav']) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  if (shown.dataset['title']) document.title = shown.dataset['title'];
+  window.scrollTo(0, 0);
+}
+
+export function start() {
+  menu();
+  billing();
+  copyButtons();
+  document.addEventListener('submit', (event) => {
+    if (!(event.target instanceof HTMLFormElement) || !event.target.matches('form[data-form]')) {
+      return;
+    }
+    event.preventDefault();
+    void submit(event.target);
+  });
+  const year = document.getElementById('year');
+  if (year) year.textContent = String(new Date().getFullYear());
+  window.addEventListener('hashchange', route);
+  route();
+}

@@ -34,6 +34,7 @@ import { itemCostDocSchema, itemCostHistoryDocSchema } from './item-costs';
 import { importJobDocSchema, importJobRowsDocSchema, importTemplateDocSchema } from './imports';
 import { eventDocSchema, operatorAuditEntryDocSchema } from './jobs';
 import { uploadIntentDocSchema } from './photos';
+import { siteContactMessageDocSchema, siteWaitlistDocSchema } from './site-forms';
 
 /** Who may read via Security Rules (DATABASE_SCHEMA §8). Every client read also needs a verified email (D-050). */
 export type ReadAccess =
@@ -313,6 +314,22 @@ export const COLLECTION_REGISTRY = [
     path: 'companies/{cid}/importTemplates/{templateId}',
     schema: importTemplateDocSchema,
     read: 'manager',
+    clientWrite: 'none',
+    phase: 7,
+  },
+  // The marketing site's forms (marketing-site.md §4): server-only; the functions and the
+  // operator script read them, no client does.
+  {
+    path: 'siteWaitlist/{entryId}',
+    schema: siteWaitlistDocSchema,
+    read: 'none',
+    clientWrite: 'none',
+    phase: 7,
+  },
+  {
+    path: 'siteContactMessages/{messageId}',
+    schema: siteContactMessageDocSchema,
+    read: 'none',
     clientWrite: 'none',
     phase: 7,
   },

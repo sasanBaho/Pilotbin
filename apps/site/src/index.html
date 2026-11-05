@@ -1,0 +1,3653 @@
+<!doctype html>
+<html lang="en-CA">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Pilotbin · Inventory for make-to-order shops</title>
+    <meta
+      name="description"
+      content="Inventory for print, sign and other make-to-order shops. Track the materials each job uses, see what's running low, and reorder before you run out."
+    />
+    <link rel="canonical" href="https://www.pilotbin.com/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#F4F5F6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141719" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_CA" />
+    <meta property="og:site_name" content="Pilotbin" />
+    <meta property="og:title" content="Pilotbin · Inventory for make-to-order shops" />
+    <meta
+      property="og:description"
+      content="Inventory for print, sign and other make-to-order shops. Track the materials each job uses, see what's running low, and reorder before you run out."
+    />
+    <meta property="og:url" content="https://www.pilotbin.com/" />
+    <meta property="og:image" content="https://www.pilotbin.com/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Pilotbin: know what's on the shelf before the job starts."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Pilotbin · Inventory for make-to-order shops" />
+    <meta
+      name="twitter:description"
+      content="Inventory for print, sign and other make-to-order shops. Track the materials each job uses, see what's running low, and reorder before you run out."
+    />
+    <meta name="twitter:image" content="https://www.pilotbin.com/og-image.png" />
+    <link rel="preload" href="/fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link
+      rel="preload"
+      href="/fonts/schibsted-grotesk-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/site.css" />
+    <script type="module" src="/site.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-head">
+      <div class="wrap">
+        <a class="brand" href="#home" aria-label="Pilotbin home"
+          ><svg class="logo" viewBox="0 0 1500 2000" aria-hidden="true">
+            <rect x="0" y="0" width="583" height="583" rx="125" fill="currentColor" />
+            <rect x="0" y="708" width="583" height="583" rx="125" fill="currentColor" />
+            <rect x="0" y="1416" width="583" height="583" rx="125" fill="currentColor" />
+            <rect
+              x="708"
+              y="0"
+              width="792"
+              height="583"
+              rx="125"
+              fill="currentColor"
+              opacity=".73"
+            />
+            <rect x="708" y="708" width="792" height="583" rx="125" fill="#E27837" /></svg
+          >Pilotbin</a
+        >
+        <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav">
+          Menu
+        </button>
+        <nav class="nav" id="site-nav" aria-label="Main">
+          <a href="#features">Features</a><a href="#use-cases">Who it's for</a
+          ><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a href="#contact">Contact</a
+          ><a class="btn" href="#waitlist">Get early access</a>
+        </nav>
+      </div>
+    </header>
+    <div id="main">
+      <div
+        class="view"
+        data-view="home"
+        data-title="Pilotbin · Inventory for make-to-order shops"
+        data-nav="#home"
+        hidden
+      >
+        <main>
+          <section class="hero hero-mgr">
+            <div class="wrap">
+              <div class="hero-copy">
+                <span class="tag">For shop owners &amp; managers</span>
+                <h1>Know what's on the shelf <em>before</em> the job starts.</h1>
+                <p class="lede">
+                  One dashboard for every material in your shop. See what's low or out of stock and
+                  who used what. Your team logs usage from their phones. Low-stock items show on
+                  your to-do list.
+                  <strong>Email alerts are coming soon; SMS alerts are planned for Premium.</strong>
+                </p>
+              </div>
+              <div class="hero-side">
+                <div class="offer" role="note" aria-label="Founding company offer">
+                  <div class="offer-num"><span class="mono">50%</span><small>off</small></div>
+                  <div class="offer-copy">
+                    <b>Founding offer: half price for your first year</b>
+                    <span
+                      >At launch, the first 10 companies to subscribe get 50% off any plan for 12
+                      months.</span
+                    >
+                  </div>
+                </div>
+                <form
+                  class="stack"
+                  data-form="waitlist"
+                  data-consent="waitlist-2026-11-1"
+                  novalidate
+                >
+                  <div class="waitlist">
+                    <label for="wl-hero" class="skip">Work email</label>
+                    <input
+                      id="wl-hero"
+                      name="email"
+                      type="email"
+                      autocomplete="email"
+                      maxlength="254"
+                      placeholder="you@yourshop.com"
+                      required
+                    />
+                    <label for="wl-hero-shop" class="shop-q"
+                      >What kind of shop is it, and what’s hardest to track?
+                      <span class="opt">(optional)</span
+                      ><textarea
+                        id="wl-hero-shop"
+                        name="shopAnswer"
+                        rows="2"
+                        maxlength="1000"
+                      ></textarea>
+                    </label>
+                    <button class="btn" type="submit">Join the waitlist</button>
+                  </div>
+                  <p class="form-msg" role="status" aria-live="polite"></p>
+                  <div class="hp" aria-hidden="true">
+                    <input
+                      tabindex="-1"
+                      autocomplete="off"
+                      name="company_website"
+                      id="wl-hero-hp"
+                    />
+                  </div>
+                  <p class="consent">
+                    By joining, you agree that Pilotbin may email you about early access and the
+                    launch. We store your email and your answer in Canada and never sell them. To
+                    unsubscribe or have them deleted, email hello@pilotbin.com.
+                    <a href="#privacy">Privacy policy</a>
+                  </p>
+                </form>
+                <p class="hero-note">Free trial, no credit card. Public launch {{launch}}.</p>
+              </div>
+            </div>
+            <div class="wrap dash-wrap">
+              <div
+                class="dash"
+                role="img"
+                aria-label="Example of the Pilotbin manager dashboard: stock alerts, monthly material costs, usage of three products and recent activity"
+              >
+                <div class="dash-top">
+                  <span class="dash-brand"
+                    ><svg class="logo" viewBox="0 0 1500 2000" aria-hidden="true">
+                      <rect x="0" y="0" width="583" height="583" rx="125" fill="currentColor" />
+                      <rect x="0" y="708" width="583" height="583" rx="125" fill="currentColor" />
+                      <rect x="0" y="1416" width="583" height="583" rx="125" fill="currentColor" />
+                      <rect
+                        x="708"
+                        y="0"
+                        width="792"
+                        height="583"
+                        rx="125"
+                        fill="currentColor"
+                        opacity=".73"
+                      />
+                      <rect x="708" y="708" width="792" height="583" rx="125" fill="#E27837" /></svg
+                    ><b>Northside Print Co.</b></span
+                  >
+                  <span class="dash-role">Manager view</span>
+                  <span class="dash-date mono">Tue, Nov 3</span>
+                </div>
+                <div class="dash-grid">
+                  <section class="panel p-alerts" aria-hidden="true">
+                    <header>
+                      <h3>Needs your attention</h3>
+                      <span class="counts"
+                        ><i class="c-bad">1 out</i><i class="c-low">2 low</i></span
+                      >
+                    </header>
+                    <ul class="alerts">
+                      <li class="bad">
+                        <span class="dot"></span
+                        ><span
+                          ><b>Coroplast 4mm, 4×8</b
+                          ><small>Out of stock · used on 3 open jobs</small></span
+                        ><span class="q mono">0</span>
+                      </li>
+                      <li class="low">
+                        <span class="dot"></span
+                        ><span
+                          ><b>Gloss white vinyl, 54″</b
+                          ><small>Below 50 ft · Reported by Maya 9:12 am</small></span
+                        ><span class="q mono">38 ft</span>
+                      </li>
+                      <li class="low">
+                        <span class="dot"></span
+                        ><span
+                          ><b>Eco-solvent ink, black</b
+                          ><small>Below 2 · Reported by Dev 7:40 am</small></span
+                        ><span class="q mono">1</span>
+                      </li>
+                      <li class="ord">
+                        <span class="dot"></span
+                        ><span
+                          ><b>Matte laminate, 54″</b><small>Ordered · arrives Nov 14</small></span
+                        ><span class="q mono">ordered</span>
+                      </li>
+                    </ul>
+                  </section>
+                  <section class="panel p-costs" aria-hidden="true">
+                    <header>
+                      <h3>Material costs used</h3>
+                      <span class="kpi"
+                        ><b class="mono">$2,418</b><small>Oct · +25% vs Sep</small></span
+                      >
+                    </header>
+                    <svg
+                      viewBox="0 0 320 150"
+                      role="img"
+                      aria-label="Material costs used per month, May to October 2026, rising to $2,418 in October"
+                    >
+                      <line class="base" x1="40" x2="312" y1="124" y2="124" />
+                      <text class="ax" x="34" y="127.5" text-anchor="end">$0</text>
+                      <line class="grid" x1="40" x2="312" y1="79.2" y2="79.2" />
+                      <text class="ax" x="34" y="82.7" text-anchor="end">$1k</text>
+                      <line class="grid" x1="40" x2="312" y1="34.4" y2="34.4" />
+                      <text class="ax" x="34" y="37.9" text-anchor="end">$2k</text>
+                      <rect class="bar" x="49.5" y="55.9" width="26.3" height="68.1" rx="3" />
+                      <text class="ax" x="62.7" y="140" text-anchor="middle">May</text>
+                      <rect class="bar" x="94.9" y="43.8" width="26.3" height="80.2" rx="3" />
+                      <text class="ax" x="108.0" y="140" text-anchor="middle">Jun</text>
+                      <rect class="bar" x="140.2" y="60.8" width="26.3" height="63.2" rx="3" />
+                      <text class="ax" x="153.3" y="140" text-anchor="middle">Jul</text>
+                      <rect class="bar" x="185.5" y="32.2" width="26.3" height="91.8" rx="3" />
+                      <text class="ax" x="198.7" y="140" text-anchor="middle">Aug</text>
+                      <rect class="bar" x="230.9" y="37.1" width="26.3" height="86.9" rx="3" />
+                      <text class="ax" x="244.0" y="140" text-anchor="middle">Sep</text>
+                      <rect class="bar now" x="276.2" y="15.7" width="26.3" height="108.3" rx="3" />
+                      <text class="ax" x="289.3" y="140" text-anchor="middle">Oct</text>
+                      <text class="val" x="289.3" y="9.7" text-anchor="middle">$2,418</text>
+                    </svg>
+                  </section>
+                  <section class="panel p-usage" aria-hidden="true">
+                    <header>
+                      <h3>Usage by product</h3>
+                      <small>Last 6 months</small>
+                    </header>
+                    <div class="u-row">
+                      <div class="u-name">
+                        <b>Gloss white vinyl, 54″</b
+                        ><span>412 ft used in Oct · <em class="up">+8% vs Sep</em></span>
+                      </div>
+                      <svg viewBox="0 0 120 40" aria-hidden="true">
+                        <polygon
+                          class="sp-area"
+                          points="5.0,35 5.0,14.5 27.0,11.5 49.0,15.8 71.0,8.4 93.0,9.8 115.0,7.7 115.0,35"
+                        />
+                        <polyline
+                          class="sp-line"
+                          points="5.0,14.5 27.0,11.5 49.0,15.8 71.0,8.4 93.0,9.8 115.0,7.7"
+                        />
+                        <circle class="sp-dot" cx="115.0" cy="7.7" r="3.2" />
+                      </svg>
+                    </div>
+                    <div class="u-row">
+                      <div class="u-name">
+                        <b>Coroplast 4mm sheets</b
+                        ><span>58 sheets used in Oct · <em class="up">+23% vs Sep</em></span>
+                      </div>
+                      <svg viewBox="0 0 120 40" aria-hidden="true">
+                        <polygon
+                          class="sp-area"
+                          points="5.0,35 5.0,19.0 27.0,15.7 49.0,20.9 71.0,10.5 93.0,12.9 115.0,7.7 115.0,35"
+                        />
+                        <polyline
+                          class="sp-line"
+                          points="5.0,19.0 27.0,15.7 49.0,20.9 71.0,10.5 93.0,12.9 115.0,7.7"
+                        />
+                        <circle class="sp-dot" cx="115.0" cy="7.7" r="3.2" />
+                      </svg>
+                    </div>
+                    <div class="u-row">
+                      <div class="u-name">
+                        <b>Eco-solvent ink, black</b
+                        ><span>6 cartridges used in Oct · <em class="up">+20% vs Sep</em></span>
+                      </div>
+                      <svg viewBox="0 0 120 40" aria-hidden="true">
+                        <polygon
+                          class="sp-area"
+                          points="5.0,35 5.0,16.8 27.0,12.3 49.0,21.4 71.0,7.7 93.0,12.3 115.0,7.7 115.0,35"
+                        />
+                        <polyline
+                          class="sp-line"
+                          points="5.0,16.8 27.0,12.3 49.0,21.4 71.0,7.7 93.0,12.3 115.0,7.7"
+                        />
+                        <circle class="sp-dot" cx="115.0" cy="7.7" r="3.2" />
+                      </svg>
+                    </div>
+                  </section>
+                  <section class="panel p-hist" aria-hidden="true">
+                    <header>
+                      <h3>Recent activity</h3>
+                      <small>Today</small>
+                    </header>
+                    <ul class="hist">
+                      <li>
+                        <span><b>Maya</b> used gloss white vinyl · Lakeview banner</span
+                        ><span class="mono neg">−12 ft</span>
+                      </li>
+                      <li>
+                        <span><b>Dev</b> used Coroplast 4mm · Harbour St. signs</span
+                        ><span class="mono neg">−6</span>
+                      </li>
+                      <li>
+                        <span><b>Sam</b> ordered matte laminate · arrives Nov 14</span
+                        ><span class="mono">order</span>
+                      </li>
+                      <li>
+                        <span><b>Priya</b> received transfer tape</span
+                        ><span class="mono pos">+4 rolls</span>
+                      </li>
+                    </ul>
+                  </section>
+                </div>
+              </div>
+              <p class="dash-cap">
+                Example dashboard with sample data. Cost and usage charts are coming soon.
+              </p>
+            </div>
+          </section>
+
+          <section class="section band">
+            <div class="wrap">
+              <div class="head">
+                <span class="tag">The problem</span>
+                <h2>Point-of-sale systems track what you sell. Nothing tracks what you use.</h2>
+                <p class="lede">
+                  In a production shop, stock leaves a few feet or a few sheets at a time. It lives
+                  in someone's head or an old spreadsheet, until a rush job needs the one roll that
+                  ran out.
+                </p>
+              </div>
+              <div class="grid">
+                <div class="plain">
+                  <h3>Surprise stockouts</h3>
+                  <p>You find out a material is gone when the job is ready to print.</p>
+                </div>
+                <div class="plain">
+                  <h3>Double orders</h3>
+                  <p>Two people notice it's low. Both order. Or neither does.</p>
+                </div>
+                <div class="plain">
+                  <h3>No idea where it went</h3>
+                  <p>Material costs climb and nobody can say which jobs used what.</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="wrap">
+              <div class="head">
+                <span class="tag">How it works</span>
+                <h2>From the shelf to the reorder, in four steps.</h2>
+              </div>
+              <ol class="steps">
+                <li>
+                  <h3>Use</h3>
+                  <p>
+                    Someone takes material for a job and taps Update. Lower means used. Add the job
+                    name if you like.
+                  </p>
+                </li>
+                <li>
+                  <h3>Alert</h3>
+                  <p>
+                    When an item reaches its low-stock level, it lands on your to-do list.
+                    <strong
+                      >Email alerts are coming soon; SMS alerts are planned for Premium.</strong
+                    >
+                  </p>
+                </li>
+                <li>
+                  <h3>Order</h3>
+                  <p>
+                    You mark it ordered with an arrival date. Your whole team sees it, so nobody
+                    orders twice.
+                  </p>
+                </li>
+                <li>
+                  <h3>Receive</h3>
+                  <p>
+                    The delivery comes in, someone updates the count, and the item is back in stock.
+                  </p>
+                </li>
+              </ol>
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="wrap">
+              <div class="head">
+                <span class="tag">Features</span>
+                <h2>Everything a shop manager needs to stay ahead of stock.</h2>
+              </div>
+              <div class="grid grid-3">
+                <div class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="6" y="2.5" width="12" height="19" rx="3" />
+                      <path d="M11 18h2" />
+                    </svg>
+                  </div>
+                  <h3>Your team logs it in seconds</h3>
+                  <p>
+                    Employees update stock from their phones with one button, so your numbers stay
+                    current.
+                  </p>
+                </div>
+                <div class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M6 16V11a6 6 0 1112 0v5l2 2H4l2-2z" />
+                      <path d="M10 20a2 2 0 004 0" />
+                    </svg>
+                  </div>
+                  <h3>Low-stock alerts</h3>
+                  <p>
+                    Set a level per item. Low-stock items show on your to-do list before you run
+                    out.
+                    <strong
+                      >Email alerts are coming soon; SMS alerts are planned for Premium.</strong
+                    >
+                  </p>
+                </div>
+                <div class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 6h11v10H3z" />
+                      <path d="M14 9h4l3 3v4h-7" />
+                      <circle cx="7" cy="18" r="2" />
+                      <circle cx="17" cy="18" r="2" />
+                    </svg>
+                  </div>
+                  <h3>Reorder tracking</h3>
+                  <p>
+                    Ordered status and arrival dates visible to everyone. Save the supplier link on
+                    each item.
+                  </p>
+                </div>
+                <div class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M4 12a8 8 0 108-8 8 8 0 00-6 2.7" />
+                      <path d="M4 4v4h4" />
+                      <path d="M12 8v4l3 2" />
+                    </svg>
+                  </div>
+                  <h3>Full history</h3>
+                  <p>Every change, who made it and when. Filter by person, date or item.</p>
+                </div>
+                <div class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M4 20V10" />
+                      <path d="M10 20V4" />
+                      <path d="M16 20v-7" />
+                      <path d="M22 20H2" />
+                    </svg>
+                  </div>
+                  <h3>Usage and cost dashboard (coming soon)</h3>
+                  <p>
+                    Per-item usage and unit costs are in early access. Monthly cost totals and usage
+                    by product are coming soon.
+                  </p>
+                </div>
+                <div class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <circle cx="9" cy="8" r="3.5" />
+                      <path d="M2.5 20a6.5 6.5 0 0113 0" />
+                      <path d="M16 4.5a3.5 3.5 0 010 7" />
+                      <path d="M18 14a6 6 0 013.5 6" />
+                    </svg>
+                  </div>
+                  <h3>Simple roles</h3>
+                  <p>Managers and employees. Managers decide what employees can change.</p>
+                </div>
+              </div>
+              <p class="mt-28"><a class="link-arrow" href="#features">See all features →</a></p>
+            </div>
+          </section>
+
+          <section class="section band">
+            <div class="wrap">
+              <div class="head">
+                <span class="tag">Who it's for</span>
+                <h2>Shops that turn raw materials into custom orders.</h2>
+                <p class="lede">
+                  If your stock is measured in rolls, sheets, spools, litres or board feet, Pilotbin
+                  speaks your language.
+                </p>
+              </div>
+              <div class="chips">
+                <span class="chip">Print shops</span><span class="chip">Sign &amp; graphics</span
+                ><span class="chip">Vehicle wraps</span><span class="chip">Screen printing</span
+                ><span class="chip">Embroidery</span><span class="chip">Custom apparel</span
+                ><span class="chip">Bakeries &amp; cake studios</span
+                ><span class="chip">Woodworking</span><span class="chip">Promo products</span
+                ><span class="chip">Small manufacturers</span>
+              </div>
+              <p class="mt-28">
+                <a class="link-arrow" href="#use-cases">See how each type of shop uses it →</a>
+              </p>
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="wrap">
+              <div class="head">
+                <span class="tag">Pricing</span>
+                <h2>Plans for every size of shop.</h2>
+                <p class="lede">
+                  Every plan includes order tracking, follow-ups and inventory import (early
+                  access). Excel export (coming soon, before launch), email alerts and the cost
+                  dashboard are coming soon. Start with a free trial, no credit card needed.
+                </p>
+              </div>
+              <p class="plans-note">
+                <b>Planned pricing.</b> Planned prices in USD, per company. They may change before
+                launch. Taxes may apply.
+                <span class="trial-limits"
+                  >The free trial includes up to 500 items and 10 team members.</span
+                >
+              </p>
+              <div class="plans">
+                <div class="plan plan-short">
+                  <div class="stack gap-6">
+                    <h3>Starter</h3>
+                    <p class="who">For owner-operators and very small crews.</p>
+                  </div>
+                  <div class="price-block">
+                    <div class="price">
+                      <span class="amt">$29</span><span class="per">/month</span>
+                    </div>
+                    <p class="billed">or $24/month billed yearly</p>
+                  </div>
+                  <ul class="feat limits">
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                          <rect x="14" y="14" width="7" height="7" rx="1.5" /></svg></span
+                      ><span><b>200</b> unique items (planned)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <circle cx="9" cy="8" r="3.5" />
+                          <path d="M2.5 20a6.5 6.5 0 0113 0" />
+                          <path d="M16 4.5a3.5 3.5 0 010 7" />
+                          <path d="M18 14a6 6 0 013.5 6" /></svg></span
+                      ><span><b>1–3</b> team members (planned)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 12a8 8 0 108-8 8 8 0 00-6 2.7" />
+                          <path d="M4 4v4h4" />
+                          <path d="M12 8v4l3 2" /></svg></span
+                      ><span><b>3 months</b> of history (planned)</span>
+                    </li>
+                  </ul>
+                </div>
+                <div class="plan plan-short featured">
+                  <span class="badge">Recommended</span>
+                  <div class="stack gap-6">
+                    <h3>Ultra</h3>
+                    <p class="who">For growing shops with a few people on the floor.</p>
+                  </div>
+                  <div class="price-block">
+                    <div class="price">
+                      <span class="amt">$49</span><span class="per">/month</span>
+                    </div>
+                    <p class="billed">or $41/month billed yearly</p>
+                  </div>
+                  <ul class="feat limits">
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                          <rect x="14" y="14" width="7" height="7" rx="1.5" /></svg></span
+                      ><span><b>500</b> unique items (planned)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <circle cx="9" cy="8" r="3.5" />
+                          <path d="M2.5 20a6.5 6.5 0 0113 0" />
+                          <path d="M16 4.5a3.5 3.5 0 010 7" />
+                          <path d="M18 14a6 6 0 013.5 6" /></svg></span
+                      ><span><b>{{ultraMembers}}</b> team members (planned)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 12a8 8 0 108-8 8 8 0 00-6 2.7" />
+                          <path d="M4 4v4h4" />
+                          <path d="M12 8v4l3 2" /></svg></span
+                      ><span><b>1 year</b> of history (planned)</span>
+                    </li>
+                  </ul>
+                </div>
+                <div class="plan plan-short">
+                  <div class="stack gap-6">
+                    <h3>Premium</h3>
+                    <p class="who">For larger teams. Scanners and SMS alerts are planned.</p>
+                  </div>
+                  <div class="price-block">
+                    <div class="price">
+                      <span class="amt">$79</span><span class="per">/month</span>
+                    </div>
+                    <p class="billed">or $66/month billed yearly</p>
+                  </div>
+                  <ul class="feat limits">
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                          <rect x="14" y="14" width="7" height="7" rx="1.5" /></svg></span
+                      ><span><b>2,000</b> unique items (planned)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <circle cx="9" cy="8" r="3.5" />
+                          <path d="M2.5 20a6.5 6.5 0 0113 0" />
+                          <path d="M16 4.5a3.5 3.5 0 010 7" />
+                          <path d="M18 14a6 6 0 013.5 6" /></svg></span
+                      ><span><b>10+</b> team members (planned)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 12a8 8 0 108-8 8 8 0 00-6 2.7" />
+                          <path d="M4 4v4h4" />
+                          <path d="M12 8v4l3 2" /></svg></span
+                      ><span><b>2 years</b> of history (planned)</span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+              <p class="plans-more">
+                <a class="btn btn-ghost" href="#pricing">Compare all plan features →</a>
+              </p>
+            </div>
+          </section>
+
+          <section class="section band">
+            <div class="wrap">
+              <div class="head">
+                <span class="tag">Questions</span>
+                <h2>Common questions</h2>
+              </div>
+              <div class="faq-group">
+                <div class="faq">
+                  <details>
+                    <summary>What is Pilotbin?</summary>
+                    <div class="a">
+                      <p>
+                        Pilotbin is inventory software for small businesses that make products to
+                        order, like print and sign shops, embroidery studios, bakeries and
+                        workshops. You track the materials you use up on each job, see what is
+                        running low, and reorder before you run out.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>Who is Pilotbin for?</summary>
+                    <div class="a">
+                      <p>
+                        Shops with roughly 1 to 30 people that buy raw materials and use them up to
+                        fill customer orders. If you sell finished goods over a counter, a
+                        point-of-sale system probably already tracks your stock. Pilotbin is for the
+                        materials behind the work: vinyl, substrates, ink, thread, blanks, flour,
+                        lumber.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>When can I start using it?</summary>
+                    <div class="a">
+                      <p>
+                        Pilotbin opens to the public in {{launch}}. People on the waitlist get
+                        access first, in small groups, before the public launch.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>Is there a free trial?</summary>
+                    <div class="a">
+                      <p>
+                        Yes. Every new company starts with a free trial and no credit card is
+                        needed.
+                        <span class="trial-limits"
+                          >The free trial includes up to 500 items and 10 team members.</span
+                        >
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>What happens when the trial ends?</summary>
+                    <div class="a">
+                      <p>
+                        Your data stays. You can still view everything, and Excel export (coming
+                        soon, before launch) will work then too, but you need a plan to keep
+                        updating stock.
+                      </p>
+                    </div>
+                  </details>
+                </div>
+              </div>
+              <p><a class="link-arrow" href="#faq">Read all questions →</a></p>
+            </div>
+          </section>
+          <section class="section band-dark">
+            <div class="wrap cta">
+              <div class="stack">
+                <span class="tag">Public launch · {{launch}}</span>
+                <h2>Stop finding out you're out of vinyl when the job is already on the table.</h2>
+                <p class="lede">Join the waitlist and get access before the public launch.</p>
+              </div>
+              <form class="stack" data-form="waitlist" data-consent="waitlist-2026-11-1" novalidate>
+                <div class="waitlist">
+                  <label for="wl-home" class="skip">Work email</label>
+                  <input
+                    id="wl-home"
+                    name="email"
+                    type="email"
+                    autocomplete="email"
+                    maxlength="254"
+                    placeholder="you@yourshop.com"
+                    required
+                  />
+                  <label for="wl-home-shop" class="shop-q"
+                    >What kind of shop is it, and what’s hardest to track?
+                    <span class="opt">(optional)</span
+                    ><textarea
+                      id="wl-home-shop"
+                      name="shopAnswer"
+                      rows="2"
+                      maxlength="1000"
+                    ></textarea>
+                  </label>
+                  <button class="btn" type="submit">Join the waitlist</button>
+                </div>
+                <p class="form-msg" role="status" aria-live="polite"></p>
+                <div class="hp" aria-hidden="true">
+                  <input tabindex="-1" autocomplete="off" name="company_website" id="wl-home-hp" />
+                </div>
+                <p class="consent">
+                  By joining, you agree that Pilotbin may email you about early access and the
+                  launch. We store your email and your answer in Canada and never sell them. To
+                  unsubscribe or have them deleted, email hello@pilotbin.com.
+                  <a href="#privacy">Privacy policy</a>
+                </p>
+              </form>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div
+        class="view"
+        data-view="features"
+        data-title="Features · Pilotbin inventory software"
+        data-nav="#features"
+        hidden
+      >
+        <main>
+          <section class="page-head">
+            <div class="wrap">
+              <nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Home</a> / Features</nav>
+              <span class="tag">Features</span>
+              <h1>Built around how stock actually moves in a production shop.</h1>
+              <p class="lede">
+                Material goes out a little at a time and comes back in by the box. Pilotbin is
+                designed for both.
+              </p>
+            </div>
+          </section>
+          <section class="section pt-0">
+            <div class="wrap">
+              <div class="feature-row">
+                <div class="copy">
+                  <span class="tag">Stock updates</span>
+                  <h2>One button for every stock change.</h2>
+                  <p class="lede">
+                    Open an item and tap Update. Lower the number to record what you used, raise it
+                    for what came in.
+                  </p>
+                  <ul>
+                    <li>Optional note on each update, like the job name</li>
+                    <li>
+                      Units that match your materials: rolls, sheets, feet, litres or your own
+                    </li>
+                    <li>Photos, locations, categories and custom fields</li>
+                    <li>Duplicate an item to add a similar one quickly</li>
+                  </ul>
+                </div>
+                <div class="vis">
+                  <div class="item">
+                    <div class="sw">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <ellipse cx="7" cy="12" rx="3" ry="7" />
+                        <path d="M7 5h11a3 7 0 010 14H7" />
+                        <circle cx="7" cy="12" r="1" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div class="nm">Gloss white vinyl, 54″</div>
+                      <div class="sub">Rack B · Rolls</div>
+                    </div>
+                    <div class="qty">38<small>ft</small></div>
+                  </div>
+                  <div class="update-sheet">
+                    <div class="ctr"><i>−</i><span>38 → 26 ft</span><i>+</i></div>
+                    <div class="hint">Used 12 ft · Note: Lakeview banner job</div>
+                  </div>
+                </div>
+              </div>
+              <div class="feature-row">
+                <div class="copy">
+                  <span class="tag">Low stock & reorders</span>
+                  <h2>Catch it low. Order it once.</h2>
+                  <p class="lede">
+                    Set a low-stock level per item. When it's reached, it goes on the to-do list.
+                    Once a manager orders it, everyone sees the arrival date.
+                  </p>
+                  <ul>
+                    <li>
+                      Low-stock items show on your to-do list.
+                      <strong
+                        >Email alerts are coming soon; SMS alerts are planned for Premium.</strong
+                      >
+                    </li>
+                    <li>Anyone can report low stock, and follow up if it isn't ordered</li>
+                    <li>Ordered status with an arrival date, visible to the whole team</li>
+                    <li>Save the supplier's order link on each item</li>
+                    <li>Receive deliveries and update the count in one step</li>
+                  </ul>
+                </div>
+                <div class="vis">
+                  <div class="item">
+                    <div class="sw">!</div>
+                    <div>
+                      <div class="nm">Gloss white vinyl, 54″</div>
+                      <div class="sub">Low-stock level: 50 ft</div>
+                      <span class="pill low">Low · reported by Maya</span>
+                    </div>
+                    <div class="qty">38<small>ft</small></div>
+                  </div>
+                  <div class="item">
+                    <div class="sw">→</div>
+                    <div>
+                      <div class="nm">Manager marks it ordered</div>
+                      <div class="sub">Arrival estimate: Nov 14</div>
+                      <span class="pill ord">Ordered</span>
+                    </div>
+                    <div class="qty">&nbsp;</div>
+                  </div>
+                  <div class="item">
+                    <div class="sw">✓</div>
+                    <div>
+                      <div class="nm">Delivery received</div>
+                      <div class="sub">Quantity updated to 188 ft</div>
+                      <span class="pill ok">In stock</span>
+                    </div>
+                    <div class="qty">188<small>ft</small></div>
+                  </div>
+                </div>
+              </div>
+              <div class="feature-row">
+                <div class="copy">
+                  <span class="tag">History</span>
+                  <h2>See who used what, and when.</h2>
+                  <p class="lede">
+                    Every item keeps a complete history of edits, usage and deliveries, grouped by
+                    day.
+                  </p>
+                  <ul>
+                    <li>Filter by date range, by item or by your own changes</li>
+                    <li>Notes show which job used the material</li>
+                    <li>Everyone on the team can see the history</li>
+                  </ul>
+                </div>
+                <div class="vis">
+                  <div class="log">
+                    <div class="day">Today</div>
+                    <div class="ln">
+                      <span><b>Maya</b> used gloss white vinyl · "Lakeview banner"</span
+                      ><span class="d neg mono">−12 ft</span>
+                    </div>
+                    <div class="ln">
+                      <span><b>Dev</b> received Coroplast 4mm</span
+                      ><span class="d pos mono">+25</span>
+                    </div>
+                    <div class="day">Yesterday</div>
+                    <div class="ln">
+                      <span><b>Sam</b> ordered gloss white vinyl · arrives Nov 14</span
+                      ><span class="d mono">order</span>
+                    </div>
+                    <div class="ln">
+                      <span><b>Maya</b> reported low stock</span><span class="d mono">alert</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="feature-row">
+                <div class="copy">
+                  <span class="tag">Reports</span>
+                  <h2>Know what your materials really cost.</h2>
+                  <p class="lede">
+                    Add an optional unit cost to any item, and see each item's usage. Monthly cost
+                    totals are coming soon.
+                  </p>
+                  <ul>
+                    <li>Usage per item for this month, last month, this year or any past year</li>
+                    <li>Pin key materials to the dashboard (coming soon)</li>
+                    <li>Choose your currency</li>
+                    <li>Excel export (coming soon, before launch)</li>
+                  </ul>
+                </div>
+                <div class="vis">
+                  <div class="stat">
+                    <span class="muted">Material costs used · Oct (sample, coming soon)</span
+                    ><strong>$2,418</strong>
+                  </div>
+                  <div
+                    class="bars"
+                    role="img"
+                    aria-label="Monthly material cost, May to October, highest in October"
+                  >
+                    <div class="h-52"></div>
+                    <div class="h-61"></div>
+                    <div class="h-48"></div>
+                    <div class="h-70"></div>
+                    <div class="h-66"></div>
+                    <div class="now h-88"></div>
+                  </div>
+                  <div class="bar-labels">
+                    <span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span
+                    ><span>Oct</span>
+                  </div>
+                </div>
+              </div>
+              <div class="feature-row">
+                <div class="copy">
+                  <span class="tag">Team</span>
+                  <h2>Two roles. You decide the rules.</h2>
+                  <p class="lede">
+                    Managers run the account. Employees update stock. Managers choose what else
+                    employees can do, for everyone at once.
+                  </p>
+                  <ul>
+                    <li>Ask the whole team, or chosen people, to confirm a count</li>
+                    <li>Costs hidden from employees unless you allow it</li>
+                    <li>Only managers can manage members</li>
+                  </ul>
+                </div>
+                <div class="vis">
+                  <div class="card p-16">
+                    <b>What employees can do</b>
+                    <ul class="checks fs-sm">
+                      <li>Add items</li>
+                      <li>Edit item details</li>
+                      <li>Set low-stock levels</li>
+                      <li>Receive deliveries</li>
+                    </ul>
+                    <p class="fs-xs">Managers switch each one on or off for the whole company.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="section band">
+            <div class="wrap">
+              <div class="head">
+                <span class="tag">Also included</span>
+                <h2>The details that matter.</h2>
+              </div>
+              <div class="grid">
+                <div class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="6" y="2.5" width="12" height="19" rx="3" />
+                      <path d="M11 18h2" />
+                    </svg>
+                  </div>
+                  <h3>Phone-first</h3>
+                  <p>Works in any phone, tablet or desktop browser.</p>
+                </div>
+                <div class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 15V4" />
+                      <path d="M7 9l5-5 5 5" />
+                      <path d="M4 15v4a1 1 0 001 1h14a1 1 0 001-1v-4" />
+                    </svg>
+                  </div>
+                  <h3>Inventory import (early access)</h3>
+                  <p>Bring your existing list in from Excel or CSV. No retyping every item.</p>
+                </div>
+                <div class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M6 2.5h8l4 4v15H6z" />
+                      <path d="M14 2.5v4h4" />
+                      <path d="M9 13h6M9 17h6" />
+                    </svg>
+                  </div>
+                  <h3>Excel export (coming soon, before launch)</h3>
+                  <p>
+                    Your data is yours. Before launch, you'll be able to export it whenever you
+                    want, even after a trial ends.
+                  </p>
+                </div>
+                <div class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M4 5h16v11H9l-5 4z" />
+                      <path d="M9.5 9a2.5 2.5 0 114 2c-.9.5-1.5 1-1.5 2" />
+                      <path d="M12 14.5v.01" />
+                    </svg>
+                  </div>
+                  <h3>Count requests</h3>
+                  <p>
+                    Send a "please confirm this quantity" request for an item, category or location.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="section band-dark">
+            <div class="wrap cta">
+              <div class="stack">
+                <span class="tag">Public launch · {{launch}}</span>
+                <h2>Stop finding out you're out of vinyl when the job is already on the table.</h2>
+                <p class="lede">Join the waitlist and get access before the public launch.</p>
+              </div>
+              <form class="stack" data-form="waitlist" data-consent="waitlist-2026-11-1" novalidate>
+                <div class="waitlist">
+                  <label for="wl-features" class="skip">Work email</label>
+                  <input
+                    id="wl-features"
+                    name="email"
+                    type="email"
+                    autocomplete="email"
+                    maxlength="254"
+                    placeholder="you@yourshop.com"
+                    required
+                  />
+                  <label for="wl-features-shop" class="shop-q"
+                    >What kind of shop is it, and what’s hardest to track?
+                    <span class="opt">(optional)</span
+                    ><textarea
+                      id="wl-features-shop"
+                      name="shopAnswer"
+                      rows="2"
+                      maxlength="1000"
+                    ></textarea>
+                  </label>
+                  <button class="btn" type="submit">Join the waitlist</button>
+                </div>
+                <p class="form-msg" role="status" aria-live="polite"></p>
+                <div class="hp" aria-hidden="true">
+                  <input
+                    tabindex="-1"
+                    autocomplete="off"
+                    name="company_website"
+                    id="wl-features-hp"
+                  />
+                </div>
+                <p class="consent">
+                  By joining, you agree that Pilotbin may email you about early access and the
+                  launch. We store your email and your answer in Canada and never sell them. To
+                  unsubscribe or have them deleted, email hello@pilotbin.com.
+                  <a href="#privacy">Privacy policy</a>
+                </p>
+              </form>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div
+        class="view"
+        data-view="pricing"
+        data-title="Pricing · Pilotbin"
+        data-nav="#pricing"
+        hidden
+      >
+        <main>
+          <section class="page-head">
+            <div class="wrap">
+              <nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Home</a> / Pricing</nav>
+              <span class="tag">Pricing</span>
+              <h1>Simple pricing that grows with your shop.</h1>
+              <p class="lede">
+                Every plan includes order tracking, follow-ups and inventory import (early access).
+                Excel export (coming soon, before launch), notifications and the cost dashboard are
+                coming soon. Start with a free trial, no credit card needed.
+              </p>
+            </div>
+          </section>
+          <section class="section pt-0">
+            <div class="wrap">
+              <div class="billing-wrap">
+                <div class="billing" role="group" aria-label="Billing period">
+                  <span class="billing-thumb" aria-hidden="true"></span>
+                  <button type="button" data-billing="monthly" aria-pressed="true">Monthly</button>
+                  <button type="button" data-billing="yearly" aria-pressed="false">Yearly</button>
+                </div>
+                <span class="save">Save about 2 months with yearly</span>
+              </div>
+              <p class="plans-note">
+                <b>Planned pricing.</b> Planned prices in USD, per company. They may change before
+                launch. Taxes may apply.
+                <span class="trial-limits"
+                  >The free trial includes up to 500 items and 10 team members.</span
+                >
+              </p>
+              <div class="plans">
+                <div class="plan">
+                  <div class="stack gap-6">
+                    <h3>Starter</h3>
+                    <p class="who">For owner-operators and very small crews.</p>
+                  </div>
+                  <div class="price-block">
+                    <div class="price">
+                      <span class="amt" data-monthly="$29" data-yearly="$24">$29</span
+                      ><span class="per" data-per>/month</span>
+                    </div>
+                    <p class="billed" data-billed="$288 billed yearly">Billed monthly</p>
+                  </div>
+                  <ul class="feat limits">
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                          <rect x="14" y="14" width="7" height="7" rx="1.5" /></svg></span
+                      ><span><b>200</b> unique items (planned)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <circle cx="9" cy="8" r="3.5" />
+                          <path d="M2.5 20a6.5 6.5 0 0113 0" />
+                          <path d="M16 4.5a3.5 3.5 0 010 7" />
+                          <path d="M18 14a6 6 0 013.5 6" /></svg></span
+                      ><span><b>1–3</b> team members (planned)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 12a8 8 0 108-8 8 8 0 00-6 2.7" />
+                          <path d="M4 4v4h4" />
+                          <path d="M12 8v4l3 2" /></svg></span
+                      ><span><b>3 months</b> of history (planned)</span>
+                    </li>
+                  </ul>
+                  <ul class="feat">
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 15V4" />
+                          <path d="M7 9l5-5 5 5" />
+                          <path d="M4 15v4a1 1 0 001 1h14a1 1 0 001-1v-4" /></svg></span
+                      ><span>Inventory import (early access)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 4v11" />
+                          <path d="M7 10l5 5 5-5" />
+                          <path d="M4 15v4a1 1 0 001 1h14a1 1 0 001-1v-4" /></svg></span
+                      ><span>Excel export (coming soon, before launch)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M6 16V11a6 6 0 1112 0v5l2 2H4l2-2z" />
+                          <path d="M10 20a2 2 0 004 0" /></svg></span
+                      ><span>In-app and email notifications (coming soon)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M3 6h11v10H3z" />
+                          <path d="M14 9h4l3 3v4h-7" />
+                          <circle cx="7" cy="18" r="2" />
+                          <circle cx="17" cy="18" r="2" /></svg></span
+                      ><span>Order tracking and arrival estimates</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 5h16v11H9l-5 4z" />
+                          <path d="M9.5 9a2.5 2.5 0 114 2c-.9.5-1.5 1-1.5 2" />
+                          <path d="M12 14.5v.01" /></svg></span
+                      ><span>Order follow-up</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M17 2l3 3-3 3" />
+                          <path d="M4 11V9a4 4 0 014-4h12" />
+                          <path d="M7 22l-3-3 3-3" />
+                          <path d="M20 13v2a4 4 0 01-4 4H4" /></svg></span
+                      ><span>Follow-up reminders</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="3" y="4" width="18" height="6" rx="1.5" />
+                          <rect x="3" y="14" width="18" height="6" rx="1.5" />
+                          <path d="M7 7h4M7 17h6" /></svg></span
+                      ><span>Custom fields</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 20V10" />
+                          <path d="M10 20V4" />
+                          <path d="M16 20v-7" />
+                          <path d="M22 20H2" /></svg></span
+                      ><span
+                        >Usage and cost dashboard (coming soon): per-item usage and unit costs are
+                        in early access</span
+                      >
+                    </li>
+                    <li class="off">
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="3" y="5" width="18" height="14" rx="2" />
+                          <path d="M3 7l9 6 9-6" /></svg></span
+                      ><span
+                        >Priority email support (planned)<span class="sr">
+                          (not included)</span
+                        ></span
+                      >
+                    </li>
+                    <li class="off">
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="2.5" y="6" width="13" height="12" rx="2" />
+                          <path d="M15.5 10.5l6-3.5v10l-6-3.5" /></svg></span
+                      ><span
+                        >Zoom call support (planned)<span class="sr"> (not included)</span></span
+                      >
+                    </li>
+                    <li class="off">
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"
+                          />
+                          <path d="M8 8v8M11 8v8M14 8v8M17 8v8" /></svg></span
+                      ><span
+                        >Third-party scanner support (planned)<span class="sr">
+                          (not included)</span
+                        ></span
+                      >
+                    </li>
+                    <li class="off">
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="6" y="2.5" width="12" height="19" rx="3" />
+                          <path d="M9 8h6M9 11h4" />
+                          <path d="M11 18h2" /></svg></span
+                      ><span
+                        >Low-stock SMS notifications (planned)<span class="sr">
+                          (not included)</span
+                        ></span
+                      >
+                    </li>
+                  </ul>
+                  <a class="btn btn-ghost" href="#waitlist">Join the waitlist</a>
+                </div>
+                <div class="plan featured">
+                  <span class="badge">Recommended</span>
+                  <div class="stack gap-6">
+                    <h3>Ultra</h3>
+                    <p class="who">For growing shops with a few people on the floor.</p>
+                  </div>
+                  <div class="price-block">
+                    <div class="price">
+                      <span class="amt" data-monthly="$49" data-yearly="$41">$49</span
+                      ><span class="per" data-per>/month</span>
+                    </div>
+                    <p class="billed" data-billed="$492 billed yearly">Billed monthly</p>
+                  </div>
+                  <ul class="feat limits">
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                          <rect x="14" y="14" width="7" height="7" rx="1.5" /></svg></span
+                      ><span><b>500</b> unique items (planned)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <circle cx="9" cy="8" r="3.5" />
+                          <path d="M2.5 20a6.5 6.5 0 0113 0" />
+                          <path d="M16 4.5a3.5 3.5 0 010 7" />
+                          <path d="M18 14a6 6 0 013.5 6" /></svg></span
+                      ><span><b>{{ultraMembers}}</b> team members (planned)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 12a8 8 0 108-8 8 8 0 00-6 2.7" />
+                          <path d="M4 4v4h4" />
+                          <path d="M12 8v4l3 2" /></svg></span
+                      ><span><b>1 year</b> of history (planned)</span>
+                    </li>
+                  </ul>
+                  <ul class="feat">
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 15V4" />
+                          <path d="M7 9l5-5 5 5" />
+                          <path d="M4 15v4a1 1 0 001 1h14a1 1 0 001-1v-4" /></svg></span
+                      ><span>Inventory import (early access)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 4v11" />
+                          <path d="M7 10l5 5 5-5" />
+                          <path d="M4 15v4a1 1 0 001 1h14a1 1 0 001-1v-4" /></svg></span
+                      ><span>Excel export (coming soon, before launch)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M6 16V11a6 6 0 1112 0v5l2 2H4l2-2z" />
+                          <path d="M10 20a2 2 0 004 0" /></svg></span
+                      ><span>In-app and email notifications (coming soon)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M3 6h11v10H3z" />
+                          <path d="M14 9h4l3 3v4h-7" />
+                          <circle cx="7" cy="18" r="2" />
+                          <circle cx="17" cy="18" r="2" /></svg></span
+                      ><span>Order tracking and arrival estimates</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 5h16v11H9l-5 4z" />
+                          <path d="M9.5 9a2.5 2.5 0 114 2c-.9.5-1.5 1-1.5 2" />
+                          <path d="M12 14.5v.01" /></svg></span
+                      ><span>Order follow-up</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M17 2l3 3-3 3" />
+                          <path d="M4 11V9a4 4 0 014-4h12" />
+                          <path d="M7 22l-3-3 3-3" />
+                          <path d="M20 13v2a4 4 0 01-4 4H4" /></svg></span
+                      ><span>Follow-up reminders</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="3" y="4" width="18" height="6" rx="1.5" />
+                          <rect x="3" y="14" width="18" height="6" rx="1.5" />
+                          <path d="M7 7h4M7 17h6" /></svg></span
+                      ><span>Custom fields</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 20V10" />
+                          <path d="M10 20V4" />
+                          <path d="M16 20v-7" />
+                          <path d="M22 20H2" /></svg></span
+                      ><span
+                        >Usage and cost dashboard (coming soon): per-item usage and unit costs are
+                        in early access</span
+                      >
+                    </li>
+                    <li class="plus">
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="3" y="5" width="18" height="14" rx="2" />
+                          <path d="M3 7l9 6 9-6" /></svg></span
+                      ><span>Priority email support (planned)</span>
+                    </li>
+                    <li class="off">
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="2.5" y="6" width="13" height="12" rx="2" />
+                          <path d="M15.5 10.5l6-3.5v10l-6-3.5" /></svg></span
+                      ><span
+                        >Zoom call support (planned)<span class="sr"> (not included)</span></span
+                      >
+                    </li>
+                    <li class="off">
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"
+                          />
+                          <path d="M8 8v8M11 8v8M14 8v8M17 8v8" /></svg></span
+                      ><span
+                        >Third-party scanner support (planned)<span class="sr">
+                          (not included)</span
+                        ></span
+                      >
+                    </li>
+                    <li class="off">
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="6" y="2.5" width="12" height="19" rx="3" />
+                          <path d="M9 8h6M9 11h4" />
+                          <path d="M11 18h2" /></svg></span
+                      ><span
+                        >Low-stock SMS notifications (planned)<span class="sr">
+                          (not included)</span
+                        ></span
+                      >
+                    </li>
+                  </ul>
+                  <a class="btn" href="#waitlist">Join the waitlist</a>
+                </div>
+                <div class="plan">
+                  <div class="stack gap-6">
+                    <h3>Premium</h3>
+                    <p class="who">For larger teams. Scanners and SMS alerts are planned.</p>
+                  </div>
+                  <div class="price-block">
+                    <div class="price">
+                      <span class="amt" data-monthly="$79" data-yearly="$66">$79</span
+                      ><span class="per" data-per>/month</span>
+                    </div>
+                    <p class="billed" data-billed="$792 billed yearly">Billed monthly</p>
+                  </div>
+                  <ul class="feat limits">
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                          <rect x="14" y="14" width="7" height="7" rx="1.5" /></svg></span
+                      ><span><b>2,000</b> unique items (planned)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <circle cx="9" cy="8" r="3.5" />
+                          <path d="M2.5 20a6.5 6.5 0 0113 0" />
+                          <path d="M16 4.5a3.5 3.5 0 010 7" />
+                          <path d="M18 14a6 6 0 013.5 6" /></svg></span
+                      ><span><b>10+</b> team members (planned)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 12a8 8 0 108-8 8 8 0 00-6 2.7" />
+                          <path d="M4 4v4h4" />
+                          <path d="M12 8v4l3 2" /></svg></span
+                      ><span><b>2 years</b> of history (planned)</span>
+                    </li>
+                  </ul>
+                  <ul class="feat">
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 15V4" />
+                          <path d="M7 9l5-5 5 5" />
+                          <path d="M4 15v4a1 1 0 001 1h14a1 1 0 001-1v-4" /></svg></span
+                      ><span>Inventory import (early access)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 4v11" />
+                          <path d="M7 10l5 5 5-5" />
+                          <path d="M4 15v4a1 1 0 001 1h14a1 1 0 001-1v-4" /></svg></span
+                      ><span>Excel export (coming soon, before launch)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M6 16V11a6 6 0 1112 0v5l2 2H4l2-2z" />
+                          <path d="M10 20a2 2 0 004 0" /></svg></span
+                      ><span>In-app and email notifications (coming soon)</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M3 6h11v10H3z" />
+                          <path d="M14 9h4l3 3v4h-7" />
+                          <circle cx="7" cy="18" r="2" />
+                          <circle cx="17" cy="18" r="2" /></svg></span
+                      ><span>Order tracking and arrival estimates</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 5h16v11H9l-5 4z" />
+                          <path d="M9.5 9a2.5 2.5 0 114 2c-.9.5-1.5 1-1.5 2" />
+                          <path d="M12 14.5v.01" /></svg></span
+                      ><span>Order follow-up</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M17 2l3 3-3 3" />
+                          <path d="M4 11V9a4 4 0 014-4h12" />
+                          <path d="M7 22l-3-3 3-3" />
+                          <path d="M20 13v2a4 4 0 01-4 4H4" /></svg></span
+                      ><span>Follow-up reminders</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="3" y="4" width="18" height="6" rx="1.5" />
+                          <rect x="3" y="14" width="18" height="6" rx="1.5" />
+                          <path d="M7 7h4M7 17h6" /></svg></span
+                      ><span>Custom fields</span>
+                    </li>
+                    <li>
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 20V10" />
+                          <path d="M10 20V4" />
+                          <path d="M16 20v-7" />
+                          <path d="M22 20H2" /></svg></span
+                      ><span
+                        >Usage and cost dashboard (coming soon): per-item usage and unit costs are
+                        in early access</span
+                      >
+                    </li>
+                    <li class="plus">
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="3" y="5" width="18" height="14" rx="2" />
+                          <path d="M3 7l9 6 9-6" /></svg></span
+                      ><span>Priority email support (planned)</span>
+                    </li>
+                    <li class="plus">
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="2.5" y="6" width="13" height="12" rx="2" />
+                          <path d="M15.5 10.5l6-3.5v10l-6-3.5" /></svg></span
+                      ><span>Zoom call support (planned)</span>
+                    </li>
+                    <li class="plus">
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"
+                          />
+                          <path d="M8 8v8M11 8v8M14 8v8M17 8v8" /></svg></span
+                      ><span>Third-party scanner support (planned)</span>
+                    </li>
+                    <li class="plus">
+                      <span class="fi"
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <rect x="6" y="2.5" width="12" height="19" rx="3" />
+                          <path d="M9 8h6M9 11h4" />
+                          <path d="M11 18h2" /></svg></span
+                      ><span>Low-stock SMS notifications (planned)</span>
+                    </li>
+                  </ul>
+                  <a class="btn btn-ghost" href="#waitlist">Join the waitlist</a>
+                </div>
+              </div>
+              <p class="muted mt-20 fs-sm ta-c">Prices in USD, per company. Taxes may apply.</p>
+            </div>
+          </section>
+          <section class="section">
+            <div class="wrap">
+              <div class="head"><h2>Compare plans</h2></div>
+              <div
+                class="table-wrap plans-table"
+                tabindex="0"
+                role="region"
+                aria-label="Compare plans"
+              >
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Feature</th>
+                      <th scope="col">Starter</th>
+                      <th scope="col">Ultra</th>
+                      <th scope="col">Premium</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Unique items (planned)</td>
+                      <td>200</td>
+                      <td>500</td>
+                      <td>2,000</td>
+                    </tr>
+                    <tr>
+                      <td>Team members (planned)</td>
+                      <td>1–3</td>
+                      <td>{{ultraMembers}}</td>
+                      <td>10+</td>
+                    </tr>
+                    <tr>
+                      <td>Activity history (planned)</td>
+                      <td>3 months</td>
+                      <td>1 year</td>
+                      <td>2 years</td>
+                    </tr>
+                    <tr>
+                      <td>Inventory import (early access)</td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                    </tr>
+                    <tr>
+                      <td>Excel export (coming soon, before launch)</td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                    </tr>
+                    <tr>
+                      <td>In-app and email notifications (coming soon)</td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                    </tr>
+                    <tr>
+                      <td>Order tracking and arrival estimates</td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                    </tr>
+                    <tr>
+                      <td>Order follow-up</td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                    </tr>
+                    <tr>
+                      <td>Follow-up reminders</td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                    </tr>
+                    <tr>
+                      <td>Custom fields</td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                    </tr>
+                    <tr>
+                      <td>
+                        Usage and cost dashboard (coming soon): per-item usage and unit costs are in
+                        early access
+                      </td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                    </tr>
+                    <tr>
+                      <td>Priority email support (planned)</td>
+                      <td class="n">—</td>
+                      <td class="y">✓</td>
+                      <td class="y">✓</td>
+                    </tr>
+                    <tr>
+                      <td>Zoom call support (planned)</td>
+                      <td class="n">—</td>
+                      <td class="n">—</td>
+                      <td class="y">✓</td>
+                    </tr>
+                    <tr>
+                      <td>Third-party scanner support (planned)</td>
+                      <td class="n">—</td>
+                      <td class="n">—</td>
+                      <td class="y">✓</td>
+                    </tr>
+                    <tr>
+                      <td>Low-stock SMS notifications (planned)</td>
+                      <td class="n">—</td>
+                      <td class="n">—</td>
+                      <td class="y">✓</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+          <section class="section band">
+            <div class="wrap">
+              <div class="head"><h2>Pricing questions</h2></div>
+              <div class="faq-group">
+                <div class="faq">
+                  <details>
+                    <summary>Is there a free trial?</summary>
+                    <div class="a">
+                      <p>
+                        Yes. Every new company starts with a free trial and no credit card is
+                        needed.
+                        <span class="trial-limits"
+                          >The free trial includes up to 500 items and 10 team members.</span
+                        >
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>What happens when the trial ends?</summary>
+                    <div class="a">
+                      <p>
+                        Your data stays. You can still view everything, and Excel export (coming
+                        soon, before launch) will work then too, but you need a plan to keep
+                        updating stock.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>How is Pilotbin priced?</summary>
+                    <div class="a">
+                      <p>
+                        Planned pricing: there are three plans, priced per company: Starter at
+                        $29/month for up to 200 unique items, Ultra at $49/month for up to 500
+                        unique items, and Premium at $79/month for up to 2,000 unique items. Paying
+                        yearly would save about two months. Prices may change before launch.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>What support do I get?</summary>
+                    <div class="a">
+                      <p>
+                        Every plan gets email support. Planned: priority email support on Ultra, and
+                        priority email and Zoom call support on Premium.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>What does Premium add?</summary>
+                    <div class="a">
+                      <p>
+                        Planned for Premium: support for third-party barcode scanners, low-stock
+                        alerts by SMS text message, priority email support and Zoom call support,
+                        plus 2 years of activity history and the highest item limit.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>What happens if I reach my item limit?</summary>
+                    <div class="a">
+                      <p>
+                        You can keep using every item you already have. To add more, move up to the
+                        next plan.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>Can I change plans later?</summary>
+                    <div class="a"><p>Yes. Move up or down as your team changes.</p></div>
+                  </details>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="section band-dark">
+            <div class="wrap cta">
+              <div class="stack">
+                <span class="tag">Public launch · {{launch}}</span>
+                <h2>Stop finding out you're out of vinyl when the job is already on the table.</h2>
+                <p class="lede">Join the waitlist and get access before the public launch.</p>
+              </div>
+              <form class="stack" data-form="waitlist" data-consent="waitlist-2026-11-1" novalidate>
+                <div class="waitlist">
+                  <label for="wl-pricing" class="skip">Work email</label>
+                  <input
+                    id="wl-pricing"
+                    name="email"
+                    type="email"
+                    autocomplete="email"
+                    maxlength="254"
+                    placeholder="you@yourshop.com"
+                    required
+                  />
+                  <label for="wl-pricing-shop" class="shop-q"
+                    >What kind of shop is it, and what’s hardest to track?
+                    <span class="opt">(optional)</span
+                    ><textarea
+                      id="wl-pricing-shop"
+                      name="shopAnswer"
+                      rows="2"
+                      maxlength="1000"
+                    ></textarea>
+                  </label>
+                  <button class="btn" type="submit">Join the waitlist</button>
+                </div>
+                <p class="form-msg" role="status" aria-live="polite"></p>
+                <div class="hp" aria-hidden="true">
+                  <input
+                    tabindex="-1"
+                    autocomplete="off"
+                    name="company_website"
+                    id="wl-pricing-hp"
+                  />
+                </div>
+                <p class="consent">
+                  By joining, you agree that Pilotbin may email you about early access and the
+                  launch. We store your email and your answer in Canada and never sell them. To
+                  unsubscribe or have them deleted, email hello@pilotbin.com.
+                  <a href="#privacy">Privacy policy</a>
+                </p>
+              </form>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div
+        class="view"
+        data-view="use-cases"
+        data-title="Who it's for · Pilotbin for print, sign, apparel, bakery and woodworking shops"
+        data-nav="#use-cases"
+        hidden
+      >
+        <main>
+          <section class="page-head">
+            <div class="wrap">
+              <nav class="crumbs" aria-label="Breadcrumb">
+                <a href="#home">Home</a> / Who it's for
+              </nav>
+              <span class="tag">Who it's for</span>
+              <h1>Made for shops that use up materials to fill orders.</h1>
+              <p class="lede">
+                Retail stores have point-of-sale systems that count every sale. Production shops
+                need something that counts every job. That's Pilotbin.
+              </p>
+            </div>
+          </section>
+          <section class="section pt-0">
+            <div class="wrap">
+              <div class="grid">
+                <article class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <ellipse cx="7" cy="12" rx="3" ry="7" />
+                      <path d="M7 5h11a3 7 0 010 14H7" />
+                      <circle cx="7" cy="12" r="1" />
+                    </svg>
+                  </div>
+                  <h3>Print shops</h3>
+                  <p>Paper stock, toner, laminate and finishing supplies.</p>
+                  <ul class="checks fs-sm">
+                    <li>Track paper by the ream or sheet</li>
+                    <li>Log toner and ink by cartridge</li>
+                    <li>Unit costs on every item (monthly totals coming soon)</li>
+                  </ul>
+                </article>
+                <article class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <ellipse cx="7" cy="12" rx="3" ry="7" />
+                      <path d="M7 5h11a3 7 0 010 14H7" />
+                      <circle cx="7" cy="12" r="1" />
+                    </svg>
+                  </div>
+                  <h3>Sign & large format</h3>
+                  <p>Vinyl, banner, substrates and inks, measured in feet and sheets.</p>
+                  <ul class="checks fs-sm">
+                    <li>Track rolls by feet left</li>
+                    <li>Coroplast, foam board and aluminum by sheet</li>
+                    <li>Arrival dates for special-order media</li>
+                  </ul>
+                </article>
+                <article class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <ellipse cx="7" cy="12" rx="3" ry="7" />
+                      <path d="M7 5h11a3 7 0 010 14H7" />
+                      <circle cx="7" cy="12" r="1" />
+                    </svg>
+                  </div>
+                  <h3>Vehicle wraps</h3>
+                  <p>Wrap film, overlaminate and application supplies.</p>
+                  <ul class="checks fs-sm">
+                    <li>Log film used per vehicle with a job note</li>
+                    <li>Know when cast film is running low</li>
+                    <li>Unit costs on every item (monthly totals coming soon)</li>
+                  </ul>
+                </article>
+                <article class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 7l9-4 9 4-9 4-9-4z" />
+                      <path d="M3 7v10l9 4 9-4V7" />
+                      <path d="M12 11v10" />
+                    </svg>
+                  </div>
+                  <h3>Screen printing & apparel</h3>
+                  <p>Blank garments, plastisol and water-based inks, screens, emulsion.</p>
+                  <ul class="checks fs-sm">
+                    <li>Blanks by size and colour with custom fields</li>
+                    <li>Ink by the gallon or litre</li>
+                    <li>Reorder links to your supplier</li>
+                  </ul>
+                </article>
+                <article class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 7l9-4 9 4-9 4-9-4z" />
+                      <path d="M3 7v10l9 4 9-4V7" />
+                      <path d="M12 11v10" />
+                    </svg>
+                  </div>
+                  <h3>Embroidery</h3>
+                  <p>Thread, backing, toppers, needles and blanks.</p>
+                  <ul class="checks fs-sm">
+                    <li>Thread by cone and colour</li>
+                    <li>Backing by roll or sheet</li>
+                    <li>Confirm counts on a schedule</li>
+                  </ul>
+                </article>
+                <article class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M5 19c0-8 6-14 15-14 0 9-6 15-14 15" />
+                      <path d="M5 19l7-7" />
+                    </svg>
+                  </div>
+                  <h3>Bakeries & cake studios</h3>
+                  <p>Flour, sugar, butter, packaging and decorations.</p>
+                  <ul class="checks fs-sm">
+                    <li>Track ingredients in kg, litres or units</li>
+                    <li>Packaging and boxes by count</li>
+                    <li>Low-stock flags before weekend orders</li>
+                  </ul>
+                </article>
+                <article class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 7l9-4 9 4-9 4-9-4z" />
+                      <path d="M3 7v10l9 4 9-4V7" />
+                      <path d="M12 11v10" />
+                    </svg>
+                  </div>
+                  <h3>Woodworking & furniture</h3>
+                  <p>Lumber, sheet goods, hardware and finishes.</p>
+                  <ul class="checks fs-sm">
+                    <li>Sheet goods by the sheet, lumber by board feet</li>
+                    <li>Hardware by the piece</li>
+                    <li>Finishes by the litre</li>
+                  </ul>
+                </article>
+                <article class="card">
+                  <div class="ico">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 7l9-4 9 4-9 4-9-4z" />
+                      <path d="M3 7v10l9 4 9-4V7" />
+                      <path d="M12 11v10" />
+                    </svg>
+                  </div>
+                  <h3>Small manufacturers</h3>
+                  <p>Raw materials and components used to build to order.</p>
+                  <ul class="checks fs-sm">
+                    <li>Components with photos and locations</li>
+                    <li>Usage history per item</li>
+                    <li>Team roles for the floor and office</li>
+                  </ul>
+                </article>
+              </div>
+            </div>
+          </section>
+          <section class="section band">
+            <div class="wrap grid-2">
+              <div class="stack">
+                <span class="tag">A good fit</span>
+                <h2>Pilotbin is right for you if…</h2>
+                <ul class="checks">
+                  <li>You buy raw materials and use them up on custom jobs</li>
+                  <li>You have 1 to 30 people touching stock</li>
+                  <li>You've run out of something mid-job in the last few months</li>
+                  <li>Your current system is a spreadsheet, a whiteboard or memory</li>
+                </ul>
+              </div>
+              <div class="stack">
+                <span class="tag">Probably not</span>
+                <h2>Look elsewhere if…</h2>
+                <ul class="checks">
+                  <li>You mainly resell finished goods at a till (your POS handles stock)</li>
+                  <li>You need barcode warehouse picking or multi-warehouse transfers</li>
+                  <li>You need full accounting or purchase-order software</li>
+                </ul>
+              </div>
+            </div>
+          </section>
+          <section class="section band-dark">
+            <div class="wrap cta">
+              <div class="stack">
+                <span class="tag">Public launch · {{launch}}</span>
+                <h2>Stop finding out you're out of vinyl when the job is already on the table.</h2>
+                <p class="lede">Join the waitlist and get access before the public launch.</p>
+              </div>
+              <form class="stack" data-form="waitlist" data-consent="waitlist-2026-11-1" novalidate>
+                <div class="waitlist">
+                  <label for="wl-uses" class="skip">Work email</label>
+                  <input
+                    id="wl-uses"
+                    name="email"
+                    type="email"
+                    autocomplete="email"
+                    maxlength="254"
+                    placeholder="you@yourshop.com"
+                    required
+                  />
+                  <label for="wl-uses-shop" class="shop-q"
+                    >What kind of shop is it, and what’s hardest to track?
+                    <span class="opt">(optional)</span
+                    ><textarea
+                      id="wl-uses-shop"
+                      name="shopAnswer"
+                      rows="2"
+                      maxlength="1000"
+                    ></textarea>
+                  </label>
+                  <button class="btn" type="submit">Join the waitlist</button>
+                </div>
+                <p class="form-msg" role="status" aria-live="polite"></p>
+                <div class="hp" aria-hidden="true">
+                  <input tabindex="-1" autocomplete="off" name="company_website" id="wl-uses-hp" />
+                </div>
+                <p class="consent">
+                  By joining, you agree that Pilotbin may email you about early access and the
+                  launch. We store your email and your answer in Canada and never sell them. To
+                  unsubscribe or have them deleted, email hello@pilotbin.com.
+                  <a href="#privacy">Privacy policy</a>
+                </p>
+              </form>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div class="view" data-view="faq" data-title="FAQ · Pilotbin" data-nav="#faq" hidden>
+        <main>
+          <section class="page-head">
+            <div class="wrap">
+              <nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Home</a> / FAQ</nav>
+              <span class="tag">FAQ</span>
+              <h1>Frequently asked questions</h1>
+              <p class="lede">
+                Can't find your answer? <a href="#contact">Contact us</a> and we'll reply within one
+                business day.
+              </p>
+            </div>
+          </section>
+          <section class="section pt-0">
+            <div class="wrap">
+              <div class="faq-group">
+                <h2>Getting started</h2>
+                <div class="faq">
+                  <details>
+                    <summary>What is Pilotbin?</summary>
+                    <div class="a">
+                      <p>
+                        Pilotbin is inventory software for small businesses that make products to
+                        order, like print and sign shops, embroidery studios, bakeries and
+                        workshops. You track the materials you use up on each job, see what is
+                        running low, and reorder before you run out.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>Who is Pilotbin for?</summary>
+                    <div class="a">
+                      <p>
+                        Shops with roughly 1 to 30 people that buy raw materials and use them up to
+                        fill customer orders. If you sell finished goods over a counter, a
+                        point-of-sale system probably already tracks your stock. Pilotbin is for the
+                        materials behind the work: vinyl, substrates, ink, thread, blanks, flour,
+                        lumber.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>When can I start using it?</summary>
+                    <div class="a">
+                      <p>
+                        Pilotbin opens to the public in {{launch}}. People on the waitlist get
+                        access first, in small groups, before the public launch.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>Does it work on my phone?</summary>
+                    <div class="a">
+                      <p>
+                        Yes. Pilotbin was designed for phones first, because most stock updates
+                        happen on the shop floor. It also works in any browser on a tablet or
+                        computer.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>How long does setup take?</summary>
+                    <div class="a">
+                      <p>
+                        Most shops add their first 20 to 30 materials in an afternoon. Each item
+                        needs a name, a unit and a quantity. Photos, locations, order links and
+                        custom fields are optional.
+                      </p>
+                    </div>
+                  </details>
+                </div>
+              </div>
+              <div class="faq-group">
+                <h2>Plans and billing</h2>
+                <div class="faq">
+                  <details>
+                    <summary>Is there a free trial?</summary>
+                    <div class="a">
+                      <p>
+                        Yes. Every new company starts with a free trial and no credit card is
+                        needed.
+                        <span class="trial-limits"
+                          >The free trial includes up to 500 items and 10 team members.</span
+                        >
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>What happens when the trial ends?</summary>
+                    <div class="a">
+                      <p>
+                        Your data stays. You can still view everything, and Excel export (coming
+                        soon, before launch) will work then too, but you need a plan to keep
+                        updating stock.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>How is Pilotbin priced?</summary>
+                    <div class="a">
+                      <p>
+                        Planned pricing: there are three plans, priced per company: Starter at
+                        $29/month for up to 200 unique items, Ultra at $49/month for up to 500
+                        unique items, and Premium at $79/month for up to 2,000 unique items. Paying
+                        yearly would save about two months. Prices may change before launch.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>What support do I get?</summary>
+                    <div class="a">
+                      <p>
+                        Every plan gets email support. Planned: priority email support on Ultra, and
+                        priority email and Zoom call support on Premium.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>What does Premium add?</summary>
+                    <div class="a">
+                      <p>
+                        Planned for Premium: support for third-party barcode scanners, low-stock
+                        alerts by SMS text message, priority email support and Zoom call support,
+                        plus 2 years of activity history and the highest item limit.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>What happens if I reach my item limit?</summary>
+                    <div class="a">
+                      <p>
+                        You can keep using every item you already have. To add more, move up to the
+                        next plan.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>Can I change plans later?</summary>
+                    <div class="a"><p>Yes. Move up or down as your team changes.</p></div>
+                  </details>
+                </div>
+              </div>
+              <div class="faq-group">
+                <h2>Using Pilotbin</h2>
+                <div class="faq">
+                  <details>
+                    <summary>How do I record materials used on a job?</summary>
+                    <div class="a">
+                      <p>
+                        Open the item, tap Update and change the quantity. Lower means used, higher
+                        means added. You can add a short note, like the job name.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>How do low-stock alerts work?</summary>
+                    <div class="a">
+                      <p>
+                        Set a low-stock level on any item. When stock drops to that level, anyone
+                        can report it. If nobody has ordered it yet, the person who reported it can
+                        send a follow-up reminder.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>Can my team see when something has been ordered?</summary>
+                    <div class="a">
+                      <p>
+                        Yes. When a manager marks an item as ordered with an arrival date, everyone
+                        sees it, so nobody orders it twice or keeps asking.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>What can employees do?</summary>
+                    <div class="a">
+                      <p>
+                        There are two roles: managers and employees. Managers decide what employees
+                        can do for the whole company: add items, edit item details, set low-stock
+                        levels, add custom fields and receive deliveries.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>Can I track material costs?</summary>
+                    <div class="a">
+                      <p>
+                        Yes. Add an optional unit cost to any item. Managers see each item's usage
+                        and unit cost. Monthly cost totals are coming soon. Employees only see costs
+                        if a manager allows it.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>Which units can I use?</summary>
+                    <div class="a">
+                      <p>
+                        Common units like pieces, sheets, rolls, feet, metres, litres and kilograms,
+                        or type your own.
+                      </p>
+                    </div>
+                  </details>
+                </div>
+              </div>
+              <div class="faq-group">
+                <h2>Data and security</h2>
+                <div class="faq">
+                  <details>
+                    <summary>Where is my data stored?</summary>
+                    <div class="a"><p>On Google Cloud servers in Toronto, Canada.</p></div>
+                  </details>
+                  <details>
+                    <summary>Can I export my data?</summary>
+                    <div class="a">
+                      <p>
+                        Excel export (coming soon, before launch). Managers will be able to export
+                        inventory at any time, including after a trial ends.
+                      </p>
+                    </div>
+                  </details>
+                  <details>
+                    <summary>Who can see the stock history?</summary>
+                    <div class="a">
+                      <p>
+                        Everyone in your company can see the full history of each item: who changed
+                        what, and when.
+                      </p>
+                    </div>
+                  </details>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="section band-dark">
+            <div class="wrap cta">
+              <div class="stack">
+                <span class="tag">Public launch · {{launch}}</span>
+                <h2>Stop finding out you're out of vinyl when the job is already on the table.</h2>
+                <p class="lede">Join the waitlist and get access before the public launch.</p>
+              </div>
+              <form class="stack" data-form="waitlist" data-consent="waitlist-2026-11-1" novalidate>
+                <div class="waitlist">
+                  <label for="wl-faq" class="skip">Work email</label>
+                  <input
+                    id="wl-faq"
+                    name="email"
+                    type="email"
+                    autocomplete="email"
+                    maxlength="254"
+                    placeholder="you@yourshop.com"
+                    required
+                  />
+                  <label for="wl-faq-shop" class="shop-q"
+                    >What kind of shop is it, and what’s hardest to track?
+                    <span class="opt">(optional)</span
+                    ><textarea
+                      id="wl-faq-shop"
+                      name="shopAnswer"
+                      rows="2"
+                      maxlength="1000"
+                    ></textarea>
+                  </label>
+                  <button class="btn" type="submit">Join the waitlist</button>
+                </div>
+                <p class="form-msg" role="status" aria-live="polite"></p>
+                <div class="hp" aria-hidden="true">
+                  <input tabindex="-1" autocomplete="off" name="company_website" id="wl-faq-hp" />
+                </div>
+                <p class="consent">
+                  By joining, you agree that Pilotbin may email you about early access and the
+                  launch. We store your email and your answer in Canada and never sell them. To
+                  unsubscribe or have them deleted, email hello@pilotbin.com.
+                  <a href="#privacy">Privacy policy</a>
+                </p>
+              </form>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div
+        class="view"
+        data-view="contact"
+        data-title="Contact · Pilotbin"
+        data-nav="#contact"
+        hidden
+      >
+        <main>
+          <section class="page-head">
+            <div class="wrap">
+              <nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Home</a> / Contact</nav>
+              <span class="tag">Contact</span>
+              <h1>Talk to us.</h1>
+              <p class="lede">
+                Questions about Pilotbin, early access, or whether it fits your shop. A real person
+                replies within one business day.
+              </p>
+            </div>
+          </section>
+          <section class="section pt-0">
+            <div class="wrap contact-grid">
+              <form
+                class="form card"
+                data-form="contact"
+                data-consent="contact-2026-11-1"
+                novalidate
+              >
+                <div class="row">
+                  <label for="c-name"
+                    >Your name<input
+                      id="c-name"
+                      name="name"
+                      autocomplete="name"
+                      maxlength="100"
+                      required
+                  /></label>
+                  <label for="c-email"
+                    >Email<input
+                      id="c-email"
+                      name="email"
+                      type="email"
+                      autocomplete="email"
+                      maxlength="254"
+                      required
+                  /></label>
+                </div>
+                <div class="row">
+                  <label for="c-shop"
+                    >Business name<input
+                      id="c-shop"
+                      name="business"
+                      autocomplete="organization"
+                      maxlength="120"
+                  /></label>
+                  <label for="c-topic"
+                    >Topic<select id="c-topic" name="topic">
+                      <option>Early access</option>
+                      <option>Features</option>
+                      <option>Pricing</option>
+                      <option>Partnerships</option>
+                      <option>Something else</option>
+                    </select></label
+                  >
+                </div>
+                <label for="c-msg"
+                  >Message<textarea
+                    id="c-msg"
+                    name="message"
+                    rows="5"
+                    maxlength="2000"
+                    required
+                    placeholder="Tell us about your shop and what you're tracking today."
+                  ></textarea>
+                </label>
+                <div class="hp" aria-hidden="true">
+                  <input tabindex="-1" autocomplete="off" name="company_website" id="c-hp" />
+                </div>
+                <p class="consent">
+                  We use what you send only to reply to you, and keep it for 12 months. It’s stored
+                  in Canada. <a href="#privacy">Privacy policy</a>
+                </p>
+                <div><button class="btn" type="submit">Send message</button></div>
+                <p class="form-msg" role="status" aria-live="polite"></p>
+              </form>
+              <div class="stack-lg">
+                <div class="stack">
+                  <h3>Email</h3>
+                  <div class="copy-row">
+                    <code>hello@pilotbin.com</code
+                    ><button class="copy-btn" type="button">Copy</button>
+                  </div>
+                </div>
+                <div class="stack">
+                  <h3>Based in</h3>
+                  <p class="muted">Toronto, Ontario, Canada</p>
+                </div>
+                <div class="stack">
+                  <h3>Looking for answers?</h3>
+                  <p class="muted">Most questions are covered in the <a href="#faq">FAQ</a>.</p>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div class="view" data-view="about" data-title="About · Pilotbin" data-nav="#about" hidden>
+        <main>
+          <section class="page-head">
+            <div class="wrap">
+              <nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Home</a> / About</nav>
+              <span class="tag">About</span>
+              <h1>Built by someone who has run out of vinyl mid-job.</h1>
+              <p class="lede">Pilotbin started on a production floor, not in a boardroom.</p>
+            </div>
+          </section>
+          <section class="section pt-0">
+            <div class="wrap prose">
+              <p>
+                Small production shops run on materials. A sign shop goes through rolls of vinyl and
+                stacks of substrate. A bakery goes through sacks of flour. An embroidery studio goes
+                through cones of thread. Every job uses a little, and nobody writes it down.
+              </p>
+              <p>
+                Most inventory software is built for stores that sell finished products over a
+                counter, or for warehouses with pickers and barcode guns. Neither fits a ten-person
+                shop where the person running the printer is also the person who notices the ink is
+                low.
+              </p>
+              <p>
+                Pilotbin is built for that shop. It's phone-first because that's where the work
+                happens. It has one button for stock changes because nobody has time for forms. And
+                it makes reordering a team effort, so the person who spots the problem and the
+                person who places the order are always looking at the same thing.
+              </p>
+              <h2>What we believe</h2>
+              <ul>
+                <li>
+                  Simple beats complete. If your team won't use it, it doesn't matter what it can
+                  do.
+                </li>
+                <li>
+                  Your data is yours. Excel export (coming soon, before launch) will work even if
+                  you stop paying.
+                </li>
+                <li>
+                  Small businesses deserve software that respects their time and their budget.
+                </li>
+              </ul>
+              <h2>Where we are</h2>
+              <p>
+                Pilotbin is based in Toronto, Canada, and opens to the public in {{launch}}.
+                Customer data is stored in Canada.
+              </p>
+            </div>
+          </section>
+          <section class="section band-dark">
+            <div class="wrap cta">
+              <div class="stack">
+                <span class="tag">Public launch · {{launch}}</span>
+                <h2>Stop finding out you're out of vinyl when the job is already on the table.</h2>
+                <p class="lede">Join the waitlist and get access before the public launch.</p>
+              </div>
+              <form class="stack" data-form="waitlist" data-consent="waitlist-2026-11-1" novalidate>
+                <div class="waitlist">
+                  <label for="wl-about" class="skip">Work email</label>
+                  <input
+                    id="wl-about"
+                    name="email"
+                    type="email"
+                    autocomplete="email"
+                    maxlength="254"
+                    placeholder="you@yourshop.com"
+                    required
+                  />
+                  <label for="wl-about-shop" class="shop-q"
+                    >What kind of shop is it, and what’s hardest to track?
+                    <span class="opt">(optional)</span
+                    ><textarea
+                      id="wl-about-shop"
+                      name="shopAnswer"
+                      rows="2"
+                      maxlength="1000"
+                    ></textarea>
+                  </label>
+                  <button class="btn" type="submit">Join the waitlist</button>
+                </div>
+                <p class="form-msg" role="status" aria-live="polite"></p>
+                <div class="hp" aria-hidden="true">
+                  <input tabindex="-1" autocomplete="off" name="company_website" id="wl-about-hp" />
+                </div>
+                <p class="consent">
+                  By joining, you agree that Pilotbin may email you about early access and the
+                  launch. We store your email and your answer in Canada and never sell them. To
+                  unsubscribe or have them deleted, email hello@pilotbin.com.
+                  <a href="#privacy">Privacy policy</a>
+                </p>
+              </form>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div
+        class="view"
+        data-view="waitlist"
+        data-title="Join the waitlist · Pilotbin"
+        data-nav="#waitlist"
+        hidden
+      >
+        <main>
+          <section class="hero">
+            <div class="wrap">
+              <div class="hero-copy">
+                <nav class="crumbs" aria-label="Breadcrumb">
+                  <a href="#home">Home</a> / Waitlist
+                </nav>
+                <span class="tag">Early access</span>
+                <h1>Get Pilotbin <em>before</em> everyone else.</h1>
+                <p class="lede">
+                  We're opening Pilotbin to small groups of shops before the public launch in
+                  {{launch}}. Leave your email and we'll let you know when it's your turn.
+                </p>
+                <div class="offer" role="note" aria-label="Founding company offer">
+                  <div class="offer-num"><span class="mono">50%</span><small>off</small></div>
+                  <div class="offer-copy">
+                    <b>Founding offer: half price for your first year</b>
+                    <span
+                      >At launch, the first 10 companies to subscribe get 50% off any plan for 12
+                      months.</span
+                    >
+                  </div>
+                </div>
+                <form
+                  class="stack"
+                  data-form="waitlist"
+                  data-consent="waitlist-2026-11-1"
+                  novalidate
+                >
+                  <div class="waitlist">
+                    <label for="wl-page" class="skip">Work email</label>
+                    <input
+                      id="wl-page"
+                      name="email"
+                      type="email"
+                      autocomplete="email"
+                      maxlength="254"
+                      placeholder="you@yourshop.com"
+                      required
+                    />
+                    <label for="wl-page-shop" class="shop-q"
+                      >What kind of shop is it, and what’s hardest to track?
+                      <span class="opt">(optional)</span
+                      ><textarea
+                        id="wl-page-shop"
+                        name="shopAnswer"
+                        rows="2"
+                        maxlength="1000"
+                      ></textarea>
+                    </label>
+                    <button class="btn" type="submit">Join the waitlist</button>
+                  </div>
+                  <p class="form-msg" role="status" aria-live="polite"></p>
+                  <div class="hp" aria-hidden="true">
+                    <input
+                      tabindex="-1"
+                      autocomplete="off"
+                      name="company_website"
+                      id="wl-page-hp"
+                    />
+                  </div>
+                  <p class="consent">
+                    By joining, you agree that Pilotbin may email you about early access and the
+                    launch. We store your email and your answer in Canada and never sell them. To
+                    unsubscribe or have them deleted, email hello@pilotbin.com.
+                    <a href="#privacy">Privacy policy</a>
+                  </p>
+                </form>
+                <ul class="checks">
+                  <li>
+                    At launch, the first 10 companies to subscribe get 50% off any plan for 12
+                    months
+                  </li>
+                  <li>Early access before the public launch</li>
+                  <li>Help shape what we build next</li>
+                  <li>A few emails: early access and launch. No spam.</li>
+                </ul>
+              </div>
+              <div
+                class="phone"
+                role="img"
+                aria-label="Pilotbin on a phone: a to-do card and three materials with their stock status"
+              >
+                <div class="screen">
+                  <div class="screen-top"><span>Today</span><small>Northside Print Co.</small></div>
+                  <div class="todo">
+                    <b>2 things need you</b><span>Order white vinyl · Confirm black ink count</span>
+                  </div>
+                  <div class="item">
+                    <div class="sw">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <ellipse cx="7" cy="12" rx="3" ry="7" />
+                        <path d="M7 5h11a3 7 0 010 14H7" />
+                        <circle cx="7" cy="12" r="1" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div class="nm">Gloss white vinyl, 54″</div>
+                      <div class="sub">Rack B · Rolls</div>
+                      <span class="pill low">Low stock</span>
+                    </div>
+                    <div class="qty">38<small>ft left</small></div>
+                  </div>
+                  <div class="item">
+                    <div class="sw">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M3 7l9-4 9 4-9 4-9-4z" />
+                        <path d="M3 7v10l9 4 9-4V7" />
+                        <path d="M12 11v10" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div class="nm">Coroplast 4mm, 4×8</div>
+                      <div class="sub">Back room · Sheets</div>
+                      <span class="pill ord">Ordered · arrives Nov 14</span>
+                    </div>
+                    <div class="qty">6<small>sheets</small></div>
+                  </div>
+                  <div class="item">
+                    <div class="sw">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M5 19c0-8 6-14 15-14 0 9-6 15-14 15" />
+                        <path d="M5 19l7-7" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div class="nm">Eco-solvent ink, black</div>
+                      <div class="sub">Printer room · Cartridges</div>
+                      <span class="pill ok">In stock</span>
+                    </div>
+                    <div class="qty">4<small>440 ml</small></div>
+                  </div>
+                  <div class="update-sheet">
+                    <div class="ctr"><i>−</i><span>38 → 26 ft</span><i>+</i></div>
+                    <div class="hint">Used 12 ft · Note: Lakeview banner job</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div
+        class="view"
+        data-view="compare-spreadsheets"
+        data-title="Pilotbin vs spreadsheets for shop inventory"
+        data-nav="#compare-spreadsheets"
+        hidden
+      >
+        <main>
+          <section class="page-head">
+            <div class="wrap">
+              <nav class="crumbs" aria-label="Breadcrumb">
+                <a href="#home">Home</a> / Pilotbin vs spreadsheets
+              </nav>
+              <span class="tag">Compare</span>
+              <h1>Pilotbin vs spreadsheets</h1>
+              <p class="lede">
+                A spreadsheet is a great place to start. Here's where it starts to hurt, and what
+                changes when you switch.
+              </p>
+            </div>
+          </section>
+          <section class="section pt-0">
+            <div class="wrap">
+              <div
+                class="table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Pilotbin vs spreadsheets"
+              >
+                <table class="vs">
+                  <thead>
+                    <tr>
+                      <th scope="col"></th>
+                      <th scope="col">Spreadsheet</th>
+                      <th scope="col">Pilotbin</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Updating from the shop floor</td>
+                      <td data-label="Spreadsheet">Hard on a phone, easy to break a formula</td>
+                      <td data-label="Pilotbin">One Update button made for phones</td>
+                    </tr>
+                    <tr>
+                      <td>Low-stock warnings</td>
+                      <td data-label="Spreadsheet">Only if someone opens the file</td>
+                      <td data-label="Pilotbin">Flagged on the to-do list, with follow-ups</td>
+                    </tr>
+                    <tr>
+                      <td>Knowing if it's been ordered</td>
+                      <td data-label="Spreadsheet">Ask around</td>
+                      <td data-label="Pilotbin">Ordered status and arrival date for everyone</td>
+                    </tr>
+                    <tr>
+                      <td>Who changed what</td>
+                      <td data-label="Spreadsheet">Version history, hard to read</td>
+                      <td data-label="Pilotbin">Clear history per item with names and notes</td>
+                    </tr>
+                    <tr>
+                      <td>Material cost per month (coming soon)</td>
+                      <td data-label="Spreadsheet">Build it yourself</td>
+                      <td data-label="Pilotbin">Automatic once you add unit costs</td>
+                    </tr>
+                    <tr>
+                      <td>Permissions</td>
+                      <td data-label="Spreadsheet">Whole file or nothing</td>
+                      <td data-label="Pilotbin">Manager and employee roles with switches</td>
+                    </tr>
+                    <tr>
+                      <td>Getting your data out</td>
+                      <td data-label="Spreadsheet">It's already a file</td>
+                      <td data-label="Pilotbin">Excel export (coming soon, before launch)</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+          <section class="section band">
+            <div class="wrap prose">
+              <h2>Moving from a spreadsheet</h2>
+              <p>
+                Start with the 20 or 30 materials that hurt most when they run out. Add each with
+                its unit, current quantity and a low-stock level. Your team can start logging usage
+                the same day.
+              </p>
+            </div>
+          </section>
+          <section class="section band-dark">
+            <div class="wrap cta">
+              <div class="stack">
+                <span class="tag">Public launch · {{launch}}</span>
+                <h2>Stop finding out you're out of vinyl when the job is already on the table.</h2>
+                <p class="lede">Join the waitlist and get access before the public launch.</p>
+              </div>
+              <form class="stack" data-form="waitlist" data-consent="waitlist-2026-11-1" novalidate>
+                <div class="waitlist">
+                  <label for="wl-compare" class="skip">Work email</label>
+                  <input
+                    id="wl-compare"
+                    name="email"
+                    type="email"
+                    autocomplete="email"
+                    maxlength="254"
+                    placeholder="you@yourshop.com"
+                    required
+                  />
+                  <label for="wl-compare-shop" class="shop-q"
+                    >What kind of shop is it, and what’s hardest to track?
+                    <span class="opt">(optional)</span
+                    ><textarea
+                      id="wl-compare-shop"
+                      name="shopAnswer"
+                      rows="2"
+                      maxlength="1000"
+                    ></textarea>
+                  </label>
+                  <button class="btn" type="submit">Join the waitlist</button>
+                </div>
+                <p class="form-msg" role="status" aria-live="polite"></p>
+                <div class="hp" aria-hidden="true">
+                  <input
+                    tabindex="-1"
+                    autocomplete="off"
+                    name="company_website"
+                    id="wl-compare-hp"
+                  />
+                </div>
+                <p class="consent">
+                  By joining, you agree that Pilotbin may email you about early access and the
+                  launch. We store your email and your answer in Canada and never sell them. To
+                  unsubscribe or have them deleted, email hello@pilotbin.com.
+                  <a href="#privacy">Privacy policy</a>
+                </p>
+              </form>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div
+        class="view"
+        data-view="privacy"
+        data-title="Privacy policy · Pilotbin"
+        data-nav="#privacy"
+        hidden
+      >
+        <main>
+          <section class="page-head">
+            <div class="wrap">
+              <nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Home</a> / Privacy</nav>
+              <h1>Privacy policy</h1>
+              <p class="lede">Last updated 2026-11-04.</p>
+            </div>
+          </section>
+          <section class="section pt-0">
+            <div class="wrap prose">
+              <p class="note">Template only. Have this reviewed by a lawyer before launch.</p>
+              <h2>What we collect</h2>
+              <ul>
+                <li>
+                  Waitlist: your email address, and your answer to "What kind of shop is it, and
+                  what's hardest to track?" if you give one (it's optional).
+                </li>
+                <li>
+                  Contact form: your name, email, business name (optional), the topic you pick and
+                  your message.
+                </li>
+                <li>
+                  With either form: which page you sent it from, when, and the consent wording shown
+                  under the form, so we have a record of what you agreed to.
+                </li>
+                <li>Account: your name, email and the inventory data your company enters.</li>
+              </ul>
+              <h2>Limiting abuse</h2>
+              <p>
+                To stop automated sign-ups, we count how many forms each internet address sends per
+                hour. We never store or log the address itself: it is turned into a salted hash with
+                a secret key, so it can't be read back, and the count is deleted automatically about
+                a day after the hour it covers.
+              </p>
+              <h2>Google reCAPTCHA and App Check</h2>
+              <p>
+                When you send a form, this site uses Firebase App Check with Google reCAPTCHA
+                Enterprise to check that the request comes from a real browser on this site. To do
+                that, Google receives information about your browser and device, and may set its own
+                cookies, under the
+                <a href="https://policies.google.com/privacy">Google Privacy Policy</a> and
+                <a href="https://policies.google.com/terms">Terms of Service</a>. Until you send a
+                form, the site loads nothing from Google or anyone else: its fonts are served from
+                this site, and it sets no cookies of its own and uses no analytics.
+              </p>
+              <h2>How we use it</h2>
+              <p>
+                To run Pilotbin, reply to you, send the early-access and launch emails you asked
+                for, and improve the service. We do not sell your personal information.
+              </p>
+              <h2>Where it's stored</h2>
+              <p>
+                Waitlist entries, contact messages and account data are stored on Google Cloud in
+                Toronto, Canada. Some service providers we rely on, such as email and payment
+                processors, may process data in other countries.
+              </p>
+              <h2>How long we keep it</h2>
+              <ul>
+                <li>
+                  Waitlist: until you unsubscribe or ask us to delete it. The record of your consent
+                  is kept with it, for as long as we email you.
+                </li>
+                <li>Contact messages: 12 months, then deleted automatically.</li>
+                <li>Abuse-limiting counts: about a day after the hour they cover.</li>
+              </ul>
+              <h2>Your choices</h2>
+              <p>
+                You can unsubscribe from emails at any time, ask us to delete your waitlist entry or
+                messages, export your company's data (once Excel export arrives, before launch), or
+                ask us to delete your account, by emailing hello@pilotbin.com.
+              </p>
+              <h2>Contact</h2>
+              <p>Questions about privacy: hello@pilotbin.com.</p>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div
+        class="view"
+        data-view="terms"
+        data-title="Terms of service · Pilotbin"
+        data-nav="#terms"
+        hidden
+      >
+        <main>
+          <section class="page-head">
+            <div class="wrap">
+              <nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Home</a> / Terms</nav>
+              <h1>Terms of service</h1>
+              <p class="lede">Last updated 2026-11-03.</p>
+            </div>
+          </section>
+          <section class="section pt-0">
+            <div class="wrap prose">
+              <p class="note">Template only. Have this reviewed by a lawyer before launch.</p>
+              <h2>Using Pilotbin</h2>
+              <p>
+                You need to provide accurate account information and keep your login secure. You're
+                responsible for what happens under your company's account.
+              </p>
+              <h2>Trials and plans</h2>
+              <p>
+                New companies get a free trial with no credit card. After the trial, you can view
+                your data (and export it, once Excel export arrives before launch), but updating it
+                requires a paid plan. Once billing starts, plans will renew automatically until
+                cancelled.
+              </p>
+              <h2>Your data</h2>
+              <p>
+                You own the data you put into Pilotbin. Managers will be able to export it at any
+                time once Excel export arrives, before launch, and can delete the company and its
+                data.
+              </p>
+              <h2>Acceptable use</h2>
+              <p>
+                Don't misuse the service, try to access other companies' data, or use Pilotbin for
+                anything illegal.
+              </p>
+              <h2>Changes</h2>
+              <p>
+                We may update these terms. We'll tell you about important changes by email or in the
+                app.
+              </p>
+              <h2>Governing law</h2>
+              <p>These terms are governed by the laws of Ontario, Canada.</p>
+              <h2>Contact</h2>
+              <p>hello@pilotbin.com</p>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+    <footer class="site-foot">
+      <div class="wrap">
+        <div class="foot-grid">
+          <div class="stack">
+            <a class="brand" href="#home"
+              ><svg class="logo" viewBox="0 0 1500 2000" aria-hidden="true">
+                <rect x="0" y="0" width="583" height="583" rx="125" fill="currentColor" />
+                <rect x="0" y="708" width="583" height="583" rx="125" fill="currentColor" />
+                <rect x="0" y="1416" width="583" height="583" rx="125" fill="currentColor" />
+                <rect
+                  x="708"
+                  y="0"
+                  width="792"
+                  height="583"
+                  rx="125"
+                  fill="currentColor"
+                  opacity=".73"
+                />
+                <rect x="708" y="708" width="792" height="583" rx="125" fill="#E27837" /></svg
+              >Pilotbin</a
+            >
+            <p class="muted">
+              Inventory for shops that make things to order. Track the materials you use up, know
+              what's running low, and reorder before a job stalls.
+            </p>
+          </div>
+          <div>
+            <h4>Product</h4>
+            <ul>
+              <li><a href="#features">Features</a></li>
+              <li><a href="#pricing">Pricing</a></li>
+              <li><a href="#use-cases">Who it's for</a></li>
+              <li><a href="#compare-spreadsheets">Pilotbin vs spreadsheets</a></li>
+            </ul>
+          </div>
+          <div>
+            <h4>Company</h4>
+            <ul>
+              <li><a href="#about">About</a></li>
+              <li><a href="#contact">Contact</a></li>
+              <li><a href="#waitlist">Waitlist</a></li>
+              <li><a href="#faq">FAQ</a></li>
+            </ul>
+          </div>
+          <div>
+            <h4>Legal</h4>
+            <ul>
+              <li><a href="#privacy">Privacy</a></li>
+              <li><a href="#terms">Terms</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="foot-base">
+          <span>&copy; <span id="year">2026</span> Pilotbin. Made in Toronto, Canada.</span
+          ><span>hello@pilotbin.com</span>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

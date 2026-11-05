@@ -6,6 +6,8 @@ import { extname, join, normalize } from 'node:path';
 import { REPO_ROOT } from '../../support/emulators';
 
 const OUT = join(REPO_ROOT, 'apps/web/out');
+/** The marketing site's local build (scripts/run-e2e.mjs builds it for the test emulators). */
+export const SITE_DIST = join(REPO_ROOT, 'apps/site/dist');
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -22,16 +24,20 @@ const TYPES: Record<string, string> = {
 /**
  * Serves the static export (apps/web/out, built by scripts/run-e2e.mjs) on 127.0.0.1 and an
  * ephemeral port, the way a plain static host would: `/path/` → `/path/index.html`, no rewrites,
- * 404 for anything else.
+ * 404 for anything else. `root` and `headers` serve another build (the marketing site, with the
+ * headers of its Hosting config).
  */
-export async function serveStaticSite(): Promise<{ url: string; close: () => Promise<void> }> {
-  if (!existsSync(join(OUT, 'index.html'))) {
-    throw new Error('apps/web/out is missing: run the journeys with `pnpm test:e2e`.');
+export async function serveStaticSite(
+  root: string = OUT,
+  headers: Record<string, string> = {},
+): Promise<{ url: string; close: () => Promise<void> }> {
+  if (!existsSync(join(root, 'index.html'))) {
+    throw new Error(`${root} is missing: run the journeys with \`pnpm test:e2e\`.`);
   }
   const server: Server = createServer((req, res) => {
     const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
-    let file = normalize(join(OUT, path));
-    if (!file.startsWith(OUT)) {
+    let file = normalize(join(root, path));
+    if (!file.startsWith(root)) {
       res.writeHead(400).end();
       return;
     }
@@ -40,7 +46,10 @@ export async function serveStaticSite(): Promise<{ url: string; close: () => Pro
       res.writeHead(404).end('Not found');
       return;
     }
-    res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream' });
+    res.writeHead(200, {
+      ...headers,
+      'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
+    });
     createReadStream(file).pipe(res);
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

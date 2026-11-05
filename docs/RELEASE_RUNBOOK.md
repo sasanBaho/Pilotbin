@@ -239,6 +239,8 @@ PRIVATE: sweeptrials
 
 (`importchunk` since D-153: the import commit's Cloud Tasks function, which only its queue invokes. Before slice 5 is deployed, only the other two.)
 
+`joinwaitlist` and `sendcontactmessage` (the marketing site's forms) are public like every callable, and are the only ones a visitor calls without signing in.
+
 Any other `PRIVATE:` service is a callable the app cannot reach (its calls fail as `unauthenticated` or `internal`): redeploy that function (`pnpm exec firebase deploy --only functions:<name> --project pilotbin-prod`) and run the loop again. If `importchunk`, `integritycheck` or `sweeptrials` is missing from the output, it has been made public: stop and tell me before anything else.
 
 ---
@@ -259,3 +261,93 @@ ls ~/pilotbin-*.sh
 ## 6. Adding a project
 
 A project with no entry in `firebase/web-apps.json` is refused by name. A separate staging project (`pilotbin-staging`) does not exist today (D-149); if one is made, add it to `.firebaserc` first. If one is ever made: `node scripts/build-web.mjs --project <project id> --print-entry` lists Firebase's values; add the entry (with `appCheckSiteKey` from App Check → Apps, and its `appUrl`) in a commit of its own, and `--print-entry` again until every row is `same`.
+
+---
+
+## 7. The marketing site (`www.pilotbin.com`)
+
+The site (`apps/site`, docs/design/marketing-site.md) has its own Hosting configs, `firebase.site.json` (`pilotbin-prod-marketing`) and `firebase.site.dev.json` (`pilotbin-dev-marketing`); the app's `firebase.json` and §1–§6 do not change. Every command names the project and the config, never an alias. A site deploy never builds: `scripts/check-site-build.mjs` (its predeploy hook) refuses anything but a cloud build for the project deployed to.
+
+### 7.0 Once per project, before the first deploy (owner)
+
+1. **The site's web app:** in the console, add a web app "Pilotbin site" to the project. Register it in App Check with a new reCAPTCHA Enterprise key whose domains are `www.pilotbin.com` and `pilotbin-prod-marketing--preview-*.web.app` (prod), or `pilotbin-dev-marketing.web.app` and `pilotbin-dev-marketing--preview-*.web.app` (dev). Add the project's entry to `firebase/site-apps.json` in a commit: `projectNumber`, `appId`, `apiKeySha256` (the SHA-256 of its API key, as in `web-apps.json`), `appCheckSiteKey`, `storageBucket`.
+2. **The salt:** `pnpm exec firebase functions:secrets:set SITE_IP_SALT --project pilotbin-dev` (then `pilotbin-prod`): 32 or more random characters, e.g. `openssl rand -base64 33`. Never the emulator value.
+3. **The limits and the switch:** `node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits --apply` writes `siteFormsPerHourPerIp: 5` and `siteFormsPerDayGlobal: 500`. Then set `featureFlags.siteForms` to `true` on `platformConfig/global` in the console. Off (or missing), both forms answer "We couldn't send that" and store nothing.
+4. **TTL:** in the console (Firestore → Time-to-live), a policy on collection group `siteContactMessages`, field `deleteAt`. (`rateLimits.expiresAt` has one already.)
+5. **The functions:** `pnpm exec firebase deploy --only functions:joinWaitlist,functions:sendContactMessage --project pilotbin-dev` (then `pilotbin-prod`), and §4.
+
+**Proof:** `node apps/site/scripts/build.mjs --project pilotbin-dev` gets past its entry check; `gcloud secrets versions list SITE_IP_SALT --project pilotbin-dev` lists a version.
+
+### 7.1 The commit and the build
+
+The commit is on `origin/main`, then:
+
+```bash
+node apps/site/scripts/build.mjs --project pilotbin-dev
+node scripts/check-site-build.mjs --project pilotbin-dev
+```
+
+**Proof:** `check-site-build: apps/site/dist is pilotbin-dev's build`.
+
+### 7.2 Once: the preview channel honours `--config`
+
+```bash
+pnpm exec firebase hosting:channel:deploy check --config firebase.site.dev.json --project pilotbin-dev --expires 1h
+```
+
+**Proof:** the URL printed is `https://pilotbin-dev-marketing--check-….web.app` (the site's ID, not the app's). If it names the app's site instead, stop: the fallback is `--site pilotbin-dev-marketing` on this command (design note §3), and this section changes before any production use.
+
+### 7.3 Dev
+
+```bash
+pnpm exec firebase deploy --config firebase.site.dev.json --only hosting --project pilotbin-dev
+pnpm --filter @pilotbin/functions build:operator
+APP_CHECK_DEBUG_TOKEN=… NEXT_PUBLIC_FIREBASE_API_KEY=… NEXT_PUBLIC_FIREBASE_APP_ID=… \
+  node scripts/operator/dist/cloud-check-site-forms.mjs --project pilotbin-dev
+```
+
+The three values are the **site's** web app's (a debug token registered for it in App Check → Apps; its API key and app ID), never the app's. The check counts four submissions against your address: run it at most once an hour.
+
+**Proof:** eleven `PASS` lines (setup, nine checks, cleanup), exit 0; then your look at every view on `https://pilotbin-dev-marketing.web.app`, at phone and desktop width, light and dark.
+
+### 7.4 A preview channel in production
+
+```bash
+node apps/site/scripts/build.mjs --project pilotbin-prod
+pnpm exec firebase hosting:channel:deploy preview --config firebase.site.json --project pilotbin-prod --expires 7d
+```
+
+On the preview URL: every view, the response headers (`curl -sI <url>`: the CSP, HSTS, `X-Frame-Options: DENY`), and both forms with a test address of your own. Then remove what you sent:
+
+```bash
+pnpm site-forms --project pilotbin-prod --delete you+preview@example.com          # shows what it would remove
+pnpm site-forms --project pilotbin-prod --delete you+preview@example.com --apply  # removes it (type "delete")
+```
+
+### 7.5 Live
+
+```bash
+pnpm exec firebase deploy --config firebase.site.json --only hosting --project pilotbin-prod
+```
+
+### 7.6 After
+
+- `https://www.pilotbin.com/` loads; `https://pilotbin.com/features`, `https://pilotbin.ca/` and `https://www.pilotbin.ca/` answer 301 to `https://www.pilotbin.com` with the path kept (`curl -sI`).
+- `https://www.pilotbin.com/robots.txt` and `/sitemap.xml`; the headers as in §7.4.
+- One test submission, then `--delete … --apply` as in §7.4.
+
+### 7.7 Roll back
+
+- **The site:** Hosting → `pilotbin-prod-marketing` → Release history → the previous release → Roll back (seconds).
+- **The forms:** set `featureFlags.siteForms` to `false`: both stop at once. The functions roll back as the app's do.
+
+### 7.8 Exports and deletion requests
+
+```bash
+pnpm site-forms --project pilotbin-prod --export waitlist --out ~/pilotbin-waitlist.csv
+pnpm site-forms --project pilotbin-prod --export contact --out ~/pilotbin-contact.csv
+pnpm site-forms --project pilotbin-prod --delete <email> [--apply]
+```
+
+The CSV is created only at the path given (never over an existing file), readable only by you, with every cell neutralised against formulas; the script prints counts, never a row. `--delete` removes that address's waitlist entry and every contact message from it, in one transaction, after you type `delete`.
+

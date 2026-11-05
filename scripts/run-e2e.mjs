@@ -5,7 +5,8 @@
 //
 // 1. Guards: the test project (`.firebaserc` alias `emulator-tests`) must be demo-*, and the
 //    emulator isolation check must pass (D-051).
-// 2. Builds the functions, the probe codebase, and the web static export for the test emulators.
+// 2. Builds the functions, the probe codebase, the web static export and the marketing site for
+//    the test emulators.
 //    Every NEXT_PUBLIC_* variable the app reads is set explicitly (unused ones to ''), so nothing
 //    from apps/web/.env.local or the shell can point the build at a cloud project.
 // 3. Refuses to run if the built site mentions any project other than the demo one.
@@ -74,6 +75,14 @@ step('build web for the test emulators', 'pnpm', ['--filter', '@pilotbin/web', '
   env: webEnv,
 });
 
+step('build the marketing site for the test emulators', process.execPath, [
+  'apps/site/scripts/build.mjs',
+  '--emulator',
+  PROJECT,
+  '--functions-port',
+  String(emulators.functions.port),
+]);
+
 // The built site must point at the demo project only.
 const files = [];
 const walk = (dir) => {
@@ -84,6 +93,7 @@ const walk = (dir) => {
   }
 };
 walk(join(REPO, 'apps/web/out'));
+walk(join(REPO, 'apps/site/dist'));
 const site = files.map((f) => readFileSync(f, 'utf8')).join('\n');
 // D-095: no development-only App Check debug path in a production build. Firebase's own App
 // Check SDK reads self.FIREBASE_APPCHECK_DEBUG_TOKEN in every build; nothing may assign it, and

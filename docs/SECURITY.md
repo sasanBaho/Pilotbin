@@ -323,6 +323,13 @@ Strict CSP; `Referrer-Policy: strict-origin-when-cross-origin`; `Permissions-Pol
 
 ---
 
+### The marketing site's forms (docs/design/marketing-site.md §4)
+
+- **The only public callables that write:** `joinWaitlist` and `sendContactMessage` take no sign-in. `operation-manifest.test.ts` pins the public set to them and `ping`.
+- **App Check, limited-use:** both enforce App Check outside the emulator and consume each token (`consumeAppCheckToken`); a token seen before is refused (`UNAUTHENTICATED`), so a captured one cannot be replayed. The site has its own web app and reCAPTCHA Enterprise key (`firebase/site-apps.json`).
+- **Limits:** 5 submissions an hour per address, shared by both forms, and 500 a day for the whole project, each failing closed without its `platformConfig.rateLimits` key. The address is the **last** `X-Forwarded-For` entry, the one Google's front end appends (an earlier entry is whatever the caller sent, and `rawRequest.ip` under `trust proxy` is the first, so it can be forged); it is kept only as an HMAC under `SITE_IP_SALT` (Secret Manager, bound to the two functions) and never stored or logged. `cloud-check-site-forms` proves a forged header counts on the caller's own counter.
+- **The rest:** strict input; a honeypot answered as a success, with nothing written or counted; one success answer, new or repeated, so the list cannot be probed; the consent text looked up by version on the server; the kill switch `featureFlags.siteForms`; both collections denied to every client. Logs name the outcome, never the email, answer or message.
+
 ## 13. Logging, privacy, and data protection
 - Structured logs with `requestId`, `companyId`, `uid`; **no** payload bodies, emails, tokens, or file contents.
 - Minimize personal data (display name, email). Treat inventory data as confidential business data.

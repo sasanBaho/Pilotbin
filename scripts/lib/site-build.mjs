@@ -1,0 +1,126 @@
+// The marketing site's build and predeploy checks (docs/design/marketing-site.md §2, §3), as pure
+// functions so tests/integration/site-build.test.ts can pin them without a build or a deploy.
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { fingerprint } from './hosting-build.mjs';
+
+/** The Hosting site of each cloud project (firebase.site.json, firebase.site.dev.json). */
+export const SITE_IDS = Object.freeze({
+  'pilotbin-dev': 'pilotbin-dev-marketing',
+  'pilotbin-prod': 'pilotbin-prod-marketing',
+});
+
+/** The functions' region (functions/src/core/config.ts). */
+export const FUNCTIONS_REGION = 'northamerica-northeast2';
+
+/** What the page needs to reach the forms: public values only (a web config is not secret). */
+export function cloudConfig(projectId, entry, apiKey) {
+  return {
+    mode: 'cloud',
+    projectId,
+    apiKey,
+    appId: entry.appId,
+    appCheckSiteKey: entry.appCheckSiteKey,
+    region: FUNCTIONS_REGION,
+    functionsEmulator: '',
+  };
+}
+
+/** A local build: the forms go to the Functions emulator, with no App Check. Never deployed. */
+export function emulatorConfig(projectId, functionsPort) {
+  if (!projectId.startsWith('demo-')) throw new Error(`${projectId} is not a demo- project`);
+  return {
+    mode: 'emulator',
+    projectId,
+    apiKey: 'demo-key',
+    appId: 'demo-app',
+    appCheckSiteKey: '',
+    region: FUNCTIONS_REGION,
+    functionsEmulator: `127.0.0.1:${String(functionsPort)}`,
+  };
+}
+
+/** Why an entry of firebase/site-apps.json can't be built from, or []. */
+export function entryProblems(projectId, entry) {
+  if (entry === undefined) return [`${projectId} has no entry in firebase/site-apps.json`];
+  const problems = [];
+  for (const field of [
+    'projectNumber',
+    'appId',
+    'apiKeySha256',
+    'appCheckSiteKey',
+    'storageBucket',
+  ]) {
+    if (typeof entry[field] !== 'string' || entry[field] === '') {
+      problems.push(`the entry has no ${field}`);
+    }
+  }
+  return problems;
+}
+
+const INLINE_SCRIPT = /<script(?![^>]*\bsrc=)[^>]*>/i;
+const INLINE_STYLE = /<style\b|\sstyle="/i;
+const INLINE_HANDLER = /\son[a-z]+\s*=\s*"/i;
+
+/** Inline script, style or event handler in a page: refused by the CSP, so refused here. */
+export function inlineProblems(html) {
+  const problems = [];
+  if (INLINE_SCRIPT.test(html)) problems.push('the page has an inline script');
+  if (INLINE_STYLE.test(html)) problems.push('the page has an inline style');
+  if (INLINE_HANDLER.test(html)) problems.push('the page has an inline event handler');
+  return problems;
+}
+
+/** Every .js and .html file under `dir`, joined: the text a browser could receive. */
+function readText(dir) {
+  const out = [];
+  const walk = (current) => {
+    for (const name of readdirSync(current)) {
+      const path = join(current, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (/\.(js|html)$/.test(name)) out.push(readFileSync(path, 'utf8'));
+    }
+  };
+  walk(dir);
+  return out.join('\n');
+}
+
+/**
+ * Why `dist` must not be deployed to `target`, or [] when it may (check-site-build.mjs). It must
+ * exist, have no inline script or style, be built for the target alone (an emulator build never
+ * goes anywhere), and hold the target's own app ID and API key from firebase/site-apps.json.
+ */
+export function distProblems(dist, target, projects, siteApps) {
+  if (!existsSync(join(dist, 'index.html')) || !existsSync(join(dist, 'build-info.json'))) {
+    return [`${dist} has no build: run node apps/site/scripts/build.mjs --project ${target}`];
+  }
+  const problems = [];
+  if (target.startsWith('demo-')) problems.push(`"${target}" is a demo project; it has no Hosting`);
+  if (!(target in SITE_IDS)) problems.push(`${target} has no marketing site`);
+  const info = JSON.parse(readFileSync(join(dist, 'build-info.json'), 'utf8'));
+  if (info.mode !== 'cloud') problems.push('the build is an emulator build; it is never deployed');
+  if (info.projectId !== target) {
+    problems.push(`the build is for ${String(info.projectId)}, not ${target}`);
+  }
+  problems.push(...inlineProblems(readFileSync(join(dist, 'index.html'), 'utf8')));
+  const text = readText(dist);
+  for (const project of new Set(projects)) {
+    if (project !== target && text.includes(project)) {
+      problems.push(`the build mentions "${project}", not only ${target}`);
+    }
+  }
+  const entry = siteApps[target];
+  if (entry === undefined) problems.push(`${target} has no entry in firebase/site-apps.json`);
+  else {
+    if (!text.includes(entry.appId)) problems.push(`the build lacks ${target}'s site app ID`);
+    const keys = [...new Set(text.match(/AIza[0-9A-Za-z_-]{35}/g) ?? [])];
+    if (keys.length !== 1 || fingerprint(keys[0]) !== entry.apiKeySha256) {
+      problems.push(`the build does not hold exactly ${target}'s API key`);
+    }
+  }
+  if (/fonts\.(googleapis|gstatic)\.com/.test(text)) {
+    problems.push('the build loads Google Fonts (the fonts are self-hosted)');
+  }
+  return problems;
+}

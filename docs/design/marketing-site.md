@@ -1,9 +1,9 @@
 # The marketing site (www.pilotbin.com): design note
 
 Status: **approved by the owner on 2026-11-04, with the answers in §9 and one change to the
-design (§3: a separate `firebase.site.json`, so the app's Hosting stays as it is). Nothing is
-built or deployed. To be built after the import slice 6b rollout and before slice 7. No decision
-number yet** (the owner assigns it). Separate from the app and the import work.
+design (§3: a separate `firebase.site.json`, so the app's Hosting stays as it is). Built on
+2026-11-04 (§10 lists where the build differs from this note); nothing is deployed. Decision
+D-160**. Separate from the app and the import work.
 
 ## 1. What changes
 
@@ -77,8 +77,7 @@ not touched.
 - **The site IDs:** `pilotbin-prod-marketing` in `pilotbin-prod` (the owner made it, 2026-11-04;
   IDs containing "www" were refused). It serves `www.pilotbin.com`; the ID is only the internal
   name. **Dev:** dev uses `firebase.site.dev.json`, the same with `"site":
-  "pilotbin-dev-marketing"`, for `pilotbin-dev` (the proposed ID, following the same pattern, for
-  the owner to create and confirm). That site has no custom domain and is used for the cloud check (§8).
+  "pilotbin-dev-marketing"`, for `pilotbin-dev` (the owner made it, 2026-11-04). That site has no custom domain and is used for the cloud check (§8).
 - **Why this works, and the one thing to prove at build:** a Hosting block may name its site
   directly instead of using deploy targets, and `--config` picks the file. The runbook's first
   step proves the preview-channel command (`hosting:channel:deploy`) honours the same `--config`
@@ -304,3 +303,53 @@ debug tokens aren't used there.
    a separate `firebase.site.json`, deployed with `--config`, so the app's
    `firebase.json`, its commands and RELEASE_RUNBOOK §1–§3 stay as they are (§3).
 7. **When:** built after the import slice 6b rollout and before slice 7.
+
+## 10. As built (2026-11-04): where the build differs from this note
+
+For the owner to accept or change:
+
+1. **The caller's address (§4):** not `request.rawRequest.ip`. Under Express's `trust proxy`, that
+   is the *first* `X-Forwarded-For` entry, which a caller can set, so it would let anyone walk
+   around the per-IP limit. Google's front end appends the address it saw as the *last* entry, so
+   the functions use that (falling back to `rawRequest.ip`; a fixed stand-in in the emulator).
+   `cloud-check-site-forms` sends a forged header and checks it counts on the caller's own
+   counter.
+2. **`--delete` (§4):** shows what it would remove, and removes it only with `--apply` and a typed
+   `delete`, like the other operator commands.
+3. **Contrast (§2's axe pass):** the page's own colours failed axe in 44 places, so five tokens
+   moved, each keeping its hue:
+   - `--ink-3` #80868D → #666B71 (light), #7E858C → #8A9096 (dark);
+   - `--tangerine` #F2711C → #E0691A (the large orange headline word now passes 3:1);
+   - `--ok` → #1B7950 and `--bad` → #C03326;
+   - text on tangerine buttons and badges is #1E2530 instead of white (white was 2.9:1), and the
+     button's hover lightens instead of darkening.
+
+   The two wide tables became focusable regions, so they scroll by keyboard.
+4. **The optional question:** sits between the email and the button in every waitlist form.
+5. **"Switched off" (§4):** a new error code, `SITE_FORMS_OFF` (`unavailable`); the page shows the
+   third answer for it.
+6. **No `noindex` on prod preview channels (§7):** Hosting serves one header set per config, so
+   preview channels in `pilotbin-prod` get the live headers. The canonical link points at
+   `https://www.pilotbin.com/`, and preview URLs expire. The dev site is `noindex`.
+7. **The site's web app config** lives in `firebase/site-apps.json` (empty until the owner adds
+   each project's entry, RELEASE_RUNBOOK §7.0); a cloud build refuses a project without one.
+8. **Wording (§6):** applied as in the table, plus the related lines it implies: "Only managers can
+   export" became "Only managers can manage members"; the use-case cards' monthly cost lines say
+   "monthly totals coming soon"; "Pin key materials to the dashboard" says "(coming soon)".
+9. **The owner's changes after review (2026-11-04):**
+   - **Phones (≤ 640 px):** the spreadsheet comparison stacks each row into a card naming both
+     columns; Compare plans keeps its feature column in place and shows a shadow at the edge
+     while there is more to scroll.
+   - **Privacy:** lists the optional waitlist answer, the consent record, the salted-hash address
+     count for abuse limiting, Google reCAPTCHA and App Check, and how long each kind of data is
+     kept; the lawyer-review banner stays.
+   - **Words:** every waitlist button says "Join the waitlist"; "A few emails: early access and
+     launch. No spam."
+   - **Plan limits:** no paid plan exists in the configuration yet (the seed's Starter and
+     Business are inactive placeholders), so every item and member limit says "(planned)", and
+     the one live plan is stated: "The free trial includes up to 500 items and 10 team members"
+     (a page test checks it against `plans/trial`).
+   - **One constant each** (`apps/site/site.config.mjs`): the launch date, and Ultra's member
+     limit (the same on the home and pricing plans and in Compare plans; the owner confirms 5 or
+     9).
+

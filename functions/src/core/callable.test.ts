@@ -21,7 +21,9 @@ import { ping } from '../features/health/handlers/ping';
 import {
   assertSafeRuntime,
   callableOptions,
+  clientIpOf,
   createCallableDefiner,
+  EMULATOR_CLIENT_IP,
   resolverEntitlement,
   shouldEnforceAppCheck,
 } from './callable';
@@ -188,6 +190,76 @@ describe('App Check flag (D-039)', () => {
     expect(callableOptions({ FUNCTIONS_EMULATOR: 'true' })).toMatchObject({
       enforceAppCheck: false,
     });
+  });
+
+  it('limited-use tokens are consumed only where App Check is enforced (marketing-site.md §4)', () => {
+    expect(callableOptions({}, 'limited-use')).toMatchObject({
+      enforceAppCheck: true,
+      consumeAppCheckToken: true,
+    });
+    expect(callableOptions({})).not.toHaveProperty('consumeAppCheckToken');
+    expect(callableOptions({ FUNCTIONS_EMULATOR: 'true' }, 'limited-use')).not.toHaveProperty(
+      'consumeAppCheckToken',
+    );
+  });
+});
+
+describe('public callables: limited-use App Check and the caller address', () => {
+  const manifest = {
+    form: { operationClass: 'account', auth: 'public' },
+    signedIn: { operationClass: 'account', auth: 'required' },
+  } as const satisfies OperationManifest;
+  const define = createCallableDefiner(manifest, resolverEntitlement);
+  const handler = vi.fn((context: { clientIp?: string }) => ({ ip: context.clientIp ?? null }));
+  const form = define({
+    name: 'form',
+    input: z.strictObject({}),
+    handler,
+    appCheck: 'limited-use',
+  });
+  const signedIn = define({ name: 'signedIn', input: z.strictObject({}), handler });
+  const withApp = (app: object | undefined, ip?: string) =>
+    ({ data: {}, app, rawRequest: { ip }, acceptsStreaming: false }) as unknown as CallableRequest;
+
+  it('refuses a limited-use token seen before; the handler never runs', async () => {
+    const error = await rejection(
+      form.run(withApp({ appId: 'a', alreadyConsumed: true }, '1.2.3.4')),
+    );
+    expect(error.message).toBe('UNAUTHENTICATED');
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('accepts a fresh token and hands the handler the caller address', async () => {
+    expect(await form.run(withApp({ appId: 'a', alreadyConsumed: false }, '203.0.113.7'))).toEqual({
+      ip: '203.0.113.7',
+    });
+    // The emulator sends no token at all.
+    expect(await form.run(withApp(undefined, '203.0.113.7'))).toEqual({ ip: '203.0.113.7' });
+  });
+
+  it('trusts only the last X-Forwarded-For entry: the one Google’s front end appends', () => {
+    const req = (headers: Record<string, string>, ip?: string) => ({
+      rawRequest: { headers, ip } as unknown as CallableRequest['rawRequest'],
+    });
+    expect(clientIpOf(req({ 'x-forwarded-for': '203.0.113.7' }, '10.0.0.1'), {})).toEqual({
+      clientIp: '203.0.113.7',
+    });
+    // A forged first entry changes nothing.
+    expect(clientIpOf(req({ 'x-forwarded-for': '1.1.1.1, 2.2.2.2, 203.0.113.7' }), {})).toEqual({
+      clientIp: '203.0.113.7',
+    });
+    expect(clientIpOf(req({}, '2001:db8::1'), {})).toEqual({ clientIp: '2001:db8::1' });
+    expect(clientIpOf(req({ 'x-forwarded-for': 'not an address' }), {})).toEqual({});
+    expect(clientIpOf(req({}), {})).toEqual({});
+    expect(clientIpOf(req({}), { FUNCTIONS_EMULATOR: 'true' })).toEqual({
+      clientIp: EMULATOR_CLIENT_IP,
+    });
+  });
+
+  it('gives no address to a signed-in callable, and none when the request has none', async () => {
+    const signedInRequest = { ...withApp(undefined, '203.0.113.7'), auth: alice };
+    expect(await signedIn.run(signedInRequest as unknown as CallableRequest)).toEqual({ ip: null });
+    expect(await form.run(withApp(undefined))).toEqual({ ip: null });
   });
 });
 

@@ -63,6 +63,7 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   TEMPLATE_LIMIT_REACHED: 'failed-precondition',
   LAST_MANAGER: 'failed-precondition',
   RECENT_SIGN_IN_REQUIRED: 'failed-precondition',
+  SITE_FORMS_OFF: 'unavailable',
   INTERNAL: 'internal',
 };
 

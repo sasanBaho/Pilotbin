@@ -4,6 +4,12 @@
  */
 export const OPERATOR_PROJECTS: readonly string[] = ['pilotbin-dev'];
 
+/**
+ * The site-forms script (export-site-forms.mjs, marketing-site.md §4) also runs against
+ * production, where the site's forms write: both projects by name, never an alias.
+ */
+export const SITE_FORMS_PROJECTS: readonly string[] = ['pilotbin-dev', 'pilotbin-prod'];
+
 /** A refusal the command line prints as is; its message names the problem, never a secret. */
 export class Refusal extends Error {
   override readonly name = 'Refusal';
@@ -25,7 +31,11 @@ export type Target = { mode: 'cloud'; project: string } | { mode: 'emulator'; pr
  * - **Cloud:** only an allowlisted project, with no emulator variable set and no other project
  *   named in GCLOUD_PROJECT / GOOGLE_CLOUD_PROJECT.
  */
-export function checkTarget(project: string | undefined, env: NodeJS.ProcessEnv): Target {
+export function checkTarget(
+  project: string | undefined,
+  env: NodeJS.ProcessEnv,
+  allowed: readonly string[] = OPERATOR_PROJECTS,
+): Target {
   if (project === undefined || project === '') {
     throw new Refusal('--project is required (there is no default project).');
   }
@@ -43,10 +53,8 @@ export function checkTarget(project: string | undefined, env: NodeJS.ProcessEnv)
   if (project.startsWith('demo-')) {
     throw new Refusal('Refusing: demo-* projects exist only in the emulator.');
   }
-  if (!OPERATOR_PROJECTS.includes(project)) {
-    throw new Refusal(
-      `Refusing: operator commands run only against ${OPERATOR_PROJECTS.join(', ')}.`,
-    );
+  if (!allowed.includes(project)) {
+    throw new Refusal(`Refusing: operator commands run only against ${allowed.join(', ')}.`);
   }
   for (const name of EMULATOR_VARIABLES) {
     if (env[name]) throw new Refusal(`Refusing: ${name} is set; unset it (emulator variable).`);

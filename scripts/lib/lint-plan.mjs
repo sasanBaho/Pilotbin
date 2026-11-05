@@ -4,7 +4,13 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Every TypeScript project, each linted in a process of its own. */
-export const PROJECTS = Object.freeze(['apps/web', 'functions', 'packages/shared', 'tests']);
+export const PROJECTS = Object.freeze([
+  'apps/site',
+  'apps/web',
+  'functions',
+  'packages/shared',
+  'tests',
+]);
 /** The heap of each run: what Node gets on GitHub's 2-core runner. */
 export const HEAP_MB = 2048;
 

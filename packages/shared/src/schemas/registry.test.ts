@@ -78,6 +78,9 @@ describe('collection registry', () => {
       'companies/{cid}/importJobs/{jobId}': 'manager',
       'companies/{cid}/importJobs/{jobId}/rows/{docId}': 'manager',
       'companies/{cid}/importTemplates/{templateId}': 'manager',
+      // The marketing site's forms: server-only.
+      'siteWaitlist/{entryId}': 'none',
+      'siteContactMessages/{messageId}': 'none',
     });
   });
 

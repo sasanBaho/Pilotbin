@@ -28,6 +28,7 @@ export default tseslint.config(
       'scripts/operator/dist/**',
       'apps/web/.next/**',
       'apps/web/out/**',
+      'apps/site/dist/**',
       'apps/web/next-env.d.ts',
       // Declaration-only file for the tests (scripts have no tsconfig); its .mjs is linted.
       'scripts/**/*.d.mts',
@@ -77,6 +78,12 @@ export default tseslint.config(
       FIREBASE_SERVER_SDKS,
       'apps/web must never import server-only Firebase SDKs (D-003).',
     ),
+  },
+  {
+    // The marketing site (docs/design/marketing-site.md §2): a browser page, client SDKs only.
+    files: ['apps/site/src/**/*.ts'],
+    languageOptions: { globals: { ...globals.browser } },
+    rules: banImports(FIREBASE_SERVER_SDKS, 'apps/site is a browser page: no server SDKs.'),
   },
   {
     // Company URLs are built and parsed only in lib/routes (D-042), so the shape can change in

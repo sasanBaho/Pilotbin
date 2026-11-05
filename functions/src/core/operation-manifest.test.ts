@@ -76,6 +76,16 @@ describe('operation manifest (D-032)', () => {
   });
 });
 
+describe('public callables (marketing-site.md §4)', () => {
+  it('are exactly ping and the two site forms', () => {
+    const open = Object.entries(OPERATION_MANIFEST)
+      .filter(([, spec]) => spec.auth === 'public')
+      .map(([name]) => name)
+      .sort();
+    expect(open).toEqual(['joinWaitlist', 'ping', 'sendContactMessage']);
+  });
+});
+
 describe('entitlement step (D-059)', () => {
   it('refuses to define a non-account callable that is not company-scoped', async () => {
     vi.resetModules();
