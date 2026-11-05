@@ -270,13 +270,21 @@ The site (`apps/site`, docs/design/marketing-site.md) has its own Hosting config
 
 ### 7.0 Once per project, before the first deploy (owner)
 
-1. **The site's web app:** in the console, add a web app "Pilotbin site" to the project. Register it in App Check with a new reCAPTCHA Enterprise key whose domains are `www.pilotbin.com` and `pilotbin-prod-marketing--preview-*.web.app` (prod), or `pilotbin-dev-marketing.web.app` and `pilotbin-dev-marketing--preview-*.web.app` (dev). Add the project's entry to `firebase/site-apps.json` in a commit: `projectNumber`, `appId`, `apiKeySha256` (the SHA-256 of its API key, as in `web-apps.json`), `appCheckSiteKey`, `storageBucket`.
+1. **The site's web app.** Dev first, then prod. Only public values go in the repo; the API key itself is never printed or committed.
+   - **a. The Hosting site** (once; skip if it exists): Firebase console → the project → Build → Hosting → **Add another site** → `pilotbin-dev-marketing` (dev) or `pilotbin-prod-marketing` (prod).
+   - **b. The web app:** Project settings (gear) → General → Your apps → **Add app** → Web (`</>`) → nickname `Pilotbin site`, "Also set up Firebase Hosting" unticked → **Register app** → skip the snippet → **Continue to console**. Note its App ID (`1:…:web:…`).
+   - **c. The reCAPTCHA Enterprise key:** Google Cloud console, the same project → Security → **reCAPTCHA** → **Create key** → name `Pilotbin site (dev)` or `(prod)`, platform **Web**, no checkbox challenge. Domains: `pilotbin-dev-marketing.web.app` (dev; its preview channels send no forms, so none is listed), or `www.pilotbin.com` (prod). A key takes exact hosts, not `*`: prod's preview host (`pilotbin-prod-marketing--preview-<hash>.web.app`) is added in §7.4, once the channel exists; the channel keeps that host when it is deployed again. **Create**, and note the key ID (public: the entry's `appCheckSiteKey`).
+   - **d. App Check:** Firebase console → Build → App Check → **Apps** → `Pilotbin site` → **reCAPTCHA Enterprise** → paste the key ID, keep the default token TTL → **Save**. Nothing changes on the **APIs** tab: the forms enforce App Check in their own code.
+   - **e. The API key's referrers:** Cloud console → APIs & Services → **Credentials** → the browser key ("auto created by Firebase"). If its application restriction is **Websites**, add `https://pilotbin-dev-marketing.web.app/*` (dev) or `https://www.pilotbin.com/*` (prod) and **Save** (App Check's token exchange sends the key). Its API restrictions must allow the **Firebase App Check API**.
+   - **The entry:** `node apps/site/scripts/build.mjs --project pilotbin-dev --print-entry --app <App ID>` looks the app up with your CLI login and prints its public values, the key only as its SHA-256 (often the same key, and fingerprint, as the project's entry in `web-apps.json`), and a draft entry. Add it to `firebase/site-apps.json` with `appCheckSiteKey` set to the key ID, in a commit of its own: `projectNumber`, `appId`, `apiKeySha256`, `appCheckSiteKey`, `storageBucket`.
+
+   **Proof:** `node apps/site/scripts/build.mjs --project pilotbin-dev --print-entry` (no `--app` once the entry exists; no commit or push needed) shows `same` on all six rows and exits 0; App Check → Apps shows `Pilotbin site` with reCAPTCHA Enterprise. The forms' end-to-end proof is §7.3's cloud check.
 2. **The salt:** `pnpm exec firebase functions:secrets:set SITE_IP_SALT --project pilotbin-dev` (then `pilotbin-prod`): 32 or more random characters, e.g. `openssl rand -base64 33`. Never the emulator value.
 3. **The limits and the switch:** `node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits --apply` writes `siteFormsPerHourPerIp: 5` and `siteFormsPerDayGlobal: 500`. Then set `featureFlags.siteForms` to `true` on `platformConfig/global` in the console. Off (or missing), both forms answer "We couldn't send that" and store nothing.
 4. **TTL:** in the console (Firestore → Time-to-live), a policy on collection group `siteContactMessages`, field `deleteAt`. (`rateLimits.expiresAt` has one already.)
 5. **The functions:** `pnpm exec firebase deploy --only functions:joinWaitlist,functions:sendContactMessage --project pilotbin-dev` (then `pilotbin-prod`), and §4.
 
-**Proof:** `node apps/site/scripts/build.mjs --project pilotbin-dev` gets past its entry check; `gcloud secrets versions list SITE_IP_SALT --project pilotbin-dev` lists a version.
+**Proof:** step 1's own; `gcloud secrets versions list SITE_IP_SALT --project pilotbin-dev` lists a version.
 
 ### 7.1 The commit and the build
 
@@ -317,7 +325,7 @@ node apps/site/scripts/build.mjs --project pilotbin-prod
 pnpm exec firebase hosting:channel:deploy preview --config firebase.site.json --project pilotbin-prod --expires 7d
 ```
 
-On the preview URL: every view, the response headers (`curl -sI <url>`: the CSP, HSTS, `X-Frame-Options: DENY`), and both forms with a test address of your own. Then remove what you sent:
+The first time, add the preview host it prints (`pilotbin-prod-marketing--preview-<hash>.web.app`) to the site's reCAPTCHA key (§7.0 step 1c) and as `https://<host>/*` to the API key's referrers (step 1e); until then the forms are refused there. On the preview URL: every view, the response headers (`curl -sI <url>`: the CSP, HSTS, `X-Frame-Options: DENY`), and both forms with a test address of your own. Then remove what you sent:
 
 ```bash
 pnpm site-forms --project pilotbin-prod --delete you+preview@example.com          # shows what it would remove

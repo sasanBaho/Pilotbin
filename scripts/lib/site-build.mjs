@@ -59,6 +59,50 @@ export function entryProblems(projectId, entry) {
   return problems;
 }
 
+/**
+ * Firebase's values for the site's web app next to the entry's (`build.mjs --print-entry`); the API
+ * key only as its fingerprint. The App Check site key is not in Firebase's web config: its row shows
+ * the entry's alone, and is `same` once the entry has one.
+ */
+export function siteEntryRows(projectId, sdkConfig, entry) {
+  const firebase = {
+    projectId: sdkConfig.projectId,
+    projectNumber: sdkConfig.messagingSenderId,
+    appId: sdkConfig.appId,
+    apiKeySha256: fingerprint(String(sdkConfig.apiKey)),
+    storageBucket: sdkConfig.storageBucket,
+  };
+  const recorded = { ...entry, projectId: entry === undefined ? undefined : projectId };
+  const rows = Object.entries(firebase).map(([name, value]) => ({
+    name,
+    firebase: String(value ?? ''),
+    entry: String(recorded[name] ?? ''),
+    same: value !== undefined && value === recorded[name],
+  }));
+  const siteKey = String(entry?.appCheckSiteKey ?? '');
+  rows.push({
+    name: 'appCheckSiteKey',
+    firebase: '(App Check → Apps)',
+    entry: siteKey,
+    same: siteKey !== '',
+  });
+  return rows;
+}
+
+/**
+ * The entry Firebase's values make, for a project with none yet: public values only, the key as its
+ * fingerprint, and the App Check site key left for the owner (the reCAPTCHA key's ID).
+ */
+export function siteEntryDraft(sdkConfig) {
+  return {
+    projectNumber: String(sdkConfig.messagingSenderId ?? ''),
+    appId: String(sdkConfig.appId ?? ''),
+    apiKeySha256: fingerprint(String(sdkConfig.apiKey)),
+    appCheckSiteKey: '',
+    storageBucket: String(sdkConfig.storageBucket ?? ''),
+  };
+}
+
 const INLINE_SCRIPT = /<script(?![^>]*\bsrc=)[^>]*>/i;
 const INLINE_STYLE = /<style\b|\sstyle="/i;
 const INLINE_HANDLER = /\son[a-z]+\s*=\s*"/i;

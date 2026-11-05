@@ -5,11 +5,16 @@
 //                                                           emulators (demo-pilotbin); never deployed
 //   node apps/site/scripts/build.mjs --emulator <demo-id> --functions-port <port>   (the E2E journey)
 //   node apps/site/scripts/build.mjs --project pilotbin-dev | pilotbin-prod
+//   node apps/site/scripts/build.mjs --project pilotbin-dev --print-entry [--app <web app ID>]
 //
 // A cloud build takes its web app from firebase/site-apps.json, looks the API key up from Firebase
 // with your own CLI login (never printed) and checks it against the entry's fingerprint, and is
 // refused from uncommitted changes under apps/site or firebase/, or from a commit not on
 // origin/main, as the app's build is (scripts/build-web.mjs). It does not deploy.
+//
+// --print-entry builds nothing and needs no commit: it shows Firebase's values for the site's web
+// app (the entry's, or --app's for a project with no entry yet) next to the entry's, the API key
+// only as its fingerprint, and exits 0 only when every row is the same (RELEASE_RUNBOOK §7.0).
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -22,6 +27,8 @@ import {
   emulatorConfig,
   entryProblems,
   inlineProblems,
+  siteEntryDraft,
+  siteEntryRows,
 } from '../../../scripts/lib/site-build.mjs';
 import { fillPage } from '../site.config.mjs';
 
@@ -40,6 +47,63 @@ const option = (name) => {
 };
 const run = (command, args) => spawnSync(command, args, { cwd: REPO, encoding: 'utf8' });
 
+/** A cloud project ID from --project, refused unless .firebaserc names it. */
+function cloudProject(projectId) {
+  const projects = Object.values(
+    JSON.parse(readFileSync(join(REPO, '.firebaserc'), 'utf8')).projects,
+  );
+  if (!projects.includes(projectId) || projectId.startsWith('demo-')) {
+    fail([`${projectId} is not a cloud project in .firebaserc (use the project ID, not an alias)`]);
+  }
+  return projectId;
+}
+const siteEntry = (projectId) =>
+  JSON.parse(readFileSync(join(REPO, 'firebase/site-apps.json'), 'utf8'))[projectId];
+
+/** Firebase's own config for a web app (your CLI login; nothing is written or printed). */
+function lookUp(projectId, appId) {
+  const looked = run('pnpm', [
+    'exec',
+    'firebase',
+    'apps:sdkconfig',
+    'WEB',
+    appId,
+    '--project',
+    projectId,
+    '--json',
+    '--non-interactive',
+  ]);
+  try {
+    return parseSdkConfig(looked.stdout ?? '');
+  } catch (error) {
+    // stdout holds the key on success only; print the reason, never the output.
+    return fail([`could not look up ${projectId}'s site web config`, String(error.message)]);
+  }
+}
+
+function printEntry(projectId) {
+  const entry = siteEntry(projectId);
+  const appId = option('--app') ?? entry?.appId;
+  if (appId === undefined || appId.startsWith('-')) {
+    fail([
+      `${projectId} has no entry in firebase/site-apps.json: give the site's web app ID with --app`,
+    ]);
+  }
+  const sdkConfig = lookUp(projectId, appId);
+  const rows = siteEntryRows(projectId, sdkConfig, entry);
+  console.log(`site build: ${projectId}'s site web app, Firebase | firebase/site-apps.json`);
+  for (const row of rows) {
+    console.log(
+      `  ${row.same ? 'same     ' : 'DIFFERENT'}  ${row.name}: ${row.firebase} | ${row.entry || '(none)'}`,
+    );
+  }
+  if (entry === undefined) {
+    console.log('No entry yet. Its public values (appCheckSiteKey is the reCAPTCHA key ID):');
+    console.log(JSON.stringify({ [projectId]: siteEntryDraft(sdkConfig) }, null, 2));
+  }
+  process.exit(rows.every((row) => row.same) ? 0 : 1);
+}
+
 function configFor() {
   const projectId = option('--project');
   if (projectId === undefined) {
@@ -48,13 +112,8 @@ function configFor() {
       option('--functions-port') ?? 5001,
     );
   }
-  const projects = Object.values(
-    JSON.parse(readFileSync(join(REPO, '.firebaserc'), 'utf8')).projects,
-  );
-  if (!projects.includes(projectId) || projectId.startsWith('demo-')) {
-    fail([`${projectId} is not a cloud project in .firebaserc (use the project ID, not an alias)`]);
-  }
-  const entry = JSON.parse(readFileSync(join(REPO, 'firebase/site-apps.json'), 'utf8'))[projectId];
+  cloudProject(projectId);
+  const entry = siteEntry(projectId);
   const problems = entryProblems(projectId, entry);
   if (problems.length > 0) fail(['refusing to build:', ...problems]);
   const dirty = run('git', ['status', '--porcelain', '--', 'apps/site', 'firebase']).stdout.trim();
@@ -62,27 +121,18 @@ function configFor() {
   if (run('git', ['merge-base', '--is-ancestor', 'HEAD', 'origin/main']).status !== 0) {
     fail(['refusing to build: HEAD is not on origin/main (push it first, or git fetch origin)']);
   }
-  const looked = run('pnpm', [
-    'exec',
-    'firebase',
-    'apps:sdkconfig',
-    'WEB',
-    entry.appId,
-    '--project',
-    projectId,
-    '--json',
-    '--non-interactive',
-  ]);
-  let sdkConfig;
-  try {
-    sdkConfig = parseSdkConfig(looked.stdout ?? '');
-  } catch (error) {
-    // stdout holds the key on success only; print the reason, never the output.
-    return fail([`could not look up ${projectId}'s site web config`, String(error.message)]);
-  }
+  const sdkConfig = lookUp(projectId, entry.appId);
   const mismatch = sdkConfigProblems(sdkConfig, projectId, entry);
   if (mismatch.length > 0) fail([`Firebase's config does not match the entry:`, ...mismatch]);
   return cloudConfig(projectId, entry, String(sdkConfig.apiKey));
+}
+
+if (process.argv.includes('--print-entry')) {
+  const projectId = option('--project');
+  if (projectId === undefined || projectId.startsWith('-')) {
+    fail(['usage: build.mjs --project <project id> --print-entry [--app <web app ID>]']);
+  }
+  printEntry(cloudProject(projectId));
 }
 
 const config = configFor();

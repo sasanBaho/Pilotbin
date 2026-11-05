@@ -1,4 +1,6 @@
 // Types for site-build.mjs, so the TypeScript tests can import it.
+import type { SdkConfig } from './build-web.mjs';
+
 export declare const SITE_IDS: Readonly<Record<'pilotbin-dev' | 'pilotbin-prod', string>>;
 export declare const FUNCTIONS_REGION: string;
 export interface SiteBuildConfig {
@@ -30,6 +32,12 @@ export declare function entryProblems(
   projectId: string,
   entry: Partial<SiteAppEntry> | undefined,
 ): string[];
+export declare function siteEntryRows(
+  projectId: string,
+  sdkConfig: SdkConfig,
+  entry: SiteAppEntry | undefined,
+): { name: string; firebase: string; entry: string; same: boolean }[];
+export declare function siteEntryDraft(sdkConfig: SdkConfig): SiteAppEntry;
 export declare function inlineProblems(html: string): string[];
 export declare function distProblems(
   dist: string,

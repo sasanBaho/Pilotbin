@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,8 +14,10 @@ import {
   inlineProblems,
   SITE_IDS,
   type SiteAppEntry,
+  siteEntryDraft,
+  siteEntryRows,
 } from '../../scripts/lib/site-build.mjs';
-import { readRepoFile } from '../support/emulators';
+import { readRepoFile, REPO_ROOT } from '../support/emulators';
 
 /**
  * The marketing site (docs/design/marketing-site.md §3): scripts/check-site-build.mjs, its own
@@ -131,6 +134,92 @@ describe('check-site-build', () => {
       'the entry has no storageBucket',
     ]);
     expect(() => emulatorConfig('pilotbin-dev', 5001)).toThrow(/not a demo- project/);
+  });
+});
+
+describe('build.mjs --print-entry (RELEASE_RUNBOOK §7.0)', () => {
+  const KEY = apiKey('d');
+  const SDK = {
+    projectId: 'pilotbin-dev',
+    appId: SITE_APPS['pilotbin-dev'].appId,
+    storageBucket: 'x.firebasestorage.app',
+    apiKey: KEY,
+    authDomain: 'pilotbin-dev.firebaseapp.com',
+    messagingSenderId: '111',
+  };
+
+  it("lists Firebase's values next to the entry's, the key only as its fingerprint", () => {
+    const rows = siteEntryRows('pilotbin-dev', SDK, SITE_APPS['pilotbin-dev']);
+    expect(rows.map((row) => row.name)).toEqual([
+      'projectId',
+      'projectNumber',
+      'appId',
+      'apiKeySha256',
+      'storageBucket',
+      'appCheckSiteKey',
+    ]);
+    expect(rows.every((row) => row.same)).toBe(true);
+    expect(JSON.stringify(rows)).not.toContain(KEY);
+  });
+
+  it('marks every difference, and a missing site key', () => {
+    const other = apiKey('x');
+    const rows = siteEntryRows(
+      'pilotbin-dev',
+      { ...SDK, apiKey: other, appId: '1:111:web:other' },
+      { ...SITE_APPS['pilotbin-dev'], appCheckSiteKey: '' },
+    );
+    expect(rows.filter((row) => !row.same).map((row) => row.name)).toEqual([
+      'appId',
+      'apiKeySha256',
+      'appCheckSiteKey',
+    ]);
+    expect(rows.find((row) => row.name === 'apiKeySha256')?.firebase).toBe(fingerprint(other));
+  });
+
+  it('with no entry, nothing is the same and the draft holds public values only', () => {
+    expect(siteEntryRows('pilotbin-dev', SDK, undefined).some((row) => row.same)).toBe(false);
+    const draft = siteEntryDraft(SDK);
+    expect(draft).toEqual({
+      projectNumber: '111',
+      appId: SITE_APPS['pilotbin-dev'].appId,
+      apiKeySha256: fingerprint(KEY),
+      appCheckSiteKey: '',
+      storageBucket: 'x.firebasestorage.app',
+    });
+    expect(JSON.stringify(draft)).not.toContain(KEY);
+    expect(entryProblems('pilotbin-dev', draft)).toEqual(['the entry has no appCheckSiteKey']);
+  });
+
+  // Each refusal comes before any lookup, so these never reach Firebase.
+  const printEntry = (...args: string[]) =>
+    spawnSync(
+      process.execPath,
+      [`${REPO_ROOT}apps/site/scripts/build.mjs`, '--print-entry', ...args],
+      {
+        encoding: 'utf8',
+      },
+    );
+
+  it.each([
+    [[], /usage: build\.mjs --project <project id> --print-entry/],
+    [['--project', 'dev'], /dev is not a cloud project in \.firebaserc/],
+    [['--project', 'demo-pilotbin'], /demo-pilotbin is not a cloud project/],
+  ])('refuses %j', (args, message) => {
+    const result = printEntry(...args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(message);
+  });
+
+  it('asks for --app for a project with no entry', () => {
+    const entries = JSON.parse(readRepoFile('firebase/site-apps.json')) as Record<string, unknown>;
+    const missing = ['pilotbin-dev', 'pilotbin-prod'].find((project) => !(project in entries));
+    if (missing === undefined) return;
+    const result = printEntry('--project', missing);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      `${missing} has no entry in firebase/site-apps.json: give the site's web app ID with --app`,
+    );
   });
 });
 

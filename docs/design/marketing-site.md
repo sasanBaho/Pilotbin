@@ -110,7 +110,8 @@ returns errors in one shape.
 
 **App Check:**
 - **The site's own registration:** the site is its own web app in `pilotbin-prod`, with its own
-  reCAPTCHA Enterprise key, limited to `www.pilotbin.com` and the preview-channel domains (§8).
+  reCAPTCHA Enterprise key, limited to `www.pilotbin.com` and the prod preview channel's exact
+  host (§8).
 - **Enforcement:** both functions enforce App Check (`enforceAppCheck: true`). They also use
   limited-use tokens with `consumeAppCheckToken: true`, so a captured token can't be replayed for
   a second submission.
@@ -247,8 +248,10 @@ From IMPLEMENTATION_PLAN today:
    pilotbin-dev`; the cloud check (below); your look at the views.
 4. **A preview channel in prod:** `firebase hosting:channel:deploy preview --config
    firebase.site.json --project pilotbin-prod --expires 7d`.
-   - Check the views, the headers and both forms on the preview URL. The reCAPTCHA key must allow
-     `pilotbin-prod-marketing--preview-*.web.app`.
+   - Check the views, the headers and both forms on the preview URL. A reCAPTCHA key takes exact
+     hosts, not `*`: the first deploy prints the channel's host
+     (`pilotbin-prod-marketing--preview-<hash>.web.app`, kept on later deploys), which is then
+     added to the key's domains and the API key's referrers (RELEASE_RUNBOOK §7.0, §7.4).
    - A form sent from the preview is a real entry, made with a test address and deleted after with
      the export script's `--delete`.
 5. **Live:** `firebase deploy --config firebase.site.json --only hosting --project
@@ -333,6 +336,8 @@ For the owner to accept or change:
    `https://www.pilotbin.com/`, and preview URLs expire. The dev site is `noindex`.
 7. **The site's web app config** lives in `firebase/site-apps.json` (empty until the owner adds
    each project's entry, RELEASE_RUNBOOK §7.0); a cloud build refuses a project without one.
+   `build.mjs --project <id> --print-entry [--app <App ID>]` shows Firebase's values next to the
+   entry's, the key only as its fingerprint, with no commit or push needed (D-161).
 8. **Wording (§6):** applied as in the table, plus the related lines it implies: "Only managers can
    export" became "Only managers can manage members"; the use-case cards' monthly cost lines say
    "monthly totals coming soon"; "Pin key materials to the dashboard" says "(coming soon)".
