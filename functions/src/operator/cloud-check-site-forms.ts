@@ -23,7 +23,7 @@ import { randomUUID } from 'node:crypto';
 
 import { FUNCTIONS_REGION, SITE_CONSENT_TEXTS, SITE_CONTACT_RETENTION_MS } from '@pilotbin/shared';
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
-import { getFirestore, type Firestore, type Timestamp } from 'firebase-admin/firestore';
+import { FieldPath, getFirestore, type Firestore, type Timestamp } from 'firebase-admin/firestore';
 
 import {
   countDetail,
@@ -55,6 +55,17 @@ export const CHECKS = {
   rules: 'a client cannot read either collection over the REST API',
 } as const;
 
+/**
+ * Fixes printed under a FAIL line (fixed text). Every send but the no-App-Check one carries a fresh
+ * valid token, so a 401 here means the functions could not consume it.
+ */
+const TOKEN_REFUSED_FIX =
+  'fix: a valid App Check token was refused. The forms’ runtime service account needs roles/firebaseappcheck.tokenVerifier to consume limited-use tokens: RELEASE_RUNBOOK §7.0 step 5';
+export const SITE_FORMS_FIXES = Object.freeze({
+  'httpStatus=401': TOKEN_REFUSED_FIX,
+  UNAUTHENTICATED: TOKEN_REFUSED_FIX,
+});
+
 /** Where the run is, for an exception's detail (`exception:<step>:<kind>`). */
 let step = 'main';
 
@@ -74,7 +85,7 @@ async function main(): Promise<void> {
 
   const report = (name: string, ok: boolean, detail: string) => {
     outcomes.push(ok);
-    say(ok ? `PASS ${name}` : failLine(name, detail));
+    say(ok ? `PASS ${name}` : failLine(name, detail, SITE_FORMS_FIXES));
   };
   const check = async (name: string, run: () => Promise<true | string>): Promise<boolean> => {
     let result: true | string;
@@ -139,9 +150,15 @@ async function main(): Promise<void> {
   const entry = (email: string) => db.doc(`siteWaitlist/${waitlistDocId(email)}`).get();
   const messages = (email: string) =>
     db.collection('siteContactMessages').where('email', '==', email).get();
+  // By document ID (`{limit}:{subject}:{window}`), not `where('limit', ...)`: rateLimits' fields
+  // are exempt from indexing (firestore.indexes.json), so a field filter fails FAILED_PRECONDITION.
   const ipCounters = async () =>
     (
-      await db.collection('rateLimits').where('limit', '==', 'siteFormsPerHourPerIp').get()
+      await db
+        .collection('rateLimits')
+        .where(FieldPath.documentId(), '>=', 'siteFormsPerHourPerIp:')
+        .where(FieldPath.documentId(), '<', 'siteFormsPerHourPerIp;')
+        .get()
     ).docs.map((d) => ({ id: d.id, count: Number(d.get('count')) }));
 
   try {

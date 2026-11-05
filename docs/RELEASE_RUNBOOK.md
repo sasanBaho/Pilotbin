@@ -283,6 +283,12 @@ The site (`apps/site`, docs/design/marketing-site.md) has its own Hosting config
 3. **The limits and the switch:** `node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits --apply` writes `siteFormsPerHourPerIp: 5` and `siteFormsPerDayGlobal: 500`. Then set `featureFlags.siteForms` to `true` on `platformConfig/global` in the console. Off (or missing), both forms answer "We couldn't send that" and store nothing.
 4. **TTL:** in the console (Firestore → Time-to-live), a policy on collection group `siteContactMessages`, field `deleteAt`. (`rateLimits.expiresAt` has one already.)
 5. **The functions:** `pnpm exec firebase deploy --only functions:joinWaitlist,functions:sendContactMessage --project pilotbin-dev` (then `pilotbin-prod`), and §4.
+   - **Then the token-verifier role** (once per project). Consuming a limited-use token calls the App Check API as the functions' runtime service account, which needs `roles/firebaseappcheck.tokenVerifier`; without it every send with a valid token is refused as `UNAUTHENTICATED` (401), and the cloud check prints a `fix:` line saying so. Find the account the two functions run as (the default is `<project number>-compute@developer.gserviceaccount.com`: `585833052930` for dev, `517494891946` for prod), then grant the role on the project:
+     ```bash
+     gcloud run services describe joinwaitlist --project pilotbin-dev --region northamerica-northeast2 --format='value(spec.template.spec.serviceAccountName)'
+     gcloud projects add-iam-policy-binding pilotbin-dev --role=roles/firebaseappcheck.tokenVerifier --member=serviceAccount:<that account> --condition=None
+     ```
+     If the first command prints nothing, it is the default account. Check `sendcontactmessage` the same way: it must name the same account. For prod, the same commands with `pilotbin-prod`. **Proof:** `gcloud projects get-iam-policy pilotbin-dev --flatten=bindings --filter='bindings.role=roles/firebaseappcheck.tokenVerifier' --format='value(bindings.members)'` lists that account.
 
 **Proof:** step 1's own; `gcloud secrets versions list SITE_IP_SALT --project pilotbin-dev` lists a version.
 

@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import { promisify } from 'node:util';
 
 import { ERROR_CODES as SHARED_ERROR_CODES } from '@pilotbin/shared';
@@ -577,5 +578,50 @@ describe('exception details: where and what kind, never the message (scripts/lib
     }
     expect(new Set(EXCEPTION_STEPS).size).toBe(EXCEPTION_STEPS.length);
     expect(new Set(EXCEPTION_KINDS).size).toBe(EXCEPTION_KINDS.length);
+  });
+});
+
+describe('the site-forms cloud check (RELEASE_RUNBOOK §7.3)', () => {
+  const FIX = { 'httpStatus=401': 'fix: the fixed text' };
+
+  it("a check's own fixes print under its FAIL line, only for a listed detail", () => {
+    expect(failLine('a check', 'httpStatus=401', FIX)).toBe(
+      'FAIL a check (httpStatus=401)\n  fix: the fixed text',
+    );
+    expect(failLine('a check', 'httpStatus=403', FIX)).toBe('FAIL a check (httpStatus=403)');
+    expect(failLine('a check', 'httpStatus=401')).toBe('FAIL a check (httpStatus=401)');
+    // A hostile detail is `unlisted` first, so it can never pick a fix by its text.
+    expect(failLine('a check', 'httpStatus=401 x', FIX)).toBe('FAIL a check (unlisted)');
+  });
+
+  it('a 401 on a valid token names the tokenVerifier role', () => {
+    const source = readRepoFile('functions/src/operator/cloud-check-site-forms.ts');
+    expect(source).toContain('failLine(name, detail, SITE_FORMS_FIXES)');
+    expect(source).toMatch(/'httpStatus=401': TOKEN_REFUSED_FIX/);
+    expect(source).toMatch(/UNAUTHENTICATED: TOKEN_REFUSED_FIX/);
+    expect(source).toContain('roles/firebaseappcheck.tokenVerifier');
+  });
+
+  // A field exempt from indexing can't be filtered on: the query fails FAILED_PRECONDITION in the
+  // cloud, while the emulator, which ignores indexes, runs it. (grpc-9 on pilotbin-dev, 2026-11-05.)
+  it('no cloud check filters a collection on a field exempt from indexing', () => {
+    const overrides = (
+      JSON.parse(readRepoFile('firebase/firestore.indexes.json')) as {
+        fieldOverrides: Array<{ collectionGroup: string; fieldPath: string; indexes: unknown[] }>;
+      }
+    ).fieldOverrides.filter((o) => o.indexes.length === 0);
+    const dir = 'functions/src/operator';
+    const sources = readdirSync(`${REPO_ROOT}${dir}`)
+      .filter((name) => name.startsWith('cloud-check-') && !name.includes('.test.'))
+      .map((name) => [name, readRepoFile(`${dir}/${name}`)] as const);
+    expect(sources.length).toBeGreaterThan(5);
+    for (const [name, source] of sources) {
+      for (const { collectionGroup, fieldPath } of overrides) {
+        const chain = new RegExp(
+          `collection\\('${collectionGroup}'\\)[^;]*?\\.where\\('${fieldPath}'`,
+        );
+        expect(chain.test(source), `${name}: ${collectionGroup}.${fieldPath}`).toBe(false);
+      }
+    }
   });
 });

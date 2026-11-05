@@ -2645,6 +2645,12 @@ Reading §7.0 step 1 for `pilotbin-dev` found four gaps; the owner approved the 
 - **The entries themselves** stay the owner's: each is its own commit, from the public values the owner gives.
 - **Tests:** the rows and the draft (every field, each difference, the key never in the output) and the script's refusals before any lookup.
 
+### D-162 — The site-forms cloud check: counters by document ID, the 401 hint, the token-verifier role (owner, 2026-11-05)
+The owner's first full run of `cloud-check-site-forms` on `pilotbin-dev` passed 10 of 11, after granting `roles/firebaseappcheck.tokenVerifier` by hand.
+- **The failing check** ("a forged X-Forwarded-For counts on this address's own counter", `exception:forged-forwarded:grpc-9`) was the check's own query, `rateLimits` filtered on `limit`: every `rateLimits` field is exempt from indexing (D-066), so the cloud refuses it as `FAILED_PRECONDITION`; the emulator ignores indexes, so no test saw it. The check now reads the counters by document ID (`siteFormsPerHourPerIp:` up to `siteFormsPerHourPerIp;`); the exemptions stay. The forms never ran that query, in either project. A test refuses any cloud check that filters a collection on a field `firestore.indexes.json` leaves unindexed.
+- **The 401 hint:** a FAIL whose detail is `httpStatus=401` or `UNAUTHENTICATED` (in this check, always a valid token refused) prints a fixed `fix:` line naming the role. `failLine` takes a check's own fixes, keyed by the allowlisted detail.
+- **RELEASE_RUNBOOK §7.0 step 5:** once per project, grant `roles/firebaseappcheck.tokenVerifier` to the forms' runtime service account (consuming a limited-use token needs it), with its proof; SECURITY names the role.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2694,6 +2700,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-05 — D-162 added:** the site-forms cloud check reads rate-limit counters by document ID (no query on an index-exempt field), prints a fix for a refused valid token, and RELEASE_RUNBOOK §7.0 step 5 grants the token-verifier role.
 - **2026-11-05 — D-161 added:** `apps/site/scripts/build.mjs --print-entry`; RELEASE_RUNBOOK §7.0 step 1 rewritten (the Hosting site, exact reCAPTCHA hosts, the API key's referrers).
 - **2026-11-04 — D-160 added:** the marketing site (`apps/site`, its own Hosting configs), the `joinWaitlist` and `sendContactMessage` callables, the site-forms export script and cloud check; built, not deployed.
 - **2026-11-04 — D-159:** an imported row's audit entries take the row's own time, so History shows an item's "added" and its starting stock at the same time.

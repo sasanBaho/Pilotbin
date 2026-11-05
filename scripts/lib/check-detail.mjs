@@ -575,12 +575,17 @@ export function isAllowedDetail(detail) {
 
 /**
  * `FAIL <check> (<detail>)`; a detail outside the allowlist prints as `unlisted`. An exception
- * whose kind has a known fix gets it on the next line (EXCEPTION_FIXES, fixed text).
+ * whose kind has a known fix gets it on the next line (EXCEPTION_FIXES, fixed text), as does a detail
+ * in the check's own `fixes` (fixed text, keyed by the allowlisted detail).
  */
-export function failLine(check, detail) {
+export function failLine(check, detail, fixes = {}) {
   const shown = isAllowedDetail(detail) ? detail : 'unlisted';
   const kind = /^exception:[a-z-]+:([A-Za-z0-9_/-]+)$/.exec(shown)?.[1];
   const fix =
-    kind !== undefined && Object.hasOwn(EXCEPTION_FIXES, kind) ? EXCEPTION_FIXES[kind] : undefined;
+    kind !== undefined && Object.hasOwn(EXCEPTION_FIXES, kind)
+      ? EXCEPTION_FIXES[kind]
+      : Object.hasOwn(fixes, shown)
+        ? fixes[shown]
+        : undefined;
   return `FAIL ${check} (${shown})${fix === undefined ? '' : `\n  ${fix}`}`;
 }

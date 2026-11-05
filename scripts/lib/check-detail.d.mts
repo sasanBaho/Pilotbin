@@ -15,4 +15,8 @@ export declare function countDetail(name: unknown, value: unknown): string;
 export declare function fixedDetail(label: unknown): string;
 export declare function responseDetail(res: unknown): string;
 export declare function isAllowedDetail(detail: unknown): boolean;
-export declare function failLine(check: string, detail: unknown): string;
+export declare function failLine(
+  check: string,
+  detail: unknown,
+  fixes?: Readonly<Record<string, string>>,
+): string;
