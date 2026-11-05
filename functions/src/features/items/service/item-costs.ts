@@ -80,6 +80,8 @@ export function writeCost(
     change: CostChange;
     now: Timestamp;
     requestId: string;
+    /** Set when an import writes it: Activity then says "by import". Never an amount. */
+    jobId?: string;
   },
   deps: { writeAudit: typeof writeAudit },
 ): void {
@@ -112,7 +114,11 @@ export function writeCost(
           : 'Changed a unit cost',
     targetType: 'item',
     targetId: itemId,
-    metadata: { name: write.itemName, cost: write.change },
+    metadata: {
+      name: write.itemName,
+      cost: write.change,
+      ...(write.jobId === undefined ? {} : { jobId: write.jobId }),
+    },
     requestId: write.requestId,
   });
 }

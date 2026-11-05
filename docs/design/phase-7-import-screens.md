@@ -292,7 +292,7 @@ Items are imported in order; you can leave this page.
                          [ Cancel ]  [ Import ]
 ```
 
-- **The quantity line** follows §7, in the mode's own words, with `quantityChanges` as the count.
+- **The quantity line** follows §7, in the mode's own words, with `quantityChanges` as the count: existing items whose stock changes (the owner's staging test). A second line says what new items start with.
   With `ignore` it says "Quantities won't change."
 - **Import** calls `commitImport` with one `requestId` per sheet opening. A retry after a lost reply
   returns the state. While it runs the button says "Starting…".

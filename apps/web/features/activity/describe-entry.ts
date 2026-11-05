@@ -29,6 +29,11 @@ export interface DescribeContext {
   /** The invited email for an invite ID, when that invite can still be read. */
   inviteEmail: (inviteId: string) => string | undefined;
   timeZone: string | null;
+  /**
+   * The entry sits beside the item's stock lines (History): an import's sentence then leaves the
+   * quantity to its own movement line (the owner's staging test). Activity shows none (D-155).
+   */
+  movementsShown?: boolean;
 }
 
 const PILOTBIN = 'Pilotbin';
@@ -365,6 +370,7 @@ function describeImport(
   action: string,
   m: AuditEntryDoc['metadata'],
   actor: string,
+  movementsShown: boolean,
 ): Described | undefined {
   const applied = num(m['applied']) ?? 0;
   switch (action) {
@@ -450,7 +456,8 @@ function describeImport(
         .filter((label): label is string => label !== undefined);
       // "updated the supplier and quantity of “Primer 1 L” by import" (the 6b review): the
       // fields, then the quantity when it changed (History says how).
-      if (m['quantity'] === 'set' || m['quantity'] === 'added') fields.push('quantity');
+      const quantityChanged = m['quantity'] === 'set' || m['quantity'] === 'added';
+      if (quantityChanged && !movementsShown) fields.push('quantity');
       const of = name === undefined ? 'an item' : `“${name}”`;
       const text =
         fields.length === 0
@@ -496,7 +503,7 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
   const restock = describeRestock(entry.action, m);
   if (restock !== undefined) return { actor, text: restock };
 
-  const imported = describeImport(entry.action, m, actor);
+  const imported = describeImport(entry.action, m, actor, context.movementsShown === true);
   if (imported !== undefined) {
     const jobId = importJobOf(entry);
     return jobId === undefined ? imported : { ...imported, importJobId: jobId };
@@ -517,7 +524,9 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
         changed: `changed the unit cost of ${the}`,
         removed: `removed the unit cost of ${the}`,
       }[str(m['cost']) ?? ''];
-      return { actor, text: words ?? `changed the unit cost of ${the}` };
+      // An import's cost carries its job (the owner's staging test).
+      const by = str(m['jobId']) === undefined ? '' : ' by import';
+      return { actor, text: `${words ?? `changed the unit cost of ${the}`}${by}` };
     }
     // D-093, D-109: counts and the kind of scope only; the message is never in the entry. Who:
     // "the team", or "3 people" when people were chosen (D-111; the names stay in the entry).

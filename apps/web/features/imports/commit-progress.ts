@@ -69,12 +69,23 @@ export function pausedText(
 const n = (value: number) => value.toLocaleString('en-US');
 const items = (count: number) => `${n(count)} ${count === 1 ? 'item' : 'items'}`;
 
-/** The confirm sheet's quantity line: the mode in its own words (§7). */
+/**
+ * The confirm sheet's stock line (§7; the owner's staging test): the existing items whose stock
+ * actually changes (`summary.quantityChanges`), with the mode in its own words.
+ */
 export function quantityLine(mode: QuantityMode, changes: number): string {
-  if (mode === 'ignore' || changes === 0) return 'Quantities won’t change.';
+  if (mode === 'ignore' || changes === 0) {
+    return 'Stock quantities won’t change for items you already have.';
+  }
   return mode === 'set'
-    ? `Quantities will be replaced for ${items(changes)}.`
-    : `Quantities will be added to the stock of ${items(changes)}.`;
+    ? `Stock quantities will change for ${items(changes)}: the file’s numbers replace them.`
+    : `Stock quantities will change for ${items(changes)}: the file’s numbers are added to them.`;
+}
+
+/** What new items start with: the file's quantity, or 0 when quantities aren't read. */
+export function newItemsLine(mode: QuantityMode, newItems: number): string | null {
+  if (newItems === 0) return null;
+  return mode === 'ignore' ? 'New items start at 0.' : 'New items start with the file’s quantity.';
 }
 
 export function resultHeading(status: ImportJobStatus): string {

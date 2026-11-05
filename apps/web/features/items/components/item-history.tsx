@@ -54,10 +54,25 @@ const zoneOf = (timeZone: string | null) =>
 type Status = 'loading' | 'ready' | 'failed';
 
 /** The sentence for one entry: the person in bold, then what happened. */
+/**
+ * An import movement that created the item: written in the same transaction, so at the item's
+ * own `createdAt`, from 0 (the owner's staging test: "set the starting stock … by import").
+ */
+function startsItem(item: HistoryItem, createdAtMs: number | undefined): boolean {
+  return (
+    item.kind === 'movement' &&
+    item.movement.source.type === 'import' &&
+    item.movement.previousQuantity === 0 &&
+    createdAtMs !== undefined &&
+    item.at === createdAtMs
+  );
+}
+
 function sentence(
   item: HistoryItem,
   timeZone: string | null,
   targets: ReadonlyMap<string, CorrectTarget>,
+  createdAtMs?: number,
 ): Described {
   if (item.kind === 'restock') {
     // A restock step (D-137): who did it, then what, in Restock's words; never a note.
@@ -69,9 +84,15 @@ function sentence(
     return describeMovement(item.movement, {
       original: ref === undefined ? undefined : targets.get(ref),
       timeZone,
+      startsItem: startsItem(item, createdAtMs),
     });
   }
-  return describeEntry(item.entry, { inviteEmail: () => undefined, timeZone });
+  // Beside the item's stock lines: an import's sentence leaves the quantity to its movement.
+  return describeEntry(item.entry, {
+    inviteEmail: () => undefined,
+    timeZone,
+    movementsShown: true,
+  });
 }
 
 /**
@@ -148,7 +169,14 @@ export function ItemHistory({
   added: readonly HistoryItem[];
   /** A manager in a company with full access, on an active item (D-091). */
   canCorrect?: boolean;
-  item?: { name: string; unit: string; precision: number; quantity: number };
+  item?: {
+    name: string;
+    unit: string;
+    precision: number;
+    quantity: number;
+    /** When the item was made: an import movement then is its starting stock. */
+    createdAtMs?: number;
+  };
   onCorrected?: (result: CorrectMovementResult, target: CorrectTarget, note: string) => void;
   onEntitlementChange?: () => void;
 }) {
@@ -335,7 +363,7 @@ export function ItemHistory({
                 </h3>
                 <ol className="flex flex-col">
                   {group.entries.map((entry) => {
-                    const described = sentence(entry, timeZone, targets);
+                    const described = sentence(entry, timeZone, targets, item?.createdAtMs);
                     const targetId = entryTarget.get(entry.key);
                     const target = targetId === undefined ? undefined : targets.get(targetId);
                     const isCorrected = targetId !== undefined && corrected.has(targetId);
@@ -369,7 +397,9 @@ export function ItemHistory({
                           </p>
                           {entry.kind === 'movement' ? (
                             <p className="text-sm text-fg-muted tabular-nums">
-                              {stockLine(entry.movement)}
+                              {stockLine(entry.movement, {
+                                startsItem: startsItem(entry, item?.createdAtMs),
+                              })}
                             </p>
                           ) : null}
                           {entry.kind === 'movement' && entry.movement.note !== undefined ? (

@@ -331,7 +331,7 @@ const outcomeCounts = z.strictObject({
 
 /** What the preview found (§6), on the job: the counts the screens and the commit read. */
 export const importSummarySchema = outcomeCounts.extend({
-  /** Rows whose quantity changes (the confirm sheet's sentence). */
+  /** Existing items whose stock changes (the confirm sheet's sentence); not new items. */
   quantityChanges: count,
   /** Names to create, by kind, in file order. */
   newReferences: z.strictObject(

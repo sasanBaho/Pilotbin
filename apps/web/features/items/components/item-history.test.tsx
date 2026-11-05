@@ -1,4 +1,4 @@
-import type { StockMovementDoc } from '@pilotbin/shared';
+import type { AuditEntryDoc, StockMovementDoc } from '@pilotbin/shared';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -695,5 +695,62 @@ describe('restock steps (D-137)', () => {
       expect(within(row).queryByRole('button')).toBeNull();
       expect(row.querySelector('[aria-hidden="true"].tabular-nums')).toBeNull();
     }
+  });
+});
+
+describe('an import’s lines in History (the owner’s staging test)', () => {
+  it('a new item’s import movement is its starting stock; the sentence beside it leaves the quantity out', async () => {
+    const created = T - 60_000;
+    const start = movementItem(1, {
+      source: { type: 'import', refId: 'jobAAAAAAAAAAAAAAAA1' },
+      mode: 'set',
+      previousQuantity: 0,
+      newQuantity: 30,
+      delta: 30,
+      createdAt: ts(created),
+    });
+    const imported: HistoryItem = {
+      key: 'audit:imp',
+      kind: 'audit',
+      id: 'imp',
+      at: created + 1,
+      entry: {
+        action: 'item.imported',
+        actorType: 'user',
+        actorUid: 'sasanUid',
+        actorName: 'Sasan Baho',
+        targetType: 'item',
+        targetId: 'itemAAAAAAAAAAAAAAA1',
+        summary: 'Updated an item (import)',
+        metadata: {
+          name: 'Tiramisu',
+          jobId: 'jobAAAAAAAAAAAAAAAA1',
+          fields: 'supplierId',
+          quantity: 'set',
+        },
+        requestId: '00000000-0000-4000-8000-000000000009',
+        createdAt: ts(created + 1),
+      } as unknown as AuditEntryDoc,
+    };
+    render(
+      <ItemHistory
+        companyId="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        itemId="itemAAAAAAAAAAAAAAA1"
+        uid="bobUid"
+        isManager
+        timeZone="America/Toronto"
+        added={[imported, start]}
+        item={{ name: 'Tiramisu', unit: 'box', precision: 0, quantity: 30, createdAtMs: created }}
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(
+      await screen.findByText('set the starting stock of “Tiramisu” to 30 box by import'),
+    ).toBeTruthy();
+    expect(screen.getByText('Started at 30 box')).toBeTruthy();
+    expect(screen.getByText('updated the supplier of “Tiramisu” by import')).toBeTruthy();
   });
 });

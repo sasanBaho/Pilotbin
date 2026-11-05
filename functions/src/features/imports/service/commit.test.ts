@@ -750,8 +750,9 @@ describe('unit costs (D-136)', () => {
       unitCostMinor: 1250,
       currency: 'CAD',
     });
+    // With the import's job, so Activity can say "by import" (the owner's staging test).
     expect(audits('item.cost_changed')).toEqual([
-      expect.objectContaining({ metadata: { name: 'Black ink', cost: 'added' } }),
+      expect.objectContaining({ metadata: { name: 'Black ink', cost: 'added', jobId: JOB } }),
     ]);
   });
 

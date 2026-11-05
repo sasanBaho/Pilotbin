@@ -746,7 +746,16 @@ async function costDecision(
       writeCost(
         ctx.tx,
         ctx.context,
-        { itemId, itemName, state, next, change, now: ctx.now, requestId: ctx.commitRequestId },
+        {
+          itemId,
+          itemName,
+          state,
+          next,
+          change,
+          now: ctx.now,
+          requestId: ctx.commitRequestId,
+          jobId: ctx.jobId,
+        },
         ctx.deps,
       );
     },

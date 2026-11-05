@@ -840,6 +840,42 @@ describe('imports (D-159 §10): counts and field names only, never the file name
     expect(say(e)).toBe(sentence);
   });
 
+  it('in History, beside the import’s stock line, the quantity isn’t listed again', () => {
+    const history = { ...context, movementsShown: true };
+    const both = entry('item.imported', {
+      name: 'Primer 1 L',
+      jobId: JOB,
+      fields: 'supplierId',
+      quantity: 'set',
+    });
+    expect(describeEntry(both, history).text).toBe(
+      'updated the supplier of “Primer 1 L” by import',
+    );
+    // Activity shows no stock lines (D-155), so it keeps the quantity.
+    expect(describeEntry(both, context).text).toBe(
+      'updated the supplier and quantity of “Primer 1 L” by import',
+    );
+    const quantityOnly = entry('item.imported', {
+      name: 'Primer 1 L',
+      jobId: JOB,
+      quantity: 'set',
+    });
+    expect(describeEntry(quantityOnly, history).text).toBe('updated “Primer 1 L” by import');
+  });
+
+  it('a unit cost an import wrote says “by import”', () => {
+    expect(say(entry('item.cost_changed', { name: 'Primer 1 L', cost: 'added', jobId: JOB }))).toBe(
+      'Alice Manager | added a unit cost to “Primer 1 L” by import',
+    );
+    expect(
+      say(entry('item.cost_changed', { name: 'Primer 1 L', cost: 'changed', jobId: JOB })),
+    ).toBe('Alice Manager | changed the unit cost of “Primer 1 L” by import');
+    // Made by hand: as before.
+    expect(say(entry('item.cost_changed', { name: 'Primer 1 L', cost: 'added' }))).toBe(
+      'Alice Manager | added a unit cost to “Primer 1 L”',
+    );
+  });
+
   it('import entries name their import, for “View import”; others don’t', () => {
     expect(describeEntry(imp('import.completed', { created: 1 }), context).importJobId).toBe(JOB);
     expect(

@@ -168,7 +168,8 @@ describe('Import… and the confirm sheet (D-159 §6)', () => {
         .map((li) => li.textContent),
     ).toEqual([
       '45 new items and 120 updates.',
-      'Quantities will be replaced for 120 items.',
+      'Stock quantities will change for 120 items: the file’s numbers replace them.',
+      'New items start with the file’s quantity.',
       '1 new category and 3 new suppliers will be added.',
       '12 rows with problems won’t be imported.',
     ]);

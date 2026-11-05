@@ -18,6 +18,11 @@ const qty = (value: number) => formatQuantity(value, 3);
 
 /** For a correction: the movement it corrects, when History has it loaded, and when that was. */
 export interface DescribeOptions {
+  /**
+   * An import movement that created the item (written at the item's own `createdAt`, from 0):
+   * "set the starting stock of “Gloves” to 30 box by import" (the owner's staging test).
+   */
+  startsItem?: boolean;
   original?: { movement: StockMovementDoc; at: number } | undefined;
   timeZone?: string | null;
 }
@@ -73,8 +78,14 @@ export function describeMovement(
   if (m.source.type === 'delivery') {
     return { actor, text: `received a delivery of ${amount(m.delta)} of ${item}` };
   }
-  // What is left is an import (D-153, D-159 §10): "Replace" or "Add" as the manager chose, and
-  // never correctable.
+  // What is left is an import (D-153, D-159 §10): the new item's starting stock, or "Replace" or
+  // "Add" as the manager chose; never correctable.
+  if (options.startsItem === true) {
+    return {
+      actor,
+      text: `set the starting stock of ${item} to ${amount(m.newQuantity)} by import`,
+    };
+  }
   return m.mode === 'delta'
     ? { actor, text: `added ${amount(m.delta)} to ${item} by import` }
     : { actor, text: `replaced the stock of ${item} by import` };
@@ -86,9 +97,11 @@ export function describeMovement(
  * Home). "No change, 15 box" for a confirmation; "Started at 12 box" for the starting quantity. (Every Update is sent as a count, D-087, so the mode says
  * nothing about whether someone counted: it isn't shown.)
  */
-export function stockLine(m: StockMovementDoc): string {
+export function stockLine(m: StockMovementDoc, options: { startsItem?: boolean } = {}): string {
   const unit = m.unit;
-  if (m.source.type === 'initial') return `Started at ${qty(m.newQuantity)} ${unit}`;
+  if (m.source.type === 'initial' || options.startsItem === true) {
+    return `Started at ${qty(m.newQuantity)} ${unit}`;
+  }
   if (m.delta === 0) return `No change, ${qty(m.newQuantity)} ${unit}`;
   return `${qty(m.previousQuantity)} → ${qty(m.newQuantity)} ${unit}`;
 }

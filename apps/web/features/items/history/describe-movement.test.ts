@@ -41,6 +41,28 @@ describe('an import’s movement (D-159 §10): the numbers stay in the stock lin
   });
 });
 
+describe('a new item’s first import movement (the owner’s staging test)', () => {
+  const start = movement({
+    source: { type: 'import' as const, refId: 'jobAAAAAAAAAAAAAAAA1' },
+    mode: 'set' as const,
+    previousQuantity: 0,
+    newQuantity: 30,
+    delta: 30,
+    itemName: 'Gloves',
+  });
+  it('sets the starting stock, and its line says where it started', () => {
+    expect(describeMovement(start, { startsItem: true })).toEqual({
+      actor: 'Bob Employee',
+      text: 'set the starting stock of “Gloves” to 30 box by import',
+    });
+    expect(stockLine(start, { startsItem: true })).toBe('Started at 30 box');
+  });
+  it('without the mark (a replace from 0 on an item that already existed), as before', () => {
+    expect(describeMovement(start).text).toBe('replaced the stock of “Gloves” by import');
+    expect(stockLine(start)).toBe('0 → 30 box');
+  });
+});
+
 describe('describeMovement', () => {
   it.each([
     [{}, 'used 2 box of “Tiramisu”'],

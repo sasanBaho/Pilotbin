@@ -411,6 +411,7 @@ export function ItemDetailView() {
                     unit: loaded.item.unit,
                     precision: loaded.item.precision,
                     quantity: loaded.item.quantity,
+                    createdAtMs: loaded.item.createdAt.toMillis(),
                   }}
                   onCorrected={(result, target, note) => {
                     setNotice(null);

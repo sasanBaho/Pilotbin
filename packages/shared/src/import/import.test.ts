@@ -461,19 +461,21 @@ describe('references and custom values', () => {
 });
 
 describe('the summary', () => {
-  it('counts each outcome and the quantity changes', () => {
+  it('counts each outcome, and the existing items whose stock changes', () => {
     const { summary } = run([
       { ...NEW },
       { SKU: 'INK-BK', Qty: '9' },
       { SKU: 'INK-BK2', Name: 'Gloves' },
       { Name: 'Cable roll' },
     ]);
+    // The owner's staging test: a new item's starting quantity is not a change to stock the
+    // company has; the confirm sheet says it apart ("New items start with the file's quantity").
     expect(summary).toMatchObject({
       new: 1,
       updated: 1,
       unchanged: 1,
       problem: 1,
-      quantityChanges: 2,
+      quantityChanges: 1,
     });
   });
 });

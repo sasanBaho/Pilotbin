@@ -105,7 +105,7 @@ export interface ImportSummary {
   problem: number;
   /** Names to create, by kind, in file order ("3 new suppliers will be added"). */
   newReferences: Record<ReferenceKind, string[]>;
-  /** Rows whose quantity changes, and the mode (§7's confirm sheet). */
+  /** Existing items whose stock changes (§7's confirm sheet); new items' starting stock is apart. */
   quantityChanges: number;
 }
 
@@ -565,9 +565,12 @@ export function classifyImportRows(
       unchanged: count('unchanged'),
       problem: count('problem'),
       newReferences,
+      // Existing items whose stock changes; a new item's starting quantity is said apart.
       quantityChanges: classified.filter(
         (row) =>
-          row.write?.quantity !== undefined && row.changes.some((c) => c.field === 'quantity'),
+          row.outcome === 'updated' &&
+          row.write?.quantity !== undefined &&
+          row.changes.some((c) => c.field === 'quantity'),
       ).length,
     },
   };

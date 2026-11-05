@@ -9,7 +9,7 @@ import { FormAlert } from '../../../components/ui/form-alert';
 import { callableErrorCode } from '../../../lib/errors/callable-error';
 import { newRequestId } from '../../../lib/ids';
 import { commitImport } from '../api/imports-client';
-import { quantityLine } from '../commit-progress';
+import { newItemsLine, quantityLine } from '../commit-progress';
 import { importMessage } from '../import-messages';
 import { IMPORT_TEXT } from '../import-text';
 
@@ -58,6 +58,7 @@ export function ConfirmImportSheet({
   const config = job.config;
   if (summary === undefined || config === undefined) return null;
   const names = newNamesParts(summary);
+  const newStart = newItemsLine(config.quantityMode, summary.new);
 
   const close = () => {
     if (busy) return;
@@ -96,6 +97,7 @@ export function ConfirmImportSheet({
         <ul className="flex list-disc flex-col gap-1 pl-5 text-fg">
           <li>{C.counts(summary.new, summary.updated)}</li>
           <li>{quantityLine(config.quantityMode, summary.quantityChanges)}</li>
+          {newStart === null ? null : <li>{newStart}</li>}
           {names.length === 0 ? null : <li>{C.names(names)}</li>}
           {summary.problem === 0 ? null : <li>{C.problems(summary.problem)}</li>}
         </ul>

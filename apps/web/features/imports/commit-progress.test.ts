@@ -5,6 +5,7 @@ import {
   announcementDue,
   commitNumbers,
   isStalled,
+  newItemsLine,
   pausedText,
   quantityLine,
   resultHeading,
@@ -106,16 +107,21 @@ describe('pausedText', () => {
   });
 });
 
-describe('quantityLine: the confirm sheet says the mode in its own words (§7)', () => {
+describe('the confirm sheet’s stock lines (§7; the owner’s staging test)', () => {
   it.each([
-    ['set', 120, 'Quantities will be replaced for 120 items.'],
-    ['add', 1, 'Quantities will be added to the stock of 1 item.'],
-    ['ignore', 0, 'Quantities won’t change.'],
-  ] as const)('%s', (mode, n, text) => {
+    ['set', 5, 'Stock quantities will change for 5 items: the file’s numbers replace them.'],
+    ['add', 1, 'Stock quantities will change for 1 item: the file’s numbers are added to them.'],
+    ['ignore', 0, 'Stock quantities won’t change for items you already have.'],
+    ['set', 0, 'Stock quantities won’t change for items you already have.'],
+  ] as const)('%s, %i changing', (mode, n, text) => {
     expect(quantityLine(mode, n)).toBe(text);
   });
-  it('a mode with no quantity changes says nothing changes', () => {
-    expect(quantityLine('set', 0)).toBe('Quantities won’t change.');
+
+  it('new items start with the file’s quantity, or at 0 when quantities aren’t read', () => {
+    expect(newItemsLine('set', 3)).toBe('New items start with the file’s quantity.');
+    expect(newItemsLine('add', 1)).toBe('New items start with the file’s quantity.');
+    expect(newItemsLine('ignore', 2)).toBe('New items start at 0.');
+    expect(newItemsLine('set', 0)).toBeNull();
   });
 });
 
