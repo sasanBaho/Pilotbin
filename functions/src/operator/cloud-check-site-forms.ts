@@ -7,8 +7,9 @@
 // Runs only against pilotbin-dev, with the owner's Application Default Credentials and real App
 // Check tokens for the SITE's web app (limited-use, one per call, as the page asks for them). It
 // sends test submissions from cloudcheck+<run>@pilotbin.com addresses and deletes every entry and
-// message it made, even when a check fails. It counts four submissions against this machine's
-// per-IP limit: run it at most once an hour.
+// message it made, even when a check fails. Five of its sends count against this machine's per-IP
+// limit (the waitlist entry, the same address again, the contact message, the token-reuse check's
+// first send, the forged header): with the limit at 5, that is the whole hour (RELEASE_RUNBOOK §7.3).
 //
 // Input:
 // - APP_CHECK_DEBUG_TOKEN: an App Check debug token registered for the site's web app.

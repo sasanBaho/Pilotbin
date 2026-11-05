@@ -320,7 +320,9 @@ APP_CHECK_DEBUG_TOKEN=… NEXT_PUBLIC_FIREBASE_API_KEY=… NEXT_PUBLIC_FIREBASE_
   node scripts/operator/dist/cloud-check-site-forms.mjs --project pilotbin-dev
 ```
 
-The three values are the **site's** web app's (a debug token registered for it in App Check → Apps; its API key and app ID), never the app's. The check counts four submissions against your address: run it at most once an hour.
+The three values are the **site's** web app's (a debug token registered for it in App Check → Apps; its API key and app ID), never the app's.
+
+The check uses your address's whole hourly allowance (`siteFormsPerHourPerIp`, 5). Of its ten calls to the forms, five are counted: the first waitlist entry, the same address again, the contact message, the token-reuse check's first send and the forged-header send. The honeypot, the malformed address and the refused calls (no token, the reused token) stop before the counter. The counter's windows are clock hours (UTC), so **keep your real browser send from the site and the check in different hours**: send from the browser, wait a full hour, then run the check; or run the check, then wait a full hour before the browser send. A browser send in the same hour is refused with 429 if it comes after the check, and fails the forged-header check if it comes before. A send from another network (a phone on mobile data) counts on that network's address instead. Don't start the check in the last minute of an hour: a new window mid-run fails the forged-header check with `new-counter`.
 
 **Proof:** eleven `PASS` lines (setup, nine checks, cleanup), exit 0; then your look at every view on `https://pilotbin-dev-marketing.web.app`, at phone and desktop width, light and dark.
 
@@ -331,7 +333,7 @@ node apps/site/scripts/build.mjs --project pilotbin-prod
 pnpm exec firebase hosting:channel:deploy preview --config firebase.site.json --project pilotbin-prod --expires 7d
 ```
 
-The first time, add the preview host it prints (`pilotbin-prod-marketing--preview-<hash>.web.app`) to the site's reCAPTCHA key (§7.0 step 1c) and as `https://<host>/*` to the API key's referrers (step 1e); until then the forms are refused there. On the preview URL: every view, the response headers (`curl -sI <url>`: the CSP, HSTS, `X-Frame-Options: DENY`), and both forms with a test address of your own. Then remove what you sent:
+The first time, add the preview host it prints (`pilotbin-prod-marketing--preview-<hash>.web.app`) to the site's reCAPTCHA key (§7.0 step 1c) and as `https://<host>/*` to the API key's referrers (step 1e); until then the forms are refused there. On the preview URL: every view, the response headers (`curl -sI <url>`: the CSP, HSTS, `X-Frame-Options: DENY`), and both forms with a test address of your own. The cloud check never runs against prod, and prod keeps its own counters, so a dev check doesn't use up this allowance. Here your address has 5 counted sends an hour across both forms (`siteFormsPerHourPerIp`); this step's two and §7.6's one fit in one hour. If a form is refused after a few tries, the hour is used up: wait a full hour and send once more. Then remove what you sent:
 
 ```bash
 pnpm site-forms --project pilotbin-prod --delete you+preview@example.com          # shows what it would remove
