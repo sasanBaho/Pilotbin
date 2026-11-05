@@ -302,11 +302,14 @@ describe.each(Object.entries(DEVICES))(
         .first()
         .waitFor();
       await checkAndShoot(manager, 'dashboard-add-item-read-only');
-      // And the row menu: Archive item off, with why.
+      // And the row menu: Archive item off, with why. Until the access mode has loaded (a
+      // getEntitlement call, slow on a CI runner), writes stay on (D-068), so wait for the
+      // read-only state itself, then for the attribute: no sleeps.
       await manager.goto(at('items'));
+      await manager.getByText('Your trial has ended.').first().waitFor();
       await tap(manager.getByRole('button', { name: 'More actions for Glue' }));
       const del = manager.getByRole('menuitem', { name: /^Archive item/ });
-      expect(await del.getAttribute('aria-disabled')).toBe('true');
+      await expect.poll(() => del.getAttribute('aria-disabled'), { timeout: 15_000 }).toBe('true');
       expect(await del.innerText()).toContain('archiving items is turned off');
 
       for (const list of blocked) expect(list).toEqual([]);

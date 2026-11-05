@@ -2651,6 +2651,10 @@ The owner's first full run of `cloud-check-site-forms` on `pilotbin-dev` passed 
 - **The 401 hint:** a FAIL whose detail is `httpStatus=401` or `UNAUTHENTICATED` (in this check, always a valid token refused) prints a fixed `fix:` line naming the role. `failLine` takes a check's own fixes, keyed by the allowlisted detail.
 - **RELEASE_RUNBOOK §7.0 step 5:** once per project, grant `roles/firebaseappcheck.tokenVerifier` to the forms' runtime service account (consuming a limited-use token needs it), with its proof; SECURITY names the role.
 
+### D-163 — Journey 18 waits for the read-only state before reading the row menu (2026-11-05)
+CI failed on `d8f00b9` in journey 18 (D-119): after "More actions for Glue", the "Archive item" menu item's `aria-disabled` read `null`. The test opened the menu straight after loading Items, but until `getEntitlement` answers, writes stay on (D-068), so the item is briefly enabled; a slower runner read it then. The test now waits for "Your trial has ended." (as journey 12 already does) and polls the attribute for `'true'` (up to 15 s), with no sleep. It still proves the same things: `aria-disabled="true"` and the reason. No product code changes.
+- **The other journeys:** of the immediate state reads (`getAttribute`, `isDisabled`, `isChecked`), every other one follows a wait for the state it reads (the read-only notice, a held `getEntitlement`, the element that exists only with its data, such as the bell, which renders only once its counts have arrived) or reads a static attribute. None changed.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2700,6 +2704,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-05 — D-163 added:** journey 18 waits for the read-only state, then polls the Archive item menu item's `aria-disabled`, instead of reading it once (a CI timing failure on `d8f00b9`).
 - **2026-11-05 — D-162 added:** the site-forms cloud check reads rate-limit counters by document ID (no query on an index-exempt field), prints a fix for a refused valid token, and RELEASE_RUNBOOK §7.0 step 5 grants the token-verifier role.
 - **2026-11-05 — D-161 added:** `apps/site/scripts/build.mjs --print-entry`; RELEASE_RUNBOOK §7.0 step 1 rewritten (the Hosting site, exact reCAPTCHA hosts, the API key's referrers).
 - **2026-11-04 — D-160 added:** the marketing site (`apps/site`, its own Hosting configs), the `joinWaitlist` and `sendContactMessage` callables, the site-forms export script and cloud check; built, not deployed.
