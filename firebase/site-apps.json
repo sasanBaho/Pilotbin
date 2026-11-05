@@ -5,5 +5,12 @@
     "apiKeySha256": "f638b2b3399a83e97f26a117043d1a459cb973feeee020a707ffccd9bebb77e4",
     "appCheckSiteKey": "6LdbHBEuAAAAAMRQvjp2KXZHNMBWZ6K2dgi3ZCCG",
     "storageBucket": "pilotbin-dev.firebasestorage.app"
+  },
+  "pilotbin-prod": {
+    "projectNumber": "517494891946",
+    "appId": "1:517494891946:web:5f5cd4ae3bda5804baf7d3",
+    "apiKeySha256": "ac070268cbebde0162ff29c634562a60b77303b436bcd9394e3ebb670249e59f",
+    "appCheckSiteKey": "6Ldi1REuAAAAAIyEYmldkrNNf068L_D8hOKTaEI5",
+    "storageBucket": "pilotbin-prod.firebasestorage.app"
   }
 }
