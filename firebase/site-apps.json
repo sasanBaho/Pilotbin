@@ -1,1 +1,9 @@
-{}
+{
+  "pilotbin-dev": {
+    "projectNumber": "585833052930",
+    "appId": "1:585833052930:web:58937b21493095201e201b",
+    "apiKeySha256": "f638b2b3399a83e97f26a117043d1a459cb973feeee020a707ffccd9bebb77e4",
+    "appCheckSiteKey": "6LdbHBEuAAAAAMRQvjp2KXZHNMBWZ6K2dgi3ZCCG",
+    "storageBucket": "pilotbin-dev.firebasestorage.app"
+  }
+}
