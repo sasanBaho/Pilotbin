@@ -229,7 +229,14 @@ for s in $(gcloud run services list --project pilotbin-prod --region northameric
 done
 ```
 
-**Proof:** exactly these three lines, in any order, and nothing else:
+**Proof, `pilotbin-prod`, until imports are released there:** exactly these two lines, in any order, and nothing else (`importchunk` doesn't exist in prod yet):
+
+```
+PRIVATE: integritycheck
+PRIVATE: sweeptrials
+```
+
+**Proof, `pilotbin-dev`, and `pilotbin-prod` once imports are released:** exactly these three:
 
 ```
 PRIVATE: importchunk
@@ -237,11 +244,11 @@ PRIVATE: integritycheck
 PRIVATE: sweeptrials
 ```
 
-(`importchunk` since D-153: the import commit's Cloud Tasks function, which only its queue invokes. Before slice 5 is deployed, only the other two.)
+(`importchunk` since D-153: the import commit's Cloud Tasks function, which only its queue invokes.)
 
 `joinwaitlist` and `sendcontactmessage` (the marketing site's forms) are public like every callable, and are the only ones a visitor calls without signing in.
 
-Any other `PRIVATE:` service is a callable the app cannot reach (its calls fail as `unauthenticated` or `internal`): redeploy that function (`pnpm exec firebase deploy --only functions:<name> --project pilotbin-prod`) and run the loop again. If `importchunk`, `integritycheck` or `sweeptrials` is missing from the output, it has been made public: stop and tell me before anything else.
+Any other `PRIVATE:` service is a callable the app cannot reach (its calls fail as `unauthenticated` or `internal`): redeploy that function (`pnpm exec firebase deploy --only functions:<name> --project pilotbin-prod`) and run the loop again. If `integritycheck` or `sweeptrials` is missing from the output, or `importchunk` is missing where it exists (dev, or prod once imports are released), it has been made public: stop and tell me before anything else.
 
 ---
 
@@ -275,12 +282,12 @@ The site (`apps/site`, docs/design/marketing-site.md) has its own Hosting config
    - **b. The web app:** Project settings (gear) → General → Your apps → **Add app** → Web (`</>`) → nickname `Pilotbin site`, "Also set up Firebase Hosting" unticked → **Register app** → skip the snippet → **Continue to console**. Note its App ID (`1:…:web:…`).
    - **c. The reCAPTCHA Enterprise key:** Google Cloud console, the same project → Security → **reCAPTCHA** → **Create key** → name `Pilotbin site (dev)` or `(prod)`, platform **Web**, no checkbox challenge. Domains: `pilotbin-dev-marketing.web.app` (dev; its preview channels send no forms, so none is listed), or `www.pilotbin.com` (prod). A key takes exact hosts, not `*`: prod's preview host (`pilotbin-prod-marketing--preview-<hash>.web.app`) is added in §7.4, once the channel exists; the channel keeps that host when it is deployed again. **Create**, and note the key ID (public: the entry's `appCheckSiteKey`).
    - **d. App Check:** Firebase console → Build → App Check → **Apps** → `Pilotbin site` → **reCAPTCHA Enterprise** → paste the key ID, keep the default token TTL → **Save**. Nothing changes on the **APIs** tab: the forms enforce App Check in their own code.
-   - **e. The API key's referrers:** Cloud console → APIs & Services → **Credentials** → the browser key ("auto created by Firebase"). If its application restriction is **Websites**, add `https://pilotbin-dev-marketing.web.app/*` (dev) or `https://www.pilotbin.com/*` (prod) and **Save** (App Check's token exchange sends the key). Its API restrictions must allow the **Firebase App Check API**.
-   - **The entry:** `node apps/site/scripts/build.mjs --project pilotbin-dev --print-entry --app <App ID>` looks the app up with your CLI login and prints its public values, the key only as its SHA-256 (often the same key, and fingerprint, as the project's entry in `web-apps.json`), and a draft entry. Add it to `firebase/site-apps.json` with `appCheckSiteKey` set to the key ID, in a commit of its own: `projectNumber`, `appId`, `apiKeySha256`, `appCheckSiteKey`, `storageBucket`.
+   - **e. The API key's referrers:** Cloud console → APIs & Services → **Credentials** → the browser key ("auto created by Firebase"). If its application restriction is **Websites**, add `https://pilotbin-dev-marketing.web.app/*` (dev) or `https://www.pilotbin.com/*` (prod) and **Save** (App Check's token exchange sends the key). Its API restrictions must allow the **Firebase App Check API**. Which key: in dev the site shares the app's browser key; **in prod the site has its own browser key**, created when the site's web app was registered and separate from the app's (`site-apps.json`'s `apiKeySha256` differs from `web-apps.json`'s). Change the site's key there, and leave the app's key and its referrers as they are.
+   - **The entry:** `node apps/site/scripts/build.mjs --project pilotbin-dev --print-entry --app <App ID>` looks the app up with your CLI login and prints its public values, the key only as its SHA-256 (the same fingerprint as the project's entry in `web-apps.json` in dev, a different one in prod), and a draft entry. Add it to `firebase/site-apps.json` with `appCheckSiteKey` set to the key ID, in a commit of its own: `projectNumber`, `appId`, `apiKeySha256`, `appCheckSiteKey`, `storageBucket`.
 
    **Proof:** `node apps/site/scripts/build.mjs --project pilotbin-dev --print-entry` (no `--app` once the entry exists; no commit or push needed) shows `same` on all six rows and exits 0; App Check → Apps shows `Pilotbin site` with reCAPTCHA Enterprise. The forms' end-to-end proof is §7.3's cloud check.
-2. **The salt:** `pnpm exec firebase functions:secrets:set SITE_IP_SALT --project pilotbin-dev` (then `pilotbin-prod`): 32 or more random characters, e.g. `openssl rand -base64 33`. Never the emulator value.
-3. **The limits and the switch:** `node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits --apply` writes `siteFormsPerHourPerIp: 5` and `siteFormsPerDayGlobal: 500`. Then set `featureFlags.siteForms` to `true` on `platformConfig/global` in the console. Off (or missing), both forms answer "We couldn't send that" and store nothing.
+2. **The salt:** `pnpm exec firebase functions:secrets:set SITE_IP_SALT --project pilotbin-dev` (then `pilotbin-prod`): 32 or more random characters, e.g. `openssl rand -base64 48`. Never the emulator value.
+3. **The limits and the switch:** first the dry run, `node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits` (then `--project pilotbin-prod`), with no `--apply`. It prints one line, `would set platformConfig/global.rateLimits: <the project's map now> → <the fixture's map>`: `--set` replaces the whole map, not only the two site keys. Compare the two sides key by key. **Stop if a key present on both sides has a different value** (a limit changed by hand; applying would reset it), **or a key appears only on the left** (applying would delete it): tell me first. Keys only on the right, such as the two site keys, are what it adds. Otherwise, `node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits --apply` (then `--project pilotbin-prod`, after its own dry run) writes `siteFormsPerHourPerIp: 5` and `siteFormsPerDayGlobal: 500`. Then set `featureFlags.siteForms` to `true` on `platformConfig/global` in the console. Off (or missing), both forms answer "We couldn't send that" and store nothing.
 4. **TTL:** in the console (Firestore → Time-to-live), a policy on collection group `siteContactMessages`, field `deleteAt`. (`rateLimits.expiresAt` has one already.)
 5. **The functions:** `pnpm exec firebase deploy --only functions:joinWaitlist,functions:sendContactMessage --project pilotbin-dev` (then `pilotbin-prod`), and §4.
    - **Then the token-verifier role** (once per project). Consuming a limited-use token calls the App Check API as the functions' runtime service account, which needs `roles/firebaseappcheck.tokenVerifier`; without it every send with a valid token is refused as `UNAUTHENTICATED` (401), and the cloud check prints a `fix:` line saying so. Find the account the two functions run as (the default is `<project number>-compute@developer.gserviceaccount.com`: `585833052930` for dev, `517494891946` for prod), then grant the role on the project:
@@ -333,7 +340,9 @@ node apps/site/scripts/build.mjs --project pilotbin-prod
 pnpm exec firebase hosting:channel:deploy preview --config firebase.site.json --project pilotbin-prod --expires 7d
 ```
 
-The first time, add the preview host it prints (`pilotbin-prod-marketing--preview-<hash>.web.app`) to the site's reCAPTCHA key (§7.0 step 1c) and as `https://<host>/*` to the API key's referrers (step 1e); until then the forms are refused there. On the preview URL: every view, the response headers (`curl -sI <url>`: the CSP, HSTS, `X-Frame-Options: DENY`), and both forms with a test address of your own. The cloud check never runs against prod, and prod keeps its own counters, so a dev check doesn't use up this allowance. Here your address has 5 counted sends an hour across both forms (`siteFormsPerHourPerIp`); this step's two and §7.6's one fit in one hour. If a form is refused after a few tries, the hour is used up: wait a full hour and send once more. Then remove what you sent:
+**The URL it prints must contain `pilotbin-prod-marketing`** (`https://pilotbin-prod-marketing--preview-<hash>.web.app`). If it names the app's site, stop: the files went to the wrong site, and §7.5 must not run until a preview on `pilotbin-prod-marketing` is confirmed.
+
+The first time, add the preview host it prints (`pilotbin-prod-marketing--preview-<hash>.web.app`) to the site's reCAPTCHA key (§7.0 step 1c) and as `https://<host>/*` to the site's API key's referrers (step 1e; in prod, the site's own key); until then the forms are refused there. On the preview URL: every view, the response headers (`curl -sI <url>`: the CSP, HSTS, `X-Frame-Options: DENY`), and both forms with a test address of your own. The cloud check never runs against prod, and prod keeps its own counters, so a dev check doesn't use up this allowance. Here your address has 5 counted sends an hour across both forms (`siteFormsPerHourPerIp`); this step's two and §7.6's one fit in one hour. If a form is refused after a few tries, the hour is used up: wait a full hour and send once more. Then remove what you sent:
 
 ```bash
 pnpm site-forms --project pilotbin-prod --delete you+preview@example.com          # shows what it would remove
@@ -342,9 +351,45 @@ pnpm site-forms --project pilotbin-prod --delete you+preview@example.com --apply
 
 ### 7.5 Live
 
+Only after §7.4's preview URL is confirmed to contain `pilotbin-prod-marketing`.
+
 ```bash
 pnpm exec firebase deploy --config firebase.site.json --only hosting --project pilotbin-prod
 ```
+
+**Proof:** `https://pilotbin-prod-marketing.web.app` serves the site.
+
+### 7.5a The domains (owner, once, after §7.5)
+
+After §7.5, so a domain never serves an empty site. `www.pilotbin.com` is the site's domain; `pilotbin.com`, `pilotbin.ca` and `www.pilotbin.ca` redirect to it (301, path kept; design note §3).
+
+1. **Firebase:** Hosting → `pilotbin-prod-marketing` → **Add custom domain**:
+   - `www.pilotbin.com`, with no redirect;
+   - then `pilotbin.com`, `pilotbin.ca` and `www.pilotbin.ca`, each with **Redirect to an existing website** ticked → `www.pilotbin.com`.
+
+   Each shows the DNS records to add. **Copy the console's values.** The table below is what it usually shows, not a substitute.
+2. **Namecheap:** Domain List → the domain → Manage → **Advanced DNS** → Host Records.
+
+   | Domain | Type | Host | Value (usually) |
+   |---|---|---|---|
+   | `www.pilotbin.com` | CNAME | `www` (in pilotbin.com) | `pilotbin-prod-marketing.web.app` |
+   | `pilotbin.com` | A | `@` | `199.36.158.100` |
+   | `pilotbin.com` | TXT | `@` | `hosting-site=pilotbin-prod-marketing` |
+   | `pilotbin.ca` | A | `@` (in pilotbin.ca) | `199.36.158.100` |
+   | `pilotbin.ca` | TXT | `@` | `hosting-site=pilotbin-prod-marketing` |
+   | `www.pilotbin.ca` | CNAME | `www` (in pilotbin.ca) | `pilotbin-prod-marketing.web.app` |
+
+   Also add any `_acme-challenge` TXT or CNAME the console asks for. TTL: Automatic.
+   - **Remove** Namecheap's parking records on those hosts: the CNAME `www → parkingpage.namecheap.com`, and any URL Redirect Record or other A record on `@` or `www`.
+   - **Never touch** the MX records, the SPF, DKIM and DMARC TXT records (hello@ and support@pilotbin.com depend on them), or the `app` host (`app.pilotbin.com`, the app). Add the `hosting-site` TXT next to an SPF TXT on `@`; don't replace it.
+   - If a CAA record exists, it must allow `letsencrypt.org` and `pki.goog`.
+
+**Proof:**
+- `dig +short www.pilotbin.com CNAME`, `dig +short pilotbin.com A` and `dig +short pilotbin.ca A` show the records above.
+- Each domain shows **Connected** in the console. The certificate can take up to 24 hours.
+- Then §7.6.
+
+A record can be changed back, but resolvers keep the old value for up to its TTL.
 
 ### 7.6 After
 
