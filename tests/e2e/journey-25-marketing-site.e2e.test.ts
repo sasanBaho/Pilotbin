@@ -74,6 +74,10 @@ afterAll(async () => {
   await env.cleanup();
 });
 
+// A server's answer: the first send loads Firebase and starts the function cold, longer than
+// expect.poll's 1 s default on a CI runner. The page's own refusals need no wait.
+const ANSWER = { timeout: 15_000 };
+
 const formsOn = (siteForms: boolean) =>
   seedConfig(env, { config: { featureFlags: { siteForms } } });
 
@@ -233,7 +237,7 @@ describe.each([
       await reviewShot(page, `site-waitlist-error-${WIDTH[device]}-${scheme}`);
       await waitlist.getByLabel('Work email').fill(`sam-${device}-${scheme}@example.com`);
       await waitlist.getByRole('button').click();
-      await expect.poll(() => msg(waitlist).textContent()).toMatch(/You’re on the list/);
+      await expect.poll(() => msg(waitlist).textContent(), ANSWER).toMatch(/You’re on the list/);
       expect(await waitlist.getByRole('button').isDisabled()).toBe(true);
       await reviewShot(page, `site-waitlist-sent-${WIDTH[device]}-${scheme}`);
 
@@ -246,7 +250,7 @@ describe.each([
       await contact.getByLabel('Your name').fill('Sam Lee');
       await contact.getByLabel('Message').fill('Do you price per company?');
       await contact.getByRole('button', { name: 'Send message' }).click();
-      await expect.poll(() => msg(contact).textContent()).toMatch(/Your message is in/);
+      await expect.poll(() => msg(contact).textContent(), ANSWER).toMatch(/Your message is in/);
       await reviewShot(page, `site-contact-sent-${WIDTH[device]}-${scheme}`);
 
       await formsOn(false);
@@ -255,7 +259,7 @@ describe.each([
       const off = page.locator('.view:not([hidden]) form[data-form="waitlist"]').first();
       await off.getByLabel('Work email').fill('sam@example.com');
       await off.getByRole('button').click();
-      await expect.poll(() => msg(off).textContent()).toMatch(/We couldn’t send that/);
+      await expect.poll(() => msg(off).textContent(), ANSWER).toMatch(/We couldn’t send that/);
       await reviewShot(page, `site-waitlist-off-${WIDTH[device]}-${scheme}`);
     } finally {
       await context.close();
@@ -283,7 +287,7 @@ describe('journey 25: the forms against the emulators', () => {
       await form.getByLabel(/What kind of shop/).fill('Sign shop; vinyl by the foot');
       await form.getByRole('button').click();
       await expect
-        .poll(() => form.locator('.form-msg').textContent())
+        .poll(() => form.locator('.form-msg').textContent(), ANSWER)
         .toBe('You’re on the list. We’ll email you when your early access is ready.');
       const [entry] = await stored('siteWaitlist');
       expect(entry).toMatchObject({
@@ -309,7 +313,7 @@ describe('journey 25: the forms against the emulators', () => {
       await form.getByLabel('Message').fill('Do you price per company?');
       await form.getByRole('button', { name: 'Send message' }).click();
       const thanks = 'Thanks. Your message is in, and we reply within one business day.';
-      await expect.poll(() => form.locator('.form-msg').textContent()).toBe(thanks);
+      await expect.poll(() => form.locator('.form-msg').textContent(), ANSWER).toBe(thanks);
       expect(await stored('siteContactMessages')).toEqual([
         expect.objectContaining({ topic: 'Pricing', status: 'new', page: 'contact' }),
       ]);
@@ -329,7 +333,7 @@ describe('journey 25: the forms against the emulators', () => {
         (el as unknown as { textContent: string }).textContent = '';
       });
       await form.getByRole('button', { name: 'Send message' }).click();
-      await expect.poll(() => form.locator('.form-msg').textContent()).toBe(thanks);
+      await expect.poll(() => form.locator('.form-msg').textContent(), ANSWER).toBe(thanks);
       expect(await stored('siteContactMessages')).toHaveLength(1);
       expect(blocked).toEqual([]);
     } finally {
