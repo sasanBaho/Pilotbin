@@ -2625,6 +2625,7 @@ The owner approved the design note [design/phase-7-import-screens.md](design/pha
     2. **A unit cost written by an import says "by import"** ("added a unit cost to “Primer 1 L” by import"). The cost's audit entry now carries the import's `jobId`; costs set by hand are unchanged.
     3. **A new item's first import movement** reads "set the starting stock of “Gloves” to 30 box by import", with "Started at 30 box" as its line. History knows it by the movement starting from 0 at the item's own `createdAt` (both are written in one transaction), so no field is added.
     4. **The confirm sheet counts the stock that actually changes:** "Stock quantities will change for 5 items: the file's numbers replace them" (or "are added to them"), or "won't change for items you already have"; then "New items start with the file's quantity" (or "at 0" when quantities aren't read). `summary.quantityChanges` now counts existing items whose stock changes, not new items, in the shared classifier, so it applies to previews run after the next functions deploy.
+  - **One time per imported row (the owner's review of the staging shots):** History showed "added the item" a minute after its starting stock. Audit entries took the server's time at the commit, while the row's item and movement take the commit step's clock (`ctx.now`, read at the transaction's start, seconds earlier). `writeAudit` now takes an optional time; an import passes its row's time for `item.imported` and for the unit-cost entry it writes, so a row's item, movement and entries share one. Every other audit entry keeps the server time. The test (all four times equal) failed before the change.
   - **For slice 7:** `run-e2e.mjs` starts the emulators without Cloud Tasks, so journey 22's commit would pause; it needs `tasks` added, as the emulator suite has since D-153.
 
 ## 2. Stack review: where the required stack needs care (not rejected)
@@ -2676,6 +2677,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-04 — D-159:** an imported row's audit entries take the row's own time, so History shows an item's "added" and its starting stock at the same time.
 - **2026-11-04 — D-159 6b review fixes; D-100 amended:** History's stock line shows the old and new quantity (the change stays the row's chip); the import's result counts, wording, pause message, focus rings and Activity line as the owner asked.
 - **2026-11-04 — D-159 6b built:** the commit's screens (confirm, progress, Stop, Resume, the result), Activity and History sentences for imports, and the server's `result`, report-download fix and `import.resumed`.
 - **2026-11-04 — D-128 amended (layout only):** Items → Restock is as wide as Items (`max-w-5xl`, was `max-w-3xl`), so its content lines up with its parent page, as Import's does (D-159). No reads, writes or words change.

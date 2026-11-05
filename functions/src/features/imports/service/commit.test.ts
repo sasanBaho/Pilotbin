@@ -482,6 +482,30 @@ describe('new items (§7)', () => {
     expect(rowsOf('create_0001')[0]?.result).toEqual({ status: 'applied' });
   });
 
+  it('the item, its starting stock and its audit entries share one time (the owner’s staging test)', async () => {
+    seed({
+      create: [[newRow(2, 'Cyan ink', { quantity: { mode: 'set', to: 4 }, unitCostMinor: 1250 })]],
+    });
+    await commitAndDrain();
+    const [id] = newItemIds();
+    const at = (value: unknown) => (value as { toMillis: () => number }).toMillis();
+    const created = at(itemDoc(id ?? '')?.createdAt);
+    expect(
+      at((doc(`${base}/stockMovements/imp_${JOB}_2`) as { createdAt: unknown }).createdAt),
+    ).toBe(created);
+    // Not the commit's server time: History showed "added" a minute after the starting stock.
+    const entryAt = (action: string) =>
+      at(
+        (
+          paths(`${base}/auditLog/`)
+            .map((p) => doc(p) as { action: string; createdAt: unknown })
+            .find((e) => e.action === action) ?? { createdAt: null }
+        ).createdAt,
+      );
+    expect(entryAt('item.imported')).toBe(created);
+    expect(entryAt('item.cost_changed')).toBe(created);
+  });
+
   it('a new item at quantity 0 still gets its import movement; its ID never depends on who commits', async () => {
     seed({ create: [[newRow(2, 'Empty tray')]] });
     await commitAndDrain();

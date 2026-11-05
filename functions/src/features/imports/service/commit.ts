@@ -865,14 +865,19 @@ async function decideNew(
       tx.create(itemRef(context, id), item);
       movementOf(ctx, row, id, item, 0, start, quantity?.mode);
       cost.apply?.(item.name);
-      ctx.deps.writeAudit(tx, context, {
-        action: 'item.imported',
-        summary: 'Added an item (import)',
-        targetType: 'item',
-        targetId: id,
-        metadata: { name: item.name, jobId: ctx.jobId, created: true },
-        requestId: ctx.commitRequestId,
-      });
+      ctx.deps.writeAudit(
+        tx,
+        context,
+        {
+          action: 'item.imported',
+          summary: 'Added an item (import)',
+          targetType: 'item',
+          targetId: id,
+          metadata: { name: item.name, jobId: ctx.jobId, created: true },
+          requestId: ctx.commitRequestId,
+        },
+        { at: ctx.now },
+      );
     },
   };
 }
@@ -1012,22 +1017,27 @@ async function decideUpdate(
       if (nextQuantity !== null)
         movementOf(ctx, row, id, item, item.quantity, nextQuantity, quantity?.mode);
       cost.apply?.(name);
-      ctx.deps.writeAudit(tx, context, {
-        action: 'item.imported',
-        summary: 'Updated an item (import)',
-        targetType: 'item',
-        targetId: id,
-        // The names of the changed fields, never their values (§9).
-        metadata: {
-          name,
-          jobId: ctx.jobId,
-          ...(fields.length === 0 ? {} : { fields: fields.join(',') }),
-          ...(nextQuantity === null
-            ? {}
-            : { quantity: quantity?.mode === 'add' ? 'added' : 'set' }),
+      ctx.deps.writeAudit(
+        tx,
+        context,
+        {
+          action: 'item.imported',
+          summary: 'Updated an item (import)',
+          targetType: 'item',
+          targetId: id,
+          // The names of the changed fields, never their values (§9).
+          metadata: {
+            name,
+            jobId: ctx.jobId,
+            ...(fields.length === 0 ? {} : { fields: fields.join(',') }),
+            ...(nextQuantity === null
+              ? {}
+              : { quantity: quantity?.mode === 'add' ? 'added' : 'set' }),
+          },
+          requestId: ctx.commitRequestId,
         },
-        requestId: ctx.commitRequestId,
-      });
+        { at: ctx.now },
+      );
     },
   };
 }

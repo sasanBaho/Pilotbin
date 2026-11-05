@@ -1,5 +1,10 @@
 import { auditEntryDocSchema, type CompanyId } from '@pilotbin/shared';
-import { FieldValue, type DocumentReference, type Transaction } from 'firebase-admin/firestore';
+import {
+  FieldValue,
+  type DocumentReference,
+  type Timestamp,
+  type Transaction,
+} from 'firebase-admin/firestore';
 import type { z } from 'zod';
 
 import type { CompanyContext } from './company-context';
@@ -21,11 +26,16 @@ const ACTOR_NAME_MAX = 80;
  * the entry exists exactly when the audited change does. The company and actor come only from
  * the verified CompanyContext. An entry that fails the schema is a programming error: it throws
  * (→ INTERNAL) and the transaction writes nothing.
+ *
+ * Its time is the server's at the commit, unless `options.at` gives the time the caller wrote its
+ * own documents with: an import's entries take the row's time, so an item, its starting stock and
+ * its entries share one (the owner's staging test showed "added" a minute after the stock).
  */
 export function writeAudit(
   tx: Transaction,
   context: CompanyContext,
   entry: AuditInput,
+  options: { at?: Timestamp } = {},
 ): DocumentReference {
   const parsed = auditInputSchema.safeParse(entry);
   if (!parsed.success) throw new Error('Invalid audit entry');
@@ -37,7 +47,7 @@ export function writeAudit(
     ...(context.displayName === null
       ? {}
       : { actorName: context.displayName.slice(0, ACTOR_NAME_MAX) }),
-    createdAt: FieldValue.serverTimestamp(),
+    createdAt: options.at ?? FieldValue.serverTimestamp(),
   });
   return ref;
 }

@@ -104,21 +104,27 @@ export function writeCost(
     at: now,
     by: context.uid,
   });
-  deps.writeAudit(tx, context, {
-    action: 'item.cost_changed',
-    summary:
-      write.change === 'added'
-        ? 'Added a unit cost'
-        : write.change === 'removed'
-          ? 'Removed a unit cost'
-          : 'Changed a unit cost',
-    targetType: 'item',
-    targetId: itemId,
-    metadata: {
-      name: write.itemName,
-      cost: write.change,
-      ...(write.jobId === undefined ? {} : { jobId: write.jobId }),
+  deps.writeAudit(
+    tx,
+    context,
+    {
+      action: 'item.cost_changed',
+      summary:
+        write.change === 'added'
+          ? 'Added a unit cost'
+          : write.change === 'removed'
+            ? 'Removed a unit cost'
+            : 'Changed a unit cost',
+      targetType: 'item',
+      targetId: itemId,
+      metadata: {
+        name: write.itemName,
+        cost: write.change,
+        ...(write.jobId === undefined ? {} : { jobId: write.jobId }),
+      },
+      requestId: write.requestId,
     },
-    requestId: write.requestId,
-  });
+    // An import's entry takes the row's time, as its item and movement do.
+    write.jobId === undefined ? {} : { at: now },
+  );
 }
