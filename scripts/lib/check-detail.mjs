@@ -357,6 +357,9 @@ export const EXCEPTION_STEPS = Object.freeze([
   'commit-preview',
   'commit-wait',
   'commit-result',
+  // Import commit, new items under add and ignore (D-166).
+  'commit-add',
+  'commit-ignore',
   'save-template',
   'list-templates',
   'delete-template',

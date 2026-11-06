@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Cloud check for import upload, parse, preview and saved mappings (D-143, D-144):
-// CLOUD_DEV_RUNBOOK §55 and §56, automated.
+// Cloud check for import upload, parse, preview, saved mappings and the commit (D-143, D-144,
+// D-153, D-166): CLOUD_DEV_RUNBOOK §55, §56, §62 and §63, automated.
 //
 //   node scripts/operator/dist/cloud-check-imports.mjs --project pilotbin-dev
 //
@@ -17,7 +17,11 @@
 // - a zip bomb is refused with IMPORT_FILE_UNSAFE, its file deleted and the lock freed;
 // - a manager previews and commits a small file (D-153): a new item, an update, and a row whose
 //   item changed after the preview (Changed meanwhile, not overwritten); the items, their import
-//   movements and audit entries, the import.completed event, and the lock freed.
+//   movements and audit entries, the import.completed event, and the lock freed;
+// - the owner's staging case (D-166): a file of new items in two units (`box`, `litre`) committed
+//   under "add" (with an update, 3 + 5, and a row in an unknown unit that is never imported) and
+//   under "ignore": each new item starts at the file's quantity under add and at 0 under ignore,
+//   with its import movement, and the lock is freed.
 // It deletes everything it made, the Storage files included, even when a check fails.
 //
 // Input:
@@ -55,10 +59,12 @@ import { jobCompanyCollection, jobCompanyDoc } from '../core/repo';
 import { askPassword, CHECK_PROJECT, guard, postJson, say } from './cloud-check-common';
 import { Refusal } from './guards';
 import {
+  ADD_CHECK_ROWS,
   CHECK_SHEET_NAME,
   COMMIT_CHECK_ROWS,
   checkWorkbook,
   checkZipBomb,
+  IGNORE_CHECK_ROWS,
 } from './import-fixtures';
 import { isRefused } from './photo-check-rules';
 
@@ -84,6 +90,10 @@ export const CHECKS = {
   bomb: 'a zip bomb is refused with IMPORT_FILE_UNSAFE: the job failed, its file deleted, the lock freed',
   commit:
     'a manager commits a previewed file through Cloud Tasks: a new item, an update, a row changed meanwhile left alone; movements, audit, one event, the lock freed; the result on the import, and its final report downloads',
+  commitAdd:
+    'add: new items in two units start at the file quantity (40 box, 6.5 litre), an update adds (3 + 5), the unknown unit is not imported; movements, the lock freed',
+  commitIgnore:
+    'ignore: new items in two units start at 0, with their import movements; the lock freed',
 } as const;
 
 interface User {
@@ -201,6 +211,112 @@ async function main(): Promise<void> {
     (await bucket.file(importSourcePath(cid(), jobId)).exists())[0];
   const lockFree = async () =>
     !(await jobCompanyCollection(cid(), 'meta').doc('importLock').get()).exists;
+
+  /** An item in boxes, made by the manager as the app makes one; its ID, or null. */
+  const item = async (name: string, sku: string, quantity: number) => {
+    const res = await call('createItem', users.manager, {
+      companyId: cid(),
+      requestId: randomUUID(),
+      item: {
+        name,
+        sku,
+        categoryId: null,
+        supplierId: null,
+        locationId: null,
+        unit: { label: 'box' },
+        precision: 0,
+        quantity,
+        minQuantity: null,
+        custom: {},
+      },
+    });
+    const id = res.body.result?.['id'];
+    return res.status === 200 && typeof id === 'string' ? id : null;
+  };
+  /**
+   * Uploads, previews and commits a file under the quantity mode, and waits for the commit to end.
+   * The job as it ended, or a detail. A commit that doesn't end is cancelled, so the lock is freed
+   * for the next line.
+   */
+  const commitFile = async (
+    rows: readonly (readonly string[])[],
+    quantityMode: 'set' | 'add' | 'ignore',
+    expected: { new: number; updated: number; problem: number },
+  ): Promise<{ jobId: string; ended: ImportJobDoc } | string> => {
+    const made = await newJob(users.manager);
+    if (typeof made === 'string') return made;
+    const status = await upload(users.manager, made, checkWorkbook(rows));
+    if (status !== 200) return countDetail('httpStatus', status);
+    const parsed = await parse(made.jobId);
+    if (parsed.status !== 200) return responseDetail(parsed);
+    const previewed = await call('runPreview', users.manager, {
+      companyId: cid(),
+      jobId: made.jobId,
+      requestId: randomUUID(),
+      config: {
+        sheetName: CHECK_SHEET_NAME,
+        headerRow: 1,
+        mapping: { name: 0, sku: 1, quantity: 2, unit: 3 },
+        matchKey: 'sku',
+        existing: 'update',
+        createNew: true,
+        quantityMode,
+        decimalSeparator: '.',
+        unknownRefs: 'create',
+      },
+    });
+    const summary = previewed.body.result?.['summary'] as
+      { new?: number; updated?: number; problem?: number } | undefined;
+    if (
+      summary?.new !== expected.new ||
+      summary.updated !== expected.updated ||
+      summary.problem !== expected.problem
+    ) {
+      await cancel(made.jobId);
+      return fixedDetail('not-previewed');
+    }
+    const committed = await call('commitImport', users.manager, {
+      companyId: cid(),
+      jobId: made.jobId,
+      requestId: randomUUID(),
+    });
+    if (committed.status !== 200) {
+      await cancel(made.jobId);
+      return responseDetail(committed);
+    }
+    let ended = await job(made.jobId);
+    for (let i = 0; i < 120 && ended.status === 'committing'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      ended = await job(made.jobId);
+    }
+    if (ended.status !== 'completed' && ended.status !== 'completed_with_errors') {
+      // Paused (every task failed) or still running: free the lock for the next line.
+      await cancel(made.jobId);
+      return fixedDetail('not-committed');
+    }
+    return { jobId: made.jobId, ended };
+  };
+  /** The item with this SKU, or undefined (never more than one). */
+  const bySku = async (sku: string) => {
+    const found = await jobCompanyCollection(cid(), 'items')
+      .where('skuLower', '==', sku.toLowerCase())
+      .get();
+    return found.size === 1 ? found.docs[0] : undefined;
+  };
+  /** Which of the job's rows have an import movement, as `true`/`false` in row order. */
+  const movedRows = async (jobId: string, rowNos: readonly number[]) =>
+    (
+      await Promise.all(
+        rowNos.map(
+          async (rowNo) =>
+            (
+              await jobCompanyCollection(cid(), 'stockMovements')
+                .doc(`imp_${jobId}_${String(rowNo)}`)
+                .get()
+            ).exists,
+        ),
+      )
+    ).join();
 
   /** The open job of the parse line, which the second-job and cancel lines use. */
   let open: Upload | undefined;
@@ -450,26 +566,6 @@ async function main(): Promise<void> {
     });
     await check(CHECKS.commit, async () => {
       step = 'commit-items';
-      const item = async (name: string, sku: string, quantity: number) => {
-        const res = await call('createItem', users.manager, {
-          companyId: cid(),
-          requestId: randomUUID(),
-          item: {
-            name,
-            sku,
-            categoryId: null,
-            supplierId: null,
-            locationId: null,
-            unit: { label: 'box' },
-            precision: 0,
-            quantity,
-            minQuantity: null,
-            custom: {},
-          },
-        });
-        const id = res.body.result?.['id'];
-        return res.status === 200 && typeof id === 'string' ? id : null;
-      };
       const a = await item('Cloud ink A', 'CC-A', 3);
       const b = await item('Cloud ink B', 'CC-B', 5);
       if (a === null || b === null) return fixedDetail('no-item-id');
@@ -595,6 +691,66 @@ async function main(): Promise<void> {
       });
       if (download.status !== 200) return fixedDetail('report-not-downloaded');
       return true;
+    });
+
+    // D-166: new items under add and ignore, which the commit refused before the fix (every task
+    // failed with quantity_mode_mismatch and the job paused).
+    await check(CHECKS.commitAdd, async () => {
+      const base = await item('Cloud base', 'CC-BASE', 3);
+      if (base === null) return fixedDetail('no-item-id');
+      const done = await commitFile(ADD_CHECK_ROWS, 'add', { new: 2, updated: 1, problem: 1 });
+      if (typeof done === 'string') return done;
+      const { progress } = done.ended;
+      if (
+        done.ended.status !== 'completed_with_errors' ||
+        progress?.applied !== 3 ||
+        progress.conflicts !== 0 ||
+        progress.failed !== 0
+      ) {
+        return fixedDetail('row-not-applied');
+      }
+      const gloves = await bySku('CC-ADD-1');
+      const primer = await bySku('CC-ADD-2');
+      if (gloves?.get('quantity') !== 40 || gloves.get('unit') !== 'box') {
+        return fixedDetail('row-not-applied');
+      }
+      if (primer?.get('quantity') !== 6.5 || primer.get('unit') !== 'litre') {
+        return fixedDetail('row-not-applied');
+      }
+      if ((await jobCompanyCollection(cid(), 'items').doc(base).get()).get('quantity') !== 8) {
+        return fixedDetail('row-not-applied');
+      }
+      // The pcs row was a Problem: never imported.
+      if ((await bySku('CC-ADD-3')) !== undefined) return fixedDetail('row-not-applied');
+      if ((await movedRows(done.jobId, [2, 3, 4, 5])) !== 'true,true,true,false') {
+        return fixedDetail('history-missing');
+      }
+      return (await lockFree()) || fixedDetail('lock-not-freed');
+    });
+
+    await check(CHECKS.commitIgnore, async () => {
+      const done = await commitFile(IGNORE_CHECK_ROWS, 'ignore', {
+        new: 2,
+        updated: 0,
+        problem: 0,
+      });
+      if (typeof done === 'string') return done;
+      const { progress } = done.ended;
+      if (done.ended.status !== 'completed' || progress?.applied !== 2 || progress.failed !== 0) {
+        return fixedDetail('row-not-applied');
+      }
+      const tape = await bySku('CC-IGN-1');
+      const solvent = await bySku('CC-IGN-2');
+      if (tape?.get('quantity') !== 0 || tape.get('unit') !== 'box') {
+        return fixedDetail('row-not-applied');
+      }
+      if (solvent?.get('quantity') !== 0 || solvent.get('unit') !== 'litre') {
+        return fixedDetail('row-not-applied');
+      }
+      if ((await movedRows(done.jobId, [2, 3])) !== 'true,true') {
+        return fixedDetail('history-missing');
+      }
+      return (await lockFree()) || fixedDetail('lock-not-freed');
     });
   } finally {
     let cleaned = true;

@@ -74,6 +74,26 @@ export const COMMIT_CHECK_ROWS: readonly (readonly string[])[] = [
   ['Cloud new', 'CC-NEW', '4', 'box'],
 ];
 
+/**
+ * The add check's file (D-166, the owner's staging import): two new items in different units
+ * (`box`, whole; `litre`, two decimals), an update of CC-BASE (3 + 5 = 8), and a row in a unit the
+ * company doesn't have (a Problem, never imported). New items start at the file's quantity.
+ */
+export const ADD_CHECK_ROWS: readonly (readonly string[])[] = [
+  ['Name', 'SKU', 'Qty', 'Unit'],
+  ['Cloud gloves', 'CC-ADD-1', '40', 'box'],
+  ['Cloud primer', 'CC-ADD-2', '6.5', 'litre'],
+  ['Cloud base', 'CC-BASE', '5', 'box'],
+  ['Cloud rags', 'CC-ADD-3', '3', 'pcs'],
+];
+
+/** The ignore check's file (D-166): two new items in different units; both start at 0. */
+export const IGNORE_CHECK_ROWS: readonly (readonly string[])[] = [
+  ['Name', 'SKU', 'Qty', 'Unit'],
+  ['Cloud tape', 'CC-IGN-1', '40', 'box'],
+  ['Cloud solvent', 'CC-IGN-2', '6.5', 'litre'],
+];
+
 export function checkWorkbook(
   sheetRows: readonly (readonly string[])[] = [
     ['Name', 'SKU', 'Qty', 'Unit'],
