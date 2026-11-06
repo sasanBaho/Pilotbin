@@ -2669,6 +2669,13 @@ The owner chose a new version of D-156's mark (option A, "curved bowl"). **Amend
 - **Source:** `docs/design/pilotbin-logo.svg` (fixed colours; `pilotbin-logo.png` is rendered from it). The site's inline logos and `favicon.svg`, the app's `LogoMark` and `app/icon.svg` draw the same paths. `og-image.png` was re-rendered. The app's change is its own commit touching only `apps/web`, so it can ship to prod on its own (a release branch from the web prod runs), while main's web needs import functions prod doesn't have yet.
 - **No new raster icons:** neither app has an `.ico`, an apple-touch icon or a web manifest; none were added (SVG favicons only, as before).
 
+### D-166 — The import commit accepts a new item's starting stock in every quantity mode (bug fix, 2026-11-06)
+The owner's staging import (new items only, quantity mode other than `set`) paused after every `importChunk` retry failed with `INTERNAL quantity_mode_mismatch`; nothing was written.
+- **Cause:** the preview writes a new item's quantity as its starting stock, `{ mode: 'set', to }`, in every mode (0 under `ignore`; D-159: "New items start with the file's quantity"). The commit's guard (`quantityOf` in `commit.ts`) required every row's mode to equal the job's, so any New row under `add` or `ignore` was refused. Units and unit costs play no part.
+- **Fix:** the guard checks what the preview makes for the row's outcome: a New row is `set` (0 under `ignore`); an update follows the job's mode and has no quantity under `ignore`. Anything else is still a server fault, now including an `add` write on a New row, which the old guard accepted.
+- **Why the tests missed it:** `commit.test.ts` builds row documents by hand and tested `add`/`ignore` only on updates; the integration test and `cloud-check-imports` commit under `set` only. New: commit tests for New rows under `add` and `ignore`, a classifier test pinning the New-row write in each mode, and an emulator test (real preview, real commit through Cloud Tasks) of the owner's file under `add` and `ignore`; the emulator test reproduced the staging error before the fix.
+- **A job paused by this:** Resume after the fixed functions are deployed; it restarts from the first unwritten row document.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2718,6 +2725,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-06 — D-166 added:** the import commit accepts a New row's starting stock (`set`) under `add` and `ignore`; the job paused by it resumes after the deploy.
 - **2026-11-06 — D-165 added; D-156's shapes amended:** the logo's grey and orange blocks get one large curved corner each.
 - **2026-11-06 — D-164 added:** both TTL policies (`rateLimits.expiresAt`, `siteContactMessages.deleteAt`) are declared in `firestore.indexes.json`; RELEASE_RUNBOOK §7.0 step 4 corrected, with a TTL check after every indexes deploy.
 - **2026-11-05 — D-163 added:** journey 18 waits for the read-only state, then polls the Archive item menu item's `aria-disabled`, instead of reading it once (a CI timing failure on `d8f00b9`).

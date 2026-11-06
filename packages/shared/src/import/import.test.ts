@@ -408,6 +408,19 @@ describe('quantity modes (§6, §17 Q2, Q15)', () => {
     expect(one({ SKU: 'INK-BK', Qty: '20' }, { quantityMode: 'ignore' }).outcome).toBe('unchanged');
   });
 
+  // The commit relies on this (commit.ts, quantityOf): a new item's write is its starting stock,
+  // `set`, whatever the job's mode; 0 when quantities aren't read.
+  it.each([
+    ['set', 40],
+    ['add', 40],
+    ['ignore', 0],
+  ] as const)('a new item under %s: its write sets the starting stock to %d', (mode, to) => {
+    expect(one({ ...NEW, Qty: '40' }, { quantityMode: mode })).toMatchObject({
+      outcome: 'new',
+      write: { quantity: { mode: 'set', to } },
+    });
+  });
+
   it('too many decimals for the item is a Problem; nothing is rounded', () => {
     const row = one({ Name: 'Cable roll', Qty: '12.505' });
     expect(row.problems).toEqual([

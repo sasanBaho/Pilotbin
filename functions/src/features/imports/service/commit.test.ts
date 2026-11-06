@@ -694,6 +694,80 @@ describe('updates (§7): the conflict check, the quantity mode, blank cells', ()
     expect(itemDoc(INK)?.quantity).toBe(7);
   });
 
+  // A new item's write is always its starting stock (`set`, 0 when quantities aren't read), in
+  // every mode: the preview writes it so (classify.ts), and the confirm sheet says "New items
+  // start with the file's quantity" (D-159). The owner's staging file failed here under `add`.
+  it('add: new items start at the file quantity, two units in one document, then an update adds', async () => {
+    seed({
+      quantityMode: 'add',
+      create: [
+        [
+          newRow(2, 'Gloves', {
+            sku: 'GLV-1',
+            quantity: { mode: 'set', to: 40 },
+            unitCostMinor: 1250,
+          }),
+          newRow(3, 'Primer', {
+            unit: 'kg',
+            precision: 3,
+            quantity: { mode: 'set', to: 6 },
+            unitCostMinor: 899,
+          }),
+        ],
+      ],
+      update: [
+        [updateRow(4, INK, { version: 4, quantity: 7 }, { quantity: { mode: 'add', add: 5 } })],
+      ],
+    });
+    await commitAndDrain();
+    expect(jobDoc()).toMatchObject({
+      status: 'completed',
+      progress: { applied: 3, conflicts: 0, failed: 0 },
+    });
+    const made = newItemIds().map((id) => itemDoc(id));
+    expect(made).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'Gloves', unit: 'box', quantity: 40 }),
+        expect.objectContaining({ name: 'Primer', unit: 'kg', precision: 3, quantity: 6 }),
+      ]),
+    );
+    expect(doc(`${base}/stockMovements/imp_${JOB}_2`)).toMatchObject({
+      previousQuantity: 0,
+      newQuantity: 40,
+      mode: 'set',
+    });
+    expect(doc(`${base}/stockMovements/imp_${JOB}_3`)).toMatchObject({ newQuantity: 6 });
+    expect(itemDoc(INK)?.quantity).toBe(12);
+  });
+
+  it('ignore: new items start at 0, with their import movement', async () => {
+    seed({
+      quantityMode: 'ignore',
+      create: [[newRow(2, 'Gloves', { quantity: { mode: 'set', to: 0 } })]],
+    });
+    await commitAndDrain();
+    expect(jobDoc()).toMatchObject({ status: 'completed', progress: { applied: 1 } });
+    expect(newItemIds().map((id) => itemDoc(id)?.quantity)).toEqual([0]);
+    expect(doc(`${base}/stockMovements/imp_${JOB}_2`)).toMatchObject({ newQuantity: 0, delta: 0 });
+  });
+
+  it.each([
+    ['add', { mode: 'add', add: 4 }],
+    ['ignore', { mode: 'set', to: 4 }],
+    ['set', { mode: 'add', add: 4 }],
+  ] as const)(
+    'a new row the preview could not have made (%s job, %o) is still a server fault',
+    async (quantityMode, quantity) => {
+      seed({ quantityMode, create: [[newRow(2, 'Gloves', { quantity })]] });
+      await commitImport(alice, input(), deps);
+      await expect(drain()).rejects.toMatchObject({
+        code: 'INTERNAL',
+        reason: 'quantity_mode_mismatch',
+      });
+      expect(newItemIds()).toEqual([]);
+    },
+  );
+
   it('blank cells keep what is there: only the fields in the write change; custom values merge', async () => {
     store.docs.set(`${base}/items/${INK}`, {
       ...itemDoc(INK),

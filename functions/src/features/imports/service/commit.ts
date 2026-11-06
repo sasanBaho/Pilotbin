@@ -604,13 +604,17 @@ async function commitRowDoc(
       return found;
     };
 
-    // Quantities follow the job's mode exactly: a write that disagrees is a server fault.
+    // Quantities are exactly what the preview writes (classify.ts); anything else is a server
+    // fault. A new item's write is its starting stock, `set` in every mode (0 when the job
+    // ignores quantities, §5.1); an update's follows the job's mode, and has none under `ignore`.
     const quantityOf = (write: Write) => {
       const q = write.quantity;
       if (q === undefined) return undefined;
-      if (config.quantityMode === 'ignore' || q.mode !== config.quantityMode) {
-        throw new AppError('INTERNAL', 'quantity_mode_mismatch');
-      }
+      const expected =
+        rowDoc.outcome === 'new'
+          ? q.mode === 'set' && (config.quantityMode !== 'ignore' || q.to === 0)
+          : q.mode === config.quantityMode;
+      if (!expected) throw new AppError('INTERNAL', 'quantity_mode_mismatch');
       return q;
     };
 

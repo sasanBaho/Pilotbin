@@ -445,15 +445,19 @@ const CONFIG = {
   unknownRefs: 'create',
 };
 
-/** A job at the Columns step, with PREVIEW_BOOK uploaded and parsed. */
-async function parsedJob(user: TestUser = actors.alice, cid = COMPANY_A): Promise<string> {
+/** A job at the Columns step, with the workbook (PREVIEW_BOOK by default) uploaded and parsed. */
+async function parsedJob(
+  user: TestUser = actors.alice,
+  cid = COMPANY_A,
+  book: Buffer = PREVIEW_BOOK,
+): Promise<string> {
   const res = await call(
     'createImportJob',
-    { ...newJobInput(cid), sizeBytes: PREVIEW_BOOK.length },
+    { ...newJobInput(cid), sizeBytes: book.length },
     user.idToken,
   );
   const made = res.body.result as Created;
-  expect(await put(user, made.upload.path, PREVIEW_BOOK, made.upload.contentType)).toBe(200);
+  expect(await put(user, made.upload.path, book, made.upload.contentType)).toBe(200);
   expect((await step('startParse', user, made.jobId, cid)).body.result).toMatchObject({
     status: 'needs_mapping',
   });
@@ -905,6 +909,72 @@ describe('commitImport over the wire, through Cloud Tasks (§7)', () => {
 });
 
 /** The standard battery (TEST_STRATEGY §5) for slice 5's callables. */
+// The owner's staging file (2026-11-06): new items only, in two units, one row with an unknown
+// unit, under a mode other than `set`. A new item's write is always its starting stock, so the
+// commit must accept it in every mode; before the fix every task failed (quantity_mode_mismatch).
+const NEW_ITEMS_BOOK = xlsxFile({
+  sheets: [
+    {
+      name: 'Inks',
+      xml: sheetXml([
+        ['Name', 'SKU', 'Unit', 'Qty', 'Unit cost'],
+        ['Gloves', 'GLV-1', 'each', 40, 12.5],
+        ['Primer', 'PRM-1', 'kg', 6, 8.99],
+        ['Rags', 'RAG-1', 'pcs', 3, 1],
+      ]),
+    },
+  ],
+});
+
+describe.each([
+  ['add', 40, 6],
+  ['ignore', 0, 0],
+] as const)(
+  'new items only, under %s (the owner’s staging file)',
+  (quantityMode, gloves, primer) => {
+    it('both are created at their starting stock; the unknown unit is not imported', async () => {
+      const jobId = await parsedJob(actors.alice, COMPANY_A, NEW_ITEMS_BOOK);
+      const config = {
+        ...CONFIG,
+        mapping: { name: 0, sku: 1, unit: 2, quantity: 3, unitCost: 4 },
+        quantityMode,
+      };
+      const preview = await call(
+        'runPreview',
+        previewInput(jobId, COMPANY_A, config),
+        actors.alice.idToken,
+      );
+      expect(preview.status).toBe(200);
+      expect(await adminRead(`${A}/importJobs/${jobId}`)).toMatchObject({
+        summary: { new: 2, problem: 1 },
+      });
+      expect((await call('commitImport', jobInput(jobId), actors.alice.idToken)).status).toBe(200);
+
+      const job = await settled(jobId);
+      expect(job).toMatchObject({
+        status: 'completed_with_errors',
+        progress: { applied: 2, conflicts: 0, failed: 0 },
+      });
+      let made: Array<Record<string, unknown>> = [];
+      await asAdmin(env, async (db) => {
+        made = (await getDocs(collection(db, `${A}/items`))).docs.map((d) => d.data());
+      });
+      expect(made).toHaveLength(2);
+      expect(made).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'Gloves', unit: 'each', quantity: gloves }),
+          expect.objectContaining({ name: 'Primer', unit: 'kg', quantity: primer }),
+        ]),
+      );
+      expect(await adminRead(`${A}/stockMovements/imp_${jobId}_2`)).toMatchObject({
+        previousQuantity: 0,
+        newQuantity: gloves,
+        mode: 'set',
+      });
+    });
+  },
+);
+
 describe.each(['commitImport', 'resumeImport'] as const)('%s: the battery', (name) => {
   /** A valid input on `cid`: a previewed job, or for resume one paused mid-commit. */
   const ready = async (cid = COMPANY_A) => {
