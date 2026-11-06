@@ -31,10 +31,15 @@ vi.mock('../../items/queries/reference-names', () => ({
   }),
 }));
 
+import { arrivalLabel } from '../restock-messages';
 import { RestockCard } from './restock-card';
 
 const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as Parameters<typeof RestockCard>[0]['companyId'];
 const DAY = 86_400_000;
+// The order's arrival date comes from the clock (as `soon` does below), so it is never in the past
+// and the card's date checks can't expire. arrivalLabel's own test pins the "Thu 5 Nov" format.
+const ARRIVAL = new Date(Date.now() + 3 * DAY).toISOString().slice(0, 10);
+const ARRIVES = arrivalLabel(ARRIVAL);
 const ts = (ms: number) => ({ toMillis: () => ms, seconds: Math.floor(ms / 1000), nanoseconds: 0 });
 const RID = 'reqAAAAAAAAAAAAAAAA1';
 const item = (procurement: ItemDoc['procurement'], status: 'active' | 'archived' = 'active') =>
@@ -192,7 +197,7 @@ describe('the restock card (D-126)', () => {
     orderedBy: 'alice',
     orderedByName: 'Alice Manager',
     orderedAt: ts(Date.now() - DAY),
-    expectedArrivalDate: '2026-11-05',
+    expectedArrivalDate: ARRIVAL,
     supplierId: 'supplierAAAAAAAAAAA1',
     supplierName: 'Northwind',
     orderedQuantity: 10,
@@ -206,7 +211,7 @@ describe('the restock card (D-126)', () => {
     state: 'ordered',
     requestId: RID,
     orderedAt: ts(1),
-    expectedArrivalDate: '2026-11-05',
+    expectedArrivalDate: ARRIVAL,
     overdueFrom: ts(Date.now() + DAY),
   });
 
@@ -216,8 +221,8 @@ describe('the restock card (D-126)', () => {
     );
     const { unmount, container } = renderCard(ordered);
     await settle();
-    expect(screen.getByText('Arrives Thu 5 Nov')).toBeTruthy();
-    expect(screen.getByText('Ordered · Thu 5 Nov')).toBeTruthy();
+    expect(screen.getByText(`Arrives ${ARRIVES}`)).toBeTruthy();
+    expect(screen.getByText(`Ordered · ${ARRIVES}`)).toBeTruthy();
     expect(screen.getByText('From Northwind')).toBeTruthy();
     expect(screen.getByText('Ordered: 10 box')).toBeTruthy();
     expect(screen.getByText('Received so far: 4 box')).toBeTruthy();
@@ -237,8 +242,8 @@ describe('the restock card (D-126)', () => {
       isManager: true,
     });
     await settle();
-    expect(screen.getByText('Was due Thu 5 Nov')).toBeTruthy();
-    expect(screen.getByText('Overdue · was due Thu 5 Nov')).toBeTruthy();
+    expect(screen.getByText(`Was due ${ARRIVES}`)).toBeTruthy();
+    expect(screen.getByText(`Overdue · was due ${ARRIVES}`)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Change arrival date' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cancel order' })).toBeTruthy();
   });
@@ -301,7 +306,7 @@ describe('the restock card (D-126)', () => {
     );
     renderCard(ordered, { isManager: true });
     await settle();
-    expect(screen.getByText('Arrives Thu 5 Nov')).toBeTruthy();
+    expect(screen.getByText(`Arrives ${ARRIVES}`)).toBeTruthy();
     expect(screen.queryByText(/14:30/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Change arrival date' }));
     const sheet = within(screen.getByRole('dialog'));
