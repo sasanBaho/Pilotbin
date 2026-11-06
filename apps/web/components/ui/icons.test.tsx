@@ -62,22 +62,27 @@ describe('the add button', () => {
   });
 });
 
-describe('the logo (D-156)', () => {
+describe('the logo (D-156, D-165)', () => {
   it('draws five blocks in the logo colours, with no tile, hidden from assistive technology', () => {
     const { container } = render(<LogoMark />);
     const svg = container.querySelector('svg');
     expect(container.firstElementChild).toBe(svg);
     expect(svg?.getAttribute('aria-hidden')).toBe('true');
     expect(svg?.getAttribute('data-logo')).toBe('pilotbin');
-    const fills = [...(svg?.querySelectorAll('rect') ?? [])].map((rect) =>
-      rect.getAttribute('class'),
-    );
-    expect(fills).toEqual([
-      'fill-brand-mark',
-      'fill-brand-mark-soft',
-      'fill-brand-mark',
-      'fill-brand-mark-accent',
-      'fill-brand-mark',
+    const blocks = [...(svg?.children ?? [])].map((block) => [
+      block.tagName,
+      block.getAttribute('class'),
     ]);
+    // The grey and the orange block are paths: each has one large curved corner.
+    expect(blocks).toEqual([
+      ['rect', 'fill-brand-mark'],
+      ['path', 'fill-brand-mark-soft'],
+      ['rect', 'fill-brand-mark'],
+      ['path', 'fill-brand-mark-accent'],
+      ['rect', 'fill-brand-mark'],
+    ]);
+    for (const path of svg?.querySelectorAll('path') ?? []) {
+      expect(path.getAttribute('d')).toContain('A458 458');
+    }
   });
 });
