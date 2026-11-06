@@ -374,3 +374,9 @@ For the owner to accept or change:
       header button), styled as the pricing page's buttons.
     - **The menu** starts with Home (`/`); the home view's `data-nav` is `/`, so Home is the current
       item there.
+11. **The new logo (owner, 2026-11-06, D-165):** the header, footer and dashboard-mock logos and
+    `favicon.svg` draw the new mark (the grey and orange blocks each with one large curved corner;
+    the source is `docs/design/pilotbin-logo.svg`). The theme handling is unchanged: the inline
+    logos' dark and grey blocks take the text colour, and the favicon switches to light blocks in
+    dark mode. `og-image.png` was re-rendered (`apps/site/scripts/render-og-image.mjs`). A page
+    test checks that every logo matches the favicon's shapes.

@@ -2562,6 +2562,7 @@ The owner supplied a new logo and asked for no orange background behind it. **Re
 - **The mark:** five rounded blocks reading as a "P": three graphite squares down the left (#23262B), a grey block (#5E6164) and an orange block (#E27838) to their right. `LogoMark` in `components/ui/logo.tsx`, drawn straight on the chrome, 40 px tall, beside "Pilotbin" and the company (the header and the sign-in screens).
 - **Tokens:** `brand-mark`, `brand-mark-soft`, `brand-mark-accent`; in the dark theme the graphite and grey blocks turn light (#E8EAED, #9AA1AC) and the orange brightens (#F5843D), so the mark stays visible. Each passes 3:1 on the chrome in both themes (`theme-contrast.test.ts`). `brand-tile` and `brand-tile-fg` are gone.
 - **Favicon** (`app/icon.svg`): the same mark on a transparent background, with light blocks when the browser is in dark mode.
+- **Shapes amended by D-165** (2026-11-06): the grey and orange blocks each have one large curved corner.
 
 ### D-157 — Catalog in the Graphite & tangerine style (owner, 2026-11-03)
 The owner approved the Catalog mock-ups (phone and desktop, the Design canvas). Amends D-073/D-074's list layout and D-109's row actions; keeps D-150's "Stock count request" name.
@@ -2661,6 +2662,13 @@ The two TTL policies, `rateLimits.expiresAt` (D-066) and `siteContactMessages.de
 - **What the CLI does** (firebase-tools 15.34.0, `lib/firestore/api.js`, read 2026-11-06): `validateField` accepts an optional boolean `ttl` on a field override. On deploy, an override that differs from the project is patched with `indexConfig` and, when `ttl` is true, `ttlConfig: {}` (no update mask, so the TTL is turned on); one with no `ttl` is patched with `updateMask=indexConfig` and never changes the TTL; `ttl: false` turns it off. Field overrides in the project but not in the file, including any field with a TTL policy (the listing includes `ttlConfig:*`), are offered for deletion (default No; skipped when non-interactive without `--force`; deleted with `--force`), and a deletion clears the TTL. So before this change, a `--force` indexes deploy, or a Yes at that prompt, would have removed `siteContactMessages.deleteAt`'s policy.
 - **The checks:** a test pins both TTL overrides (and the `rateLimits` exemptions). RELEASE_RUNBOOK §7.0 step 4 turns both on in each project and proves them with `gcloud firestore indexes fields describe … ` (`ttlConfig.state: ACTIVE`), again after every `firestore:indexes` deploy; never `--force` on an indexes deploy.
 
+### D-165 — The logo's curved blocks (owner, 2026-11-06)
+The owner chose a new version of D-156's mark (option A, "curved bowl"). **Amends D-156's shapes; its tokens, theme handling and favicon approach stay.**
+- **The mark:** the same five blocks on the same grid (three graphite squares down the left, the grey block top right, the orange block middle right, nothing bottom right); the grey block's top-right corner and the orange block's bottom-right corner are large curves (radius 11 of the 36 × 48 grid, 458 of the 1500 × 2000 viewBox), so together they read as the bowl of a "P". The other corners keep radius 3 (125).
+- **Colours** (sampled from the owner's PNG, transparent background): graphite #23262B, grey #5E6164, orange #E27937. The orange stays D-156's #E27838 everywhere (the site's #E27837 aligned to it): #E27937 is 2.99:1 on the white chrome, just under D-156's 3:1, and the two differ by one step of green. The site favicon's light blocks move to the sampled #23262B and #5E6164 (they were #232629 and #5F6265). The dark-theme colours are unchanged.
+- **Source:** `docs/design/pilotbin-logo.svg` (fixed colours; `pilotbin-logo.png` is rendered from it). The site's inline logos and `favicon.svg`, the app's `LogoMark` and `app/icon.svg` draw the same paths. `og-image.png` was re-rendered. The app's change is its own commit touching only `apps/web`, so it can ship to prod on its own (a release branch from the web prod runs), while main's web needs import functions prod doesn't have yet.
+- **No new raster icons:** neither app has an `.ico`, an apple-touch icon or a web manifest; none were added (SVG favicons only, as before).
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2710,6 +2718,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-06 — D-165 added; D-156's shapes amended:** the logo's grey and orange blocks get one large curved corner each.
 - **2026-11-06 — D-164 added:** both TTL policies (`rateLimits.expiresAt`, `siteContactMessages.deleteAt`) are declared in `firestore.indexes.json`; RELEASE_RUNBOOK §7.0 step 4 corrected, with a TTL check after every indexes deploy.
 - **2026-11-05 — D-163 added:** journey 18 waits for the read-only state, then polls the Archive item menu item's `aria-disabled`, instead of reading it once (a CI timing failure on `d8f00b9`).
 - **2026-11-05 — D-162 added:** the site-forms cloud check reads rate-limit counters by document ID (no query on an index-exempt field), prints a fix for a refused valid token, and RELEASE_RUNBOOK §7.0 step 5 grants the token-verifier role.

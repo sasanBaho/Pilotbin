@@ -289,6 +289,35 @@ describe('owner’s changes (2026-11-06)', () => {
   });
 });
 
+describe('the logo (owner, 2026-11-06)', () => {
+  const shapes = (svg: Element) =>
+    [...svg.querySelectorAll('rect, path')].map((shape) => shape.tagName.toLowerCase());
+  const curves = (svg: Element) =>
+    [...svg.querySelectorAll('path')].map((path) => path.getAttribute('d'));
+  const favicon = new DOMParser().parseFromString(
+    read('../public/favicon.svg'),
+    'image/svg+xml',
+  ).documentElement;
+
+  it('every logo on the page, and the favicon, is the same five-block mark', () => {
+    const logos = [...document.querySelectorAll('svg.logo')];
+    expect(logos).toHaveLength(3);
+    for (const svg of [...logos, favicon]) {
+      // Three squares down the left; the grey and the orange block, each with one large curve.
+      expect(shapes(svg)).toEqual(['rect', 'rect', 'rect', 'path', 'path']);
+      expect(curves(svg)).toEqual(curves(favicon));
+    }
+    expect(curves(favicon).every((d) => d?.includes('A458 458'))).toBe(true);
+  });
+
+  it('follows the theme: the dark and grey blocks take the text colour, the orange stays', () => {
+    for (const svg of document.querySelectorAll('svg.logo')) {
+      const fills = [...svg.querySelectorAll('rect, path')].map((s) => s.getAttribute('fill'));
+      expect(fills).toEqual([...Array<string>(4).fill('currentColor'), '#E27838']);
+    }
+  });
+});
+
 describe('the status message and the button (owner, 2026-11-04)', () => {
   const visibleForm = (selector: string) => {
     const form = document.querySelector<HTMLFormElement>(`.view:not([hidden]) ${selector}`);
