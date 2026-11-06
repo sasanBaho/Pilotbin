@@ -10,7 +10,7 @@ import {
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { inlineProblems } from '../../../scripts/lib/site-build.mjs';
-import { fillPage, LAUNCH, ULTRA_MEMBERS } from '../site.config.mjs';
+import { fillPage, ULTRA_MEMBERS } from '../site.config.mjs';
 
 vi.stubGlobal('__SITE_CONFIG__', {
   mode: 'emulator',
@@ -135,7 +135,7 @@ describe('the page', () => {
       (t) =>
         /\bSMS\b|export|notification/i.test(t) &&
         !t.endsWith('?') &&
-        !/coming soon|planned|before launch/i.test(t),
+        !/on the roadmap|planned|before launch/i.test(t),
     );
     expect(unqualified).toEqual([]);
   });
@@ -172,9 +172,7 @@ describe('owner’s changes (2026-11-04)', () => {
     { limits?: { maxItems: number; maxMembers: number } }
   >;
 
-  it('the launch date and Ultra’s member limit are one constant each', () => {
-    expect(SOURCE).not.toContain(LAUNCH);
-    expect(SOURCE.match(/\{\{launch\}\}/g)?.length).toBe(12);
+  it('Ultra’s member limit is one constant', () => {
     expect(HTML).not.toContain('{{');
     expect(() => fillPage('{{nope}}')).toThrow(/unknown value/);
     // Home, Pricing and Compare plans say the same.
@@ -227,6 +225,67 @@ describe('owner’s changes (2026-11-04)', () => {
       const labels = [...row.querySelectorAll('td')].map((td) => td.getAttribute('data-label'));
       expect(labels).toEqual([null, 'Spreadsheet', 'Pilotbin']);
     }
+  });
+});
+
+describe('owner’s changes (2026-11-06)', () => {
+  it('says nothing is coming soon, and gives no launch date', () => {
+    expect(HTML).not.toMatch(/coming soon|public launch|opens to the public|January 2027/i);
+  });
+
+  it('the hero says what the product is, above the badge, and keeps its headline', () => {
+    const copy = document.querySelector('[data-view="home"] .hero-copy') as Element;
+    expect([...copy.children].map((el) => el.className || el.tagName)).toEqual([
+      'hero-what',
+      'tag',
+      'H1',
+      'lede',
+    ]);
+    expect(text(copy.querySelector('.hero-what') as Element)).toBe(
+      'Inventory management software for small and medium shops.',
+    );
+    expect(text(copy.querySelector('h1') as Element)).toBe(
+      "Know what's on the shelf before the job starts.",
+    );
+  });
+
+  it('every home plan card ends with Get early access, to the waitlist', () => {
+    const cards = [...document.querySelectorAll('[data-view="home"] .plan')];
+    expect(cards.map((card) => text(card.querySelector('h3') as Element))).toEqual([
+      'Starter',
+      'Ultra',
+      'Premium',
+    ]);
+    for (const card of cards) {
+      const last = card.lastElementChild as HTMLAnchorElement;
+      expect(text(last)).toBe('Get early access');
+      expect(last.getAttribute('href')).toBe('#waitlist');
+      expect(last.classList.contains('btn')).toBe(true);
+    }
+    expect(document.querySelector('[data-view="waitlist"]')).not.toBeNull();
+  });
+
+  it('Home is the first menu item, and is current on the home view only', () => {
+    const links = [...document.querySelectorAll('#site-nav a')];
+    expect(links.map(text)).toEqual([
+      'Home',
+      'Features',
+      "Who it's for",
+      'Pricing',
+      'FAQ',
+      'Contact',
+      'Get early access',
+    ]);
+    expect(links[0]?.getAttribute('href')).toBe('/');
+    const current = () =>
+      [...document.querySelectorAll('#site-nav a[aria-current="page"]')].map(text);
+    location.hash = '';
+    route();
+    expect(current()).toEqual(['Home']);
+    location.hash = '#pricing';
+    route();
+    expect(current()).toEqual(['Pricing']);
+    location.hash = '';
   });
 });
 

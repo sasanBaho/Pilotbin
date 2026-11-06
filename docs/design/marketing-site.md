@@ -15,8 +15,8 @@ D-160**. Separate from the app and the import work.
 - **Two functions** for the forms: `joinWaitlist` and `sendContactMessage`.
 - **An operator script** to export and delete entries.
 - **A consent line** under both forms.
-- **Wording:** anything not built says "early access" or "coming soon", and the prices say
-  "planned pricing" (§6).
+- **Wording:** anything not built says "early access", "on the roadmap", "(planned)" or "before
+  launch", never "coming soon" or a date; prices are "confirmed before launch" (§6, §10 item 10).
 - **Search and sharing tags,** a sitemap and `robots.txt`.
 - **A release runbook section** with a preview-channel check before the live deploy, and a cloud
   check for the forms.
@@ -47,7 +47,8 @@ D-160**. Separate from the app and the import work.
   - no inline script;
   - every form field has a label;
   - the consent line sits under both forms;
-  - no "SMS", "export" or "notification" claim appears without "coming soon" (§6);
+  - no "SMS", "export" or "notification" claim appears without "on the roadmap", "planned" or
+    "before launch" (§6);
   - no request goes to `fonts.googleapis.com` or `fonts.gstatic.com`.
 
   axe runs on every view at 390 and 1280 px, light and dark (a short E2E journey against the
@@ -357,4 +358,19 @@ For the owner to accept or change:
    - **One constant each** (`apps/site/site.config.mjs`): the launch date, and Ultra's member
      limit (the same on the home and pricing plans and in Compare plans; the owner confirms 5 or
      9).
-
+10. **The owner's changes (2026-11-06):** no "coming soon" and no launch date anywhere.
+    - **Not built yet** (§6's table) now says "on the roadmap" where it said "coming soon";
+      Excel export says "arrives before launch". "(planned)", "(early access)", the founding
+      offer, the consent text (versioned, stored by the server) and the privacy and terms
+      templates are unchanged.
+    - **Prices:** "Prices in USD, per company. Pricing is confirmed before launch. Taxes may
+      apply." replaces the "Planned pricing" label; the FAQ answer no longer starts with it.
+    - **The launch date** is gone from the page and from `site.config.mjs`: the CTA bands' tag
+      says "Waitlist" and their line "Join the waitlist and get early access."
+    - **The hero** opens with one line, above the badge: "Inventory management software for small
+      and medium shops." ("built-in analytics" was left out: per-item usage and unit costs exist,
+      the cost and usage charts don't.)
+    - **The home plan cards** end with "Get early access" to `#waitlist` (the waitlist view, as the
+      header button), styled as the pricing page's buttons.
+    - **The menu** starts with Home (`/`); the home view's `data-nav` is `/`, so Home is the current
+      item there.
