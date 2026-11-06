@@ -159,7 +159,7 @@ export async function sendContactMessage(
           page: input.page,
           status: 'new',
           createdAt: now,
-          // Removed by the TTL policy on deleteAt (owner step), 12 months on.
+          // Removed by the TTL policy on deleteAt (firestore.indexes.json, D-164), 12 months on.
           deleteAt: Timestamp.fromMillis(now.toMillis() + SITE_CONTACT_RETENTION_MS),
         }),
       );

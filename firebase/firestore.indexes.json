@@ -999,6 +999,13 @@
     {
       "collectionGroup": "rateLimits",
       "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "siteContactMessages",
+      "fieldPath": "deleteAt",
+      "ttl": true,
       "indexes": []
     },
     {

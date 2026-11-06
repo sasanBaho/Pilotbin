@@ -357,7 +357,7 @@ Mutation checks:
 
 **Pre-launch checklist** (each item verified, not assumed):
 - [ ] Real per-uid/per-company rate limits live in the callable wrapper — the Phase 1 stub is gone (D-037, D-066). Limit values reviewed against real traffic.
-- [ ] Firestore TTL policy on `rateLimits.expiresAt` is **Serving** in every cloud project (D-066, runbook §8 step 3); it is not set by the deploy.
+- [ ] Firestore TTL policies on `rateLimits.expiresAt` and `siteContactMessages.deleteAt` are **ACTIVE** in every cloud project (D-066, D-164; RELEASE_RUNBOOK §7.0 step 4). `firestore.indexes.json` declares both, so a `firestore:indexes` deploy turns them on; check them after every indexes deploy.
 - [ ] The member and invite composite indexes (`members (status, role)`, `invites (email, status)`, `invites (status, expiresAt)`) are built in every cloud project, and parallel demotions were checked there (D-067, runbook §9).
 - [ ] The UI handles `RECENT_SIGN_IN_REQUIRED` by re-authenticating and force-refreshing the ID token before retrying (D-067 amendment e).
 - [ ] A dedicated support address (not a personal inbox) is set as `NEXT_PUBLIC_SUPPORT_EMAIL` in every cloud build, so the trial banner and blocked screen show "Contact us to extend" (D-068). Verify the line appears on a blocked company.

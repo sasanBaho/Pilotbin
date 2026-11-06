@@ -13,7 +13,7 @@ How the web app goes to its two Firebase Hosting sites (D-141, D-147, D-149). Ru
 - **Always the project ID:** every command below says `--project pilotbin-dev` or `--project pilotbin-prod`, never the `.firebaserc` aliases `dev` or `prod` (there is no `staging` alias: staging is `pilotbin-dev`).
 - **One build at a time:** `apps/web/out` holds one build. A staging build cannot go to production, or the reverse: the predeploy check refuses it, naming each value that is the other project's (web app ID, API key, App Check site key, auth domain, bucket, appEnv, appUrl, support email), and `--live` refuses to compare a build with the other project's site.
 - **The proof line:** each step ends with the line it must print. If it prints anything else, stop: do not go on to the next step.
-- Functions, rules and indexes have their own steps per slice (CLOUD_DEV_RUNBOOK); this runbook is the web app, plus the public-callable check (§4) after any functions deploy.
+- Functions, rules and indexes have their own steps per slice (CLOUD_DEV_RUNBOOK); this runbook is the web app, plus the public-callable check (§4) after any functions deploy and the TTL check (§7.0 step 4) after any `firestore:indexes` deploy.
 
 ---
 
@@ -288,7 +288,18 @@ The site (`apps/site`, docs/design/marketing-site.md) has its own Hosting config
    **Proof:** `node apps/site/scripts/build.mjs --project pilotbin-dev --print-entry` (no `--app` once the entry exists; no commit or push needed) shows `same` on all six rows and exits 0; App Check → Apps shows `Pilotbin site` with reCAPTCHA Enterprise. The forms' end-to-end proof is §7.3's cloud check.
 2. **The salt:** `pnpm exec firebase functions:secrets:set SITE_IP_SALT --project pilotbin-dev` (then `pilotbin-prod`): 32 or more random characters, e.g. `openssl rand -base64 48`. Never the emulator value.
 3. **The limits and the switch:** first the dry run, `node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits` (then `--project pilotbin-prod`), with no `--apply`. It prints one line, `would set platformConfig/global.rateLimits: <the project's map now> → <the fixture's map>`: `--set` replaces the whole map, not only the two site keys. Compare the two sides key by key. **Stop if a key present on both sides has a different value** (a limit changed by hand; applying would reset it), **or a key appears only on the left** (applying would delete it): tell me first. Keys only on the right, such as the two site keys, are what it adds. Otherwise, `node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits --apply` (then `--project pilotbin-prod`, after its own dry run) writes `siteFormsPerHourPerIp: 5` and `siteFormsPerDayGlobal: 500`. Then set `featureFlags.siteForms` to `true` on `platformConfig/global` in the console. Off (or missing), both forms answer "We couldn't send that" and store nothing.
-4. **TTL:** in the console (Firestore → Time-to-live), a policy on collection group `siteContactMessages`, field `deleteAt`. (`rateLimits.expiresAt` has one already.)
+4. **TTL:** two policies, both declared in `firebase/firestore.indexes.json` with `"ttl": true` (D-164): `rateLimits.expiresAt` (the rate-limit counters, a day after their window) and `siteContactMessages.deleteAt` (contact messages, 12 months on). A project has a policy only once it is turned on, by hand or by a `firestore:indexes` deploy (which turns on any declared policy that is off). To turn them on by hand (harmless if one is already on):
+   ```bash
+   gcloud firestore fields ttls update expiresAt --collection-group=rateLimits --enable-ttl --project=pilotbin-dev
+   gcloud firestore fields ttls update deleteAt --collection-group=siteContactMessages --enable-ttl --project=pilotbin-dev
+   ```
+   (then the same with `--project=pilotbin-prod`). **Proof:**
+   ```bash
+   gcloud firestore indexes fields describe expiresAt --collection-group=rateLimits --project=pilotbin-dev
+   gcloud firestore indexes fields describe deleteAt --collection-group=siteContactMessages --project=pilotbin-dev
+   ```
+   each shows `ttlConfig` with `state: ACTIVE` (`CREATING` first, for up to a day). Same for prod.
+   - **After any `firestore:indexes` deploy, in either project:** run both `describe` commands again; both must still say `ACTIVE`. If the deploy asks "Would you like to delete these field overrides?", answer **No** and tell me what it lists, and never deploy indexes with `--force`: deleting a field override that has a TTL policy removes the policy.
 5. **The functions:** `pnpm exec firebase deploy --only functions:joinWaitlist,functions:sendContactMessage --project pilotbin-dev` (then `pilotbin-prod`), and §4.
    - **Then the token-verifier role** (once per project). Consuming a limited-use token calls the App Check API as the functions' runtime service account, which needs `roles/firebaseappcheck.tokenVerifier`; without it every send with a valid token is refused as `UNAUTHENTICATED` (401), and the cloud check prints a `fix:` line saying so. Find the account the two functions run as (the default is `<project number>-compute@developer.gserviceaccount.com`: `585833052930` for dev, `517494891946` for prod), then grant the role on the project:
      ```bash

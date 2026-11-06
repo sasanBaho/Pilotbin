@@ -294,7 +294,7 @@ Run in this order, from the repo root. **Order matters:** the new functions *req
    - **Rules:** add `rateLimits/*` (deny all client access).
    - **Indexes:** single-field index exemptions for the five `rateLimits` fields.
    - If the CLI asks whether to delete indexes that are not in `firestore.indexes.json`, answer **No** and tell me which ones it lists.
-3. **Turn on the TTL policy** (deletes old counters; nothing in code or the deploy does this). Use either the console or gcloud:
+3. **Turn on the TTL policy** (deletes old counters). At the time nothing in code or the deploy did this; since D-164 `firestore.indexes.json` declares it (`"ttl": true`), so a `firestore:indexes` deploy turns it on if it is off. Check it after every indexes deploy (RELEASE_RUNBOOK §7.0 step 4). Use either the console or gcloud:
    - **Console:** Firestore → **Time-to-live** → **Create policy**. Collection group: `rateLimits`. Timestamp field: `expiresAt`. Save.
    - **gcloud:**
      ```bash
