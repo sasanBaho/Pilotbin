@@ -76,13 +76,16 @@ export const COMMIT_CHECK_ROWS: readonly (readonly string[])[] = [
 
 /**
  * The add check's file (D-166, the owner's staging import): two new items in different units
- * (`box`, whole; `litre`, two decimals), an update of CC-BASE (3 + 5 = 8), and a row in a unit the
+ * (`box`, whole; `kg`, three decimals), an update of CC-BASE (3 + 5 = 8), and a row in a unit the
  * company doesn't have (a Problem, never imported). New items start at the file's quantity.
+ * The check's company takes the project's `defaultUnits`, so these files use only units that both
+ * the current list and the one before D-070 have (`box`, `kg`; that one had `L`, not `litre`), and
+ * `pcs`, which neither has.
  */
 export const ADD_CHECK_ROWS: readonly (readonly string[])[] = [
   ['Name', 'SKU', 'Qty', 'Unit'],
   ['Cloud gloves', 'CC-ADD-1', '40', 'box'],
-  ['Cloud primer', 'CC-ADD-2', '6.5', 'litre'],
+  ['Cloud primer', 'CC-ADD-2', '6.5', 'kg'],
   ['Cloud base', 'CC-BASE', '5', 'box'],
   ['Cloud rags', 'CC-ADD-3', '3', 'pcs'],
 ];
@@ -91,7 +94,7 @@ export const ADD_CHECK_ROWS: readonly (readonly string[])[] = [
 export const IGNORE_CHECK_ROWS: readonly (readonly string[])[] = [
   ['Name', 'SKU', 'Qty', 'Unit'],
   ['Cloud tape', 'CC-IGN-1', '40', 'box'],
-  ['Cloud solvent', 'CC-IGN-2', '6.5', 'litre'],
+  ['Cloud solvent', 'CC-IGN-2', '6.5', 'kg'],
 ];
 
 export function checkWorkbook(

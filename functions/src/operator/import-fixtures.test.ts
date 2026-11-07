@@ -57,7 +57,16 @@ describe('the add and ignore check files, previewed', () => {
   const seed = JSON.parse(
     readFileSync(new URL('../../../scripts/seed/config.json', import.meta.url), 'utf8'),
   ) as { 'platformConfig/global': { defaultUnits: Unit[] } };
-  const units = seed['platformConfig/global'].defaultUnits;
+  // The check's company takes the project's list: the seed's, or, on a project seeded before
+  // D-070 and not reset since, the old long list. Its units that matter here: `L`, not `litre`.
+  const current = seed['platformConfig/global'].defaultUnits;
+  const beforeD070: Unit[] = [
+    { label: 'each', precision: 0 },
+    { label: 'piece', precision: 0 },
+    { label: 'box', precision: 0 },
+    { label: 'L', precision: 2 },
+    { label: 'kg', precision: 3 },
+  ];
   const at = Timestamp.fromMillis(0);
   // CC-BASE, as the add check makes it before its import.
   const base = {
@@ -87,6 +96,7 @@ describe('the add and ignore check files, previewed', () => {
   async function previewOf(
     rows: readonly (readonly string[])[],
     quantityMode: ImportOptions['quantityMode'],
+    units: Unit[],
   ) {
     const sheet = await readImportSheet(checkWorkbook(rows), {
       kind: 'xlsx',
@@ -122,21 +132,29 @@ describe('the add and ignore check files, previewed', () => {
     });
   }
 
-  it('add: two New rows starting at the file quantity, CC-BASE + 5, the pcs row a Problem', async () => {
-    const { rows, summary } = await previewOf(ADD_CHECK_ROWS, 'add');
-    expect(summary).toMatchObject({ new: 2, updated: 1, problem: 1 });
-    expect(
-      rows.map((row) => [row.rowNo, row.outcome, row.write?.unit, row.write?.quantity]),
-    ).toEqual([
-      [2, 'new', 'box', { mode: 'set', to: 40 }],
-      [3, 'new', 'litre', { mode: 'set', to: 6.5 }],
-      [4, 'updated', undefined, { mode: 'add', add: 5 }],
-      [5, 'problem', undefined, undefined],
-    ]);
-  });
+  const lists = [
+    ['the current default units', current],
+    ['the default units before D-070', beforeD070],
+  ] as const;
 
-  it('ignore: two New rows starting at 0', async () => {
-    const { rows, summary } = await previewOf(IGNORE_CHECK_ROWS, 'ignore');
+  it.each(lists)(
+    'add, with %s: two New rows starting at the file quantity, CC-BASE + 5, the pcs row a Problem',
+    async (_, units) => {
+      const { rows, summary } = await previewOf(ADD_CHECK_ROWS, 'add', units);
+      expect(summary).toMatchObject({ new: 2, updated: 1, problem: 1 });
+      expect(
+        rows.map((row) => [row.rowNo, row.outcome, row.write?.unit, row.write?.quantity]),
+      ).toEqual([
+        [2, 'new', 'box', { mode: 'set', to: 40 }],
+        [3, 'new', 'kg', { mode: 'set', to: 6.5 }],
+        [4, 'updated', undefined, { mode: 'add', add: 5 }],
+        [5, 'problem', undefined, undefined],
+      ]);
+    },
+  );
+
+  it.each(lists)('ignore, with %s: two New rows starting at 0', async (_, units) => {
+    const { rows, summary } = await previewOf(IGNORE_CHECK_ROWS, 'ignore', units);
     expect(summary).toMatchObject({ new: 2, updated: 0, problem: 0 });
     expect(rows.map((row) => [row.outcome, row.write?.quantity])).toEqual([
       ['new', { mode: 'set', to: 0 }],

@@ -18,7 +18,7 @@
 // - a manager previews and commits a small file (D-153): a new item, an update, and a row whose
 //   item changed after the preview (Changed meanwhile, not overwritten); the items, their import
 //   movements and audit entries, the import.completed event, and the lock freed;
-// - the owner's staging case (D-166): a file of new items in two units (`box`, `litre`) committed
+// - the owner's staging case (D-166): a file of new items in two units (`box`, `kg`) committed
 //   under "add" (with an update, 3 + 5, and a row in an unknown unit that is never imported) and
 //   under "ignore": each new item starts at the file's quantity under add and at 0 under ignore,
 //   with its import movement, and the lock is freed.
@@ -91,7 +91,7 @@ export const CHECKS = {
   commit:
     'a manager commits a previewed file through Cloud Tasks: a new item, an update, a row changed meanwhile left alone; movements, audit, one event, the lock freed; the result on the import, and its final report downloads',
   commitAdd:
-    'add: new items in two units start at the file quantity (40 box, 6.5 litre), an update adds (3 + 5), the unknown unit is not imported; movements, the lock freed',
+    'add: new items in two units start at the file quantity (40 box, 6.5 kg), an update adds (3 + 5), the unknown unit is not imported; movements, the lock freed',
   commitIgnore:
     'ignore: new items in two units start at 0, with their import movements; the lock freed',
 } as const;
@@ -714,7 +714,7 @@ async function main(): Promise<void> {
       if (gloves?.get('quantity') !== 40 || gloves.get('unit') !== 'box') {
         return fixedDetail('row-not-applied');
       }
-      if (primer?.get('quantity') !== 6.5 || primer.get('unit') !== 'litre') {
+      if (primer?.get('quantity') !== 6.5 || primer.get('unit') !== 'kg') {
         return fixedDetail('row-not-applied');
       }
       if ((await jobCompanyCollection(cid(), 'items').doc(base).get()).get('quantity') !== 8) {
@@ -744,7 +744,7 @@ async function main(): Promise<void> {
       if (tape?.get('quantity') !== 0 || tape.get('unit') !== 'box') {
         return fixedDetail('row-not-applied');
       }
-      if (solvent?.get('quantity') !== 0 || solvent.get('unit') !== 'litre') {
+      if (solvent?.get('quantity') !== 0 || solvent.get('unit') !== 'kg') {
         return fixedDetail('row-not-applied');
       }
       if ((await movedRows(done.jobId, [2, 3])) !== 'true,true') {
