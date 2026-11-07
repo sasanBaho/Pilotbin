@@ -1,4 +1,4 @@
-# Release runbook — the web app on staging and production
+# Release runbook — staging and production
 
 How the web app goes to its two Firebase Hosting sites (D-141, D-147, D-149). Run by the owner, from this repo, with your own Firebase and gcloud logins; nothing here needs a key file, and no API key is ever typed, pasted or printed.
 
@@ -13,7 +13,7 @@ How the web app goes to its two Firebase Hosting sites (D-141, D-147, D-149). Ru
 - **Always the project ID:** every command below says `--project pilotbin-dev` or `--project pilotbin-prod`, never the `.firebaserc` aliases `dev` or `prod` (there is no `staging` alias: staging is `pilotbin-dev`).
 - **One build at a time:** `apps/web/out` holds one build. A staging build cannot go to production, or the reverse: the predeploy check refuses it, naming each value that is the other project's (web app ID, API key, App Check site key, auth domain, bucket, appEnv, appUrl, support email), and `--live` refuses to compare a build with the other project's site.
 - **The proof line:** each step ends with the line it must print. If it prints anything else, stop: do not go on to the next step.
-- Functions, rules and indexes have their own steps per slice (CLOUD_DEV_RUNBOOK); this runbook is the web app, plus the public-callable check (§4) after any functions deploy and the TTL check (§7.0 step 4) after any `firestore:indexes` deploy.
+- Functions, rules and indexes go to `pilotbin-dev` by each slice's steps (CLOUD_DEV_RUNBOOK) and to `pilotbin-prod` by §8 (D-167); this runbook is also the web app, the public-callable check (§4) after any functions deploy and the TTL check (§7.0 step 4) after any `firestore:indexes` deploy.
 
 ---
 
@@ -229,14 +229,7 @@ for s in $(gcloud run services list --project pilotbin-prod --region northameric
 done
 ```
 
-**Proof, `pilotbin-prod`, until imports are released there:** exactly these two lines, in any order, and nothing else (`importchunk` doesn't exist in prod yet):
-
-```
-PRIVATE: integritycheck
-PRIVATE: sweeptrials
-```
-
-**Proof, `pilotbin-dev`, and `pilotbin-prod` once imports are released:** exactly these three:
+**Proof, in both projects** (`pilotbin-prod` since the 07caeb3 release, D-167): exactly these three lines, in any order, and nothing else:
 
 ```
 PRIVATE: importchunk
@@ -244,11 +237,11 @@ PRIVATE: integritycheck
 PRIVATE: sweeptrials
 ```
 
-(`importchunk` since D-153: the import commit's Cloud Tasks function, which only its queue invokes.)
+(`importchunk` since D-153: the import commit's Cloud Tasks function, which only its queue invokes.) `PRIVATE: importchunk` only says `allUsers` can't call it; it doesn't say the queue can. That is §8.6's invoker check.
 
 `joinwaitlist` and `sendcontactmessage` (the marketing site's forms) are public like every callable, and are the only ones a visitor calls without signing in.
 
-Any other `PRIVATE:` service is a callable the app cannot reach (its calls fail as `unauthenticated` or `internal`): redeploy that function (`pnpm exec firebase deploy --only functions:<name> --project pilotbin-prod`) and run the loop again. If `integritycheck` or `sweeptrials` is missing from the output, or `importchunk` is missing where it exists (dev, or prod once imports are released), it has been made public: stop and tell me before anything else.
+Any other `PRIVATE:` service is a callable the app cannot reach (its calls fail as `unauthenticated` or `internal`): redeploy that function (`pnpm exec firebase deploy --only functions:<name> --project pilotbin-prod`) and run the loop again. If `integritycheck` or `sweeptrials` is missing from the output, or `importchunk` is missing, it has been made public: stop and tell me before anything else.
 
 ---
 
@@ -301,6 +294,7 @@ The site (`apps/site`, docs/design/marketing-site.md) has its own Hosting config
    each shows `ttlConfig` with `state: ACTIVE` (`CREATING` first, for up to a day). Same for prod.
    - **After any `firestore:indexes` deploy, in either project:** run both `describe` commands again; both must still say `ACTIVE`. If the deploy asks "Would you like to delete these field overrides?", answer **No** and tell me what it lists, and never deploy indexes with `--force`: deleting a field override that has a TTL policy removes the policy.
 5. **The functions:** `pnpm exec firebase deploy --only functions:joinWaitlist,functions:sendContactMessage --project pilotbin-dev` (then `pilotbin-prod`), and §4.
+   - **`SITE_IP_SALT` first (step 2), also for a full deploy:** both form functions bind the secret, and a full `--only functions` deploy (§8.5) deploys them too. Without the secret the deploy stops to ask for its value: answer nothing, stop it (Ctrl-C), and set the secret with step 2's command first. Check: `gcloud secrets versions list SITE_IP_SALT --project <id>` lists a version.
    - **Then the token-verifier role** (once per project). Consuming a limited-use token calls the App Check API as the functions' runtime service account, which needs `roles/firebaseappcheck.tokenVerifier`; without it every send with a valid token is refused as `UNAUTHENTICATED` (401), and the cloud check prints a `fix:` line saying so. Find the account the two functions run as (the default is `<project number>-compute@developer.gserviceaccount.com`: `585833052930` for dev, `517494891946` for prod), then grant the role on the project:
      ```bash
      gcloud run services describe joinwaitlist --project pilotbin-dev --region northamerica-northeast2 --format='value(spec.template.spec.serviceAccountName)'
@@ -423,3 +417,232 @@ pnpm site-forms --project pilotbin-prod --delete <email> [--apply]
 
 The CSV is created only at the path given (never over an existing file), readable only by you, with every cell neutralised against formulas; the script prints counts, never a row. `--delete` removes that address's waitlist entry and every contact message from it, in one transaction, after you type `delete`.
 
+---
+
+## 8. Functions, rules, indexes and the import infrastructure in production (`pilotbin-prod`)
+
+How the server side goes to production (D-167). Written from the first such release, `07caeb3` on 2026-11-07, which brought imports to production. Run by the owner. Every command names `--project pilotbin-prod`, never an alias.
+
+- **Staging first:** the same commit is already on `pilotbin-dev` through the slices' CLOUD_DEV_RUNBOOK steps, and its cloud checks pass there (for imports, `cloud-check-imports`: twelve `PASS` lines, CLOUD_DEV_RUNBOOK §63.3). The cloud checks never run against production.
+- **The order:** the snapshot (§8.1), the prerequisites (§8.2), rules (§8.3), indexes (§8.4), functions (§8.5, §8.6), then the web app (§8.7). The web app always goes after the functions, never before (CLOUD_DEV_RUNBOOK §63.6).
+- **Deletion prompts:** answer **No** to any prompt to delete functions, indexes or field overrides, and tell me what it lists. Never use `--force` on an indexes deploy.
+- **Proof lines:** as in the rest of this runbook. If a step prints anything else, stop.
+
+Throughout, `SA` is the account the functions run as. §8.1d shows it; it is the default compute account unless that says otherwise:
+
+```bash
+SA=517494891946-compute@developer.gserviceaccount.com
+```
+
+### 8.0 The commit
+
+```bash
+git switch main && git pull --ff-only
+git status --short
+git rev-parse HEAD
+```
+
+**Proof:** nothing uncommitted, and `HEAD` is the commit staging passed.
+
+### 8.1 The snapshot (read-only; keep every output)
+
+Nothing here changes anything. The outputs are what production looked like before the release, and §8.9's rollback goes back to them.
+
+**a. Functions, compared with the commit:**
+
+```bash
+pnpm exec firebase functions:list --project pilotbin-prod
+diff <(gcloud run services list --project pilotbin-prod --region northamerica-northeast2 --format='value(metadata.name)' | sort) \
+     <(git show HEAD:functions/src/index.ts | sed -nE 's/^export \{ ([a-zA-Z]+) \}.*/\1/p' | tr A-Z a-z | sort)
+gcloud run services list --project pilotbin-prod --region northamerica-northeast2 --format='table(metadata.name,status.conditions[0].lastTransitionTime)'
+```
+
+**Proof:** the `diff` shows only `>` lines, for functions the commit adds. A `<` line is a function in production that the commit doesn't have: stop. The times show when production's functions were last deployed; note which commit that was, because it is the functions' rollback target.
+
+**b. Rules, compared with the commit:**
+
+```bash
+TOKEN=$(gcloud auth print-access-token); P=pilotbin-prod
+api() { curl -s -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: $P" "https://firebaserules.googleapis.com/v1/$1"; }
+src() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);process.stdout.write(j.source?j.source.files[0].content:j.rulesetName)})'; }
+api "$(api projects/$P/releases/cloud.firestore | src)" | src | diff - firebase/firestore.rules
+api "$(api projects/$P/releases/firebase.storage/pilotbin-prod.firebasestorage.app | src)" | src | diff - firebase/storage.rules && echo "storage rules = commit"
+```
+
+**Proof:** the diffs show only what the commit's slices change in the rules (`git diff <previous commit> HEAD -- firebase/*.rules`). Anything else means production's rules are older than you think: stop.
+
+**c. Indexes and TTL:**
+
+```bash
+gcloud firestore indexes composite list --project pilotbin-prod --format='value(state)' | sort | uniq -c
+gcloud firestore indexes fields list --project pilotbin-prod
+gcloud firestore fields ttls list --project pilotbin-prod
+```
+
+**Proof:** `53 READY` (the file's count: `jq '.indexes | length' firebase/firestore.indexes.json`). Note which TTL policies exist.
+
+**d. Cloud Tasks, IAM, secrets and the bucket lifecycle:**
+
+```bash
+gcloud services list --enabled --project pilotbin-prod --filter=name:cloudtasks --format='value(config.name)'
+gcloud tasks queues list --location northamerica-northeast2 --project pilotbin-prod
+gcloud run services describe createimportjob --project pilotbin-prod --region northamerica-northeast2 --format='value(spec.template.spec.serviceAccountName)'
+gcloud projects get-iam-policy pilotbin-prod --flatten=bindings --filter="bindings.members:serviceAccount:$SA" --format='value(bindings.role)'
+gcloud iam service-accounts get-iam-policy $SA --project pilotbin-prod --flatten=bindings --format='value(bindings.role)'
+gcloud run services get-iam-policy importchunk --project pilotbin-prod --region northamerica-northeast2 --flatten=bindings --format='value(bindings.role,bindings.members)'
+gcloud secrets list --project pilotbin-prod --format='value(name)'
+gcloud storage buckets describe gs://pilotbin-prod.firebasestorage.app --format="json(lifecycle_config)" | tee ~/pilotbin-prod-lifecycle-before.json
+```
+
+- **Service account:** the `describe` line prints the account the functions run as. If it prints nothing, it is the default `SA` above; if it prints another account, use that one as `SA` from here on.
+- **`importchunk`:** before the first import release the service doesn't exist, so that line errors. That is expected.
+- **Lifecycle:** `~/pilotbin-prod-lifecycle-before.json` is the lifecycle's rollback file. Keep it until the release is done.
+
+**e. Config (dry runs; they write nothing):**
+
+```bash
+node scripts/seed-config.mjs --project pilotbin-prod --set rateLimits
+node scripts/seed-config.mjs --project pilotbin-prod --set defaultUnits
+```
+
+- **`rateLimits`:** each prints `would set …: <the project's value now> → <the seed's>`. Apply it in §8.2 only under §7.0 step 3's rule: stop if a key on both sides has a different value, or a key is only on the left.
+- **`defaultUnits`:** only new companies use it. A difference here means production's new companies get another unit list than the seed's (as dev's did, §8.10). Changing it is the owner's decision. It never touches existing companies.
+
+### 8.2 The prerequisites
+
+Users can't see any of these. Do only what §8.1 showed missing.
+
+1. **The Cloud Tasks API:**
+   ```bash
+   gcloud services enable cloudtasks.googleapis.com --project pilotbin-prod
+   gcloud services list --enabled --project pilotbin-prod --filter=name:cloudtasks --format='value(config.name)'
+   ```
+   **Proof:** `cloudtasks.googleapis.com`.
+2. **The two IAM grants**, by name. Don't count on `roles/editor`:
+   ```bash
+   gcloud projects add-iam-policy-binding pilotbin-prod --member=serviceAccount:$SA --role=roles/cloudtasks.enqueuer --condition=None
+   gcloud iam service-accounts add-iam-policy-binding $SA --project pilotbin-prod --member=serviceAccount:$SA --role=roles/iam.serviceAccountUser
+   ```
+   - **Cloud Tasks Enqueuer:** `commitImport`, `resumeImport` and each task enqueue the next task.
+   - **Service Account User on itself:** Cloud Tasks calls `importChunk` with an OIDC token for this account.
+
+   **Proof:** §8.1d's two `get-iam-policy` commands list `roles/cloudtasks.enqueuer` and `roles/iam.serviceAccountUser`.
+3. **`importChunk`'s invoker** (`roles/run.invoker` for `SA` on `importchunk` only, never `allUsers`). Do this here if `importchunk` already exists. On the first import release it doesn't exist yet, so do it in §8.6, right after the deploy:
+   ```bash
+   gcloud run services add-iam-policy-binding importchunk --project pilotbin-prod --region northamerica-northeast2 --member=serviceAccount:$SA --role=roles/run.invoker
+   ```
+   **Proof:** §8.1d's `importchunk` line shows `roles/run.invoker` with `serviceAccount:<SA>` and nothing with `allUsers`. **No binding looks like this:** `get-iam-policy importchunk` prints `null` (or nothing). In the invokers loop below, the line is `WARNING: The following filter keys were not present in any resource : bindings.role`, then `importchunk: ` with an empty value. Either means **no binding: grant it**. Without it, Cloud Run refuses every task (403). Each commit retries, then pauses with nothing written. Resume works once it is granted.
+4. **`SITE_IP_SALT`** (a full functions deploy needs it, §7.0 step 5). Only if §8.1d didn't list it. Use a fresh value, never dev's:
+   ```bash
+   openssl rand -base64 48 | tr -d '\n' | pnpm exec firebase functions:secrets:set SITE_IP_SALT --project pilotbin-prod --data-file -
+   gcloud secrets versions list SITE_IP_SALT --project pilotbin-prod
+   ```
+   **Proof:** a version is listed. `TRIAL_CLAIM_HMAC_KEY` must already be in §8.1d's list.
+5. **`rateLimits`** (only under §8.1e's rule):
+   ```bash
+   node scripts/seed-config.mjs --project pilotbin-prod --set rateLimits --apply
+   node scripts/seed-config.mjs --project pilotbin-prod --set rateLimits
+   ```
+   **Proof:** the second dry run shows both sides equal. Leave `featureFlags.siteForms` as it is: it belongs to the marketing site's release (§7).
+6. **The bucket lifecycle:** `staging/` after 1 day and `importFiles/` after 30. Setting it **replaces every rule**. If §8.1d showed any rule other than these two, stop.
+   ```bash
+   printf '%s' '{"rule":[{"action":{"type":"Delete"},"condition":{"age":1,"matchesPrefix":["staging/"]}},{"action":{"type":"Delete"},"condition":{"age":30,"matchesPrefix":["importFiles/"]}}]}' > ~/pilotbin-prod-lifecycle.json
+   gcloud storage buckets update gs://pilotbin-prod.firebasestorage.app --lifecycle-file=$HOME/pilotbin-prod-lifecycle.json
+   gcloud storage buckets describe gs://pilotbin-prod.firebasestorage.app --format="json(lifecycle_config)"
+   ```
+   **Proof:** both rules are shown.
+
+### 8.3 Rules
+
+```bash
+pnpm exec firebase deploy --only firestore:rules,storage --project pilotbin-prod --dry-run
+pnpm exec firebase deploy --only firestore:rules,storage --project pilotbin-prod
+```
+
+If it asks to give Storage access to Firestore, answer **yes** and tell me. **Proof:** `released rules` twice, then §8.1b's two diffs print nothing.
+
+### 8.4 Indexes, then the TTL check
+
+```bash
+pnpm exec firebase deploy --only firestore:indexes --project pilotbin-prod
+gcloud firestore indexes composite list --project pilotbin-prod --format='value(state)' | sort | uniq -c
+gcloud firestore indexes fields describe expiresAt --collection-group=rateLimits --project=pilotbin-prod
+gcloud firestore indexes fields describe deleteAt --collection-group=siteContactMessages --project=pilotbin-prod
+```
+
+- **Prompts:** answer **No** to "delete these indexes / field overrides?". Never use `--force`: deleting a field override that has a TTL policy removes the policy (D-164).
+- **Proof:** `53 READY` (seen on 2026-11-07). Run the count again until nothing is `CREATING`. Both `describe` commands show `ttlConfig` with `state: ACTIVE` (or `CREATING`, for up to a day).
+
+### 8.5 Functions, all of them
+
+```bash
+pnpm exec firebase deploy --only functions --project pilotbin-prod
+```
+
+- **Deploy all of them, not a few:** the import functions read the job with a strict schema, so a mix of old and new ones refuses jobs (CLOUD_DEV_RUNBOOK §62.3).
+- **Prompts:** answer **No** to deleting functions. Stop if it asks to create an App Engine app or for a secret's value (§8.2 step 4 was missed).
+
+**Proof:** `✔  Deploy complete!`.
+
+### 8.6 After the functions deploy
+
+```bash
+pnpm exec firebase functions:list --project pilotbin-prod | grep -c northamerica-northeast2
+gcloud tasks queues list --location northamerica-northeast2 --project pilotbin-prod
+for s in commitimport resumeimport importchunk joinwaitlist sendcontactmessage; do
+  echo "$s: $(gcloud run services get-iam-policy $s --project pilotbin-prod --region northamerica-northeast2 \
+    --flatten=bindings --filter='bindings.role=roles/run.invoker' --format='value(bindings.members)')"
+done
+```
+
+- **The count:** **54** (the commit's, as §8.1a counts them). Seen on 2026-11-07: `54`.
+- **The queue:** one queue, `importChunk`, state `RUNNING`. Then:
+  ```bash
+  gcloud tasks queues describe importChunk --location northamerica-northeast2 --project pilotbin-prod
+  ```
+  **Proof**, as seen on 2026-11-07:
+  - `rateLimits`: `maxConcurrentDispatches: 10`, `maxDispatchesPerSecond: 5.0`, `maxBurstSize: 10`;
+  - `retryConfig`: `maxAttempts: 5`, `minBackoff: 10s`, `maxBackoff: 300s`, `maxDoublings: 5`;
+  - `state: RUNNING`.
+- **The invokers:**
+  - The four callables list `allUsers`.
+  - `importchunk` lists `serviceAccount:<SA>` and never `allUsers`.
+  - If `importchunk` lists nothing, grant it now (§8.2 step 3) and run the loop again. **No binding looks like this:** `get-iam-policy importchunk` prints `null` (or nothing). In the invokers loop below, the line is `WARNING: The following filter keys were not present in any resource : bindings.role`, then `importchunk: ` with an empty value. Either means **no binding: grant it**. That is what production's first deploy printed on 2026-11-07, until the grant.
+  - Run this check after **every** functions deploy, not only the first.
+- **The private services:** §4's loop, with `--project pilotbin-prod`. **Proof**, as seen on 2026-11-07: exactly `PRIVATE: importchunk`, `PRIVATE: integritycheck` and `PRIVATE: sweeptrials`, and nothing else. If `importchunk` is missing from that output, it is public: stop.
+
+### 8.7 The web app
+
+§2, from the same commit. §2.0 requires staging to have passed it. **Proof:** each step's line, then §2.7's phone check.
+
+### 8.8 The production smoke test (a small import)
+
+The cloud checks never run against production, so this one import is the proof that the queue, the invoker and the grants work there. **It writes permanent records:** items, stock movements and audit entries (`import.started`, `item.imported`, `import.completed`), which can never be deleted (AI guide rule 10). Do it only in a company you're happy to keep them in, with item names that say what they are.
+
+As a manager, on a phone:
+1. Items → Import → Import items. Choose a `.csv` of two rows with new SKUs, in units on the company's list (the item form's Unit field lists them).
+2. Run the preview. **Proof:** 2 New, 0 Problems.
+3. Import. **Proof:** the progress ends in the result within a minute, with 2 applied.
+4. Each item's History shows "set the starting stock of … by import". Activity shows "started an import" and "finished an import".
+
+If the import stops at "Imported 0 of N rows" and pauses, check §8.6's invoker and §8.2 step 2's grants, then press Resume. Afterwards you can archive the two items. Their movements and audit entries stay.
+
+### 8.9 Rolling back, step by step
+
+Roll back in reverse order: **the web app before the functions**, never the other way round.
+
+| Step | Rollback |
+|---|---|
+| §8.7 Web app | §3.2 (Release history → the previous release). |
+| §8.5 Functions | Let no import commit be running (Stop it in the app). Then `git switch --detach <§8.1a's previous commit>`, `pnpm exec firebase deploy --only functions --project pilotbin-prod`, `git switch main`. If the deploy offers to delete functions that commit doesn't have, the import ones may go (**Yes**); answer **No** for `joinWaitlist` and `sendContactMessage` if the marketing site's forms are live. Imports finished by the newer functions can't be opened by the older ones (`INTERNAL`) until this release is deployed again (CLOUD_DEV_RUNBOOK §63.7). Then §8.6's checks. |
+| §8.4 Indexes, TTL | Nothing to undo: the deploy only adds indexes and turns TTL on. One policy off: `gcloud firestore fields ttls update <field> --collection-group=<group> --disable-ttl --project=pilotbin-prod`. |
+| §8.3 Rules | `git switch --detach <previous commit>`, `pnpm exec firebase deploy --only firestore:rules,storage --project pilotbin-prod`, `git switch main`. |
+| §8.2 step 6 Lifecycle | `gcloud storage buckets update gs://pilotbin-prod.firebasestorage.app --lifecycle-file=<a file holding the rules from ~/pilotbin-prod-lifecycle-before.json>`. Take the `rule` list out of `lifecycle_config`, as `{"rule":[…]}`. |
+| §8.2 step 5 Config | Keys added are harmless. Restore a changed value by hand in the console, from §8.1e's left side. |
+| §8.2 steps 1–4 (API, IAM, invoker, secret) | Harmless; leave them. A binding comes off with `remove-iam-policy-binding` and the same arguments. The secret is destroyed (`functions:secrets:destroy`) only once no deployed function uses it. |
+
+### 8.10 What the 07caeb3 release taught us
+
+- **Dev's `defaultUnits` was stale.** `pilotbin-dev` still had the 52-unit list from before D-070 (with `L`, not `litre`). CLOUD_DEV_RUNBOOK §12 step 3 had changed the seed, but dev's config never got it. Every new dev company got the old list, which the first run of `cloud-check-imports`' add and ignore lines exposed (`not-previewed`). Config can drift from the seed without anything failing, so §8.1e dry-runs `defaultUnits` as well as `rateLimits` before every release.
+- **The check's unit names must exist in every project.** A check's company takes the project's `defaultUnits`, so its files may use only units that every project's list has (`cloud-check-imports` uses `box` and `kg`, and `pcs` as the unknown one), not just the seed's.
+- **Production's `importchunk` had no invoker binding until it was granted.** On dev, `importchunk` has `roles/run.invoker` for `585833052930-compute@developer.gserviceaccount.com`, and the binding survived full functions redeploys. In production, the first deploy created `importchunk` with **no** binding: `get-iam-policy` printed `null`, and the invokers loop printed the `filter keys were not present` warning with an empty value. Cloud Run would have refused every task. §4's loop can't see that, because it only looks for `allUsers`. Hence §8.2 step 3 and §8.6's invoker check, after every functions deploy.

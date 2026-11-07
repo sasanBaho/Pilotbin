@@ -2,7 +2,7 @@
 
 First deploy of rules and functions to the real dev project, and the five checks that only the cloud can answer (D-044, D-053). Run by the owner; nothing here runs in CI.
 
-- Project: `pilotbin-dev` (`.firebaserc` alias `dev`), region `northamerica-northeast2` for Firestore, Storage and Functions (D-011).
+- Project: `pilotbin-dev`, always named by its ID (`--project pilotbin-dev`, never the `.firebaserc` alias `dev`), region `northamerica-northeast2` for Firestore, Storage and Functions (D-011).
 - Use the repo's pinned CLI (`pnpm exec firebase`, firebase-tools 15.34.0), never a global one.
 - The emulator projects are unaffected: `demo-pilotbin` (dev emulators) and `demo-pilotbin-test` (test emulators, D-051).
 
@@ -15,7 +15,7 @@ First deploy of rules and functions to the real dev project, and the five checks
 | Log in to the Firebase CLI | `pnpm exec firebase login` | As the owner account. |
 | Credentials for the seed script | `gcloud auth application-default login` | Application Default Credentials; no key files (SECURITY §11). |
 | Blaze plan | Firebase console → Usage and billing | 2nd-gen Functions and Cloud Build need it; set a budget alert first. |
-| Check locations (read-only) | `pnpm exec firebase firestore:databases:get "(default)" --project dev` | `locationId` must be `northamerica-northeast2`. For Storage: console → Storage → bucket location. |
+| Check locations (read-only) | `pnpm exec firebase firestore:databases:get "(default)" --project pilotbin-dev` | `locationId` must be `northamerica-northeast2`. For Storage: console → Storage → bucket location. |
 | Empty shell | `unset FIRESTORE_EMULATOR_HOST FIREBASE_AUTH_EMULATOR_HOST FIREBASE_STORAGE_EMULATOR_HOST` | So no command talks to an emulator by mistake. |
 
 ---
@@ -27,8 +27,8 @@ First deploy of rules and functions to the real dev project, and the five checks
 ### 1a. Firestore and Storage rules
 
 ```bash
-pnpm exec firebase deploy --project dev --only firestore:rules,storage --dry-run
-pnpm exec firebase deploy --project dev --only firestore:rules,storage
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:rules,storage --dry-run
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:rules,storage
 ```
 
 What it changes:
@@ -50,8 +50,8 @@ What it changes: creates `platformConfig/global` (`trialDays` 30, `maxCompaniesP
 ### 1c. Functions
 
 ```bash
-pnpm exec firebase deploy --project dev --only functions --dry-run
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions --dry-run
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 
 What it changes:
@@ -59,7 +59,7 @@ What it changes:
 - **If Cloud Build fails with `Cannot read properties of null (reading 'edgesOut')`:** `functions/.npmrc` is missing from the upload (D-145).
 - **Creates three HTTPS callable functions,** 2nd gen, Node.js 22, in **`northamerica-northeast2`**: `ping`, `ensureProfile`, `createCompany`. Each becomes a Cloud Run service. Callables are publicly invokable at the IAM level; access is enforced in code (auth, App Check, input, membership).
 - **Cloud Build** runs `npm install` on `functions/package.json` (`firebase-admin` 14.5.0, `firebase-functions` 7.4.0, exact pins; their own dependencies resolve at build time, since there is no lockfile in `functions/`). `gcp-build` is empty, so nothing else is built. Images go to Artifact Registry in the same region.
-- **APIs:** the first deploy enables Cloud Functions, Cloud Build, Artifact Registry, Cloud Run, Eventarc and Pub/Sub if they are off, and asks for an **Artifact Registry cleanup policy**: answer with a number of days (e.g. 1), or set one later with `pnpm exec firebase functions:artifacts:setpolicy --project dev`.
+- **APIs:** the first deploy enables Cloud Functions, Cloud Build, Artifact Registry, Cloud Run, Eventarc and Pub/Sub if they are off, and asks for an **Artifact Registry cleanup policy**: answer with a number of days (e.g. 1), or set one later with `pnpm exec firebase functions:artifacts:setpolicy --project pilotbin-dev`.
 - **App Check is enforced** on every callable in the cloud (D-039). Until the web app is registered with App Check and has a site key (check 2), every browser call is rejected with `UNAUTHENTICATED`. The dry-run output must list the three functions with region `northamerica-northeast2`.
 - **The D-044 runtime guard passes:** no emulator or debug variables exist in the cloud. Confirm in Cloud Logging that each function starts without errors.
 
@@ -73,7 +73,7 @@ Not deployed: Hosting (the web app goes to Firebase Hosting later, D-141; ENVIRO
 - **Server:** every callable gets it through `callableOptions()`. `functions/src/core/operation-manifest.test.ts` asserts that every exported function registers as 2nd gen in exactly that region.
 - **Web:** the app calls Functions in that region; there is no longer an environment variable for it.
 - **Tests:** the emulator tests address the same region.
-- **In the cloud:** the 1c dry run lists the region; after deploy, `pnpm exec firebase functions:list --project dev` shows it.
+- **In the cloud:** the 1c dry run lists the region; after deploy, `pnpm exec firebase functions:list --project pilotbin-dev` shows it.
 
 ---
 
@@ -220,17 +220,17 @@ Run these in order, from the repo root. Each must succeed before the next.
 
 1. **Create the trial-claim key in Secret Manager** (once per project; this also enables the Secret Manager API):
    ```bash
-   openssl rand -base64 48 | tr -d '\n' | pnpm exec firebase functions:secrets:set TRIAL_CLAIM_HMAC_KEY --project dev --data-file -
+   openssl rand -base64 48 | tr -d '\n' | pnpm exec firebase functions:secrets:set TRIAL_CLAIM_HMAC_KEY --project pilotbin-dev --data-file -
    ```
    - It's 64 characters, never stored on disk or in the repo. Don't rotate it later: a new key resets trial history.
    - Check it exists, without printing the value:
      ```bash
-     pnpm exec firebase functions:secrets:get TRIAL_CLAIM_HMAC_KEY --project dev
+     pnpm exec firebase functions:secrets:get TRIAL_CLAIM_HMAC_KEY --project pilotbin-dev
      ```
      This lists versions only.
 2. **Deploy the rules and functions:**
    ```bash
-   pnpm exec firebase deploy --project dev --only firestore:rules,functions
+   pnpm exec firebase deploy --project pilotbin-dev --only firestore:rules,functions
    ```
    - The rules add an explicit deny for `trialClaims`.
    - The functions add `updateCompany` and the trial logic.
@@ -260,7 +260,7 @@ Run in this order, from the repo root. **Order matters:** the functions deployed
 
 1. **Deploy the functions:**
    ```bash
-   pnpm exec firebase deploy --project dev --only functions
+   pnpm exec firebase deploy --project pilotbin-dev --only functions
    ```
    Nothing changes for users; the new config schema accepts the new optional keys. There are no rules changes in this slice.
 2. **Then add the new keys and the placeholder plans** (needs `gcloud auth application-default login`):
@@ -289,7 +289,7 @@ Run in this order, from the repo root. **Order matters:** the new functions *req
    Expect `ok     platformConfig/global (no missing keys)`. If it prints `would add to platformConfig/global: {…rateLimits…}`, stop and run §7 step 2 first.
 2. **Deploy the rules, the index exemptions and the functions together:**
    ```bash
-   pnpm exec firebase deploy --project dev --only firestore:rules,firestore:indexes,functions
+   pnpm exec firebase deploy --project pilotbin-dev --only firestore:rules,firestore:indexes,functions
    ```
    - **Rules:** add `rateLimits/*` (deny all client access).
    - **Indexes:** single-field index exemptions for the five `rateLimits` fields.
@@ -338,14 +338,14 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
    Expect `ok     platformConfig/global (no missing keys)`. If it prints `would add to platformConfig/global: {…}`, stop and run §7 step 2 first.
 2. **Deploy the composite indexes first, and wait until they are built:**
    ```bash
-   pnpm exec firebase deploy --project dev --only firestore:indexes
+   pnpm exec firebase deploy --project pilotbin-dev --only firestore:indexes
    ```
    - Three new composite indexes: `members (status, role)`, `invites (email, status)` and `invites (status, expiresAt)`. The emulator doesn't check indexes, so the cloud is the first place a missing one would show.
    - If the CLI asks whether to delete indexes that are not in `firestore.indexes.json`, answer **No** and tell me which ones it lists.
    - Console → Firestore → **Indexes → Composite**: wait until all three show **Enabled** (usually a few minutes on an almost empty database).
 3. **Deploy the rules and the functions:**
    ```bash
-   pnpm exec firebase deploy --project dev --only firestore:rules,functions
+   pnpm exec firebase deploy --project pilotbin-dev --only firestore:rules,functions
    ```
    - **Rules:** add `invites` (managers read) and `meta/usage` (managers `get`).
    - **Functions:** eight new callables: `inviteMember`, `revokeInvite`, `acceptInvite`, `updateMemberRole`, `removeMember`, `leaveCompany`, `updateCompanySettings`, `getEntitlement`.
@@ -519,14 +519,14 @@ Run in this order, from the repo root (`gcloud auth application-default login` f
 - **Added 2026-10-27, from what was built since this list was written:**
   - **App Check debug mode (D-095):** no build may contain a debug token. `NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN` is never set in a hosting provider's environment (the E2E build check refuses a build holding one, but only CI's build). In staging and production, App Check → Apps → the web app → **Manage debug tokens** is empty. On `pilotbin-dev`, every debug token is deleted after the check that used it (§13.5, §15).
   - **Confirm requests (D-093, D-109, D-110, D-111), in every project:**
-    - **Indexes:** 49 composite indexes `READY` (`gcloud firestore indexes composite list --project <id> --format="value(state)" | sort | uniq -c`), including `confirmRequests (status ↑, createdAt ↓)`, `(audienceKeys CONTAINS, status ↑, createdAt ↓)` and `(audienceKeys CONTAINS, status ↑, remaining ↑)`; and the single-field exemption on `items.confirmRequestId` (`gcloud firestore indexes fields describe confirmRequestId --collection-group=items --project <id>`).
+    - **Indexes:** 53 composite indexes `READY` since D-137 (49 when this was written; `gcloud firestore indexes composite list --project <id> --format="value(state)" | sort | uniq -c`), including `confirmRequests (status ↑, createdAt ↓)`, `(audienceKeys CONTAINS, status ↑, createdAt ↓)` and `(audienceKeys CONTAINS, status ↑, remaining ↑)`; and the single-field exemption on `items.confirmRequestId` (`gcloud firestore indexes fields describe confirmRequestId --collection-group=items --project <id>`).
     - **Order:** rules and indexes before the functions, and the web app with the functions (§28, §29).
     - **Caps are code, not config:** 200 items a request, 100 open requests a company, 20 people a request; nothing to seed.
     - **Not measured on dev (D-111), to watch after launch:** what the send's `count()` locks in production (look for `sendConfirmRequest` retries or slow sends in its logs); the banner's two aggregation reads on every Items view and again when the page comes back into view (part of the read-budget review); the rules' read of a request item's request (R-06, with the D-060 item in IMPLEMENTATION_PLAN).
   - **The cloud checks and the leftovers sweep (D-113):** every cloud check refuses any project but `pilotbin-dev`: never point one at production. `pilotbin-dev` is also staging (D-149, `staging.pilotbin.com`), so the checks' test companies and throwaway accounts live in staging's data while they run (each company sees only its own data). The sweep matches only the items check's own names. Before launch, confirm production holds no `cloud-check-…@example.com` account and no company named `Cloud check …`. The items check's output now names test company IDs and throwaway accounts' emails: keep it out of shared channels like any operator output.
   - **Photos:** the Android HEIC step of §15.6 was skipped on dev (no Android phone): pick, re-encode and upload a HEIC photo on a real Android phone in staging before launch.
   - **New projects and App Engine:** a scheduled-function deploy to a new project must not ask to create an App Engine app (on `pilotbin-dev` the deploy never asked: confirmed by the owner, 2026-10-27). If it asks, stop.
-  - **The project `pilotbin`** (not `pilotbin-dev`; closed as an open item, owner, 2026-10-27): a bare, unused project, kept and reserved for production. A duplicate reCAPTCHA key named like the dev key was found in it; the app never used it (`apps/web/.env.cloud.local` and App Check use `pilotbin-dev`'s key). That key was deleted and billing unlinked on 2026-10-27. **When production is set up in it:** relink billing, and create production's own reCAPTCHA Enterprise key for App Check there (with production's domains only), then register it in App Check and in production's web config; never reuse the dev key.
+  - **Production is `pilotbin-prod`** (`app.pilotbin.com`, RELEASE_RUNBOOK; its own reCAPTCHA Enterprise key and web config in `firebase/web-apps.json`, D-147). The bare project `pilotbin` (closed as an open item, owner, 2026-10-27) was once reserved for production but was never used for it: nothing points at it, its billing is unlinked, and the duplicate reCAPTCHA key found in it was deleted on 2026-10-27. Never deploy to it.
 
 ## 11. Phase 2 task 7: `sweepTrials` and the operator scripts (D-069, 2026-10-21)
 
@@ -541,14 +541,14 @@ Run in this order, from the repo root. Nothing here changes a customer's access 
    The second command should list `cloudscheduler.googleapis.com`.
 3. **Deploy the new index first, and wait until it is built:**
    ```bash
-   pnpm exec firebase deploy --project dev --only firestore:indexes
+   pnpm exec firebase deploy --project pilotbin-dev --only firestore:indexes
    ```
    - One new composite index: collection ID `billing`, scope **Collection group**, fields `status` ↑ and `trialEndsAt` ↑.
    - If the CLI asks to delete indexes that are not in `firestore.indexes.json`, answer **No** and tell me which ones it lists.
    - Console → Firestore → **Indexes → Composite**: wait until it shows **Enabled**. Until then the sweep fails its query, logs an error, and tries again the next hour; nothing is harmed.
 4. **Deploy the rules and the functions:**
    ```bash
-   pnpm exec firebase deploy --project dev --only firestore:rules,functions
+   pnpm exec firebase deploy --project pilotbin-dev --only firestore:rules,functions
    ```
    - **Rules:** two new server-only paths, `companies/{cid}/events` and `operatorAuditLog`. Clients are denied both, as before (default deny).
    - **Functions:** one new scheduled function, `sweepTrials(northamerica-northeast2)`. The existing callables are updated; none is new or removed.
@@ -628,7 +628,7 @@ Run in this order, from the repo root, after the commits are pushed. Credentials
 
 1. **Deploy the functions and the web app together.** Functions:
    ```bash
-   pnpm exec firebase deploy --project dev --only functions
+   pnpm exec firebase deploy --project pilotbin-dev --only functions
    ```
    - Rules and indexes are unchanged.
    - Answer **No** to any function deletion, and tell me what it lists.
@@ -690,7 +690,7 @@ Run from the repo root, after the commits are pushed. Credentials are as in §11
 ### 13.1 Indexes, and wait until every one is built
 
 ```bash
-pnpm exec firebase deploy --project dev --only firestore:indexes
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:indexes
 ```
 - **What it adds:** the 32 `items` composite indexes (D-076), and two for an item's History (D-083): `stockMovements (itemId, createdAt ↓)` and `auditLog (targetType, targetId, createdAt ↓)`. The members, invites and billing indexes (4) and the 5 `rateLimits` field exemptions are unchanged. That makes 38 composite indexes in all.
 - **Deletion prompt:** if the CLI offers to delete indexes that aren't in `firebase/firestore.indexes.json`, answer **No**, and tell me what it lists.
@@ -715,7 +715,7 @@ gcloud firestore indexes composite list --project pilotbin-dev --format="value(s
 ### 13.2 Rules
 
 ```bash
-pnpm exec firebase deploy --project dev --only firestore:rules
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:rules
 ```
 - **Members read:** categories, suppliers, locations, custom fields, items and stock movements.
 - **Writes:** no client writes any of them, and stock movements are never updated or deleted.
@@ -724,7 +724,7 @@ pnpm exec firebase deploy --project dev --only firestore:rules
 ### 13.3 Functions
 
 ```bash
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **New callables (13):**
   - `createReferenceEntry`, `updateReferenceEntry`, `archiveReferenceEntry`, `restoreReferenceEntry`;
@@ -736,7 +736,7 @@ pnpm exec firebase deploy --project dev --only functions
 - **Deletion prompt:** answer **No** to any function deletion, and tell me what it lists.
 - **List the deployed functions:**
   ```bash
-  pnpm exec firebase functions:list --project dev
+  pnpm exec firebase functions:list --project pilotbin-dev
   ```
   It should list 26 functions, all in `northamerica-northeast2`: the 25 callables and `sweepTrials`.
 
@@ -958,7 +958,7 @@ Two things go out: `correctMovement` with History's Correct action (D-091), and 
 ### 14.1 The index, and wait until it's built
 
 ```bash
-pnpm exec firebase deploy --project dev --only firestore:indexes
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:indexes
 ```
 - **What it adds:** one composite index, `stockMovements (itemId ↑, delta ↑)`, for the movement sum. That makes **39**.
 - **Deletion prompt:** answer **No**, and tell me what it lists.
@@ -972,14 +972,14 @@ gcloud firestore indexes composite list --project pilotbin-dev --format="value(s
 ### 14.2 Functions
 
 ```bash
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **New:** the callable `correctMovement`, and the scheduled `integrityCheck`.
 - **Updated:** the existing 25 callables and `sweepTrials`.
 - **App Engine or deletion prompts:** answer **No**, and tell me (as in §11 step 4).
 - **List them:**
   ```bash
-  pnpm exec firebase functions:list --project dev
+  pnpm exec firebase functions:list --project pilotbin-dev
   gcloud scheduler jobs list --location northamerica-northeast2 --project pilotbin-dev
   ```
   Expect **28 functions** (26 callables, `sweepTrials`, `integrityCheck`) and two jobs: the existing `firebase-schedule-sweepTrials-northamerica-northeast2`, and `firebase-schedule-integrityCheck-northamerica-northeast2` with schedule `15 3 * * *`, time zone `UTC`, state `ENABLED`.
@@ -1030,7 +1030,7 @@ node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
 ### 15.2 Rules: Firestore and Storage
 
 ```bash
-pnpm exec firebase deploy --project dev --only firestore:rules,storage
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:rules,storage
 ```
 - **Firestore:** one new server-only path, `companies/{cid}/uploadIntents`. Clients are denied it.
 - **Storage rules v1** replace deny-all. They allow exactly two things:
@@ -1052,8 +1052,8 @@ pnpm exec firebase deploy --project dev --only firestore:rules,storage
 ### 15.3 Functions
 
 ```bash
-pnpm exec firebase deploy --project dev --only functions
-pnpm exec firebase functions:list --project dev
+pnpm exec firebase deploy --project pilotbin-dev --only functions
+pnpm exec firebase functions:list --project pilotbin-dev
 ```
 - **New:** `createUploadIntent`, `attachItemPhoto` and `removeItemPhoto`.
 - **Expect 31 functions:** 29 callables, `sweepTrials` and `integrityCheck`.
@@ -1213,7 +1213,7 @@ One rules change, and the web app. **No functions change**, and no data changes.
 ### 16.1 Rules
 
 ```bash
-pnpm exec firebase deploy --project dev --only firestore:rules
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:rules
 ```
 - **What changes:** `companies/{cid}/members/{uid}`. An active manager reads every member; any other active member reads only their own document. Listing the collection is managers only.
 - **What keeps working:** the app's role and status check (each user's own document), the company switcher and onboarding (`users/{uid}/memberships`), accepting an invite and every callable (the server isn't subject to the rules), and the names in History, Activity and "Added by" (stored snapshots).
@@ -1245,7 +1245,7 @@ The functions and the web app. **No rules, index or data change** (an item witho
 ### 17.1 Functions
 
 ```bash
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **Changed:** `createItem` and `updateItem` accept `orderLink` and check it; every other function is redeployed unchanged (the bundle is shared).
 - **App Engine or deletion prompts:** answer **No**, and tell me.
@@ -1325,7 +1325,7 @@ The indexes and the web app. **No functions, rules or data change.** Run from th
 ### 20.1 Indexes, and wait until every one is built
 
 ```bash
-pnpm exec firebase deploy --project dev --only firestore:indexes
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:indexes
 ```
 - **What it adds:** six composite indexes for History's filters: three on `stockMovements` (`itemId` with `source.type`, with `performedBy`, and with both; then `createdAt` descending) and three on `auditLog` (`targetType`, `targetId` with `action`, with `actorUid`, and with both; then `createdAt` descending). That makes **45**.
 - **Deletion prompt:** answer **No**, and tell me what it lists.
@@ -1365,7 +1365,7 @@ The index, the functions, then the web app. **No rules or data change**; movemen
 ### 21.1 The index, and wait until it's built
 
 ```bash
-pnpm exec firebase deploy --project dev --only firestore:indexes
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:indexes
 ```
 - **What it adds:** one composite index, `stockMovements (itemId ↑, usage.at ↑, usage.countedHigher ↑, usage.countedLower ↑, usage.received ↑, usage.used ↑)`: the shape the probe asked for (D-101). That makes **46**.
 - **Deletion prompt:** answer **No**, and tell me what it lists.
@@ -1378,7 +1378,7 @@ gcloud firestore indexes composite list --project pilotbin-dev --format="value(s
 ### 21.2 Functions
 
 ```bash
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **Changed:** `createItem`, `adjustStock` and `correctMovement` store usage on every new movement (all four amounts) and `usageFrom` on the item.
 - **App Engine or deletion prompts:** answer **No**, and tell me.
@@ -1413,7 +1413,7 @@ The functions only. **No rules, index or data change.** Run from the repo root a
 ### 22.1 Functions
 
 ```bash
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **Changed:** `leaveCompany` refuses employees with `PERMISSION_DENIED`, like any other manager-only callable. A manager still leaves, unless they are the last one (`LAST_MANAGER`).
 - **Order:** any. The app no longer offers Leave to employees, so before the deploy the only way an employee leaves is a hand-made call.
@@ -1444,7 +1444,7 @@ The functions, then a restart of the web app. **No rules, index or data change.*
 ### 23.1 Functions
 
 ```bash
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **Changed:** `createCompany` refuses a caller whose active memberships are all employee ones (`PERMISSION_DENIED`, nothing written). No membership yet, or a manager membership anywhere, works as before.
 - **Order:** the functions first. The new web app already hides "Create another company" from employee-only people, so the order only matters for someone calling the old server directly.
@@ -1506,7 +1506,7 @@ Restart `pnpm dev:web:cloud` on the new tree (§3). The app's item and movement 
 ### 25.2 Rules and the index, and wait until it's built
 
 ```bash
-pnpm exec firebase deploy --project dev --only firestore:rules,firestore:indexes
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:rules,firestore:indexes
 ```
 - **Rules:** members read `companies/{cid}/confirmRequests/{requestId}` and its `requestItems/{itemId}` (not `items`, D-109); no client writes. Nothing else changes.
 - **Indexes:** one composite index, `confirmRequests (status ↑, createdAt ↓)`, which makes **47**; and one single-field exemption, `items.confirmRequestId`.
@@ -1546,7 +1546,7 @@ Restart `pnpm dev:web:cloud` on the new tree (§3). Nothing on screen changes ye
 ### 26.2 Functions
 
 ```bash
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **New:** `sendConfirmRequest` and `cancelConfirmRequest` (managers only; refused in a read-only or blocked company).
 - **Changed:** `adjustStock` (a save on an item in an open request answers it, in the same transaction), `archiveItem` (takes the item out of its open request), `correctMovement` (a correction of an answer also corrects its counted part).
@@ -1603,7 +1603,7 @@ Restart `pnpm dev:web:cloud` on the new tree (§3), so the app knows the request
 ### 28.3 Rules and indexes, and wait until they're built
 
 ```bash
-pnpm exec firebase deploy --project dev --only firestore:rules,firestore:indexes
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:rules,firestore:indexes
 ```
 - **Rules:** managers read every request and its items; another active member only a request whose `audienceKeys` hold `everyone` or their uid, and its items. **Requests made before this (no audience) become managers-only**; no employee screen reads them yet.
 - **Indexes:** two composite indexes, `confirmRequests (audienceKeys CONTAINS, status ↑, createdAt ↓)` and `(audienceKeys CONTAINS, status ↑, remaining ↑)`, which make **49**.
@@ -1638,7 +1638,7 @@ Requests made before this have no audience: after this slice nobody but managers
 ### 29.2 Functions, then the web app straight after
 
 ```bash
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **Changed:** `sendConfirmRequest` now requires who is asked (everyone, or 1–20 active members; anyone else is `MEMBER_NOT_FOUND`), writes it on the request with the request's own ID, allows **100** open requests (was 20), and puts the audience in its audit entry and event.
 - **App Engine or deletion prompts:** answer **No**, and tell me.
@@ -1860,7 +1860,7 @@ Functions and the web app; **no rules, index or data change, nothing to migrate*
 ### 35.1 Functions
 
 ```bash
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **New:** none.
 - **Changed:** `createCustomField` (takes and stores `appliesTo`; refuses required with `some`) and `updateCustomField` (changes `appliesTo`; refuses an edit that would leave a field required on some items).
@@ -2067,7 +2067,7 @@ Rules, indexes, the config and functions; **no web change** (the screens come wi
 ### 43.1 Rules and indexes, then wait until the indexes are built
 
 ```bash
-pnpm exec firebase deploy --project dev --only firestore:rules,firestore:indexes
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:rules,firestore:indexes
 ```
 - **Rules:** every active member reads `purchaseRequests`, their `history` and `purchaseOrders`; no client writes them. Nothing else changes.
 - **Indexes:** three new composite indexes on `purchaseRequests`: `(status, createdAt ↓)`, `(status, overdueFrom)`, `(status, closedAt ↓)`; and two field exemptions, `purchaseRequests.note` and `.decisionNote`. **52 composite indexes in all** (49 before).
@@ -2098,12 +2098,12 @@ node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
 
 ```bash
 pnpm build:functions
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **New callables (4):** `reportLowStock`, `sendFollowUp`, `cancelPurchaseRequest`, `rejectPurchaseRequest`.
 - **Changed:** `archiveItem` (cancels a pending low-stock report, refuses an item on order with `ITEM_ON_ORDER`), and the error details every callable may send (D-125); every function is redeployed.
 - **Deletion prompt:** answer **No** to any function deletion, and tell me what it lists.
-- **List them:** `pnpm exec firebase functions:list --project dev` should list **39 functions** (35 before, plus the four), all in `northamerica-northeast2`.
+- **List them:** `pnpm exec firebase functions:list --project pilotbin-dev` should list **39 functions** (35 before, plus the four), all in `northamerica-northeast2`.
 
 ### 43.4 The restock check: `cloud-check-restock`
 
@@ -2159,12 +2159,12 @@ node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
 
 ```bash
 pnpm build:functions
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **New callables (3):** `markOrdered`, `updateExpectedArrival`, `receiveItem`.
 - **Changed:** `cancelPurchaseRequest` (a manager may now cancel an order), `correctMovement` (a delivery is `DELIVERY_NOT_CORRECTABLE`); every function is redeployed.
 - **Deletion prompt:** answer **No**, and tell me what it lists.
-- **List them:** `pnpm exec firebase functions:list --project dev` should list **42 functions** (39 before, plus the three), all in `northamerica-northeast2`.
+- **List them:** `pnpm exec firebase functions:list --project pilotbin-dev` should list **42 functions** (39 before, plus the three), all in `northamerica-northeast2`.
 
 ### 44.3 The restock check
 
@@ -2266,7 +2266,7 @@ Functions and web, **both, before slice 2**. Slice 1 adds the optional `settings
 
 ```bash
 pnpm build:functions
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **No new or deleted callables.** Every function is redeployed.
 - **Changed behaviour:**
@@ -2276,7 +2276,7 @@ pnpm exec firebase deploy --project dev --only functions
   - `receiveItem` checks its switch.
   With nothing stored, every company behaves as it did before, plus D-131 (employees set stock levels on new items and add optional custom fields).
 - **Deletion prompt:** answer **No**, and tell me what it lists.
-- **List them:** `pnpm exec firebase functions:list --project dev` should show the same functions as before, all in `northamerica-northeast2`.
+- **List them:** `pnpm exec firebase functions:list --project pilotbin-dev` should show the same functions as before, all in `northamerica-northeast2`.
 
 ### 48.2 The web app
 
@@ -2315,11 +2315,11 @@ Functions first, then the web. **No rules, indexes or config** (`git diff --stat
 
 ```bash
 pnpm build:functions
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **No new or deleted callables.** `updateCompanySettings` now takes the five switches (managers only, audited); every function is redeployed.
 - **Deletion prompt:** answer **No**, and tell me what it lists.
-- **List them:** `pnpm exec firebase functions:list --project dev`: the same functions as before, all in `northamerica-northeast2`.
+- **List them:** `pnpm exec firebase functions:list --project pilotbin-dev`: the same functions as before, all in `northamerica-northeast2`.
 
 ### 49.2 The web app
 
@@ -2414,7 +2414,7 @@ Anything from 50.1 that looked wrong. Put the switches back to the defaults afte
 ### 51.1 The index
 
 ```bash
-pnpm exec firebase deploy --project dev --only firestore:indexes
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:indexes
 ```
 
 - **Deletion prompt:** answer **No**, and tell me what it lists.
@@ -2485,8 +2485,8 @@ Rules, then functions, then the web. **No index, no config, no data change** (`g
 ### 53.1 Rules first
 
 ```bash
-pnpm exec firebase deploy --project dev --only firestore:rules --dry-run
-pnpm exec firebase deploy --project dev --only firestore:rules
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:rules --dry-run
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:rules
 ```
 - **What changes:** two new read rules. `companies/{cid}/itemCosts/{itemId}`: active managers, and active members only while the company's `settings.employees.seeItemCosts` is exactly `true` (missing means off; nothing sets it yet). `…/itemCosts/{itemId}/costHistory/{entryId}`: active managers only. No client writes; everything else unchanged.
 - **Why first:** the new functions write costs as soon as they run. With the old rules those documents are denied by default, so a manager could save a cost and never read it back (the items check's line 26 fails with `cost-read-refused`). Deployed first, the rules are harmless: nothing writes `itemCosts` until 53.2.
@@ -2495,11 +2495,11 @@ pnpm exec firebase deploy --project dev --only firestore:rules
 
 ```bash
 pnpm build:functions
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **No new or deleted callables.** `createItem` and `updateItem` take an optional `unitCost` (managers only) and **refuse `reorderTarget`** (`INVALID_INPUT`); every function is redeployed.
 - **Deletion prompt:** answer **No**, and tell me what it lists.
-- **List them:** `pnpm exec firebase functions:list --project dev`: the same functions as before, all in `northamerica-northeast2`.
+- **List them:** `pnpm exec firebase functions:list --project pilotbin-dev`: the same functions as before, all in `northamerica-northeast2`.
 
 ### 53.3 The web app
 
@@ -2539,12 +2539,12 @@ Functions, then the web. **No rules, index, config or data change** (`git diff -
 
 ```bash
 pnpm build:functions
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **No new or deleted callables.** `updateCompanySettings` now takes the currency and the sixth switch, "See item costs" (managers only, versioned, audited). Every function is redeployed.
 - **Why first:** the new web sends the currency and all six switches. The A2 functions refuse both (`INVALID_INPUT`), so Settings' Currency and "What employees can do" saves would fail until this is deployed. The other way round is safe: the old web's five-switch save is still taken, and keeps "See item costs" as it is.
 - **Deletion prompt:** answer **No**, and tell me what it lists.
-- **List them:** `pnpm exec firebase functions:list --project dev`: the same functions as before, all in `northamerica-northeast2`.
+- **List them:** `pnpm exec firebase functions:list --project pilotbin-dev`: the same functions as before, all in `northamerica-northeast2`.
 
 ### 54.2 The web app
 
@@ -2589,8 +2589,8 @@ Rules, config, functions, the bucket lifecycle, the web, then the check. **No in
 ### 55.1 Storage rules
 
 ```bash
-pnpm exec firebase deploy --project dev --only storage --dry-run
-pnpm exec firebase deploy --project dev --only storage
+pnpm exec firebase deploy --project pilotbin-dev --only storage --dry-run
+pnpm exec firebase deploy --project pilotbin-dev --only storage
 ```
 - **What changes:** one new `create` rule, for `importFiles/{cid}/{jobId}/source`: an active **manager**, with the intent at `companies/{cid}/uploadIntents/{jobId}` of kind `import_source`, made for that user, unused, unexpired, the size within its `maxBytes` and the content type equal to its own. Two Firestore reads, as for photos. No read, update, delete or list of `importFiles/` for anyone. The photo rules are unchanged (they now also check the intent's kind is `item_photo`, which every photo intent already is).
 - **No cross-service prompt is expected:** Storage's rules already read Firestore (§15.1). If it asks again, answer **yes** and tell me.
@@ -2608,8 +2608,8 @@ pnpm exec firebase deploy --project dev --only storage
 ### 55.2 Firestore rules
 
 ```bash
-pnpm exec firebase deploy --project dev --only firestore:rules --dry-run
-pnpm exec firebase deploy --project dev --only firestore:rules
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:rules --dry-run
+pnpm exec firebase deploy --project pilotbin-dev --only firestore:rules
 ```
 - **What changes:** three new read rules, for active managers only: `importJobs/{jobId}`, `importJobs/{jobId}/rows/{docId}` and `importTemplates/{templateId}`. No client writes; `meta/importLock` stays unreadable (only `meta/usage` is); collection-group reads stay denied.
 - **Proof it went out:** the deploy prints `released rules firebase/firestore.rules to cloud.firestore`. Then read the live rules and look for the new path:
@@ -2641,14 +2641,14 @@ node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
 
 ```bash
 pnpm build:functions
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **New:** `createImportJob`, `startParse` (1 GiB, 120 s) and `cancelImport`. Every function is redeployed.
 - **Deletion prompt:** answer **No**, and tell me what it lists.
-- **List them:** `pnpm exec firebase functions:list --project dev`: **45 functions**, all in `northamerica-northeast2` (43 callables, `sweepTrials` and `integrityCheck`); `startParse` shows 1 GiB.
+- **List them:** `pnpm exec firebase functions:list --project pilotbin-dev`: **45 functions**, all in `northamerica-northeast2` (43 callables, `sweepTrials` and `integrityCheck`); `startParse` shows 1 GiB.
 - **Proof it went out:**
   ```bash
-  pnpm exec firebase functions:list --project dev | grep -E 'createImportJob|startParse|cancelImport'
+  pnpm exec firebase functions:list --project pilotbin-dev | grep -E 'createImportJob|startParse|cancelImport'
   ```
   It must print exactly three lines, with `startParse` at 1024 MB.
 
@@ -2722,14 +2722,14 @@ node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
 
 ```bash
 pnpm build:functions
-pnpm exec firebase deploy --project dev --only functions
+pnpm exec firebase deploy --project pilotbin-dev --only functions
 ```
 - **New:** `runPreview` (1 GiB, 120 s), `downloadImportReport`, `saveImportTemplate` and `deleteImportTemplate`. Every function is redeployed.
 - **Deletion prompt:** answer **No**, and tell me what it lists.
 - **Proof it went out:**
   ```bash
-  pnpm exec firebase functions:list --project dev | grep -E 'runPreview|downloadImportReport|saveImportTemplate|deleteImportTemplate'
-  pnpm exec firebase functions:list --project dev | grep -c northamerica-northeast2
+  pnpm exec firebase functions:list --project pilotbin-dev | grep -E 'runPreview|downloadImportReport|saveImportTemplate|deleteImportTemplate'
+  pnpm exec firebase functions:list --project pilotbin-dev | grep -c northamerica-northeast2
   ```
   The first must print exactly four lines, with `runPreview` at 1024 MB; the second **49** (47 callables, `sweepTrials` and `integrityCheck`).
 
@@ -2883,7 +2883,7 @@ What each step showed, and anything that looks off.
 
 ## 62. Import, slice 5: the commit through Cloud Tasks (D-153)
 
-Server only (the screens are slice 6). **No rules, index or config change:** `commitImportPerHourPerUser` (5) was seeded in §55.3, and resume shares it. **New:** the Cloud Tasks API, the `importChunk` queue, and three functions (`commitImport`, `resumeImport`, `importChunk`): **52 functions** after the deploy (49 before).
+Server only (the screens are slice 6). **No rules, index or config change:** `commitImportPerHourPerUser` (5) was seeded in §55.3, and resume shares it. **New:** the Cloud Tasks API, the `importChunk` queue, and three functions (`commitImport`, `resumeImport`, `importChunk`): **52 functions** after the deploy (49 before; **54** since D-160 added the site forms' two).
 
 Do these in order. Each step ends with what it must print; if it prints anything else, stop and tell me.
 
@@ -2916,7 +2916,7 @@ pnpm exec firebase deploy --only functions --project pilotbin-dev
 ```bash
 pnpm exec firebase functions:list --project pilotbin-dev
 ```
-**Proof:** 52 rows, among them `commitImport` and `resumeImport` (callable) and `importChunk` (task queue), all in `northamerica-northeast2`.
+**Proof:** 52 rows (**54** since D-160), among them `commitImport` and `resumeImport` (callable) and `importChunk` (task queue), all in `northamerica-northeast2`.
 
 ### 62.5 Who may call them
 
@@ -2936,7 +2936,7 @@ for s in commitimport resumeimport importchunk; do
     --flatten=bindings --filter='bindings.role=roles/run.invoker' --format='value(bindings.members)')"
 done
 ```
-**Proof:** `commitimport` and `resumeimport` list `allUsers`; `importchunk` lists only a service account, never `allUsers`.
+**Proof:** `commitimport` and `resumeimport` list `allUsers`; `importchunk` lists only a service account, never `allUsers`. On dev that is `serviceAccount:585833052930-compute@developer.gserviceaccount.com`, and it survives full functions redeploys. If `importchunk` prints an empty value (with `WARNING: The following filter keys were not present in any resource : bindings.role`), it has **no binding: grant it**. That is what `pilotbin-prod`'s first deploy left (RELEASE_RUNBOOK §8.2 step 3).
 
 ### 62.6 The queue and its settings
 
@@ -2950,7 +2950,7 @@ gcloud tasks queues list --location northamerica-northeast2 --project pilotbin-d
 The functions run as the default compute service account, `<project number>-compute@developer.gserviceaccount.com` (585833052930 on dev), unless the console says otherwise (Cloud Run → `importchunk` → Security). It needs:
 - **Cloud Tasks Enqueuer** (`roles/cloudtasks.enqueuer`) on the project: `commitImport`, `resumeImport` and each task enqueue the next task.
 - **Service Account User** (`roles/iam.serviceAccountUser`) on itself: Cloud Tasks calls `importChunk` with an OIDC token for this account.
-- **Cloud Run Invoker** (`roles/run.invoker`) on `importchunk` only (§62.5 shows it), never `allUsers`.
+- **Cloud Run Invoker** (`roles/run.invoker`) on `importchunk` only (§62.5 shows it), never `allUsers`. Check it, don't assume it: in `pilotbin-prod` the deploy left `importchunk` with no invoker binding at all, and it had to be granted (RELEASE_RUNBOOK §8.2 step 3, §8.6).
 - Firestore and Storage access, as every function already has (Editor on dev, or Datastore User and Storage Object Admin).
 
 ```bash
@@ -2960,7 +2960,7 @@ gcloud projects get-iam-policy pilotbin-dev --flatten=bindings \
 gcloud iam service-accounts get-iam-policy $SA --project pilotbin-dev \
   --flatten=bindings --format='value(bindings.role)'
 ```
-**Proof:** the first lists `roles/cloudtasks.enqueuer` (or `roles/editor`, which includes it); the second lists `roles/iam.serviceAccountUser` (or the project's `roles/editor` covers it). If either is missing, tell me before granting anything.
+**Proof:** the first lists `roles/cloudtasks.enqueuer` (or `roles/editor`, which includes it); the second lists `roles/iam.serviceAccountUser` (or the project's `roles/editor` covers it). If either is missing, tell me before granting anything. In production don't count on `roles/editor`: RELEASE_RUNBOOK §8.2 grants both by name.
 
 ### 62.8 The cloud check
 
@@ -2987,7 +2987,7 @@ Each step's output, the cloud check's lines, and how long the check's commit too
 
 ## 63. Import, slice 6: the screens, and the commit's result (D-159)
 
-**Web:** Items → Import, Past imports, the steps from File to Preview (6a), and the confirm sheet, progress, Stop and Resume, and the result (6b). **Functions:** the end of a commit writes `result` on the job; `downloadImportReport` serves the final report after a clean preview (it refused it before); a resume is audited (`import.resumed`). The preview's duplicate problem names what is duplicated (6a, shared). **No rules, index, config or IAM change; no new function: still 52.**
+**Web:** Items → Import, Past imports, the steps from File to Preview (6a), and the confirm sheet, progress, Stop and Resume, and the result (6b). **Functions:** the end of a commit writes `result` on the job; `downloadImportReport` serves the final report after a clean preview (it refused it before); a resume is audited (`import.resumed`). The preview's duplicate problem names what is duplicated (6a, shared). **No rules, index, config or IAM change; no new function: still 52 (54 since D-160).**
 
 Do these in order. Each step ends with what it must print; if it prints anything else, stop and tell me.
 
@@ -3000,12 +3000,12 @@ pnpm exec firebase deploy --only functions --project pilotbin-dev
 ```
 **Proof:** `✔  Deploy complete!`.
 
-### 63.2 Still 52 functions
+### 63.2 Still 54 functions
 
 ```bash
 pnpm exec firebase functions:list --project pilotbin-dev
 ```
-**Proof:** 52 rows, as after §62.
+**Proof:** 54 rows (52 before D-160 added `joinWaitlist` and `sendContactMessage`).
 
 ### 63.3 The cloud check
 

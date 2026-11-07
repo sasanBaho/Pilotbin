@@ -2676,6 +2676,20 @@ The owner's staging import (new items only, quantity mode other than `set`) paus
 - **Why the tests missed it:** `commit.test.ts` builds row documents by hand and tested `add`/`ignore` only on updates; the integration test and `cloud-check-imports` commit under `set` only. New: commit tests for New rows under `add` and `ignore`, a classifier test pinning the New-row write in each mode, and an emulator test (real preview, real commit through Cloud Tasks) of the owner's file under `add` and `ignore`; the emulator test reproduced the staging error before the fix.
 - **A job paused by this:** Resume after the fixed functions are deployed; it restarts from the first unwritten row document.
 
+### D-167 — Production releases of functions, rules, indexes and the import infrastructure (owner, 2026-11-07)
+RELEASE_RUNBOOK covered only the web app for production. Functions, rules and indexes followed CLOUD_DEV_RUNBOOK's slice steps, which are written for `pilotbin-dev`. `07caeb3` (imports, the site-forms functions, D-166) was released to `pilotbin-prod` on 2026-11-07 from a written plan, and that plan is now RELEASE_RUNBOOK §8.
+- **The order:** a read-only snapshot, then the prerequisites, rules, indexes (with the TTL check), every function, then the web app. The snapshot covers the functions diff, the rules diff, indexes and TTL, Cloud Tasks, IAM, secrets and the lifecycle, and dry runs of `rateLimits` and `defaultUnits`. The prerequisites are the Cloud Tasks API, Enqueuer and Service Account User by name, `importChunk`'s invoker, `SITE_IP_SALT`, `rateLimits`, and the lifecycle with a saved rollback file. The web app goes last, and its rollback comes before the functions'.
+- **`importChunk`'s invoker is granted and checked by hand:** dev's `importchunk` has `roles/run.invoker` for its compute account, and the binding survived full redeploys. Production's first deploy created it with no binding at all (`get-iam-policy` printed `null`), so Cloud Tasks' calls would have been refused. RELEASE_RUNBOOK §4's loop can't see that (it only looks for `allUsers`). §8.6 now checks the binding after every functions deploy.
+- **Config is compared with the seed every release:** `pilotbin-dev`'s `defaultUnits` was still the list from before D-070, which the first run of D-166's cloud-check lines exposed. Both `rateLimits` and `defaultUnits` are dry-run before each production release. Changing `defaultUnits` stays the owner's call, and it affects only new companies.
+- **Cloud checks use only units every project has** (`box`, `kg`; `pcs` as the unknown one): their companies take the project's list, not the seed's.
+- **A production smoke test** is one small import. Its items, movements and audit entries are permanent.
+- **Stale items fixed:**
+  - Function counts are 54 since D-160 (CLOUD_DEV_RUNBOOK §62, §63).
+  - There are 53 composite indexes since D-137 (CLOUD_DEV_RUNBOOK §10, the pre-launch list).
+  - Production is `pilotbin-prod`, not the bare project `pilotbin` (CLOUD_DEV_RUNBOOK §10, IMPLEMENTATION_PLAN).
+  - Every `--project dev` in CLOUD_DEV_RUNBOOK is now `--project pilotbin-dev`.
+  - RELEASE_RUNBOOK §7.0 step 5 says a full functions deploy needs `SITE_IP_SALT` first.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2725,6 +2739,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-07 — D-167 added:** RELEASE_RUNBOOK §8, the production release of functions, rules, indexes and the import infrastructure (snapshot, prerequisites, `importChunk`'s invoker, smoke test, rollback); stale counts, the bare `pilotbin` project and the `--project dev` alias fixed in the runbooks.
 - **2026-11-06 — D-166 added:** the import commit accepts a New row's starting stock (`set`) under `add` and `ignore`; the job paused by it resumes after the deploy.
 - **2026-11-06 — D-165 added; D-156's shapes amended:** the logo's grey and orange blocks get one large curved corner each.
 - **2026-11-06 — D-164 added:** both TTL policies (`rateLimits.expiresAt`, `siteContactMessages.deleteAt`) are declared in `firestore.indexes.json`; RELEASE_RUNBOOK §7.0 step 4 corrected, with a TTL check after every indexes deploy.

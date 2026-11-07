@@ -233,7 +233,7 @@ P5–P9 may run partly in parallel after P4 if staffed; a single AI assistant sh
 - ~~**The 9-character sign-up refusal** (Terminal check, runbook §10)~~ done and passed (owner, 2026-10-27).
 - ~~**The 9-character new password on a reset** (Firebase's hosted page, runbook §10)~~ done and passed (owner, 2026-10-27).
 - ~~**The App Engine answer**~~ confirmed (owner, 2026-10-27): the deploy never asked for an App Engine app; §11's record stands.
-- ~~**The stray project `pilotbin`**~~ closed (owner, 2026-10-27): a bare, unused project, kept and reserved for production. A duplicate reCAPTCHA key named like the dev key was found in it; the app never used it (`apps/web/.env.cloud.local` and App Check use `pilotbin-dev`'s key). The stray key was deleted and billing unlinked on 2026-10-27. What production needs from it is on the pre-launch list below.
+- ~~**The stray project `pilotbin`**~~ closed (owner, 2026-10-27): a bare, unused project, kept; production was later set up in `pilotbin-prod` instead, and `pilotbin` stays unused. A duplicate reCAPTCHA key named like the dev key was found in it; the app never used it (`apps/web/.env.cloud.local` and App Check use `pilotbin-dev`'s key). The stray key was deleted and billing unlinked on 2026-10-27. What production needs from it is on the pre-launch list below.
 - ~~**The by-hand Correct check** (runbook §14.4)~~ done and passed (owner, 2026-10-27).
 - **Android HEIC** (§15.6): skipped, no Android phone. Owner, XS, before launch.
 - ~~Storage App Check, not isolated from the deny-all rules~~ closed 2026-10-24 by `cloud-check-photos` (control runs on an upload and a direct read).
@@ -373,9 +373,9 @@ Mutation checks:
 - [ ] Restore drills (backup, export or point-in-time recovery) run in a scratch project made for the drill, never in `pilotbin-dev`: it holds staging's data (D-149).
 - [ ] Test import.completed double-finish against the emulator (D-153 surviving mutation).
 - [ ] `deploy-web.yml` builds with `scripts/build-web.mjs` instead of its own `NEXT_PUBLIC_*` list, so CI builds from `firebase/web-apps.json` like a release by hand; its `staging` environment builds `pilotbin-dev`'s entry (staging is `pilotbin-dev` since D-149; D-147, RELEASE_RUNBOOK §1).
-- [ ] 49 composite indexes `READY` and the `items.confirmRequestId` exemption in every cloud project; confirm requests' rules and indexes deployed before their functions (D-093, D-111, runbook §10).
+- [ ] 53 composite indexes `READY` (49 when written; 53 since D-137) and the `items.confirmRequestId` exemption in every cloud project; confirm requests' rules and indexes deployed before their functions (D-093, D-111, runbook §10).
 - [ ] The `integrityCheck` drift alert set up (runbook §33.3); the missed-run alert built as decided (Phase 10: `integrityCheck` twice a day, an alert after 23.5 hours without a healthy run, §33.4).
-- [ ] The production project `pilotbin` (bare and unused, reserved for production; identified 2026-10-27): when it is set up, relink billing and create its own reCAPTCHA Enterprise key for App Check (runbook §10). Nothing points at it until then.
+- [x] ~~The production project `pilotbin`~~: production is `pilotbin-prod`, with its own reCAPTCHA Enterprise key and web config (D-147). The bare project `pilotbin` was never used: nothing points at it and nothing is deployed to it (runbook §10).
 - [ ] Firebase Auth password policy in every cloud project: **Require enforcement**, minimum length **10** (equal to `PASSWORD_MIN_LENGTH`; change both together). Verify that a 9-character sign-up is refused with `auth/password-does-not-meet-requirements` (runbook §10).
 - [ ] Trial-claim retention: a scheduled cleanup deletes `trialClaims` 3 years after `lastClaimedAt` (D-057).
 - [ ] Privacy policy describes trial claims: purpose, keyed hashing, kept after account deletion, 3-year retention, Canada (U-005, D-057).
