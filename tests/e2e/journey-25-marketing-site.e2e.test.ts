@@ -284,7 +284,7 @@ describe('journey 25: the forms against the emulators', () => {
         .poll(() => form.locator('.form-msg').textContent())
         .toBe('That email address looks incomplete. Check it and try again.');
       await form.getByLabel('Work email').fill('sam@example.com');
-      await form.getByLabel(/What kind of shop/).fill('Sign shop; vinyl by the foot');
+      await form.getByLabel(/What kind of business/).fill('Sign shop; vinyl by the foot');
       await form.getByRole('button').click();
       await expect
         .poll(() => form.locator('.form-msg').textContent(), ANSWER)

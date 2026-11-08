@@ -10,7 +10,7 @@ import {
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { inlineProblems } from '../../../scripts/lib/site-build.mjs';
-import { fillPage, ULTRA_MEMBERS } from '../site.config.mjs';
+import { fillPage, PAGE_VALUES, SENDER, ULTRA_MEMBERS } from '../site.config.mjs';
 
 vi.stubGlobal('__SITE_CONFIG__', {
   mode: 'emulator',
@@ -119,12 +119,32 @@ describe('the page', () => {
     }
   });
 
-  it('every waitlist form asks the optional shop question, within the server’s limit', () => {
+  it('every waitlist form asks the optional business question, within the server’s limit', () => {
     for (const form of document.querySelectorAll('form[data-form="waitlist"]')) {
       const answer = form.querySelector('textarea[name="shopAnswer"]');
       expect(answer?.getAttribute('maxlength')).toBe('1000');
       expect(answer?.hasAttribute('required')).toBe(false);
+      const label = document.querySelector(`label[for="${answer?.id ?? ''}"]`) as Element;
+      expect(text(label)).toBe(
+        'What kind of business is it, and what’s hardest to track? (optional)',
+      );
     }
+  });
+
+  it('names its audience as small and medium-sized businesses, not shops (owner, 2026-11-07)', () => {
+    // Text a visitor reads, the head's tags and the views' titles; never the field's name.
+    const head = [...document.head.querySelectorAll('title, meta[content]')].map(
+      (el) => el.getAttribute('content') ?? el.textContent,
+    );
+    const titles = views().map((v) => v.dataset['title'] ?? '');
+    const placeholders = [...document.querySelectorAll('[placeholder]')].map(
+      (el) => el.getAttribute('placeholder') ?? '',
+    );
+    const visible = [text(document.body), ...head, ...titles, ...placeholders];
+    for (const t of visible) expect(t).not.toMatch(/\bshops?\b|make-to-order shops/i);
+    expect(text(document.querySelector('[data-view="home"] .hero-copy .tag') as Element)).toBe(
+      'For owners & managers',
+    );
   });
 
   it('claims nothing that isn’t built: SMS, export and notifications always say so (§6)', () => {
@@ -155,7 +175,7 @@ describe('the page', () => {
   it('has the search and sharing tags (§7)', () => {
     const meta = (selector: string) =>
       document.head.querySelector(selector)?.getAttribute('content');
-    expect(document.title).toBe('Pilotbin · Inventory for make-to-order shops');
+    expect(document.title).toBe('Pilotbin · Inventory for small and medium-sized businesses');
     expect((meta('meta[name="description"]') ?? '').length).toBeLessThanOrEqual(155);
     expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
       'https://www.pilotbin.com/',
@@ -206,13 +226,12 @@ describe('owner’s changes (2026-11-04)', () => {
   it('the privacy page names the answer, the IP hash, reCAPTCHA and how long each is kept', () => {
     const privacy = text(document.querySelector('[data-view="privacy"]') as Element);
     for (const words of [
-      'What kind of shop is it',
+      'What kind of business is it',
       'salted hash',
       'Google reCAPTCHA',
       'App Check',
       'until you unsubscribe or ask us to delete it',
       'Contact messages: 12 months',
-      'Template only. Have this reviewed by a lawyer before launch.',
     ]) {
       expect(privacy, words).toContain(words);
     }
@@ -242,7 +261,7 @@ describe('owner’s changes (2026-11-06)', () => {
       'lede',
     ]);
     expect(text(copy.querySelector('.hero-what') as Element)).toBe(
-      'Inventory management software for small and medium shops.',
+      'Inventory management software for small and medium-sized businesses.',
     );
     expect(text(copy.querySelector('h1') as Element)).toBe(
       "Know what's on the shelf before the job starts.",
@@ -404,6 +423,48 @@ describe('the script', () => {
     ).toEqual(['home']);
   });
 
+  it('/privacy and /terms show their view when typed or shared; a hash still wins', () => {
+    const shown = () =>
+      views()
+        .filter((v) => !v.hidden)
+        .map((v) => v.dataset['view']);
+    for (const [path, view, title] of [
+      ['/privacy', 'privacy', 'Privacy policy · Pilotbin'],
+      ['/terms/', 'terms', 'Terms of service · Pilotbin'],
+    ] as const) {
+      history.replaceState(null, '', path);
+      route();
+      expect(shown(), path).toEqual([view]);
+      expect(document.title).toBe(title);
+    }
+    history.replaceState(null, '', '/terms#pricing');
+    route();
+    expect(shown()).toEqual(['pricing']);
+    // Only these two paths: any other is home, as before.
+    history.replaceState(null, '', '/features');
+    route();
+    expect(shown()).toEqual(['home']);
+    history.replaceState(null, '', '/');
+  });
+
+  it('the footer links Privacy and Terms by their paths, under every view; the menu doesn’t', () => {
+    const footer = document.querySelector('footer.site-foot') as Element;
+    // One footer, outside the views, so every view shows it.
+    expect(document.querySelectorAll('footer.site-foot')).toHaveLength(1);
+    expect(footer.closest('.view')).toBeNull();
+    const legal = [...footer.querySelectorAll('a')].filter((a) =>
+      ['Privacy', 'Terms'].includes(text(a)),
+    );
+    expect(legal.map((a) => [text(a), a.getAttribute('href')])).toEqual([
+      ['Privacy', '/privacy'],
+      ['Terms', '/terms'],
+    ]);
+    const menu = [...document.querySelectorAll('#site-nav a')].map(
+      (a) => a.getAttribute('href') ?? '',
+    );
+    expect(menu.some((href) => /privacy|terms/.test(href))).toBe(false);
+  });
+
   it('a waitlist form sends exactly what joinWaitlist accepts', () => {
     location.hash = '#waitlist';
     route();
@@ -450,5 +511,91 @@ describe('the script', () => {
     if (!form) throw new Error('no hero form');
     (form.elements.namedItem('email') as HTMLInputElement).value = 'sam@example';
     expect(formPayload(form)).toEqual({ problem: 'email', focus: 'email' });
+  });
+});
+
+describe('owner’s changes (2026-11-08)', () => {
+  /** A view of the page filled with `values`. */
+  const viewOf = (values: Readonly<Record<string, string>>, view: string) =>
+    new DOMParser()
+      .parseFromString(fillPage(SOURCE, values), 'text/html')
+      .querySelector(`[data-view="${view}"]`) as Element;
+  /** The privacy page's sender block, one entry per line. */
+  const senderLines = (values: Readonly<Record<string, string>>) =>
+    (viewOf(values, 'privacy').querySelector('address.sender')?.innerHTML ?? '')
+      .split(/<br\s*\/?>/u)
+      .map((line) => line.replace(/\s+/g, ' ').trim());
+
+  it('the privacy page is about the forms, with the statements the code bears out', () => {
+    const privacy = text(document.querySelector('[data-view="privacy"]') as Element);
+    for (const words of [
+      'This policy covers this website and its two forms',
+      "It doesn't cover the Pilotbin app.",
+      "when you last sent the form and how many times you've sent it",
+      "We don't store internet addresses in our database",
+      'request logs may record your internet address for a limited time',
+      'deleted automatically within a few days',
+      'stored on Google Cloud in Canada',
+      "If we add any service provider that handles this data, we'll update this page.",
+    ]) {
+      expect(privacy, words).toContain(words);
+    }
+    for (const gone of ['never store or log', 'about a day', 'payment', 'Account:', 'Toronto']) {
+      expect(privacy, gone).not.toContain(gone);
+    }
+  });
+
+  it('the privacy page says what we email and how to unsubscribe', () => {
+    const privacy = text(document.querySelector('[data-view="privacy"]') as Element);
+    for (const words of [
+      'Email from Pilotbin',
+      'Every email names Pilotbin as the sender and includes our mailing address and how to unsubscribe.',
+      'reply "unsubscribe" or write to hello@pilotbin.com',
+      'within 10 business days at most',
+      'a record of when and how you agreed to our emails for as long as we email you',
+    ]) {
+      expect(privacy, words).toContain(words);
+    }
+  });
+
+  it('neither legal page carries the template banner', () => {
+    for (const view of ['privacy', 'terms']) {
+      const page = document.querySelector(`[data-view="${view}"]`) as Element;
+      expect(text(page), view).not.toMatch(/Template only|reviewed by a lawyer/u);
+      expect(page.querySelector('.note'), view).toBeNull();
+    }
+  });
+
+  it('no public text says Toronto; the page says Ontario, Canada', () => {
+    expect(HTML).not.toMatch(/Toronto/u);
+    expect(SENDER.region).toBe('Ontario, Canada');
+    expect(text(document.querySelector('footer.site-foot') as Element)).toContain(
+      'Made in Ontario, Canada.',
+    );
+  });
+
+  it('the sender shows on privacy and contact; the mailing address only once it is set', () => {
+    expect(SENDER).toEqual({
+      name: 'Pilotbin',
+      email: 'hello@pilotbin.com',
+      region: 'Ontario, Canada',
+      mailingAddress: '',
+    });
+    expect(senderLines(PAGE_VALUES)).toEqual(['Pilotbin', 'hello@pilotbin.com', 'Ontario, Canada']);
+    const contact = text(viewOf(PAGE_VALUES, 'contact'));
+    expect(contact).toContain('Based in Ontario, Canada');
+    expect(contact).not.toContain('Mailing address');
+
+    const address = 'PO Box 12, Example, ON A1A 1A1 <&>';
+    const set = { ...PAGE_VALUES, mailingAddress: address };
+    expect(senderLines(set)).toEqual([
+      'Pilotbin',
+      'hello@pilotbin.com',
+      'Ontario, Canada',
+      'PO Box 12, Example, ON A1A 1A1 &lt;&amp;&gt;',
+    ]);
+    expect(text(viewOf(set, 'contact'))).toContain(`Mailing address ${address}`);
+    // Escaped: the value is text, never markup.
+    expect(fillPage(SOURCE, set)).toContain('PO Box 12, Example, ON A1A 1A1 &#60;&#38;&#62;');
   });
 });

@@ -2690,6 +2690,14 @@ RELEASE_RUNBOOK covered only the web app for production. Functions, rules and in
   - Every `--project dev` in CLOUD_DEV_RUNBOOK is now `--project pilotbin-dev`.
   - RELEASE_RUNBOOK §7.0 step 5 says a full functions deploy needs `SITE_IP_SALT` first.
 
+### D-168 — The marketing site: generic wording, `/privacy` and `/terms`, the privacy page and the sender (owner, 2026-11-08)
+The owner asked for the site to address any small or medium-sized business that uses supplies, not shops only, and for direct legal URLs and a privacy page that says only what the code does. Details are in [design/marketing-site.md](design/marketing-site.md) §10.12. Built, not deployed.
+- **Wording:** "small and medium-sized businesses" wherever the audience is named, in the page, the head tags and the form labels; "Who it's for" adds dental offices and clinics and restaurant kitchens, claiming only built features; make-to-order stays one group of examples. Product descriptions (a note with the job name, the sample dashboard, About's founder story) keep their words. The form field (`shopAnswer`) and the consent texts are unchanged, so nothing the forms send or store changes.
+- **URLs:** `/privacy` and `/terms` (with or without a trailing slash) are rewritten to `/index.html` in `firebase.site.json` and `firebase.site.dev.json`, and the script shows the view the path names; a hash still wins. The footer links to both on every view; the menu doesn't.
+- **Privacy, matched to the code:** the page covers the website and its forms, not the app; no internet address is stored in the database, and the cloud provider's request logs may record one for a limited time (no period is stated, since none is verified); counters are deleted within a few days (TTL at the window end plus a day, and Firestore's TTL deletion lags up to about a day); a repeated waitlist entry records when it was last sent and how many times; data is stored in Canada; "If we add any service provider that handles this data, we'll update this page." New: "Email from Pilotbin" (what we send, the sender and mailing address in every email, unsubscribe by reply or email within 10 business days at most, the consent record kept as long as we email). The "Template only" banner is removed from both legal pages (owner, 2026-11-08).
+- **The sender:** `SENDER` in `apps/site/site.config.mjs` (Pilotbin, hello@pilotbin.com, Ontario, Canada, `mailingAddress: ''`). The privacy and contact pages show the mailing address only once it is set; `fillPage` gains `{{#name}}…{{/name}}` sections and HTML-escapes every value. Public text says "Ontario, Canada" instead of Toronto.
+- **Tests:** the site's page test (the paths, the footer and menu links, no "shop" in visible text, the privacy statements, the email section, no Toronto, the sender with and without a mailing address), the build test (both configs' rewrites), and journey 25's label.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2739,6 +2747,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-08 — D-168 added:** the marketing site's generic wording, `/privacy` and `/terms` with their Hosting rewrites, the privacy page matched to the code with "Email from Pilotbin", and the sender block in `site.config.mjs`.
 - **2026-11-07 — D-167 added:** RELEASE_RUNBOOK §8, the production release of functions, rules, indexes and the import infrastructure (snapshot, prerequisites, `importChunk`'s invoker, smoke test, rollback); stale counts, the bare `pilotbin` project and the `--project dev` alias fixed in the runbooks.
 - **2026-11-06 — D-166 added:** the import commit accepts a New row's starting stock (`set`) under `add` and `ignore`; the job paused by it resumes after the deploy.
 - **2026-11-06 — D-165 added; D-156's shapes amended:** the logo's grey and orange blocks get one large curved corner each.

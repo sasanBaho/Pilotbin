@@ -230,6 +230,7 @@ describe('the site’s own Hosting configs (marketing-site.md §3)', () => {
         site?: string;
         public: string;
         predeploy: string[];
+        rewrites?: Array<{ source: string; destination: string }>;
         headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
       };
     };
@@ -252,6 +253,18 @@ describe('the site’s own Hosting configs (marketing-site.md §3)', () => {
     expect(csp).not.toContain(project === 'pilotbin-dev' ? 'pilotbin-prod' : 'pilotbin-dev');
     expect(header(file, 'Strict-Transport-Security')).toMatch(/max-age=31536000/);
   });
+
+  it.each(['firebase.site.json', 'firebase.site.dev.json'])(
+    '%s serves the page at /privacy and /terms, and rewrites nothing else',
+    (file) => {
+      expect(read(file).hosting.rewrites).toEqual(
+        ['/privacy', '/privacy/', '/terms', '/terms/'].map((source) => ({
+          source,
+          destination: '/index.html',
+        })),
+      );
+    },
+  );
 
   it('only the dev site is noindex; the app’s firebase.json names no site', () => {
     expect(header('firebase.site.dev.json', 'X-Robots-Tag')).toBe('noindex');

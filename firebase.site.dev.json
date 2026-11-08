@@ -5,6 +5,12 @@
     "cleanUrls": true,
     "ignore": ["build-info.json", "**/.*"],
     "predeploy": ["node \"$PROJECT_DIR/scripts/check-site-build.mjs\""],
+    "rewrites": [
+      { "source": "/privacy", "destination": "/index.html" },
+      { "source": "/privacy/", "destination": "/index.html" },
+      { "source": "/terms", "destination": "/index.html" },
+      { "source": "/terms/", "destination": "/index.html" }
+    ],
     "headers": [
       {
         "source": "**",

@@ -160,10 +160,25 @@ function copyButtons() {
   }
 }
 
-/** The hash views. A hash that names an element, not a view (the skip link's #main), keeps the view. */
+/**
+ * The views with a path of their own, `/privacy` and `/terms`, so they can be typed and shared
+ * (Hosting rewrites both to this page, firebase.site.json). Every other view is a hash.
+ */
+export const PATH_VIEWS = ['privacy', 'terms'] as const;
+
+/** The view a path names (`/privacy`, `/terms/`), or undefined. */
+function pathView(): string | undefined {
+  const name = location.pathname.replace(/\/+$/u, '').slice(1);
+  return (PATH_VIEWS as readonly string[]).includes(name) ? name : undefined;
+}
+
+/**
+ * The views: the hash's, else the path's, else home. A hash that names an element, not a view (the
+ * skip link's #main), keeps the view.
+ */
 export function route() {
   const views = [...document.querySelectorAll<HTMLElement>('.view')];
-  const id = (location.hash || '#home').slice(1);
+  const id = location.hash ? location.hash.slice(1) : (pathView() ?? 'home');
   const view = views.find((v) => v.dataset['view'] === id);
   if (view === undefined && id !== '' && document.getElementById(id) !== null) return;
   const shown = view ?? views[0];

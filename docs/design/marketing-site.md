@@ -380,3 +380,37 @@ For the owner to accept or change:
     logos' dark and grey blocks take the text colour, and the favicon switches to light blocks in
     dark mode. `og-image.png` was re-rendered (`apps/site/scripts/render-og-image.mjs`). A page
     test checks that every logo matches the favicon's shapes.
+12. **The owner's changes (2026-11-08, D-168):** generic wording, direct legal URLs, and the
+    privacy page made to match the code.
+    - **Wording:** the site names its audience as small and medium-sized businesses, not shops.
+      The hero line is "Inventory management software for small and medium-sized businesses.", the
+      badge "For owners & managers", and the title "Pilotbin · Inventory for small and medium-sized
+      businesses" (with the description and share tags). "Who it's for" opens with dental offices
+      and clinics and restaurant kitchens, each claiming only what the app does; the eight
+      make-to-order cards stay. The optional question says "What kind of business is it, and
+      what's hardest to track?"; the field is still `shopAnswer`, and the consent texts are
+      unchanged. Lines that describe the product (a note with the job name, the sample
+      dashboard's sign-shop data, About's founder story) keep their words. A page test refuses
+      "shop" in any text a visitor reads. `og-image.png` is unchanged: its text didn't change.
+    - **`/privacy` and `/terms`:** each has its own URL, so it can be typed or shared. Both Hosting
+      configs rewrite `/privacy`, `/privacy/`, `/terms` and `/terms/` to `/index.html`, and the
+      script shows the view the path names when there is no hash (a hash still wins). The footer's
+      Legal links go to the two paths; neither is in the menu. Both still carry the home page's
+      canonical link, and `sitemap.xml` still lists only `/`.
+    - **Privacy:** the page says it covers the website and its two forms, not the app. It says we
+      don't store internet addresses in our database and that our cloud provider's request logs
+      may record them for a limited time (Cloud Run's request logs can hold the caller's IP; no
+      retention is stated); the counts are deleted "within a few days" (the TTL is the window end
+      plus a day, and Firestore deletes within about a day after that); it adds what a repeated
+      waitlist entry records (`lastSubmittedAt`, `submissions`), says "stored in Canada", and
+      says "If we add any service provider that handles this data, we'll update this page.". The account and
+      export lines are gone. A new "Email from Pilotbin" section says what we send, that every
+      email names Pilotbin with a mailing address and how to unsubscribe, how to unsubscribe
+      (reply "unsubscribe" or write to hello@pilotbin.com; removed promptly, within 10 business
+      days at most), and that the consent record is kept as long as we email. The "Template only"
+      banner is gone from both legal pages (owner, 2026-11-08).
+    - **The sender (`SENDER` in `site.config.mjs`):** Pilotbin, hello@pilotbin.com, Ontario,
+      Canada, and `mailingAddress`, empty until the owner fills it in. The privacy page shows the
+      sender block and the contact page the region; each shows the mailing address only when it
+      is set (`{{#mailingAddress}}…{{/mailingAddress}}`; every value is HTML-escaped). A page
+      test covers both cases. Public text says "Ontario, Canada" where it said Toronto.

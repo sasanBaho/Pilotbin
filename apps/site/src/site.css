@@ -1256,12 +1256,9 @@ td.y {
   display: grid;
   gap: 6px;
 }
-.note {
-  background: var(--sun-soft);
-  color: var(--sun-ink);
-  border-radius: var(--r-sm);
-  padding: 12px 16px;
-  font-size: 0.95rem;
+.prose address {
+  font-style: normal;
+  color: var(--ink-2);
 }
 
 /* page header */
