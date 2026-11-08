@@ -23,6 +23,9 @@ type FormInput = z.input<typeof formSchema>;
 type FormOutput = z.output<typeof formSchema>;
 
 export const LIMIT_TITLE = "You've reached the limit for new companies.";
+export const PRIVATE_BETA_TITLE = 'Pilotbin is in private beta';
+/** The marketing site's waitlist (D-169); the same page for every environment. */
+export const WAITLIST_URL = 'https://www.pilotbin.com/#waitlist';
 
 /**
  * Create-company form (D-035: name only). One requestId per company name, kept across retries
@@ -35,6 +38,7 @@ export function CreateCompanyForm({ user, hasCompanies }: { user: User; hasCompa
   const alertRef = useRef<HTMLDivElement>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [limitReached, setLimitReached] = useState(false);
+  const [closed, setClosed] = useState(false);
   // Own flag, not RHF's isSubmitting: an ignored second submit would reset that one early.
   const [pending, setPending] = useState(false);
   const timeZone = deviceTimeZone();
@@ -70,6 +74,9 @@ export function CreateCompanyForm({ user, hasCompanies }: { user: User; hasCompa
         case 'limit':
           setLimitReached(true);
           break;
+        case 'closed':
+          setClosed(true);
+          break;
         case 'verify_email':
           // The token said "not verified": refresh it, then let the check-email screen take over.
           if (await refreshUser(user).catch(() => true)) {
@@ -91,6 +98,32 @@ export function CreateCompanyForm({ user, hasCompanies }: { user: User; hasCompa
       setPending(false);
     }
   });
+
+  if (closed) {
+    return (
+      <div className="flex flex-col gap-4">
+        <FormAlert tone="info" title={PRIVATE_BETA_TITLE}>
+          New companies are open to invited businesses for now. Join the waitlist and we&apos;ll
+          email you when there&apos;s a place for you. If someone invited you to their company, open
+          the link in their invitation instead.
+        </FormAlert>
+        <a
+          className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-primary px-4 py-3 font-semibold text-on-primary hover:bg-primary-hover"
+          href={WAITLIST_URL}
+        >
+          Join the waitlist
+        </a>
+        {hasCompanies ? (
+          <a
+            className="inline-flex min-h-11 items-center justify-center text-link underline underline-offset-2"
+            href={ROUTES.companies}
+          >
+            Go to your companies
+          </a>
+        ) : null}
+      </div>
+    );
+  }
 
   if (limitReached) {
     return (

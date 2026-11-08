@@ -10,6 +10,9 @@ export const OPERATOR_PROJECTS: readonly string[] = ['pilotbin-dev'];
  */
 export const SITE_FORMS_PROJECTS: readonly string[] = ['pilotbin-dev', 'pilotbin-prod'];
 
+/** The closed beta's allowlist (beta-access.mjs, D-169): both projects by name, never an alias. */
+export const BETA_ACCESS_PROJECTS: readonly string[] = ['pilotbin-dev', 'pilotbin-prod'];
+
 /** A refusal the command line prints as is; its message names the problem, never a secret. */
 export class Refusal extends Error {
   override readonly name = 'Refusal';

@@ -17,6 +17,7 @@ vi.mock('../../../core/admin', () => ({ db: () => admin }));
 
 import type { AuthContext } from '../../../core/callable';
 import { AppError } from '../../../core/errors';
+import { betaAllowlistDocId } from './beta-allowlist-id';
 import { deriveCompanyId } from './company-id';
 import { createCompany } from './create-company';
 
@@ -95,6 +96,7 @@ const config = {
   },
   defaultUnits: [{ label: 'each', precision: 0 }],
   defaultTimezone: 'America/Toronto',
+  featureFlags: { companyCreation: true },
   updatedAt: ts,
   updatedBy: 'test',
 };
@@ -247,5 +249,98 @@ describe('createCompany: who may create one (D-106)', () => {
     expect(await result).toEqual({ companyId: ADA_ID(), created: false });
     expect(writes).toEqual([]);
     expect(reads).toEqual([]);
+  });
+});
+
+describe('createCompany: the closed beta (D-169)', () => {
+  const ADA_ID = () => deriveCompanyId('ada', input.requestId);
+
+  /** A first company for Ada, with `flags` as the config's featureFlags and Ada listed or not. */
+  function run(configChanges: Record<string, unknown>, listed: boolean) {
+    const writes: string[] = [];
+    const reads: string[] = [];
+    const tx = {
+      getAll: (...refs: Array<{ path: string }>) => {
+        reads.push(...refs.map((ref) => `getAll ${ref.path}`));
+        return Promise.resolve([
+          snap(undefined),
+          snap({ ...config, ...configChanges }),
+          snap(plan),
+          snap(undefined),
+          snap(undefined),
+          snap(undefined),
+          snap(listed ? { email: 'ada@example.com', addedAt: ts, addedBy: 'owner' } : undefined),
+        ]);
+      },
+      get: (ref: { path?: string; query?: string }) => {
+        if (ref.query !== undefined) return Promise.resolve({ docs: [] });
+        reads.push(`get ${String(ref.path)}`);
+        return Promise.resolve(snap(undefined));
+      },
+      create: (ref: { path: string }) => writes.push(`create ${ref.path}`),
+      set: (ref: { path: string }) => writes.push(`set ${ref.path}`),
+      update: (ref: { path: string }) => writes.push(`update ${ref.path}`),
+    };
+    admin.runTransaction.mockImplementation((fn: (t: typeof tx) => Promise<unknown>) => fn(tx));
+    const writeAudit = vi.fn();
+    const result = createCompany(verified, input, {
+      clock: { now: () => new Date('2026-10-20T12:00:00Z') },
+      writeAudit,
+      trialClaimKey: () => 'k'.repeat(40),
+    });
+    return { result, writes, reads, writeAudit };
+  }
+
+  async function outcome(promise: Promise<unknown>) {
+    try {
+      await promise;
+    } catch (error) {
+      if (error instanceof AppError) return error.code;
+      throw error;
+    }
+    return 'created';
+  }
+
+  it('reads the allowlist entry keyed by the normalized email', () => {
+    const { reads } = run({}, false);
+    expect(reads).toContain(`getAll betaAllowlist/${betaAllowlistDocId(' ADA@Example.com ')}`);
+  });
+
+  it.each([
+    ['the flag missing', { featureFlags: undefined }],
+    ['featureFlags empty', { featureFlags: {} }],
+    ['the flag false', { featureFlags: { companyCreation: false } }],
+    ['the flag a string', { featureFlags: { companyCreation: 'true' } }],
+    ['the flag a number', { featureFlags: { companyCreation: 1 } }],
+    ['featureFlags not a map', { featureFlags: 'on' }],
+    ['the flag as a top-level field', { featureFlags: undefined, companyCreation: true }],
+  ])(
+    '%s, not listed: SIGN_UP_CLOSED, before the limits, and nothing written',
+    async (_, change) => {
+      const { result, writes, reads, writeAudit } = run(change, false);
+      expect(await outcome(result)).toBe('SIGN_UP_CLOSED');
+      expect(writes).toEqual([]);
+      expect(writeAudit).not.toHaveBeenCalled();
+      expect(reads.filter((read) => read.startsWith('get rateLimits/'))).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['the flag missing', { featureFlags: undefined }],
+    ['the flag false', { featureFlags: { companyCreation: false } }],
+    ['the flag a string', { featureFlags: { companyCreation: 'true' } }],
+  ])('%s, listed: created as usual, with the trial', async (_, change) => {
+    const { result, writes } = run(change, true);
+    expect(await outcome(result)).toBe('created');
+    expect(writes).toContain(`create companies/${ADA_ID()}`);
+  });
+
+  it('the flag on: created whether listed or not (behaviour unchanged)', async () => {
+    expect(await outcome(run({}, false).result)).toBe('created');
+    expect(await outcome(run({}, true).result)).toBe('created');
+  });
+
+  it('other config mistakes still fail closed (D-031)', async () => {
+    expect(await outcome(run({ trialDays: 'thirty' }, true).result)).toBe('INTERNAL');
   });
 });

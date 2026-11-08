@@ -2698,6 +2698,31 @@ The owner asked for the site to address any small or medium-sized business that 
 - **The sender:** `SENDER` in `apps/site/site.config.mjs` (Pilotbin, hello@pilotbin.com, Ontario, Canada, `mailingAddress: ''`). The privacy and contact pages show the mailing address only once it is set; `fillPage` gains `{{#name}}…{{/name}}` sections and HTML-escapes every value. Public text says "Ontario, Canada" instead of Toronto.
 - **Tests:** the site's page test (the paths, the footer and menu links, no "shop" in visible text, the privacy statements, the email section, no Toronto, the sender with and without a mailing address), the build test (both configs' rewrites), and journey 25's label.
 
+### D-169 — The closed beta: a sign-up switch and an allowlist on `createCompany` (owner, 2026-11-08)
+Anyone could sign up on app.pilotbin.com and get a company with a 30-day trial; nothing was invite-only. The owner chose option C of the sign-up report: a switch plus an allowlist, so a few chosen customers get in during the private beta. Steps: RELEASE_RUNBOOK §9.
+- **The switch:** `featureFlags.companyCreation` on `platformConfig/global`. While it is not exactly `true`, `createCompany` refuses with a new code, `SIGN_UP_CLOSED` (`failed-precondition`), unless the caller's verified email is on the allowlist. Nothing is written when it refuses. The check sits after the retry check (a retry of a company already made still succeeds) and the employee-only refusal (D-106), and before the limits and the trial, so a refused caller learns nothing about either. When the switch is on, behaviour is unchanged. Invites (`acceptInvite`) never create a company, so invited people are unaffected, as are existing companies. An existing manager needs an entry too, to open another company while it is closed.
+- **The allowlist:** `betaAllowlist/{sha256 of the email key}`, keyed as `siteWaitlist` is (`siteEmailKey`, then SHA-256), holding `{ email, addedAt, addedBy }`. It is server-only: the rules deny every client read and write, with rules tests. `createCompany` reads the caller's entry in its transaction, one more read in its existing `getAll`. An entry stays after use, and removing it doesn't touch companies already made.
+- **The operator command:** `pnpm beta-access --project pilotbin-dev|pilotbin-prod --list | --add <email> [--apply] | --remove <email> [--apply]`, after `pnpm site-forms`:
+  - both projects by name, the owner's ADC, no key files;
+  - a dry run unless `--apply`;
+  - `--remove --apply` needs a terminal and a typed `remove`;
+  - `--add` re-checks in a transaction and never overwrites an entry.
+- **A flag set wrongly by hand fails closed for `createCompany` only (amends how D-031's config is read):** the strict schema used to reject the whole document for a non-boolean flag or an unknown top-level field, which would have stopped every function that reads the config (the rate limiter runs on every callable). `parsePlatformConfigData` (shared), used by every server reader, now drops unknown top-level fields and non-boolean flags (or a `featureFlags` that isn't a map) before the strict parse. The flag then reads as off. A missing or malformed **required** value still fails closed. `platformConfigDocSchema` itself stays strict, for the seed and the registry's unknown-key test. `featureFlagOn` is true only for exactly `true`. `siteForms` gets the same tolerance for free.
+- **The seed:** `featureFlags: { companyCreation: true }`, so the emulator, the tests and `dev:emulators` are unchanged. In the cloud, the flag is set by hand before the functions that read it are deployed: `true` in `pilotbin-dev`, `false` in `pilotbin-prod` (RELEASE_RUNBOOK §9.1). `seed-config --set featureFlags` must never run against a cloud project: it replaces the whole map (§8.2 step 5).
+- **The screen:** the onboarding form shows "Pilotbin is in private beta" (a status message) with "Join the waitlist" (`https://www.pilotbin.com/#waitlist`), and "Go to your companies" for someone who has some. It appears in place of the form **after** Create company is pressed, as the limit message does: the page learns about the closed beta only from `createCompany`'s answer, and no new callable was added to ask beforehand.
+- **What it doesn't stop:** a stranger can still create a Firebase Auth account (and `ensureProfile` its `users/{uid}`). They get no company, trial or data. Stopping the account itself would need Identity Platform (D-033).
+- **Tests:**
+  - **Shared:** the tolerant parse (a string flag, a non-map `featureFlags`, a top-level field, required values still failing, the schema still strict), the seed's flag, the registry entry.
+  - **Functions:** `createCompany` closed for each kind of wrong flag, listed or not, nothing written and no limit read; the rate limiter with a string flag and a top-level field; the operator command.
+  - **Rules:** deny all, even to the listed person.
+  - **Emulator integration** (`closed-beta.test.ts`):
+    - refused, then let in by `beta-access` (in-process), then removed;
+    - an existing manager refused;
+    - an invite accepted while closed;
+    - a string flag, a top-level field and a non-map `featureFlags`: closed for `createCompany`, while `ensureProfile`, `inviteMember` and `getEntitlement` still work.
+  - **Web:** the message, the links and axe.
+  - **E2E journey 26:** the message at 360 and 1280 px, then the same screen creating the company once listed, and an invited person joining while it is closed.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2747,6 +2772,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-08 — D-169 added; how D-031's config is read amended:** the closed beta: `featureFlags.companyCreation` and the `betaAllowlist` on `createCompany` (`SIGN_UP_CLOSED`), `pnpm beta-access`, the private beta message at onboarding, and a config read that drops unknown fields and non-boolean flags instead of failing every function.
 - **2026-11-08 — D-168 added:** the marketing site's generic wording, `/privacy` and `/terms` with their Hosting rewrites, the privacy page matched to the code with "Email from Pilotbin", and the sender block in `site.config.mjs`.
 - **2026-11-07 — D-167 added:** RELEASE_RUNBOOK §8, the production release of functions, rules, indexes and the import infrastructure (snapshot, prerequisites, `importChunk`'s invoker, smoke test, rollback); stale counts, the bare `pilotbin` project and the `--project dev` alias fixed in the runbooks.
 - **2026-11-06 — D-166 added:** the import commit accepts a New row's starting stock (`set`) under `add` and `ignore`; the job paused by it resumes after the deploy.

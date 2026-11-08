@@ -1,6 +1,8 @@
 import {
   companyDocSchema,
+  COMPANY_CREATION_FLAG,
   DEFAULT_COMPANY_SETTINGS,
+  featureFlagOn,
   displayNameSchema,
   mayCreateCompany,
   initialDisplayName,
@@ -31,6 +33,7 @@ import {
   recordCompanyCreated,
   recordTrialClaims,
 } from '../repo/company-repo';
+import { betaAllowlistDocId } from './beta-allowlist-id';
 import { deriveCompanyId } from './company-id';
 import { trialClaimIds } from './trial-claims';
 
@@ -58,6 +61,10 @@ const defaultDeps: CreateCompanyDeps = { clock: systemClock, writeAudit, trialCl
  * Who (D-106): no active membership yet, or a manager of at least one company; a caller who is
  * only an employee gets PERMISSION_DENIED and nothing is written.
  *
+ * The closed beta (D-169): unless `featureFlags.companyCreation` is exactly true, only a caller
+ * whose verified email is on betaAllowlist may create one; anyone else gets SIGN_UP_CLOSED and
+ * nothing is written. Joining by invite never comes here, so invited people are unaffected.
+ *
  * Idempotent: the ID is derived from uid|requestId, so a retry (or a concurrent duplicate) finds
  * the existing company and returns `created: false` without writing — the claims included. The per-user cap and the
  * trial length come from platformConfig/global, read inside the transaction. Every document is
@@ -80,6 +87,7 @@ export async function createCompany(
       tx,
       contextForNewCompany(auth.uid, companyId, ''),
       claimIds,
+      betaAllowlistDocId(email),
     );
     if (snapshot.companyExists) {
       // Unreachable unless SHA-256 collides; never hand someone else's company to the caller.
@@ -92,6 +100,12 @@ export async function createCompany(
     // before anything else, so an employee-only caller learns nothing about limits or trials.
     if (!mayCreateCompany(await readActiveMembershipRoles(tx, auth.uid))) {
       throw new AppError('PERMISSION_DENIED', 'create_company_employee_only');
+    }
+
+    // D-169: the closed beta, before any limit or trial is looked at. A flag that is missing or
+    // not exactly true is off.
+    if (!featureFlagOn(snapshot.config, COMPANY_CREATION_FLAG) && !snapshot.allowlisted) {
+      throw new AppError('SIGN_UP_CLOSED', 'sign_up_closed');
     }
 
     const count = snapshot.user === undefined ? 0 : snapshot.user.companiesCreatedCount;

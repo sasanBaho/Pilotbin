@@ -11,6 +11,8 @@ import {
  */
 export type CreateCompanyFailure =
   | { kind: 'limit' }
+  /** The closed beta (D-169): this email may not create a company yet. */
+  | { kind: 'closed' }
   | { kind: 'verify_email' }
   | { kind: 'sign_in' }
   | { kind: 'message'; text: string };
@@ -30,6 +32,8 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
   switch (callableErrorCode(error)) {
     case 'COMPANY_LIMIT_REACHED':
       return { kind: 'limit' };
+    case 'SIGN_UP_CLOSED':
+      return { kind: 'closed' };
     case 'EMAIL_NOT_VERIFIED':
       return { kind: 'verify_email' };
     case 'UNAUTHENTICATED':

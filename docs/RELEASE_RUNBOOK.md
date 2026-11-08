@@ -544,6 +544,7 @@ Users can't see any of these. Do only what §8.1 showed missing.
    node scripts/seed-config.mjs --project pilotbin-prod --set rateLimits
    ```
    **Proof:** the second dry run shows both sides equal. Leave `featureFlags.siteForms` as it is: it belongs to the marketing site's release (§7).
+   - **Never `--set featureFlags` on a cloud project:** it replaces the whole map with the seed's (`companyCreation: true`, no `siteForms`), which would open sign-ups in production and switch the site's forms off. Flags are set by hand (§9.1).
 6. **The bucket lifecycle:** `staging/` after 1 day and `importFiles/` after 30. Setting it **replaces every rule**. If §8.1d showed any rule other than these two, stop.
    ```bash
    printf '%s' '{"rule":[{"action":{"type":"Delete"},"condition":{"age":1,"matchesPrefix":["staging/"]}},{"action":{"type":"Delete"},"condition":{"age":30,"matchesPrefix":["importFiles/"]}}]}' > ~/pilotbin-prod-lifecycle.json
@@ -646,3 +647,54 @@ Roll back in reverse order: **the web app before the functions**, never the othe
 - **Dev's `defaultUnits` was stale.** `pilotbin-dev` still had the 52-unit list from before D-070 (with `L`, not `litre`). CLOUD_DEV_RUNBOOK §12 step 3 had changed the seed, but dev's config never got it. Every new dev company got the old list, which the first run of `cloud-check-imports`' add and ignore lines exposed (`not-previewed`). Config can drift from the seed without anything failing, so §8.1e dry-runs `defaultUnits` as well as `rateLimits` before every release.
 - **The check's unit names must exist in every project.** A check's company takes the project's `defaultUnits`, so its files may use only units that every project's list has (`cloud-check-imports` uses `box` and `kg`, and `pcs` as the unknown one), not just the seed's.
 - **Production's `importchunk` had no invoker binding until it was granted.** On dev, `importchunk` has `roles/run.invoker` for `585833052930-compute@developer.gserviceaccount.com`, and the binding survived full functions redeploys. In production, the first deploy created `importchunk` with **no** binding: `get-iam-policy` printed `null`, and the invokers loop printed the `filter keys were not present` warning with an empty value. Cloud Run would have refused every task. §4's loop can't see that, because it only looks for `allUsers`. Hence §8.2 step 3 and §8.6's invoker check, after every functions deploy.
+
+## 9. The closed beta: who may create a company (D-169)
+
+`createCompany` creates a company only while `featureFlags.companyCreation` on `platformConfig/global` is exactly `true`, or for someone whose verified email is on the allowlist (`betaAllowlist`). Anyone else who signs up gets an account but no company: the app shows "Pilotbin is in private beta" with a link to the website's waitlist. Invited people join as before, and existing companies are unaffected.
+
+A missing flag, `false`, or a wrongly typed value (the string `"true"`, a number, a `companyCreation` field outside `featureFlags`) all mean **closed**, and none of them breaks any other function.
+
+### 9.1 The release that brings it (set the flag before the functions)
+
+The flag must be in place **before** the functions that read it are deployed. Otherwise dev would be closed too, and every cloud check that creates a company would fail with `SIGN_UP_CLOSED`.
+
+1. **`pilotbin-dev`: open.** Firestore console → `platformConfig` → `global` → `featureFlags` → **Add field**: `companyCreation`, type **boolean**, value **true**. Keep every other flag (`siteForms`) as it is.
+   - **Proof:** the document shows `featureFlags.companyCreation: true` (a boolean, not the string `"true"`).
+2. **`pilotbin-prod`: closed.** The same, with value **false**.
+   - A missing flag would also be closed. Setting it to `false` says so on purpose.
+   - **Proof:** `featureFlags.companyCreation: false`.
+3. **The rules, then the functions:** CLOUD_DEV_RUNBOOK for `pilotbin-dev`, §8.3 and §8.5–§8.6 for `pilotbin-prod`. The rules add `betaAllowlist`, denied to every client. Then §8.7, the web app.
+4. **Proof in dev:** a cloud check that creates a company (`cloud-check-items`) passes as before.
+5. **Proof in production, on your phone:** sign up with a new address that isn't on the allowlist, verify it, and try to create a company.
+   - **Proof:** "Pilotbin is in private beta", with "Join the waitlist", and no company.
+   - **Then:** delete that test account (Authentication → Users). It has a profile and nothing else.
+
+**Rolling back:** set the flag to `true` in production (one field, immediate) to open sign-ups without a deploy. The functions roll back as §8.9 says. The previous functions don't read the flag, so they are open.
+
+### 9.2 Letting a customer in
+
+```bash
+pnpm beta-access --project pilotbin-prod --add customer@example.com          # dry run: shows what it would add
+pnpm beta-access --project pilotbin-prod --add customer@example.com --apply  # adds it
+pnpm beta-access --project pilotbin-prod --list                              # everyone on the list
+```
+
+- **The address must be the one they sign up with.** Case and surrounding spaces don't matter, but a different address does: Google sign-in uses the Google account's email.
+- **The steps:** they sign up at `https://app.pilotbin.com/signup/`, verify their email, and create their company. They get the normal trial (one per person, D-057).
+- **People they invite need no entry:** an invite never creates a company.
+- **If they already tried before you added them:** they open `/onboarding/` again (or reload it) and press Create company.
+- **Proof:** `Added customer@example.com.`, then their company in the app.
+
+### 9.3 Taking someone off the list
+
+```bash
+pnpm beta-access --project pilotbin-prod --remove customer@example.com          # dry run
+pnpm beta-access --project pilotbin-prod --remove customer@example.com --apply  # asks you to type "remove"
+```
+
+They can't create another company. Companies they already made, and their members, are unaffected.
+
+### 9.4 Opening sign-ups to everyone
+
+Set `featureFlags.companyCreation` to `true` in the production console. The allowlist then has no effect; leave it, or clear it with §9.3.
+

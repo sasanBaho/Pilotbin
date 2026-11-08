@@ -19,6 +19,7 @@ const callableError = (code: string, status = 400) =>
 describe('createCompanyFailure', () => {
   it.each([
     ['COMPANY_LIMIT_REACHED', { kind: 'limit' }],
+    ['SIGN_UP_CLOSED', { kind: 'closed' }],
     ['EMAIL_NOT_VERIFIED', { kind: 'verify_email' }],
     ['UNAUTHENTICATED', { kind: 'sign_in' }],
     ['INVALID_INPUT', { kind: 'message', text: CREATE_COMPANY_MESSAGES.invalid }],

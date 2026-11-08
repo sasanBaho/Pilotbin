@@ -81,6 +81,7 @@ describe('collection registry', () => {
       // The marketing site's forms: server-only.
       'siteWaitlist/{entryId}': 'none',
       'siteContactMessages/{messageId}': 'none',
+      'betaAllowlist/{entryId}': 'none',
     });
   });
 

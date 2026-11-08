@@ -19,6 +19,7 @@ export * from './schemas/confirm-requests';
 export * from './schemas/arrival';
 export * from './schemas/purchase-requests';
 export * from './schemas/site-forms';
+export * from './schemas/beta-allowlist';
 export * from './schemas/item-costs';
 export * from './schemas/auth-forms';
 export * from './schemas/common';

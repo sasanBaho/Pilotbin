@@ -64,6 +64,7 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   LAST_MANAGER: 'failed-precondition',
   RECENT_SIGN_IN_REQUIRED: 'failed-precondition',
   SITE_FORMS_OFF: 'unavailable',
+  SIGN_UP_CLOSED: 'failed-precondition',
   INTERNAL: 'internal',
 };
 

@@ -96,6 +96,17 @@ beforeEach(() => {
 });
 
 describe('per-user rate limiter (D-066)', () => {
+  // D-169: every callable passes through here, so a flag set wrongly by hand must not stop them.
+  it.each([
+    ['a string flag', { featureFlags: { companyCreation: 'false' } }],
+    ['a top-level field', { companyCreation: true }],
+    ['featureFlags not a map', { featureFlags: 'on' }],
+  ])('a config with %s still counts the call', async (_, change) => {
+    fake.docs.set('platformConfig/global', { ...config(), ...change });
+    expect(await outcome(limiter().check(key))).toEqual({ code: 'allowed' });
+    expect(fake.writes).toEqual([{ path: COUNTER, data: counter(1) }]);
+  });
+
   it('counts the call in the current minute window, keyed only on the verified uid', async () => {
     expect(await outcome(limiter().check(key))).toEqual({ code: 'allowed' });
     expect(fake.writes).toEqual([{ path: COUNTER, data: counter(1) }]);

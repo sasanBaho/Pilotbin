@@ -276,75 +276,116 @@ export type PlanDoc = z.infer<typeof planDocSchema>;
  * missing value fails closed instead of falling back to a constant (D-031). Later fields are
  * optional until the phase that reads them makes them required.
  */
-export const platformConfigDocSchema = z
-  .strictObject({
-    trialDays: z.number().int().min(1).max(365),
+const FEATURE_FLAG_KEY = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/;
+
+const platformConfigObject = z.strictObject({
+  trialDays: z.number().int().min(1).max(365),
+  /**
+   * Trial length for a company whose creator (email or uid) already used a trial (D-057).
+   * 0 means no trial: the company starts as `trial_expired` (read-only, export allowed).
+   */
+  repeatTrialDays: z.number().int().min(0).max(365),
+  maxCompaniesPerUser: z.number().int().min(1).max(100),
+  defaultUnits: unitListSchema,
+  defaultTimezone: timeZoneSchema,
+  graceDays: z.number().int().min(0).max(90).optional(),
+  webhookToleranceHours: z
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 14)
+    .optional(),
+  exportLinkMinutes: z.number().int().min(1).max(60).optional(),
+  exportRetentionDays: z.number().int().min(1).max(365).optional(),
+  importRowLimitDefault: z.number().int().min(1).optional(),
+  featureFlags: z.record(z.string().regex(FEATURE_FLAG_KEY), z.boolean()).optional(),
+  /** Rate limits (D-062, D-066): required; a config without them refuses limited operations. */
+  rateLimits: z.strictObject({
+    writesPerMinutePerUser: z.number().int().min(1).max(10_000),
+    companyCreationsPerHourPerUser: z.number().int().min(1).max(100),
+    invitesPerDayPerCompany: z.number().int().min(1).max(1_000),
     /**
-     * Trial length for a company whose creator (email or uid) already used a trial (D-057).
-     * 0 means no trial: the company starts as `trial_expired` (read-only, export allowed).
+     * D-094. Optional until every project's config has it (seed --add-missing), so older
+     * configs keep working; createUploadIntent alone refuses without it.
      */
-    repeatTrialDays: z.number().int().min(0).max(365),
-    maxCompaniesPerUser: z.number().int().min(1).max(100),
-    defaultUnits: unitListSchema,
-    defaultTimezone: timeZoneSchema,
-    graceDays: z.number().int().min(0).max(90).optional(),
-    webhookToleranceHours: z
-      .number()
-      .int()
-      .min(0)
-      .max(24 * 14)
-      .optional(),
-    exportLinkMinutes: z.number().int().min(1).max(60).optional(),
-    exportRetentionDays: z.number().int().min(1).max(365).optional(),
-    importRowLimitDefault: z.number().int().min(1).optional(),
-    featureFlags: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/), z.boolean()).optional(),
-    /** Rate limits (D-062, D-066): required; a config without them refuses limited operations. */
-    rateLimits: z.strictObject({
-      writesPerMinutePerUser: z.number().int().min(1).max(10_000),
-      companyCreationsPerHourPerUser: z.number().int().min(1).max(100),
-      invitesPerDayPerCompany: z.number().int().min(1).max(1_000),
-      /**
-       * D-094. Optional until every project's config has it (seed --add-missing), so older
-       * configs keep working; createUploadIntent alone refuses without it.
-       */
-      photoUploadsPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
-      /**
-       * Restock (D-125), one per callable. Optional like D-094's, so older configs keep working;
-       * each callable alone refuses (INTERNAL) until its key is set (seed --set rateLimits).
-       */
-      reportLowStockPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
-      sendFollowUpPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
-      cancelPurchaseRequestPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
-      rejectPurchaseRequestPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
-      markOrderedPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
-      updateExpectedArrivalPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
-      receiveItemPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
-      /**
-       * Import (D-133 §10, D-143), one per callable. Optional like D-125's: each callable alone
-       * refuses (INTERNAL) until its key is set (seed --set rateLimits).
-       */
-      createImportJobPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
-      runPreviewPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
-      commitImportPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
-      downloadImportReportPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
-      /** The marketing site's forms (marketing-site.md §4); each refuses without its key. */
-      siteFormsPerHourPerIp: z.number().int().min(1).max(1_000).optional(),
-      siteFormsPerDayGlobal: z.number().int().min(1).max(100_000).optional(),
-    }),
-    /** Invitation link lifetime (D-063); required from slice 3 (D-067). */
-    inviteExpiryDays: z.number().int().min(1).max(30),
-    /** Window for "recent sign-in" on sensitive member actions (D-064); required (D-067). */
-    recentSignInMinutes: z.number().int().min(1).max(60),
-    /** Days before trialEndsAt from which the trial banner shows (D-065); required (D-067). */
-    trialBannerDays: z.number().int().min(0).max(30),
-    updatedAt: timestampSchema,
-    updatedBy: z.string().min(1).max(128),
-  })
-  .refine((config) => config.repeatTrialDays <= config.trialDays, {
-    error: 'repeatTrialDays cannot be longer than trialDays.',
-    path: ['repeatTrialDays'],
-  });
+    photoUploadsPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+    /**
+     * Restock (D-125), one per callable. Optional like D-094's, so older configs keep working;
+     * each callable alone refuses (INTERNAL) until its key is set (seed --set rateLimits).
+     */
+    reportLowStockPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+    sendFollowUpPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+    cancelPurchaseRequestPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+    rejectPurchaseRequestPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+    markOrderedPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+    updateExpectedArrivalPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+    receiveItemPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+    /**
+     * Import (D-133 §10, D-143), one per callable. Optional like D-125's: each callable alone
+     * refuses (INTERNAL) until its key is set (seed --set rateLimits).
+     */
+    createImportJobPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+    runPreviewPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+    commitImportPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+    downloadImportReportPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+    /** The marketing site's forms (marketing-site.md §4); each refuses without its key. */
+    siteFormsPerHourPerIp: z.number().int().min(1).max(1_000).optional(),
+    siteFormsPerDayGlobal: z.number().int().min(1).max(100_000).optional(),
+  }),
+  /** Invitation link lifetime (D-063); required from slice 3 (D-067). */
+  inviteExpiryDays: z.number().int().min(1).max(30),
+  /** Window for "recent sign-in" on sensitive member actions (D-064); required (D-067). */
+  recentSignInMinutes: z.number().int().min(1).max(60),
+  /** Days before trialEndsAt from which the trial banner shows (D-065); required (D-067). */
+  trialBannerDays: z.number().int().min(0).max(30),
+  updatedAt: timestampSchema,
+  updatedBy: z.string().min(1).max(128),
+});
+
+export const platformConfigDocSchema = platformConfigObject.refine(
+  (config) => config.repeatTrialDays <= config.trialDays,
+  { error: 'repeatTrialDays cannot be longer than trialDays.', path: ['repeatTrialDays'] },
+);
 export type PlatformConfigDoc = z.infer<typeof platformConfigDocSchema>;
+
+const PLATFORM_CONFIG_KEYS: ReadonlySet<string> = new Set(Object.keys(platformConfigObject.shape));
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * platformConfig/global as the server reads it (D-169). A field the schema doesn't know is
+ * dropped, and so is a feature flag that isn't a boolean (or a `featureFlags` that isn't a map),
+ * so a stray or mistyped value set by hand can't take every function down: the flag it was meant
+ * to be just stays off. Everything else is checked as strictly as before, and a missing or
+ * malformed required value still fails closed (D-031). The schema itself stays strict, for the
+ * seed and the registry.
+ */
+export function parsePlatformConfigData(data: unknown) {
+  if (!isRecord(data)) return platformConfigDocSchema.safeParse(data);
+  const known = Object.fromEntries(
+    Object.entries(data).filter(([key]) => PLATFORM_CONFIG_KEYS.has(key)),
+  );
+  if ('featureFlags' in known) {
+    const flags = known['featureFlags'];
+    known['featureFlags'] = isRecord(flags)
+      ? Object.fromEntries(
+          Object.entries(flags).filter(
+            ([key, value]) => FEATURE_FLAG_KEY.test(key) && typeof value === 'boolean',
+          ),
+        )
+      : {};
+  }
+  return platformConfigDocSchema.safeParse(known);
+}
+
+/** A feature flag is on only when it is exactly `true`; missing or anything else is off. */
+export function featureFlagOn(
+  config: Pick<PlatformConfigDoc, 'featureFlags'>,
+  name: string,
+): boolean {
+  return config.featureFlags?.[name] === true;
+}
 
 /**
  * trialClaims/{claimId} — server-only record that a trial was used (D-057). The ID is

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import {
@@ -267,6 +268,7 @@ beforeEach(async () => {
     await setDoc(doc(db, 'operatorAuditLog/op1'), { action: 'operator.suspended' });
     await setDoc(doc(db, `siteWaitlist/${'cd'.repeat(32)}`), { email: 'sam@example.com' });
     await setDoc(doc(db, 'siteContactMessages/msg1'), { email: 'sam@example.com' });
+    await setDoc(doc(db, `betaAllowlist/${'ef'.repeat(32)}`), { email: 'sam@example.com' });
   });
 });
 
@@ -321,6 +323,8 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
   // The marketing site's forms: server-only, for every actor (marketing-site.md §4).
   'siteWaitlist/{entryId}': [{ entryId: 'cd'.repeat(32) }],
   'siteContactMessages/{messageId}': [{ messageId: 'msg1' }],
+  // The closed beta's allowlist (D-169): server-only, for every actor.
+  'betaAllowlist/{entryId}': [{ entryId: 'ef'.repeat(32) }],
   // Rules v3 (D-072): members of the company read these; nobody reads guards.
   'companies/{cid}/categories/{categoryId}': [
     { cid: COMPANY_A, categoryId: 'entry1' },
@@ -754,6 +758,27 @@ describe('forged claims', () => {
     ]) {
       await assertFails(read('mallory', path));
       await assertFails(read('dave', path));
+    }
+  });
+});
+
+describe('the closed beta allowlist is server-only (D-169)', () => {
+  // alice@example.com's own entry, keyed as createCompany and the operator command key it.
+  const ALICE_ENTRY = `betaAllowlist/${createHash('sha256').update('alice@example.com').digest('hex')}`;
+
+  it('nobody reads, lists or writes it, not even the person it lists', async () => {
+    await asAdmin(env, async (db) => {
+      await setDoc(doc(db, ALICE_ENTRY), { email: 'alice@example.com' });
+    });
+    for (const name of ['alice', 'bob', 'carol', 'dave', 'mallory', 'anon']) {
+      const db = (ACTORS[name] as Actor).context().firestore();
+      await assertFails(read(name, ALICE_ENTRY));
+      await assertFails(list(name, 'betaAllowlist'));
+      await assertFails(setDoc(doc(db, ALICE_ENTRY), { email: 'alice@example.com' }));
+      await assertFails(
+        setDoc(doc(db, `betaAllowlist/${'ab'.repeat(32)}`), { email: `${name}@example.com` }),
+      );
+      await assertFails(deleteDoc(doc(db, ALICE_ENTRY)));
     }
   });
 });

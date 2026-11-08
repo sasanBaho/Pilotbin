@@ -1,5 +1,5 @@
 import {
-  platformConfigDocSchema,
+  parsePlatformConfigData,
   RATE_LIMIT_TTL_GRACE_MS,
   RATE_LIMITS,
   rateLimitCounterDocSchema,
@@ -51,7 +51,7 @@ export function rateLimited(
 }
 
 function parseRateLimits(data: unknown): RateLimitsConfig {
-  const parsed = platformConfigDocSchema.safeParse(data);
+  const parsed = parsePlatformConfigData(data);
   // Fail closed (D-031): a missing or malformed config is a deploy mistake, not a passing error.
   if (!parsed.success) throw new AppError('INTERNAL', 'platform_config_unavailable');
   return parsed.data.rateLimits;

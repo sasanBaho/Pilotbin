@@ -109,6 +109,11 @@ export const ERROR_CODES = [
   ...IMPORT_REFUSAL_CODES,
   /** The marketing site's forms while `featureFlags.siteForms` is off (marketing-site.md §4). */
   'SITE_FORMS_OFF',
+  /**
+   * createCompany in the closed beta (D-169): `featureFlags.companyCreation` is not true and the
+   * caller's verified email is not on the beta allowlist.
+   */
+  'SIGN_UP_CLOSED',
   'INTERNAL',
 ] as const;
 

@@ -21,6 +21,7 @@
     "test:e2e": "node scripts/run-e2e.mjs",
     "operator": "pnpm --silent --filter @pilotbin/functions build:operator >/dev/null && node scripts/operator/dist/operator.mjs",
     "site-forms": "pnpm --silent --filter @pilotbin/functions build:operator >/dev/null && node scripts/operator/dist/export-site-forms.mjs",
+    "beta-access": "pnpm --silent --filter @pilotbin/functions build:operator >/dev/null && node scripts/operator/dist/beta-access.mjs",
     "test:emulators": "node scripts/check-emulator-isolation.mjs && node scripts/write-emulator-secrets.mjs && pnpm build:functions && pnpm --filter @pilotbin/functions build:probe && pnpm --filter @pilotbin/functions build:operator && node scripts/run-emulator-suite.mjs"
   },
   "devDependencies": {

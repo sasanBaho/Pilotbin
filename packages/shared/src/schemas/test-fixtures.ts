@@ -405,4 +405,9 @@ export const validDocs = {
     createdAt: ts(),
     deleteAt: ts(Date.UTC(2027, 10, 4)),
   },
+  'betaAllowlist/{entryId}': {
+    email: 'sam@example.com',
+    addedAt: ts(),
+    addedBy: 'owner@example.com',
+  },
 } as const;

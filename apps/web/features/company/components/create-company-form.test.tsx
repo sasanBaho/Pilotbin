@@ -17,7 +17,12 @@ vi.mock('../api/company-client', async (importOriginal) => ({
 vi.mock('../../auth/api/auth-client', () => auth);
 
 import { CREATE_COMPANY_MESSAGES } from '../create-company-errors';
-import { CreateCompanyForm, LIMIT_TITLE } from './create-company-form';
+import {
+  CreateCompanyForm,
+  LIMIT_TITLE,
+  PRIVATE_BETA_TITLE,
+  WAITLIST_URL,
+} from './create-company-form';
 
 const ID = '0123456789abcdef0123456789abcdef';
 const user = { uid: 'ada', email: 'ada@example.com' } as User;
@@ -194,6 +199,35 @@ describe('CreateCompanyForm', () => {
     );
     expect(container.textContent).not.toMatch(/COMPANY_LIMIT|\b5\b/);
     await expectNoAxeViolations(container);
+  });
+
+  it('SIGN_UP_CLOSED: the private beta message and the waitlist link replace the form (D-169)', async () => {
+    api.createCompany.mockRejectedValue(callableError('SIGN_UP_CLOSED'));
+    const { container } = renderForm(false);
+    typeName('Maple Hardware');
+    submit();
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toContain(PRIVATE_BETA_TITLE);
+    expect(status.textContent).toContain('open the link in their invitation');
+    expect(screen.queryByLabelText('Company name')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Join the waitlist' }).getAttribute('href')).toBe(
+      WAITLIST_URL,
+    );
+    expect(WAITLIST_URL).toBe('https://www.pilotbin.com/#waitlist');
+    expect(screen.queryByRole('link', { name: 'Go to your companies' })).toBeNull();
+    expect(container.textContent).not.toContain('SIGN_UP_CLOSED');
+    await expectNoAxeViolations(container);
+  });
+
+  it('SIGN_UP_CLOSED for someone who already has companies also links to them', async () => {
+    api.createCompany.mockRejectedValue(callableError('SIGN_UP_CLOSED'));
+    renderForm(true);
+    typeName('Maple Hardware');
+    submit();
+    await screen.findByRole('status');
+    expect(screen.getByRole('link', { name: 'Go to your companies' }).getAttribute('href')).toBe(
+      '/companies/',
+    );
   });
 
   it('offers no "your companies" link at the cap when the user has none', async () => {

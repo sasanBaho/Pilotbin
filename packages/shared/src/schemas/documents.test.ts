@@ -5,6 +5,8 @@ import {
   companyDocSchema,
   createCompanyInputSchema,
   memberDocSchema,
+  featureFlagOn,
+  parsePlatformConfigData,
   platformConfigDocSchema,
   subscriptionDocSchema,
   userDocSchema,
@@ -104,6 +106,63 @@ describe('platformConfigDocSchema (fail closed, D-031)', () => {
     expect(platformConfigDocSchema.safeParse({ ...config, maxCompaniesPerUser: 0 }).success).toBe(
       false,
     );
+  });
+});
+
+describe('parsePlatformConfigData: how the server reads the config (D-169)', () => {
+  const flagsOf = (data: unknown) => {
+    const parsed = parsePlatformConfigData(data);
+    if (!parsed.success) throw new Error('expected the config to parse');
+    return parsed.data.featureFlags;
+  };
+
+  it('keeps boolean flags as they are', () => {
+    expect(
+      flagsOf({ ...config, featureFlags: { companyCreation: true, siteForms: false } }),
+    ).toEqual({ companyCreation: true, siteForms: false });
+  });
+
+  it('a string (or any non-boolean) flag is dropped, and the rest of the config still reads', () => {
+    expect(
+      flagsOf({ ...config, featureFlags: { companyCreation: 'true', count: 1, siteForms: true } }),
+    ).toEqual({ siteForms: true });
+  });
+
+  it('a featureFlags that is not a map reads as no flags', () => {
+    expect(flagsOf({ ...config, featureFlags: 'on' })).toEqual({});
+    expect(flagsOf({ ...config, featureFlags: [true] })).toEqual({});
+  });
+
+  it('a top-level field the schema does not know is dropped, never fatal', () => {
+    const parsed = parsePlatformConfigData({ ...config, companyCreation: true, extra: 'x' });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data).not.toHaveProperty('companyCreation');
+    expect(parsed.data && featureFlagOn(parsed.data, 'companyCreation')).toBe(false);
+  });
+
+  it('the stored-document schema itself stays strict (seed and registry)', () => {
+    expect(platformConfigDocSchema.safeParse({ ...config, companyCreation: true }).success).toBe(
+      false,
+    );
+    expect(
+      platformConfigDocSchema.safeParse({ ...config, featureFlags: { companyCreation: 'true' } })
+        .success,
+    ).toBe(false);
+  });
+
+  it('a missing or malformed required value still fails closed (D-031)', () => {
+    expect(parsePlatformConfigData(undefined).success).toBe(false);
+    expect(parsePlatformConfigData({ ...config, trialDays: 'thirty' }).success).toBe(false);
+    const withoutTrialDays = Object.fromEntries(
+      Object.entries(config).filter(([key]) => key !== 'trialDays'),
+    );
+    expect(parsePlatformConfigData(withoutTrialDays).success).toBe(false);
+  });
+
+  it('featureFlagOn is true only for exactly true', () => {
+    expect(featureFlagOn({ featureFlags: { a: true } }, 'a')).toBe(true);
+    expect(featureFlagOn({ featureFlags: { a: false } }, 'a')).toBe(false);
+    expect(featureFlagOn({}, 'a')).toBe(false);
   });
 });
 

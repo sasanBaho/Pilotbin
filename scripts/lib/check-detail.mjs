@@ -69,6 +69,7 @@ export const ERROR_CODES = Object.freeze([
   'IMPORT_MAPPING_INVALID',
   'TEMPLATE_LIMIT_REACHED',
   'SITE_FORMS_OFF',
+  'SIGN_UP_CLOSED',
   'INTERNAL',
 ]);
 

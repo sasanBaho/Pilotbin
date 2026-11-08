@@ -330,6 +330,13 @@ Strict CSP; `Referrer-Policy: strict-origin-when-cross-origin`; `Permissions-Pol
 - **Limits:** 5 submissions an hour per address, shared by both forms, and 500 a day for the whole project, each failing closed without its `platformConfig.rateLimits` key. The address is the **last** `X-Forwarded-For` entry, the one Google's front end appends (an earlier entry is whatever the caller sent, and `rawRequest.ip` under `trust proxy` is the first, so it can be forged); it is kept only as an HMAC under `SITE_IP_SALT` (Secret Manager, bound to the two functions) and never stored or logged. `cloud-check-site-forms` proves a forged header counts on the caller's own counter.
 - **The rest:** strict input; a honeypot answered as a success, with nothing written or counted; one success answer, new or repeated, so the list cannot be probed; the consent text looked up by version on the server; the kill switch `featureFlags.siteForms`; both collections denied to every client. Logs name the outcome, never the email, answer or message.
 
+### The closed beta (D-169)
+
+- **Who may create a company:** while `platformConfig.featureFlags.companyCreation` is not exactly `true`, `createCompany` creates one only for a caller whose **verified** email (from the ID token, never the input) is on `betaAllowlist`; everyone else gets `SIGN_UP_CLOSED` and nothing is written. Invites (`acceptInvite`) never create a company, so invited people are unaffected, as are existing companies.
+- **The allowlist** is server-only (rules deny every client read and write) and written only by the owner's `pnpm beta-access` command, by name against `pilotbin-dev` or `pilotbin-prod`, with a dry run before `--apply`.
+- **Reading the config:** the server drops an unknown top-level field and any non-boolean feature flag before the strict parse, so a value set wrongly by hand turns that flag off without stopping any other function; required values still fail closed (D-031).
+- **What it doesn't stop:** creating a Firebase Auth account and its `users/{uid}` profile. A stranger gets an account with no company, no trial and no data.
+
 ## 13. Logging, privacy, and data protection
 - Structured logs with `requestId`, `companyId`, `uid`; **no** payload bodies, emails, tokens, or file contents.
 - Minimize personal data (display name, email). Treat inventory data as confidential business data.

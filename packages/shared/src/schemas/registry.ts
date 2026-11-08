@@ -34,6 +34,7 @@ import { itemCostDocSchema, itemCostHistoryDocSchema } from './item-costs';
 import { importJobDocSchema, importJobRowsDocSchema, importTemplateDocSchema } from './imports';
 import { eventDocSchema, operatorAuditEntryDocSchema } from './jobs';
 import { uploadIntentDocSchema } from './photos';
+import { betaAllowlistDocSchema } from './beta-allowlist';
 import { siteContactMessageDocSchema, siteWaitlistDocSchema } from './site-forms';
 
 /** Who may read via Security Rules (DATABASE_SCHEMA §8). Every client read also needs a verified email (D-050). */
@@ -332,6 +333,14 @@ export const COLLECTION_REGISTRY = [
     read: 'none',
     clientWrite: 'none',
     phase: 7,
+  },
+  // The closed beta (D-169): createCompany and the beta-access operator command only.
+  {
+    path: 'betaAllowlist/{entryId}',
+    schema: betaAllowlistDocSchema,
+    read: 'none',
+    clientWrite: 'none',
+    phase: 10,
   },
 ] as const satisfies readonly CollectionEntry[];
 

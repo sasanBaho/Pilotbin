@@ -57,6 +57,10 @@ describe('config seed fixture (D-031)', () => {
     });
   });
 
+  it('opens company creation for the emulator, the tests and dev (D-169; prod is set by hand)', () => {
+    expect(seed['platformConfig/global'].featureFlags).toEqual({ companyCreation: true });
+  });
+
   it('plans/trial satisfies the plan schema and is active', () => {
     expect(planDocSchema.parse(written(seed['plans/trial'])).active).toBe(true);
   });

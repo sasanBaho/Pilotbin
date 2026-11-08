@@ -244,6 +244,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // betaAllowlist/{entryId}: the closed beta's list (D-169). Server-only: createCompany reads it,
+    // the beta-access operator command writes it; no client reads or writes.
+    match /betaAllowlist/{entryId} {
+      allow read, write: if false;
+    }
+
     // operatorAuditLog/{auditId}: who ran which operator script and why (D-024, D-069). Only the
     // scripts write it; the company sees a mirrored entry without the operator or the reason.
     match /operatorAuditLog/{auditId} {

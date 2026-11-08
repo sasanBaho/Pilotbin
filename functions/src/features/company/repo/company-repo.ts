@@ -1,7 +1,7 @@
 import {
   membershipMirrorDocSchema,
   planDocSchema,
-  platformConfigDocSchema,
+  parsePlatformConfigData,
   TRIAL_CLAIM_ID_PATTERN,
   TRIAL_PLAN_ID,
   trialClaimDocSchema,
@@ -51,6 +51,12 @@ function mirrorRef(uid: string, companyId: string): DocumentReference {
   return db().doc(`users/${uid}/memberships/${companyId}`);
 }
 
+/** betaAllowlist/{id}: the closed beta's list (D-169); IDs are SHA-256 hex of the email key. */
+function betaAllowlistRef(entryId: string): DocumentReference {
+  if (!/^[0-9a-f]{64}$/.test(entryId)) throw new Error('Invalid beta allowlist ID');
+  return db().doc(`betaAllowlist/${entryId}`);
+}
+
 /** trialClaims/{id}: top-level, server-only, not tenant data (D-057). IDs are HMAC hex. */
 function trialClaimRef(claimId: string): DocumentReference {
   if (!TRIAL_CLAIM_ID_PATTERN.test(claimId)) throw new Error('Invalid trial claim ID');
@@ -82,6 +88,8 @@ export interface CreationSnapshot {
   /** undefined when users/{uid} does not exist yet. */
   user: { companiesCreatedCount: unknown; displayName: unknown } | undefined;
   claims: { email: ClaimState; uid: ClaimState };
+  /** The caller's verified email is on the closed beta's allowlist (D-169). */
+  allowlisted: boolean;
 }
 
 /**
@@ -93,16 +101,18 @@ export async function readForCreation(
   tx: Transaction,
   context: CompanyContext,
   claimIds: TrialClaimIds,
+  allowlistId: string,
 ): Promise<CreationSnapshot> {
-  const [company, config, plan, user, emailClaim, uidClaim] = await tx.getAll(
+  const [company, config, plan, user, emailClaim, uidClaim, allowlist] = await tx.getAll(
     companyDoc(context),
     configRef(),
     planRef(),
     userRef(context.uid),
     trialClaimRef(claimIds.email),
     trialClaimRef(claimIds.uid),
+    betaAllowlistRef(allowlistId),
   );
-  const parsedConfig = platformConfigDocSchema.safeParse(config?.data());
+  const parsedConfig = parsePlatformConfigData(config?.data());
   if (!parsedConfig.success) throw new AppError('INTERNAL', 'platform_config_unavailable');
   const parsedPlan = planDocSchema.safeParse(plan?.data());
   if (!parsedPlan.success || !parsedPlan.data.active) {
@@ -122,6 +132,7 @@ export async function readForCreation(
             displayName: userData['displayName'],
           },
     claims: { email: claimState(emailClaim), uid: claimState(uidClaim) },
+    allowlisted: allowlist?.exists === true,
   };
 }
 

@@ -43,7 +43,7 @@
     "exportLinkMinutes": 10,
     "exportRetentionDays": 7,
     "importRowLimitDefault": 5000,
-    "featureFlags": {},
+    "featureFlags": { "companyCreation": true },
     "rateLimits": {
       "writesPerMinutePerUser": 60,
       "companyCreationsPerHourPerUser": 5,
