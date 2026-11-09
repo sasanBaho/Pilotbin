@@ -77,13 +77,12 @@ export function CheckEmailPanel() {
     const timer = setTimeout(() => {
       void (async () => {
         const next = afterSignIn();
-        try {
-          await refreshUser(user);
-          await ensureProfile();
-        } catch {
-          // The destination effect above still moves on once the token says verified.
-        }
-        if (mounted.current) router.replace(next);
+        const verified = await refreshUser(user).catch(() => false);
+        if (verified) await ensureProfile().catch(() => undefined);
+        if (!mounted.current) return;
+        // No fresh token (offline): stay here, with the watch and the button back (D-170).
+        if (verified) router.replace(next);
+        else setNoticed(null);
       })();
     }, ANNOUNCE_MS);
     return () => {

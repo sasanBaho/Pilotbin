@@ -10,10 +10,12 @@ const fb = vi.hoisted(() => ({
 const api = vi.hoisted(() => ({
   ensureProfile: vi.fn(),
   isSignUpInProgress: vi.fn(() => false),
+  refreshIdToken: vi.fn(),
   refreshUser: vi.fn(),
   reloadVerified: vi.fn(),
   resendVerification: vi.fn(),
   signOutUser: vi.fn(),
+  tokenEmailVerified: vi.fn(),
 }));
 
 vi.mock('../../lib/firebase/client', () => ({ getFirebaseAuth: () => ({}) }));
@@ -42,9 +44,11 @@ const ada = (emailVerified: boolean): FakeUser => ({
   emailVerified,
 });
 
-function emit(user: FakeUser | null) {
-  act(() => {
+/** One auth event; awaited, since a verified account's token is read asynchronously (D-170). */
+async function emit(user: FakeUser | null) {
+  await act(async () => {
     fb.listener?.(user);
+    await Promise.resolve();
   });
 }
 
@@ -53,6 +57,10 @@ beforeEach(() => {
   api.isSignUpInProgress.mockReturnValue(false);
   api.reloadVerified.mockResolvedValue(false);
   api.ensureProfile.mockResolvedValue({ status: 'unchanged', emailVerified: true });
+  api.tokenEmailVerified.mockImplementation((user: FakeUser) =>
+    Promise.resolve(user.emailVerified),
+  );
+  api.refreshIdToken.mockResolvedValue(undefined);
   fb.listener = undefined;
 });
 
@@ -71,44 +79,44 @@ describe('RequireAuth', () => {
     expect(screen.queryByText('protected content')).toBeNull();
   });
 
-  it('sends signed-out users to /login/ without rendering the page', () => {
+  it('sends signed-out users to /login/ without rendering the page', async () => {
     render(page());
-    emit(null);
+    await emit(null);
     expect(fb.replace).toHaveBeenCalledWith('/login/');
     expect(screen.queryByText('protected content')).toBeNull();
   });
 
-  it('sends unverified users to /check-email/ without rendering the page', () => {
+  it('sends unverified users to /check-email/ without rendering the page', async () => {
     render(page());
-    emit(ada(false));
+    await emit(ada(false));
     expect(fb.replace).toHaveBeenCalledWith('/check-email/');
     expect(screen.queryByText('protected content')).toBeNull();
   });
 
-  it('renders the page for a verified user', () => {
+  it('renders the page for a verified user', async () => {
     render(page());
-    emit(ada(true));
+    await emit(ada(true));
     expect(screen.getByText('protected content')).toBeDefined();
     expect(fb.replace).not.toHaveBeenCalled();
   });
 
-  it('lets unverified users through only where explicitly allowed (check-email)', () => {
+  it('lets unverified users through only where explicitly allowed (check-email)', async () => {
     render(page(false));
-    emit(ada(false));
+    await emit(ada(false));
     expect(screen.getByText('protected content')).toBeDefined();
   });
 
-  it('hides the page again as soon as the user signs out', () => {
+  it('hides the page again as soon as the user signs out', async () => {
     render(page());
-    emit(ada(true));
-    emit(null);
+    await emit(ada(true));
+    await emit(null);
     expect(screen.queryByText('protected content')).toBeNull();
     expect(fb.replace).toHaveBeenCalledWith('/login/');
   });
 });
 
 describe('RedirectIfSignedIn', () => {
-  it('moves signed-in users on (verified → onboarding, unverified → check-email)', () => {
+  it('moves signed-in users on (verified → onboarding, unverified → check-email)', async () => {
     const view = () => (
       <AuthProvider>
         <RedirectIfSignedIn>
@@ -117,43 +125,43 @@ describe('RedirectIfSignedIn', () => {
       </AuthProvider>
     );
     const first = render(view());
-    emit(ada(true));
+    await emit(ada(true));
     expect(fb.replace).toHaveBeenLastCalledWith('/onboarding/');
     first.unmount();
     render(view());
-    emit(ada(false));
+    await emit(ada(false));
     expect(fb.replace).toHaveBeenLastCalledWith('/check-email/');
   });
 });
 
 describe('AuthProvider → ensureProfile', () => {
-  it('calls ensureProfile once per sign-in, again after verification, never when signed out', () => {
+  it('calls ensureProfile once per sign-in, again after verification, never when signed out', async () => {
     render(
       <AuthProvider>
         <p>app</p>
       </AuthProvider>,
     );
-    emit(null);
+    await emit(null);
     expect(api.ensureProfile).not.toHaveBeenCalled();
-    emit(ada(false));
-    emit(ada(false)); // token refresh, same state
+    await emit(ada(false));
+    await emit(ada(false)); // token refresh, same state
     expect(api.ensureProfile).toHaveBeenCalledTimes(1);
-    emit(ada(true)); // verified: mirror must be refreshed
+    await emit(ada(true)); // verified: mirror must be refreshed
     expect(api.ensureProfile).toHaveBeenCalledTimes(2);
   });
 
-  it('never calls ensureProfile mid-sign-up (token has no name yet), then does afterwards', () => {
+  it('never calls ensureProfile mid-sign-up (token has no name yet), then does afterwards', async () => {
     render(
       <AuthProvider>
         <p>app</p>
       </AuthProvider>,
     );
     api.isSignUpInProgress.mockReturnValue(true);
-    emit(ada(false)); // account just created
-    emit(ada(false)); // token refreshed after updateProfile
+    await emit(ada(false)); // account just created
+    await emit(ada(false)); // token refreshed after updateProfile
     expect(api.ensureProfile).not.toHaveBeenCalled();
     api.isSignUpInProgress.mockReturnValue(false);
-    emit(ada(false));
+    await emit(ada(false));
     expect(api.ensureProfile).toHaveBeenCalledTimes(1);
   });
 
@@ -164,31 +172,106 @@ describe('AuthProvider → ensureProfile', () => {
         <p>app</p>
       </AuthProvider>,
     );
-    emit(ada(true));
+    await emit(ada(true));
     await waitFor(() => {
       expect(api.ensureProfile).toHaveBeenCalledTimes(1);
     });
     await act(async () => {
       await Promise.resolve();
     });
-    emit(ada(true));
+    await emit(ada(true));
     expect(api.ensureProfile).toHaveBeenCalledTimes(2);
   });
 });
 
+// The pilotbin-prod report (D-170): the check-email watch's reload() marks the account verified
+// while the ID token, which the rules read, still says unverified.
+describe('AuthProvider: the account verified, the token not yet', () => {
+  const page = () => (
+    <AuthProvider>
+      <RequireAuth>
+        <p>protected content</p>
+      </RequireAuth>
+    </AuthProvider>
+  );
+
+  it('fetches one fresh token and stays on /check-email/ until it arrives', async () => {
+    api.tokenEmailVerified.mockResolvedValueOnce(false);
+    render(page());
+    await emit(ada(true));
+    expect(api.refreshIdToken).toHaveBeenCalledTimes(1);
+    expect(fb.replace).toHaveBeenLastCalledWith('/check-email/');
+    expect(screen.queryByText('protected content')).toBeNull();
+    // ensureProfile only for "unverified" so far: "verified" waits for the fresh token.
+    expect(api.ensureProfile).toHaveBeenCalledTimes(1);
+
+    await emit(ada(true)); // the fresh token
+    expect(screen.getByText('protected content')).toBeDefined();
+    expect(api.refreshIdToken).toHaveBeenCalledTimes(1);
+    expect(api.ensureProfile).toHaveBeenCalledTimes(2);
+  });
+
+  it('never loops: a token that still says unverified gets no second refresh', async () => {
+    api.tokenEmailVerified.mockResolvedValue(false);
+    render(page());
+    for (let i = 0; i < 4; i += 1) await emit(ada(true));
+    expect(api.refreshIdToken).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('protected content')).toBeNull();
+    expect(fb.replace).toHaveBeenLastCalledWith('/check-email/');
+    expect(screen.queryByText('Something went wrong')).toBeNull();
+  });
+
+  it('a failed refresh (offline) leaves the user unverified, with no error screen', async () => {
+    api.tokenEmailVerified.mockResolvedValue(false);
+    api.refreshIdToken.mockRejectedValue(new Error('offline'));
+    render(page());
+    await emit(ada(true));
+    await emit(ada(true));
+    expect(api.refreshIdToken).toHaveBeenCalledTimes(1);
+    expect(fb.replace).toHaveBeenLastCalledWith('/check-email/');
+    expect(screen.queryByText('Something went wrong')).toBeNull();
+  });
+
+  it('once per account and verification: again after signing out and in', async () => {
+    api.tokenEmailVerified.mockResolvedValue(false);
+    render(page());
+    await emit(ada(true));
+    await emit(null);
+    await emit(ada(true));
+    expect(api.refreshIdToken).toHaveBeenCalledTimes(2);
+  });
+
+  it('an older event that resolves late never overrides a newer one', async () => {
+    let resolveOld: (verified: boolean) => void = () => undefined;
+    api.tokenEmailVerified.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (resolveOld = resolve)),
+    );
+    render(page());
+    await emit(ada(true)); // its token check is still pending
+    await emit(ada(true)); // the newer event: verified
+    expect(screen.getByText('protected content')).toBeDefined();
+    await act(async () => {
+      resolveOld(false);
+      await Promise.resolve();
+    });
+    expect(screen.getByText('protected content')).toBeDefined();
+    expect(api.refreshIdToken).not.toHaveBeenCalled();
+  });
+});
+
 describe('CheckEmailPanel', () => {
-  function renderPanel(verified: boolean) {
+  async function renderPanel(verified: boolean) {
     render(
       <AuthProvider>
         <CheckEmailPanel />
       </AuthProvider>,
     );
-    emit(ada(verified));
+    await emit(ada(verified));
   }
 
   it('stays put and explains when the email is still unverified', async () => {
     api.refreshUser.mockResolvedValue(false);
-    renderPanel(false);
+    await renderPanel(false);
     fireEvent.click(screen.getByRole('button', { name: "I've verified my email" }));
     expect((await screen.findByRole('alert')).textContent).toBe(NOT_VERIFIED_YET);
     expect(fb.replace).not.toHaveBeenCalledWith('/onboarding/');
@@ -196,7 +279,7 @@ describe('CheckEmailPanel', () => {
 
   it('refreshes the profile mirror, then continues once verified', async () => {
     api.refreshUser.mockResolvedValue(true);
-    renderPanel(false);
+    await renderPanel(false);
     api.ensureProfile.mockClear();
     fireEvent.click(screen.getByRole('button', { name: "I've verified my email" }));
     await waitFor(() => {
@@ -209,7 +292,7 @@ describe('CheckEmailPanel', () => {
     vi.useFakeTimers();
     try {
       api.resendVerification.mockResolvedValue(undefined);
-      renderPanel(false);
+      await renderPanel(false);
       const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Send again' });
       expect(screen.queryByText(/You can send another email/)).toBeNull();
       await act(async () => {
@@ -237,8 +320,8 @@ describe('CheckEmailPanel', () => {
     }
   });
 
-  it('always points to the spam folder', () => {
-    renderPanel(false);
+  it('always points to the spam folder', async () => {
+    await renderPanel(false);
     expect(screen.getByText(CHECK_EMAIL_MESSAGES.spam)).toBeTruthy();
   });
 
@@ -255,8 +338,8 @@ describe('CheckEmailPanel', () => {
       clearPendingInvite();
     });
 
-    it("says to keep this tab: you'll join automatically; elsewhere, open the link again", () => {
-      renderPanel(false);
+    it("says to keep this tab: you'll join automatically; elsewhere, open the link again", async () => {
+      await renderPanel(false);
       expect(screen.getByText(CHECK_EMAIL_MESSAGES.keepTab).textContent).toBe(
         "Keep this tab open. After you verify, you'll join automatically; if verifying elsewhere, open the invite link again.",
       );
@@ -267,7 +350,7 @@ describe('CheckEmailPanel', () => {
       try {
         api.reloadVerified.mockResolvedValue(true);
         api.refreshUser.mockResolvedValue(true);
-        renderPanel(false);
+        await renderPanel(false);
         api.ensureProfile.mockClear(); // the provider's own call at sign-in
         const status = screen.getByRole('status');
         expect(status.textContent).toBe('');
@@ -310,7 +393,7 @@ describe('CheckEmailPanel', () => {
 
     it('this tab continues to the invite once told the email is verified', async () => {
       api.refreshUser.mockResolvedValue(true);
-      renderPanel(false);
+      await renderPanel(false);
       fireEvent.click(screen.getByRole('button', { name: "I've verified my email" }));
       await waitFor(() => {
         expect(fb.replace).toHaveBeenCalledWith('/invite/');
@@ -320,9 +403,9 @@ describe('CheckEmailPanel', () => {
       expect(sessionStorage.getItem('pilotbin.pendingInvite')).toContain(INVITE.inviteId);
     });
 
-    it('a token refresh that shows the email verified moves on to the invite too', () => {
-      renderPanel(false);
-      emit(ada(true));
+    it('a token refresh that shows the email verified moves on to the invite too', async () => {
+      await renderPanel(false);
+      await emit(ada(true));
       expect(fb.replace).toHaveBeenCalledWith('/invite/');
     });
   });
@@ -332,7 +415,7 @@ describe('CheckEmailPanel', () => {
     try {
       api.reloadVerified.mockResolvedValue(true);
       api.refreshUser.mockResolvedValue(true);
-      renderPanel(false);
+      await renderPanel(false);
       await act(async () => {
         window.dispatchEvent(new Event('focus'));
         await Promise.resolve();
@@ -350,6 +433,33 @@ describe('CheckEmailPanel', () => {
     }
   });
 
+  it('noticed, but no fresh token (offline): stays here, with the button back (D-170)', async () => {
+    vi.useFakeTimers();
+    try {
+      api.reloadVerified.mockResolvedValue(true);
+      api.refreshUser.mockRejectedValue(new Error('offline'));
+      await renderPanel(false);
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+        await Promise.resolve();
+      });
+      expect(screen.getByRole('status').textContent).toBe(CHECK_EMAIL_MESSAGES.verified);
+      await act(async () => {
+        vi.advanceTimersByTime(ANNOUNCE_MS);
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(fb.replace).not.toHaveBeenCalled();
+      expect(screen.getByRole('status').textContent).toBe('');
+      expect(
+        screen.getByRole<HTMLButtonElement>('button', { name: "I've verified my email" }).disabled,
+      ).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('leaving the page during the announcement: no navigation, no timer left', async () => {
     vi.useFakeTimers();
     try {
@@ -359,7 +469,7 @@ describe('CheckEmailPanel', () => {
           <CheckEmailPanel />
         </AuthProvider>,
       );
-      emit(ada(false));
+      await emit(ada(false));
       await act(async () => {
         window.dispatchEvent(new Event('focus'));
         await Promise.resolve();
@@ -381,7 +491,7 @@ describe('CheckEmailPanel', () => {
   it('already verified: no watch at all', async () => {
     vi.useFakeTimers();
     try {
-      renderPanel(true);
+      await renderPanel(true);
       for (let i = 0; i < 3; i += 1) {
         await act(async () => {
           vi.advanceTimersByTime(10_000);
@@ -399,7 +509,7 @@ describe('CheckEmailPanel', () => {
     vi.useFakeTimers();
     try {
       api.reloadVerified.mockResolvedValue(false);
-      renderPanel(false);
+      await renderPanel(false);
       for (let i = 0; i < 3; i += 1) {
         await act(async () => {
           vi.advanceTimersByTime(10_000);
@@ -414,8 +524,8 @@ describe('CheckEmailPanel', () => {
     }
   });
 
-  it('without a pending invite: no tab advice', () => {
-    renderPanel(false);
+  it('without a pending invite: no tab advice', async () => {
+    await renderPanel(false);
     expect(screen.queryByText(CHECK_EMAIL_MESSAGES.keepTab)).toBeNull();
   });
 
@@ -423,7 +533,7 @@ describe('CheckEmailPanel', () => {
   // invite (it lives only in the first tab, D-068), the user is sent to onboarding.
   it('another browser, verified, with no pending invite in it: onboarding', async () => {
     api.refreshUser.mockResolvedValue(true);
-    renderPanel(false);
+    await renderPanel(false);
     fireEvent.click(screen.getByRole('button', { name: "I've verified my email" }));
     await waitFor(() => {
       expect(fb.replace).toHaveBeenCalledWith('/onboarding/');

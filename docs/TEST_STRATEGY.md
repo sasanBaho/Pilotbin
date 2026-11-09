@@ -356,7 +356,7 @@ Also: axe on every state; no sideways scroll; no request leaves for the network.
 Also: axe; no sideways scroll; no request leaves for the network. `E2E_SHOTS=1` saves the screens the owner reviews to `coverage/e2e/shots/`.
 
 Critical journeys (each runs on mobile and desktop viewports):
-1. Sign up → verify (emulator) → create company → see trial banner/dashboard.
+1. Sign up → verify (emulator) → create company → see trial banner/dashboard. Verified both by tapping "I've verified my email" and (journey 27, D-170) by the page noticing on focus with no tap, which must wait for a fresh ID token before onboarding reads anything.
 2. Invite employee → accept in second browser context → employee sees inventory, cannot see manager screens/actions.
 3. Manager creates categories/supplier/location/custom field/item with photo; employee adjusts stock; history shows entries; low-stock appears on dashboard and notification inbox.
 4. Employee reports low stock; Follow-up is refused before the waiting period and accepted after (injected clock) and managers are notified; manager marks it **Ordered** with an arrival estimate; every user sees "Ordered" and the date on the item; an employee receives partially then completely; quantity, movements, and history are correct.

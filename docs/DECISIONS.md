@@ -2723,6 +2723,22 @@ Anyone could sign up on app.pilotbin.com and get a company with a 30-day trial; 
   - **Web:** the message, the links and axe.
   - **E2E journey 26:** the message at 360 and 1280 px, then the same screen creating the company once listed, and an invited person joining while it is closed.
 
+### D-170 — After verifying, the app waits for a token that says so (owner, 2026-11-08)
+On `pilotbin-prod`, a new account with no company got "Something went wrong" on every page after verifying its email. Its profile still said `emailVerified: false`, and the server logged nothing. Older accounts worked. The cause was in the web app, and it affects every project:
+- **What happened:** the check-email page's watch (D-108) calls `user.reload()`. That marks the account verified and fires `onIdTokenChanged`, but it **doesn't fetch a new ID token**. The auth provider took `user.emailVerified` as true, and the page moved to `/onboarding/`, which cancelled the timer that would have refreshed the token. Everything that followed sent the old token, which still said `email_verified: false`:
+  - the rules refused the memberships listener (`isSelf` needs the token's claim), so `/onboarding/` showed `LoadErrorScreen`;
+  - `ensureProfile` saw nothing to change and wrote nothing.
+
+  The old token is saved in the browser, so reloading didn't help until Firebase refreshed it (up to an hour) or the user signed in again. Dev looked fine because its checks tap "I've verified my email", which fetches a token straight away; a phone that returns from the mail app triggers the watch instead.
+- **The fix (web app only; no function, rule or config change):**
+  - **Verified means the token says so:** the auth provider sets `emailVerified` from the ID token's `email_verified` claim (`tokenEmailVerified`). If the account says verified but the token doesn't, the provider fetches a fresh token and the user stays unverified, on `/check-email/`, until it arrives. It does this at most **once per account and verification**: the guard resets on sign-out and once a token says verified. A token that still says unverified, or a failed refresh (offline), leaves the user on `/check-email/` with no loop and no error screen. An older event that resolves late never overrides a newer one.
+  - **The check-email page:** after it notices the verification, it moves on only if the refresh worked. Otherwise it stays, with the watch and the button back.
+  - **The memberships listener:** a listener the rules refused never retries by itself, so `useMemberships` opens it again **once** when a newer ID token arrives: at once if one came while it was being refused, else on the next one. A second refusal with the same token stays an error. A working listener is never reopened.
+- **Already stuck accounts** recover on their next page load once the fix is deployed: the saved account says verified, so the provider fetches a fresh token.
+- **Tests:**
+  - **Web:** the stale token (one refresh, `/check-email/` until it arrives), the loop guard, a failed refresh, the guard resetting on sign-out, a late older event, the page staying when there's no fresh token, and `useMemberships` reopening once per newer token and never looping.
+  - **E2E journey 27:** verified in the emulator, then a focus event with no tap. The create form appears, survives a reload and creates the company, at 360 and 1280 px. It failed on the old code with `expected 'Something went wrong' to be 'Create your company'`.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2772,6 +2788,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-08 — D-170 added:** after the email is verified, the web app waits for an ID token that says so (one forced refresh per account and verification, no loop) before reading anything, and the memberships listener retries once with a newer token. This fixes new accounts on `pilotbin-prod` stuck on "Something went wrong".
 - **2026-11-08 — D-169 added; how D-031's config is read amended:** the closed beta: `featureFlags.companyCreation` and the `betaAllowlist` on `createCompany` (`SIGN_UP_CLOSED`), `pnpm beta-access`, the private beta message at onboarding, and a config read that drops unknown fields and non-boolean flags instead of failing every function.
 - **2026-11-08 — D-168 added:** the marketing site's generic wording, `/privacy` and `/terms` with their Hosting rewrites, the privacy page matched to the code with "Email from Pilotbin", and the sender block in `site.config.mjs`.
 - **2026-11-07 — D-167 added:** RELEASE_RUNBOOK §8, the production release of functions, rules, indexes and the import infrastructure (snapshot, prerequisites, `importChunk`'s invoker, smoke test, rollback); stale counts, the bare `pilotbin` project and the `--project dev` alias fixed in the runbooks.

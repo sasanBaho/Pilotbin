@@ -114,6 +114,14 @@ export async function refreshIdToken(user: User): Promise<void> {
   await user.getIdToken(true);
 }
 
+/**
+ * What the ID token itself says about the email (D-170). The rules and callables read the token's
+ * `email_verified`, not `user.emailVerified`, which `reload()` updates without a new token.
+ */
+export async function tokenEmailVerified(user: User): Promise<boolean> {
+  return (await user.getIdTokenResult()).claims['email_verified'] === true;
+}
+
 export async function resendVerification(user: User): Promise<void> {
   await sendEmailVerification(user, verificationSettings());
 }
