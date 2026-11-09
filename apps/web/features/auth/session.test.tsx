@@ -18,6 +18,10 @@ const api = vi.hoisted(() => ({
   tokenEmailVerified: vi.fn(),
 }));
 
+vi.mock('./queries/use-terms-acceptance', () => ({
+  // The Terms gate (D-171) has its own tests; here the user has agreed.
+  useTermsAcceptance: () => ({ state: 'ready', accepted: true, agreedVersion: '2026-11-09' }),
+}));
 vi.mock('../../lib/firebase/client', () => ({ getFirebaseAuth: () => ({}) }));
 vi.mock('firebase/auth', () => ({
   onIdTokenChanged: (_auth: unknown, cb: (user: FakeUser | null) => void) => {

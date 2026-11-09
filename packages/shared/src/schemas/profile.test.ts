@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { TERMS_VERSION } from '../constants/legal';
 import { DISPLAY_NAME_MAX_LENGTH, ensureProfileInputSchema, initialDisplayName } from './profile';
 
 describe('ensureProfileInputSchema', () => {
@@ -13,8 +14,25 @@ describe('ensureProfileInputSchema', () => {
     ['emailVerified', { emailVerified: true }],
     ['companiesCreatedCount', { companiesCreatedCount: 0 }],
     ['displayName', { displayName: 'Mallory' }],
+    ['termsAcceptedAt', { termsAcceptedAt: '2020-01-01' }],
+    ['termsVersion', { termsVersion: TERMS_VERSION }],
   ])('rejects client-supplied %s', (_label, input) => {
     expect(ensureProfileInputSchema.safeParse(input).success).toBe(false);
+  });
+
+  it('accepts agreement to the version in force only (D-171)', () => {
+    expect(ensureProfileInputSchema.safeParse({ acceptTermsVersion: TERMS_VERSION }).success).toBe(
+      true,
+    );
+    for (const version of ['2026-11-08', '', 'latest', true]) {
+      expect(ensureProfileInputSchema.safeParse({ acceptTermsVersion: version }).success).toBe(
+        false,
+      );
+    }
+  });
+
+  it('the version is an effective date', () => {
+    expect(TERMS_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
   });
 });
 

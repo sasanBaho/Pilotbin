@@ -6,7 +6,7 @@ import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { asAdmin } from '../support/actors';
-import { clearAuth, createUser, markEmailVerified } from '../support/auth-emulator';
+import { clearAuth } from '../support/auth-emulator';
 import { seedConfig } from '../support/config';
 import {
   assertProjectIsDemo,
@@ -17,16 +17,17 @@ import {
 } from '../support/emulators';
 import { guardNetwork, launchChrome, VIEWPORTS } from './support/browser';
 import {
+  agreedUser,
   axeViolations,
   COMPANY_URL,
   managerWithCompany,
+  openSection,
   pageWidths,
   PASSWORD,
   reviewShot,
   signUpAndVerify,
   staleAuthTimeOnce,
   verifyInEmulator,
-  openSection,
 } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
@@ -247,7 +248,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (invite) on %s', (name, view
 
     // Someone else, signed in with a different verified account.
     const otherEmail = `other-${name}@example.com`;
-    await markEmailVerified(await createUser(otherEmail, 'Olive Other'));
+    await agreedUser(otherEmail, 'Olive Other');
     const other = await newPage();
     await other.goto(link);
     await other.getByRole('link', { name: 'Sign in' }).click();
@@ -327,6 +328,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (invite) on %s', (name, view
     await first.getByLabel('Your name').fill('Sam Spam');
     await first.getByLabel('Email').fill(invitedEmail);
     await first.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await first.getByRole('checkbox', { name: 'I agree to the Terms and Privacy Policy' }).check();
     await first.getByRole('button', { name: 'Create account' }).click();
     await first.waitForURL((url) => url.pathname === '/check-email/');
     const main = first.locator('main');

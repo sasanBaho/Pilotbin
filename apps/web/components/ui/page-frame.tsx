@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { LegalFooter } from '../legal-links';
 import { Icon } from './icons';
 import { LogoMark } from './logo';
 
@@ -71,6 +72,7 @@ export function PageFrame({
         </h1>
         {children}
       </main>
+      <LegalFooter />
     </div>
   );
 }

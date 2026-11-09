@@ -14,7 +14,7 @@ import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { asAdmin } from '../support/actors';
-import { clearAuth, createUser, markEmailVerified, type TestUser } from '../support/auth-emulator';
+import { clearAuth, type TestUser } from '../support/auth-emulator';
 import { call } from '../support/callables';
 import { seedConfig } from '../support/config';
 import {
@@ -25,7 +25,7 @@ import {
   REPO_ROOT,
 } from '../support/emulators';
 import { guardNetwork, launchChrome, VIEWPORTS } from './support/browser';
-import { axeViolations, pageWidths, PASSWORD, reviewShot } from './support/journey';
+import { agreedUser, axeViolations, pageWidths, PASSWORD, reviewShot } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
@@ -81,7 +81,7 @@ async function login(page: Page, email: string) {
 
 async function setUp(name: string) {
   const email = `dup-${name}@example.com`;
-  const manager = await markEmailVerified(await createUser(email, 'Morgan Manager'));
+  const manager = await agreedUser(email, 'Morgan Manager');
   const created = await call(
     'createCompany',
     { name: 'Harbor Print Co.', timezone: 'America/Toronto', requestId: crypto.randomUUID() },
@@ -119,7 +119,7 @@ async function setUp(name: string) {
 
 async function addEmployee(companyId: string, manager: TestUser, name: string) {
   const email = `dup-staff-${name}@example.com`;
-  const emp = await markEmailVerified(await createUser(email, 'Bob Employee'));
+  const emp = await agreedUser(email, 'Bob Employee');
   const joined = Timestamp.now();
   await asAdmin(env, async (db) => {
     await setDoc(doc(db, `companies/${companyId}/members/${emp.uid}`), {

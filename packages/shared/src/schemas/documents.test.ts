@@ -40,6 +40,13 @@ describe('userDocSchema', () => {
   it('rejects a negative company counter', () => {
     expect(userDocSchema.safeParse({ ...user, companiesCreatedCount: -1 }).success).toBe(false);
   });
+
+  it('may record the Terms and Privacy version agreed to, and when (D-171)', () => {
+    const accepted = { ...user, termsVersion: '2026-11-09', termsAcceptedAt: user.createdAt };
+    expect(userDocSchema.safeParse(accepted).success).toBe(true);
+    expect(userDocSchema.safeParse({ ...user, termsVersion: '' }).success).toBe(false);
+    expect(userDocSchema.safeParse({ ...user, termsAcceptedAt: '2026-11-09' }).success).toBe(false);
+  });
 });
 
 describe('companyDocSchema', () => {

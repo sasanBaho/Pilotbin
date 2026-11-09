@@ -19,6 +19,10 @@ export const signUpFormSchema = z.strictObject({
     .string()
     .min(PASSWORD_MIN_LENGTH, { error: `Use at least ${String(PASSWORD_MIN_LENGTH)} characters.` })
     .max(PASSWORD_MAX_LENGTH, { error: 'That password is too long.' }),
+  /** The account is created only once this is ticked (D-171). */
+  acceptTerms: z.boolean().refine((ticked) => ticked, {
+    error: 'Tick the box to agree to the Terms and Privacy Policy.',
+  }),
 });
 export type SignUpForm = z.input<typeof signUpFormSchema>;
 

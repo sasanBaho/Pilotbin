@@ -13,6 +13,7 @@ vi.mock('./rate-limit', async (importOriginal) => ({
   firestoreUserRateLimiter: limiter,
 }));
 
+import { TERMS_VERSION } from '@pilotbin/shared';
 import { z } from 'zod';
 import * as logger from 'firebase-functions/logger';
 
@@ -76,12 +77,23 @@ describe('defineCallable pipeline', () => {
   it('passes identity only from the verified token (email lowercased)', async () => {
     service.ensureProfile.mockResolvedValue({ status: 'created', emailVerified: true });
     await ensureProfile.run(request({}, alice));
-    expect(service.ensureProfile).toHaveBeenCalledWith({
-      uid: 'alice',
-      email: 'alice@example.com',
-      emailVerified: true,
-      name: undefined,
-      authTime: null,
+    expect(service.ensureProfile).toHaveBeenCalledWith(
+      {
+        uid: 'alice',
+        email: 'alice@example.com',
+        emailVerified: true,
+        name: undefined,
+        authTime: null,
+      },
+      {},
+    );
+  });
+
+  it('passes the parsed input on: the Terms version in force, and nothing else (D-171)', async () => {
+    service.ensureProfile.mockResolvedValue({ status: 'updated', emailVerified: true });
+    await ensureProfile.run(request({ acceptTermsVersion: TERMS_VERSION }, alice));
+    expect(service.ensureProfile).toHaveBeenCalledWith(expect.objectContaining({ uid: 'alice' }), {
+      acceptTermsVersion: TERMS_VERSION,
     });
   });
 
@@ -97,6 +109,7 @@ describe('defineCallable pipeline', () => {
     );
     expect(service.ensureProfile).toHaveBeenCalledWith(
       expect.objectContaining({ uid: 'alice', authTime: expected }),
+      {},
     );
   });
 

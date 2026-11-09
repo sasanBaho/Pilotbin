@@ -7,7 +7,7 @@ import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { asAdmin } from '../support/actors';
-import { clearAuth, createUser, markEmailVerified, type TestUser } from '../support/auth-emulator';
+import { clearAuth, type TestUser } from '../support/auth-emulator';
 import { call } from '../support/callables';
 import { seedConfig } from '../support/config';
 import {
@@ -18,7 +18,7 @@ import {
   REPO_ROOT,
 } from '../support/emulators';
 import { guardNetwork, launchChrome, VIEWPORTS } from './support/browser';
-import { axeViolations, pageWidths, PASSWORD } from './support/journey';
+import { agreedUser, axeViolations, pageWidths, PASSWORD } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
@@ -76,7 +76,7 @@ interface Setup {
 
 async function setup(name: string): Promise<Setup> {
   const managerEmail = `stock-${name}@example.com`;
-  const manager = await markEmailVerified(await createUser(managerEmail, 'Morgan Manager'));
+  const manager = await agreedUser(managerEmail, 'Morgan Manager');
   const created = await call(
     'createCompany',
     { name: 'Harbor Bakery', timezone: 'America/Toronto', requestId: crypto.randomUUID() },
@@ -84,7 +84,7 @@ async function setup(name: string): Promise<Setup> {
   );
   const companyId = (created.body.result as { companyId: string }).companyId;
   const employeeEmail = `stock-staff-${name}@example.com`;
-  const employee = await markEmailVerified(await createUser(employeeEmail, 'Bob Employee'));
+  const employee = await agreedUser(employeeEmail, 'Bob Employee');
   const joined = Timestamp.now();
   await asAdmin(env, async (db) => {
     await setDoc(doc(db, `companies/${companyId}/members/${employee.uid}`), {

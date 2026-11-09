@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../../test-support/axe';
@@ -18,6 +18,10 @@ const state: TestState = vi.hoisted(() => ({
   replace: vi.fn(),
 }));
 
+vi.mock('../../auth/queries/use-terms-acceptance', () => ({
+  // The Terms gate (D-171) has its own tests; here the user has agreed.
+  useTermsAcceptance: () => ({ state: 'ready', accepted: true, agreedVersion: '2026-11-09' }),
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: state.replace }) }));
 vi.mock('../../auth/auth-provider', () => ({ useAuth: () => state.auth }));
 vi.mock('../queries/use-memberships', () => ({
@@ -141,7 +145,8 @@ describe('/onboarding/ (automatic routing)', () => {
     state.memberships = ready([lakeside, maple]);
     const { container } = render(<OnboardingPage />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Choose a company');
-    const links = screen.getAllByRole('link');
+    // The company links, in the page itself (the footer holds the Terms and Privacy links, D-171).
+    const links = within(screen.getByRole('main')).getAllByRole('link');
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       `/c/dashboard/?company=${B}`,
       `/c/dashboard/?company=${A}`,

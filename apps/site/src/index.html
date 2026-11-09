@@ -3536,16 +3536,19 @@
             <div class="wrap">
               <nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Home</a> / Privacy</nav>
               <h1>Privacy policy</h1>
-              <p class="lede">Last updated 2026-11-08.</p>
+              <p class="lede">Last updated 2026-11-09.</p>
             </div>
           </section>
           <section class="section pt-0">
             <div class="wrap prose">
               <p>
-                This policy covers this website and its two forms, the waitlist and the contact
-                form. It doesn't cover the Pilotbin app.
+                This policy covers this website, with its two forms (the waitlist and the contact
+                form), and the Pilotbin app at app.pilotbin.com. Pilotbin is based in Ontario,
+                Canada, and handles personal information under Canada's private-sector privacy law
+                (PIPEDA).
               </p>
-              <h2>What we collect</h2>
+              <h2>The website and its forms</h2>
+              <h3>What we collect</h3>
               <ul>
                 <li>
                   Waitlist: your email address, and your answer to "What kind of business is it, and
@@ -3564,7 +3567,7 @@
                   when you last sent the form and how many times you've sent it.
                 </li>
               </ul>
-              <h2>Limiting abuse</h2>
+              <h3>Limiting abuse</h3>
               <p>
                 To stop automated sign-ups, we count how many forms each internet address sends per
                 hour. We don't store internet addresses in our database: each count is filed under a
@@ -3572,7 +3575,7 @@
                 back from it. The counts are deleted automatically within a few days. Our cloud
                 provider's request logs may record your internet address for a limited time.
               </p>
-              <h2>Google reCAPTCHA and App Check</h2>
+              <h3>Google reCAPTCHA and App Check</h3>
               <p>
                 When you send a form, this site uses Firebase App Check with Google reCAPTCHA
                 Enterprise to check that the request comes from a real browser on this site. To do
@@ -3583,12 +3586,12 @@
                 form, the site loads nothing from Google or anyone else: its fonts are served from
                 this site, and it sets no cookies of its own and uses no analytics.
               </p>
-              <h2>How we use it</h2>
+              <h3>How we use it</h3>
               <p>
                 To reply to you, send the early-access and launch emails you asked for, and improve
                 Pilotbin. We do not sell your personal information.
               </p>
-              <h2>Email from Pilotbin</h2>
+              <h3>Email from Pilotbin</h3>
               <p>
                 If you join the waitlist, we email you about early access and the launch. If you
                 write to us through the contact form, we reply to your message. That's all we send.
@@ -3602,12 +3605,12 @@
               <address class="sender">
                 {{senderName}}<br />{{senderEmail}}<br />{{senderRegion}}{{#mailingAddress}}<br />{{mailingAddress}}{{/mailingAddress}}
               </address>
-              <h2>Where it's stored</h2>
+              <h3>Where it's stored</h3>
               <p>
                 Waitlist entries and contact messages are stored on Google Cloud in Canada. If we
                 add any service provider that handles this data, we'll update this page.
               </p>
-              <h2>How long we keep it</h2>
+              <h3>How long we keep it</h3>
               <ul>
                 <li>
                   Waitlist: until you unsubscribe or ask us to delete it. The record of your consent
@@ -3616,13 +3619,129 @@
                 <li>Contact messages: 12 months, then deleted automatically.</li>
                 <li>Abuse-limiting counts: deleted automatically within a few days.</li>
               </ul>
+              <h2>The Pilotbin app</h2>
+              <h3>What the app collects</h3>
+              <ul>
+                <li>
+                  Your account: your email address, your name, and how you sign in (an email and
+                  password, or Google). Your password is handled by Firebase Authentication; we
+                  never see or store it. If you sign in with Google, we receive your name and email
+                  address from Google.
+                </li>
+                <li>
+                  Your profile: whether your email is verified, how many companies you've created,
+                  and which version of our Terms and this policy you agreed to, and when.
+                </li>
+                <li>
+                  Your company's data, which you and your team enter: the company's name, time zone
+                  and settings; items with their details, quantities, custom fields, unit costs and
+                  photos; categories, locations and suppliers, with any supplier contact details you
+                  add; every stock change and its optional note; low-stock reports, orders and
+                  arrival dates; requests to confirm stock; members (name, email address and role)
+                  and invitations (the invited email address); the spreadsheet files you import and
+                  their results; and an activity record of who did what.
+                </li>
+              </ul>
+              <h3>How the app uses it</h3>
+              <p>
+                To run Pilotbin for you and your team: showing a company's data to its members, by
+                their role and the company's settings, keeping its history, and limiting abuse. We
+                don't sell personal information or use it for advertising, and the app has no
+                analytics. We don't send invitation emails: a manager shares the invite link
+                themselves.
+              </p>
+              <h3>Who can see it</h3>
+              <p>
+                A company's members see its data according to their role (manager or employee) and
+                the company's settings. Other companies can't. Pilotbin has no in-app way into your
+                company; we use our own operator tools only to run, fix or secure the service, or
+                when you ask us to.
+              </p>
+              <h3>Where it's stored, and who processes it</h3>
+              <ul>
+                <li>
+                  The app's database, file storage and server code run on Google Cloud (Firebase) in
+                  Ontario, Canada (its northamerica-northeast2 region).
+                </li>
+                <li>
+                  Sign-in accounts are handled by Firebase Authentication, a Google service that may
+                  store and process them outside Canada. It also sends the email-verification and
+                  password-reset emails.
+                </li>
+                <li>The app's pages are served by Firebase Hosting, through Google's network.</li>
+                <li>
+                  Every request the app sends is checked by Firebase App Check with Google reCAPTCHA
+                  Enterprise, so Google receives information about your browser and device and may
+                  set its own cookies, under the
+                  <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.
+                </li>
+              </ul>
+              <p>If we add any service provider that handles app data, we'll update this page.</p>
+              <h3>Your browser</h3>
+              <p>
+                The app keeps you signed in using your browser's storage, and keeps an invitation
+                you've opened in that tab until you accept it. It sets no cookies of its own.
+              </p>
+              <h3>How long the app keeps it</h3>
+              <ul>
+                <li>
+                  A company's data: for as long as the company exists, including after its trial
+                  ends. Stock history and the activity record can't be edited or deleted.
+                </li>
+                <li>Your account and profile: until you ask us to delete them.</li>
+                <li>
+                  Photos: a photo you remove is deleted. An upload that's never added to an item is
+                  deleted after 1 day.
+                </li>
+                <li>
+                  Imported spreadsheet files: deleted 30 days after upload, or straight away if you
+                  cancel the import or the file is refused. The import's results stay with the
+                  company.
+                </li>
+                <li>
+                  Free-trial records: so that each person gets one free trial, we keep a keyed hash
+                  of your email address and of your account ID, from which neither can be read back,
+                  for 3 years after your last trial. They are kept even if your account is deleted.
+                </li>
+                <li>
+                  Counts of recent requests, used to limit abuse: deleted automatically within a few
+                  days.
+                </li>
+                <li>
+                  Server logs record which account and company made a request, never what you type,
+                  email addresses or passwords. Google Cloud keeps them for a limited time, then
+                  deletes them.
+                </li>
+              </ul>
+              <h3>Deleting your data</h3>
+              <ul>
+                <li>
+                  You can leave a company from its Members page (unless you're its last manager).
+                </li>
+                <li>
+                  Managers can remove members, cancel invitations, archive items, remove photos, and
+                  deactivate a company: it becomes read-only and hidden, with its data kept, until a
+                  manager reactivates it.
+                </li>
+                <li>
+                  There's no button yet to delete your account, or a company and its data. To ask
+                  for either, email support@pilotbin.com from your account's email address.
+                </li>
+              </ul>
               <h2>Your choices</h2>
               <p>
                 You can unsubscribe from our emails at any time, or ask us to delete your waitlist
                 entry or your contact messages, by emailing {{senderEmail}}.
               </p>
+              <p>
+                To see the personal information the app holds about you, correct it, or have it
+                deleted, email support@pilotbin.com.
+              </p>
               <h2>Contact</h2>
-              <p>Questions about privacy: {{senderEmail}}.</p>
+              <p>
+                Questions about privacy: {{senderEmail}} for this website and its forms,
+                support@pilotbin.com for the app.
+              </p>
             </div>
           </section>
         </main>
@@ -3639,43 +3758,89 @@
             <div class="wrap">
               <nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Home</a> / Terms</nav>
               <h1>Terms of service</h1>
-              <p class="lede">Last updated 2026-11-03.</p>
+              <p class="lede">Last updated 2026-11-09.</p>
             </div>
           </section>
           <section class="section pt-0">
             <div class="wrap prose">
-              <h2>Using Pilotbin</h2>
               <p>
-                You need to provide accurate account information and keep your login secure. You're
-                responsible for what happens under your company's account.
+                These terms cover the Pilotbin app at app.pilotbin.com and this website. By creating
+                an account, or tapping "I agree" in the app, you accept them and our
+                <a href="/privacy">Privacy policy</a>.
               </p>
-              <h2>Trials and plans</h2>
+              <h2>A private beta</h2>
               <p>
-                New companies get a free trial with no credit card. After the trial, you can view
-                your data (and export it, once Excel export arrives before launch), but updating it
-                requires a paid plan. Once billing starts, plans will renew automatically until
-                cancelled.
+                Pilotbin is in a private beta. Only people we've let in can create a company; anyone
+                can join a company they're invited to. During the beta, Pilotbin is provided "as is"
+                and "as available": features may change or be removed, there may be errors or
+                downtime, and there is no service-level agreement or guaranteed uptime. Keep your
+                own copy of anything you can't afford to lose. We may end the beta, or your access
+                to it, and will give notice where we reasonably can.
               </p>
-              <h2>Your data</h2>
+              <h2>Your account</h2>
               <p>
-                You own the data you put into Pilotbin. Managers will be able to export it at any
-                time once Excel export arrives, before launch, and can delete the company and its
-                data.
+                You use Pilotbin for your business. Give accurate account information and keep your
+                sign-in secure. You're responsible for what happens under your account, and managers
+                for who they invite and the roles they give.
+              </p>
+              <h2>Trial and billing</h2>
+              <p>
+                Each new company gets a 30-day free trial, with no credit card, one per person.
+                After the trial, the company becomes read-only: you can still see its data, but not
+                change it. During the beta, we may extend trials.
+              </p>
+              <p>
+                Billing hasn't started: we don't take payment, and nothing is charged during the
+                beta. We won't charge you unless you've agreed to a paid plan and its price.
+              </p>
+              <h2>Your company's data</h2>
+              <p>
+                The data a company puts into Pilotbin belongs to that company. You let us store and
+                process it only to run Pilotbin for you, as our
+                <a href="/privacy">Privacy policy</a> describes. Its managers decide who can see it.
+                We don't delete a company's data because its trial ends. Export to Excel is planned
+                before launch.
               </p>
               <h2>Acceptable use</h2>
+              <p>Don't:</p>
+              <ul>
+                <li>try to get into another company's data or anyone else's account;</li>
+                <li>
+                  break or overload the service, test it for weaknesses without our written
+                  permission, or get around its limits;
+                </li>
+                <li>upload malware, or files you don't have the right to use;</li>
+                <li>use Pilotbin for anything illegal, or to send spam.</li>
+              </ul>
+              <p>We may suspend or end access for accounts or companies that do.</p>
+              <h2>Ending</h2>
               <p>
-                Don't misuse the service, try to access other companies' data, or use Pilotbin for
-                anything illegal.
+                You can stop using Pilotbin at any time. To have your account, or a company and its
+                data, deleted, email support@pilotbin.com.
               </p>
-              <h2>Changes</h2>
+              <h2>Changes to these terms</h2>
               <p>
-                We may update these terms. We'll tell you about important changes by email or in the
-                app.
+                We may update these terms and our Privacy policy. The date at the top of each page
+                is the version in force. When it changes, the app shows you the new version and asks
+                you to agree before you continue. If you don't agree, stop using Pilotbin and ask us
+                to delete your data.
+              </p>
+              <h2>Limitation of liability</h2>
+              <p>
+                As far as the law allows, Pilotbin isn't liable for indirect, incidental, special or
+                consequential losses, or for lost profits, revenue or data, arising from your use of
+                the service or from not being able to use it. Our total liability for any claim is
+                limited to what you paid us in the 12 months before it, which during the beta is
+                nothing. Nothing in these terms limits a liability that the law doesn't allow us to
+                limit.
               </p>
               <h2>Governing law</h2>
-              <p>These terms are governed by the laws of Ontario, Canada.</p>
+              <p>
+                These terms are governed by the laws of Ontario and the federal laws of Canada that
+                apply there, and any dispute goes to the courts of Ontario.
+              </p>
               <h2>Contact</h2>
-              <p>hello@pilotbin.com</p>
+              <p>support@pilotbin.com for the app, and hello@pilotbin.com for anything else.</p>
             </div>
           </section>
         </main>

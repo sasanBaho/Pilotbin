@@ -32,14 +32,16 @@ vi.mock('firebase/auth', () => ({
 }));
 let failEnsureProfile = false;
 vi.mock('firebase/functions', () => ({
-  httpsCallable: () => () => {
-    calls.log.push(`ensureProfile(inProgress=${String(inProgress())})`);
+  httpsCallable: () => (input: unknown) => {
+    calls.log.push(`ensureProfile(inProgress=${String(inProgress())}, ${JSON.stringify(input)})`);
     if (failEnsureProfile) return Promise.reject(new Error('functions offline'));
     return Promise.resolve({ data: { status: 'created', emailVerified: false } });
   },
 }));
 
-import { isSignUpInProgress, signUpWithEmail } from './auth-client';
+import { TERMS_VERSION } from '@pilotbin/shared';
+
+import { acceptTerms, isSignUpInProgress, signUpWithEmail } from './auth-client';
 
 beforeEach(() => {
   calls.log = [];
@@ -54,13 +56,15 @@ describe('signUpWithEmail', () => {
       displayName: ' Ada  Lovelace ',
       email: 'Ada@Example.com',
       password: 'long-enough-password',
+      acceptTerms: true,
     });
     expect(calls.log).toEqual([
       'createUser(inProgress=true)',
       'updateProfile(Ada Lovelace)',
       'refreshToken(inProgress=true)',
       'sendVerification',
-      'ensureProfile(inProgress=false)',
+      // The agreement ticked on the form is recorded with the profile (D-171).
+      `ensureProfile(inProgress=false, {"acceptTermsVersion":"${TERMS_VERSION}"})`,
     ]);
     expect(isSignUpInProgress()).toBe(false);
   });
@@ -68,7 +72,12 @@ describe('signUpWithEmail', () => {
   it('still sends the verification email and succeeds when ensureProfile fails', async () => {
     failEnsureProfile = true;
     await expect(
-      signUpWithEmail({ displayName: 'Ada', email: 'a@example.com', password: 'long-enough-1' }),
+      signUpWithEmail({
+        displayName: 'Ada',
+        email: 'a@example.com',
+        password: 'long-enough-1',
+        acceptTerms: true,
+      }),
     ).resolves.toBe(user);
     expect(calls.log).toContain('sendVerification');
   });
@@ -79,8 +88,34 @@ describe('signUpWithEmail', () => {
       code: 'auth/email-already-in-use',
     });
     await expect(
-      signUpWithEmail({ displayName: 'Ada', email: 'a@example.com', password: 'long-enough-1' }),
+      signUpWithEmail({
+        displayName: 'Ada',
+        email: 'a@example.com',
+        password: 'long-enough-1',
+        acceptTerms: true,
+      }),
     ).rejects.toEqual({ code: 'auth/email-already-in-use' });
     expect(isSignUpInProgress()).toBe(false);
+  });
+
+  it('creates no account unless the Terms box is ticked (D-171)', async () => {
+    await expect(
+      signUpWithEmail({
+        displayName: 'Ada',
+        email: 'a@example.com',
+        password: 'long-enough-1',
+        acceptTerms: false,
+      }),
+    ).rejects.toThrow();
+    expect(calls.log).toEqual([]);
+  });
+});
+
+describe('acceptTerms', () => {
+  it('records the version in force, and nothing else', async () => {
+    await acceptTerms();
+    expect(calls.log).toEqual([
+      `ensureProfile(inProgress=false, {"acceptTermsVersion":"${TERMS_VERSION}"})`,
+    ]);
   });
 });

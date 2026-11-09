@@ -25,7 +25,9 @@ D-160**. Separate from the app and the import work.
 - The app: its `firebase.json`, its Hosting, its deploy commands, RELEASE_RUNBOOK §1–§3, and its
   rules apart from the two new denied collections (§4).
 - The contact address: **hello@pilotbin.com** everywhere on the site, including the footer, the
-  contact page, the FAQ, privacy and terms. The app keeps support@pilotbin.com.
+  contact page and the FAQ. The app keeps support@pilotbin.com, and since D-171 the privacy and
+  terms pages give it for app matters only (deleting an account or company, app support); the
+  site test checks it appears nowhere else.
 - The owner owns the privacy review, the lawyer's review, and the hello@ mailbox.
 
 ## 2. `apps/site`

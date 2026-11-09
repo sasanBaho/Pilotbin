@@ -11,6 +11,7 @@ import { ROUTES } from '../../../lib/routes/app-routes';
 import { COMPANY_HOME, companyHref } from '../../../lib/routes/company-href';
 import { refreshUser, signOutUser } from '../../auth/api/auth-client';
 import { useAuth } from '../../auth/auth-provider';
+import { TermsGate } from '../../auth/components/terms-gate';
 import { LoadErrorScreen, LoadingScreen } from '../../company/components/access-screens';
 import { acceptInvite } from '../api/invite-client';
 import { acceptFailure, INVITE_MESSAGES } from '../invite-errors';
@@ -198,43 +199,48 @@ export function InviteView() {
     }
   }
 
+  // The invite stays pending in this tab while a verified user agrees to the Terms (D-171).
   if (outcome.kind === 'mismatch') {
     return (
-      <PageFrame title="This invite is for a different email address">
-        <div ref={headingRef} tabIndex={-1} className="flex flex-col gap-4 outline-none">
-          <p className="text-fg">
-            You&apos;re signed in as <strong>{email}</strong>. Sign out, then sign in or create an
-            account with the address the invite was sent to.
-          </p>
-          <Button onClick={() => void switchAccount()}>Sign out and switch account</Button>
-          <Button variant="link" onClick={notNow}>
-            Not now
-          </Button>
-        </div>
-      </PageFrame>
+      <TermsGate>
+        <PageFrame title="This invite is for a different email address">
+          <div ref={headingRef} tabIndex={-1} className="flex flex-col gap-4 outline-none">
+            <p className="text-fg">
+              You&apos;re signed in as <strong>{email}</strong>. Sign out, then sign in or create an
+              account with the address the invite was sent to.
+            </p>
+            <Button onClick={() => void switchAccount()}>Sign out and switch account</Button>
+            <Button variant="link" onClick={notNow}>
+              Not now
+            </Button>
+          </div>
+        </PageFrame>
+      </TermsGate>
     );
   }
 
   return (
-    <PageFrame title="Join a company">
-      {message ? (
-        <FormAlert ref={alertRef} tone="error">
-          {message}
-        </FormAlert>
-      ) : null}
-      <p className="text-fg">
-        You&apos;re signed in as <strong>{email}</strong>.
-      </p>
-      <Button busy={pending} onClick={() => void onAccept()}>
-        {pending ? 'Joining…' : 'Accept invitation'}
-      </Button>
-      <Button variant="secondary" disabled={pending} onClick={() => void switchAccount()}>
-        Use a different account
-      </Button>
-      <Button variant="link" disabled={pending} onClick={notNow}>
-        Not now
-      </Button>
-    </PageFrame>
+    <TermsGate>
+      <PageFrame title="Join a company">
+        {message ? (
+          <FormAlert ref={alertRef} tone="error">
+            {message}
+          </FormAlert>
+        ) : null}
+        <p className="text-fg">
+          You&apos;re signed in as <strong>{email}</strong>.
+        </p>
+        <Button busy={pending} onClick={() => void onAccept()}>
+          {pending ? 'Joining…' : 'Accept invitation'}
+        </Button>
+        <Button variant="secondary" disabled={pending} onClick={() => void switchAccount()}>
+          Use a different account
+        </Button>
+        <Button variant="link" disabled={pending} onClick={notNow}>
+          Not now
+        </Button>
+      </PageFrame>
+    </TermsGate>
   );
 }
 

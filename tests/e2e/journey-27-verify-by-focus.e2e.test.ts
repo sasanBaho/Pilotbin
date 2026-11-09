@@ -79,6 +79,7 @@ describe.each(Object.entries(VIEWPORTS))(
       await page.getByLabel('Your name').fill('Fay Focus');
       await page.getByLabel('Email').fill(email);
       await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+      await page.getByRole('checkbox', { name: 'I agree to the Terms and Privacy Policy' }).check();
       await page.getByRole('button', { name: 'Create account' }).click();
       await page.waitForURL((url) => url.pathname === '/check-email/');
       await page.getByRole('button', { name: "I've verified my email" }).waitFor();

@@ -337,6 +337,11 @@ Strict CSP; `Referrer-Policy: strict-origin-when-cross-origin`; `Permissions-Pol
 - **Reading the config:** the server drops an unknown top-level field and any non-boolean feature flag before the strict parse, so a value set wrongly by hand turns that flag off without stopping any other function; required values still fail closed (D-031).
 - **What it doesn't stop:** creating a Firebase Auth account and its `users/{uid}` profile. A stranger gets an account with no company, no trial and no data.
 
+### Agreeing to the Terms and Privacy Policy (D-171)
+
+- **Recorded by the server only:** `ensureProfile` writes `termsVersion` and `termsAcceptedAt` (server time) on `users/{uid}` when called with `acceptTermsVersion`, which its input schema accepts only as the version in force (`TERMS_VERSION`). The rules let no client write either field; rules tests prove it.
+- **Asked in the app:** sign-up creates the account only with the box ticked; a verified user whose profile doesn't record the version in force gets the accept screen before any other page, invite pages included. The gate is UX, like RequireAuth: callables don't check the agreement.
+
 ## 13. Logging, privacy, and data protection
 - Structured logs with `requestId`, `companyId`, `uid`; **no** payload bodies, emails, tokens, or file contents.
 - Minimize personal data (display name, email). Treat inventory data as confidential business data.

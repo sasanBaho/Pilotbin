@@ -6,7 +6,7 @@ import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { asAdmin } from '../support/actors';
-import { clearAuth, createUser, markEmailVerified } from '../support/auth-emulator';
+import { clearAuth } from '../support/auth-emulator';
 import { call } from '../support/callables';
 import { seedConfig } from '../support/config';
 import {
@@ -17,7 +17,14 @@ import {
   REPO_ROOT,
 } from '../support/emulators';
 import { guardNetwork, launchChrome, VIEWPORTS } from './support/browser';
-import { axeViolations, openSection, pageWidths, PASSWORD, reviewShot } from './support/journey';
+import {
+  agreedUser,
+  axeViolations,
+  openSection,
+  pageWidths,
+  PASSWORD,
+  reviewShot,
+} from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
@@ -67,8 +74,8 @@ async function login(page: Page, email: string) {
 async function setUp(name: string) {
   const managerEmail = `members-boss-${name}@example.com`;
   const employeeEmail = `members-staff-${name}@example.com`;
-  const manager = await markEmailVerified(await createUser(managerEmail, 'Morgan Manager'));
-  const employee = await markEmailVerified(await createUser(employeeEmail, 'Erin Employee'));
+  const manager = await agreedUser(managerEmail, 'Morgan Manager');
+  const employee = await agreedUser(employeeEmail, 'Erin Employee');
   const created = await call(
     'createCompany',
     { name: 'Harbor Print Co.', timezone: 'America/Toronto', requestId: crypto.randomUUID() },

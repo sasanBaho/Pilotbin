@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { PASSWORD_MIN_LENGTH, signInFormSchema, signUpFormSchema } from './auth-forms';
 
-const valid = { displayName: 'Ada', email: ' Ada@Example.COM ', password: 'x'.repeat(10) };
+const valid = {
+  displayName: 'Ada',
+  email: ' Ada@Example.COM ',
+  password: 'x'.repeat(10),
+  acceptTerms: true,
+};
 
 describe('signUpFormSchema', () => {
   it('normalizes the email', () => {
@@ -17,6 +22,18 @@ describe('signUpFormSchema', () => {
     expect(signUpFormSchema.safeParse({ ...valid, email: 'not-an-email' }).success).toBe(false);
     expect(signUpFormSchema.safeParse({ ...valid, displayName: '  ' }).success).toBe(false);
     expect(signUpFormSchema.safeParse({ ...valid, role: 'manager' }).success).toBe(false);
+  });
+
+  it('creates nothing until the Terms and Privacy box is ticked (D-171)', () => {
+    const unticked = signUpFormSchema.safeParse({ ...valid, acceptTerms: false });
+    expect(unticked.success).toBe(false);
+    expect(unticked.error?.issues[0]?.message).toBe(
+      'Tick the box to agree to the Terms and Privacy Policy.',
+    );
+    const missing = Object.fromEntries(
+      Object.entries(valid).filter(([key]) => key !== 'acceptTerms'),
+    );
+    expect(signUpFormSchema.safeParse(missing).success).toBe(false);
   });
 });
 

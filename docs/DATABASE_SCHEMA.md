@@ -90,9 +90,11 @@ deletedCompanies/{companyId}              # PII-free tombstone
 | `lastCompanyId` | string? | UX convenience |
 | `locale` | string? | |
 | `companiesCreatedCount` | number | server-owned; enforces `maxCompaniesPerUser` (D-034) |
+| `termsVersion?` | string | the Terms and Privacy version agreed to (`TERMS_VERSION`, the effective date, D-171); server-owned, written only by `ensureProfile` with `acceptTermsVersion`, which accepts only the version in force |
+| `termsAcceptedAt?` | Timestamp | server time of that agreement, written with `termsVersion`; agreeing again to the same version keeps the first time |
 | `createdAt`, `updatedAt` | Timestamp | |
 
-Access: **R(self)**. **W(self-limited)** only `displayName`, `lastCompanyId`, `locale`, `updatedAt` (rules `affectedKeys().hasOnly(...)`, plus type/length checks and `updatedAt == request.time`); everything else server. Created/refreshed by `ensureProfile` and by `createCompany` (D-033).
+Access: **R(self)**. **W(self-limited)** only `displayName`, `lastCompanyId`, `locale`, `updatedAt` (rules `affectedKeys().hasOnly(...)`, plus type/length checks and `updatedAt == request.time`); everything else server (the rules tests deny a client write of `termsVersion` or `termsAcceptedAt`). Created/refreshed by `ensureProfile` and by `createCompany` (D-033).
 
 ### 3.2 `users/{uid}/memberships/{companyId}`
 `{ companyId, companyName (snapshot), role, status: 'active'|'removed', joinedAt, companyStatus?: 'active'|'deactivated' }` — **R(self)**, **W server**. Maintained transactionally with `members/{uid}`; `companyName` refreshed on rename; `companyStatus` set on every active member's mirror by `deactivateCompany`/`reactivateCompany` (D-120; missing means active), so the company list can hide a deactivated company. Used for the company switcher (one cheap query instead of a collection-group query).
@@ -424,6 +426,7 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 | Use case | Query | Cost/notes |
 |---|---|---|
 | My companies | `users/{uid}/memberships` where `status=='active'` | 1 query |
+| Terms agreement (D-171) | listener on `users/{uid}` (one document), while a verified user has the app open | 1 read, then 1 per change; no index |
 | Item list (D-076) | `items` where `status == active|archived` [and one facet `==`] [and `lowStock == true`] order by `nameLower ↑` / `quantity ↑` / `updatedAt ↓`, `__name__`; limit 25 + `startAfter` | ≤ 25 reads a page, ≤ 8 pages (200 reads) a screen; one-time gets, no listener |
 | Out of stock list (D-116) | `items` where `status == active` [and one facet `==`] and `quantity <= 0` order by `quantity ↑`, `__name__`; limit 25 + `startAfter`; never with a search | as the item list; the "Lowest stock first" indexes (no new index) |
 | Name search | `items` where `status=='active'` and `nameLower >= q` and `nameLower <= q+''` order by `nameLower` | prefix only (D-013) |

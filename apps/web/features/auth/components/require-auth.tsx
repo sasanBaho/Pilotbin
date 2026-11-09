@@ -7,6 +7,7 @@ import { ROUTES } from '../../../lib/routes/app-routes';
 import { LoadErrorScreen, LoadingScreen } from '../../company/components/access-screens';
 import { signedInDestination } from '../../invite/redirects';
 import { useAuth } from '../auth-provider';
+import { TermsGate } from './terms-gate';
 
 type Destination = string | null;
 
@@ -24,7 +25,8 @@ export function redirectFor(
 
 /**
  * Client-side route guard. UX only: what a page can read is decided by Firestore rules and
- * callables, never by this component (S-2, S-3).
+ * callables, never by this component (S-2, S-3). Verified pages also wait for the Terms
+ * agreement (D-171); /check-email (requireVerified false) does not.
  */
 export function RequireAuth({
   children,
@@ -43,7 +45,7 @@ export function RequireAuth({
 
   if (state.status === 'error') return <LoadErrorScreen />;
   if (state.status === 'loading' || destination !== null) return <LoadingScreen />;
-  return <>{children}</>;
+  return requireVerified ? <TermsGate>{children}</TermsGate> : <>{children}</>;
 }
 
 /**

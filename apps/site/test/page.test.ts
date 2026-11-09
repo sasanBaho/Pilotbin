@@ -6,6 +6,7 @@ import {
   sendContactMessageInputSchema,
   SITE_CONSENT_TEXTS,
   type SiteConsentVersion,
+  TERMS_VERSION,
 } from '@pilotbin/shared';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -160,9 +161,21 @@ describe('the page', () => {
     expect(unqualified).toEqual([]);
   });
 
-  it('says hello@pilotbin.com, never the app’s support address', () => {
+  it('says hello@pilotbin.com; the app’s support address only for the app, on the legal pages', () => {
     expect(HTML).toContain('hello@pilotbin.com');
-    expect(HTML).not.toContain('support@pilotbin.com');
+    const outside = HTML.replace(
+      /<div\s+class="view"\s+data-view="(privacy|terms)"[\s\S]*?<\/main>/gu,
+      '',
+    );
+    expect(outside).not.toContain('support@pilotbin.com');
+    for (const view of ['privacy', 'terms']) {
+      const page = document.querySelector(`[data-view="${view}"]`) as Element;
+      const lines = [...page.querySelectorAll('p, li')]
+        .map(text)
+        .filter((t) => t.includes('support@pilotbin.com'));
+      expect(lines.length, view).toBeGreaterThan(0);
+      for (const line of lines) expect(line, view).toMatch(/app|account|company/u);
+    }
   });
 
   it('makes no request to Google Fonts: the fonts are self-hosted', () => {
@@ -529,8 +542,8 @@ describe('owner’s changes (2026-11-08)', () => {
   it('the privacy page is about the forms, with the statements the code bears out', () => {
     const privacy = text(document.querySelector('[data-view="privacy"]') as Element);
     for (const words of [
-      'This policy covers this website and its two forms',
-      "It doesn't cover the Pilotbin app.",
+      'This policy covers this website, with its two forms',
+      'and the Pilotbin app at app.pilotbin.com',
       "when you last sent the form and how many times you've sent it",
       "We don't store internet addresses in our database",
       'request logs may record your internet address for a limited time',
@@ -555,6 +568,63 @@ describe('owner’s changes (2026-11-08)', () => {
       'a record of when and how you agreed to our emails for as long as we email you',
     ]) {
       expect(privacy, words).toContain(words);
+    }
+  });
+
+  // D-171: both pages cover the app, each statement checked against the code and config.
+  it('both legal pages carry the Terms version the app asks people to agree to', () => {
+    for (const view of ['privacy', 'terms']) {
+      const lede = document.querySelector(`[data-view="${view}"] .lede`) as Element;
+      expect(text(lede), view).toBe(`Last updated ${TERMS_VERSION}.`);
+    }
+  });
+
+  it('the privacy page covers the app, with the statements the code bears out', () => {
+    const privacy = text(document.querySelector('[data-view="privacy"]') as Element);
+    for (const words of [
+      'PIPEDA',
+      'Your password is handled by Firebase Authentication; we never see or store it.',
+      'which version of our Terms and this policy you agreed to, and when',
+      'items with their details, quantities, custom fields, unit costs and photos',
+      'the spreadsheet files you import and their results',
+      'the app has no analytics',
+      "We don't send invitation emails",
+      'northamerica-northeast2',
+      'may store and process them outside Canada',
+      'Firebase App Check with Google reCAPTCHA Enterprise',
+      'It sets no cookies of its own.',
+      "Stock history and the activity record can't be edited or deleted.",
+      "An upload that's never added to an item is deleted after 1 day.",
+      'deleted 30 days after upload',
+      'for 3 years after your last trial',
+      'never what you type, email addresses or passwords',
+      "unless you're its last manager",
+      "There's no button yet to delete your account, or a company and its data.",
+    ]) {
+      expect(privacy, words).toContain(words);
+    }
+  });
+
+  it('the terms cover the beta, the trial, billing, the data, liability and Ontario law', () => {
+    const terms = text(document.querySelector('[data-view="terms"]') as Element);
+    for (const words of [
+      'Pilotbin is in a private beta.',
+      'provided "as is" and "as available"',
+      'there is no service-level agreement or guaranteed uptime',
+      '30-day free trial, with no credit card, one per person',
+      'the company becomes read-only',
+      "Billing hasn't started: we don't take payment, and nothing is charged during the beta.",
+      'belongs to that company',
+      'Export to Excel is planned before launch.',
+      'Acceptable use',
+      'asks you to agree before you continue',
+      'Limitation of liability',
+      'the courts of Ontario',
+    ]) {
+      expect(terms, words).toContain(words);
+    }
+    for (const gone of ['renew automatically', 'can delete the company and its data']) {
+      expect(terms, gone).not.toContain(gone);
     }
   });
 

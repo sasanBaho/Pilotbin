@@ -698,3 +698,27 @@ They can't create another company. Companies they already made, and their member
 
 Set `featureFlags.companyCreation` to `true` in the production console. The allowlist then has no effect; leave it, or clear it with §9.3.
 
+## 10. The Terms and Privacy Policy, and agreeing to them (D-171)
+
+The legal pages are on the marketing site; the app links to them and asks people to agree. `TERMS_VERSION` (`packages/shared/src/constants/legal.ts`) is the effective date both pages show as "Last updated" (a site test checks they match).
+
+### 10.1 What a release of a new version changes
+
+- **The site:** `/privacy` and `/terms` (`apps/site/src/index.html`).
+- **Functions:** `ensureProfile` accepts only the version in force, so the functions must have it. No new function: the count stays **54**.
+- **The web app:** the accept screen asks again for the new version.
+- **No rules, index, Cloud Tasks or config change.**
+
+### 10.2 The order (staging first, then production; never the reverse)
+
+1. **The site** (§7.3 for dev, §7.4–§7.5 for production): the new text is live before anyone is asked to agree to it. **Proof:** both pages show `Last updated <TERMS_VERSION>`.
+2. **Functions, all of them** (dev: CLOUD_DEV_RUNBOOK; production: §8.5–§8.6). **Proof:** `✔  Deploy complete!`, 54 functions, §4's three `PRIVATE:` lines, §8.6's `importchunk` invoker.
+3. **The web app** (§1, then §2). Never before step 2: the new app sends the new version, and the old functions refuse it (`INVALID_INPUT`), so "I agree" would fail and block everyone.
+4. **Phone check:** sign in with an account that agreed to an older version (or never agreed, such as a Google sign-in). **Proof:** "Before you continue" with both links; "I agree" opens the app; a reload doesn't ask again. A new sign-up has the box and never sees the screen.
+
+The first release of D-171 is this same order. Every existing account, including yours, sees the screen once.
+
+### 10.3 Rolling back
+
+Web app first (§3), then functions (§8.9). Profiles keep `termsVersion` and `termsAcceptedAt`; the older code ignores them. The site's pages can stay.
+

@@ -7,5 +7,5 @@ import { ensureProfile as ensureProfileService } from '../service/ensure-profile
 export const ensureProfile = defineCallable({
   name: 'ensureProfile',
   input: ensureProfileInputSchema,
-  handler: ({ auth }) => ensureProfileService(auth),
+  handler: ({ auth, input }) => ensureProfileService(auth, input),
 });

@@ -364,6 +364,7 @@ Critical journeys (each runs on mobile and desktop viewports):
 6. Export after forcing trial expiry (test hook via the operator script or emulator clock): UI is read-only, write actions fail with the right message, export still works.
 7. Multi-company user switches companies; data never bleeds between them; removed member loses access on next action.
 8. Accessibility sweep (axe) on key pages; keyboard-only completion of journey 3.
+9. Terms (journey 28, D-171): sign-up only with the box ticked, recording the agreement; an account without one (Google-style, invitee) gets the accept screen first and an invitee still joins; a version bump asks again.
 
 Staging **smoke suite** (post-deploy): sign-in, create item, adjust stock, read history, sign out — using a dedicated test company; cleaned up by a job.
 

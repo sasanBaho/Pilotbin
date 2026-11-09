@@ -33,6 +33,9 @@ export const userDocSchema = z.strictObject({
   lastCompanyId: companyIdSchema.optional(),
   locale: z.string().max(35).optional(),
   companiesCreatedCount: z.number().int().min(0),
+  /** The Terms and Privacy version agreed to, and when; written together, by the server only (D-171). */
+  termsVersion: z.string().min(1).max(32).optional(),
+  termsAcceptedAt: timestampSchema.optional(),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
 });

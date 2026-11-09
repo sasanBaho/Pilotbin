@@ -14,10 +14,13 @@ vi.mock('../api/auth-client', () => api);
 
 import { RESET_PASSWORD_RULE, RESET_SENT_MESSAGE, ResetPasswordForm } from './reset-password-form';
 import { SignInForm } from './sign-in-form';
-import { SignUpForm } from './sign-up-form';
+import { SignUpForm, TERMS_LABEL } from './sign-up-form';
 
 const type = (label: RegExp, value: string) => {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
+};
+const tickTerms = () => {
+  fireEvent.click(screen.getByRole('checkbox', { name: TERMS_LABEL }));
 };
 
 beforeEach(() => {
@@ -93,6 +96,7 @@ describe('SignUpForm', () => {
     type(/your name/i, 'Ada');
     type(/email/i, 'ada@example.com');
     type(/^password/i, 'x'.repeat(PASSWORD_MIN_LENGTH - 1));
+    tickTerms();
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
     expect(await screen.findByText('Use at least 10 characters.')).toBeDefined();
     expect(api.signUpWithEmail).not.toHaveBeenCalled();
@@ -109,6 +113,7 @@ describe('SignUpForm', () => {
     type(/your name/i, 'Ada');
     type(/email/i, 'ada@example.com');
     type(/^password/i, 'long-enough-password');
+    tickTerms();
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
     expect((await screen.findByRole('alert')).textContent).toBe(AUTH_MESSAGES.weakPassword);
   });
@@ -129,13 +134,47 @@ describe('SignUpForm', () => {
     type(/your name/i, '  Ada   Lovelace ');
     type(/email/i, 'ada@example.com');
     type(/^password/i, 'long-enough-password');
+    tickTerms();
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
     expect((await screen.findByRole('alert')).textContent).toBe(AUTH_MESSAGES.signUpBlocked);
     expect(api.signUpWithEmail).toHaveBeenCalledWith({
       displayName: 'Ada Lovelace',
       email: 'ada@example.com',
       password: 'long-enough-password',
+      acceptTerms: true,
     });
+  });
+
+  it('creates no account until the Terms box is ticked, and says why (D-171)', async () => {
+    api.signUpWithEmail.mockResolvedValue(undefined);
+    render(<SignUpForm />);
+    type(/your name/i, 'Ada');
+    type(/email/i, 'ada@example.com');
+    type(/^password/i, 'long-enough-password');
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    const box = screen.getByRole('checkbox', { name: TERMS_LABEL });
+    expect(
+      await screen.findByText('Tick the box to agree to the Terms and Privacy Policy.'),
+    ).toBeDefined();
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(api.signUpWithEmail).not.toHaveBeenCalled();
+    tickTerms();
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() => {
+      expect(api.signUpWithEmail).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('links the Terms and Privacy Policy on www.pilotbin.com, in a new tab', () => {
+    render(<SignUpForm />);
+    const terms = screen.getByRole('link', { name: /^Terms/ });
+    const privacy = screen.getByRole('link', { name: /^Privacy Policy/ });
+    expect(terms.getAttribute('href')).toBe('https://www.pilotbin.com/terms');
+    expect(privacy.getAttribute('href')).toBe('https://www.pilotbin.com/privacy');
+    for (const link of [terms, privacy]) {
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    }
   });
 
   it('has no axe violations', async () => {

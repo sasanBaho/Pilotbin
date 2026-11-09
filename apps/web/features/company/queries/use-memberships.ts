@@ -2,10 +2,10 @@
 
 import { membershipMirrorDocSchema, type CompanyId, type MemberRole } from '@pilotbin/shared';
 import { collection, onSnapshot } from 'firebase/firestore';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { getDb } from '../../../lib/firebase/client';
-import { useTokenEpoch } from '../../auth/auth-provider';
+import { useRetryOnNewToken } from '../../auth/use-retry-on-new-token';
 
 export interface CompanyChoice {
   companyId: CompanyId;
@@ -38,37 +38,16 @@ export function companiesFromMirrors(docs: Array<{ id: string; data: unknown }>)
 
 /**
  * Live list of the user's active companies (rules: users/{uid}/memberships is self-read). Null
- * uid: no read. A refused listener never retries by itself, so it is opened again once, when a
- * newer ID token arrives (D-170): at once if one came while it was being refused, else on the
- * next. A second refusal with the same token stays an error: no loop.
+ * uid: no read. A refused listener is opened again once a newer ID token arrives (D-170).
  */
 export function useMemberships(uid: string | null): Memberships {
-  const epoch = useTokenEpoch();
   const [memberships, setMemberships] = useState<Memberships>({ state: 'loading' });
-  const [attempt, setAttempt] = useState(0);
-  const epochNow = useRef(epoch);
-  epochNow.current = epoch;
-  /** The token epoch the last refused listener was opened with. */
-  const failedAt = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (failedAt.current === null || failedAt.current === epoch) return;
-    failedAt.current = null;
-    setAttempt((n) => n + 1);
-  }, [epoch]);
+  const { attempt, opened } = useRetryOnNewToken();
 
   useEffect(() => {
     setMemberships({ state: 'loading' });
-    failedAt.current = null;
     if (uid === null) return undefined;
-    const openedAt = epochNow.current;
-    const refused = () => {
-      if (epochNow.current !== openedAt) setAttempt((n) => n + 1);
-      else {
-        failedAt.current = openedAt;
-        setMemberships({ state: 'error' });
-      }
-    };
+    const refused = opened();
     let unsubscribe: (() => void) | undefined;
     try {
       unsubscribe = onSnapshot(
@@ -81,13 +60,15 @@ export function useMemberships(uid: string | null): Memberships {
             ),
           });
         },
-        refused,
+        () => {
+          if (!refused()) setMemberships({ state: 'error' });
+        },
       );
     } catch {
       setMemberships({ state: 'error' });
     }
     return () => unsubscribe?.();
-  }, [uid, attempt]);
+  }, [uid, attempt, opened]);
 
   return memberships;
 }

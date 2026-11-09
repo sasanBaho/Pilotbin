@@ -6,7 +6,7 @@ import type { Browser, BrowserContext, Locator, Page } from 'playwright-core';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { asAdmin } from '../support/actors';
-import { clearAuth, createUser, markEmailVerified } from '../support/auth-emulator';
+import { clearAuth } from '../support/auth-emulator';
 import { call } from '../support/callables';
 import { seedConfig } from '../support/config';
 import {
@@ -17,7 +17,7 @@ import {
   REPO_ROOT,
 } from '../support/emulators';
 import { guardNetwork, launchChrome, VIEWPORTS } from './support/browser';
-import { managerWithCompany, PASSWORD } from './support/journey';
+import { agreedUser, managerWithCompany, PASSWORD } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
@@ -166,7 +166,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (names copy) on %s', (name, 
     );
     // A second member, who adds a category through the callable (employees may, D-077).
     const email = `names-staff-${name}@example.com`;
-    const staff = await markEmailVerified(await createUser(email, 'Bob Employee'));
+    const staff = await agreedUser(email, 'Bob Employee');
     const joined = Timestamp.now();
     await asAdmin(env, async (db) => {
       await setDoc(doc(db, `companies/${companyId}/members/${staff.uid}`), {

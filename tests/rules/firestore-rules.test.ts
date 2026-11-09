@@ -627,6 +627,27 @@ describe('users/{uid} self-update (DATABASE_SCHEMA §3.1)', () => {
     const db = (ACTORS['bobUnverified'] as Actor).context().firestore();
     await assertFails(update(db, 'bob', { displayName: 'Bob' }));
   });
+  // D-171: agreement to the Terms and Privacy policy is recorded by ensureProfile only.
+  it.each([
+    ['termsVersion', { termsVersion: '2026-11-09' }],
+    ['termsAcceptedAt', { termsAcceptedAt: serverTimestamp() }],
+    ['both together', { termsVersion: '2026-11-09', termsAcceptedAt: serverTimestamp() }],
+    ['an older termsVersion', { termsVersion: '2020-01-01' }],
+  ])('the owner cannot record their own Terms agreement: %s', async (_l, fields) => {
+    await assertFails(update(aliceDb(), 'alice', fields));
+  });
+
+  it('no client can write a whole profile carrying an agreement (create or replace)', async () => {
+    const db = (ACTORS['dave'] as Actor).context().firestore();
+    await assertFails(
+      setDoc(doc(db, 'users/dave'), {
+        displayName: 'Dave',
+        termsVersion: '2026-11-09',
+        termsAcceptedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
 });
 
 // --- Membership changes, roles, and verification --------------------------------------------

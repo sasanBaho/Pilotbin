@@ -4,6 +4,7 @@ import { MoreHorizontal } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 
+import { LegalFooter } from '../../../components/legal-links';
 import { Icon, SECTIONS, SectionTile, type Section } from '../../../components/ui/icons';
 import { MenuButton } from '../../../components/ui/menu-button';
 import { BrandMark } from '../../../components/ui/page-frame';
@@ -210,6 +211,7 @@ export function CompanyShell({ children }: { children: ReactNode }) {
               ) : (
                 children
               )}
+              <LegalFooter />
             </div>
           </div>
         </div>

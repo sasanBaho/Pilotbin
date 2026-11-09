@@ -1,8 +1,11 @@
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
+import { TERMS_VERSION } from '@pilotbin/shared';
 import type { Page, Route } from 'playwright-core';
 
+import { createUser, markEmailVerified, type TestUser } from '../../support/auth-emulator';
+import { call } from '../../support/callables';
 import { emulators, PROJECT_ID, readRepoFile, REPO_ROOT } from '../../support/emulators';
 
 /** Shared steps for the E2E journeys (emulators only, D-045). */
@@ -60,6 +63,17 @@ export async function axeViolations(page: Page): Promise<string[]> {
   });
 }
 
+/**
+ * A verified account made through the emulator's API that has agreed to the Terms in force, as
+ * one signed up through the form has (D-171); without it the app shows the accept screen first.
+ */
+export async function agreedUser(email: string, displayName?: string): Promise<TestUser> {
+  const user = await markEmailVerified(await createUser(email, displayName));
+  const res = await call('ensureProfile', { acceptTermsVersion: TERMS_VERSION }, user.idToken);
+  if (res.status !== 200) throw new Error(`ensureProfile refused: ${JSON.stringify(res.body)}`);
+  return user;
+}
+
 /** Marks the account verified through the Auth emulator's admin API; no email is sent anywhere. */
 export async function verifyInEmulator(email: string): Promise<string> {
   const lookup = await fetch(
@@ -82,6 +96,7 @@ export async function signUpAndVerify(page: Page, name: string, email: string): 
   await page.getByLabel('Your name').fill(name);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('checkbox', { name: 'I agree to the Terms and Privacy Policy' }).check();
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.waitForURL((url) => url.pathname === '/check-email/');
   const uid = await verifyInEmulator(email);

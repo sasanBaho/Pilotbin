@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { userDocSchema } from '@pilotbin/shared';
+import { TERMS_VERSION, userDocSchema } from '@pilotbin/shared';
 import { doc, getDoc, setDoc, Timestamp, updateDoc, type DocumentData } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -70,6 +70,9 @@ describe('ensureProfile — standard battery (account class, not company-scoped)
       { uid: 'mallory' },
       { emailVerified: true },
       { companiesCreatedCount: 99 },
+      { termsVersion: TERMS_VERSION },
+      { termsAcceptedAt: '2026-11-09T00:00:00Z' },
+      { acceptTermsVersion: '2020-01-01' },
     ]) {
       const res = await ensure(ada, data);
       expect(res.body.error).toEqual({ status: 'INVALID_ARGUMENT', message: 'INVALID_INPUT' });
@@ -82,7 +85,11 @@ describe('ensureProfile — behavior', () => {
   it('creates the profile from the verified token only', async () => {
     const ada = await createUser('Ada@Example.com', 'Ada Lovelace');
     const res = await ensure(ada);
-    expect(res.body.result).toEqual({ status: 'created', emailVerified: false });
+    expect(res.body.result).toEqual({
+      status: 'created',
+      emailVerified: false,
+      termsVersion: null,
+    });
 
     const data = await profile(ada.uid);
     expect(data).toMatchObject({
@@ -116,7 +123,11 @@ describe('ensureProfile — behavior', () => {
     await ensure(ada);
     const before = await profile(ada.uid);
     const res = await ensure(ada);
-    expect(res.body.result).toEqual({ status: 'unchanged', emailVerified: false });
+    expect(res.body.result).toEqual({
+      status: 'unchanged',
+      emailVerified: false,
+      termsVersion: null,
+    });
     expect(await profile(ada.uid)).toEqual(before);
   });
 
@@ -125,7 +136,7 @@ describe('ensureProfile — behavior', () => {
     await ensure(ada);
     ada = await markEmailVerified(ada);
     const res = await ensure(ada);
-    expect(res.body.result).toEqual({ status: 'updated', emailVerified: true });
+    expect(res.body.result).toEqual({ status: 'updated', emailVerified: true, termsVersion: null });
     expect((await profile(ada.uid))?.['emailVerified']).toBe(true);
   });
 
@@ -166,4 +177,77 @@ describe('ensureProfile — behavior', () => {
     },
     RACE_TIMEOUT_MS,
   );
+});
+
+// D-171: agreeing to the Terms and Privacy policy, recorded by the server only.
+describe('ensureProfile — agreeing to the Terms and Privacy policy', () => {
+  it('records the version in force and the server time, with the new profile', async () => {
+    const ada = await createUser('ada@example.com', 'Ada');
+    const res = await ensure(ada, { acceptTermsVersion: TERMS_VERSION });
+    expect(res.body.result).toEqual({
+      status: 'created',
+      emailVerified: false,
+      termsVersion: TERMS_VERSION,
+    });
+    const data = await profile(ada.uid);
+    expect(data?.['termsVersion']).toBe(TERMS_VERSION);
+    expect(data?.['termsAcceptedAt']).toBeInstanceOf(Timestamp);
+    expect(userDocSchema.safeParse(data).success).toBe(true);
+  });
+
+  it('records it on an existing profile (Google sign-ins, invitees, older accounts)', async () => {
+    const ada = await markEmailVerified(await createUser('ada@example.com', 'Ada'));
+    await ensure(ada);
+    expect((await profile(ada.uid))?.['termsVersion']).toBeUndefined();
+    const res = await ensure(ada, { acceptTermsVersion: TERMS_VERSION });
+    expect(res.body.result).toEqual({
+      status: 'updated',
+      emailVerified: true,
+      termsVersion: TERMS_VERSION,
+    });
+    expect((await profile(ada.uid))?.['termsAcceptedAt']).toBeInstanceOf(Timestamp);
+  });
+
+  it('agreeing again to the same version keeps the first time on record', async () => {
+    const ada = await createUser('ada@example.com', 'Ada');
+    await ensure(ada, { acceptTermsVersion: TERMS_VERSION });
+    const before = await profile(ada.uid);
+    const res = await ensure(ada, { acceptTermsVersion: TERMS_VERSION });
+    expect(res.body.result).toMatchObject({ status: 'unchanged', termsVersion: TERMS_VERSION });
+    expect(await profile(ada.uid)).toEqual(before);
+  });
+
+  it('an older version on record is replaced, with a new time (a version bump)', async () => {
+    const ada = await createUser('ada@example.com', 'Ada');
+    await ensure(ada);
+    const old = Timestamp.fromMillis(1_000);
+    await adminWrite(ada.uid, { termsVersion: '2020-01-01', termsAcceptedAt: old });
+    expect((await ensure(ada)).body.result).toMatchObject({ termsVersion: '2020-01-01' });
+    const res = await ensure(ada, { acceptTermsVersion: TERMS_VERSION });
+    expect(res.body.result).toMatchObject({ status: 'updated', termsVersion: TERMS_VERSION });
+    const data = await profile(ada.uid);
+    expect(data?.['termsVersion']).toBe(TERMS_VERSION);
+    expect((data?.['termsAcceptedAt'] as Timestamp).toMillis()).toBeGreaterThan(old.toMillis());
+  });
+
+  it('refuses any version but the one in force, and writes nothing', async () => {
+    const ada = await createUser('ada@example.com', 'Ada');
+    await ensure(ada);
+    const before = await profile(ada.uid);
+    for (const acceptTermsVersion of ['2026-11-08', 'latest', '']) {
+      const res = await ensure(ada, { acceptTermsVersion });
+      expect(res.body.error).toEqual({ status: 'INVALID_ARGUMENT', message: 'INVALID_INPUT' });
+    }
+    expect(await profile(ada.uid)).toEqual(before);
+  });
+
+  it('a plain call never removes or changes the agreement', async () => {
+    const ada = await createUser('ada@example.com', 'Ada');
+    await ensure(ada, { acceptTermsVersion: TERMS_VERSION });
+    const before = await profile(ada.uid);
+    await ensure(await markEmailVerified(ada));
+    const after = await profile(ada.uid);
+    expect(after?.['termsVersion']).toBe(TERMS_VERSION);
+    expect(after?.['termsAcceptedAt']).toEqual(before?.['termsAcceptedAt']);
+  });
 });

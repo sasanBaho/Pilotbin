@@ -1,10 +1,16 @@
 import type {
+  EnsureProfileInput,
   EnsureProfileResult,
   ResetPasswordForm,
   SignInForm,
   SignUpForm,
 } from '@pilotbin/shared';
-import { resetPasswordFormSchema, signInFormSchema, signUpFormSchema } from '@pilotbin/shared';
+import {
+  resetPasswordFormSchema,
+  signInFormSchema,
+  signUpFormSchema,
+  TERMS_VERSION,
+} from '@pilotbin/shared';
 import {
   createUserWithEmailAndPassword,
   EmailAuthProvider,
@@ -58,9 +64,10 @@ export async function signUpWithEmail(form: SignUpForm): Promise<User> {
     signUpInProgress = false;
   }
   // The email is what the user needs next, so it never waits on the profile. A failed
-  // ensureProfile is retried by the AuthProvider on the next token event (and by createCompany).
+  // ensureProfile is retried by the AuthProvider on the next token event (and by createCompany);
+  // then the agreement ticked here isn't recorded, and the accept screen asks once (D-171).
   await sendEmailVerification(user, verificationSettings());
-  await ensureProfile().catch(() => undefined);
+  await ensureProfile({ acceptTermsVersion: TERMS_VERSION }).catch(() => undefined);
   return user;
 }
 
@@ -147,10 +154,15 @@ export async function sendPasswordReset(form: ResetPasswordForm): Promise<void> 
   await sendPasswordResetEmail(getFirebaseAuth(), email);
 }
 
-export async function ensureProfile(): Promise<EnsureProfileResult> {
-  const callable = httpsCallable<Record<string, never>, EnsureProfileResult>(
+export async function ensureProfile(input: EnsureProfileInput = {}): Promise<EnsureProfileResult> {
+  const callable = httpsCallable<EnsureProfileInput, EnsureProfileResult>(
     getFunctionsClient(),
     'ensureProfile',
   );
-  return (await callable({})).data;
+  return (await callable(input)).data;
+}
+
+/** "I agree" on the accept screen: records the version in force on the profile (D-171). */
+export async function acceptTerms(): Promise<void> {
+  await ensureProfile({ acceptTermsVersion: TERMS_VERSION });
 }
