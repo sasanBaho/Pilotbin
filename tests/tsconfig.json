@@ -7,6 +7,10 @@
       "@pilotbin/shared": ["../packages/shared/src/index.ts"]
     }
   },
-  "include": ["**/*.ts"],
+  "include": [
+    "**/*.ts",
+    // exports.test.ts reads files back with the import reader, whose sax types live in functions.
+    "../functions/src/features/imports/reader/sax.d.ts"
+  ],
   "exclude": ["node_modules"]
 }

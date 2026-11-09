@@ -1,6 +1,7 @@
 import type { CompanyId } from '@pilotbin/shared';
 
 import { newRequestId } from '../../lib/ids';
+import { saveFile } from '../../lib/save-file';
 import { downloadImportReport } from './api/imports-client';
 
 /**
@@ -10,18 +11,5 @@ import { downloadImportReport } from './api/imports-client';
  */
 export async function saveProblemReport(companyId: CompanyId, jobId: string): Promise<void> {
   const { fileName, csv } = await downloadImportReport(companyId, jobId, newRequestId());
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  try {
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    link.rel = 'noopener';
-    document.body.append(link);
-    link.click();
-    link.remove();
-  } finally {
-    setTimeout(() => {
-      URL.revokeObjectURL(url);
-    }, 0);
-  }
+  saveFile(new Blob([csv], { type: 'text/csv;charset=utf-8' }), fileName);
 }

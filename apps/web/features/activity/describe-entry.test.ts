@@ -776,6 +776,15 @@ describe('imports (D-159 §10): counts and field names only, never the file name
       "Alice Manager | downloaded an import's problem report (12 rows)",
     ],
     [
+      entry('export.created', { history: 'none', itemRows: 1, historyRows: 0 }),
+      'Alice Manager | exported 1 item to Excel',
+    ],
+    [
+      entry('export.created', { history: '12m', itemRows: 1240, historyRows: 18400 }),
+      'Alice Manager | exported 1,240 items and 18,400 stock changes to Excel',
+    ],
+    [entry('export.created', {}), 'Alice Manager | exported the items to Excel'],
+    [
       entry('import.template_saved', {
         templateId: 'tplAAAAAAAAAAAAAAAA1',
         created: true,

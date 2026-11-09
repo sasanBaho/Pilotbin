@@ -49,6 +49,14 @@ function offsetAt(ms: number, timeZone: string): number {
 
 const pad = (n: number, width = 2) => String(n).padStart(width, '0');
 
+/**
+ * The zone's wall clock at `ms`, written as if it were UTC (epoch ms): what a spreadsheet's date
+ * and time cell shows for that instant in the company's zone (D-173).
+ */
+export function zonedWallMs(ms: number, timeZone: string): number {
+  return ms + offsetAt(ms, timeZone);
+}
+
 /** The local calendar day of `ms` in the zone, as "YYYY-MM-DD". */
 export function zonedDayKey(ms: number, timeZone: string): string {
   const p = parts(ms, timeZone);
@@ -66,6 +74,17 @@ export function addDays(key: string, days: number): string {
   const { year, month, day } = parseKey(key);
   const d = new Date(Date.UTC(year, month - 1, day + days));
   return `${pad(d.getUTCFullYear(), 4)}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+
+/**
+ * The day `months` calendar months from `key`, kept within the month: 31 May minus 3 months is
+ * 28 or 29 February (D-173's periods).
+ */
+export function addMonths(key: string, months: number): string {
+  const { year, month, day } = parseKey(key);
+  const first = new Date(Date.UTC(year, month - 1 + months, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return `${pad(first.getUTCFullYear(), 4)}-${pad(first.getUTCMonth() + 1)}-${pad(Math.min(day, last))}`;
 }
 
 /**

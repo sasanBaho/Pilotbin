@@ -405,6 +405,8 @@ describe('blocked company (D-068 §6, decision 5)', () => {
     expect(screen.getByRole('link', { name: 'Manage members' }).getAttribute('href')).toBe(
       `/c/members/?company=${C}`,
     );
+    // D-173, U-006: managers can still take their data out.
+    expect(screen.getByRole('button', { name: 'Export to Excel' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Leave/ })).toBeNull();
     await expectNoAxeViolations(container);
   });
@@ -414,6 +416,7 @@ describe('blocked company (D-068 §6, decision 5)', () => {
     renderShell('employee');
     await screen.findByRole('heading', { name: 'Access to Acme Signs is suspended' });
     expect(screen.queryByRole('link', { name: 'Manage members' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Export to Excel' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Leave/ })).toBeNull();
     expect(state.leave).not.toHaveBeenCalled();
   });

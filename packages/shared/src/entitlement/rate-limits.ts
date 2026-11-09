@@ -37,6 +37,11 @@ export const RATE_LIMITS = {
   commitImportPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
   downloadImportReportPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
   /**
+   * Export (D-173): files built per user per hour. Counted once the export passes its access
+   * check, before anything is read; a history period over the cap is refused before that.
+   */
+  exportsPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
+  /**
    * The marketing site's forms (docs/design/marketing-site.md §4): per IP address, kept only as a
    * salted hash, and a ceiling for the whole project; both forms share them.
    */

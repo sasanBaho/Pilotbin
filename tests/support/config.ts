@@ -37,6 +37,7 @@ export const TEST_RATE_LIMITS = {
   runPreviewPerHourPerUser: 1_000,
   commitImportPerHourPerUser: 1_000,
   downloadImportReportPerHourPerUser: 1_000,
+  exportsPerHourPerUser: 1_000,
   // The marketing site's forms: every test call comes from one address (127.0.0.1).
   siteFormsPerHourPerIp: 1_000,
   siteFormsPerDayGlobal: 100_000,

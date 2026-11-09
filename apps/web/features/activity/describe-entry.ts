@@ -718,6 +718,21 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
             : `extended the free trial to ${formatShortDate(to, context.timeZone)}`,
       };
     }
+    case 'export.created': {
+      // D-173: "exported 120 items and 4,300 stock changes to Excel", from the counts only.
+      const items = num(m['itemRows']);
+      const changes = num(m['historyRows']);
+      const count = (n: number, one: string) =>
+        `${n.toLocaleString('en-US')} ${n === 1 ? one : `${one}s`}`;
+      if (items === undefined) return { actor, text: 'exported the items to Excel' };
+      return {
+        actor,
+        text:
+          m['history'] === 'none' || changes === undefined
+            ? `exported ${count(items, 'item')} to Excel`
+            : `exported ${count(items, 'item')} and ${count(changes, 'stock change')} to Excel`,
+      };
+    }
     case 'operator.suspended':
       return { actor: PILOTBIN, text: 'suspended access to the company' };
     case 'operator.unsuspended':

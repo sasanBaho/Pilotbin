@@ -9,7 +9,7 @@ export interface CallResult {
   status: number;
   body: {
     result?: unknown;
-    /** `details` is only ever sent with RATE_LIMITED (D-066). */
+    /** `details`: only the one detail a few codes carry (functions/src/core/errors.ts). */
     error?: { status: string; message: string; details?: unknown };
   };
 }

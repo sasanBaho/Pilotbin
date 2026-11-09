@@ -114,6 +114,15 @@ export const ERROR_CODES = [
    * caller's verified email is not on the beta allowlist.
    */
   'SIGN_UP_CLOSED',
+  /**
+   * exportData (D-173): the chosen period holds more stock changes than a file may (70,000).
+   * Sent with `{ historyRows }`, how many it holds, so the dialog can say so.
+   */
+  'EXPORT_HISTORY_TOO_LARGE',
+  /** exportData: the built file is over 10 MB. */
+  'EXPORT_TOO_LARGE',
+  /** exportData: reading and building took longer than its budget. */
+  'EXPORT_TIMEOUT',
   'INTERNAL',
 ] as const;
 

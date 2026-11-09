@@ -294,6 +294,16 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'import_data' },
   },
+  /**
+   * Export (D-173): the company's items, and stock history when asked, as an .xlsx returned in the
+   * answer; nothing stored. Managers only (`export_data`, never switchable). Class `export`: works
+   * read-only (trial ended, deactivated) and blocked (U-006).
+   */
+  exportData: {
+    operationClass: 'export',
+    auth: 'required',
+    company: { capability: 'export_data' },
+  },
   downloadImportReport: {
     operationClass: 'read',
     auth: 'required',

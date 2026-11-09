@@ -70,6 +70,9 @@ export const ERROR_CODES = Object.freeze([
   'TEMPLATE_LIMIT_REACHED',
   'SITE_FORMS_OFF',
   'SIGN_UP_CLOSED',
+  'EXPORT_HISTORY_TOO_LARGE',
+  'EXPORT_TOO_LARGE',
+  'EXPORT_TIMEOUT',
   'INTERNAL',
 ]);
 
@@ -373,6 +376,10 @@ export const EXCEPTION_STEPS = Object.freeze([
   'token-reuse',
   'forged-forwarded',
   'rules',
+  // The Excel export (D-173); 'setup' and 'employee' are listed above.
+  'export-items',
+  'export-history',
+  'export-largest',
 ]);
 
 const HTTP_STATUSES = [400, 401, 403, 404, 408, 409, 412, 429, 500, 502, 503, 504];

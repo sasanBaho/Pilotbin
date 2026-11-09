@@ -60,6 +60,7 @@
       "runPreviewPerHourPerUser": 30,
       "commitImportPerHourPerUser": 5,
       "downloadImportReportPerHourPerUser": 30,
+      "exportsPerHourPerUser": 10,
       "siteFormsPerHourPerIp": 5,
       "siteFormsPerDayGlobal": 500
     },

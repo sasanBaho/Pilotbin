@@ -15,6 +15,7 @@ export default defineConfig({
     'cloud-check-lifecycle': 'src/operator/cloud-check-lifecycle.ts',
     'cloud-check-restock': 'src/operator/cloud-check-restock.ts',
     'cloud-check-imports': 'src/operator/cloud-check-imports.ts',
+    'cloud-check-exports': 'src/operator/cloud-check-exports.ts',
     'cloud-check-site-forms': 'src/operator/cloud-check-site-forms.ts',
     'export-site-forms': 'src/operator/site-forms-bin.ts',
     'beta-access': 'src/operator/beta-access-bin.ts',
@@ -29,5 +30,10 @@ export default defineConfig({
   splitting: false,
   dts: false,
   external: [/^firebase-admin(\/.*)?$/],
+  // The import reader's CommonJS libraries (yauzl, sax) call require() for Node's own modules,
+  // which an ES module bundle doesn't have: cloud-check-exports reads its files back (D-173).
+  banner: {
+    js: "import { createRequire as __pilotbinCreateRequire } from 'node:module'; const require = __pilotbinCreateRequire(import.meta.url);",
+  },
   noExternal: [/^@pilotbin\//, 'zod'],
 });

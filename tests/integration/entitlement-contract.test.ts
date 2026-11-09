@@ -235,6 +235,12 @@ const INPUTS: Record<string, () => unknown> = {
     jobId: 'contractEntry0000001',
     requestId: crypto.randomUUID(),
   }),
+  exportData: () => ({
+    companyId: COMPANY_A,
+    requestId: crypto.randomUUID(),
+    history: '30d',
+    includeArchived: false,
+  }),
   saveImportTemplate: () => ({
     companyId: COMPANY_A,
     requestId: crypto.randomUUID(),

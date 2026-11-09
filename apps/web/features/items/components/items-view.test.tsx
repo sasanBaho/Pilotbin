@@ -251,6 +251,16 @@ describe('the list', () => {
     expect(screen.queryByRole('link', { name: 'Import' })).toBeNull();
   });
 
+  it('Export is in the header for managers only, read-only included (D-173)', () => {
+    const manager = renderView('manager', entitlement('read_only'));
+    expect(screen.getByRole('button', { name: 'Export' }).getAttribute('aria-haspopup')).toBe(
+      'dialog',
+    );
+    manager.unmount();
+    renderView('employee');
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
+  });
+
   it('Archived is a filter for managers only', () => {
     const manager = renderView('manager');
     expect(screen.getByRole('button', { name: 'Archived' })).toBeTruthy();

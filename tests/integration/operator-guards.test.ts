@@ -25,6 +25,7 @@ const CHECKS = [
   'scripts/operator/dist/cloud-check-lifecycle.mjs',
   'scripts/operator/dist/cloud-check-restock.mjs',
   'scripts/operator/dist/cloud-check-imports.mjs',
+  'scripts/operator/dist/cloud-check-exports.mjs',
 ] as const;
 const CID = '0123456789abcdef0123456789abcdef';
 
@@ -234,6 +235,7 @@ describe.each([
   'cloud-check-lifecycle',
   'cloud-check-restock',
   'cloud-check-imports',
+  'cloud-check-exports',
 ])('functions/src/operator/%s.ts output discipline', (name) => {
   const source = readRepoFile(`functions/src/operator/${name}.ts`);
 

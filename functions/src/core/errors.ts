@@ -65,20 +65,25 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   RECENT_SIGN_IN_REQUIRED: 'failed-precondition',
   SITE_FORMS_OFF: 'unavailable',
   SIGN_UP_CLOSED: 'failed-precondition',
+  EXPORT_HISTORY_TOO_LARGE: 'failed-precondition',
+  EXPORT_TOO_LARGE: 'failed-precondition',
+  EXPORT_TIMEOUT: 'deadline-exceeded',
   INTERNAL: 'internal',
 };
 
 /**
  * What an error may tell the client beyond its code, one shape per code (toHttpsError checks
  * both): when to retry (RATE_LIMITED, D-066), the open report an item already has
- * (REQUEST_ALREADY_OPEN, D-125: every member reads it on the item anyway), and when a follow-up
- * becomes possible (FOLLOW_UP_TOO_SOON, D-125).
+ * (REQUEST_ALREADY_OPEN, D-125: every member reads it on the item anyway), when a follow-up
+ * becomes possible (FOLLOW_UP_TOO_SOON, D-125), and how many stock changes a period holds
+ * (EXPORT_HISTORY_TOO_LARGE, D-173: a manager's own company's count).
  */
 export type ErrorDetails =
   | { retryAfterSeconds: number }
   | { purchaseRequestId: string }
   | { availableAtMs: number }
-  | { jobId: string };
+  | { jobId: string }
+  | { historyRows: number };
 
 /**
  * An expected failure with a stable code. Services throw these; the wrapper maps them.
@@ -134,14 +139,19 @@ function allowedDetails(code: ErrorCode, details: ErrorDetails | undefined): Err
     const ms = details.availableAtMs;
     return Number.isSafeInteger(ms) && ms >= 0 ? { availableAtMs: ms } : null;
   }
+  if (code === 'EXPORT_HISTORY_TOO_LARGE' && 'historyRows' in details) {
+    const rows = details.historyRows;
+    return Number.isSafeInteger(rows) && rows >= 0 ? { historyRows: rows } : null;
+  }
   return null;
 }
 
 /**
- * The only shape errors leave a callable in: Firebase code + stable machine code. Four codes may
+ * The only shape errors leave a callable in: Firebase code + stable machine code. Five codes may
  * carry one detail each (ErrorDetails): RATE_LIMITED `{ retryAfterSeconds }` (whole seconds,
  * 1–86400), REQUEST_ALREADY_OPEN `{ purchaseRequestId }` (an auto ID), FOLLOW_UP_TOO_SOON
- * `{ availableAtMs }` and IMPORT_IN_PROGRESS `{ jobId }` (an auto ID); nothing else is ever sent.
+ * `{ availableAtMs }`, IMPORT_IN_PROGRESS `{ jobId }` (an auto ID) and EXPORT_HISTORY_TOO_LARGE
+ * `{ historyRows }` (a whole number, D-173); nothing else is ever sent.
  */
 export function toHttpsError(code: ErrorCode, details?: ErrorDetails): HttpsError {
   const allowed = allowedDetails(code, details);

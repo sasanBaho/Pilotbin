@@ -52,3 +52,4 @@ export { saveImportTemplate } from './features/imports/handlers/save-import-temp
 export { deleteImportTemplate } from './features/imports/handlers/delete-import-template';
 export { joinWaitlist } from './features/site-forms/handlers/join-waitlist';
 export { sendContactMessage } from './features/site-forms/handlers/send-contact-message';
+export { exportData } from './features/exports/handlers/export-data';

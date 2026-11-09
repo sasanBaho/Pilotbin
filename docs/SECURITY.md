@@ -181,7 +181,7 @@ companies/{cid}/items/{itemId}/photos/{intentId}/thumb.jpg   # its 320 px thumbn
 staging/{cid}/{intentId}/{photo,thumb}.jpg                    # raw uploads awaiting the check (lifecycle: 1 day; top level so one prefix rule covers every company)
 importFiles/{cid}/{jobId}/source                  # uploaded spreadsheet (D-143; lifecycle: 30 days; top level, as staging/)
 importFiles/{cid}/{jobId}/problems.csv            # the problem report (slice 4); no client access
-companies/{cid}/exports/{jobId}/…                 # generated (lifecycle: 7 days)
+# (no export files: D-173 builds each export on request and returns it; nothing is stored)
 ```
 
 ### 6.2 Pre-authorized upload intents
@@ -219,10 +219,10 @@ Effect: expired-trial or limit-exceeded companies cannot consume storage; arbitr
   - **Removed members:** a member removed from the company who kept a URL can still open that photo until then.
   - **Discovery:** tokens are random UUIDs, never reused across files. The URLs live only in item documents, which only members can read.
   - **Accepted for item photos,** which are low-sensitivity. If photos become sensitive, serve them through short-lived signed URLs from a function, and rotate tokens on member removal.
-- **Imports, problem reports, exports: never use download tokens.** No client reads `importFiles/` at all (D-143): the server reads the source itself, and the problem report comes back in `downloadImportReport`'s response (D-133 §17 Q10, built in D-144): managers only (`import_data`), class `read` (a read-only company still can), rate-limited, audited (`import.report_downloaded`), at most 2 MB (the report stops at a whole row and says how many rows it left out), named `import-problems-{date}.csv`, never after the uploaded file. Exports (Phase 8) get **V4 signed URLs** (default 10 minutes) after authorization; downloads are audited. Rules deny direct client reads of these paths.
+- **Imports, problem reports, exports: never use download tokens.** No client reads `importFiles/` at all (D-143): the server reads the source itself, and the problem report comes back in `downloadImportReport`'s response (D-133 §17 Q10, built in D-144): managers only (`import_data`), class `read` (a read-only company still can), rate-limited, audited (`import.report_downloaded`), at most 2 MB (the report stops at a whole row and says how many rows it left out), named `import-problems-{date}.csv`, never after the uploaded file. **Exports (D-173) are never stored:** `exportData` builds the file and returns it in its answer (managers only, class `export`, rate-limited, audited as `export.created` after a last access re-check), so there is no path to read, no signed URL and no bearer link; App Check covers every export like any callable.
 
 ### 6.5 Output safety
-- Exports/error reports neutralize **CSV/XLSX formula injection** (prefix `'` for cells starting with `=`, `+`, `-`, `@`, tab/CR) and set `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`. The import's problem report (D-144) neutralizes every cell, the file's own cells included; it reaches the browser as text in a callable's response, which the screen saves as a file (slice 6).
+- Exports/error reports neutralize **CSV/XLSX formula injection** for cells starting with `=`, `+`, `-`, `@`, tab/CR (`startsLikeFormula`, shared): a CSV gets a `'` in front; **the xlsx export (D-173) writes every text as an inline string, never a formula (`<f>` is never written), and gives such cells Excel's quote prefix (`quotePrefix`), so the value is unchanged and still text when edited**. A stored file would also set `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`; D-173 stores none, and the browser saves the bytes under the server's cleaned file name (`Pilotbin-<company>-<date>.xlsx`, no path or control characters). The import's problem report (D-144) neutralizes every cell, the file's own cells included; it reaches the browser as text in a callable's response, which the screen saves as a file (slice 6).
 - User-supplied file names are never used as storage paths or in headers without sanitization.
 
 ---
@@ -341,6 +341,15 @@ Strict CSP; `Referrer-Policy: strict-origin-when-cross-origin`; `Permissions-Pol
 
 - **Recorded by the server only:** `ensureProfile` writes `termsVersion` and `termsAcceptedAt` (server time) on `users/{uid}` when called with `acceptTermsVersion`, which its input schema accepts only as the version in force (`TERMS_VERSION`). The rules let no client write either field; rules tests prove it.
 - **Asked in the app:** sign-up creates the account only with the box ticked; a verified user whose profile doesn't record the version in force gets the accept screen before any other page, invite pages included. The gate is UX, like RequireAuth: callables don't check the agreement.
+
+### The Excel export (D-173)
+
+- **Who:** managers only (`export_data`, never switchable), checked by the wrapper and again, with the company's entitlement, in the transaction that audits the export just before the file is returned; a member removed or demoted while it was built gets nothing. Employees never get a file, whatever "See item costs" says (the costs are in it).
+- **When:** class `export`: full, read-only (trial ended, deactivated) and blocked (U-006), so a company's data can always leave.
+- **Only the caller's company:** every read is built from the verified `CompanyContext` (tenant-isolation suite; an emulator test proves B's items never reach A's file).
+- **Abuse:** App Check; `exportsPerHourPerUser` (10; fails closed); a 70,000-change cap checked by one aggregation before anything is read; a 240 s budget; 10 MB per file; one request per instance.
+- **Hostile content:** every cell is text, number or date; never a formula; formula-like text gets the quote prefix (§6.5). Nothing is stored, so no file can leak later.
+- **What leaves:** the items (with unit costs), and, when chosen, each stock change with its note and who made it. Notes stay out of the audit entry, which holds counts only (AI guide rule 15b).
 
 ## 13. Logging, privacy, and data protection
 - Structured logs with `requestId`, `companyId`, `uid`; **no** payload bodies, emails, tokens, or file contents.

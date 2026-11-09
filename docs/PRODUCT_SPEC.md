@@ -148,7 +148,7 @@ IDs are referenced by the implementation plan and tests.
 - **US-IMP-02** As a manager I can download an error report for rows that failed validation.
 - **US-IMP-03** As a manager I can save a mapping as a template and reuse it, and see import history.
 - **US-IMP-04** Importing never silently adds to existing quantities; I must explicitly pick a clearly explained mode.
-- **US-EXP-01** As a manager I can export all inventory (and movement history) to CSV/XLSX at any time, including after trial expiry.
+- **US-EXP-01** As a manager I can export all inventory (and movement history) to CSV/XLSX at any time, including after trial expiry. *(Built as .xlsx, D-173.)*
 
 ### Notifications
 - **US-NOT-01** As a member I see in-app notifications (low stock, request decisions, deliveries) and can mark them read.
@@ -302,7 +302,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 ### 5.13 Export & lifecycle
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-LIFE-01 | Manager can export items, movements, suppliers, categories, locations, requests, orders as CSV/XLSX in any entitlement state except `blocked`. | M |
+| FR-LIFE-01 | Manager can export items, movements, suppliers, categories, locations, requests, orders as CSV/XLSX in any entitlement state except `blocked`. **Built in part (D-173):** items and stock history (movements) as `.xlsx`, in every state, `blocked` included (U-006); CSV and the other lists are not built. | M |
 | FR-LIFE-02 | Exports are produced server-side, stored privately, and delivered through short-lived signed URLs; every export is audited. | M |
 | FR-LIFE-03 | **Delete all company data and the company account:** manager-initiated, re-authenticated, confirmed by typing the company name, with a final export offered and a short cancellable grace period (default 7 days, configurable) before irreversible deletion of all company data and files. Otherwise data is kept indefinitely. | M |
 | FR-LIFE-03a | **Deactivate and reactivate a company** (D-120): any manager deactivates it (a confirm dialog); it becomes read-only for everyone and leaves the company list; any manager reactivates it from "Show deactivated companies". Nothing is deleted; deletion stays FR-LIFE-03. Read-only notices name the cause (deactivated, trial ended, subscription ended). | M |

@@ -3041,3 +3041,71 @@ Let no commit be running, then deploy the previous commit's functions and web ap
 ### 63.8 Then tell me
 
 Each step's output, the cloud check's lines, and what you saw on your phone.
+
+## 64. Excel export: items and stock history (D-173)
+
+**Functions and web; config: one rate limit. No rules, index, Storage, lifecycle, IAM or Cloud Tasks change. One new callable: 54 → 55.**
+
+Do these in order. Each step ends with what it must print; if it prints anything else, stop and tell me.
+
+### 64.1 The rate limit (before the functions)
+
+`exportData` refuses (INTERNAL) until `rateLimits.exportsPerHourPerUser` is set.
+
+```bash
+node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
+```
+**Proof:** one line, `would set platformConfig/global.rateLimits: <now> → <seed>`, whose only difference is `exportsPerHourPerUser: 10` on the right. Any other difference: stop (RELEASE_RUNBOOK §7.0 step 3's rule). Then:
+```bash
+node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits --apply
+node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
+```
+**Proof:** the second dry run shows both sides equal.
+
+### 64.2 Deploy every function
+
+```bash
+pnpm exec firebase deploy --only functions --project pilotbin-dev
+```
+Answer **No** to any prompt to delete functions. **Proof:** `✔  Deploy complete!`.
+
+### 64.3 Fifty-five, and still three private
+
+```bash
+pnpm exec firebase functions:list --project pilotbin-dev | grep -c northamerica-northeast2
+```
+**Proof:** `55`. Then RELEASE_RUNBOOK §4's loop with `--project pilotbin-dev`: exactly `PRIVATE: importchunk`, `PRIVATE: integritycheck`, `PRIVATE: sweeptrials`. Then §8.6's invokers loop (with `pilotbin-dev`): `importchunk` lists the compute service account, never `allUsers`.
+
+### 64.4 The cloud check
+
+```bash
+pnpm --filter @pilotbin/functions build:operator
+node scripts/operator/dist/cloud-check-exports.mjs --project pilotbin-dev
+```
+(With `apps/web/.env.cloud.local` sourced and a registered App Check debug token, as §55; delete the token afterwards, D-149.) **Proof:** six `PASS` lines: setup; the manager's file read back with one `export.created`; the history sheet with the note; the employee refused; **the largest answer** (6,500 items with long descriptions: a file of about 9.5 MB, 12.7 MB in base64, back whole: this is the callable's real response size on `pilotbin-dev`); cleanup. The last check writes 6,500 items into its own throwaway company and deletes them with it.
+
+### 64.5 The web app on staging
+
+Right after §64.2: RELEASE_RUNBOOK §1 (staging, `pilotbin-dev`), from this commit. **Proof:** as §1 says.
+
+### 64.6 By hand, on your phone (staging)
+
+As a manager of a test company:
+1. **Items:** **Export** in the header, next to Import. It opens "Export to Excel": Current items (chosen), Current items and stock history, Include archived items (off), "Unit costs are included."
+2. **Current items → Export:** "Preparing your file…", then the phone saves `Pilotbin-<company>-<date>.xlsx` and the page says "Saved …". Open it (Excel, Numbers or Google Sheets): one sheet, Items, a frozen header, the costs in the company's currency.
+3. **With history, Last 12 months:** a second sheet, Stock history, with dates in the company's time and the notes.
+4. **Activity:** "exported N items to Excel", tagged Export.
+5. **As an employee:** no Export on Items.
+
+### 64.7 If the order is wrong
+
+- **The web before the functions:** pressing Export fails ("That didn't work…"), nothing else changes. Deploy the functions.
+- **The functions before the rate limit:** every export fails (INTERNAL). Do §64.1.
+
+### 64.8 Rolling back
+
+The web app first (RELEASE_RUNBOOK §3.1), then the functions from the previous commit (54 again; answer **Yes** only to deleting `exportData`). Nothing is stored, so there is nothing to clean up; the audit entries stay. The rate-limit key is harmless.
+
+### 64.9 Then tell me
+
+Each step's output, the cloud check's six lines, and what you saw on your phone.

@@ -155,8 +155,11 @@ interface Definition<
   rateLimiter?: RateLimiter;
   /** Secret Manager secrets bound to this function only (SECURITY §10). */
   secrets?: SecretParam[];
-  /** More memory or time than the default, for one function (startParse: 1 GiB, 120 s, D-143). */
-  runtime?: Pick<CallableOptions, 'memory' | 'timeoutSeconds'>;
+  /**
+   * More memory or time than the default, for one function (startParse: 1 GiB, 120 s, D-143), and
+   * one request per instance where a request may use most of the memory (exportData, D-173).
+   */
+  runtime?: Pick<CallableOptions, 'memory' | 'timeoutSeconds' | 'concurrency'>;
   /** `limited-use`: each App Check token is accepted once (the site forms); see callableOptions. */
   appCheck?: 'standard' | 'limited-use';
 }

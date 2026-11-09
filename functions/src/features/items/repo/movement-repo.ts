@@ -3,7 +3,7 @@ import {
   type MovementUsage,
   type StockMovementDoc,
 } from '@pilotbin/shared';
-import type { Transaction } from 'firebase-admin/firestore';
+import { FieldPath, Timestamp, type Transaction } from 'firebase-admin/firestore';
 
 import type { CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
@@ -58,4 +58,51 @@ export async function readMovement(
   const parsed = stockMovementDocSchema.safeParse(snapshot.data());
   if (!parsed.success) throw new AppError('INTERNAL', 'movement_unreadable');
   return parsed.data;
+}
+
+/** The movements of a period (D-173): from `fromMs` (null: the first) to before `beforeMs`. */
+function periodQuery(context: CompanyContext, fromMs: number | null, beforeMs: number) {
+  const all = companyCollection(context, 'stockMovements');
+  const ranged = fromMs === null ? all : all.where('createdAt', '>=', Timestamp.fromMillis(fromMs));
+  return ranged.where('createdAt', '<', Timestamp.fromMillis(beforeMs));
+}
+
+/** How many stock changes a period holds: one aggregation (a read per 1,000), never the changes. */
+export async function countPeriodMovements(
+  context: CompanyContext,
+  fromMs: number | null,
+  beforeMs: number,
+): Promise<number> {
+  const snapshot = await periodQuery(context, fromMs, beforeMs).count().get();
+  return snapshot.data().count;
+}
+
+/**
+ * A period's movements, oldest first, a page at a time (the createdAt single-field index; no
+ * composite index). Each is parsed; a malformed one fails closed. Read outside a transaction: the
+ * export is a snapshot of immutable documents up to `beforeMs`.
+ */
+export async function* readPeriodMovements(
+  context: CompanyContext,
+  fromMs: number | null,
+  beforeMs: number,
+  pageSize: number,
+): AsyncGenerator<Array<StockMovementDoc & { id: string }>> {
+  let query = periodQuery(context, fromMs, beforeMs)
+    .orderBy('createdAt')
+    .orderBy(FieldPath.documentId())
+    .limit(pageSize);
+  for (;;) {
+    const snapshot = await query.get();
+    if (snapshot.empty) return;
+    yield snapshot.docs.map((doc) => {
+      const parsed = stockMovementDocSchema.safeParse(doc.data());
+      if (!parsed.success) throw new AppError('INTERNAL', 'movement_unreadable');
+      return { ...parsed.data, id: doc.id };
+    });
+    if (snapshot.size < pageSize) return;
+    const last = snapshot.docs[snapshot.docs.length - 1];
+    if (last === undefined) return;
+    query = query.startAfter(last);
+  }
 }

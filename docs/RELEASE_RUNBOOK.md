@@ -723,3 +723,18 @@ The first release of D-171 is this same order. Every existing account, including
 
 Web app first (§3), then functions (§8.9). Profiles keep `termsVersion` and `termsAcceptedAt`; the older code ignores them. The site's pages can stay.
 
+## 11. The Excel export (D-173)
+
+`exportData` builds the file on request and returns it; nothing is stored. **One new callable (54 → 55), one rate-limit key; no rules, index, Storage, lifecycle, IAM or Cloud Tasks change.** Staging first (CLOUD_DEV_RUNBOOK §64, cloud check included), then production. The site's and the legal pages' wording ("arrives before launch") changes in a separate release after this one (D-174).
+
+### 11.1 The order, in each project
+
+1. **The rate limit** (`exportsPerHourPerUser: 10`): the dry run, then `--apply` under §7.0 step 3's rule (§8.1e and §8.2 step 5 for production). Never `--set featureFlags`.
+2. **Functions, all of them** (dev: CLOUD_DEV_RUNBOOK §64.2; production: §8.0, §8.1a–b, §8.5, §8.6). **Proof:** `✔  Deploy complete!`; **55** functions; §4's three `PRIVATE:` lines; §8.6's `importchunk` invoker. In §8.1a the `diff` shows one `>` line, `exportdata`.
+3. **The web app** (§1, then §2). After the functions: the old web app has no Export, so the order only matters the other way (the new web app's Export fails until the functions are there).
+4. **Production phone check** (no cloud check in production): as a manager, Items → Export → Current items; the file saves and opens; Activity says "exported N items to Excel".
+
+### 11.2 Rolling back
+
+Web app first (§3), then functions (§8.9; the previous commit has 54, so the deploy offers to delete `exportData`: **Yes** for it only). Nothing stored to clean up.
+

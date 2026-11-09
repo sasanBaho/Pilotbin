@@ -1,14 +1,14 @@
+import { startsLikeFormula } from '../export/formula';
 import { cellText, type ImportCell } from './cells';
 import { rowProblemText, type RowProblem } from './problems';
 
 /**
- * A cell a spreadsheet might run as a formula (SECURITY §6.5, §11): text starting with `=`, `+`,
- * `-`, `@`, a tab or a carriage return gets a `'` in front, so Excel and Sheets show it as text.
- * Every cell of the report goes through this, the original cells included: an import file can hold
- * `=HYPERLINK(…)` or `=cmd|…`.
+ * A cell a spreadsheet might run as a formula (SECURITY §6.5, §11) gets a `'` in front, so Excel
+ * and Sheets show it as text. Every cell of the report goes through this, the original cells
+ * included: an import file can hold `=HYPERLINK(…)` or `=cmd|…`.
  */
 export function neutralizeCell(text: string): string {
-  return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return startsLikeFormula(text) ? `'${text}` : text;
 }
 
 /** One CSV field: neutralized, then quoted when it holds a comma, a quote or a line break. */

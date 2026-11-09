@@ -35,6 +35,8 @@ import { ARCHIVE_ITEM_MESSAGES, ItemRow, ROW_GRID } from './item-row';
 import { RestockNoticeView, useRestockFlow } from '../../restock/restock-flow';
 import { ORDER_MESSAGES } from '../../restock/restock-messages';
 import { IMPORT_TEXT } from '../../imports/import-text';
+import { ExportButton } from '../../exports/components/export-button';
+import { EXPORT_TEXT } from '../../exports/export-text';
 import { ItemSearch } from './item-search';
 
 export const ITEMS_MESSAGES = {
@@ -144,6 +146,18 @@ export function ItemsView() {
               <Icon icon={FileUp} className="size-[18px] flex-none" strokeWidth={2.2} />
               {IMPORT_TEXT.link}
             </Link>
+          ) : null}
+          {/* Items → Export (D-173), managers only; on even when the company is read-only. */}
+          {isManager ? (
+            <ExportButton
+              companyId={companyId}
+              label={EXPORT_TEXT.link}
+              variant="pill"
+              onSaved={(fileName) => {
+                setNotice({ tone: 'success', text: EXPORT_TEXT.saved(fileName) });
+                setFocusNotice(true);
+              }}
+            />
           ) : null}
           <AddItemButton companyId={companyId} canAdd={canAdd} allowed={allowedToAdd} />
         </div>

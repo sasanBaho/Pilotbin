@@ -515,6 +515,24 @@ const REFERENCE_OPERATIONS: Operation[] = [
     ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
   },
   {
+    // D-173: the company's own file; a member of B gets only B's.
+    name: 'exportData',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      requestId: crypto.randomUUID(),
+      history: 'all',
+      includeArchived: true,
+    }),
+    ok: () =>
+      result({
+        fileName: expect.stringMatching(/^Pilotbin-.+\.xlsx$/) as unknown,
+        contentBase64: expect.any(String) as unknown,
+        itemRows: expect.any(Number) as unknown,
+        historyRows: expect.any(Number) as unknown,
+      }),
+  },
+  {
     // One requestId: every call after the first returns the same template.
     name: 'saveImportTemplate',
     managerOnly: true,
