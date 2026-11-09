@@ -17,38 +17,114 @@ on:
       - '!docs/**'
       - 'docs/ENVIRONMENT_SETUP.md'
       - 'docs/TEST_STRATEGY.md'
+  # D-172: the emulator suite and E2E for what the pushes skipped, and a full run on demand
+  # (Actions → CI → Run workflow).
+  schedule:
+    - cron: '0 7 * * *' # 07:00 UTC, 02:00 or 03:00 in Toronto
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# The event is in the group so the nightly run and a run on demand never cancel a push's run.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  # D-172: a change to any of these runs the emulator suite and E2E. The workflows and the
+  # code they test; apps/site (E2E builds it and journey 25 tests it); scripts/ (the suites'
+  # runners, and build-web.mjs, which an integration test runs); the dependency and Firebase
+  # config files; README.md and the two docs whose ports tables a test reads.
+  SLOW_PATHS: '^(apps/web/|apps/site/|functions/|packages/shared/|tests/|firebase/|scripts/|\.github/workflows/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.base\.json$|firebase[^/]*\.json$|\.firebaserc$|\.nvmrc$|README\.md$|docs/ENVIRONMENT_SETUP\.md$|docs/TEST_STRATEGY\.md$)'
+  # D-172: `false` leaves pushes to main to the nightly run (and to a run on demand).
+  SLOW_ON_PUSH_TO_MAIN: 'false'
 
 jobs:
   checks:
     name: Typecheck, lint, unit tests, build
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      slow: ${{ steps.plan.outputs.slow }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # D-172: whether the emulator suite and E2E run after these checks. Anything this can't
+      # work out (a new branch, a force push, a failed fetch) runs them; a run on demand always does.
+      - id: plan
+        name: Decide whether the emulator suite and E2E run
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          slow=true
+          if [ "$EVENT" = push ] && [ "$SLOW_ON_PUSH_TO_MAIN" != true ]; then
+            slow=false
+          elif [ "$EVENT" != workflow_dispatch ] && git fetch --no-tags --depth=1 origin "$BASE"; then
+            files=$(git diff --name-only "$BASE" HEAD)
+            grep -qE "$SLOW_PATHS" <<<"$files" || slow=false
+          fi
+          echo "slow=$slow" | tee -a "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Quickest first, so a failure stops the job early.
+      - run: pnpm -w format:check
       - run: pnpm -w typecheck
       - run: pnpm -w lint
-      - run: pnpm -w format:check
       - run: pnpm -w test
       - run: pnpm -w build
+
+  # D-172: on the nightly schedule, whether anything reached main since the last nightly run
+  # that passed without the emulator suite and E2E having run on it.
+  nightly:
+    name: Nightly, what the pushes skipped
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the last passing nightly run
+    outputs:
+      run: ${{ steps.since.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: since
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event schedule \
+            --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+          run=true
+          if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null; then
+            changed=$(git diff --name-only "$last" HEAD | grep -vE '^docs/' || true)
+            # With the suites on every push, only files outside SLOW_PATHS reached main without them.
+            if [ "$SLOW_ON_PUSH_TO_MAIN" = true ]; then
+              changed=$(grep -vE "$SLOW_PATHS" <<<"$changed" || true)
+            fi
+            [ -n "$changed" ] || run=false
+          fi
+          echo "since ${last:-(no passing nightly run)}: run=$run" && echo "run=$run" >> "$GITHUB_OUTPUT"
 
   # D-123: the emulator suite and the E2E journeys share one runner: one checkout, install, Java
   # and emulator download instead of two. E2E still runs when the emulator suite fails, so a run
   # reports both.
+  # D-172: only after the checks pass, and only when a path in SLOW_PATHS changed; nightly
+  # when the nightly job says so; always on demand.
   emulators-e2e:
     name: Emulator suite, then E2E journeys
+    needs: [checks, nightly]
+    if: >-
+      !cancelled() &&
+      ((github.event_name == 'schedule' && needs.nightly.outputs.run == 'true') ||
+       (github.event_name != 'schedule' && needs.checks.result == 'success' &&
+        needs.checks.outputs.slow == 'true'))
     runs-on: ubuntu-24.04
     # Emulator suite (eight groups, each with fresh emulators: scripts/run-emulator-suite.mjs,
     # D-088), then E2E; each had its own 30 and 20 minutes.

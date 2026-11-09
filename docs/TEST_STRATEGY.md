@@ -385,6 +385,7 @@ Staging **smoke suite** (post-deploy): sign-in, create item, adjust stock, read 
 |---|---|
 | PR | install (frozen lockfile) → typecheck (strict) → lint (incl. import boundaries, no Admin SDK in `apps/web`; one TypeScript project per process at a 2 GB heap, D-112) → unit/component → emulator start → rules tests → functions integration → concurrency (small) → import tests → build web + functions → Playwright critical paths → bundle/read-cost budgets → `pnpm audit`/secret scan |
 | Merge to `main` | all PR checks → deploy rules/indexes/functions to **staging** → staging smoke |
+| **As built (`ci.yml`, D-172)** | Every push and PR: install → format check → typecheck → lint → unit/component → build. Then, only if those pass, the emulator suite (rules with coverage, functions integration) and the E2E journeys: **nightly** when `main` changed since the last passing nightly run, **on demand** (Actions → CI → Run workflow, always the full run), and on PRs that touch a path in `SLOW_PATHS`. Docs-only changes run nothing (D-123). Before a release: a run on demand on `main`, green. |
 | Release | manual approval → deploy prod → prod smoke (read-only + test company) → monitor errors/budgets |
 
 Flaky tests are quarantined **with an owner and a deadline**, never ignored.

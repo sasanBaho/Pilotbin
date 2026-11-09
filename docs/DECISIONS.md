@@ -2750,6 +2750,21 @@ The app had no terms, and the site's pages covered only the site. The owner aske
 - **Release order:** the site, then functions, then the web app (RELEASE_RUNBOOK §10); new web before new functions would make "I agree" fail.
 - **Tests:** shared (the version, the input, the user document, the sign-up box); emulator integration (recorded, kept, replaced on a bump, older versions refused); rules (no client write of either field); web (the box, the links, the gate, the screen, the hook); site (statements and the version); **E2E journey 28** (the box, a Google-style account, a version bump, an invitee), and every journey now ticks the box or agrees through `agreedUser`.
 
+### D-172 — CI: the slow suites nightly and on demand, the fast checks on every push (owner, 2026-11-09)
+**Workflow and docs only; no app code, no release script.** GitHub Actions averaged about $1.30 a day (about 162 billed Linux minutes at $0.008), nearly all `ci.yml`: about 3.75 runs a day of about 43 minutes, most of it the emulator suite and E2E (estimated from the steps; the repo's run history wasn't readable from here).
+- **Pushes to `main` run only the fast checks** (format, typecheck, lint, unit tests, build). `SLOW_ON_PUSH_TO_MAIN: 'false'` in `ci.yml` is the switch; `'true'` brings the slow job back on every push that changes a path in `SLOW_PATHS`.
+- **The slow job** (`emulators-e2e`, unchanged inside) runs:
+  - **nightly** (07:00 UTC), only if `main` gained anything outside `docs/` since the last passing nightly run (the `nightly` job asks `gh` for that run's commit; none found, or a failed night, means it runs);
+  - **on demand** (Actions → CI → Run workflow), always, after the fast checks;
+  - **on pull requests**, after the fast checks, when a path in `SLOW_PATHS` changed. `SLOW_PATHS` is the code and everything the suites read: `apps/web`, `apps/site` (E2E builds it; journey 25), `functions`, `packages/shared`, `tests`, `firebase/`, `scripts/` (the suites' runners; `build-web.mjs` has an integration test), the workflows, the dependency and Firebase config files, `.nvmrc`, and README.md with the two docs whose ports tables a test reads (D-123). A new branch, a force push or a failed fetch runs it.
+- **The slow job waits for the fast checks** (`needs: checks`, amends D-123's "not gated"): a push or pull request that fails them spends no slow minutes. `format:check` moves first, being the quickest.
+- **Concurrency:** the group includes the event, so a nightly run or a run on demand never cancels a push's run (superseded runs of the same event still cancel).
+- **Before a release:** run CI on demand on `main` and wait for green (RELEASE_RUNBOOK, the top of the page). The release scripts' rule is unchanged: a release commit must be on `origin/main`.
+- **Considered, not done:** caching the Next/Turbopack build (6.8 s cold against 2.6 s warm locally; at most about 0.3 billed minutes a run, 72 MB to restore); caching `node_modules` (pnpm's store is already cached); a browser cache (none is downloaded, D-045); merging the two jobs (about 1 minute a run, but one status check instead of two). Every job keeps a timeout (15, 50; the nightly job 5).
+- **Estimate:** about 33 minutes saved per push, less about 33 a night on days `main` changed: from about 162 to about 65 billed minutes a day. Confirm with a run's Usage page after a week.
+- **Safety given up:** a push's emulator and E2E results come up to a day later, and one nightly run covers several pushes, so a failure names a range of commits. The local run of the whole CLAUDE.md list before each commit stays the first gate, and the run on demand before a release the second.
+- **No repository setting changes.** A job skipped by its `if:` reports as skipped, which satisfies a required status check.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2799,6 +2814,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-09 — D-172 added; D-123 amended:** CI runs the fast checks on every push; the emulator suite and E2E run nightly (when `main` changed), on demand, and on pull requests that touch what they test, always after the fast checks pass. Run CI on demand before a release.
 - **2026-11-09 — D-171 added:** the Terms and Privacy Policy cover the app; `TERMS_VERSION` in shared; `ensureProfile` records the agreement; a required box at sign-up and a one-time accept screen for everyone else, again after each version change.
 - **2026-11-08 — D-170 added:** after the email is verified, the web app waits for an ID token that says so (one forced refresh per account and verification, no loop) before reading anything, and the memberships listener retries once with a newer token. This fixes new accounts on `pilotbin-prod` stuck on "Something went wrong".
 - **2026-11-08 — D-169 added; how D-031's config is read amended:** the closed beta: `featureFlags.companyCreation` and the `betaAllowlist` on `createCompany` (`SIGN_UP_CLOSED`), `pnpm beta-access`, the private beta message at onboarding, and a config read that drops unknown fields and non-boolean flags instead of failing every function.
