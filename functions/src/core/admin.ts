@@ -1,4 +1,5 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth, type Auth } from 'firebase-admin/auth';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
@@ -26,4 +27,10 @@ export function db(): Firestore {
 export function storageBucket(): ReturnType<ReturnType<typeof getStorage>['bucket']> {
   ensureApp();
   return getStorage().bucket();
+}
+
+/** Firebase Auth, for the one server-side account check (D-177 slice 5). Same rules as db(). */
+export function auth(): Auth {
+  ensureApp();
+  return getAuth();
 }

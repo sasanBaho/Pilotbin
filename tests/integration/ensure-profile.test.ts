@@ -3,7 +3,13 @@ import { TERMS_VERSION, userDocSchema } from '@pilotbin/shared';
 import { doc, getDoc, setDoc, Timestamp, updateDoc, type DocumentData } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { clearAuth, createUser, markEmailVerified, type TestUser } from '../support/auth-emulator';
+import {
+  clearAuth,
+  createUser,
+  deleteAccount,
+  markEmailVerified,
+  type TestUser,
+} from '../support/auth-emulator';
 import { call } from '../support/callables';
 import { seedConfig } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
@@ -249,5 +255,30 @@ describe('ensureProfile — agreeing to the Terms and Privacy policy', () => {
     const after = await profile(ada.uid);
     expect(after?.['termsVersion']).toBe(TERMS_VERSION);
     expect(after?.['termsAcceptedAt']).toEqual(before?.['termsAcceptedAt']);
+  });
+});
+
+describe('a deleted account (D-177 slice 5)', () => {
+  it('a still-valid token of a deleted account cannot recreate the profile', async () => {
+    const sam = await markEmailVerified(await createUser('sam@example.com', 'Sam'));
+    await deleteAccount(sam);
+    const res = await ensure(sam);
+    expect(res.status).toBe(401);
+    expect(res.body.error).toMatchObject({ status: 'UNAUTHENTICATED' });
+    expect(await profile(sam.uid)).toBeUndefined();
+  });
+
+  it('an existing profile is refreshed as before (no account check on that path)', async () => {
+    const ada = await markEmailVerified(await createUser('ada@example.com', 'Ada'));
+    expect((await ensure(ada)).body.result).toMatchObject({ status: 'created' });
+    const again = await ensure(ada);
+    expect(again.status).toBe(200);
+    expect(again.body.result).toMatchObject({ status: 'unchanged', emailVerified: true });
+  });
+
+  it('a first sign-in of a live account still creates the profile', async () => {
+    const bea = await markEmailVerified(await createUser('bea@example.com', 'Bea'));
+    expect((await ensure(bea)).body.result).toMatchObject({ status: 'created' });
+    expect(await profile(bea.uid)).toMatchObject({ email: 'bea@example.com' });
   });
 });

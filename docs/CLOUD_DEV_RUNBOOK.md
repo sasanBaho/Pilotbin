@@ -3198,3 +3198,24 @@ data first.
    until slice 5). **Proof:** `Clean: nothing of this account is left`. A waitlist or contact entry
    without an account is `pnpm site-forms --delete <email>`.
 
+## 68. Deletion tools, slice 5: `ensureProfile` and a deleted account (D-177)
+
+A functions change: `ensureProfile` checks the Auth account exists before it **creates** a
+profile. Not deployed yet.
+
+1. **[P] The grant first** (once per project). Find the account `ensureprofile` runs as:
+   ```bash
+   gcloud run services describe ensureprofile --project pilotbin-dev --region northamerica-northeast2 --format='value(spec.template.spec.serviceAccountName)'
+   ```
+   Nothing printed means the default, `585833052930-compute@developer.gserviceaccount.com`. Then:
+   ```bash
+   gcloud projects add-iam-policy-binding pilotbin-dev --role=roles/firebaseauth.viewer --member=serviceAccount:<that account> --condition=None
+   ```
+   **Proof:** `gcloud projects get-iam-policy pilotbin-dev --flatten=bindings --filter='bindings.role=roles/firebaseauth.viewer' --format='value(bindings.members)'` lists it. Without it every
+   first sign-in fails (the check can't read Auth).
+2. **[R] Deploy** `ensureProfile` only, as RELEASE_RUNBOOK's functions deploy does, with
+   `--only functions:ensureProfile --project pilotbin-dev`.
+3. **Proof, on staging:** a new account signs up and gets its profile (Firestore console:
+   `users/<uid>` exists). Then the cloud check (§66) still passes 14 of 14.
+4. For production the same with `pilotbin-prod` (`517494891946-compute@…`), with the next release.
+

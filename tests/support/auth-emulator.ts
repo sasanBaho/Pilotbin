@@ -74,6 +74,14 @@ export async function setCustomClaims(
   return signIn(user);
 }
 
+/**
+ * Deletes the account as an admin would (the operator's delete-user, D-177). The user's last ID
+ * token stays usable against the emulators, as a real one stays valid for up to an hour.
+ */
+export async function deleteAccount(user: TestUser): Promise<void> {
+  await post(`${IDENTITY}/projects/${PROJECT_ID}/accounts:delete`, { localId: user.uid }, OWNER);
+}
+
 export async function clearAuth(): Promise<void> {
   await fetch(`${AUTH}/emulator/v1/projects/${PROJECT_ID}/accounts`, {
     method: 'DELETE',

@@ -3,8 +3,8 @@
 Status: **approved (owner, 2026-11-10): every recommendation in §9 accepted (Q1–Q14); Q1, Q2, Q3
 and Q4 are pending legal review.** Q15 was not in the approval; its recommendation is the default
 until the owner says otherwise. The prod backup settings (§3.3) differ from what this note assumed.
-Slices 1–4 are built (D-177 in DECISIONS has the status; §11 lists what building them
-corrected); slices 5 and 6 are next, slice 7 stays unbuilt. Read with
+Slices 1–5 are built (D-177 in DECISIONS has the status; §11 lists what building them
+corrected); slice 6 is next, slice 7 stays unbuilt. Read with
 [AI_DEVELOPMENT_GUIDE](../AI_DEVELOPMENT_GUIDE.md), [DATABASE_SCHEMA](../DATABASE_SCHEMA.md)
 (§2, §3, §10), [SECURITY](../SECURITY.md) (S-4, §11, §14), D-018, D-020, D-024, D-057, D-120,
 D-169, D-173, the item-deletion note ([item-deletion.md](item-deletion.md), D-151: the same purge
@@ -611,4 +611,27 @@ on.
     `--email` together, because once the account is gone each is needed for its own checks.
 23. **For a sole company with a customer's reason,** the person's own email is passed to the
     company tool as the requester (they are its active manager).
+
+### 11.3 What building slice 5 corrected (2026-11-10)
+24. **The check runs only when a profile would be created,** not on every call. A deleted user's
+    profile is already gone, so their call always reaches that branch; every sign-in of an existing
+    user skips it. **Cost:** one Firebase Auth Admin lookup (`getUser`) per profile creation, that
+    is once per new account (and once more if its profile was deleted); no Firestore read. Auth
+    lookups aren't billed per call. §4.7's "one Auth read per call, which is once per sign-in"
+    overstated it.
+25. **The refusal is the existing `UNAUTHENTICATED`** (detail `account_deleted`), so no new error
+    code reaches shared or the web app. A failing Auth lookup (other than "not found") fails the
+    call: never a profile on doubt.
+26. **The web app does not sign out on it.** `AuthProvider` swallows every `ensureProfile` error
+    (it only resets its "ensured" key so the next token event retries). The user is signed out
+    anyway within the hour, by the Firebase SDK, when their revoked refresh token fails. The
+    smallest fix, **proposed, not built:** in that `catch`, call `signOut()` when the error's code
+    is `functions/unauthenticated`.
+27. **`createCompany` also creates a missing profile** (in its own transaction), and §4.7 missed it.
+    A deleted user with a valid token is stopped there today only by the closed beta (their
+    allowlist entry is deleted with them, Q9). **Proposed follow-up:** the same account check on
+    `createCompany`'s create-profile branch before `featureFlags.companyCreation` opens.
+28. **The runtime service account needs Auth read access.** The functions run as the default
+    compute account; without `firebaseauth.users.get` the check would fail every first sign-in.
+    The release grants `roles/firebaseauth.viewer` first (CLOUD_DEV_RUNBOOK §68).
 
