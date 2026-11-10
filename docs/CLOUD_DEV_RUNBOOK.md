@@ -3114,7 +3114,7 @@ Each step's output, the cloud check's six lines, and what you saw on your phone.
 
 ## 65. Deletion tools, slice 2: `delete-company` dry run and `--verify` (D-177)
 
-Read-only: neither mode writes anything, and `--apply` is refused (slice 3). `pilotbin-dev` only;
+Read-only: neither mode writes anything. (`--apply` is slice 3, §66.) `pilotbin-dev` only;
 production is added in slice 6. Your own Application Default Credentials, never a key file.
 
 1. **[P]** `gcloud auth application-default login` (if needed), then:
@@ -3125,12 +3125,46 @@ production is added in slice 6. Your own Application Default Credentials, never 
    documents per purge phase (nested ones as `+ N rows` and so on), files and bytes under the three
    Storage prefixes, a total, and `Dry run: nothing was deleted.` No name, email, note or company
    name is printed.
-2. **The bucket:** the tool assumes `pilotbin-dev.firebasestorage.app`. If dev's default bucket is
-   `pilotbin-dev.appspot.com`, add `--bucket pilotbin-dev.appspot.com` (any other project's bucket
-   is refused).
+2. **The bucket:** read from `firebase/web-apps.json` (`pilotbin-dev.firebasestorage.app`); a
+   `--bucket` that differs is refused.
 3. **Optional, the requester check (Q6):** add `--requester <email>`; it prints only whether that
    address is an active manager of the company.
 4. **Verify:** `pnpm delete-company --project pilotbin-dev --company <id> --verify`. On a live company
    it prints `Not clean:` and exits 1 (expected until slice 3 deletes anything). It scans every user
    for a leftover membership (one read per user, Q14).
+
+## 66. Deletion tools, slice 3: `delete-company --apply`, and `cloud-check-deletion` (D-177)
+
+Not run yet: written for the owner to run on `pilotbin-dev`. `pilotbin-prod` is refused before any
+network call (slice 6). Nothing is deployed: the tools run on your machine with your own
+Application Default Credentials.
+
+**66.1 The cloud check first** (throwaway data only):
+1. **[P]** `gcloud auth application-default login` (if needed), then:
+   ```bash
+   pnpm --filter @pilotbin/functions build:operator
+   node scripts/operator/dist/cloud-check-deletion.mjs --project pilotbin-dev
+   ```
+2. Type `run` when asked. It creates two accounts `cloud-check-<run>-deletion-manager|shared@example.com`
+   and two companies named `Cloud check deletion <run> a|b` with new random IDs (checked unused),
+   deletes company A with delete-company's own `--apply`, runs `--verify`, then cleans up B and the
+   accounts. **Proof:** `cloud-check-deletion: 9 of 9 checks passed.` and `Cleaned up run <run>`.
+   A's tombstone and its `operator.company_deleted` entry stay (Q15; no personal data).
+3. If it stops before cleaning up, the line `Run <run>: company A <id>, company B <id>` names what
+   it made: delete them with the tool (`--reason test_data`), and the two accounts in the console.
+
+**66.2 Deleting a real company on dev** (on a request):
+1. The dry run, with the requester's email for a customer's request (Q6):
+   ```bash
+   pnpm delete-company --project pilotbin-dev --company <id> --reason user_request --requester <email>
+   ```
+   **Proof:** `Requester: is an active manager of this company.` and the counts. If an import is
+   committing, wait (it must finish or stall for 15 minutes).
+2. `--apply`: the same command with `--apply`. Type `delete <first 8 characters of the ID>`.
+   **Proof:** `Fenced: …`, one `deleted <phase> <n>` line per phase, `Deleted. Run --verify …`.
+   `test_data` and `abuse` need no requester; `owner_request` and `user_request` do.
+3. If it stops (`Stopped during phase …`): the company stays blocked for everyone; run the same
+   command again (it resumes from that phase, asks to confirm again, writes no second audit entry).
+4. `pnpm delete-company --project pilotbin-dev --company <id> --verify`. **Proof:** `Clean: nothing
+   of this company is left.`
 

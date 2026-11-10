@@ -14,7 +14,7 @@ Numbered so tests and reviews can cite them.
 | **S-1** | **Tenant isolation:** a user can read/write only data of companies where they have an **active** membership. |
 | **S-2** | **Authorization is server-side:** every write is performed by a trusted function that verifies identity, membership, role, entitlement, and input schema. UI hiding is cosmetic. |
 | **S-3** | **Rules independently deny** cross-tenant reads and **all** direct client writes to business data. |
-| **S-4** | **Stock history is append-only:** no client or ordinary server path updates or deletes `stockMovements`, `auditLog`. |
+| **S-4** | **Stock history is append-only:** no client or ordinary server path updates or deletes `stockMovements`, `auditLog`. The one exception is deleting a whole company with the operator tool (D-177), only after its fence transaction and while its `deletedCompanies` tombstone says `purging`. |
 | **S-5** | **Billing state is server-owned:** clients can never modify subscription/plan/entitlement fields; the server never trusts a client-supplied entitlement. |
 | **S-6** | **No privileged credentials reach browsers or the web host** (D-003; the host is Firebase Hosting, serving static files only, D-141). Only public Firebase web config is shipped. |
 | **S-7** | **Uploaded files are untrusted** until validated server-side; uploads are pre-authorized and private. |
@@ -295,7 +295,7 @@ Practices: separate secrets per environment; rotate on suspicion or staff change
 | T-1 | Cross-tenant data leak | Rule bug; function trusts input `companyId`/IDs; collection-group queries; guessable IDs | D-005 path tenancy; deny-all default; `withCompanyContext`; isolation test suite; reference-in-same-tenant validation; no client collection-group queries |
 | T-2 | Privilege escalation (employee→manager) | Tampered payload/Firestore write; role stored in client-writable doc | Server-only membership writes; rules deny writes; role taken only from `members` doc; last-manager and recent-login checks |
 | T-3 | Direct database write bypassing validation | SDK calls from console/devtools | Rules deny all business writes (S-3) |
-| T-4 | Stock history tampering | Edit/delete movement | No write path; compensating movements only (S-4); Data Access audit logs |
+| T-4 | Stock history tampering | Edit/delete movement | No write path; compensating movements only (S-4); Data Access audit logs. Whole-company deletion (D-177) runs only from the operator tool behind its tombstone; a source scan holds `recursiveDelete`/`deleteFiles` to the deletion store and the cloud checks' own cleanup |
 | T-5 | Lost update / double-apply | Concurrent edits, retries, double taps | Transactions, `version`, idempotency keys, deterministic IDs, concurrency tests |
 | T-6 | Entitlement bypass | Client flag, stale state, scheduler lag, replayed webhook, forged webhook | Server resolver by timestamps; wrapper on all writes; signature verification; idempotent events; ordering |
 | T-7 | Malicious spreadsheet (zip bomb, XXE, formulas/macros, huge rows, path traversal) | Import upload | §6.3 controls; no formula evaluation; limits; isolated, time-boxed parsing; no XML external entities (parser configured accordingly; verify library behavior in Phase 7) |

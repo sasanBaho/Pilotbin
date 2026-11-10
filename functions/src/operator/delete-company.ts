@@ -9,23 +9,35 @@ import {
   OPEN_REQUEST_STATUSES,
   siteEmailKey,
   type CompanyId,
+  type CompanyPurgePhase,
   type DeletionReasonCode,
 } from '@pilotbin/shared';
 
 import { jobCompanyPath } from '../core/repo';
+import {
+  PurgeStopped,
+  runPurge,
+  type FenceInput,
+  type FencePlan,
+  type PurgeCounts,
+  type PurgeWriter,
+} from './company-purge';
 import { checkTarget, DELETION_PROJECTS, Refusal, type Target } from './guards';
 
 /**
- * Deleting a company, the operator tool (D-177, docs/design/deletion-tools.md §5). Slice 2 builds
- * the two read-only modes:
+ * Deleting a company, the operator tool (D-177, docs/design/deletion-tools.md §5):
  *
  *   pnpm delete-company --project <id> --company <cid> [--reason <code>] [--requester <email>] [--bucket <name>]
+ *   pnpm delete-company --project <id> --company <cid> --apply --reason <code> [--requester <email>] [--max-writes <n>]
  *   pnpm delete-company --project <id> --company <cid> --verify [--bucket <name>]
  *
- * The dry run counts what a deletion would remove; `--verify` says whether anything is left and
- * exits 0 only when nothing is. Neither writes anything. `--apply` arrives with slice 3 and is
- * refused before any network call. **Prints counts only:** never a name, an email, a note, an item
- * or the company's name (Q12); `--requester` is answered yes or no.
+ * The dry run (the default) counts what a deletion would remove. `--apply` shows the dry run
+ * again, asks for `delete <first 8 characters of the ID>`, fences the company in one transaction
+ * (`deletion_pending`, idle imports cancelled, the creator's slot returned, the tombstone, the
+ * operator audit entry), then purges phase by phase from the tombstone's checkpoint: the same
+ * command resumes after a crash. `--verify` exits 0 only when nothing is left. **Prints counts
+ * only:** never a name, an email, a note, an item or the company's name (Q12); `--requester` is
+ * answered yes or no. `pilotbin-dev` only until slice 6 (Q13), refused before any network call.
  */
 
 /** One equality (or `in`) filter of a count. */
@@ -60,50 +72,79 @@ export interface DeletionReader {
   storage(prefix: string): Promise<{ files: number; bytes: number }>;
 }
 
+/** Reads, the fence transaction and the purge's writes: the Admin SDK, or the tests' fake. */
+export interface DeletionStore extends DeletionReader, PurgeWriter {
+  /** Reads, decides with planFence, and writes the fence in one transaction (§5.5 step 1). */
+  fence(input: FenceInput): Promise<FencePlan>;
+}
+
+/** firebase/web-apps.json: each project's default bucket, the repo's record of it. */
+export type WebApps = Readonly<Record<string, { storageBucket?: string } | undefined>>;
+
 export interface DeleteCompanyIo {
   env: NodeJS.ProcessEnv;
   isTty: boolean;
   print: (line: string) => void;
+  prompt: (question: string) => Promise<string>;
   /** Points the Admin SDK at the target (the default app). */
   connect: (target: Target) => void;
   /** The verified email of the credentials (cloud only). */
   identity: (target: Target) => Promise<string>;
-  reader: (bucket: string) => DeletionReader;
+  store: (bucket: string, maxWrites: number) => DeletionStore;
+  webApps: WebApps;
+  now: () => number;
+  requestId: () => string;
 }
+
+/** The operator named in the audit entry when the target is the emulator (no credentials). */
+export const EMULATOR_OPERATOR = 'emulator-operator@example.com';
+
+/** BulkWriter's ceiling (design §5.8): the 500/50/5 rule's starting rate. */
+export const MAX_WRITES_DEFAULT = 500;
+
+/** Reasons that answer a customer's request, so the requester must be an active manager (Q6). */
+const REQUESTED_REASONS: readonly DeletionReasonCode[] = ['owner_request', 'user_request'];
 
 const USAGE = [
   'Usage:',
   '  pnpm delete-company --project <id> --company <cid> [--reason <code>] [--requester <email>] [--bucket <name>]',
+  '  pnpm delete-company --project <id> --company <cid> --apply --reason <code> [--requester <email>] [--bucket <name>] [--max-writes <n>]',
   '  pnpm delete-company --project <id> --company <cid> --verify [--bucket <name>]',
   `  Reason codes: ${deletionReasonCodeSchema.options.join(', ')}`,
 ].join('\n');
 
 export interface Args {
-  mode: 'dry-run' | 'verify';
+  mode: 'dry-run' | 'apply' | 'verify';
   project: string | undefined;
   companyId: CompanyId;
   reason: DeletionReasonCode | undefined;
   requester: string | undefined;
   bucket: string | undefined;
+  maxWrites: number;
 }
 
 export function parseArgs(argv: readonly string[]): Args {
   const rest = argv[0] === '--' ? argv.slice(1) : [...argv];
   const values: Record<string, string> = {};
   let verify = false;
+  let apply = false;
   while (rest.length > 0) {
     const flag = rest.shift() ?? '';
-    if (flag === '--apply') {
-      throw new Refusal(
-        'Refusing: --apply is not built yet (D-177 slice 3). Nothing was read or changed.',
-      );
-    }
-    if (flag === '--verify') {
-      verify = true;
+    if (flag === '--apply' || flag === '--verify') {
+      if (flag === '--apply' ? apply : verify) throw new Refusal(USAGE);
+      if (flag === '--apply') apply = true;
+      else verify = true;
       continue;
     }
     const value = rest.shift();
-    const known = ['--project', '--company', '--reason', '--requester', '--bucket'].includes(flag);
+    const known = [
+      '--project',
+      '--company',
+      '--reason',
+      '--requester',
+      '--bucket',
+      '--max-writes',
+    ].includes(flag);
     if (!known || value === undefined || values[flag] !== undefined) throw new Refusal(USAGE);
     values[flag] = value;
   }
@@ -126,28 +167,64 @@ export function parseArgs(argv: readonly string[]): Args {
   if (requester !== undefined && !/^[^\s@]+@[^\s@]+$/.test(requester)) {
     throw new Refusal('--requester needs an email address.');
   }
+  if (apply && verify) throw new Refusal(USAGE);
   if (verify && (reason !== undefined || requester !== undefined)) throw new Refusal(USAGE);
+  if (apply && reason === undefined) {
+    throw new Refusal(
+      `--apply needs --reason (${deletionReasonCodeSchema.options.join(', ')}). Nothing was changed.`,
+    );
+  }
+  const maxText = values['--max-writes'];
+  if (maxText !== undefined && !apply) throw new Refusal(USAGE);
+  const maxWrites = maxText === undefined ? MAX_WRITES_DEFAULT : Number(maxText);
+  if (!Number.isInteger(maxWrites) || maxWrites < 1 || maxWrites > MAX_WRITES_DEFAULT) {
+    throw new Refusal(
+      `--max-writes must be a whole number from 1 to ${String(MAX_WRITES_DEFAULT)}.`,
+    );
+  }
   return {
-    mode: verify ? 'verify' : 'dry-run',
+    mode: apply ? 'apply' : verify ? 'verify' : 'dry-run',
     project: values['--project'],
     companyId,
     reason,
     requester,
     bucket: values['--bucket'],
+    maxWrites,
   };
 }
 
 /**
- * The project's default bucket unless named; a named one must still be that project's (never
- * another project's files).
+ * The bucket (owner, 2026-11-10: read from the repo's config, never assumed). In the cloud, the
+ * project's `storageBucket` in firebase/web-apps.json; a `--bucket` given must be that same
+ * bucket, and without an entry `--bucket` is required (still the project's own). On the emulator,
+ * `--bucket` or the emulator's `<project>.appspot.com`.
  */
-export function bucketFor(project: string, named: string | undefined): string {
-  const bucket = named ?? `${project}.firebasestorage.app`;
-  const escaped = project.replace(/[-.]/g, '\\$&');
-  if (!new RegExp(`^${escaped}\\.(firebasestorage\\.app|appspot\\.com)$`).test(bucket)) {
-    throw new Refusal(`Refusing: --bucket must be ${project}'s own default bucket.`);
+export function resolveBucket(target: Target, named: string | undefined, webApps: WebApps): string {
+  const project = target.project;
+  const own = new RegExp(
+    `^${project.replace(/[-.]/g, '\\$&')}\\.(firebasestorage\\.app|appspot\\.com)$`,
+  );
+  if (target.mode === 'emulator') {
+    const bucket = named ?? `${project}.appspot.com`;
+    if (!own.test(bucket)) throw new Refusal(`Refusing: --bucket must be ${project}'s own bucket.`);
+    return bucket;
   }
-  return bucket;
+  const recorded = webApps[project]?.storageBucket;
+  if (recorded !== undefined) {
+    if (named !== undefined && named !== recorded) {
+      throw new Refusal(
+        `Refusing: --bucket differs from ${project}'s bucket in firebase/web-apps.json.`,
+      );
+    }
+    return recorded;
+  }
+  if (named === undefined) {
+    throw new Refusal(
+      `--bucket is required: firebase/web-apps.json records no bucket for ${project}.`,
+    );
+  }
+  if (!own.test(named)) throw new Refusal(`Refusing: --bucket must be ${project}'s own bucket.`);
+  return named;
 }
 
 /** The company's top-level subcollections, in purge order (the shared phase list, D-177). */
@@ -222,8 +299,21 @@ function printStorage(io: DeleteCompanyIo, storage: readonly StorageCount[]) {
   }
 }
 
-async function dryRun(args: Args, reader: DeletionReader, io: DeleteCompanyIo): Promise<number> {
+interface DryRunResult {
+  code: number;
+  counts: PurgeCounts;
+  /** Undefined when no --requester was given. */
+  requesterIsManager: boolean | undefined;
+  tombstone: { status: string; phase: string } | undefined;
+}
+
+async function dryRun(
+  args: Args,
+  reader: DeletionReader,
+  io: DeleteCompanyIo,
+): Promise<DryRunResult> {
   const cid = args.companyId;
+  const counts: PurgeCounts = {};
   const company = await reader.fields(jobCompanyPath(cid), ['status']);
   const tombstone = await reader.fields(`deletedCompanies/${cid}`, ['status', 'phase']);
   if (tombstone !== undefined) {
@@ -235,7 +325,7 @@ async function dryRun(args: Args, reader: DeletionReader, io: DeleteCompanyIo): 
     const left = await reader.listCollectionIds(jobCompanyPath(cid));
     if (left.length === 0) {
       io.print('No company with that ID. Nothing was read beyond that.');
-      return 1;
+      return { code: 1, counts, requesterIsManager: undefined, tombstone: undefined };
     }
   }
   const subscription = await reader.fields(`${jobCompanyPath(cid)}/billing/subscription`, [
@@ -263,6 +353,7 @@ async function dryRun(args: Args, reader: DeletionReader, io: DeleteCompanyIo): 
     `Members: ${String(active.length)} active (${plural(managers, 'manager')}, ${plural(active.length - managers, 'employee')}), ${String(members.length - active.length)} removed; ${plural(elsewhere, 'member')} also in other companies.`,
   );
 
+  let requesterIsManager: boolean | undefined;
   if (args.requester !== undefined) {
     const isManager =
       (await reader.count(`${jobCompanyPath(cid)}/members`, [
@@ -273,6 +364,7 @@ async function dryRun(args: Args, reader: DeletionReader, io: DeleteCompanyIo): 
     io.print(
       `Requester: ${isManager ? 'is' : 'is NOT'} an active manager of this company.${isManager ? '' : ' Do not delete on this request (Q6).'}`,
     );
+    requesterIsManager = isManager;
   }
 
   const path = (name: string) => `${jobCompanyPath(cid)}/${name}`;
@@ -299,22 +391,118 @@ async function dryRun(args: Args, reader: DeletionReader, io: DeleteCompanyIo): 
   let total = 0;
   io.print(`  ${'mirrors'.padEnd(18)} ${String(mirrors)}`);
   total += mirrors;
+  counts.mirrors = mirrors;
   for (const name of SUBCOLLECTIONS) {
     const { top, nested } = await countCollection(reader, cid, name);
     const extra = nested.map((n) => ` + ${String(n.count)} ${n.name}`).join('');
     io.print(`  ${name.padEnd(18)} ${String(top)}${extra}`);
-    total += top + nested.reduce((sum, n) => sum + n.count, 0);
+    const all = top + nested.reduce((sum, n) => sum + n.count, 0);
+    total += all;
+    counts[name] = all;
   }
   const companyDocs = company === undefined ? 0 : 1;
   io.print(`  ${'company'.padEnd(18)} ${String(companyDocs)}`);
   total += companyDocs;
+  counts.company = companyDocs;
 
   const storage = await countStorage(reader, cid);
   printStorage(io, storage);
   const files = storage.reduce((sum, s) => sum + s.files, 0);
+  counts.storage = files;
   io.print(`Total: ${plural(total, 'document')} and ${plural(files, 'file')}.`);
-  if (args.reason === undefined) io.print('No --reason given: --apply will need one.');
-  io.print('Dry run: nothing was deleted. (--apply arrives with D-177 slice 3.)');
+  if (args.mode === 'dry-run') {
+    if (args.reason === undefined) io.print('No --reason given: --apply will need one.');
+    io.print('Dry run: nothing was deleted. Add --apply to delete.');
+  }
+  return {
+    code: 0,
+    counts,
+    requesterIsManager,
+    tombstone:
+      tombstone === undefined
+        ? undefined
+        : { status: String(tombstone['status']), phase: String(tombstone['phase']) },
+  };
+}
+
+const NOT_DELETED = 'Nothing was deleted.';
+
+/** `--apply` (§5.4, §5.5): the dry run again, the typed confirmation, the fence, the purge. */
+async function apply(
+  args: Args,
+  store: DeletionStore,
+  io: DeleteCompanyIo,
+  operatorEmail: string,
+): Promise<number> {
+  const cid = args.companyId;
+  const shown = await dryRun(args, store, io);
+  if (shown.code !== 0) return shown.code;
+  const resuming = shown.tombstone?.status === 'purging';
+  if (shown.tombstone?.status === 'done') {
+    io.print('This company is already deleted. Run --verify to confirm nothing is left.');
+    return 0;
+  }
+  // Q6: a customer's request comes from an active manager of that company. A resume was checked
+  // when it started.
+  if (!resuming && args.reason !== undefined && REQUESTED_REASONS.includes(args.reason)) {
+    if (args.requester === undefined) {
+      io.print(`Refusing: --reason ${args.reason} needs --requester <email> (Q6). ${NOT_DELETED}`);
+      return 1;
+    }
+    if (shown.requesterIsManager !== true) {
+      io.print(`Refusing: the requester is not an active manager of this company. ${NOT_DELETED}`);
+      return 1;
+    }
+  }
+  const expected = `delete ${cid.slice(0, 8)}`;
+  const typed = (
+    await io.prompt(
+      `Type "${expected}" to ${resuming ? 'resume deleting' : 'delete'} this company: `,
+    )
+  ).trim();
+  if (typed !== expected) {
+    io.print(`Not confirmed. ${NOT_DELETED}`);
+    return 1;
+  }
+  const plan = await store.fence({
+    companyId: cid,
+    reasonCode: args.reason ?? 'owner_request',
+    requestId: io.requestId(),
+    operatorEmail,
+    counts: shown.counts,
+    nowMs: io.now(),
+  });
+  if (plan.kind === 'refused') {
+    io.print(
+      plan.reason === 'import_committing'
+        ? `Refusing: an import is committing and moved in the last 15 minutes; let it finish or stall (§4.4). ${NOT_DELETED}`
+        : `Refusing: no company with that ID. ${NOT_DELETED}`,
+    );
+    return 1;
+  }
+  if (plan.kind === 'already_done') {
+    io.print('This company is already deleted. Run --verify to confirm nothing is left.');
+    return 0;
+  }
+  io.print(
+    plan.kind === 'resume'
+      ? `Resuming the purge at phase ${plan.phase}.`
+      : 'Fenced: the company is blocked for everyone, the tombstone and audit entry are written.',
+  );
+  try {
+    await runPurge(store, cid, io.now, (phase: CompanyPurgePhase, count: number) => {
+      io.print(`  deleted ${phase.padEnd(18)} ${String(count)}`);
+    });
+  } catch (error) {
+    if (error instanceof PurgeStopped) {
+      io.print(
+        `Stopped during phase ${error.phase} (${error.code}). The company stays blocked; run the same command again to resume.`,
+      );
+      return 1;
+    }
+    throw error;
+  }
+  io.print('Deleted. Run --verify to confirm nothing is left.');
   return 0;
 }
 
@@ -363,14 +551,20 @@ export async function runDeleteCompany(
   try {
     const args = parseArgs(argv);
     const target = checkTarget(args.project, io.env, DELETION_PROJECTS);
-    const bucket = bucketFor(target.project, args.bucket);
+    const bucket = resolveBucket(target, args.bucket, io.webApps);
+    if (args.mode === 'apply' && !io.isTty) {
+      throw new Refusal('Refusing: --apply needs an interactive terminal to confirm.');
+    }
     io.print(
       `delete-company ${args.mode} → ${target.mode === 'emulator' ? 'emulator' : 'project'} ${target.project}`,
     );
     io.connect(target);
-    if (target.mode === 'cloud') io.print(`Running as ${await io.identity(target)}`);
-    const reader = io.reader(bucket);
-    return args.mode === 'verify' ? await verify(args, reader, io) : await dryRun(args, reader, io);
+    const operatorEmail = target.mode === 'cloud' ? await io.identity(target) : EMULATOR_OPERATOR;
+    if (target.mode === 'cloud') io.print(`Running as ${operatorEmail}`);
+    const store = io.store(bucket, args.maxWrites);
+    if (args.mode === 'verify') return await verify(args, store, io);
+    if (args.mode === 'apply') return await apply(args, store, io, operatorEmail);
+    return (await dryRun(args, store, io)).code;
   } catch (error) {
     if (error instanceof Refusal) {
       io.print(error.message);
@@ -379,7 +573,7 @@ export async function runDeleteCompany(
     // Never the message: it could carry a path or an address. Only a code, if it has one.
     const code = (error as { code?: unknown } | null)?.code;
     io.print(
-      `Failed${typeof code === 'number' || (typeof code === 'string' && /^[\w/.-]{1,40}$/.test(code)) ? ` (${String(code)})` : ''}. Nothing was changed.`,
+      `Failed${typeof code === 'number' || (typeof code === 'string' && /^[\w/.-]{1,40}$/.test(code)) ? ` (${String(code)})` : ''}. Nothing more was changed; run the same command to see where it stands.`,
     );
     return 1;
   }

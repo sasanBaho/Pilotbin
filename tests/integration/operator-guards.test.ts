@@ -348,3 +348,65 @@ describe('cloud-check-photos setup names each sub-step (owner: which one threw)'
     ]);
   });
 });
+
+/**
+ * The deletion tools (D-177): `pilotbin-dev` only until slice 6, so production is refused before
+ * any network use, as are a key file and --apply without a terminal.
+ */
+describe.each(['scripts/operator/dist/delete-company.mjs'])(
+  '%s refuses before any network use (D-177)',
+  (TOOL) => {
+    const company = (project: string, ...extra: string[]) => [
+      '--project',
+      project,
+      '--company',
+      CID,
+      ...extra,
+    ];
+    it.each([
+      ['production', company('pilotbin-prod'), /only against pilotbin-dev/],
+      [
+        'production with --apply',
+        company('pilotbin-prod', '--apply', '--reason', 'test_data'),
+        /only against pilotbin-dev/,
+      ],
+      ['production --verify', company('pilotbin-prod', '--verify'), /only against pilotbin-dev/],
+      ['a lookalike', company('pilotbin-dev2'), /only against pilotbin-dev/],
+      ['demo- without the emulator', company('demo-pilotbin'), /only in the emulator/],
+      ['a malformed company', ['--project', 'pilotbin-dev', '--company', 'x'], /company ID/],
+      ['--apply without a reason', company('pilotbin-dev', '--apply'), /--apply needs --reason/],
+      [
+        '--apply without a terminal',
+        company('pilotbin-dev', '--apply', '--reason', 'test_data'),
+        /interactive terminal/,
+      ],
+    ])('%s', async (_label, args, message) => {
+      await expectRefusal(TOOL, args, message);
+    });
+
+    it('a key file, without printing its path', async () => {
+      await expectRefusal(TOOL, company('pilotbin-dev'), /never a key file/, {
+        GOOGLE_APPLICATION_CREDENTIALS: KEY_FILE,
+      });
+    });
+  },
+);
+
+describe('scripts/operator/dist/cloud-check-deletion.mjs refuses before any network use (D-177)', () => {
+  const CHECK = 'scripts/operator/dist/cloud-check-deletion.mjs';
+  it.each([
+    ['no project', [], /Usage/],
+    ['production', ['--project', 'pilotbin-prod'], /only against pilotbin-dev/],
+    ['a lookalike', ['--project', 'pilotbin-dev2'], /only against pilotbin-dev/],
+    ['an extra flag', ['--project', 'pilotbin-dev', '--apply'], /Usage/],
+    ['without a terminal', ['--project', 'pilotbin-dev'], /interactive terminal/],
+  ])('%s', async (_label, args, message) => {
+    await expectRefusal(CHECK, args, message);
+  });
+
+  it('a key file, without printing its path', async () => {
+    await expectRefusal(CHECK, ['--project', 'pilotbin-dev'], /never a key file/, {
+      GOOGLE_APPLICATION_CREDENTIALS: KEY_FILE,
+    });
+  });
+});

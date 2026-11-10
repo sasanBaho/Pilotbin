@@ -1,0 +1,272 @@
+#!/usr/bin/env node
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createInterface } from 'node:readline/promises';
+
+import { companyStoragePrefixes, type CompanyId } from '@pilotbin/shared';
+import { applicationDefault, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { type DocumentReference } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
+
+import { db } from '../core/admin';
+import { jobCompanyDoc } from '../core/repo';
+import { say } from './cloud-check-common';
+import { connectAdmin } from './connect';
+import { resolveBucket, runDeleteCompany, type WebApps } from './delete-company';
+import { adminDeletionStore } from './deletion-store';
+import { checkTarget, DELETION_PROJECTS, Refusal } from './guards';
+import { adcEmail } from './identity';
+
+/**
+ * cloud-check-deletion (D-177, CLOUD_DEV_RUNBOOK §66): the deletion tools against `pilotbin-dev`,
+ * on throwaway data only.
+ *
+ *   node scripts/operator/dist/cloud-check-deletion.mjs --project pilotbin-dev
+ *
+ * Creates two throwaway accounts and two throwaway companies (A and B) that share a member, with
+ * documents in every kind of collection and a file under each Storage prefix; deletes A with
+ * delete-company's own code (`--apply`, then `--verify`); checks that B, its files and both
+ * accounts are untouched; then cleans up B and the accounts. Every ID it makes is new and
+ * checked unused first; it reads and deletes nothing it didn't make. A's tombstone and operator
+ * entry stay (Q15: no personal data). Prints IDs and counts, never a password.
+ */
+const PROJECT = 'pilotbin-dev';
+
+const hex = (bytes: number) => randomBytes(bytes).toString('hex');
+
+/** Every document under one reference, by path, hashed: the isolation check. */
+async function fingerprint(ref: DocumentReference): Promise<string> {
+  const lines: string[] = [];
+  const walk = async (doc: DocumentReference) => {
+    const snap = await doc.get();
+    if (snap.exists) lines.push(`${doc.path} ${JSON.stringify(snap.data())}`);
+    for (const col of await doc.listCollections()) {
+      for (const child of await col.listDocuments()) await walk(child);
+    }
+  };
+  await walk(ref);
+  return createHash('sha256').update(lines.sort().join('\n')).digest('hex');
+}
+
+async function main(): Promise<number> {
+  const argv = process.argv.slice(2);
+  if (argv.length !== 2 || argv[0] !== '--project') {
+    throw new Refusal(
+      `Usage: node scripts/operator/dist/cloud-check-deletion.mjs --project ${PROJECT}`,
+    );
+  }
+  const target = checkTarget(argv[1], process.env, DELETION_PROJECTS);
+  if (target.mode !== 'cloud' || target.project !== PROJECT) {
+    throw new Refusal(`Refusing: this check only runs against ${PROJECT}.`);
+  }
+  if (!(process.stdin.isTTY && process.stdout.isTTY)) {
+    throw new Refusal('Refusing: run this in an interactive terminal (it asks to confirm).');
+  }
+  const webApps = JSON.parse(
+    readFileSync(new URL('../../../firebase/web-apps.json', import.meta.url), 'utf8'),
+  ) as WebApps;
+  const bucketName = resolveBucket(target, undefined, webApps);
+
+  initializeApp({ projectId: PROJECT, credential: applicationDefault() });
+  const operator = await adcEmail();
+  say(`cloud-check-deletion → project ${PROJECT}, bucket ${bucketName}`);
+  say(`Running as ${operator}`);
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await rl.question(
+    'Type "run" to create throwaway data on pilotbin-dev, delete it with delete-company, and check: ',
+  );
+  rl.close();
+  if (answer.trim() !== 'run') {
+    say('Not confirmed. Nothing was created.');
+    return 1;
+  }
+
+  const auth = getAuth();
+  const bucket = getStorage().bucket(bucketName);
+  const run = hex(4);
+  const A: CompanyId = hex(16);
+  const B: CompanyId = hex(16);
+  const created: { uids: string[]; companies: CompanyId[] } = { uids: [], companies: [] };
+  const results: Array<[string, boolean]> = [];
+  const check = (label: string, pass: boolean) => {
+    results.push([label, pass]);
+    say(`  ${pass ? 'ok  ' : 'FAIL'} ${String(results.length)}. ${label}`);
+  };
+
+  try {
+    // Both IDs unused: no company document, nothing under it, no tombstone.
+    for (const cid of [A, B]) {
+      const ref = jobCompanyDoc(cid);
+      const used =
+        (await ref.get()).exists ||
+        (await ref.listCollections()).length > 0 ||
+        (await db().doc(`deletedCompanies/${cid}`).get()).exists;
+      if (used) throw new Refusal('Refusing: a generated company ID is already used. Run again.');
+    }
+    say(`Run ${run}: company A ${A} (to delete), company B ${B} (to keep).`);
+
+    const account = async (role: string) => {
+      const user = await auth.createUser({
+        email: `cloud-check-${run}-deletion-${role}@example.com`,
+        password: randomBytes(24).toString('base64url'),
+        emailVerified: true,
+        displayName: `Check ${role}`,
+      });
+      created.uids.push(user.uid);
+      return user;
+    };
+    const manager = await account('manager');
+    const shared = await account('shared');
+    const now = new Date();
+    await db().doc(`users/${manager.uid}`).set({
+      displayName: 'Check manager',
+      email: manager.email,
+      companiesCreatedCount: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db().doc(`users/${shared.uid}`).set({
+      displayName: 'Check shared',
+      email: shared.email,
+      companiesCreatedCount: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const seedCompany = async (cid: CompanyId, label: string, creator: string) => {
+      created.companies.push(cid);
+      const ref = jobCompanyDoc(cid);
+      await ref.set({
+        name: `Cloud check deletion ${run} ${label}`,
+        status: 'active',
+        accessMode: 'full',
+        createdBy: creator,
+        createdAt: now,
+        updatedAt: now,
+        version: 1,
+      });
+      const member = async (uid: string, email: string | undefined, role: string) => {
+        await ref.collection('members').doc(uid).set({ uid, email, role, status: 'active' });
+        await db()
+          .doc(`users/${uid}/memberships/${cid}`)
+          .set({ companyId: cid, role, status: 'active' });
+      };
+      await member(creator, creator === manager.uid ? manager.email : shared.email, 'manager');
+      if (creator === manager.uid) await member(shared.uid, shared.email, 'employee');
+      await ref.collection('billing').doc('subscription').set({ status: 'trialing' });
+      await ref.collection('meta').doc('usage').set({ itemCount: 3 });
+      await ref.collection('invites').doc('inv1').set({ status: 'pending' });
+      for (let i = 0; i < 3; i += 1) {
+        await ref
+          .collection('items')
+          .doc(`i${String(i)}`)
+          .set({ name: `Item ${String(i)}` });
+        await ref
+          .collection('stockMovements')
+          .doc(`m${String(i)}`)
+          .set({ delta: -1 });
+      }
+      await ref.collection('purchaseRequests').doc('r1').set({ status: 'pending' });
+      await ref.collection('purchaseRequests').doc('r1').collection('history').doc('0001').set({});
+      await ref.collection('importJobs').doc('j1').set({ status: 'completed' });
+      await ref.collection('importJobs').doc('j1').collection('rows').doc('sheet_0001').set({});
+      await ref.collection('auditLog').doc('a1').set({ action: 'company.created' });
+      const [files, staging, imports] = companyStoragePrefixes(cid);
+      await bucket.file(`${files}items/i0/photos/p1/photo.jpg`).save(Buffer.from('jpeg'));
+      await bucket.file(`${staging}p2/photo.jpg`).save(Buffer.from('jpeg'));
+      await bucket.file(`${imports}j1/source`).save(Buffer.from('csv'));
+    };
+    await seedCompany(A, 'a', manager.uid);
+    await seedCompany(B, 'b', shared.uid);
+    say('Seeded both companies (documents in every kind of collection, a file per prefix).');
+
+    const bBefore = await fingerprint(jobCompanyDoc(B));
+    const bFiles = async () => {
+      let n = 0;
+      for (const prefix of companyStoragePrefixes(B))
+        n += (await bucket.getFiles({ prefix }))[0].length;
+      return n;
+    };
+    const bFilesBefore = await bFiles();
+    const tool = (extra: string[]) =>
+      runDeleteCompany(['--project', PROJECT, '--company', A, ...extra], {
+        env: process.env,
+        isTty: true,
+        print: (line) => {
+          say(`    | ${line}`);
+        },
+        prompt: () => Promise.resolve(`delete ${A.slice(0, 8)}`),
+        connect: connectAdmin,
+        identity: () => Promise.resolve(operator),
+        store: adminDeletionStore,
+        webApps,
+        now: () => Date.now(),
+        requestId: () => randomUUID(),
+      });
+
+    check('the dry run of A exits 0', (await tool(['--reason', 'test_data'])) === 0);
+    check(
+      '--apply deletes A and exits 0',
+      (await tool(['--apply', '--reason', 'test_data'])) === 0,
+    );
+    check('--verify finds nothing of A and exits 0', (await tool(['--verify'])) === 0);
+    check(
+      'B’s documents are byte for byte the same',
+      (await fingerprint(jobCompanyDoc(B))) === bBefore,
+    );
+    check('B’s three files are all still there', bFilesBefore === 3 && (await bFiles()) === 3);
+    const sharedA = await db().doc(`users/${shared.uid}/memberships/${A}`).get();
+    const sharedB = await db().doc(`users/${shared.uid}/memberships/${B}`).get();
+    check('the shared member lost A’s mirror and kept B’s', !sharedA.exists && sharedB.exists);
+    const accountsKept = (await Promise.all(created.uids.map((uid) => auth.getUser(uid)))).length;
+    check('both accounts are untouched', accountsKept === 2);
+    const creator = await db().doc(`users/${manager.uid}`).get();
+    check(
+      'the creator’s company slot came back (1 → 0, Q8)',
+      creator.get('companiesCreatedCount') === 0,
+    );
+    const tomb = await db().doc(`deletedCompanies/${A}`).get();
+    const entries = await db().collection('operatorAuditLog').where('companyId', '==', A).get();
+    const noEmails = ![
+      JSON.stringify(tomb.data()),
+      ...entries.docs.map((d) => JSON.stringify(d.data())),
+    ].some((text) => text.includes('@example.com'));
+    check(
+      'a done tombstone and one operator entry for A, with no email in either',
+      tomb.get('status') === 'done' && entries.size === 1 && noEmails,
+    );
+  } finally {
+    // The check's own cleanup: only what this run made (B, anything of A left, the accounts).
+    for (const cid of created.companies) {
+      await db().recursiveDelete(jobCompanyDoc(cid));
+      for (const prefix of companyStoragePrefixes(cid)) {
+        await bucket.deleteFiles({ prefix, force: true });
+      }
+    }
+    for (const uid of created.uids) {
+      await db().recursiveDelete(db().doc(`users/${uid}`));
+      await auth.deleteUser(uid).catch(() => undefined);
+    }
+    say(
+      `Cleaned up run ${run}: ${String(created.companies.length)} companies, ${String(created.uids.length)} accounts. A's tombstone and operator entry stay (Q15).`,
+    );
+  }
+  const passed = results.filter(([, pass]) => pass).length;
+  say(`cloud-check-deletion: ${String(passed)} of ${String(results.length)} checks passed.`);
+  return passed === results.length && results.length > 0 ? 0 : 1;
+}
+
+try {
+  process.exitCode = await main();
+} catch (error) {
+  if (error instanceof Refusal) {
+    say(error.message);
+  } else {
+    const code = (error as { code?: unknown } | null)?.code;
+    say(
+      `cloud-check-deletion failed${typeof code === 'string' || typeof code === 'number' ? ` (${String(code)})` : ''}.`,
+    );
+  }
+  process.exitCode = 1;
+}

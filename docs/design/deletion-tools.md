@@ -3,7 +3,7 @@
 Status: **approved (owner, 2026-11-10): every recommendation in §9 accepted (Q1–Q14); Q1, Q2, Q3
 and Q4 are pending legal review.** Q15 was not in the approval; its recommendation is the default
 until the owner says otherwise. The prod backup settings (§3.3) differ from what this note assumed.
-Slices 1 and 2 are built (D-177 in DECISIONS has the status; §11 lists what building them
+Slices 1–3 are built (D-177 in DECISIONS has the status; §11 lists what building them
 corrected); slice 7 stays unbuilt. Read with
 [AI_DEVELOPMENT_GUIDE](../AI_DEVELOPMENT_GUIDE.md), [DATABASE_SCHEMA](../DATABASE_SCHEMA.md)
 (§2, §3, §10), [SECURITY](../SECURITY.md) (S-4, §11, §14), D-018, D-020, D-024, D-057, D-120,
@@ -572,3 +572,24 @@ on.
 9. **Tenant paths stay in `core/repo.ts` (D-047's lint rule).** The tool's port takes paths, and
    only `repo.ts` may write `companies/…`. It gains `jobCompanyPath(cid)` (validated, next to
    `jobCompanyDoc`, which now uses it); the tool builds every path from it.
+
+### 11.1 What building slice 3 corrected (2026-11-10)
+10. **Which reasons need a requester.** §5 didn't say. `owner_request` and `user_request` (a
+    customer's request) need `--requester`, and it must be an active manager (Q6); `test_data` and
+    `abuse` don't. A resume doesn't check again (it was checked when the deletion started).
+11. **The bucket is read, not assumed** (owner): from `firebase/web-apps.json` in the cloud; a
+    `--bucket` that differs is refused, and with no entry `--bucket` is required. The emulator uses
+    `<project>.appspot.com`.
+12. **The prod project prompt (§5.4) comes with slice 6.** Production is refused before any network
+    call, so a second prompt for it would be unreachable code until then.
+13. **"Busy" import, exactly:** status `committing` and the latest of `progressAt`, `committedAt`,
+    `updatedAt` within 15 minutes. Every other unended job (open, paused, a stalled commit) is
+    cancelled in the fence (its chunk stops when the job is no longer committing, and a blocked
+    company pauses a chain anyway).
+14. **`deletion.requestedBy` is `'operator'`** in the company document's uid-shaped field (the
+    schema accepts it), with `accessMode: 'blocked'` and `version + 1`.
+15. **The cloud check seeds with the Admin SDK,** not the callables: no App Check token is needed,
+    and it uses the deletion tools' own guard. Isolation is proved on real data by deleting one of
+    two throwaway companies that share a member and fingerprinting the other.
+16. **The source scan also allows `check-sweep.ts`,** the cloud checks' leftover sweep.
+
