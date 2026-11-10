@@ -1570,9 +1570,19 @@ td.y {
 .hero-mgr {
   padding-bottom: clamp(48px, 7vw, 88px);
 }
+/* Both columns start on the same line: the headline and the founding offer (D-176). */
 .hero-mgr .wrap:first-child {
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-  align-items: end;
+  align-items: start;
+}
+.hero-mgr .hero-copy,
+.hero-mgr .hero-side {
+  margin: 0;
+  padding: 0;
+  align-content: start;
+}
+.hero-mgr .hero-copy > :first-child {
+  margin-top: 0;
 }
 .hero-side {
   display: grid;
