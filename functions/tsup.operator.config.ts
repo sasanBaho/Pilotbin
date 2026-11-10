@@ -21,6 +21,7 @@ export default defineConfig({
     'beta-access': 'src/operator/beta-access-bin.ts',
     'delete-company': 'src/operator/delete-company-bin.ts',
     'cloud-check-deletion': 'src/operator/cloud-check-deletion.ts',
+    'delete-user': 'src/operator/delete-user-bin.ts',
   },
   outDir: '../scripts/operator/dist',
   format: ['esm'],

@@ -3,8 +3,8 @@
 Status: **approved (owner, 2026-11-10): every recommendation in §9 accepted (Q1–Q14); Q1, Q2, Q3
 and Q4 are pending legal review.** Q15 was not in the approval; its recommendation is the default
 until the owner says otherwise. The prod backup settings (§3.3) differ from what this note assumed.
-Slices 1–3 are built (D-177 in DECISIONS has the status; §11 lists what building them
-corrected); slice 7 stays unbuilt. Read with
+Slices 1–4 are built (D-177 in DECISIONS has the status; §11 lists what building them
+corrected); slices 5 and 6 are next, slice 7 stays unbuilt. Read with
 [AI_DEVELOPMENT_GUIDE](../AI_DEVELOPMENT_GUIDE.md), [DATABASE_SCHEMA](../DATABASE_SCHEMA.md)
 (§2, §3, §10), [SECURITY](../SECURITY.md) (S-4, §11, §14), D-018, D-020, D-024, D-057, D-120,
 D-169, D-173, the item-deletion note ([item-deletion.md](item-deletion.md), D-151: the same purge
@@ -592,4 +592,23 @@ on.
     and it uses the deletion tools' own guard. Isolation is proved on real data by deleting one of
     two throwaway companies that share a member and fingerprinting the other.
 16. **The source scan also allows `check-sweep.ts`,** the cloud checks' leftover sweep.
+
+### 11.2 What building slice 4 corrected (2026-11-10)
+17. **The placeholders:** `deleted-member@deleted.invalid` and `Former member` (shared
+    `DELETED_MEMBER_EMAIL`, `DELETED_MEMBER_NAME`); both pass the member and invite schemas, and an
+    `.invalid` address can never be verified.
+18. **Memberships are found by scanning every company's `members/{uid}`** (Q14), not the person's
+    mirrors, so a missing mirror can't hide a membership.
+19. **Only an active membership gets `member.removed`.** An already-removed one is scrubbed and its
+    mirror deleted, with no new audit entry.
+20. **Every invite to the email is scrubbed,** whatever its status (Q1: always remove the email);
+    pending ones are also revoked and `pendingInviteCount` lowered.
+21. **The operator entry is written before the account and profile are deleted.** A crash between
+    the two, then a resume, can write a second entry; never none. (A uid-derived entry ID would
+    have linked it to the person.)
+22. **`--email` with no account can't find the person** (the uid comes from Auth): the tool points
+    to `pnpm site-forms --delete` for a waitlist or contact entry. `--verify` takes `--uid` and
+    `--email` together, because once the account is gone each is needed for its own checks.
+23. **For a sole company with a customer's reason,** the person's own email is passed to the
+    company tool as the requester (they are its active manager).
 

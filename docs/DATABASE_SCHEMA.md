@@ -128,7 +128,7 @@ Access: **R(active member)**, **W server**. Operator scripts use the Admin SDK u
 | `uid` | string | = doc ID |
 | `email`, `displayName` | string | snapshots |
 | `role` | `'employee'\|'manager'` | |
-| `status` | `'active'\|'removed'` | `removed` kept for history/audit |
+| `status` | `'active'\|'removed'` | `removed` kept for history/audit; a deleted user's (D-177) has `email: 'deleted-member@deleted.invalid'`, `displayName: 'Former member'` and `removedBy: 'operator'` |
 | `joinedAt`, `invitedBy`, `removedAt?`, `removedBy?` | | `invitedBy` is `null` for the founding manager |
 
 Access: **R(active manager: all; another active member: their own only)** (D-096, replacing "every member reads the list", U-010), **W server**. The app reads the signed-in user's own document for the role and status; only a manager's Members page lists the collection. "Who did this" never reads members: movements, audit entries and items carry name snapshots (`performedByName`, `actorName`, `createdByName`). The rules' membership check reads this doc (D-004): `status == 'active'`.

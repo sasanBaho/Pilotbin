@@ -90,3 +90,31 @@ describe('operator audit entries for deletions (D-177)', () => {
     ).toBe(false);
   });
 });
+
+describe('the placeholders for a deleted user (D-177 slice 4)', () => {
+  it('pass the member and invite schemas, so scrubbed documents still parse', async () => {
+    const { memberDocSchema, inviteDocSchema } = await import('./documents');
+    const { DELETED_MEMBER_EMAIL, DELETED_MEMBER_NAME } = await import('./deletion');
+    const member = validDocs['companies/{cid}/members/{uid}'];
+    expect(
+      memberDocSchema.safeParse({
+        ...member,
+        email: DELETED_MEMBER_EMAIL,
+        displayName: DELETED_MEMBER_NAME,
+        status: 'removed',
+        removedAt: ts(),
+        removedBy: 'operator',
+      }).success,
+    ).toBe(true);
+    const invite = validDocs['companies/{cid}/invites/{inviteId}'];
+    expect(
+      inviteDocSchema.safeParse({
+        ...invite,
+        email: DELETED_MEMBER_EMAIL,
+        status: 'revoked',
+        revokedBy: 'operator',
+        revokedAt: ts(),
+      }).success,
+    ).toBe(true);
+  });
+});

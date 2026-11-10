@@ -84,3 +84,11 @@ export const deletedCompanyDocSchema = z
     message: 'finishedAt is set exactly when the purge is done',
   });
 export type DeletedCompanyDoc = z.infer<typeof deletedCompanyDocSchema>;
+
+/**
+ * What a deleted user's member document and invites say instead of their email and name (D-177,
+ * design §3.2): the history keeps the uid as a removed member, and the email isn't needed. The
+ * `.invalid` domain can never be verified, so no one can sign in or be invited as it.
+ */
+export const DELETED_MEMBER_EMAIL = 'deleted-member@deleted.invalid';
+export const DELETED_MEMBER_NAME = 'Former member';

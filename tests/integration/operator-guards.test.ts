@@ -410,3 +410,39 @@ describe('scripts/operator/dist/cloud-check-deletion.mjs refuses before any netw
     });
   });
 });
+
+describe('scripts/operator/dist/delete-user.mjs refuses before any network use (D-177)', () => {
+  const TOOL = 'scripts/operator/dist/delete-user.mjs';
+  const user = (project: string, ...extra: string[]) => [
+    '--project',
+    project,
+    '--uid',
+    'someUid0001',
+    ...extra,
+  ];
+  it.each([
+    ['no person', ['--project', 'pilotbin-dev'], /Usage/],
+    ['production', user('pilotbin-prod'), /only against pilotbin-dev/],
+    [
+      'production with --apply',
+      user('pilotbin-prod', '--apply', '--reason', 'test_data'),
+      /only against pilotbin-dev/,
+    ],
+    ['production --verify', user('pilotbin-prod', '--verify'), /only against pilotbin-dev/],
+    ['demo- without the emulator', user('demo-pilotbin'), /only in the emulator/],
+    ['--apply without a reason', user('pilotbin-dev', '--apply'), /--apply needs --reason/],
+    [
+      '--apply without a terminal',
+      user('pilotbin-dev', '--apply', '--reason', 'test_data'),
+      /interactive terminal/,
+    ],
+  ])('%s', async (_label, args, message) => {
+    await expectRefusal(TOOL, args, message);
+  });
+
+  it('a key file, without printing its path', async () => {
+    await expectRefusal(TOOL, user('pilotbin-dev'), /never a key file/, {
+      GOOGLE_APPLICATION_CREDENTIALS: KEY_FILE,
+    });
+  });
+});

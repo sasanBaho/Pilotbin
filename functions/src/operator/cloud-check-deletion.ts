@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 
-import { companyStoragePrefixes, type CompanyId } from '@pilotbin/shared';
+import { companyStoragePrefixes, DELETED_MEMBER_EMAIL, type CompanyId } from '@pilotbin/shared';
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { type DocumentReference } from 'firebase-admin/firestore';
@@ -14,7 +14,8 @@ import { jobCompanyDoc } from '../core/repo';
 import { say } from './cloud-check-common';
 import { connectAdmin } from './connect';
 import { resolveBucket, runDeleteCompany, type WebApps } from './delete-company';
-import { adminDeletionStore } from './deletion-store';
+import { runDeleteUser } from './delete-user';
+import { adminDeletionStore, adminUserDeletionStore } from './deletion-store';
 import { checkTarget, DELETION_PROJECTS, Refusal } from './guards';
 import { adcEmail } from './identity';
 
@@ -24,10 +25,11 @@ import { adcEmail } from './identity';
  *
  *   node scripts/operator/dist/cloud-check-deletion.mjs --project pilotbin-dev
  *
- * Creates two throwaway accounts and two throwaway companies (A and B) that share a member, with
+ * Creates three throwaway accounts and two throwaway companies (A and B) that share a member, with
  * documents in every kind of collection and a file under each Storage prefix; deletes A with
- * delete-company's own code (`--apply`, then `--verify`); checks that B, its files and both
- * accounts are untouched; then cleans up B and the accounts. Every ID it makes is new and
+ * delete-company's own code (`--apply`, then `--verify`); checks that B, its files and the
+ * accounts are untouched; then deletes B's employee with delete-user's own code and checks B
+ * kept its manager and the other accounts; then cleans up B and the accounts. Every ID it makes is new and
  * checked unused first; it reads and deletes nothing it didn't make. A's tombstone and operator
  * entry stay (Q15: no personal data). Prints IDs and counts, never a password.
  */
@@ -118,11 +120,19 @@ async function main(): Promise<number> {
     };
     const manager = await account('manager');
     const shared = await account('shared');
+    const employee = await account('employee');
     const now = new Date();
     await db().doc(`users/${manager.uid}`).set({
       displayName: 'Check manager',
       email: manager.email,
       companiesCreatedCount: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db().doc(`users/${employee.uid}`).set({
+      displayName: 'Check employee',
+      email: employee.email,
+      companiesCreatedCount: 0,
       createdAt: now,
       updatedAt: now,
     });
@@ -154,6 +164,7 @@ async function main(): Promise<number> {
       };
       await member(creator, creator === manager.uid ? manager.email : shared.email, 'manager');
       if (creator === manager.uid) await member(shared.uid, shared.email, 'employee');
+      else await member(employee.uid, employee.email, 'employee');
       await ref.collection('billing').doc('subscription').set({ status: 'trialing' });
       await ref.collection('meta').doc('usage').set({ itemCount: 3 });
       await ref.collection('invites').doc('inv1').set({ status: 'pending' });
@@ -220,7 +231,7 @@ async function main(): Promise<number> {
     const sharedB = await db().doc(`users/${shared.uid}/memberships/${B}`).get();
     check('the shared member lost A’s mirror and kept B’s', !sharedA.exists && sharedB.exists);
     const accountsKept = (await Promise.all(created.uids.map((uid) => auth.getUser(uid)))).length;
-    check('both accounts are untouched', accountsKept === 2);
+    check('all three accounts are untouched', accountsKept === 3);
     const creator = await db().doc(`users/${manager.uid}`).get();
     check(
       'the creator’s company slot came back (1 → 0, Q8)',
@@ -235,6 +246,63 @@ async function main(): Promise<number> {
     check(
       'a done tombstone and one operator entry for A, with no email in either',
       tomb.get('status') === 'done' && entries.size === 1 && noEmails,
+    );
+
+    // The user half (slice 4): delete B's employee with delete-user's own code.
+    const userRequestId = randomUUID();
+    const userTool = (extra: string[]) =>
+      runDeleteUser(['--project', PROJECT, ...extra], {
+        env: process.env,
+        isTty: true,
+        print: (line) => {
+          say(`    | ${line}`);
+        },
+        prompt: () => Promise.resolve(`delete ${employee.uid.slice(0, 8)}`),
+        connect: connectAdmin,
+        identity: () => Promise.resolve(operator),
+        userStore: () => adminUserDeletionStore(bucketName),
+        store: adminDeletionStore,
+        webApps,
+        now: () => Date.now(),
+        requestId: () => userRequestId,
+      });
+    check(
+      'delete-user --apply deletes B’s employee and exits 0',
+      (await userTool(['--uid', employee.uid, '--apply', '--reason', 'test_data'])) === 0,
+    );
+    check(
+      'delete-user --verify finds nothing of the employee and exits 0',
+      (await userTool(['--uid', employee.uid, '--email', employee.email ?? '', '--verify'])) === 0,
+    );
+    const bEmployee = await jobCompanyDoc(B).collection('members').doc(employee.uid).get();
+    const bManager = await jobCompanyDoc(B).collection('members').doc(shared.uid).get();
+    check(
+      'in B the employee is removed with placeholders; B’s manager is still active',
+      bEmployee.get('status') === 'removed' &&
+        bEmployee.get('email') === DELETED_MEMBER_EMAIL &&
+        bManager.get('status') === 'active',
+    );
+    const employeeGone = await auth.getUser(employee.uid).then(
+      () => false,
+      () => true,
+    );
+    const othersKept = (
+      await Promise.all([manager.uid, shared.uid].map((uid) => auth.getUser(uid)))
+    ).length;
+    check(
+      'the employee’s account and profile are gone; the other two accounts are not',
+      employeeGone && !(await db().doc(`users/${employee.uid}`).get()).exists && othersKept === 2,
+    );
+    const userEntries = await db()
+      .collection('operatorAuditLog')
+      .where('requestId', '==', userRequestId)
+      .get();
+    const userEntryText = JSON.stringify(userEntries.docs[0]?.data() ?? {});
+    check(
+      'one operator.user_deleted entry, with neither the uid nor the email',
+      userEntries.size === 1 &&
+        !userEntryText.includes(employee.uid) &&
+        !userEntryText.includes('@example.com'),
     );
   } finally {
     // The check's own cleanup: only what this run made (B, anything of A left, the accounts).

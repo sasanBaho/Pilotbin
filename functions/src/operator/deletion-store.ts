@@ -1,17 +1,30 @@
 import {
   companyDeletedOperatorEntrySchema,
+  DELETED_MEMBER_EMAIL,
+  DELETED_MEMBER_NAME,
+  userDeletedOperatorEntrySchema,
   COMPANY_PURGE_EXTRA_PHASES,
   COMPANY_PURGE_PHASES,
   deletedCompanyDocSchema,
   type CompanyId,
 } from '@pilotbin/shared';
 import { Timestamp, FieldValue, type BulkWriter, type Query } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
 import { getStorage } from 'firebase-admin/storage';
 
 import { db } from '../core/admin';
-import { jobCompanyCollection, jobCompanyDoc, type CompanySubcollection } from '../core/repo';
+import { writeJobAudit } from '../core/audit';
+import {
+  jobCompanyCollection,
+  jobCompanyDoc,
+  jobCompanyIds,
+  type CompanySubcollection,
+} from '../core/repo';
+import { betaAllowlistDocId } from '../features/company/service/beta-allowlist-id';
+import { waitlistDocId } from '../features/site-forms/service/waitlist-id';
 import { planFence, UNENDED_IMPORT_STATUSES } from './company-purge';
-import type { DeletionStore, MemberRole } from './delete-company';
+import type { DeletionReader, DeletionStore, MemberRole } from './delete-company';
+import type { AuthAccount, UserDeletionStore } from './delete-user';
 
 /** Lookups per `getAll` call (the mirror scan and the mirrors phase). */
 const BATCH = 100;
@@ -263,6 +276,201 @@ export function adminDeletionStore(bucketName: string, maxWrites: number): Delet
           lastProgressAt: now,
           ...(next.done ? { status: 'done', finishedAt: now } : {}),
         });
+    },
+  };
+}
+
+const isNotFound = (error: unknown) =>
+  (error as { code?: unknown } | null)?.code === 'auth/user-not-found';
+
+/**
+ * The user deletion's store (D-177 slice 4): the company store's reads, Auth, and the per-company
+ * transactions of design §4.1. Member and invite emails are read only to compare them; nothing
+ * here prints.
+ */
+export function adminUserDeletionStore(bucketName: string): UserDeletionStore {
+  const reader: DeletionReader = adminDeletionStore(bucketName, 500);
+  const auth = getAuth();
+  const toAccount = (user: {
+    uid: string;
+    email?: string | undefined;
+    providerData: ReadonlyArray<{ providerId: string }>;
+  }): AuthAccount => ({
+    uid: user.uid,
+    email: user.email === undefined ? undefined : user.email.toLowerCase(),
+    providers: user.providerData.map((p) => p.providerId),
+  });
+  return {
+    ...reader,
+
+    async account(lookup) {
+      try {
+        const user =
+          'uid' in lookup
+            ? await auth.getUser(lookup.uid)
+            : await auth.getUserByEmail(lookup.email);
+        return toAccount(user);
+      } catch (error) {
+        if (isNotFound(error)) return undefined;
+        throw error;
+      }
+    },
+    companyIds: () => jobCompanyIds(),
+    async membership(companyId, uid) {
+      const snap = await jobCompanyCollection(companyId, 'members').doc(uid).get();
+      if (!snap.exists) return undefined;
+      return {
+        role: String(snap.get('role')),
+        status: String(snap.get('status')),
+        scrubbed:
+          snap.get('email') === DELETED_MEMBER_EMAIL &&
+          snap.get('displayName') === DELETED_MEMBER_NAME,
+      };
+    },
+    async invitesTo(companyId, email) {
+      const snap = await jobCompanyCollection(companyId, 'invites')
+        .where('email', '==', email)
+        .get();
+      return {
+        total: snap.size,
+        pending: snap.docs.filter((d) => d.get('status') === 'pending').length,
+      };
+    },
+    async siteEntries(email) {
+      const [waitlist, allowlist, contact] = await Promise.all([
+        db()
+          .doc(`siteWaitlist/${waitlistDocId(email)}`)
+          .get(),
+        db()
+          .doc(`betaAllowlist/${betaAllowlistDocId(email)}`)
+          .get(),
+        db().collection('siteContactMessages').where('email', '==', email).count().get(),
+      ]);
+      return {
+        waitlist: waitlist.exists ? 1 : 0,
+        contact: contact.data().count,
+        allowlist: allowlist.exists ? 1 : 0,
+      };
+    },
+
+    async removeMember(companyId, uid, at) {
+      const memberRef = jobCompanyCollection(companyId, 'members').doc(uid);
+      const mirrorRef = db().doc(`users/${uid}/memberships/${companyId}`);
+      const usageRef = jobCompanyCollection(companyId, 'meta').doc('usage');
+      return db().runTransaction(async (tx) => {
+        const [member, mirror, usage] = await tx.getAll(memberRef, mirrorRef, usageRef);
+        if (member?.exists !== true) {
+          if (mirror?.exists === true) tx.delete(mirrorRef);
+          return mirror?.exists === true ? 'scrubbed' : 'unchanged';
+        }
+        const active = member.get('status') === 'active';
+        const role = String(member.get('role'));
+        if (active && role === 'manager') {
+          const managers = await tx.get(
+            jobCompanyCollection(companyId, 'members')
+              .where('status', '==', 'active')
+              .where('role', '==', 'manager'),
+          );
+          if (managers.size <= 1) return 'last_manager';
+        }
+        const scrubbed =
+          member.get('email') === DELETED_MEMBER_EMAIL &&
+          member.get('displayName') === DELETED_MEMBER_NAME;
+        if (!active && scrubbed && mirror?.exists !== true) return 'unchanged';
+        const now = Timestamp.fromMillis(at.nowMs);
+        tx.update(memberRef, {
+          status: 'removed',
+          email: DELETED_MEMBER_EMAIL,
+          displayName: DELETED_MEMBER_NAME,
+          ...(active ? { removedAt: now, removedBy: 'operator' } : {}),
+        });
+        if (mirror?.exists === true) tx.delete(mirrorRef);
+        if (active) {
+          const count: unknown =
+            usage?.exists === true ? usage.get('activeMemberCount') : undefined;
+          if (typeof count === 'number') {
+            tx.update(usageRef, { activeMemberCount: Math.max(0, count - 1) });
+          }
+          writeJobAudit(tx, companyId, 'operator', {
+            action: 'member.removed',
+            summary: 'Removed a member (account deleted)',
+            targetType: 'member',
+            targetId: uid,
+            metadata: { role },
+            requestId: at.requestId,
+          });
+        }
+        return active ? 'removed' : 'scrubbed';
+      });
+    },
+    async scrubInvites(companyId, email, nowMs) {
+      const query = jobCompanyCollection(companyId, 'invites').where('email', '==', email);
+      const usageRef = jobCompanyCollection(companyId, 'meta').doc('usage');
+      return db().runTransaction(async (tx) => {
+        const [found, usage] = [await tx.get(query), await tx.get(usageRef)];
+        const now = Timestamp.fromMillis(nowMs);
+        let pending = 0;
+        for (const invite of found.docs) {
+          const isPending = invite.get('status') === 'pending';
+          if (isPending) pending += 1;
+          tx.update(invite.ref, {
+            email: DELETED_MEMBER_EMAIL,
+            ...(isPending ? { status: 'revoked', revokedBy: 'operator', revokedAt: now } : {}),
+          });
+        }
+        const count: unknown = usage.exists ? usage.get('pendingInviteCount') : undefined;
+        if (pending > 0 && typeof count === 'number') {
+          tx.update(usageRef, { pendingInviteCount: Math.max(0, count - pending) });
+        }
+        return found.size;
+      });
+    },
+    async deleteSiteEntries(email) {
+      const waitlistRef = db().doc(`siteWaitlist/${waitlistDocId(email)}`);
+      const allowlistRef = db().doc(`betaAllowlist/${betaAllowlistDocId(email)}`);
+      const messages = db().collection('siteContactMessages').where('email', '==', email);
+      return db().runTransaction(async (tx) => {
+        const [waitlist, allowlist] = await tx.getAll(waitlistRef, allowlistRef);
+        const contact = await tx.get(messages);
+        if (waitlist?.exists === true) tx.delete(waitlistRef);
+        if (allowlist?.exists === true) tx.delete(allowlistRef);
+        for (const doc of contact.docs) tx.delete(doc.ref);
+        return {
+          waitlist: waitlist?.exists === true ? 1 : 0,
+          contact: contact.size,
+          allowlist: allowlist?.exists === true ? 1 : 0,
+        };
+      });
+    },
+    async writeUserDeletedEntry(entry) {
+      const { nowMs, ...rest } = entry;
+      await db()
+        .collection('operatorAuditLog')
+        .doc()
+        .create(
+          userDeletedOperatorEntrySchema.parse({
+            action: 'operator.user_deleted',
+            ...rest,
+            createdAt: Timestamp.fromMillis(nowMs),
+          }),
+        );
+    },
+    async deleteAccount(uid) {
+      try {
+        await auth.deleteUser(uid);
+        return true;
+      } catch (error) {
+        if (isNotFound(error)) return false;
+        throw error;
+      }
+    },
+    async deleteProfile(uid) {
+      const ref = db().doc(`users/${uid}`);
+      let count = (await ref.get()).exists ? 1 : 0;
+      for (const col of await ref.listCollections())
+        count += (await col.count().get()).data().count;
+      await db().recursiveDelete(ref);
+      return count;
     },
   };
 }

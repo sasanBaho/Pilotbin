@@ -3145,11 +3145,14 @@ Application Default Credentials.
    pnpm --filter @pilotbin/functions build:operator
    node scripts/operator/dist/cloud-check-deletion.mjs --project pilotbin-dev
    ```
-2. Type `run` when asked. It creates two accounts `cloud-check-<run>-deletion-manager|shared@example.com`
-   and two companies named `Cloud check deletion <run> a|b` with new random IDs (checked unused),
-   deletes company A with delete-company's own `--apply`, runs `--verify`, then cleans up B and the
-   accounts. **Proof:** `cloud-check-deletion: 9 of 9 checks passed.` and `Cleaned up run <run>`.
-   A's tombstone and its `operator.company_deleted` entry stay (Q15; no personal data).
+2. Type `run` when asked. It creates three accounts
+   `cloud-check-<run>-deletion-manager|shared|employee@example.com` and two companies named
+   `Cloud check deletion <run> a|b` with new random IDs (checked unused); deletes company A with
+   delete-company's own `--apply` and `--verify`; checks B, its files and the accounts are
+   untouched; then deletes B's employee with delete-user's own `--apply` and `--verify` (slice 4);
+   then cleans up B and the accounts. **Proof:** `cloud-check-deletion: 14 of 14 checks passed.`
+   and `Cleaned up run <run>`. A's tombstone and the two operator entries stay (Q15; no personal
+   data).
 3. If it stops before cleaning up, the line `Run <run>: company A <id>, company B <id>` names what
    it made: delete them with the tool (`--reason test_data`), and the two accounts in the console.
 
@@ -3167,4 +3170,31 @@ Application Default Credentials.
    command again (it resumes from that phase, asks to confirm again, writes no second audit entry).
 4. `pnpm delete-company --project pilotbin-dev --company <id> --verify`. **Proof:** `Clean: nothing
    of this company is left.`
+
+## 67. Deletion tools, slice 4: `delete-user` (D-177)
+
+Not run yet. `pilotbin-dev` only (`pilotbin-prod` is refused before any network call; slice 6).
+Only on a request from the account's own email (Q6). The cloud check (§66) covers it on throwaway
+data first.
+
+1. **The dry run:**
+   ```bash
+   pnpm delete-user --project pilotbin-dev --email <the requester's email> --reason user_request
+   ```
+   **Proof:** the account (and its sign-in methods), the profile, each membership by company ID and
+   role, invites to the email, site entries and the allowlist, as counts. No email or name printed.
+2. **If it says "the last manager … with other active members":** stop. The company promotes
+   another manager first, from its own members page (Q7). **If it says "the only member":** the
+   company is deleted too, only with `--delete-sole-companies` (each company asks its own
+   confirmation; a customer's request also checks they manage it).
+3. **`--apply`:** the same command with `--apply` (and `--delete-sole-companies` if needed); type
+   `delete <first 8 characters of the uid>`. **Proof:** one line per company (`removed` /
+   `scrubbed` / `unchanged`), invites scrubbed, site entries deleted, `account: deleted`,
+   `Deleted. Run --verify now, and again after HH:MM UTC`.
+4. If it stops halfway: run the same command again (each step checks first).
+5. **Verify twice:**
+   `pnpm delete-user --project pilotbin-dev --uid <uid> --email <email> --verify`, now and again
+   an hour later (a sign-in token can stay valid for up to an hour and recreate an empty profile
+   until slice 5). **Proof:** `Clean: nothing of this account is left`. A waitlist or contact entry
+   without an account is `pnpm site-forms --delete <email>`.
 
