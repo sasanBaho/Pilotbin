@@ -161,6 +161,7 @@ export const probeIntegrityCheck = defineProbe({
       now: () => new Date(),
       sleep: () => Promise.resolve(),
       onMismatch: (companyId, itemId) => mismatches.push({ companyId, itemId }),
+      onMismatchesOverCap: () => undefined,
       onFailure: () => undefined,
       recheckDelayMs: 0,
     });

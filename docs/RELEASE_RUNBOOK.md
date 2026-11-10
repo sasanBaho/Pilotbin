@@ -738,3 +738,118 @@ Web app first (§3), then functions (§8.9). Profiles keep `termsVersion` and `t
 
 Web app first (§3), then functions (§8.9; the previous commit has 54, so the deploy offers to delete `exportData`: **Yes** for it only). Nothing stored to clean up.
 
+
+## 12. integrityCheck twice a day, and its two alerts (D-175)
+
+**Functions only: one function's schedule and its log lines. 55 functions before and after; no rules, index, config, IAM or web change.** `pilotbin-dev` first, then `pilotbin-prod`. Every command names its project. If a step prints anything else, stop.
+
+Folders: **[R]** `~/Documents/Pilotbin-release` on the release commit (deploys); **[P]** `~/Documents/Pilotbin` (anything else). The `gcloud` steps work from either.
+
+### 12.1 Deploy (dev, then prod)
+
+1. **[R] The commit:** `git switch main && git pull --ff-only && pnpm install --frozen-lockfile`, `git status --short`, `git rev-parse HEAD`. **Proof:** nothing uncommitted; the D-175 commit, with CI run on demand and green (top of this runbook). For production also §8.1a: the `diff` prints nothing (no function added or removed).
+2. **[R] Deploy every function:**
+   ```bash
+   pnpm exec firebase deploy --only functions --project pilotbin-dev
+   ```
+   Answer **No** to any prompt to delete functions. **Proof:** `✔  Deploy complete!`.
+3. **Still 55:**
+   ```bash
+   pnpm exec firebase functions:list --project pilotbin-dev | grep -c northamerica-northeast2
+   ```
+   **Proof:** `55`.
+4. **The schedule:**
+   ```bash
+   gcloud scheduler jobs describe firebase-schedule-integrityCheck-northamerica-northeast2 \
+     --location=northamerica-northeast2 --project=pilotbin-dev --format="yaml(schedule,timeZone,state)"
+   ```
+   **Proof:** `schedule: 15 3,15 * * *`, `state: ENABLED`, `timeZone: America/Toronto`.
+5. **Still three private, and `importchunk`'s invoker:** §4's loop, then §8.6's invokers loop, both with `--project pilotbin-dev`. **Proof:** exactly `PRIVATE: importchunk`, `PRIVATE: integritycheck`, `PRIVATE: sweeptrials`; `importchunk` lists `serviceAccount:585833052930-compute@developer.gserviceaccount.com` and never `allUsers` (prod: `517494891946-compute@…`).
+6. **The heartbeat.** Dev: force one run (it only reads), wait three minutes, then read it:
+   ```bash
+   gcloud scheduler jobs run firebase-schedule-integrityCheck-northamerica-northeast2 \
+     --location=northamerica-northeast2 --project=pilotbin-dev
+   gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="integritycheck" AND jsonPayload.message="integrityCheck completed"' \
+     --project=pilotbin-dev --freshness=15m --limit=1 \
+     --format='table(timestamp,severity,jsonPayload.companies,jsonPayload.itemsChecked,jsonPayload.mismatchesConfirmed,jsonPayload.mismatchesNotLogged,jsonPayload.failed)'
+   ```
+   **Proof:** one `INFO` line with `failed` 0. **Production: don't force a run;** after the next 03:15 or 15:15 (Toronto), run the `logging read` with `--project=pilotbin-prod --freshness=13h`. **Proof:** one `INFO` line, `failed` 0, timestamped a few minutes after 03:15 or 15:15 Toronto (07:15/19:15 UTC in summer, 08:15/20:15 in winter).
+
+**Rolling back:** the previous commit's functions (`pnpm exec firebase deploy --only functions --project <id>` from it): the schedule goes back to daily 03:15 UTC and the heartbeat to `integrityCheck`, so the missed-run metric stops counting and its alert fires within a day: disable it (`gcloud monitoring policies update <name> --no-enabled --project <id>`) until the change is back.
+
+### 12.2 Drift: the existing "prod error" alert covers it
+
+The drift lines are `logger.error` (severity ERROR) from a 2nd-gen function, whose resource is `cloud_run_revision` (service `integritycheck`), so a `severity>=ERROR` log-match policy on `cloud_function`/`cloud_run_revision` matches them. **Check that it does,** since that policy was made by hand:
+```bash
+gcloud monitoring policies list --project=pilotbin-prod --format="table(name,displayName,enabled)"
+gcloud monitoring policies describe <the "prod error" policy's name> --project=pilotbin-prod \
+  --format="yaml(enabled,conditions,alertStrategy,notificationChannels)"
+```
+**Proof:** `enabled: true`; one `conditionMatchedLog` whose `filter` has `severity>=ERROR` and lets `resource.type="cloud_run_revision"` through **without excluding `integritycheck`** (no `service_name!=` term, no `jsonPayload.job` exclusion); `notificationRateLimit` `3600s`. Note its `notificationChannels` entry: the missed-run policy uses the same one. If the filter excludes the service, or it's absent, create §12.2a's policy instead.
+
+**What you give up by not having a separate drift policy:** the "prod error" policy's one email an hour is shared with every other error, and its email doesn't explain drift. Both are acceptable for a report-only job: a drift line is also found by `jsonPayload.drift="quantity_vs_movements"` in Logs Explorer.
+
+**12.2a A dedicated drift policy (optional; on dev, the way to test drift):** CLOUD_DEV_RUNBOOK §33.3, with this filter (it now also matches the over-the-cap line):
+```
+resource.type="cloud_run_revision" AND resource.labels.service_name="integritycheck" AND jsonPayload.job="integrityCheck" AND severity=ERROR
+```
+
+### 12.3 A missed run: a heartbeat metric and an absence policy
+
+**N = 23.5 hours** (84,600 s), the longest absence Cloud Monitoring allows. With a run every 12 hours:
+- **A late run doesn't fire it:** the next healthy line is due 12 hours after the last; it fires only if none arrives within 23.5, so a run up to about 11 hours late is fine. A deploy doesn't fire it either: the metric is summed across revisions.
+- **A stop fires it within a day:** one missed run (or one run with `failed` > 0, or one that crashed or timed out) leaves 24 hours between healthy lines, so it fires about 23½ hours after the last healthy run, about 11½ hours after the missed one. A real stop is reported in under a day.
+
+1. **The metric** (once per project):
+   ```bash
+   gcloud logging metrics create integrity_check_healthy_runs --project=pilotbin-dev \
+     --description="integrityCheck heartbeat with every company checked (D-175)" \
+     --log-filter='resource.type="cloud_run_revision" AND resource.labels.service_name="integritycheck" AND jsonPayload.message="integrityCheck completed" AND severity=INFO AND jsonPayload.failed=0'
+   gcloud logging metrics describe integrity_check_healthy_runs --project=pilotbin-dev
+   ```
+   **Proof:** the `describe` shows that `filter` and `metricDescriptor.metricKind: DELTA`, `valueType: INT64`. It counts lines from now on only.
+2. **The policy file**, `integrity-missed-run-policy.json`, outside the repo (put in the "prod error" channel's name from §12.2; on dev, §33.3's channel):
+   ```json
+   {
+     "displayName": "integrityCheck missed run",
+     "combiner": "OR",
+     "conditions": [
+       {
+         "displayName": "No healthy integrityCheck run for 23.5 hours",
+         "conditionAbsent": {
+           "filter": "metric.type=\"logging.googleapis.com/user/integrity_check_healthy_runs\" AND resource.type=\"cloud_run_revision\"",
+           "aggregations": [
+             { "alignmentPeriod": "600s", "perSeriesAligner": "ALIGN_SUM", "crossSeriesReducer": "REDUCE_SUM" }
+           ],
+           "duration": "84600s",
+           "trigger": { "count": 1 }
+         }
+       }
+     ],
+     "alertStrategy": { "autoClose": "86400s" },
+     "notificationChannels": ["projects/<number>/notificationChannels/<id>"],
+     "documentation": {
+       "content": "integrityCheck has not logged a healthy run (`integrityCheck completed` with failed=0) for 23.5 hours; it runs at 03:15 and 15:15 Toronto time. Check the scheduler job (firebase-schedule-integrityCheck-northamerica-northeast2), then the function's logs: a WARNING `integrityCheck failed for one company` names the company and error code; no line at all means it didn't run or crashed. RELEASE_RUNBOOK section 12.",
+       "mimeType": "text/markdown"
+     }
+   }
+   ```
+   **The 1-hour rate limit you asked for:** `notificationRateLimit` exists only for log-match conditions (as on "prod error"); a metric-absence policy emails once when the incident opens and once when it closes, never repeatedly, so it needs none.
+3. **Create it, and check:**
+   ```bash
+   gcloud monitoring policies create --policy-from-file=integrity-missed-run-policy.json --project=pilotbin-dev
+   gcloud monitoring policies list --project=pilotbin-dev --format="table(displayName,enabled)"
+   ```
+   **Proof:** `integrityCheck missed run` with `enabled: True`.
+4. **Production:** steps 1–3 with `--project=pilotbin-prod` and the "prod error" channel. Create the metric right after the deploy (12.1), so it counts from the first new run.
+
+### 12.4 Testing the alerts on dev (never production)
+
+1. **The heartbeat metric:** after 12.3 step 1, force a run (12.1 step 6). **Proof:** Metrics Explorer → `logging/user/integrity_check_healthy_runs` on `cloud_run_revision` shows 1 at that time (a few minutes' delay).
+2. **The absence condition, quickly:** a copy of the policy file with `"displayName": "integrityCheck missed run (test)"` and `"duration": "600s"`; create it on dev; force a run; then wait. **Proof:** about 10 to 20 minutes after the forced run's heartbeat, one email "integrityCheck missed run (test)" and an open incident (Monitoring → Alerting). Force one more run: the incident closes (and says so by email). Then delete the test policy:
+   ```bash
+   gcloud monitoring policies list --project=pilotbin-dev --filter='displayName="integrityCheck missed run (test)"' --format="value(name)"
+   gcloud monitoring policies delete <that name> --project=pilotbin-dev
+   ```
+   It reads nothing and writes nothing: only the job's own runs.
+3. **Drift:** with §12.2a's policy on dev, run the items cloud check (CLOUD_DEV_RUNBOOK §13.5): its line 24 seeds a drift in its own throwaway company and forces a run. **Proof:** that line `PASS`, and one drift email within a few minutes; the log line has `drift: quantity_vs_movements` and IDs only. Its company is deleted at the end.

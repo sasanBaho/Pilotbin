@@ -5,19 +5,22 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   CHANGED_WINDOW_MS,
+  MISMATCH_LOG_CAP,
   quantityMatches,
   RECHECK_DELAY_MS,
   runIntegrityCheck,
+  runIntegrityJob,
   type CheckedItem,
+  type IntegrityResult,
   type IntegrityStore,
 } from './integrity-check';
-import { inRange, rangeForDay, ROTATION_RANGES } from './rotation';
+import { inRange, rangeForRun, ROTATION_RANGES } from './rotation';
 
 /** integrityCheck (D-092) against a fake store: what is checked, found, confirmed and logged. */
 const A = 'a'.repeat(32);
 const B = 'b'.repeat(32);
 const NOW = new Date(Date.UTC(2026, 9, 23, 3, 15));
-const today = rangeForDay(NOW.getTime()).range;
+const today = rangeForRun(NOW.getTime()).range;
 /** An ID in today's range, and one outside it. */
 const idIn = (tail: string) => `${today.from ?? '0'}${tail}`.padEnd(20, 'A').slice(0, 20);
 const otherRange = ROTATION_RANGES.find((r) => r !== today) ?? today;
@@ -49,16 +52,19 @@ function fakeStore(items: FakeItem[]) {
 
 function run(store: IntegrityStore, sleep = vi.fn(() => Promise.resolve())) {
   const mismatches: Array<[string, string]> = [];
+  const overCap: number[] = [];
   const failures: string[] = [];
   return {
     sleep,
     mismatches,
+    overCap,
     failures,
     result: runIntegrityCheck({
       store,
       now: () => NOW,
       sleep,
       onMismatch: (company, item) => mismatches.push([company, item]),
+      onMismatchesOverCap: (n) => overCap.push(n),
       onFailure: (company) => failures.push(company),
     }),
   };
@@ -154,6 +160,106 @@ describe('drift', () => {
     expect(await result).toMatchObject({ companies: 2, failed: 1, mismatchesConfirmed: 1 });
     expect(failures).toEqual([A]);
     expect(mismatches).toEqual([[B, idIn('b')]]);
+  });
+});
+
+describe('the cap on mismatch lines (D-175)', () => {
+  const drifted = (n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      item({ id: idIn(`d${String(i).padStart(3, '0')}`), quantity: 10, sum: 7 }),
+    );
+
+  it(`at most ${String(MISMATCH_LOG_CAP)} lines; the rest counted in one line, and in the result`, async () => {
+    const { store } = fakeStore(drifted(MISMATCH_LOG_CAP + 12));
+    const { result, mismatches, overCap } = run(store);
+    expect(await result).toMatchObject({
+      mismatchesConfirmed: MISMATCH_LOG_CAP + 12,
+      mismatchesNotLogged: 12,
+    });
+    expect(mismatches).toHaveLength(MISMATCH_LOG_CAP);
+    expect(overCap).toEqual([12]);
+  });
+
+  it('exactly the cap: every mismatch its own line, and no over-the-cap line', async () => {
+    const { store } = fakeStore(drifted(MISMATCH_LOG_CAP));
+    const { result, mismatches, overCap } = run(store);
+    expect(await result).toMatchObject({ mismatchesNotLogged: 0 });
+    expect(mismatches).toHaveLength(MISMATCH_LOG_CAP);
+    expect(overCap).toEqual([]);
+  });
+
+  it('the cap is 50', () => {
+    expect(MISMATCH_LOG_CAP).toBe(50);
+  });
+});
+
+describe('the heartbeat (D-175)', () => {
+  const job = (store: IntegrityStore) => {
+    const completed: IntegrityResult[] = [];
+    const promise = runIntegrityJob({
+      store,
+      now: () => NOW,
+      sleep: () => Promise.resolve(),
+      onMismatch: () => undefined,
+      onMismatchesOverCap: () => undefined,
+      onFailure: () => undefined,
+      onCompleted: (r) => completed.push(r),
+    });
+    return { promise, completed };
+  };
+
+  it('a clean run: exactly one heartbeat, with the counts', async () => {
+    const { store } = fakeStore([item({ id: idIn('fine') })]);
+    const { promise, completed } = job(store);
+    await promise;
+    expect(completed).toEqual([
+      {
+        companies: 1,
+        itemsChecked: 1,
+        mismatchesFound: 0,
+        mismatchesConfirmed: 0,
+        mismatchesNotLogged: 0,
+        rotation: rangeForRun(NOW.getTime()).index,
+        failed: 0,
+      },
+    ]);
+  });
+
+  it('a run with drift, or a company it couldn’t check, still completes: one heartbeat, saying so', async () => {
+    const { store } = fakeStore([
+      item({ id: idIn('a'), company: A }),
+      item({ id: idIn('b'), company: B, quantity: 3, sum: 1 }),
+    ]);
+    const broken: IntegrityStore = {
+      ...store,
+      changedItems: (company, since) =>
+        company === A ? Promise.reject(new Error('boom')) : store.changedItems(company, since),
+    };
+    const { promise, completed } = job(broken);
+    await promise;
+    expect(completed).toHaveLength(1);
+    expect(completed[0]).toMatchObject({ failed: 1, mismatchesConfirmed: 1 });
+  });
+
+  it('a run that throws logs no heartbeat', async () => {
+    const { store } = fakeStore([]);
+    const { promise, completed } = job({
+      ...store,
+      companies: () => Promise.reject(new Error('unavailable')),
+    });
+    await expect(promise).rejects.toThrow('unavailable');
+    expect(completed).toEqual([]);
+  });
+
+  it('the scheduled function reports through the job: the cap and the heartbeat are wired', () => {
+    const handler = readFileSync(
+      new URL('../handlers/integrity-check.ts', import.meta.url),
+      'utf8',
+    );
+    expect(handler).toMatch(/await runIntegrityJob\(/);
+    expect(handler).not.toMatch(/runIntegrityCheck\(/);
+    expect(handler).toMatch(/onCompleted: logIntegrityRun/);
+    expect(handler).toMatch(/onMismatchesOverCap: logIntegrityMismatchesOverCap/);
   });
 });
 

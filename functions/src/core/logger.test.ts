@@ -7,6 +7,7 @@ import * as logger from 'firebase-functions/logger';
 import {
   errorFields,
   logIntegrityMismatch,
+  logIntegrityMismatchesOverCap,
   logIntegrityRun,
   logUnexpected,
   MAX_ERROR_MESSAGE,
@@ -178,31 +179,48 @@ describe('scrubMessage', () => {
   });
 });
 
-describe('integrityCheck lines (D-092)', () => {
-  it('a mismatch: ERROR with the job, company ID and item ID, and nothing else', () => {
+describe('integrityCheck lines (D-092, D-175)', () => {
+  it('a mismatch: ERROR with the job, company ID, item ID and what drifted, and nothing else', () => {
     vi.mocked(logger.error).mockClear();
     logIntegrityMismatch(COMPANY, 'itemAAAAAAAAAAAAAAA1');
     expect(vi.mocked(logger.error).mock.calls).toEqual([
       [
         'integrityCheck mismatch',
-        { job: 'integrityCheck', companyId: COMPANY, itemId: 'itemAAAAAAAAAAAAAAA1' },
+        {
+          job: 'integrityCheck',
+          companyId: COMPANY,
+          itemId: 'itemAAAAAAAAAAAAAAA1',
+          drift: 'quantity_vs_movements',
+        },
       ],
     ]);
   });
 
-  it('the run: INFO with counts only, the line the missed-run alert waits for', () => {
+  it('past the cap: one ERROR line with the count, no IDs', () => {
+    vi.mocked(logger.error).mockClear();
+    logIntegrityMismatchesOverCap(12);
+    expect(vi.mocked(logger.error).mock.calls).toEqual([
+      [
+        'integrityCheck mismatches over the cap',
+        { job: 'integrityCheck', drift: 'quantity_vs_movements', notLogged: 12 },
+      ],
+    ]);
+  });
+
+  it('the heartbeat: INFO "integrityCheck completed" with counts only, what the missed-run metric counts', () => {
     vi.mocked(logger.info).mockClear();
     const counts = {
       companies: 3,
       itemsChecked: 120,
       mismatchesFound: 1,
       mismatchesConfirmed: 0,
+      mismatchesNotLogged: 0,
       rotation: 4,
       failed: 0,
     };
     logIntegrityRun(counts);
     expect(vi.mocked(logger.info).mock.calls).toEqual([
-      ['integrityCheck', { job: 'integrityCheck', ...counts }],
+      ['integrityCheck completed', { job: 'integrityCheck', ...counts }],
     ]);
   });
 });

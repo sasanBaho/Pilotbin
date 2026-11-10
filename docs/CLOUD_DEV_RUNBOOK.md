@@ -1754,7 +1754,7 @@ gcloud scheduler jobs describe firebase-schedule-integrityCheck-northamerica-nor
   --location=northamerica-northeast2 --project=pilotbin-dev \
   --format="yaml(schedule,timeZone,state,lastAttemptTime,status)"
 ```
-Expect `schedule: 15 3 * * *`, `timeZone: UTC` (or absent: UTC is the default), `state: ENABLED`, a `lastAttemptTime` at 03:15 UTC on the latest day, and a `status` that is empty or `{}` (a failed attempt shows a `code`).
+Expect `schedule: 15 3,15 * * *` and `timeZone: America/Toronto` since D-175 (before: `15 3 * * *`, UTC), `state: ENABLED`, a `lastAttemptTime` at 03:15 or 15:15 Toronto time, and a `status` that is empty or `{}` (a failed attempt shows a `code`).
 
 ### 33.2 The 03:15 run, in the logs
 
@@ -1819,6 +1819,8 @@ Expect `schedule: 15 3 * * *`, `timeZone: UTC` (or absent: UTC is the default), 
 4. **See it fire:** run the items check (§13.5). Its line 24 seeds a drift in its own company and forces a run: one email within a few minutes. (On `pilotbin-dev` it fires at every check run; you can disable it there afterwards with `gcloud monitoring policies update <policy name> --no-enabled --project=pilotbin-dev`.)
 
 ### 33.4 The missed-run alert: decided, deferred to Phase 10 (owner, 2026-10-27)
+
+**Built as D-175 (2026-11-09):** twice a day (03:15 and 15:15 **Toronto** time, not UTC as option 1 said), the heartbeat `integrityCheck completed`, and the alerts' steps in RELEASE_RUNBOOK §12, which replace the weekly hand-check below once set up.
 
 §10 specifies an alert when no healthy run line (INFO with `failed=0`) has been written for **36 hours**, as a metric-absence condition. **Cloud Monitoring caps a metric-absence window at 23.5 hours**, so it can't be built as written, and a 23.5-hour window on a daily job would fire between two normal runs. The options:
 1. **Run the job twice a day** (03:15 and 15:15 UTC) and alert on 23.5 hours without a healthy run: the documented mechanism, but a functions change (the schedule) and twice the job's reads.

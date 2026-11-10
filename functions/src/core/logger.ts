@@ -153,22 +153,46 @@ export function logJobFailure(job: string, companyId: string | null, error: unkn
   });
 }
 
-/** integrityCheck's one line per run (D-092): counts only. The missed-run alert looks for it. */
+/** The heartbeat's message (D-175): fixed, so a log-based metric can count it. */
+export const INTEGRITY_COMPLETED = 'integrityCheck completed';
+/** What a mismatch line says drifted: the item's quantity against the sum of its movements. */
+export const INTEGRITY_DRIFT_KIND = 'quantity_vs_movements';
+
+/**
+ * integrityCheck's heartbeat (D-092, D-175): exactly one INFO line per completed run, counts only.
+ * The missed-run alert counts the ones with `failed` = 0.
+ */
 export function logIntegrityRun(fields: {
   companies: number;
   itemsChecked: number;
   mismatchesFound: number;
   mismatchesConfirmed: number;
+  mismatchesNotLogged: number;
   rotation: number;
   failed: number;
 }): void {
-  logger.info('integrityCheck', { job: 'integrityCheck', ...fields });
+  logger.info(INTEGRITY_COMPLETED, { job: 'integrityCheck', ...fields });
 }
 
 /**
- * A quantity that still doesn't match its movements after the second look (D-092): the company
- * and item IDs only, never a name, a quantity or a note. The log-based alert fires on it.
+ * A quantity that still doesn't match its movements after the second look (D-092): ERROR, the
+ * company and item IDs and what drifted, never a name, a quantity or a note. The log-based alert
+ * fires on it. At most MISMATCH_LOG_CAP a run (D-175).
  */
 export function logIntegrityMismatch(companyId: string, itemId: string): void {
-  logger.error('integrityCheck mismatch', { job: 'integrityCheck', companyId, itemId });
+  logger.error('integrityCheck mismatch', {
+    job: 'integrityCheck',
+    companyId,
+    itemId,
+    drift: INTEGRITY_DRIFT_KIND,
+  });
+}
+
+/** The confirmed mismatches a run found past the cap (D-175): one ERROR line, a count only. */
+export function logIntegrityMismatchesOverCap(notLogged: number): void {
+  logger.error('integrityCheck mismatches over the cap', {
+    job: 'integrityCheck',
+    drift: INTEGRITY_DRIFT_KIND,
+    notLogged,
+  });
 }

@@ -39,7 +39,7 @@ describe('operation manifest (D-032)', () => {
     expect(endpoint.timeoutSeconds).toBe(540);
   });
 
-  it('integrityCheck runs daily at 03:15 UTC, no retries, one instance handling one run (D-092)', () => {
+  it('integrityCheck runs at 03:15 and 15:15 Toronto time, no retries, one instance handling one run (D-175)', () => {
     const endpoint = (
       callables.integrityCheck as unknown as {
         __endpoint: {
@@ -50,8 +50,8 @@ describe('operation manifest (D-032)', () => {
         };
       }
     ).__endpoint;
-    expect(endpoint.scheduleTrigger?.schedule).toBe('15 3 * * *');
-    expect(endpoint.scheduleTrigger?.timeZone).toBe('UTC');
+    expect(endpoint.scheduleTrigger?.schedule).toBe('15 3,15 * * *');
+    expect(endpoint.scheduleTrigger?.timeZone).toBe('America/Toronto');
     expect(endpoint.scheduleTrigger?.retryConfig).toMatchObject({ retryCount: 0 });
     expect(endpoint.maxInstances).toBe(1);
     expect(endpoint.concurrency).toBe(1);

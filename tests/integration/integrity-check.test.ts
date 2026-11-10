@@ -3,7 +3,7 @@ import { collection, doc, getDocs, setDoc, Timestamp } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  rangeForDay,
+  rangeForRun,
   ROTATION_RANGES,
 } from '../../functions/src/features/integrity/service/rotation';
 import { PROBE_MARKER } from '../../functions/src/testing/probe-manifest';
@@ -52,7 +52,7 @@ beforeEach(async () => {
 });
 
 const A = `companies/${COMPANY_A}`;
-const today = rangeForDay(Date.now()).range;
+const today = rangeForRun(Date.now()).range;
 const elsewhere = ROTATION_RANGES.find((r) => r !== today) ?? today;
 /** A 20-character ID whose first character puts it in `range`. */
 const idIn = (range: typeof today, tail: string) =>
