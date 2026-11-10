@@ -128,6 +128,9 @@ describe('every movement writer passes usage', () => {
       ['features/items/service/stock.ts', true],
       // Deliveries (D-125).
       ['features/restock/service/orders.ts', true],
+      // The deletion cloud check (D-177) seeds its throwaway company's movements through the
+      // repo, so the D-008 guard (movement-writes.test.ts) still finds no other writer.
+      ['operator/cloud-check-deletion.ts', true],
     ]);
   });
 });

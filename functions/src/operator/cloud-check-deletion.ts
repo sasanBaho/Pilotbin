@@ -6,11 +6,13 @@ import { createInterface } from 'node:readline/promises';
 import { companyStoragePrefixes, DELETED_MEMBER_EMAIL, type CompanyId } from '@pilotbin/shared';
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { type DocumentReference } from 'firebase-admin/firestore';
+import { Timestamp, type DocumentReference } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
 import { db } from '../core/admin';
+import { withCompanyContext } from '../core/company-context';
 import { jobCompanyDoc } from '../core/repo';
+import { createMovement } from '../features/items/repo/movement-repo';
 import { say } from './cloud-check-common';
 import { connectAdmin } from './connect';
 import { resolveBucket, runDeleteCompany, type WebApps } from './delete-company';
@@ -144,6 +146,7 @@ async function main(): Promise<number> {
       updatedAt: now,
     });
 
+    const firstItem = new Map<CompanyId, string>();
     const seedCompany = async (cid: CompanyId, label: string, creator: string) => {
       created.companies.push(cid);
       const ref = jobCompanyDoc(cid);
@@ -168,23 +171,52 @@ async function main(): Promise<number> {
       await ref.collection('billing').doc('subscription').set({ status: 'trialing' });
       await ref.collection('meta').doc('usage').set({ itemCount: 3 });
       await ref.collection('invites').doc('inv1').set({ status: 'pending' });
-      for (let i = 0; i < 3; i += 1) {
+      // Items with real auto IDs, and their movements through the one writer of movements
+      // (movement-repo's createMovement, D-008), in a context verified from the seeded manager's
+      // member document, like any stock change.
+      const itemIds = [0, 1, 2].map(() => ref.collection('items').doc().id);
+      for (const [i, itemId] of itemIds.entries()) {
         await ref
           .collection('items')
-          .doc(`i${String(i)}`)
+          .doc(itemId)
           .set({ name: `Item ${String(i)}` });
-        await ref
-          .collection('stockMovements')
-          .doc(`m${String(i)}`)
-          .set({ delta: -1 });
       }
+      const context = await withCompanyContext(
+        { uid: creator, email: null, emailVerified: true, name: null, authTime: null },
+        cid,
+        'adjust_stock',
+      );
+      const at = Timestamp.now();
+      await db().runTransaction((tx) => {
+        for (const [i, itemId] of itemIds.entries()) {
+          createMovement(tx, context, `check_${run}_${String(i)}`, {
+            itemId,
+            itemName: `Item ${String(i)}`,
+            unit: 'each',
+            previousQuantity: 5,
+            newQuantity: 4,
+            delta: -1,
+            source: { type: 'manual' },
+            mode: 'delta',
+            performedBy: creator,
+            performedByName: 'Check',
+            requestId: randomUUID(),
+            usage: { at, used: 1, received: 0, countedLower: 0, countedHigher: 0 },
+            createdAt: at,
+          });
+        }
+        return Promise.resolve();
+      });
+      firstItem.set(cid, itemIds[0] ?? '');
       await ref.collection('purchaseRequests').doc('r1').set({ status: 'pending' });
       await ref.collection('purchaseRequests').doc('r1').collection('history').doc('0001').set({});
       await ref.collection('importJobs').doc('j1').set({ status: 'completed' });
       await ref.collection('importJobs').doc('j1').collection('rows').doc('sheet_0001').set({});
       await ref.collection('auditLog').doc('a1').set({ action: 'company.created' });
       const [files, staging, imports] = companyStoragePrefixes(cid);
-      await bucket.file(`${files}items/i0/photos/p1/photo.jpg`).save(Buffer.from('jpeg'));
+      await bucket
+        .file(`${files}items/${firstItem.get(cid) ?? ''}/photos/p1/photo.jpg`)
+        .save(Buffer.from('jpeg'));
       await bucket.file(`${staging}p2/photo.jpg`).save(Buffer.from('jpeg'));
       await bucket.file(`${imports}j1/source`).save(Buffer.from('csv'));
     };

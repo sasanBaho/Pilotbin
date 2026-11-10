@@ -2859,6 +2859,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-10 — D-177 fix (CI red since slice 3):** `cloud-check-deletion` seeds its movements through `createMovement` instead of writing `stockMovements` directly; D-008's guard unchanged (the note's §11.3, item 29).
 - **2026-11-10 — D-177 slice 5 built:** `ensureProfile` won't recreate the profile of a deleted account (one Auth lookup, only when creating); CLOUD_DEV_RUNBOOK §68 (the Auth viewer grant first).
 - **2026-11-10 — D-177 slice 4 built; DATABASE_SCHEMA §3.4 amended:** `delete-user` (dry run, `--apply`, `--verify`; `pilotbin-dev` only), the deleted-member placeholders, `cloud-check-deletion`'s user half, CLOUD_DEV_RUNBOOK §67.
 - **2026-11-10 — D-177 slice 3 built; SECURITY S-4 and T-4 amended:** `delete-company --apply` (fence, purge, Storage, resume; `pilotbin-dev` only), `cloud-check-deletion` (not run), CLOUD_DEV_RUNBOOK §66.

@@ -634,4 +634,10 @@ on.
 28. **The runtime service account needs Auth read access.** The functions run as the default
     compute account; without `firebaseauth.users.get` the check would fail every first sign-in.
     The release grants `roles/firebaseauth.viewer` first (CLOUD_DEV_RUNBOOK §68).
+29. **The cloud check's seed broke D-008's guard** (found by CI, 2026-11-10): it wrote
+    `stockMovements` directly. It now writes schema-valid movements through `createMovement`, in a
+    context verified from its seeded manager's member document (`withCompanyContext`), and its
+    items have real auto IDs. The guard is unchanged; the list of `createMovement` callers gains
+    the cloud check (it passes usage, like every caller). The lesson: run the full unit suite
+    (`pnpm -w test`), not only the touched folders, since source-scan guards live elsewhere.
 
