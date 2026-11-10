@@ -8,8 +8,14 @@ export const MAX_EXTENSION_DAYS = 90;
 
 export type RestorableStatus = Exclude<SubscriptionStatus, 'suspended'>;
 
-/** The operator actions that change a subscription (not the D-070 settings migration). */
-export type SubscriptionAction = Exclude<OperatorAction, 'operator.settings_migrated'>;
+/**
+ * The operator actions that change a subscription: not the D-070 settings migration, and not the
+ * D-177 deletions (named, so a new operator action never becomes a subscription change by default).
+ */
+export type SubscriptionAction = Extract<
+  OperatorAction,
+  'operator.trial_extended' | 'operator.suspended' | 'operator.unsuspended'
+>;
 
 export interface SubscriptionState {
   status: SubscriptionStatus;

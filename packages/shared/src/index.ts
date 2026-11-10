@@ -33,6 +33,8 @@ export * from './quantity/precision';
 export * from './schemas/ids';
 export * from './schemas/inventory';
 export * from './schemas/jobs';
+export * from './schemas/deletion';
+export * from './deletion/table';
 export * from './schemas/members';
 export * from './schemas/ping';
 export * from './schemas/profile';

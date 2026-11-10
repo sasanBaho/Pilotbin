@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { boundedMetadataSchema, requestIdSchema, timestampSchema } from './common';
 import { boundedTextSchema } from './company-profile';
 import { confirmAudienceSchema } from './confirm-requests';
+import { companyPurgeCountsSchema, deletionReasonCodeSchema } from './deletion';
 import { SUBSCRIPTION_STATUSES } from './documents';
 import { companyIdSchema } from './ids';
 
@@ -110,6 +111,10 @@ export const OPERATOR_ACTIONS = [
   'operator.suspended',
   'operator.unsuspended',
   'operator.settings_migrated',
+  /** D-177: a company deleted with the operator tool; no personal data in the entry. */
+  'operator.company_deleted',
+  /** D-177: a user deleted with the operator tool; no uid and no email in the entry. */
+  'operator.user_deleted',
 ] as const;
 export type OperatorAction = (typeof OPERATOR_ACTIONS)[number];
 
@@ -157,9 +162,48 @@ export const migrationOperatorEntrySchema = z.strictObject({
     ),
 });
 
+/**
+ * A company deleted with the operator tool (D-177, design §5.6). The company's own audit log goes
+ * with the company, so this entry and `deletedCompanies/{cid}` are the record. A reason code, not
+ * a free-text reason (Q11); no name, member or uid; no `companyAuditId` (nothing to mirror into).
+ */
+export const companyDeletedOperatorEntrySchema = z.strictObject({
+  action: z.literal('operator.company_deleted'),
+  companyId: companyIdSchema,
+  operatorEmail: z.email().max(254),
+  reasonCode: deletionReasonCodeSchema,
+  requestId: requestIdSchema,
+  /** What the dry run counted, per purge phase. */
+  counts: companyPurgeCountsSchema,
+  createdAt: timestampSchema,
+});
+
+/**
+ * A user deleted with the operator tool (D-177, design §5.6): **no uid and no email**, so the
+ * entry can't be linked back to the person. The companies are named by ID only.
+ */
+export const userDeletedOperatorEntrySchema = z.strictObject({
+  action: z.literal('operator.user_deleted'),
+  operatorEmail: z.email().max(254),
+  reasonCode: deletionReasonCodeSchema,
+  requestId: requestIdSchema,
+  /** The companies the person was removed from. */
+  companies: z.array(companyIdSchema).max(100),
+  /** Companies deleted with them because they were the only member (--delete-sole-companies). */
+  soleCompaniesDeleted: z.array(companyIdSchema).max(100),
+  counts: z.strictObject({
+    memberships: z.int().nonnegative(),
+    siteEntries: z.int().nonnegative(),
+    allowlist: z.int().nonnegative(),
+  }),
+  createdAt: timestampSchema,
+});
+
 /** operatorAuditLog/{auditId} — DATABASE_SCHEMA §3.26. Server-only, immutable. */
 export const operatorAuditEntryDocSchema = z.discriminatedUnion('action', [
   subscriptionOperatorEntrySchema,
   migrationOperatorEntrySchema,
+  companyDeletedOperatorEntrySchema,
+  userDeletedOperatorEntrySchema,
 ]);
 export type OperatorAuditEntryDoc = z.infer<typeof operatorAuditEntryDocSchema>;

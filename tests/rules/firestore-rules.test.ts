@@ -325,6 +325,8 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
   'siteContactMessages/{messageId}': [{ messageId: 'msg1' }],
   // The closed beta's allowlist (D-169): server-only, for every actor.
   'betaAllowlist/{entryId}': [{ entryId: 'ef'.repeat(32) }],
+  // A deleted company's tombstone (D-177): server-only, for every actor.
+  'deletedCompanies/{companyId}': [{ companyId: COMPANY_A }],
   // Rules v3 (D-072): members of the company read these; nobody reads guards.
   'companies/{cid}/categories/{categoryId}': [
     { cid: COMPANY_A, categoryId: 'entry1' },

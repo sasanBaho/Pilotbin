@@ -255,5 +255,11 @@ service cloud.firestore {
     match /operatorAuditLog/{auditId} {
       allow read, write: if false;
     }
+
+    // deletedCompanies/{companyId}: a deleted company's tombstone (D-177), no name, member or uid.
+    // Only the operator deletion tool writes it; no client reads or writes.
+    match /deletedCompanies/{companyId} {
+      allow read, write: if false;
+    }
   }
 }

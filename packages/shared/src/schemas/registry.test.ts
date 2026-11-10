@@ -82,6 +82,8 @@ describe('collection registry', () => {
       'siteWaitlist/{entryId}': 'none',
       'siteContactMessages/{messageId}': 'none',
       'betaAllowlist/{entryId}': 'none',
+      // D-177: the deleted company's tombstone, server-only.
+      'deletedCompanies/{companyId}': 'none',
     });
   });
 

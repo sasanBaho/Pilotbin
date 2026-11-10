@@ -410,4 +410,16 @@ export const validDocs = {
     addedAt: ts(),
     addedBy: 'owner@example.com',
   },
+  // D-177: a purge that finished.
+  'deletedCompanies/{companyId}': {
+    status: 'done',
+    requestedBy: 'operator',
+    reasonCode: 'owner_request',
+    requestId: REQUEST_ID,
+    deletedAt: ts(),
+    phase: 'storage',
+    counts: { mirrors: 2, members: 2, items: 40, storage: 3 },
+    lastProgressAt: ts(),
+    finishedAt: ts(),
+  },
 } as const;

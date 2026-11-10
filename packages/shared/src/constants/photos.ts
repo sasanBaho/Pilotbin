@@ -1,3 +1,5 @@
+import { COMPANY_ID_PATTERN } from '../schemas/ids';
+
 /**
  * Item photos (D-094). The browser re-encodes every photo to JPEG: the photo at most 1600 px on
  * its long side and a 320 px thumbnail, each at most 2 MB. The server checks the files and
@@ -40,10 +42,15 @@ export function itemPhotosFolder(companyId: string, itemId: string): string {
 
 /**
  * Everything a company has in Storage: its files, its staging uploads and its import files
- * (D-143). Phase 8 company deletion deletes all three (D-094); the cloud checks clean up with them.
+ * (D-143). Company deletion deletes all three (D-094, D-177); the cloud checks clean up with them.
+ * Each prefix ends with a slash, and anything but a company ID is refused (D-177): an empty or
+ * partial ID would make a prefix that matches other companies' files.
  */
 export function companyStoragePrefixes(
   companyId: string,
 ): [files: string, staging: string, imports: string] {
+  if (!COMPANY_ID_PATTERN.test(companyId)) {
+    throw new Error('companyStoragePrefixes: not a company ID');
+  }
   return [`companies/${companyId}/`, `staging/${companyId}/`, `importFiles/${companyId}/`];
 }
