@@ -119,20 +119,24 @@ function menu() {
   });
 }
 
+/** Each view's Monthly / Yearly toggle (Home and Pricing) changes that view's prices only. */
 function billing() {
-  const toggles = document.querySelectorAll<HTMLButtonElement>('.billing button');
-  for (const button of toggles) {
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.billing button')) {
     button.addEventListener('click', () => {
       const yearly = button.dataset['billing'] === 'yearly';
-      button.closest('.billing')?.classList.toggle('is-yearly', yearly);
-      for (const t of toggles) t.setAttribute('aria-pressed', t === button ? 'true' : 'false');
-      for (const el of document.querySelectorAll<HTMLElement>('[data-monthly]')) {
+      const group = button.closest('.billing');
+      const scope = button.closest('.view') ?? document;
+      group?.classList.toggle('is-yearly', yearly);
+      for (const t of group?.querySelectorAll('button') ?? []) {
+        t.setAttribute('aria-pressed', t === button ? 'true' : 'false');
+      }
+      for (const el of scope.querySelectorAll<HTMLElement>('[data-monthly]')) {
         el.textContent = (yearly ? el.dataset['yearly'] : el.dataset['monthly']) ?? '';
       }
-      for (const el of document.querySelectorAll<HTMLElement>('[data-per]')) {
+      for (const el of scope.querySelectorAll<HTMLElement>('[data-per]')) {
         el.textContent = '/month';
       }
-      for (const el of document.querySelectorAll<HTMLElement>('[data-billed]')) {
+      for (const el of scope.querySelectorAll<HTMLElement>('[data-billed]')) {
         el.textContent = yearly ? (el.dataset['billed'] ?? '') : 'Billed monthly';
         el.classList.toggle('yearly', yearly);
       }

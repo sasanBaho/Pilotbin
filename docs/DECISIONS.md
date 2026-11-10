@@ -2789,6 +2789,14 @@ The marketing site promised "Excel export before launch". The owner chose, from 
 - **Cost:** reads double (about 370 a day per company of 500 items, 20 changed a day); about 37k a day at 100 companies, 370k a day at 1,000. **Scale risk, not addressed:** the run is sequential; at about 1,000 companies of that size it would pass 540 s, log no heartbeat, and the missed-run alert would say so.
 - **Tests:** the schedule pin; the rotation per run (seven runs, seven ranges; both Toronto runs differ, summer and winter); the cap (50 lines and one count line; exactly 50, no count line); the heartbeat (once on a clean run, once on a run with drift and a failed company, none when the run throws); the handler wired to both; the log lines' exact shapes. Mutation checks in the session report.
 
+### D-176 — Home page: minimal, graphic first, the words behind Read more (owner, 2026-11-10)
+**Marketing site home view only (`apps/site`); copy and design, no other page, form, consent text, meta, schema or sitemap change.**
+- **Order:** hero (unchanged; on phones, ≤ 720 px, the sample dashboard drops "Needs your attention" and "Material costs used"); Catch it low (Low → Ordered → Received cards); Know what your materials really cost (sample bar chart, Monthly / Yearly, "On the roadmap"); Any business that runs on supplies (the ten types of Who it's for as tiles, with "Is Pilotbin right for you?" opening its two fit panels); Everything a manager needs (six icon tiles); Plans (Monthly / Yearly, **Yearly by default**); Common questions; the waitlist band.
+- **Removed from home:** "Point-of-sale systems track what you sell…" (with its three tiles) and "From the shelf to the reorder, in four steps."
+- **Words kept word for word,** behind a native `details` "Read more" (no script; "Show less" when open). Sections 4 and 5 carry the Features page's paragraph and list; plan cards show price, items, members and history, the rest (who it's for, the pricing note, the trial limits) behind Read more. The cost chart's toggle is two radios (CSS only).
+- **Script:** each view's billing toggle now changes only that view's prices (Home and Pricing both have one).
+- **Checks:** the site build, format, lint and the site typecheck; by the owner's decision no test suite, emulator suite, E2E or CI run on demand for this change.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2838,6 +2846,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-10 — D-176 added:** the marketing site's home page, rebuilt: minimal and graphic first, the words behind Read more, two sections removed, plans yearly by default.
 - **2026-11-10 — D-172 and D-123 amended:** the `emulators-e2e` job's timeout goes from 50 to 75 minutes; run #151 hit the 50-minute limit at E2E journey 19 of 29.
 - **2026-11-09 — D-175 added; D-092's schedule and rotation amended:** integrityCheck runs at 03:15 and 15:15 Toronto time, rotating per run; a fixed heartbeat line (`integrityCheck completed`) for a missed-run alert; drift lines capped at 50 a run; the alerts' setup in RELEASE_RUNBOOK §12.
 - **2026-11-09 — D-173 added; ARCHITECTURE §6.6, DATABASE_SCHEMA §3.18 and SECURITY §6.4 amended:** Excel export of items and stock history, managers only, built on request and returned in `exportData`'s answer (nothing stored); 55 functions.

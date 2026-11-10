@@ -353,81 +353,396 @@
             </div>
           </section>
 
+          <section class="section">
+            <div class="wrap show">
+              <div class="head show-head">
+                <span class="tag">Low stock &amp; reorders</span>
+                <h2>Catch it low. Order it once.</h2>
+              </div>
+              <div
+                class="flow"
+                role="img"
+                aria-label="Example: gloss white vinyl, 54 inch, goes from Low at 38 ft, to Ordered with an arrival on Nov 14, to Received at 188 ft"
+              >
+                <p class="flow-item">Gloss white vinyl, 54″</p>
+                <div class="flow-row">
+                  <div class="flow-card">
+                    <span class="pill low">Low</span>
+                    <b class="mono">38<small>ft</small></b>
+                    <span class="meter m-low"><i class="w-19"></i></span>
+                    <small>Low-stock level: 50 ft</small>
+                  </div>
+                  <span class="flow-arrow" aria-hidden="true">→</span>
+                  <div class="flow-card">
+                    <span class="pill ord">Ordered</span>
+                    <b class="mono">38<small>ft</small></b>
+                    <span class="meter m-ord"><i class="w-19"></i></span>
+                    <small>Arrival estimate: Nov 14</small>
+                  </div>
+                  <span class="flow-arrow" aria-hidden="true">→</span>
+                  <div class="flow-card">
+                    <span class="pill ok">Received</span>
+                    <b class="mono">188<small>ft</small></b>
+                    <span class="meter m-ok"><i class="w-94"></i></span>
+                    <small>Quantity updated to 188 ft</small>
+                  </div>
+                </div>
+              </div>
+              <details class="more show-more">
+                <summary>
+                  <span class="more-show">Read more</span><span class="more-hide">Show less</span
+                  ><svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </summary>
+                <div class="more-body">
+                  <p class="lede">
+                    Set a low-stock level per item. When it's reached, it goes on the to-do list.
+                    Once a manager orders it, everyone sees the arrival date.
+                  </p>
+                  <ul class="checks">
+                    <li>
+                      Low-stock items show on your to-do list.
+                      <strong
+                        >Email alerts are on the roadmap; SMS alerts are planned for
+                        Premium.</strong
+                      >
+                    </li>
+                    <li>Anyone can report low stock, and follow up if it isn't ordered</li>
+                    <li>Ordered status with an arrival date, visible to the whole team</li>
+                    <li>Save the supplier's order link on each item</li>
+                    <li>Receive deliveries and update the count in one step</li>
+                  </ul>
+                </div>
+              </details>
+            </div>
+          </section>
+
           <section class="section band">
+            <div class="wrap show">
+              <div class="head show-head">
+                <span class="tag">Reports</span>
+                <h2>Know what your materials really cost.</h2>
+              </div>
+              <div class="cost">
+                <input class="sr" type="radio" name="cost-period" id="cost-m" checked />
+                <input class="sr" type="radio" name="cost-period" id="cost-y" />
+                <div class="cost-top">
+                  <div class="seg">
+                    <label for="cost-m">Monthly</label><label for="cost-y">Yearly</label>
+                  </div>
+                  <span class="roadmap">On the roadmap</span>
+                </div>
+                <svg
+                  class="cost-chart cost-m"
+                  viewBox="0 0 360 164"
+                  role="img"
+                  aria-label="Sample data: material costs used per month, May to October, rising to $2,418 in October"
+                >
+                  <line class="base" x1="44" x2="352" y1="140" y2="140" />
+                  <text class="ax" x="38" y="143.5" text-anchor="end">$0</text>
+                  <line class="grid" x1="44" x2="352" y1="92" y2="92" />
+                  <text class="ax" x="38" y="95.5" text-anchor="end">$1k</text>
+                  <line class="grid" x1="44" x2="352" y1="44" y2="44" />
+                  <text class="ax" x="38" y="47.5" text-anchor="end">$2k</text>
+                  <rect class="bar" x="54.7" y="67" width="30" height="73" rx="3" />
+                  <text class="ax" x="69.7" y="157" text-anchor="middle">May</text>
+                  <rect class="bar" x="106" y="54.1" width="30" height="85.9" rx="3" />
+                  <text class="ax" x="121" y="157" text-anchor="middle">Jun</text>
+                  <rect class="bar" x="157.3" y="72.3" width="30" height="67.7" rx="3" />
+                  <text class="ax" x="172.3" y="157" text-anchor="middle">Jul</text>
+                  <rect class="bar" x="208.7" y="41.6" width="30" height="98.4" rx="3" />
+                  <text class="ax" x="223.7" y="157" text-anchor="middle">Aug</text>
+                  <rect class="bar" x="260" y="47.2" width="30" height="92.8" rx="3" />
+                  <text class="ax" x="275" y="157" text-anchor="middle">Sep</text>
+                  <rect class="bar now" x="311.3" y="23.9" width="30" height="116.1" rx="3" />
+                  <text class="ax" x="326.3" y="157" text-anchor="middle">Oct</text>
+                  <text class="val" x="326.3" y="17" text-anchor="middle">$2,418</text>
+                </svg>
+                <svg
+                  class="cost-chart cost-y"
+                  viewBox="0 0 360 164"
+                  role="img"
+                  aria-label="Sample data: material costs used per year, 2022 to 2025, rising to $23,400 in 2025"
+                >
+                  <line class="base" x1="44" x2="352" y1="140" y2="140" />
+                  <text class="ax" x="38" y="143.5" text-anchor="end">$0</text>
+                  <line class="grid" x1="44" x2="352" y1="92" y2="92" />
+                  <text class="ax" x="38" y="95.5" text-anchor="end">$10k</text>
+                  <line class="grid" x1="44" x2="352" y1="44" y2="44" />
+                  <text class="ax" x="38" y="47.5" text-anchor="end">$20k</text>
+                  <rect class="bar" x="62.5" y="71.8" width="40" height="68.2" rx="3" />
+                  <text class="ax" x="82.5" y="157" text-anchor="middle">2022</text>
+                  <rect class="bar" x="139.5" y="58.9" width="40" height="81.1" rx="3" />
+                  <text class="ax" x="159.5" y="157" text-anchor="middle">2023</text>
+                  <rect class="bar" x="216.5" y="45" width="40" height="95" rx="3" />
+                  <text class="ax" x="236.5" y="157" text-anchor="middle">2024</text>
+                  <rect class="bar now" x="293.5" y="27.7" width="40" height="112.3" rx="3" />
+                  <text class="ax" x="313.5" y="157" text-anchor="middle">2025</text>
+                  <text class="val" x="313.5" y="20.8" text-anchor="middle">$23,400</text>
+                </svg>
+                <p class="cost-cap">Sample data</p>
+              </div>
+              <details class="more show-more">
+                <summary>
+                  <span class="more-show">Read more</span><span class="more-hide">Show less</span
+                  ><svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </summary>
+                <div class="more-body">
+                  <p class="lede">
+                    Add an optional unit cost to any item, and see each item's usage. Monthly cost
+                    totals are on the roadmap.
+                  </p>
+                  <ul class="checks">
+                    <li>Usage per item for this month, last month, this year or any past year</li>
+                    <li>Pin key materials to the dashboard (on the roadmap)</li>
+                    <li>Choose your currency</li>
+                    <li>Excel export (arrives before launch)</li>
+                  </ul>
+                </div>
+              </details>
+            </div>
+          </section>
+
+          <section class="section">
             <div class="wrap">
               <div class="head">
-                <span class="tag">The problem</span>
-                <h2>Point-of-sale systems track what you sell. Nothing tracks what you use.</h2>
+                <span class="tag">Who it's for</span>
+                <h2>Any business that runs on supplies.</h2>
                 <p class="lede">
-                  In most businesses, supplies leave a box, a few feet or a few sheets at a time.
-                  Stock lives in someone's head or an old spreadsheet, until the day you need the
-                  one thing that ran out.
+                  Whether your stock is counted in boxes, rolls, sheets, litres or kilograms,
+                  Pilotbin speaks your language.
                 </p>
               </div>
-              <div class="grid">
-                <div class="plain">
-                  <h3>Surprise stockouts</h3>
-                  <p>You find out something is gone just when you need it.</p>
+              <ul class="tiles">
+                <li>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 7l9-4 9 4-9 4-9-4z" />
+                    <path d="M3 7v10l9 4 9-4V7" />
+                    <path d="M12 11v10" />
+                  </svg>
+                  <span>Dental offices &amp; clinics</span>
+                </li>
+                <li>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 7l9-4 9 4-9 4-9-4z" />
+                    <path d="M3 7v10l9 4 9-4V7" />
+                    <path d="M12 11v10" />
+                  </svg>
+                  <span>Restaurant kitchens</span>
+                </li>
+                <li>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <ellipse cx="7" cy="12" rx="3" ry="7" />
+                    <path d="M7 5h11a3 7 0 010 14H7" />
+                    <circle cx="7" cy="12" r="1" />
+                  </svg>
+                  <span>Printing</span>
+                </li>
+                <li>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <ellipse cx="7" cy="12" rx="3" ry="7" />
+                    <path d="M7 5h11a3 7 0 010 14H7" />
+                    <circle cx="7" cy="12" r="1" />
+                  </svg>
+                  <span>Sign &amp; large format</span>
+                </li>
+                <li>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <ellipse cx="7" cy="12" rx="3" ry="7" />
+                    <path d="M7 5h11a3 7 0 010 14H7" />
+                    <circle cx="7" cy="12" r="1" />
+                  </svg>
+                  <span>Vehicle wraps</span>
+                </li>
+                <li>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 7l9-4 9 4-9 4-9-4z" />
+                    <path d="M3 7v10l9 4 9-4V7" />
+                    <path d="M12 11v10" />
+                  </svg>
+                  <span>Screen printing &amp; apparel</span>
+                </li>
+                <li>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 7l9-4 9 4-9 4-9-4z" />
+                    <path d="M3 7v10l9 4 9-4V7" />
+                    <path d="M12 11v10" />
+                  </svg>
+                  <span>Embroidery</span>
+                </li>
+                <li>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M5 19c0-8 6-14 15-14 0 9-6 15-14 15" />
+                    <path d="M5 19l7-7" />
+                  </svg>
+                  <span>Bakeries &amp; cake studios</span>
+                </li>
+                <li>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 7l9-4 9 4-9 4-9-4z" />
+                    <path d="M3 7v10l9 4 9-4V7" />
+                    <path d="M12 11v10" />
+                  </svg>
+                  <span>Woodworking &amp; furniture</span>
+                </li>
+                <li>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 7l9-4 9 4-9 4-9-4z" />
+                    <path d="M3 7v10l9 4 9-4V7" />
+                    <path d="M12 11v10" />
+                  </svg>
+                  <span>Small manufacturers</span>
+                </li>
+              </ul>
+              <details class="more fit">
+                <summary>
+                  <span>Is Pilotbin right for you?</span
+                  ><svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </summary>
+                <div class="more-body grid-2">
+                  <div class="fit-panel stack">
+                    <span class="tag">A good fit</span>
+                    <h3>Pilotbin is right for you if…</h3>
+                    <ul class="checks">
+                      <li>You buy supplies or materials and use them up in your work</li>
+                      <li>You have 1 to 30 people touching stock</li>
+                      <li>You've run out of something you needed in the last few months</li>
+                      <li>Your current system is a spreadsheet, a whiteboard or memory</li>
+                    </ul>
+                  </div>
+                  <div class="fit-panel stack">
+                    <span class="tag">Probably not</span>
+                    <h3>Look elsewhere if…</h3>
+                    <ul class="checks">
+                      <li>You mainly resell finished goods at a till (your POS handles stock)</li>
+                      <li>You need barcode warehouse picking or multi-warehouse transfers</li>
+                      <li>You need full accounting or purchase-order software</li>
+                    </ul>
+                  </div>
                 </div>
-                <div class="plain">
-                  <h3>Double orders</h3>
-                  <p>Two people notice it's low. Both order. Or neither does.</p>
-                </div>
-                <div class="plain">
-                  <h3>No idea where it went</h3>
-                  <p>Supply costs climb and nobody can say who used what.</p>
-                </div>
-              </div>
+              </details>
+              <p class="mt-28">
+                <a class="link-arrow" href="#use-cases">See how each type of business uses it →</a>
+              </p>
             </div>
           </section>
 
-          <section class="section">
-            <div class="wrap">
-              <div class="head">
-                <span class="tag">How it works</span>
-                <h2>From the shelf to the reorder, in four steps.</h2>
-              </div>
-              <ol class="steps">
-                <li>
-                  <h3>Use</h3>
-                  <p>
-                    Someone takes material for a job and taps Update. Lower means used. Add the job
-                    name if you like.
-                  </p>
-                </li>
-                <li>
-                  <h3>Alert</h3>
-                  <p>
-                    When an item reaches its low-stock level, it lands on your to-do list.
-                    <strong
-                      >Email alerts are on the roadmap; SMS alerts are planned for Premium.</strong
-                    >
-                  </p>
-                </li>
-                <li>
-                  <h3>Order</h3>
-                  <p>
-                    You mark it ordered with an arrival date. Your whole team sees it, so nobody
-                    orders twice.
-                  </p>
-                </li>
-                <li>
-                  <h3>Receive</h3>
-                  <p>
-                    The delivery comes in, someone updates the count, and the item is back in stock.
-                  </p>
-                </li>
-              </ol>
-            </div>
-          </section>
-
-          <section class="section">
+          <section class="section band">
             <div class="wrap">
               <div class="head">
                 <span class="tag">Features</span>
                 <h2>Everything a manager needs to stay ahead of stock.</h2>
               </div>
-              <div class="grid grid-3">
+              <div class="grid grid-3 feat-tiles">
                 <div class="card">
                   <div class="ico">
                     <svg
@@ -444,10 +759,29 @@
                     </svg>
                   </div>
                   <h3>Your team logs it in seconds</h3>
-                  <p>
-                    Employees update stock from their phones with one button, so your numbers stay
-                    current.
-                  </p>
+                  <details class="more">
+                    <summary>
+                      <span class="more-show">Read more</span
+                      ><span class="more-hide">Show less</span
+                      ><svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 9l6 6 6-6" />
+                      </svg>
+                    </summary>
+                    <div class="more-body">
+                      <p>
+                        Employees update stock from their phones with one button, so your numbers
+                        stay current.
+                      </p>
+                    </div>
+                  </details>
                 </div>
                 <div class="card">
                   <div class="ico">
@@ -465,13 +799,33 @@
                     </svg>
                   </div>
                   <h3>Low-stock alerts</h3>
-                  <p>
-                    Set a level per item. Low-stock items show on your to-do list before you run
-                    out.
-                    <strong
-                      >Email alerts are on the roadmap; SMS alerts are planned for Premium.</strong
-                    >
-                  </p>
+                  <details class="more">
+                    <summary>
+                      <span class="more-show">Read more</span
+                      ><span class="more-hide">Show less</span
+                      ><svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 9l6 6 6-6" />
+                      </svg>
+                    </summary>
+                    <div class="more-body">
+                      <p>
+                        Set a level per item. Low-stock items show on your to-do list before you run
+                        out.
+                        <strong
+                          >Email alerts are on the roadmap; SMS alerts are planned for
+                          Premium.</strong
+                        >
+                      </p>
+                    </div>
+                  </details>
                 </div>
                 <div class="card">
                   <div class="ico">
@@ -491,10 +845,29 @@
                     </svg>
                   </div>
                   <h3>Reorder tracking</h3>
-                  <p>
-                    Ordered status and arrival dates visible to everyone. Save the supplier link on
-                    each item.
-                  </p>
+                  <details class="more">
+                    <summary>
+                      <span class="more-show">Read more</span
+                      ><span class="more-hide">Show less</span
+                      ><svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 9l6 6 6-6" />
+                      </svg>
+                    </summary>
+                    <div class="more-body">
+                      <p>
+                        Ordered status and arrival dates visible to everyone. Save the supplier link
+                        on each item.
+                      </p>
+                    </div>
+                  </details>
                 </div>
                 <div class="card">
                   <div class="ico">
@@ -513,7 +886,26 @@
                     </svg>
                   </div>
                   <h3>Full history</h3>
-                  <p>Every change, who made it and when. Filter by person, date or item.</p>
+                  <details class="more">
+                    <summary>
+                      <span class="more-show">Read more</span
+                      ><span class="more-hide">Show less</span
+                      ><svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 9l6 6 6-6" />
+                      </svg>
+                    </summary>
+                    <div class="more-body">
+                      <p>Every change, who made it and when. Filter by person, date or item.</p>
+                    </div>
+                  </details>
                 </div>
                 <div class="card">
                   <div class="ico">
@@ -533,10 +925,29 @@
                     </svg>
                   </div>
                   <h3>Usage and cost dashboard (on the roadmap)</h3>
-                  <p>
-                    Per-item usage and unit costs are in early access. Monthly cost totals and usage
-                    by product are on the roadmap.
-                  </p>
+                  <details class="more">
+                    <summary>
+                      <span class="more-show">Read more</span
+                      ><span class="more-hide">Show less</span
+                      ><svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 9l6 6 6-6" />
+                      </svg>
+                    </summary>
+                    <div class="more-body">
+                      <p>
+                        Per-item usage and unit costs are in early access. Monthly cost totals and
+                        usage by product are on the roadmap.
+                      </p>
+                    </div>
+                  </details>
                 </div>
                 <div class="card">
                   <div class="ico">
@@ -556,68 +967,56 @@
                     </svg>
                   </div>
                   <h3>Simple roles</h3>
-                  <p>Managers and employees. Managers decide what employees can change.</p>
+                  <details class="more">
+                    <summary>
+                      <span class="more-show">Read more</span
+                      ><span class="more-hide">Show less</span
+                      ><svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 9l6 6 6-6" />
+                      </svg>
+                    </summary>
+                    <div class="more-body">
+                      <p>Managers and employees. Managers decide what employees can change.</p>
+                    </div>
+                  </details>
                 </div>
               </div>
               <p class="mt-28"><a class="link-arrow" href="#features">See all features →</a></p>
             </div>
           </section>
-
-          <section class="section band">
-            <div class="wrap">
-              <div class="head">
-                <span class="tag">Who it's for</span>
-                <h2>Any business that runs on supplies.</h2>
-                <p class="lede">
-                  Whether your stock is counted in boxes, rolls, sheets, litres or kilograms,
-                  Pilotbin speaks your language.
-                </p>
-              </div>
-              <div class="chips">
-                <span class="chip">Dental offices</span><span class="chip">Clinics &amp; labs</span
-                ><span class="chip">Salons</span><span class="chip">Restaurant kitchens</span
-                ><span class="chip">Printing</span><span class="chip">Sign &amp; graphics</span
-                ><span class="chip">Vehicle wraps</span><span class="chip">Screen printing</span
-                ><span class="chip">Embroidery</span><span class="chip">Custom apparel</span
-                ><span class="chip">Bakeries &amp; cake studios</span
-                ><span class="chip">Woodworking</span><span class="chip">Promo products</span
-                ><span class="chip">Small manufacturers</span>
-              </div>
-              <p class="mt-28">
-                <a class="link-arrow" href="#use-cases">See how each type of business uses it →</a>
-              </p>
-            </div>
-          </section>
-
           <section class="section">
             <div class="wrap">
               <div class="head">
                 <span class="tag">Pricing</span>
                 <h2>Plans for small and medium-sized businesses.</h2>
-                <p class="lede">
-                  Every plan includes order tracking, follow-ups and inventory import (early
-                  access). Excel export arrives before launch; email alerts and the cost dashboard
-                  are on the roadmap. Start with a free trial, no credit card needed.
-                </p>
               </div>
-              <p class="plans-note">
-                <b>Prices in USD, per company.</b> Pricing is confirmed before launch. Taxes may
-                apply.
-                <span class="trial-limits"
-                  >The free trial includes up to 500 items and 10 team members.</span
-                >
-              </p>
+              <div class="billing-wrap">
+                <div class="billing is-yearly" role="group" aria-label="Billing period">
+                  <span class="billing-thumb" aria-hidden="true"></span>
+                  <button type="button" data-billing="monthly" aria-pressed="false">Monthly</button>
+                  <button type="button" data-billing="yearly" aria-pressed="true">Yearly</button>
+                </div>
+                <span class="save">Save about 2 months with yearly</span>
+              </div>
               <div class="plans">
-                <div class="plan plan-short">
+                <div class="plan">
                   <div class="stack gap-6">
                     <h3>Starter</h3>
-                    <p class="who">For owner-operators and very small teams.</p>
                   </div>
                   <div class="price-block">
                     <div class="price">
-                      <span class="amt">$29</span><span class="per">/month</span>
+                      <span class="amt" data-monthly="$29" data-yearly="$24">$24</span
+                      ><span class="per" data-per>/month</span>
                     </div>
-                    <p class="billed">or $24/month billed yearly</p>
+                    <p class="billed yearly" data-billed="$288 billed yearly">$288 billed yearly</p>
                   </div>
                   <ul class="feat limits">
                     <li>
@@ -671,19 +1070,39 @@
                       ><span><b>3 months</b> of history (planned)</span>
                     </li>
                   </ul>
+                  <details class="more">
+                    <summary>
+                      <span class="more-show">Read more</span
+                      ><span class="more-hide">Show less</span
+                      ><svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 9l6 6 6-6" />
+                      </svg>
+                    </summary>
+                    <div class="more-body">
+                      <p class="who">For owner-operators and very small teams.</p>
+                    </div>
+                  </details>
                   <a class="btn btn-ghost" href="#waitlist">Get early access</a>
                 </div>
-                <div class="plan plan-short featured">
+                <div class="plan featured">
                   <span class="badge">Recommended</span>
                   <div class="stack gap-6">
                     <h3>Ultra</h3>
-                    <p class="who">For growing teams with a few people handling stock.</p>
                   </div>
                   <div class="price-block">
                     <div class="price">
-                      <span class="amt">$49</span><span class="per">/month</span>
+                      <span class="amt" data-monthly="$49" data-yearly="$41">$41</span
+                      ><span class="per" data-per>/month</span>
                     </div>
-                    <p class="billed">or $41/month billed yearly</p>
+                    <p class="billed yearly" data-billed="$492 billed yearly">$492 billed yearly</p>
                   </div>
                   <ul class="feat limits">
                     <li>
@@ -737,18 +1156,38 @@
                       ><span><b>1 year</b> of history (planned)</span>
                     </li>
                   </ul>
+                  <details class="more">
+                    <summary>
+                      <span class="more-show">Read more</span
+                      ><span class="more-hide">Show less</span
+                      ><svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 9l6 6 6-6" />
+                      </svg>
+                    </summary>
+                    <div class="more-body">
+                      <p class="who">For growing teams with a few people handling stock.</p>
+                    </div>
+                  </details>
                   <a class="btn" href="#waitlist">Get early access</a>
                 </div>
-                <div class="plan plan-short">
+                <div class="plan">
                   <div class="stack gap-6">
                     <h3>Premium</h3>
-                    <p class="who">For larger teams. Scanners and SMS alerts are planned.</p>
                   </div>
                   <div class="price-block">
                     <div class="price">
-                      <span class="amt">$79</span><span class="per">/month</span>
+                      <span class="amt" data-monthly="$79" data-yearly="$66">$66</span
+                      ><span class="per" data-per>/month</span>
                     </div>
-                    <p class="billed">or $66/month billed yearly</p>
+                    <p class="billed yearly" data-billed="$792 billed yearly">$792 billed yearly</p>
                   </div>
                   <ul class="feat limits">
                     <li>
@@ -802,9 +1241,59 @@
                       ><span><b>2 years</b> of history (planned)</span>
                     </li>
                   </ul>
+                  <details class="more">
+                    <summary>
+                      <span class="more-show">Read more</span
+                      ><span class="more-hide">Show less</span
+                      ><svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 9l6 6 6-6" />
+                      </svg>
+                    </summary>
+                    <div class="more-body">
+                      <p class="who">For larger teams. Scanners and SMS alerts are planned.</p>
+                    </div>
+                  </details>
                   <a class="btn btn-ghost" href="#waitlist">Get early access</a>
                 </div>
               </div>
+              <details class="more plans-more-text">
+                <summary>
+                  <span class="more-show">Read more</span><span class="more-hide">Show less</span
+                  ><svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </summary>
+                <div class="more-body">
+                  <p class="lede">
+                    Every plan includes order tracking, follow-ups and inventory import (early
+                    access). Excel export arrives before launch; email alerts and the cost dashboard
+                    are on the roadmap. Start with a free trial, no credit card needed.
+                  </p>
+                  <p class="plans-note">
+                    <b>Prices in USD, per company.</b> Pricing is confirmed before launch. Taxes may
+                    apply.
+                    <span class="trial-limits"
+                      >The free trial includes up to 500 items and 10 team members.</span
+                    >
+                  </p>
+                </div>
+              </details>
               <p class="plans-more">
                 <a class="btn btn-ghost" href="#pricing">Compare all plan features →</a>
               </p>

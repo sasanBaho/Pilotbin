@@ -2110,3 +2110,320 @@ strong {
   cursor: default;
   transform: none;
 }
+
+/* Home page (D-176): graphic first, the words behind "Read more" (native details, no script). */
+.more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  list-style: none;
+  cursor: pointer;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  font-weight: 600;
+  background: none;
+  border: 0;
+}
+.more > summary::-webkit-details-marker {
+  display: none;
+}
+.more > summary:hover {
+  color: var(--tangerine-ink);
+}
+.more > summary svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  transition: transform 0.2s ease;
+}
+.more[open] > summary svg {
+  transform: rotate(180deg);
+}
+.more .more-hide,
+.more[open] .more-show {
+  display: none;
+}
+.more[open] .more-hide {
+  display: inline;
+}
+.more-body {
+  display: grid;
+  gap: 12px;
+  padding-top: 4px;
+  color: var(--ink-2);
+}
+
+/* Hero: on phones the sample dashboard keeps usage and activity only. */
+@media (max-width: 720px) {
+  .hero-mgr .p-alerts,
+  .hero-mgr .p-costs {
+    display: none;
+  }
+}
+
+/* A title and its graphic side by side; the graphic between the title and Read more on phones. */
+.show {
+  display: grid;
+  gap: 20px 48px;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  grid-template-areas: 'head vis' 'more vis';
+  align-items: start;
+}
+.show-head {
+  grid-area: head;
+  margin-bottom: 0;
+}
+.show > .flow,
+.show > .cost {
+  grid-area: vis;
+}
+.show-more {
+  grid-area: more;
+}
+@media (max-width: 860px) {
+  .show {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'head' 'vis' 'more';
+  }
+}
+
+/* Low → Ordered → Received */
+.flow {
+  background: var(--sunk);
+  border-radius: var(--r-lg);
+  padding: clamp(14px, 3vw, 24px);
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.flow-item {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.flow-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.flow-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.flow-card .pill {
+  justify-self: start;
+  margin-top: 0;
+}
+.flow-card b {
+  font-size: 1.15rem;
+}
+.flow-card b small {
+  font-size: 0.7rem;
+  color: var(--ink-3);
+  font-weight: 500;
+  margin-left: 3px;
+}
+.flow-card > small {
+  font-size: 0.72rem;
+  color: var(--ink-3);
+  line-height: 1.3;
+}
+.flow-arrow {
+  color: var(--ink-3);
+  font-weight: 700;
+}
+.meter {
+  display: block;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--sunk);
+  overflow: hidden;
+}
+.meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+.meter .w-19 {
+  width: 19%;
+}
+.meter .w-94 {
+  width: 94%;
+}
+.m-low i {
+  background: var(--sun);
+}
+.m-ord i {
+  background: var(--tangerine);
+}
+.m-ok i {
+  background: var(--ok);
+}
+@media (max-width: 560px) {
+  .flow-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .flow-arrow {
+    display: none;
+  }
+  .flow-card {
+    padding: 10px 8px;
+  }
+  .flow-card .pill {
+    font-size: 0.62rem;
+    padding: 2px 6px;
+  }
+}
+
+/* Material costs: Monthly / Yearly is two radios, so it works without a script. */
+.cost {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: clamp(14px, 3vw, 24px);
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.cost-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.seg {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--sunk);
+  border: 1px solid var(--line);
+}
+.seg label {
+  min-height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 4px 16px;
+  border-radius: 999px;
+  font-size: var(--step--1);
+  font-weight: 700;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+#cost-m:checked ~ .cost-top label[for='cost-m'],
+#cost-y:checked ~ .cost-top label[for='cost-y'] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line);
+}
+#cost-m:focus-visible ~ .cost-top label[for='cost-m'],
+#cost-y:focus-visible ~ .cost-top label[for='cost-y'] {
+  outline: 3px solid var(--tangerine);
+  outline-offset: 2px;
+}
+#cost-m:checked ~ .cost-y,
+#cost-y:checked ~ .cost-m {
+  display: none;
+}
+.roadmap {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: var(--tangerine-soft);
+  color: var(--tangerine-ink);
+}
+.cost-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.cost-chart .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.cost-chart .base {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+}
+.cost-chart .bar {
+  fill: var(--chart-muted);
+}
+.cost-chart .bar.now {
+  fill: var(--tangerine);
+}
+.cost-chart .ax {
+  fill: var(--ink-3);
+  font: 500 10px var(--f-mono);
+}
+.cost-chart .val {
+  fill: var(--ink);
+  font: 700 11px var(--f-mono);
+}
+.cost-cap {
+  font-size: 0.75rem;
+  color: var(--ink-3);
+  text-align: right;
+}
+
+/* The business types */
+.tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr));
+}
+.tiles li {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  font-weight: 600;
+  font-size: 0.95rem;
+  line-height: 1.3;
+  min-width: 0;
+}
+.tiles svg {
+  width: 26px;
+  height: 26px;
+  color: var(--tangerine-ink);
+}
+.fit {
+  margin-top: 20px;
+}
+.fit > summary {
+  font-size: var(--step-0);
+}
+.fit-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 20px;
+  gap: 12px;
+}
+
+/* Feature tiles and plan cards: the words open in place. */
+.feat-tiles .card {
+  gap: 8px;
+}
+.plan .more-body .who {
+  font-size: 0.95rem;
+}
+.plans-more-text {
+  margin-top: 20px;
+}
