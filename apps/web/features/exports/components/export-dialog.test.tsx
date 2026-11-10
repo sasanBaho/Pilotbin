@@ -99,7 +99,12 @@ describe('Export to Excel (D-173)', () => {
       expect.stringMatching(/^[0-9a-f-]{36}$/),
     );
     expect(state.saved).toEqual([[RESULT.contentBase64, RESULT.fileName]]);
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    // The button closes the dialog and calls onSaved in the same tick, from the export's promise
+    // (outside act): React commits the close a render later, so wait for it to go.
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
   });
 
   it('while it is built: one call, the wait said, nothing to press', async () => {
