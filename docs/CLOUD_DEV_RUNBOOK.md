@@ -3111,3 +3111,26 @@ The web app first (RELEASE_RUNBOOK §3.1), then the functions from the previous 
 ### 64.9 Then tell me
 
 Each step's output, the cloud check's six lines, and what you saw on your phone.
+
+## 65. Deletion tools, slice 2: `delete-company` dry run and `--verify` (D-177)
+
+Read-only: neither mode writes anything, and `--apply` is refused (slice 3). `pilotbin-dev` only;
+production is added in slice 6. Your own Application Default Credentials, never a key file.
+
+1. **[P]** `gcloud auth application-default login` (if needed), then:
+   ```bash
+   pnpm delete-company --project pilotbin-dev --company <32-hex company ID> --reason test_data
+   ```
+   **Proof:** `Running as <your email>`; then counts only: members by role and status, open work,
+   documents per purge phase (nested ones as `+ N rows` and so on), files and bytes under the three
+   Storage prefixes, a total, and `Dry run: nothing was deleted.` No name, email, note or company
+   name is printed.
+2. **The bucket:** the tool assumes `pilotbin-dev.firebasestorage.app`. If dev's default bucket is
+   `pilotbin-dev.appspot.com`, add `--bucket pilotbin-dev.appspot.com` (any other project's bucket
+   is refused).
+3. **Optional, the requester check (Q6):** add `--requester <email>`; it prints only whether that
+   address is an active manager of the company.
+4. **Verify:** `pnpm delete-company --project pilotbin-dev --company <id> --verify`. On a live company
+   it prints `Not clean:` and exits 1 (expected until slice 3 deletes anything). It scans every user
+   for a leftover membership (one read per user, Q14).
+

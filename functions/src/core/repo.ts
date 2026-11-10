@@ -35,7 +35,17 @@ export function companyCollection(
  * importing these only from features/trials and operator.
  */
 export function jobCompanyDoc(companyId: CompanyId): DocumentReference {
-  return db().doc(`companies/${companyId}`);
+  return db().doc(jobCompanyPath(companyId));
+}
+
+/**
+ * The company document's path, for the deletion tool (D-177), which reads through its own
+ * read-only port by path. Refuses anything but a company ID, so no path can reach past one
+ * company.
+ */
+export function jobCompanyPath(companyId: CompanyId): string {
+  if (!isCompanyId(companyId)) throw new Error('jobCompanyPath: not a company ID');
+  return `companies/${companyId}`;
 }
 
 export function jobCompanyCollection(

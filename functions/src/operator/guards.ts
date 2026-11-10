@@ -10,6 +10,11 @@ export const OPERATOR_PROJECTS: readonly string[] = ['pilotbin-dev'];
  */
 export const SITE_FORMS_PROJECTS: readonly string[] = ['pilotbin-dev', 'pilotbin-prod'];
 
+/**
+ * The deletion tools (D-177): dev only until slice 6 adds production by a deliberate change (Q13).
+ */
+export const DELETION_PROJECTS: readonly string[] = ['pilotbin-dev'];
+
 /** The closed beta's allowlist (beta-access.mjs, D-169): both projects by name, never an alias. */
 export const BETA_ACCESS_PROJECTS: readonly string[] = ['pilotbin-dev', 'pilotbin-prod'];
 

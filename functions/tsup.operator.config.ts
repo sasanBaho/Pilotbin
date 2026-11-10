@@ -19,6 +19,7 @@ export default defineConfig({
     'cloud-check-site-forms': 'src/operator/cloud-check-site-forms.ts',
     'export-site-forms': 'src/operator/site-forms-bin.ts',
     'beta-access': 'src/operator/beta-access-bin.ts',
+    'delete-company': 'src/operator/delete-company-bin.ts',
   },
   outDir: '../scripts/operator/dist',
   format: ['esm'],

@@ -3,7 +3,8 @@
 Status: **approved (owner, 2026-11-10): every recommendation in §9 accepted (Q1–Q14); Q1, Q2, Q3
 and Q4 are pending legal review.** Q15 was not in the approval; its recommendation is the default
 until the owner says otherwise. The prod backup settings (§3.3) differ from what this note assumed.
-Slices 1 and 2 are being built (D-177 in DECISIONS has the status); slice 7 stays unbuilt. Read with
+Slices 1 and 2 are built (D-177 in DECISIONS has the status; §11 lists what building them
+corrected); slice 7 stays unbuilt. Read with
 [AI_DEVELOPMENT_GUIDE](../AI_DEVELOPMENT_GUIDE.md), [DATABASE_SCHEMA](../DATABASE_SCHEMA.md)
 (§2, §3, §10), [SECURITY](../SECURITY.md) (S-4, §11, §14), D-018, D-020, D-024, D-057, D-120,
 D-169, D-173, the item-deletion note ([item-deletion.md](item-deletion.md), D-151: the same purge
@@ -544,3 +545,30 @@ on.
 - **R-4** The S-4 exception is a permanent attack surface, kept to one fenced path (§7.2).
 - **R-5** Until slice 5, a still-valid token can recreate an empty profile within the hour (§4.7);
   the second `--verify` catches it.
+
+---
+
+## 11. What building slices 1 and 2 corrected (2026-11-10)
+1. **The Storage prefixes already existed.** `companyStoragePrefixes` (shared `constants/photos`,
+   used by the cloud checks) is reused instead of a second helper. It now refuses anything but a
+   company ID, and a test checks it covers every company folder in `storage.rules`.
+2. **Adding operator actions widened an existing type.** `SubscriptionAction` was "every operator
+   action except the migration", so the deletion actions became subscription changes by default.
+   It now names its three actions.
+3. **The functions test kit's fake Firestore can't list collections or documents, or project
+   fields.** The tool reads through a small read-only port (`DeletionReader`): the Admin SDK in the
+   bin, an in-memory fake in the unit tests. Member documents are read with a projection of
+   `role` and `status`, so no email or name is fetched at all.
+4. **`--reason` is needed only by `--apply`.** The dry run accepts it (and says when it is missing);
+   `--verify` refuses it.
+5. **The dry run counts mirrors per member** (one read each), not by scanning every user; only
+   `--verify` scans (§5.7), because after a purge there are no members left to ask.
+6. **Nested subcollections come from the registry,** and their parents are listed with
+   `listDocuments`, which also returns parents that no longer exist: rows under a deleted import job
+   are still counted.
+7. **Open imports include `paused`** (a stopped commit holds its place until resumed or cancelled).
+8. **The bucket name is assumed** to be `<project>.firebasestorage.app`, with `--bucket` for an
+   `appspot.com` bucket of the same project; not checked against dev (no cloud access).
+9. **Tenant paths stay in `core/repo.ts` (D-047's lint rule).** The tool's port takes paths, and
+   only `repo.ts` may write `companies/…`. It gains `jobCompanyPath(cid)` (validated, next to
+   `jobCompanyDoc`, which now uses it); the tool builds every path from it.
