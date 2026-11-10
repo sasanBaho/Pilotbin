@@ -470,20 +470,14 @@ body::before {
   display: grid;
   gap: 22px;
 }
-.hero h1 em {
+.hero h1 em,
+.hero-old em {
   font-style: normal;
   color: var(--tangerine);
 }
 .hero-note {
   font-size: var(--step--1);
   color: var(--ink-3);
-}
-/* What the product is, for a first visit: one line on a desktop, a balanced wrap on a phone. */
-.hero-what {
-  font-size: var(--step-0);
-  font-weight: 600;
-  color: var(--ink);
-  text-wrap: balance;
 }
 @media (max-width: 900px) {
   .hero .wrap {
@@ -2426,4 +2420,20 @@ strong {
 }
 .plans-more-text {
   margin-top: 20px;
+}
+
+/* Hero (D-176): what the product is as the headline; the old headline and its words behind Read
+   more; the optional question behind "Add a note (optional)", still inside the form. */
+.hero-mgr h1 {
+  font-size: var(--step-3);
+}
+.hero-more .hero-old {
+  font-size: var(--step-2);
+}
+.waitlist .note {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.waitlist .note > summary {
+  min-height: 40px;
 }

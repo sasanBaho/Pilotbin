@@ -94,19 +94,38 @@
           <section class="hero hero-mgr">
             <div class="wrap">
               <div class="hero-copy">
-                <p class="hero-what">
-                  Inventory management software for small and medium-sized businesses.
-                </p>
+                <h1>Inventory management software for small and medium-sized businesses.</h1>
                 <span class="tag">For owners &amp; managers</span>
-                <h1>Know what's on the shelf <em>before</em> the job starts.</h1>
-                <p class="lede">
-                  One dashboard for every supply and material your business uses. See what's low or
-                  out of stock and who used what. Your team logs usage from their phones. Low-stock
-                  items show on your to-do list.
-                  <strong
-                    >Email alerts are on the roadmap; SMS alerts are planned for Premium.</strong
-                  >
-                </p>
+                <details class="more hero-more">
+                  <summary>
+                    <span class="more-show">Read more</span><span class="more-hide">Show less</span
+                    ><svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M6 9l6 6 6-6" />
+                    </svg>
+                  </summary>
+                  <div class="more-body">
+                    <h2 class="hero-old">
+                      Know what's on the shelf <em>before</em> the job starts.
+                    </h2>
+                    <p class="lede">
+                      One dashboard for every supply and material your business uses. See what's low
+                      or out of stock and who used what. Your team logs usage from their phones.
+                      Low-stock items show on your to-do list.
+                      <strong
+                        >Email alerts are on the roadmap; SMS alerts are planned for
+                        Premium.</strong
+                      >
+                    </p>
+                  </div>
+                </details>
               </div>
               <div class="hero-side">
                 <div class="offer" role="note" aria-label="Founding company offer">
@@ -136,16 +155,32 @@
                       placeholder="you@yourbusiness.com"
                       required
                     />
-                    <label for="wl-hero-shop" class="shop-q"
-                      >What kind of business is it, and what’s hardest to track?
-                      <span class="opt">(optional)</span
-                      ><textarea
-                        id="wl-hero-shop"
-                        name="shopAnswer"
-                        rows="2"
-                        maxlength="1000"
-                      ></textarea>
-                    </label>
+                    <details class="more note">
+                      <summary>
+                        <span>Add a note (optional)</span
+                        ><svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M6 9l6 6 6-6" />
+                        </svg>
+                      </summary>
+                      <label for="wl-hero-shop" class="shop-q"
+                        >What kind of business is it, and what’s hardest to track?
+                        <span class="opt">(optional)</span
+                        ><textarea
+                          id="wl-hero-shop"
+                          name="shopAnswer"
+                          rows="2"
+                          maxlength="1000"
+                        ></textarea>
+                      </label>
+                    </details>
                     <button class="btn" type="submit">Join the waitlist</button>
                   </div>
                   <p class="form-msg" role="status" aria-live="polite"></p>

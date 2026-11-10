@@ -265,18 +265,15 @@ describe('owner’s changes (2026-11-06)', () => {
     expect(HTML).not.toMatch(/coming soon|public launch|opens to the public|January 2027/i);
   });
 
-  it('the hero says what the product is, above the badge, and keeps its headline', () => {
+  it('the hero’s headline says what the product is; the old headline is behind Read more (D-176)', () => {
     const copy = document.querySelector('[data-view="home"] .hero-copy') as Element;
-    expect([...copy.children].map((el) => el.className || el.tagName)).toEqual([
-      'hero-what',
-      'tag',
-      'H1',
-      'lede',
-    ]);
-    expect(text(copy.querySelector('.hero-what') as Element)).toBe(
+    expect([...copy.children].map((el) => el.tagName)).toEqual(['H1', 'SPAN', 'DETAILS']);
+    expect(document.querySelectorAll('[data-view="home"] h1').length).toBe(1);
+    expect(text(copy.querySelector('h1') as Element)).toBe(
       'Inventory management software for small and medium-sized businesses.',
     );
-    expect(text(copy.querySelector('h1') as Element)).toBe(
+    const more = copy.querySelector('details.more') as Element;
+    expect(text(more.querySelector('.more-body > :first-child') as Element)).toBe(
       "Know what's on the shelf before the job starts.",
     );
   });
