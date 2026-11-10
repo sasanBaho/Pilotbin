@@ -151,6 +151,7 @@ describe('createCompany: the hourly creation counter fails closed (D-066)', () =
           clock: { now: () => new Date('2026-10-20T12:00:00Z') },
           writeAudit: vi.fn(),
           trialClaimKey: () => 'k'.repeat(40),
+          accountExists: () => Promise.resolve(true),
         }),
       ).rejects.toBe(failure);
       expect(writes).toEqual([]);
@@ -202,6 +203,7 @@ describe('createCompany: who may create one (D-106)', () => {
       clock: { now: () => new Date('2026-10-20T12:00:00Z') },
       writeAudit,
       trialClaimKey: () => 'k'.repeat(40),
+      accountExists: () => Promise.resolve(true),
     });
     return { result, writes, reads, writeAudit };
   }
@@ -287,6 +289,7 @@ describe('createCompany: the closed beta (D-169)', () => {
       clock: { now: () => new Date('2026-10-20T12:00:00Z') },
       writeAudit,
       trialClaimKey: () => 'k'.repeat(40),
+      accountExists: () => Promise.resolve(true),
     });
     return { result, writes, reads, writeAudit };
   }
@@ -342,5 +345,72 @@ describe('createCompany: the closed beta (D-169)', () => {
 
   it('other config mistakes still fail closed (D-031)', async () => {
     expect(await outcome(run({ trialDays: 'thirty' }, true).result)).toBe('INTERNAL');
+  });
+});
+
+describe('createCompany and a deleted account (D-177 slice 5)', () => {
+  const ADA_ID = () => deriveCompanyId('ada', input.requestId);
+  const profile = {
+    displayName: 'Ada',
+    email: 'ada@example.com',
+    emailVerified: true,
+    companiesCreatedCount: 0,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+
+  /** Ada's first company, with or without a profile, and her account live or deleted. */
+  function run(withProfile: boolean, live: boolean) {
+    const writes: string[] = [];
+    const tx = {
+      getAll: () =>
+        Promise.resolve([
+          snap(undefined),
+          snap(config),
+          snap(plan),
+          snap(withProfile ? profile : undefined),
+          snap(undefined),
+          snap(undefined),
+        ]),
+      get: (ref: { path?: string; query?: string }) =>
+        Promise.resolve(ref.query !== undefined ? { docs: [] } : snap(undefined)),
+      create: (ref: { path: string }) => writes.push(`create ${ref.path}`),
+      set: (ref: { path: string }) => writes.push(`set ${ref.path}`),
+      update: (ref: { path: string }) => writes.push(`update ${ref.path}`),
+    };
+    admin.runTransaction.mockImplementation((fn: (t: typeof tx) => Promise<unknown>) => fn(tx));
+    const accountExists = vi.fn(() => Promise.resolve(live));
+    const writeAudit = vi.fn();
+    const result = createCompany(verified, input, {
+      clock: { now: () => new Date('2026-10-20T12:00:00Z') },
+      writeAudit,
+      trialClaimKey: () => 'k'.repeat(40),
+      accountExists,
+    });
+    return { result, writes, accountExists, writeAudit };
+  }
+
+  it('no profile and the account deleted: UNAUTHENTICATED (account_deleted), nothing written', async () => {
+    const { result, writes, accountExists, writeAudit } = run(false, false);
+    await expect(result).rejects.toMatchObject({
+      code: 'UNAUTHENTICATED',
+      reason: 'account_deleted',
+    });
+    expect(accountExists).toHaveBeenCalledWith('ada');
+    expect(writes).toEqual([]);
+    expect(writeAudit).not.toHaveBeenCalled();
+  });
+
+  it('no profile and the account live: created after one check', async () => {
+    const { result, writes, accountExists } = run(false, true);
+    expect(await result).toEqual({ companyId: ADA_ID(), created: true });
+    expect(accountExists).toHaveBeenCalledOnce();
+    expect(writes).toContain('create users/ada');
+  });
+
+  it('an existing profile: no account check at all (no extra cost)', async () => {
+    const { result, accountExists } = run(true, false);
+    expect(await result).toEqual({ companyId: ADA_ID(), created: true });
+    expect(accountExists).not.toHaveBeenCalled();
   });
 });

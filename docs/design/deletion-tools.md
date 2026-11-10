@@ -622,18 +622,20 @@ on.
 25. **The refusal is the existing `UNAUTHENTICATED`** (detail `account_deleted`), so no new error
     code reaches shared or the web app. A failing Auth lookup (other than "not found") fails the
     call: never a profile on doubt.
-26. **The web app does not sign out on it.** `AuthProvider` swallows every `ensureProfile` error
-    (it only resets its "ensured" key so the next token event retries). The user is signed out
-    anyway within the hour, by the Firebase SDK, when their revoked refresh token fails. The
-    smallest fix, **proposed, not built:** in that `catch`, call `signOut()` when the error's code
-    is `functions/unauthenticated`.
-27. **`createCompany` also creates a missing profile** (in its own transaction), and §4.7 missed it.
-    A deleted user with a valid token is stopped there today only by the closed beta (their
-    allowlist entry is deleted with them, Q9). **Proposed follow-up:** the same account check on
-    `createCompany`'s create-profile branch before `featureFlags.companyCreation` opens.
+26. **The web app does not sign out on it, deliberately (owner, 2026-11-10).** `AuthProvider`
+    swallows every `ensureProfile` error; the Firebase SDK signs a deleted user out within the hour,
+    when their revoked refresh token fails. A sign-out on every `unauthenticated` error could sign
+    out real users during an App Check failure. **Not built.** If it is ever added, it reacts only
+    to the `account_deleted` detail.
+27. **`createCompany` also creates a missing profile** (in its own transaction), and §4.7 missed
+    it. **Built (owner, 2026-11-10):** the same check, in the same place in its logic: only when
+    there is no profile, just before its writes (after every other refusal, so their order is
+    unchanged), the same `UNAUTHENTICATED` / `account_deleted`, nothing written. No extra cost for
+    an existing profile. The check is one shared function, `core/accounts.ts`.
 28. **The runtime service account needs Auth read access.** The functions run as the default
     compute account; without `firebaseauth.users.get` the check would fail every first sign-in.
-    The release grants `roles/firebaseauth.viewer` first (CLOUD_DEV_RUNBOOK §68).
+    The release grants `roles/firebaseauth.viewer` first (CLOUD_DEV_RUNBOOK §68, RELEASE_RUNBOOK
+    §13), approved by the owner.
 29. **The cloud check's seed broke D-008's guard** (found by CI, 2026-11-10): it wrote
     `stockMovements` directly. It now writes schema-valid movements through `createMovement`, in a
     context verified from its seeded manager's member document (`withCompanyContext`), and its

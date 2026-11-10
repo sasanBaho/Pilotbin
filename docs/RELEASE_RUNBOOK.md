@@ -853,3 +853,24 @@ resource.type="cloud_run_revision" AND resource.labels.service_name="integritych
    ```
    It reads nothing and writes nothing: only the job's own runs.
 3. **Drift:** with §12.2a's policy on dev, run the items cloud check (CLOUD_DEV_RUNBOOK §13.5): its line 24 seeds a drift in its own throwaway company and forces a run. **Proof:** that line `PASS`, and one drift email within a few minutes; the log line has `drift: quantity_vs_movements` and IDs only. Its company is deleted at the end.
+
+## 13. A deleted account can't recreate a profile (D-177 slice 5)
+
+`ensureProfile` and `createCompany` check the Auth account still exists before they **create** a
+profile (one Auth lookup, only then). The functions' runtime account needs Auth read access first,
+or every first sign-in and first company of a new account fails. Dev first (CLOUD_DEV_RUNBOOK
+§68), then production:
+
+1. **[P] The grant** (once per project). The account `ensureprofile` and `createcompany` run as:
+   ```bash
+   gcloud run services describe ensureprofile --project pilotbin-prod --region northamerica-northeast2 --format='value(spec.template.spec.serviceAccountName)'
+   gcloud run services describe createcompany --project pilotbin-prod --region northamerica-northeast2 --format='value(spec.template.spec.serviceAccountName)'
+   ```
+   Nothing printed means the default, `517494891946-compute@developer.gserviceaccount.com`. Then:
+   ```bash
+   gcloud projects add-iam-policy-binding pilotbin-prod --role=roles/firebaseauth.viewer --member=serviceAccount:<that account> --condition=None
+   ```
+   **Proof:** `gcloud projects get-iam-policy pilotbin-prod --flatten=bindings --filter='bindings.role=roles/firebaseauth.viewer' --format='value(bindings.members)'` lists it.
+2. **[R] Deploy** both functions: `--only functions:ensureProfile,functions:createCompany --project pilotbin-prod`.
+3. **Proof:** a new account signs up on production and gets `users/<uid>` (Firestore console).
+

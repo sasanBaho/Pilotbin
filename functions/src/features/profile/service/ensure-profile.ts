@@ -4,7 +4,8 @@ import {
   type EnsureProfileResult,
 } from '@pilotbin/shared';
 
-import { auth as adminAuth, db } from '../../../core/admin';
+import { accountExists } from '../../../core/accounts';
+import { db } from '../../../core/admin';
 import type { AuthContext } from '../../../core/callable';
 import { AppError } from '../../../core/errors';
 import {
@@ -19,17 +20,6 @@ import {
 export interface EnsureProfileDeps {
   /** Whether the sign-in account still exists in Firebase Auth. */
   accountExists: (uid: string) => Promise<boolean>;
-}
-
-/** One Auth read; a missing account is false, any other failure is thrown (the call fails). */
-async function accountExists(uid: string): Promise<boolean> {
-  try {
-    await adminAuth().getUser(uid);
-    return true;
-  } catch (error) {
-    if ((error as { code?: unknown } | null)?.code === 'auth/user-not-found') return false;
-    throw error;
-  }
 }
 
 const defaultDeps: EnsureProfileDeps = { accountExists };

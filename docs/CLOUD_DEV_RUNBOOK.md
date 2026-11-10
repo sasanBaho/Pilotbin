@@ -3200,10 +3200,11 @@ data first.
 
 ## 68. Deletion tools, slice 5: `ensureProfile` and a deleted account (D-177)
 
-A functions change: `ensureProfile` checks the Auth account exists before it **creates** a
-profile. Not deployed yet.
+A functions change: `ensureProfile` and `createCompany` check the Auth account exists before they
+**create** a profile. Not deployed yet. (Production: RELEASE_RUNBOOK §13.)
 
-1. **[P] The grant first** (once per project). Find the account `ensureprofile` runs as:
+1. **[P] The grant first** (once per project). Find the account `ensureprofile` runs as (and
+   check `createcompany` names the same one):
    ```bash
    gcloud run services describe ensureprofile --project pilotbin-dev --region northamerica-northeast2 --format='value(spec.template.spec.serviceAccountName)'
    ```
@@ -3213,9 +3214,9 @@ profile. Not deployed yet.
    ```
    **Proof:** `gcloud projects get-iam-policy pilotbin-dev --flatten=bindings --filter='bindings.role=roles/firebaseauth.viewer' --format='value(bindings.members)'` lists it. Without it every
    first sign-in fails (the check can't read Auth).
-2. **[R] Deploy** `ensureProfile` only, as RELEASE_RUNBOOK's functions deploy does, with
-   `--only functions:ensureProfile --project pilotbin-dev`.
+2. **[R] Deploy** both, as RELEASE_RUNBOOK's functions deploy does, with
+   `--only functions:ensureProfile,functions:createCompany --project pilotbin-dev`.
 3. **Proof, on staging:** a new account signs up and gets its profile (Firestore console:
    `users/<uid>` exists). Then the cloud check (§66) still passes 14 of 14.
-4. For production the same with `pilotbin-prod` (`517494891946-compute@…`), with the next release.
+4. For production: RELEASE_RUNBOOK §13.
 

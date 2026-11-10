@@ -24,7 +24,13 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { asAdmin, COMPANY_A, COMPANY_B, seedMember, updateMembership } from '../support/actors';
-import { clearAuth, createUser, markEmailVerified, type TestUser } from '../support/auth-emulator';
+import {
+  clearAuth,
+  createUser,
+  deleteAccount,
+  markEmailVerified,
+  type TestUser,
+} from '../support/auth-emulator';
 import { call, type CallResult } from '../support/callables';
 import { seedConfig, seededConfig } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
@@ -614,4 +620,33 @@ describe('createCompany — only managers create more companies (D-106)', () => 
     },
     RACE_TIMEOUT_MS,
   );
+});
+
+describe('a deleted account (D-177 slice 5)', () => {
+  it('a still-valid token of a deleted account creates nothing: no company, no profile', async () => {
+    const sam = await verifiedUser('sam', 'Sam');
+    await deleteAccount(sam);
+    const data = input();
+    const res = await create(sam, data);
+    expect(res.status).toBe(401);
+    expect(res.body.error).toMatchObject({ status: 'UNAUTHENTICATED' });
+    expect(await footprint(sam.uid, expectedId(sam.uid, data.requestId))).toEqual({
+      company: undefined,
+      members: [],
+      billing: [],
+      audit: [],
+      usage: undefined,
+      mirror: undefined,
+      user: undefined,
+    });
+    expect(await companiesCreatedBy(sam.uid)).toEqual([]);
+  });
+
+  it('a live account with no profile yet still creates its first company', async () => {
+    const bea = await verifiedUser('bea', 'Bea');
+    const data = input();
+    const res = await create(bea, data);
+    expect(res.status).toBe(200);
+    expect(await read(`users/${bea.uid}`)).toMatchObject({ companiesCreatedCount: 1 });
+  });
 });

@@ -13,6 +13,7 @@ import { createCallableDefiner } from '../core/callable';
 import { reverifyInTransaction } from '../core/company-context';
 import { assertWithinLimit, readPlanLimitsInTransaction } from '../core/plan-limits';
 import { consumeCounter, readCounter, readRateLimitsInTransaction } from '../core/rate-limit';
+import { accountExists } from '../core/accounts';
 import { TRIAL_CLAIM_HMAC_KEY, trialClaimKey } from '../core/secrets';
 import { createCompany } from '../features/company/service/create-company';
 import { firestoreIntegrityStore } from '../features/integrity/repo/integrity-store';
@@ -78,6 +79,7 @@ export const probeCreateCompanyFault = defineProbe({
         throw new Error('Injected failure after the company documents were queued');
       },
       trialClaimKey,
+      accountExists,
     }),
   secrets: [TRIAL_CLAIM_HMAC_KEY],
 });

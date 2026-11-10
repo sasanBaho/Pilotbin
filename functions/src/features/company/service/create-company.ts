@@ -19,6 +19,7 @@ import {
 import { Timestamp } from 'firebase-admin/firestore';
 import type { z } from 'zod';
 
+import { accountExists } from '../../../core/accounts';
 import { db } from '../../../core/admin';
 import { writeAudit } from '../../../core/audit';
 import type { AuthContext } from '../../../core/callable';
@@ -44,9 +45,16 @@ export interface CreateCompanyDeps {
   writeAudit: typeof writeAudit;
   /** The trial-claim HMAC key (Secret Manager, D-057). */
   trialClaimKey: () => string;
+  /** Whether the sign-in account still exists (D-177 slice 5); asked only with no profile. */
+  accountExists: (uid: string) => Promise<boolean>;
 }
 
-const defaultDeps: CreateCompanyDeps = { clock: systemClock, writeAudit, trialClaimKey };
+const defaultDeps: CreateCompanyDeps = {
+  clock: systemClock,
+  writeAudit,
+  trialClaimKey,
+  accountExists,
+};
 
 /**
  * Creates a company and its trial in ONE transaction (FR-AUTH-03, D-034–D-036): the company,
@@ -182,6 +190,13 @@ export async function createCompany(
         version: 1,
       }),
     };
+
+    // D-177 slice 5: a deleted account's token stays valid for up to an hour. With no profile
+    // this call would create one: check the account still exists first (one Auth read, only
+    // here; reads before writes, so nothing is written on a refusal).
+    if (snapshot.user === undefined && !(await deps.accountExists(auth.uid))) {
+      throw new AppError('UNAUTHENTICATED', 'account_deleted');
+    }
 
     const context = contextForNewCompany(auth.uid, companyId, displayName);
     createCompanyDocs(tx, context, docs);
