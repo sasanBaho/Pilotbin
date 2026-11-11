@@ -356,6 +356,8 @@ export const OPERATION_MANIFEST = {
    * write, with limited-use App Check tokens, an IP-hash limit and a project-wide ceiling.
    */
   joinWaitlist: { operationClass: 'account', auth: 'public' },
+  /** The alert email's unsubscribe link (D-180 §8): public, the HMAC token is the proof. */
+  unsubscribeEmail: { operationClass: 'account', auth: 'public' },
   sendContactMessage: { operationClass: 'account', auth: 'public' },
 } as const satisfies OperationManifest;
 

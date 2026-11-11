@@ -58,3 +58,4 @@ export { createPortalSession } from './features/billing/handlers/create-portal-s
 export { getBillingPlans } from './features/billing/handlers/get-billing-plans';
 export { stripeWebhook } from './features/billing/handlers/stripe-webhook';
 export { dispatchNotifications } from './features/notifications/handlers/dispatch-notifications';
+export { unsubscribeEmail } from './features/notifications/handlers/unsubscribe-email';
