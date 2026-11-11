@@ -710,3 +710,18 @@ describe('prices in USD or CAD (D-178)', () => {
     }
   });
 });
+
+describe('email alerts on the site (D-180 §16)', () => {
+  it('email alerts are stated as built; SMS stays planned; no "email … on the roadmap" left', () => {
+    const flat = HTML.replace(/\s+/g, ' ');
+    expect(flat).not.toMatch(
+      /email alerts are on the roadmap|email notifications \(on the roadmap\)/i,
+    );
+    expect(flat.split('Low-stock email alerts').length - 1).toBe(4);
+    expect(
+      flat.split('Managers get an email when an item runs low or someone reports it.').length - 1,
+    ).toBe(3);
+    expect(flat).toContain('SMS alerts are planned for Premium.');
+    expect(flat).toContain('Each manager can turn these emails off.');
+  });
+});

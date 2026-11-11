@@ -12,4 +12,12 @@ export const HTTP_FUNCTIONS = {
     timeoutSeconds: 60,
     memory: '256MiB',
   },
+  /** D-180: Resend's bounces and complaints; the Svix signature on the raw body. */
+  resendWebhook: {
+    invoker: 'public',
+    maxInstances: 5,
+    concurrency: 20,
+    timeoutSeconds: 60,
+    memory: '256MiB',
+  },
 } as const;

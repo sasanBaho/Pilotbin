@@ -60,3 +60,4 @@ export { stripeWebhook } from './features/billing/handlers/stripe-webhook';
 export { dispatchNotifications } from './features/notifications/handlers/dispatch-notifications';
 export { unsubscribeEmail } from './features/notifications/handlers/unsubscribe-email';
 export { updateNotificationSettings } from './features/notifications/handlers/update-notification-settings';
+export { resendWebhook } from './features/notifications/handlers/resend-webhook';

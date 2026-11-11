@@ -1,6 +1,6 @@
 # Email and SMS notifications (D-180)
 
-Status: **Design, not built (2026-11-10).** Nothing here is approved until the owner answers §17.
+Status: **Approved with the §17 defaults (owner, 2026-11-10, D-180). E1–E4 built; E5 and S1–S4 not built.** What changed while building is in §22.
 **Nothing here is legal advice:** every CASL and privacy point is marked **(lawyer)** for the
 owner.
 Related: ARCHITECTURE §8 (the planned pipeline) · DATABASE_SCHEMA §3.19–§3.23 · SECURITY §7, §10 ·
@@ -626,3 +626,29 @@ and /info.htm.
 - whether Resend's webhook payload includes tags;
 - Resend's test addresses for bounce and complaint;
 - Twilio's current Canadian prices and verification times.
+
+## 22. As built (2026-11-10)
+
+- **The mailing address** in every footer is one constant, `OPERATOR_MAILING_ADDRESS` in
+  `packages/shared/src/constants/operator.ts`, set to "[PO BOX ADDRESS TO BE CONFIRMED]" until the
+  PO box is final (owner). The footer also names the operator, Sasan Baho, and
+  privacy@pilotbin.com.
+- **The daily caps are rate limits** (`rateLimits.alertEmailsPerDayPerUser`, `…PerCompany`,
+  `…Global`, and `unsubscribesPerHourPerUser`), like every other limit, not keys of
+  `platformConfig.notifications`, which holds only `enabled` and the dev `emailAllowlist`. Nothing
+  sends unless all three caps are set. A malformed `notifications` value is dropped (nothing sent),
+  never fatal to the rest of the config.
+- **The address** comes from `users/{uid}` (`email` when `emailVerified`, both written by the
+  server from the verified token), not from Firebase Auth at send time: no extra IAM role.
+- **Settings → My notifications** uses `manage_settings` (Settings is managers only); its anchor is
+  `#settings-notifications`, where the email's Manage notifications link lands.
+- **The unsubscribe page** doesn't name the company (it would need a signed-in read): "Stop
+  low-stock emails?" and one button.
+- **A complaint** turns the person's emails off in every company they belong to (from their
+  membership mirrors).
+- **The 12-hour window** is aligned to the clock (UTC, in 12-hour blocks), so two alerts either side
+  of a block's edge can still send two emails a few minutes apart. Accepted: rare, and never more
+  than one per block.
+- **Not built:** RFC 8058 one-click (`List-Unsubscribe-Post`), the digest (E5), employee alerts,
+  reporter alerts, SMS.
+

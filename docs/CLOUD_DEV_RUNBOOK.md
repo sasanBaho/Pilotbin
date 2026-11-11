@@ -3373,3 +3373,92 @@ test cards, any future expiry, any CVC, any postal code)
     released), the toggle shows CAD on a Canadian-English browser, USD otherwise; a plan button
     opens sign-up with `plan`, `billing` and `currency`; after creating a company, the billing
     page starts on that plan and currency.
+
+## 71. Email alerts on `pilotbin-dev` (D-180)
+
+E1–E4: `dispatchNotifications` (every 5 minutes), `unsubscribeEmail`, `updateNotificationSettings`,
+`resendWebhook`, two collection-group indexes and two TTL policies, the web app (`/u/`, Settings →
+My notifications) and the site's wording. Nothing sends until `platformConfig.notifications.enabled`
+is true **and** the four `rateLimits` keys exist. **Release the site's new wording only after email
+is live in production** (it says managers get emails).
+
+**Resend**
+
+1. **[P]** Sign up at resend.com and turn on two-step authentication. (The Free plan, 100 emails
+   a day, is enough for dev; choose **Pro** before launch, D-180 Q4.)
+2. **[P]** Domains → **Add domain** `pilotbin.com`, region **us-east-1** (Resend has no Canadian
+   region), the return-path subdomain left at its default, `send`. Keep the page with its DNS
+   records open.
+
+**Namecheap** (Domain List → pilotbin.com → **Manage** → **Advanced DNS**)
+
+3. **[P] Check Mail Settings first:** it must be **Custom MX** (the MX records that make
+   hello@ and support@ work). If it's a Namecheap preset instead, stop and tell me: changing it
+   would break the existing mail.
+4. **[P] Add Resend's records exactly as Resend shows them**, one row each, **Host** = only the
+   part before `.pilotbin.com` (Namecheap adds the domain):
+   - **MX** on host `send` (Resend's value and priority), as a new row next to the existing MX
+     records, which stay as they are;
+   - **TXT** on host `send` (Resend's SPF value, `v=spf1 include:amazonses.com ~all` or what it
+     shows);
+   - **TXT** on host `resend._domainkey` (the DKIM value, pasted whole);
+   - if Resend shows **CNAME** records instead (domains added after August 2026 may), add those.
+
+   **Don't touch** the root (`@`) SPF, the existing DKIM, the existing MX or `_dmarc`.
+5. **[P] DMARC:** read the existing `_dmarc` TXT. **Don't add a second.** If it's `p=none` with a
+   report address, leave it for 2–4 weeks, read the reports, then move it to `p=quarantine`.
+   Resend signs as `pilotbin.com`, so DMARC passes by DKIM.
+
+**Resend again**
+
+6. **[P] Verify** the domain (DNS can take up to 72 hours; "Restart verification" after that).
+7. **[P]** The domain's settings: **open tracking off**, **click tracking off**.
+8. **[P]** API Keys → **Create API key**: name `pilotbin-dev`, permission **Sending access**,
+   domain `pilotbin.com`. Keep it on screen for step 9 only.
+
+**Google Cloud and Firebase (`pilotbin-dev`)**
+
+9. **[P]** `firebase functions:secrets:set RESEND_API_KEY --project pilotbin-dev`, paste the
+   `re_…` key at the prompt.
+10. **[P]** The link key, generated and set without ever showing it:
+    ```bash
+    openssl rand -base64 48 | tr -d '\n' | firebase functions:secrets:set NOTIFY_LINK_KEY --project pilotbin-dev --data-file=-
+    ```
+    (Changing it later breaks every unsubscribe link already sent: set it once.)
+11. **[P]** `firebase functions:secrets:set RESEND_WEBHOOK_SECRET --project pilotbin-dev`, value
+    `whsec_placeholder` (the real one exists only once the endpoint does, step 15).
+12. **[P] Config:** check `platformConfig/global.rateLimits` in the console, then either add the
+    four keys by hand (`alertEmailsPerDayPerUser: 30`, `alertEmailsPerDayPerCompany: 300`,
+    `alertEmailsPerDayGlobal: 1500`, `unsubscribesPerHourPerUser: 20`) or run
+    `node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits --apply` (it replaces the
+    whole map with the seed's values). Then add the map `notifications`:
+    `{ enabled: true, emailAllowlist: ["@pilotbin.com", "delivered@resend.dev"] }`. **The
+    allowlist is dev only:** production gets `{ enabled: true }` and nothing else.
+13. **[R] Deploy** to `pilotbin-dev`: Firestore rules and indexes (two new collection-group
+    indexes, two TTL policies), all functions, the web app to staging. Wait for the indexes to
+    finish building (Firestore → Indexes).
+14. **[R]** RELEASE_RUNBOOK §4's loop: **four** `PRIVATE:` lines now (with
+    `dispatchnotifications`), and `resendwebhook` **not** among them.
+15. **[P] The webhook:** its URL,
+    ```bash
+    gcloud run services describe resendwebhook --project pilotbin-dev --region northamerica-northeast2 --format='value(status.url)'
+    ```
+    then Resend → **Webhooks** → **Add endpoint**: that URL, events **`email.bounced`** and
+    **`email.complained`**. Copy its signing secret into
+    `firebase functions:secrets:set RESEND_WEBHOOK_SECRET --project pilotbin-dev`, then redeploy
+    only `resendWebhook` (`--only functions:resendWebhook --project pilotbin-dev`).
+
+**The check on staging** (as a manager whose sign-in address is `@pilotbin.com`)
+
+16. **A low-stock email:** an item with a low-stock level of 5 and 6 in stock → Update to 4.
+    **Proof:** within 5 minutes one email from `alerts@pilotbin.com`, "Low stock: …"; in Gmail,
+    "Show original" says `SPF: PASS`, `DKIM: PASS`, `DMARC: PASS`; it reads well in Gmail light
+    and dark and in Outlook; the footer shows `[PO BOX ADDRESS TO BE CONFIRMED]` (until the PO
+    box is set in `packages/shared/src/constants/operator.ts`).
+17. **No second email:** report the same item low (as an employee). **Proof:** no new email
+    for that item within 12 hours.
+18. **Unsubscribe:** the email's link → "Stop these emails" → done. **Proof:** Settings → My
+    notifications shows **Off**, Activity shows the unsubscribe; turn it back on there.
+19. **The webhook reaches us:** Resend → Webhooks → the endpoint → send a test event. **Proof:**
+    the function's log says `resendWebhook` with an outcome (a test event isn't one of our
+    emails, so `unknown_delivery` or `ignored`), and no log line anywhere shows an address.
