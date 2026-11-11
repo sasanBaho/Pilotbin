@@ -7,6 +7,7 @@ import {
   formatPrice,
   isPaying,
   statusLine,
+  usageRows,
 } from './billing-text';
 
 const DAY = 86_400_000;
@@ -71,5 +72,28 @@ describe('billing words (D-178 §15)', () => {
       billingErrorText(callableError('CHECKOUT_IN_PROGRESS', { availableAtMs: NOW }), 'UTC'),
     ).toMatch(/^Another manager is checking out right now\. Try again after /);
     expect(billingErrorText(new Error('offline'), null)).toBe(M.failed);
+  });
+});
+
+describe('usage rows (D-178 slice 6)', () => {
+  const MB = 1024 * 1024;
+  const usage = {
+    itemCount: 1234,
+    activeMemberCount: 3,
+    pendingInviteCount: 2,
+    storageBytes: 5 * MB,
+  };
+  it('in a fixed order, only the limits the plan sets, invites counted as places', () => {
+    const rows = usageRows(usage, { maxMembers: 7, maxItems: 2000, maxImportRows: 5000 });
+    expect(rows.map((r) => [r.key, r.text, r.note])).toEqual([
+      ['maxItems', '1,234 of 2,000', undefined],
+      ['maxMembers', '5 of 7', 'Includes 2 pending invites.'],
+    ]);
+  });
+  it('storage in MB or GB', () => {
+    expect(usageRows(usage, { maxStorageMb: 2048 })[0]?.text).toBe('5 MB of 2 GB');
+    expect(usageRows({ ...usage, storageBytes: 1536 * MB }, { maxStorageMb: 500 })[0]?.text).toBe(
+      '1.5 GB of 500 MB',
+    );
   });
 });

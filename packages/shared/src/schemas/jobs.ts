@@ -41,6 +41,11 @@ export const EVENT_TYPES = [
    * in `payload`, the items it left low or out (at most 20) in `items`.
    */
   'import.completed',
+  /**
+   * A payment failed and the company entered its grace period (D-178 slice 6), written by the
+   * Stripe webhook once per failure episode. Record only: no alert sends it yet.
+   */
+  'billing.payment_failed',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
@@ -89,6 +94,11 @@ export type EventDoc = z.infer<typeof eventDocSchema>;
 /** One event per deactivation or reactivation (D-120), keyed by when it happened. */
 export function companyLifecycleEventId(kind: 'deactivated' | 'reactivated', atMs: number): string {
   return `company_${kind}_${String(atMs)}`;
+}
+
+/** One event per failed-payment episode (D-178 slice 6), keyed by when it started. */
+export function paymentFailedEventId(failedAtMs: number): string {
+  return `billing_payment_failed_${String(failedAtMs)}`;
 }
 
 /** One event per trial end: a second sweep of the same expiry finds it and writes nothing. */

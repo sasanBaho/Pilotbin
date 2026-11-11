@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import {
   DEFAULT_COMPANY_SETTINGS,
+  eventDocSchema,
   fixedClock,
   type StripeSubscriptionView,
 } from '@pilotbin/shared';
@@ -185,6 +186,36 @@ describe('processStripeEvent (D-178 §8.4)', () => {
     expect(sub()['status']).toBe('active');
     expect(sub()['graceEndsAt']).toBeUndefined();
     expect(sub()['lastPaymentFailureAt']).toBeUndefined();
+  });
+
+  it('a failed payment writes one billing.payment_failed event per episode (slice 6)', async () => {
+    seed({ status: 'active', provider: 'stripe', providerSubscriptionId: 'sub_1' });
+    current = stripeSub({ status: 'past_due' });
+    await processStripeEvent(event({ id: 'evt_f1', type: 'invoice.payment_failed' }), deps());
+    const events = () =>
+      [...store.docs.entries()].filter(([p]) => p.startsWith(`companies/${CID}/events/`));
+    const id = `billing_payment_failed_${String(NOW.getTime())}`;
+    expect(events().map(([p]) => p)).toEqual([`companies/${CID}/events/${id}`]);
+    expect(store.docs.get(`companies/${CID}/events/${id}`)).toMatchObject({
+      type: 'billing.payment_failed',
+      dedupeKey: id,
+      payload: { companyId: CID, failedAt: NOW.getTime(), graceEndsAt: NOW.getTime() + 7 * DAY },
+      processing: 'pending',
+    });
+    expect(eventDocSchema.safeParse(store.docs.get(`companies/${CID}/events/${id}`)).success).toBe(
+      true,
+    );
+    // The next retry fails too, in the same episode: no second event.
+    const later = { gateway, clock: fixedClock(new Date(NOW.getTime() + 3 * DAY)) };
+    await processStripeEvent(event({ id: 'evt_f2', type: 'invoice.payment_failed' }), later);
+    expect(events()).toHaveLength(1);
+    // Paid, then failing again later: a new episode, a second event.
+    current = stripeSub();
+    await processStripeEvent(event({ id: 'evt_p', type: 'invoice.paid' }), later);
+    current = stripeSub({ status: 'past_due' });
+    const muchLater = { gateway, clock: fixedClock(new Date(NOW.getTime() + 40 * DAY)) };
+    await processStripeEvent(event({ id: 'evt_f3', type: 'invoice.payment_failed' }), muchLater);
+    expect(events()).toHaveLength(2);
   });
 
   it('canceled: read-only now, data kept, the hint follows', async () => {

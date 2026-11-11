@@ -7,13 +7,14 @@ import type {
   PaidPlanId,
 } from '@pilotbin/shared';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { newRequestId } from '../../../lib/ids';
 import { useAuth } from '../../auth/auth-provider';
 import { useActiveCompany } from '../../company/company-context';
+import { useCompanyEntitlement } from '../../company/entitlement-context';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { ReauthCancelled, useRecentSignIn } from '../../members/recent-sign-in';
 import {
@@ -32,6 +33,7 @@ import {
 import { browserLanguages, defaultCurrency, readPlanChoice } from '../plan-choice';
 import { useSubscription } from '../queries/use-subscription';
 import { PlanPicker } from './plan-picker';
+import { UsageCard } from './usage-card';
 
 /** How long "Updating your plan…" waits for the webhook before saying it's slow. */
 export const CHECKOUT_WAIT_MS = 60_000;
@@ -73,6 +75,15 @@ function ManagerBilling({
   const checkout = search.get('checkout');
   const header = useCompanyHeader(companyId);
   const sub = useSubscription(companyId, true);
+  const { refresh } = useCompanyEntitlement();
+  // A new plan (the webhook wrote it): the limits shown under Usage come from getEntitlement.
+  const planId = sub.state === 'ready' ? sub.subscription.planId : null;
+  const shownPlan = useRef<string | null>(null);
+  useEffect(() => {
+    if (planId === null) return;
+    if (shownPlan.current !== null && shownPlan.current !== planId) refresh();
+    shownPlan.current = planId;
+  }, [planId, refresh]);
   const { run, dialog } = useRecentSignIn(user);
   const [plans, setPlans] = useState<Plans>({ state: 'loading' });
   const [choice] = useState(() => readPlanChoice());
@@ -177,6 +188,7 @@ function ManagerBilling({
         </p>
         <p className="text-fg">{statusLine(subscription, header.timeZone, Date.now())}</p>
       </section>
+      <UsageCard companyId={companyId} />
       {error === null ? null : <FormAlert tone="error">{error}</FormAlert>}
       {paying ? (
         <div className="flex flex-col gap-2">

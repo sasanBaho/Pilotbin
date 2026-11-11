@@ -16,6 +16,7 @@ import {
   type CompanyPage,
 } from '../../../lib/routes/company-href';
 import { useAuth } from '../../auth/auth-provider';
+import { PastDueBanner } from '../../billing/components/past-due-banner';
 import { NotificationBell } from '../../notifications/components/notification-bell';
 import { NotificationsProvider } from '../../notifications/notifications-context';
 import { useActiveCompany } from '../company-context';
@@ -124,6 +125,13 @@ export function CompanyShell({ children }: { children: ReactNode }) {
             )}
           </header>
           <TrialBanner
+            entitlement={entitlement.entitlement}
+            role={role}
+            timeZone={header.timeZone}
+            billingHref={companyHref(companyId, 'billing')}
+          />
+          <PastDueBanner
+            companyId={companyId}
             entitlement={entitlement.entitlement}
             role={role}
             timeZone={header.timeZone}

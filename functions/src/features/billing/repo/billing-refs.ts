@@ -28,3 +28,9 @@ export function subscriptionRefFor(companyId: CompanyId): DocumentReference {
   if (!isCompanyId(companyId)) throw new Error('subscriptionRefFor: not a company ID');
   return jobCompanyCollection(companyId, 'billing').doc('subscription');
 }
+
+/** The company's events (D-178 slice 6: the payment-failed event, for the notifications pipeline). */
+export function companyEventRefFor(companyId: CompanyId, eventId: string): DocumentReference {
+  if (!isCompanyId(companyId)) throw new Error('companyEventRefFor: not a company ID');
+  return jobCompanyCollection(companyId, 'events').doc(eventId);
+}

@@ -1,9 +1,10 @@
 import type { GetBillingPlansResult } from '@pilotbin/shared';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../../test-support/axe';
 import { CompanyContext } from '../../company/company-context';
+import { EntitlementContext } from '../../company/entitlement-context';
 
 const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const DAY = 86_400_000;
@@ -16,6 +17,9 @@ interface TestState {
   checkout: ReturnType<typeof vi.fn>;
   portal: ReturnType<typeof vi.fn>;
   go: ReturnType<typeof vi.fn>;
+  usage: unknown;
+  entitlement: unknown;
+  refresh: ReturnType<typeof vi.fn>;
 }
 const state: TestState = vi.hoisted(() => ({
   search: new URLSearchParams(),
@@ -24,6 +28,9 @@ const state: TestState = vi.hoisted(() => ({
   checkout: vi.fn(),
   portal: vi.fn(),
   go: vi.fn(),
+  usage: null,
+  entitlement: { state: 'loading' },
+  refresh: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => state.search }));
@@ -38,6 +45,7 @@ vi.mock('../../members/recent-sign-in', () => ({
   ReauthCancelled: class extends Error {},
   useRecentSignIn: () => ({ run: (action: () => Promise<unknown>) => action(), dialog: null }),
 }));
+vi.mock('../../members/queries/use-invites', () => ({ useUsage: () => state.usage }));
 vi.mock('../queries/use-subscription', () => ({
   useSubscription: () => state.sub,
 }));
@@ -94,12 +102,21 @@ const trialing = (over: Record<string, unknown> = {}) => ({
   },
 });
 
-async function renderView(role: 'manager' | 'employee' = 'manager') {
-  const view = render(
-    <CompanyContext value={{ companyId: C, role }}>
+const tree = (role: 'manager' | 'employee' = 'manager') => (
+  <CompanyContext value={{ companyId: C, role }}>
+    <EntitlementContext
+      value={{
+        entitlement: state.entitlement as never,
+        refresh: state.refresh as unknown as () => void,
+      }}
+    >
       <BillingView />
-    </CompanyContext>,
-  );
+    </EntitlementContext>
+  </CompanyContext>
+);
+
+async function renderView(role: 'manager' | 'employee' = 'manager') {
+  const view = render(tree(role));
   await act(async () => {
     await Promise.resolve();
   });
@@ -119,6 +136,67 @@ beforeEach(() => {
   state.portal.mockReset();
   state.portal.mockResolvedValue({ url: 'https://billing.stripe.com/p/session/1' });
   state.go.mockReset();
+  state.usage = null;
+  state.entitlement = { state: 'loading' };
+  state.refresh.mockReset();
+});
+
+const MB = 1024 * 1024;
+const withUsage = (limits: Record<string, number>) => {
+  state.usage = {
+    itemCount: 57,
+    activeMemberCount: 2,
+    pendingInviteCount: 1,
+    storageBytes: 300 * MB,
+  };
+  state.entitlement = {
+    state: 'ready',
+    value: {
+      accessMode: 'full',
+      readOnlyReason: null,
+      subscriptionStatus: 'trialing',
+      trialEndsAt: Date.now() + DAY,
+      showTrialBanner: false,
+      plan: { planId: 'starter', limits, usage: { activeMembers: 2, pendingInvites: 1 } },
+    },
+  };
+};
+
+describe('usage against the plan’s limits (D-178 slice 6)', () => {
+  it('items, team members (pending invites hold a place) and storage, as meters', async () => {
+    withUsage({ maxItems: 200, maxMembers: 3, maxStorageMb: 1024, maxCustomFields: 25 });
+    const { container } = await renderView();
+    const region = screen.getByRole('region', { name: 'Usage' });
+    const meters = within(region).getAllByRole('meter');
+    expect(meters.map((m) => m.getAttribute('aria-label'))).toEqual([
+      'Items',
+      'Team members',
+      'Photo and file storage',
+    ]);
+    expect(meters.map((m) => m.getAttribute('aria-valuetext'))).toEqual([
+      '57 of 200',
+      '3 of 3',
+      '300 MB of 1 GB',
+    ]);
+    expect(within(region).getByText(/Includes 1 pending invite\./)).toBeTruthy();
+    // Members are at the limit: said in words, not only by colour.
+    expect(within(region).getAllByText(/Limit reached/)).toHaveLength(1);
+    await expectNoAxeViolations(container);
+  });
+
+  it('nothing until both the counts and the limits are there', async () => {
+    await renderView();
+    expect(screen.queryByRole('region', { name: 'Usage' })).toBeNull();
+  });
+
+  it('a new plan written by the webhook re-reads the limits', async () => {
+    withUsage({ maxItems: 200 });
+    const view = await renderView();
+    expect(state.refresh).not.toHaveBeenCalled();
+    state.sub = trialing({ status: 'active', planId: 'ultra', provider: 'stripe' });
+    view.rerender(tree());
+    expect(state.refresh).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('the billing page (D-178 §15)', () => {
@@ -198,11 +276,7 @@ describe('the billing page (D-178 §15)', () => {
     const view = await renderView();
     expect(screen.getByRole('status').textContent).toBe(M.checkoutDone);
     state.sub = trialing({ status: 'active', provider: 'stripe', planId: 'starter' });
-    view.rerender(
-      <CompanyContext value={{ companyId: C, role: 'manager' }}>
-        <BillingView />
-      </CompanyContext>,
-    );
+    view.rerender(tree());
     expect(screen.queryByText(M.checkoutDone)).toBeNull();
     expect(screen.getByRole('button', { name: M.manage })).toBeTruthy();
   });

@@ -844,8 +844,23 @@ subscription items, and Stripe Tax's per-transaction price for API integrations.
   `stripeCustomers` stays (§17 said purge it): it maps the kept customer to the tombstone. The
   "refuses while a subscription is live" step (slice 4) was never built and is no longer needed.
   Details: `deletion-tools.md` §11.4.
-- **Not built yet:** the payment-failed and subscription-ended events for D-180; usage against limits
-  on the billing page; a past-due banner in the shell (the billing page says it).
+- **Slice 6 (built, as the owner redefined it):**
+  - **A past-due banner** under the header, managers only, while the grace period runs: "A payment
+    failed. Update your card by {date} to keep making changes. Manage billing". The status comes
+    from getEntitlement; the date from the subscription document, read only while past due (no
+    change to getEntitlement's result). After the grace period the trial banner's read-only notice
+    says "A payment failed and the grace period is over" for everyone, and its manager link is
+    "Update your card".
+  - **`billing.payment_failed`**, written by the webhook in its transaction once per failed-payment
+    episode, at `billing_payment_failed_{failedAtMs}`, payload `{ companyId, planId, failedAt,
+    graceEndsAt }`. Record only: the dispatcher marks it done and sends nothing.
+  - **Usage against the limits** on the billing page: items, team members (pending invites hold a
+    place, as on Members) and storage, as meters with the numbers in words, live from
+    `meta/usage`; the limits come from getEntitlement, re-read when the webhook writes a new plan.
+  - **E2E journey 31**, with seeded states and no Stripe.
+- **Not built yet:** a subscription-ended event; this note's original slice 6 (`billing-sync`, a
+  webhook-outage runbook, the reconciliation report). The pricing page's preselection came with
+  slice 3.
 - **Unverified in Stripe's docs, checked on dev instead:** which currency the portal uses on a
   plan switch (CLOUD_DEV_RUNBOOK §70 step 16).
 

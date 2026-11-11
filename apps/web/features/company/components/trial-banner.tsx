@@ -10,6 +10,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The trial banner's link to the billing page, managers only (D-178). */
 export const CHOOSE_A_PLAN = 'Choose a plan';
+/** Read-only after a failed payment's grace period (D-178 slice 6). */
+export const PAST_DUE_READ_ONLY = 'A payment failed and the grace period is over.';
+export const UPDATE_YOUR_CARD = 'Update your card';
 
 function supportEmail(): string | undefined {
   try {
@@ -46,7 +49,10 @@ export function TrialBanner({
   nowMs?: number;
 }) {
   if (entitlement.state !== 'ready') return null;
-  const { accessMode, showTrialBanner, trialEndsAt, readOnlyReason } = entitlement.value;
+  const { accessMode, showTrialBanner, trialEndsAt, readOnlyReason, subscriptionStatus } =
+    entitlement.value;
+  // A failed payment after its grace period (D-178 slice 6): the card, not a new plan.
+  const pastDue = subscriptionStatus === 'past_due';
   // Deactivated: DeactivatedBanner says so instead (D-120).
   if (readOnlyReason === 'deactivated') return null;
   const email = role === 'manager' ? supportEmail() : undefined;
@@ -55,7 +61,7 @@ export function TrialBanner({
       <>
         {' '}
         <a className="font-semibold underline underline-offset-2" href={billingHref}>
-          {CHOOSE_A_PLAN}
+          {pastDue ? UPDATE_YOUR_CARD : CHOOSE_A_PLAN}
         </a>
       </>
     ) : null;
@@ -75,9 +81,11 @@ export function TrialBanner({
       <div role="status" className="border-b border-border bg-warning-bg px-4 py-3 text-warning-fg">
         <p className="mx-auto max-w-3xl">
           <strong className="font-semibold">
-            {readOnlyReason === 'billing'
-              ? 'Your subscription has ended.'
-              : 'Your trial has ended.'}
+            {pastDue
+              ? PAST_DUE_READ_ONLY
+              : readOnlyReason === 'billing'
+                ? 'Your subscription has ended.'
+                : 'Your trial has ended.'}
           </strong>{' '}
           You can still view your data, but changes are turned off.{choose}
           {contact}

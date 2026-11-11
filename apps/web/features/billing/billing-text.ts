@@ -43,6 +43,96 @@ export const BILLING_MESSAGES = {
   failed: "We couldn't open Stripe. Check your connection and try again.",
 } as const;
 
+/** The past-due banner under the header (D-178 slice 6), managers only. */
+export const PAST_DUE_MESSAGES = {
+  title: 'A payment failed.',
+  updateCard: 'Update your card to keep making changes.',
+  updateCardBy: 'Update your card by',
+  toKeepChanges: 'to keep making changes.',
+  link: 'Manage billing',
+} as const;
+
+/** The billing page's usage against the plan's limits (D-178 slice 6). */
+export const USAGE_MESSAGES = {
+  title: 'Usage',
+  items: 'Items',
+  members: 'Team members',
+  storage: 'Photo and file storage',
+  of: (used: string, limit: string) => `${used} of ${limit}`,
+  pending: (n: number) =>
+    n === 1 ? 'Includes 1 pending invite.' : `Includes ${String(n)} pending invites.`,
+  full: 'Limit reached: choose a bigger plan to add more.',
+} as const;
+
+export interface UsageRow {
+  key: 'maxItems' | 'maxMembers' | 'maxStorageMb';
+  label: string;
+  used: number;
+  limit: number;
+  text: string;
+  note?: string;
+}
+
+const MB = 1024 * 1024;
+
+function storageText(bytes: number): string {
+  const mb = bytes / MB;
+  if (mb >= 1024) return `${(mb / 1024).toLocaleString('en-CA', { maximumFractionDigits: 1 })} GB`;
+  return `${mb.toLocaleString('en-CA', { maximumFractionDigits: mb < 10 ? 1 : 0 })} MB`;
+}
+
+/**
+ * Usage against each limit the plan has, in a fixed order: items, team members (pending invites
+ * hold a place, as on the Members page), storage. A limit the plan doesn't set is left out.
+ */
+export function usageRows(
+  usage: {
+    itemCount: number;
+    activeMemberCount: number;
+    pendingInviteCount: number;
+    storageBytes: number;
+  },
+  limits: Record<string, number>,
+): UsageRow[] {
+  const rows: UsageRow[] = [];
+  const n = (value: number) => value.toLocaleString('en-CA');
+  const items = limits['maxItems'];
+  if (items !== undefined) {
+    rows.push({
+      key: 'maxItems',
+      label: USAGE_MESSAGES.items,
+      used: usage.itemCount,
+      limit: items,
+      text: USAGE_MESSAGES.of(n(usage.itemCount), n(items)),
+    });
+  }
+  const members = limits['maxMembers'];
+  if (members !== undefined) {
+    const used = usage.activeMemberCount + usage.pendingInviteCount;
+    rows.push({
+      key: 'maxMembers',
+      label: USAGE_MESSAGES.members,
+      used,
+      limit: members,
+      text: USAGE_MESSAGES.of(n(used), n(members)),
+      ...(usage.pendingInviteCount > 0
+        ? { note: USAGE_MESSAGES.pending(usage.pendingInviteCount) }
+        : {}),
+    });
+  }
+  const storage = limits['maxStorageMb'];
+  if (storage !== undefined) {
+    rows.push({
+      key: 'maxStorageMb',
+      label: USAGE_MESSAGES.storage,
+      used: usage.storageBytes,
+      limit: storage * MB,
+      text: USAGE_MESSAGES.of(storageText(usage.storageBytes), storageText(storage * MB)),
+    });
+  }
+  return rows;
+}
+
 /** "$29 CAD", "$492 USD": whole amounts without cents, the currency always named. */
 export function formatPrice(minor: number, currency: BillingCurrency): string {
   const amount = minor / 100;

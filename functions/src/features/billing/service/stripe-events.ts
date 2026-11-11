@@ -5,6 +5,7 @@ import {
   companyDocSchema,
   isCompanyId,
   mapStripeSubscription,
+  paymentFailedEventId,
   resolveCompanyAccess,
   stripeCustomerDocSchema,
   subscriptionDocSchema,
@@ -22,6 +23,7 @@ import { AppError } from '../../../core/errors';
 import { parsePlatformConfig, platformConfigRef } from '../../../core/platform-config';
 import {
   billingEventRef,
+  companyEventRefFor,
   companyRefFor,
   deletedCompanyRef,
   stripeCustomerRef,
@@ -277,6 +279,25 @@ export async function processStripeEvent(
           cancelAtPeriodEnd: fields.cancelAtPeriodEnd,
         },
         requestId: randomUUID(),
+      });
+    }
+    // D-178 slice 6: a new failed-payment episode (the grace period starts) is an event for the
+    // notifications pipeline, once: its ID is when the episode started, and a later event of the
+    // same episode keeps that time.
+    const failedAtMs = fields.status === 'past_due' ? fields.lastPaymentFailureAtMs : null;
+    if (failedAtMs !== null && failedAtMs !== stored.lastPaymentFailureAt?.toMillis()) {
+      const eventId = paymentFailedEventId(failedAtMs);
+      tx.set(companyEventRefFor(companyId, eventId), {
+        type: 'billing.payment_failed',
+        dedupeKey: eventId,
+        payload: {
+          companyId,
+          planId: fields.planId,
+          failedAt: failedAtMs,
+          ...(fields.graceEndsAtMs === null ? {} : { graceEndsAt: fields.graceEndsAtMs }),
+        },
+        createdAt: Timestamp.fromMillis(nowMs),
+        processing: 'pending',
       });
     }
     record('applied');

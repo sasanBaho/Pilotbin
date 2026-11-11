@@ -16,6 +16,15 @@ const state = vi.hoisted(() => ({
   replace: vi.fn(),
   supportEmail: undefined as string | undefined,
   memberships: ((): Memberships => ({ state: 'ready', companies: [] }))(),
+  /** The subscription document the past-due banner reads (D-178 slice 6). */
+  sub: ((): unknown => ({ state: 'loading' }))(),
+  subReads: [] as boolean[],
+}));
+vi.mock('../../billing/queries/use-subscription', () => ({
+  useSubscription: (_cid: string, enabled: boolean) => {
+    state.subReads.push(enabled);
+    return state.sub;
+  },
 }));
 
 vi.mock('next/navigation', () => ({
@@ -106,6 +115,8 @@ function renderShell(role: 'manager' | 'employee' = 'manager') {
 
 beforeEach(() => {
   state.pathname = '/c/dashboard/';
+  state.sub = { state: 'loading' };
+  state.subReads = [];
   state.entitlement.mockReset();
   state.entitlement.mockResolvedValue(result({}));
   state.leave.mockReset();
@@ -507,5 +518,68 @@ describe('a deactivated company (D-120)', () => {
     );
     renderShell();
     expect((await findTrial()).textContent).toMatch(/^Your subscription has ended\./);
+  });
+});
+
+describe('past-due banner (D-178 slice 6)', () => {
+  const graceEnd = Date.UTC(2030, 9, 29, 12);
+  const pastDue = () => {
+    state.sub = {
+      state: 'ready',
+      subscription: { status: 'past_due', graceEndsAt: { toMillis: () => graceEnd } },
+    };
+    state.entitlement.mockResolvedValue(result({ subscriptionStatus: 'past_due' }));
+  };
+
+  it('managers: a payment failed, the date to update the card by, and Manage billing', async () => {
+    pastDue();
+    const { container } = renderShell();
+    const banner = await findTrial();
+    expect(banner.textContent).toBe(
+      'A payment failed. Update your card by Tue 29 Oct to keep making changes. Manage billing',
+    );
+    expect(
+      within(banner).getByRole('link', { name: 'Manage billing' }).getAttribute('href'),
+    ).toMatch(/billing/);
+    await expectNoAxeViolations(container);
+  });
+
+  it('before the date has loaded: the same words without it', async () => {
+    pastDue();
+    state.sub = { state: 'loading' };
+    renderShell();
+    expect((await findTrial()).textContent).toBe(
+      'A payment failed. Update your card to keep making changes. Manage billing',
+    );
+  });
+
+  it('employees see nothing, and the subscription is not read for them or when paid up', async () => {
+    pastDue();
+    renderShell('employee');
+    await screen.findByText('entitlement: ready');
+    expect(trialStatuses()).toEqual([]);
+    expect(state.subReads.every((enabled) => !enabled)).toBe(true);
+    state.entitlement.mockResolvedValue(result({ subscriptionStatus: 'active' }));
+    state.subReads = [];
+    renderShell();
+    await screen.findAllByText('entitlement: ready');
+    expect(state.subReads.every((enabled) => !enabled)).toBe(true);
+  });
+
+  it('after the grace period (read-only): the trial banner says so and links to the card', async () => {
+    state.entitlement.mockResolvedValue(
+      result({
+        accessMode: 'read_only',
+        readOnlyReason: 'billing',
+        subscriptionStatus: 'past_due',
+        showTrialBanner: true,
+      }),
+    );
+    renderShell();
+    const banner = await findTrial();
+    expect(banner.textContent).toBe(
+      'A payment failed and the grace period is over. You can still view your data, but changes are turned off. Update your card',
+    );
+    expect(trialStatuses()).toHaveLength(1);
   });
 });
