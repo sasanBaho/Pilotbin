@@ -101,8 +101,68 @@ is still accurate; the accept screen and `ensureProfile`.
     data holds and Pilotbin processes it for the company, if the lawyer agrees.
 18. **The 30-day answer to access requests.** **Recommend:** keep (PIPEDA's limit).
 19. **Age.** The pages don't mention minors. **Recommend:** add "for businesses, 18 or over".
+20. **CASL, the SMS consent words.** Do the words a manager agrees to before texts start
+    (`SMS_CONSENT_TEXTS`, version `sms-2026-11-10`, in `packages/shared/src/schemas/sms.ts`) meet
+    CASL's express-consent rules? They read: "Text me Pilotbin low-stock alerts at {phone}. Up to
+    10 texts a day. Message and data rates may apply. Reply STOP to stop, HELP for help." The
+    server records the version, the exact words with the number, and the time. **Recommend:** keep
+    them, adding what the lawyer asks for; a change is a new version, and the old one stays so
+    existing records still read.
+21. **The STOP list after an account is deleted.** A number that replied STOP stays in
+    `smsOptOuts` after the person's account is deleted. **Recommend:** keep it, since that is what
+    keeps texts from going to that number again; START removes the block.
 
-## 4. Not done here
+## 4. Pending: apply only when SMS goes live in production
+
+Texts (D-180 §12) are built but switched off (`featureFlags.smsAlerts`). **Until texts are on in
+production, both pages keep saying SMS is "planned"** (the privacy page's Twilio line stays as it
+is). When they go live, apply the text below, bump `TERMS_VERSION`, and fill in the one blank
+from what Twilio offers (CLOUD_DEV_RUNBOOK §72 step 6). Ready to paste, in the pages' voice.
+
+**Privacy policy**
+
+Under "What the app collects", add:
+
+> Low-stock texts, if you turn them on (Premium only): your mobile number; the record of your
+> agreement to receive texts, with the version and the exact words you agreed to, your number and
+> the time; your choice, for each company, of whether to get texts; and a record of each text
+> alert (which item it was about, who it was for, and whether it was sent), without your number.
+
+Add a section after "Low-stock emails":
+
+> **Low-stock texts**
+>
+> On the Premium plan, a manager can also get a text when an item runs low. You add your mobile
+> number in the app's Settings and confirm it with a 6-digit code we text to you; we keep the code
+> only as a scrambled hash, for 10 minutes. Texts start only after you agree to the words shown
+> next to the button. A text gives a link to the item and the company's name, never the item's
+> name. To stop, reply STOP, or turn texts off or remove your number in Settings. Reply HELP for
+> how to manage them.
+
+Under "Where it's stored, and who processes it", replace the line about text messages with:
+
+> Text messages: low-stock texts are sent through Twilio, from its servers in the United States.
+> Twilio receives the phone number and the message, and keeps its message logs for
+> [TWILIO MESSAGE-LOG RETENTION, FROM TWILIO'S SETTINGS].
+
+Under "How long the app keeps it", add:
+
+> - Your mobile number and your agreement to texts: until you remove the number, or your account
+>   is deleted.
+> - Records of text alerts: 30 days.
+> - A number that replied STOP: kept, even after the account is deleted, so we never text it
+>   again. Replying START removes the block.
+
+**Terms of service**
+
+Under "Paid plans and billing", add:
+
+> **Low-stock texts.** Texts are a Premium feature. Message and data rates from your mobile
+> carrier may apply. If a company leaves Premium, its texts stop; each person's setting is kept
+> for if it comes back. We don't guarantee that a text arrives: if sending one times out, we don't
+> send it again, so you never get it twice.
+
+## 5. Not done here
 
 - Live payments (billing slice 4): wait for this review.
 - The site's pricing text ("Pricing is confirmed before launch").
