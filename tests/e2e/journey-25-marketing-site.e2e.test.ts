@@ -284,6 +284,8 @@ describe('journey 25: the forms against the emulators', () => {
         .poll(() => form.locator('.form-msg').textContent())
         .toBe('That email address looks incomplete. Check it and try again.');
       await form.getByLabel('Work email').fill('sam@example.com');
+      // D-176: the optional question sits in a collapsed "Add a note (optional)"; open it first.
+      await form.getByText('Add a note (optional)').click();
       await form.getByLabel(/What kind of business/).fill('Sign shop; vinyl by the foot');
       await form.getByRole('button').click();
       await expect
