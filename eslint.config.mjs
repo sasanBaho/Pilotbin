@@ -156,6 +156,8 @@ export default tseslint.config(
       'functions/src/features/integrity/**',
       // D-178: the Stripe webhook reaches a company through stripeCustomers, never a request.
       'functions/src/features/billing/repo/billing-refs.ts',
+      // D-180: the email dispatcher reaches a company from a collection-group result.
+      'functions/src/features/notifications/repo/notification-refs.ts',
       'functions/src/operator/**',
       'functions/src/**/*.test.ts',
     ],

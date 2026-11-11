@@ -44,6 +44,15 @@ export const RATE_LIMITS = {
   /** Billing (D-178): Checkout and portal sessions a manager opens, per hour. */
   billingSessionsPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
   /**
+   * Email alerts (D-180): sends per recipient, per company and project-wide per UTC day. Their
+   * maximums are platformConfig.notifications' caps, not rateLimits values.
+   */
+  alertEmailsPerDayPerUser: { windowMs: 86_400_000, subject: 'user' },
+  alertEmailsPerDayPerCompany: { windowMs: 86_400_000, subject: 'company' },
+  alertEmailsPerDayGlobal: { windowMs: 86_400_000, subject: 'global' },
+  /** The unsubscribe link (D-180 §8): per person in the token, after it checks out. */
+  unsubscribesPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
+  /**
    * The marketing site's forms (docs/design/marketing-site.md §4): per IP address, kept only as a
    * salted hash, and a ceiling for the whole project; both forms share them.
    */

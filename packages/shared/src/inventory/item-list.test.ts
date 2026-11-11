@@ -34,6 +34,8 @@ describe('firestore.indexes.json matches the query shapes exactly (D-076)', () =
     ['members', 'members list by status and role (D-067)'],
     ['invites', 'pending invites by email and by expiry (D-067)'],
     ['billing', 'trial sweep collection-group query (D-069)'],
+    ['events', 'the email dispatcher: pending events of the last day (D-180)'],
+    ['notificationDeliveries', 'the email dispatcher: deliveries due (D-180)'],
     [
       'stockMovements',
       "an item's History and its filters (D-083, D-100); the integrity sum (D-092)",

@@ -21,6 +21,7 @@ describe('repository base helpers', () => {
       | 'invites'
       | 'meta'
       | 'events'
+      | 'notificationDeliveries'
       | 'categories'
       | 'suppliers'
       | 'locations'

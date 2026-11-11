@@ -34,6 +34,7 @@ export const COMPANY_PURGE_PHASES = [
   'importJobs',
   'importTemplates',
   'uploadIntents',
+  'notificationDeliveries',
   'events',
   'itemCosts',
   'stockMovements',

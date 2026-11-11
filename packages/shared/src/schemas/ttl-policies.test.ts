@@ -17,7 +17,7 @@ describe('TTL policies in firestore.indexes.json (D-164)', () => {
     }>;
   };
 
-  it('declares exactly the three TTL fields, each exempt from indexing', () => {
+  it('declares exactly the five TTL fields, each exempt from indexing', () => {
     expect(file.fieldOverrides.filter((override) => override.ttl !== undefined)).toEqual([
       // Counters, a day after their window ends (D-066).
       { collectionGroup: 'rateLimits', fieldPath: 'expiresAt', ttl: true, indexes: [] },
@@ -25,6 +25,14 @@ describe('TTL policies in firestore.indexes.json (D-164)', () => {
       { collectionGroup: 'siteContactMessages', fieldPath: 'deleteAt', ttl: true, indexes: [] },
       // Stripe events the webhook handled, 90 days on (D-178).
       { collectionGroup: 'billingEvents', fieldPath: 'expiresAt', ttl: true, indexes: [] },
+      // Email deliveries and Resend's webhook deliveries, 30 days on (D-180).
+      { collectionGroup: 'notificationDeliveries', fieldPath: 'expiresAt', ttl: true, indexes: [] },
+      {
+        collectionGroup: 'notificationWebhookEvents',
+        fieldPath: 'expiresAt',
+        ttl: true,
+        indexes: [],
+      },
     ]);
   });
 

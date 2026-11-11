@@ -19,6 +19,11 @@ const SECRETS = {
   // refuses them (validateStripeKey, validateWebhookSecret) and tests use a fake gateway.
   STRIPE_SECRET_KEY: 'emulator-no-stripe',
   STRIPE_WEBHOOK_SECRET: 'emulator-no-stripe',
+  // D-180: Resend placeholders are refused (they don't start `re_` / `whsec_`); the link key is
+  // EMULATOR_NOTIFY_LINK_KEY, refused anywhere but the emulator.
+  RESEND_API_KEY: 'emulator-no-resend',
+  RESEND_WEBHOOK_SECRET: 'emulator-no-resend',
+  NOTIFY_LINK_KEY: 'emulator-only-notify-link-key-not-secret-000000000000',
 };
 
 const CODEBASES = ['functions', 'tests/probe-functions'];

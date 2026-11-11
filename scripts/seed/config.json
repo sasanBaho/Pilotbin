@@ -63,7 +63,11 @@
       "exportsPerHourPerUser": 10,
       "siteFormsPerHourPerIp": 5,
       "siteFormsPerDayGlobal": 500,
-      "billingSessionsPerHourPerUser": 10
+      "billingSessionsPerHourPerUser": 10,
+      "alertEmailsPerDayPerUser": 30,
+      "alertEmailsPerDayPerCompany": 300,
+      "alertEmailsPerDayGlobal": 1500,
+      "unsubscribesPerHourPerUser": 20
     },
     "inviteExpiryDays": 7,
     "recentSignInMinutes": 5,

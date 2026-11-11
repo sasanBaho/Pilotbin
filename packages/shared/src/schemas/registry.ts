@@ -38,6 +38,11 @@ import { betaAllowlistDocSchema } from './beta-allowlist';
 import { siteContactMessageDocSchema, siteWaitlistDocSchema } from './site-forms';
 import { deletedCompanyDocSchema } from './deletion';
 import { billingEventDocSchema, stripeCustomerDocSchema } from './billing';
+import {
+  notificationDeliveryDocSchema,
+  notificationSettingsDocSchema,
+  notificationWebhookEventDocSchema,
+} from './notifications';
 
 /** Who may read via Security Rules (DATABASE_SCHEMA §8). Every client read also needs a verified email (D-050). */
 export type ReadAccess =
@@ -100,6 +105,14 @@ export const COLLECTION_REGISTRY = [
     read: 'self',
     clientWrite: 'none',
     phase: 1,
+  },
+  {
+    // D-180: a person's own email choices per company; written by callables only.
+    path: 'users/{uid}/notificationSettings/{companyId}',
+    schema: notificationSettingsDocSchema,
+    read: 'self',
+    clientWrite: 'none',
+    phase: 9,
   },
   {
     path: 'companies/{cid}',
@@ -352,6 +365,21 @@ export const COLLECTION_REGISTRY = [
     read: 'none',
     clientWrite: 'none',
     phase: 8,
+  },
+  // D-180 (Phase 9): email alerts, server-only.
+  {
+    path: 'companies/{cid}/notificationDeliveries/{deliveryId}',
+    schema: notificationDeliveryDocSchema,
+    read: 'none', // one email to one person; no address, no content; 30-day TTL
+    clientWrite: 'none',
+    phase: 9,
+  },
+  {
+    path: 'notificationWebhookEvents/{eventId}',
+    schema: notificationWebhookEventDocSchema,
+    read: 'none', // Resend's webhook deliveries, 30-day TTL
+    clientWrite: 'none',
+    phase: 9,
   },
   // D-178 (Phase 11): Stripe billing, server-only.
   {

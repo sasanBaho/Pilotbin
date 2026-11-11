@@ -57,3 +57,4 @@ export { createCheckoutSession } from './features/billing/handlers/create-checko
 export { createPortalSession } from './features/billing/handlers/create-portal-session';
 export { getBillingPlans } from './features/billing/handlers/get-billing-plans';
 export { stripeWebhook } from './features/billing/handlers/stripe-webhook';
+export { dispatchNotifications } from './features/notifications/handlers/dispatch-notifications';

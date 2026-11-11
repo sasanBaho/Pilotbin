@@ -46,6 +46,7 @@ describe('collection registry', () => {
     expect(read).toEqual({
       'users/{uid}': 'self',
       'users/{uid}/memberships/{cid}': 'self',
+      'users/{uid}/notificationSettings/{companyId}': 'self',
       'companies/{cid}': 'member',
       'companies/{cid}/members/{uid}': 'managerOrSelf',
       'companies/{cid}/billing/{docId}': 'manager',
@@ -84,6 +85,9 @@ describe('collection registry', () => {
       'betaAllowlist/{entryId}': 'none',
       // D-177: the deleted company's tombstone, server-only.
       'deletedCompanies/{companyId}': 'none',
+      // D-180: email alerts, server-only.
+      'companies/{cid}/notificationDeliveries/{deliveryId}': 'none',
+      'notificationWebhookEvents/{eventId}': 'none',
       // D-178: Stripe billing, server-only.
       'billingEvents/{eventId}': 'none',
       'stripeCustomers/{customerId}': 'none',

@@ -73,6 +73,11 @@ service cloud.firestore {
       match /memberships/{cid} {
         allow read: if isSelf(uid);
       }
+
+      // D-180: a person's own email choices per company; only callables write them.
+      match /notificationSettings/{companyId} {
+        allow read: if isSelf(uid);
+      }
     }
 
     match /companies/{cid} {
@@ -264,6 +269,10 @@ service cloud.firestore {
 
     // billingEvents/{eventId}, stripeCustomers/{customerId}: Stripe billing (D-178). Only the
     // webhook and the billing callables write them; no client reads or writes.
+    // notificationWebhookEvents/{eventId}: Resend's webhook deliveries (D-180), server-only.
+    match /notificationWebhookEvents/{eventId} {
+      allow read, write: if false;
+    }
     match /billingEvents/{eventId} {
       allow read, write: if false;
     }

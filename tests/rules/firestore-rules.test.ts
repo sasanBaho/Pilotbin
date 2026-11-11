@@ -286,6 +286,11 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
     { uid: 'alice', cid: COMPANY_A },
     { uid: 'carol', cid: COMPANY_B },
   ],
+  // D-180: each person reads only their own email choices.
+  'users/{uid}/notificationSettings/{companyId}': [
+    { uid: 'alice', companyId: COMPANY_A },
+    { uid: 'carol', companyId: COMPANY_B },
+  ],
   'companies/{cid}': [{ cid: COMPANY_A }, { cid: COMPANY_B }],
   // Bob's own document and his manager's (D-096: employees read only their own).
   'companies/{cid}/members/{uid}': [
@@ -328,6 +333,12 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
   'betaAllowlist/{entryId}': [{ entryId: 'ef'.repeat(32) }],
   // A deleted company's tombstone (D-177): server-only, for every actor.
   'deletedCompanies/{companyId}': [{ companyId: COMPANY_A }],
+  // Email alerts (D-180): server-only, for every actor.
+  'companies/{cid}/notificationDeliveries/{deliveryId}': [
+    { cid: COMPANY_A, deliveryId: 'email_alice_item_x_1' },
+    { cid: COMPANY_B, deliveryId: 'email_carol_item_x_1' },
+  ],
+  'notificationWebhookEvents/{eventId}': [{ eventId: 'msg_1' }],
   // Stripe billing (D-178): server-only, for every actor.
   'billingEvents/{eventId}': [{ eventId: 'evt1' }],
   'stripeCustomers/{customerId}': [{ customerId: 'cus_1' }],

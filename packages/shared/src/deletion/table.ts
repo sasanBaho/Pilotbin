@@ -71,6 +71,12 @@ export const DELETION_TABLE: Readonly<Record<RegisteredPath, DeletionRule>> = {
     user: 'delete',
     why: 'the company list entry; goes first so the company leaves every list',
   },
+  'users/{uid}/notificationSettings/{companyId}': {
+    kind: 'personal',
+    company: 'keep',
+    user: 'delete',
+    why: 'a person’s own email choices; goes with their account (D-180)',
+  },
   'companies/{cid}': PURGED_KEPT_FOR_USER('both', 'deactivation.byName stays (Q1)'),
   'companies/{cid}/members/{uid}': {
     kind: 'both',
@@ -105,6 +111,12 @@ export const DELETION_TABLE: Readonly<Record<RegisteredPath, DeletionRule>> = {
     why: 'counters keyed by uid or company, gone within a day (D-066)',
   },
   'companies/{cid}/events/{eventId}': PURGED_KEPT_FOR_USER('both', 'payload uids (Q1)'),
+  'companies/{cid}/notificationDeliveries/{deliveryId}': {
+    kind: 'both',
+    company: 'purge',
+    user: 'ttl',
+    why: 'a recipient uid, no address; 30-day TTL (D-180)',
+  },
   'operatorAuditLog/{auditId}': {
     kind: 'tenant',
     company: 'keep',
@@ -169,6 +181,12 @@ export const DELETION_TABLE: Readonly<Record<RegisteredPath, DeletionRule>> = {
     company: 'keep',
     user: 'none',
     why: 'the PII-free tombstone itself; kept for restores (Q15)',
+  },
+  'notificationWebhookEvents/{eventId}': {
+    kind: 'none',
+    company: 'ttl',
+    user: 'ttl',
+    why: 'Resend delivery IDs and outcomes only; 30-day TTL (D-180)',
   },
   'billingEvents/{eventId}': {
     kind: 'tenant',

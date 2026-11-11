@@ -325,6 +325,12 @@ describe('indexes (D-125)', () => {
         (i) => i.collectionGroup === 'purchaseOrders' || i.queryScope === 'COLLECTION_GROUP',
       ),
     ).toEqual([
+      // D-180: the email dispatcher's two collection-group queries.
+      expect.objectContaining({ collectionGroup: 'events', queryScope: 'COLLECTION_GROUP' }),
+      expect.objectContaining({
+        collectionGroup: 'notificationDeliveries',
+        queryScope: 'COLLECTION_GROUP',
+      }),
       expect.objectContaining({ collectionGroup: 'billing', queryScope: 'COLLECTION_GROUP' }),
     ]);
   });
@@ -336,7 +342,7 @@ describe('indexes (D-125)', () => {
     ]);
   });
 
-  it("53 composite indexes in all (49 before Phase 6; + an item's reports in its History, D-137)", () => {
-    expect(file.indexes).toHaveLength(53);
+  it("55 composite indexes in all (49 before Phase 6; + an item's reports, D-137; + the email dispatcher's two, D-180)", () => {
+    expect(file.indexes).toHaveLength(55);
   });
 });

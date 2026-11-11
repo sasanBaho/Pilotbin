@@ -10,4 +10,6 @@ export const SCHEDULED_JOBS = {
    * neither is skipped or run twice when the clocks change.
    */
   integrityCheck: { schedule: '15 3,15 * * *', timeZone: 'America/Toronto', retryCount: 0 },
+  /** The email dispatcher (D-180 §5): every 5 minutes, no retries (the next run is the retry). */
+  dispatchNotifications: { schedule: '*/5 * * * *', timeZone: 'UTC', retryCount: 0 },
 } as const;

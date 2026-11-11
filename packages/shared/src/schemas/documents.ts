@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { BILLING_CURRENCIES, BILLING_INTERVALS } from '../billing/catalog';
 import { checkoutPendingSchema } from './billing';
+import { notificationsConfigSchema } from './notifications';
 import { MEMBER_ROLES, MEMBER_STATUSES } from '../constants/members';
 import {
   boundedMetadataSchema,
@@ -38,6 +39,8 @@ export const userDocSchema = z.strictObject({
   /** The Terms and Privacy version agreed to, and when; written together, by the server only (D-171). */
   termsVersion: z.string().min(1).max(32).optional(),
   termsAcceptedAt: timestampSchema.optional(),
+  /** Set by the Resend webhook (D-180): emails to this address bounced, or were marked spam. */
+  emailStatus: z.enum(['bounced', 'complained']).optional(),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
 });
@@ -314,6 +317,8 @@ const platformConfigObject = z.strictObject({
   exportRetentionDays: z.number().int().min(1).max(365).optional(),
   importRowLimitDefault: z.number().int().min(1).optional(),
   featureFlags: z.record(z.string().regex(FEATURE_FLAG_KEY), z.boolean()).optional(),
+  /** Email alerts (D-180): optional; without it, or not enabled, nothing is sent. */
+  notifications: notificationsConfigSchema.optional(),
   /** Rate limits (D-062, D-066): required; a config without them refuses limited operations. */
   rateLimits: z.strictObject({
     writesPerMinutePerUser: z.number().int().min(1).max(10_000),
@@ -347,6 +352,14 @@ const platformConfigObject = z.strictObject({
     exportsPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
     /** Billing (D-178): Checkout and portal sessions; both refuse (INTERNAL) without it. */
     billingSessionsPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+    /**
+     * Email alerts (D-180 §3): per recipient, per company and project-wide per UTC day; the
+     * dispatcher sends nothing until all three are set. The unsubscribe link, per person per hour.
+     */
+    alertEmailsPerDayPerUser: z.number().int().min(1).max(1_000).optional(),
+    alertEmailsPerDayPerCompany: z.number().int().min(1).max(10_000).optional(),
+    alertEmailsPerDayGlobal: z.number().int().min(1).max(100_000).optional(),
+    unsubscribesPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
     /** The marketing site's forms (marketing-site.md §4); each refuses without its key. */
     siteFormsPerHourPerIp: z.number().int().min(1).max(1_000).optional(),
     siteFormsPerDayGlobal: z.number().int().min(1).max(100_000).optional(),
@@ -385,6 +398,13 @@ export function parsePlatformConfigData(data: unknown) {
   const known = Object.fromEntries(
     Object.entries(data).filter(([key]) => PLATFORM_CONFIG_KEYS.has(key)),
   );
+  // D-180: a malformed email-alerts block is dropped (nothing is sent), never fatal.
+  if (
+    'notifications' in known &&
+    !notificationsConfigSchema.safeParse(known['notifications']).success
+  ) {
+    Reflect.deleteProperty(known, 'notifications');
+  }
   if ('featureFlags' in known) {
     const flags = known['featureFlags'];
     known['featureFlags'] = isRecord(flags)
