@@ -83,6 +83,7 @@ async function prepare(due: DueDelivery, nowMs: number, deps: SendDeps): Promise
     const [deliverySnap] = await tx.getAll(dRef);
     const delivery = notificationDeliveryDocSchema.safeParse(deliverySnap?.data());
     if (!delivery.success || !ACTIVE.has(delivery.data.status)) return { kind: 'skip' };
+    if (delivery.data.channel !== 'email') return { kind: 'skip' };
     if (delivery.data.nextAttemptAt.toMillis() > nowMs) return { kind: 'skip' };
     const uid = delivery.data.recipientUid;
     const [eventSnap, companySnap, memberSnap, settingsSnap, userSnap] = await tx.getAll(

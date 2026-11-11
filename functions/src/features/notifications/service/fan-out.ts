@@ -8,6 +8,7 @@ import {
   memberDocSchema,
   notificationSettingsDocSchema,
   planAlertRecipients,
+  planSmsRecipients,
   subscriptionDocSchema,
   type CompanyId,
 } from '@pilotbin/shared';
@@ -40,6 +41,8 @@ export type FanOutResult = 'fanned_out' | 'skipped' | 'not_pending';
 export async function fanOutEvent(
   pending: PendingEvent,
   nowMs: number,
+  /** Texts switched on for the project this run (D-180 §12): then a text beside each email. */
+  options: { sms: boolean } = { sms: false },
 ): Promise<{ result: FanOutResult; created: number }> {
   return db().runTransaction(async (tx: Transaction) => {
     const ref = eventRef(pending.companyId, pending.eventId);
@@ -70,29 +73,36 @@ export async function fanOutEvent(
       managers.length === 0
         ? []
         : await tx.getAll(...managers.map((m) => settingsRef(m.uid, pending.companyId)));
-    const recipients =
-      nowMs - createdAtMs > ALERT_EVENT_MAX_AGE_MS
-        ? []
-        : planAlertRecipients({
-            type: event.data.type,
-            payload: event.data.payload,
-            companyActive,
-            managers: managers.map((m, i) => {
-              const settings = notificationSettingsDocSchema.safeParse(settingsSnaps[i]?.data());
-              return {
-                uid: m.uid,
-                role: m.role,
-                status: m.status,
-                stockAlerts: settings.success ? settings.data.email.stockAlerts : null,
-              };
-            }),
-          });
+    const plan = {
+      type: event.data.type,
+      payload: event.data.payload,
+      companyActive,
+      managers: managers.map((m, i) => {
+        const settings = notificationSettingsDocSchema.safeParse(settingsSnaps[i]?.data());
+        return {
+          uid: m.uid,
+          role: m.role,
+          status: m.status,
+          stockAlerts: settings.success ? settings.data.email.stockAlerts : null,
+          smsAlerts: settings.success ? (settings.data.sms?.stockAlerts ?? null) : null,
+        };
+      }),
+    };
+    const fresh = nowMs - createdAtMs <= ALERT_EVENT_MAX_AGE_MS;
+    const wanted = fresh
+      ? [
+          ...planAlertRecipients(plan).map((uid) => ({ uid, channel: 'email' as const })),
+          ...(options.sms
+            ? planSmsRecipients(plan).map((uid) => ({ uid, channel: 'sms' as const }))
+            : []),
+        ]
+      : [];
     const itemId = alertItemId(event.data.payload);
     const deliveryRefs =
       itemId === null
         ? []
-        : recipients.map((uid) =>
-            deliveryRef(pending.companyId, alertDeliveryId(uid, itemId, createdAtMs)),
+        : wanted.map(({ uid, channel }) =>
+            deliveryRef(pending.companyId, alertDeliveryId(uid, itemId, createdAtMs, channel)),
           );
     const existing = deliveryRefs.length === 0 ? [] : await tx.getAll(...deliveryRefs);
 
@@ -101,8 +111,8 @@ export async function fanOutEvent(
       if (existing[i]?.exists === true) return;
       tx.create(dRef, {
         eventId: pending.eventId,
-        recipientUid: recipients[i],
-        channel: 'email',
+        recipientUid: wanted[i]?.uid,
+        channel: wanted[i]?.channel,
         status: 'pending',
         attempts: 0,
         nextAttemptAt: Timestamp.fromMillis(nowMs),

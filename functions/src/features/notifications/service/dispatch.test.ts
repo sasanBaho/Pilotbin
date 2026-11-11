@@ -25,6 +25,7 @@ vi.mock('../../../core/admin', async () => {
 
 import * as functions from '../../../index';
 import type { EmailSender, OutgoingEmail, SendResult } from '../email-sender';
+import type { OutgoingSms, SmsSendResult, SmsSender } from '../sms-sender';
 import { readUnsubscribeToken } from '../unsubscribe-token';
 import { dispatchNotifications, type DispatchDeps } from './dispatch';
 
@@ -44,6 +45,17 @@ const sender: EmailSender = {
   send: (email, key) => {
     sent.push({ email, key });
     return Promise.resolve(answer);
+  },
+};
+
+// Twilio, always fake (D-180 §12): nothing here can send a real text.
+let texts: OutgoingSms[] = [];
+let smsAnswer: SmsSendResult = { kind: 'sent', messageId: `SM${'0'.repeat(32)}` };
+let smsMissing = false;
+const smsSender: SmsSender = {
+  send: (sms) => {
+    texts.push(sms);
+    return Promise.resolve(smsAnswer);
   },
 };
 
@@ -75,6 +87,7 @@ const deps = (): DispatchDeps => ({
         .map(([path]) => ({ companyId: CID, deliveryId: path.split('/').pop() ?? '' })),
     ),
   sender: () => sender,
+  smsSender: () => Promise.resolve(smsMissing ? null : smsSender),
   linkKey: () => KEY,
   appOrigin: () => 'https://staging.pilotbin.com',
   onFailure: vi.fn(),
@@ -125,6 +138,9 @@ function seed(notifications: Record<string, unknown> | null = { enabled: true })
   nowMs = Date.UTC(2026, 10, 10, 15);
   sent = [];
   answer = { kind: 'sent', messageId: 'msg_1' };
+  texts = [];
+  smsAnswer = { kind: 'sent', messageId: `SM${'0'.repeat(32)}` };
+  smsMissing = false;
   store.docs.set('platformConfig/global', {
     ...SEED['platformConfig/global'],
     ...(notifications === null ? {} : { notifications }),
@@ -385,5 +401,199 @@ describe('dispatchNotifications (D-180 §5)', () => {
       'NOTIFY_LINK_KEY',
       'RESEND_API_KEY',
     ]);
+  });
+});
+
+describe('texts in the same pipeline (D-180 §12, slice S2)', () => {
+  const PHONE = '+14165550123';
+  const FROM = '+18885550100';
+  /** Texts on: the flag, a sending number, Premium, and Alice with a number and texts on. */
+  function textsOn(rateLimits: Record<string, number> = {}) {
+    const config = store.docs.get('platformConfig/global') as Record<string, unknown>;
+    store.docs.set('platformConfig/global', {
+      ...config,
+      featureFlags: { ...(config['featureFlags'] as object), smsAlerts: true },
+      sms: { fromNumber: FROM },
+      rateLimits: { ...(config['rateLimits'] as object), ...rateLimits },
+    });
+    store.docs.set('plans/premium', { ...SEED['plans/premium'], updatedAt: ts(0), updatedBy: 's' });
+    store.docs.set(`companies/${CID}/billing/subscription`, {
+      status: 'active',
+      trialStartedAt: ts(0),
+      trialEndsAt: ts(0),
+      planId: 'premium',
+      currentPeriodEnd: ts(nowMs + 20 * 24 * HOUR),
+      cancelAtPeriodEnd: false,
+      provider: 'stripe',
+      updatedAt: ts(0),
+      version: 1,
+    });
+    store.docs.set(`users/alice/notificationSettings/${CID}`, {
+      email: { stockAlerts: 'off' },
+      sms: { stockAlerts: 'on' },
+      updatedAt: ts(0),
+      version: 1,
+    });
+    store.docs.set('users/alice/private/sms', {
+      phone: PHONE,
+      verifiedAt: ts(0),
+      consent: { version: 'sms-2026-11-10', text: 'Text me…', at: ts(0) },
+      updatedAt: ts(0),
+    });
+  }
+  const textDeliveries = () => deliveries().filter(([p]) => p.includes('/sms_'));
+
+  it('switched off (the seed): emails only, no text delivery is even made', async () => {
+    lowStock();
+    store.docs.set(`users/alice/notificationSettings/${CID}`, {
+      email: { stockAlerts: 'immediate' },
+      sms: { stockAlerts: 'on' },
+      updatedAt: ts(0),
+      version: 1,
+    });
+    expect(await dispatchNotifications(deps())).toMatchObject({ sms: false, sent: 2 });
+    expect(textDeliveries()).toEqual([]);
+    expect(texts).toEqual([]);
+  });
+
+  it('on: Alice gets a text (and no email, she turned emails off); a link, never the item’s name', async () => {
+    textsOn();
+    lowStock();
+    expect(await dispatchNotifications(deps())).toMatchObject({ sms: true, sent: 2 });
+    expect(sent.map((s) => s.email.to)).toEqual(['carol@example.com']);
+    expect(texts).toEqual([
+      {
+        to: PHONE,
+        from: FROM,
+        body: `Pilotbin: an item at Bakery Co is low on stock. Open: https://staging.pilotbin.com/i/?id=${ITEM} Reply STOP to stop.`,
+      },
+    ]);
+    expect(texts[0]?.body).not.toContain('Tiramisu');
+    const [[path, delivery]] = textDeliveries() as [[string, Record<string, unknown>]];
+    expect(path).toMatch(/\/sms_alice_item_itemAAAAAAAAAAAAAAA1_\d+$/);
+    expect(delivery).toMatchObject({ channel: 'sms', status: 'sent' });
+    expect(JSON.stringify(delivery)).not.toContain('555');
+  });
+
+  it('the same item again within 12 hours: one text', async () => {
+    textsOn();
+    lowStock('lowstock_1');
+    await dispatchNotifications(deps());
+    lowStock('lowstock_2', 2);
+    await dispatchNotifications(deps());
+    expect(texts).toHaveLength(1);
+  });
+
+  it('each reason not to text, as a suppressed delivery: STOP, not Premium, number removed', async () => {
+    textsOn();
+    store.docs.set(`smsOptOuts/${PHONE}`, {
+      status: 'opted_out',
+      keyword: 'stop',
+      changedAt: ts(0),
+    });
+    lowStock('lowstock_1');
+    await dispatchNotifications(deps());
+    expect(textDeliveries()[0]?.[1]).toMatchObject({
+      status: 'suppressed',
+      errorCode: 'sms_opted_out',
+    });
+
+    seed();
+    textsOn();
+    (store.docs.get(`companies/${CID}/billing/subscription`) as Record<string, unknown>)['planId'] =
+      'trial';
+    lowStock('lowstock_1');
+    await dispatchNotifications(deps());
+    expect(textDeliveries()[0]?.[1]).toMatchObject({
+      status: 'suppressed',
+      errorCode: 'not_on_plan',
+    });
+
+    seed();
+    textsOn();
+    store.docs.delete('users/alice/private/sms');
+    lowStock('lowstock_1');
+    await dispatchNotifications(deps());
+    expect(textDeliveries()[0]?.[1]).toMatchObject({ status: 'suppressed', errorCode: 'no_phone' });
+    expect(texts).toEqual([]);
+  });
+
+  it('Twilio says the number opted out (21610): recorded, and never texted again', async () => {
+    textsOn();
+    smsAnswer = { kind: 'opted_out' };
+    lowStock();
+    await dispatchNotifications(deps());
+    expect(store.docs.get(`smsOptOuts/${PHONE}`)).toMatchObject({
+      status: 'opted_out',
+      keyword: 'provider',
+    });
+    expect(textDeliveries()[0]?.[1]).toMatchObject({
+      status: 'suppressed',
+      errorCode: 'sms_opted_out',
+    });
+  });
+
+  it('a timeout is never retried: a lost text beats a doubled one', async () => {
+    textsOn();
+    smsAnswer = { kind: 'unknown' };
+    lowStock();
+    await dispatchNotifications(deps());
+    expect(textDeliveries()[0]?.[1]).toMatchObject({
+      status: 'failed',
+      errorCode: 'provider_unknown',
+    });
+    nowMs += HOUR;
+    await dispatchNotifications(deps());
+    expect(texts).toHaveLength(1);
+  });
+
+  it('the caps: 1 a day for Alice, so a second item’s text is suppressed', async () => {
+    textsOn({ smsAlertsPerDayPerUser: 1 });
+    lowStock('lowstock_1');
+    event('lowstock_2', 'item.low_stock', {
+      itemId: 'itemBBBBBBBBBBBBBBB2',
+      itemName: 'Gelato',
+      unit: 'tub',
+      quantity: 1,
+      minQuantity: 4,
+    });
+    await dispatchNotifications(deps());
+    expect(texts).toHaveLength(1);
+    expect(
+      textDeliveries()
+        .map(([, d]) => d['errorCode'] ?? d['status'])
+        .sort(),
+    ).toEqual(['cap_sms_user', 'sent']);
+  });
+
+  it('a cap missing from the config: texts are off for the run', async () => {
+    textsOn();
+    const config = store.docs.get('platformConfig/global') as Record<string, unknown>;
+    const limits = { ...(config['rateLimits'] as Record<string, unknown>) };
+    Reflect.deleteProperty(limits, 'smsAlertsPerDayGlobal');
+    config['rateLimits'] = limits;
+    lowStock();
+    expect(await dispatchNotifications(deps())).toMatchObject({ sms: false });
+    expect(textDeliveries()).toEqual([]);
+  });
+
+  it('no Twilio credentials: texts suppressed, emails still go', async () => {
+    textsOn();
+    smsMissing = true;
+    lowStock();
+    expect(await dispatchNotifications(deps())).toMatchObject({ sent: 1 });
+    expect(textDeliveries()[0]?.[1]).toMatchObject({
+      status: 'suppressed',
+      errorCode: 'sms_unavailable',
+    });
+  });
+
+  it('Twilio refuses our credentials: texts stop for the run, the claim is given back, emails go', async () => {
+    textsOn();
+    smsAnswer = { kind: 'unauthorized' };
+    lowStock();
+    const result = await dispatchNotifications(deps());
+    expect(result).toMatchObject({ smsUnauthorized: true, sent: 1 });
+    expect(textDeliveries()[0]?.[1]).toMatchObject({ status: 'pending', attempts: 0 });
   });
 });

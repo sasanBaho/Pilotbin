@@ -33,9 +33,24 @@ export function alertItemId(payload: Record<string, unknown>): string | null {
   return typeof id === 'string' && ITEM_ID.test(id) ? id : null;
 }
 
-/** The delivery's document ID: person, item and 12-hour window, so a repeat is the same one. */
-export function alertDeliveryId(uid: string, itemId: string, eventCreatedAtMs: number): string {
-  return `email_${uid}_item_${itemId}_${String(Math.floor(eventCreatedAtMs / ALERT_WINDOW_MS))}`;
+export type AlertChannel = 'email' | 'sms';
+
+/**
+ * The delivery's document ID: channel, person, item and 12-hour window, so a repeat is the same
+ * one. Texts (D-180 §12) have their own window, beside the email's.
+ */
+export function alertDeliveryId(
+  uid: string,
+  itemId: string,
+  eventCreatedAtMs: number,
+  channel: AlertChannel = 'email',
+): string {
+  return `${channel}_${uid}_item_${itemId}_${String(Math.floor(eventCreatedAtMs / ALERT_WINDOW_MS))}`;
+}
+
+/** Which channel a delivery is, from its ID's prefix (ours, so it's never ambiguous). */
+export function deliveryChannel(deliveryId: string): AlertChannel {
+  return deliveryId.startsWith('sms_') ? 'sms' : 'email';
 }
 
 export interface AlertRecipient {
@@ -44,6 +59,8 @@ export interface AlertRecipient {
   status: string;
   /** The person's own choice for this company; null means the default (on, for managers). */
   stockAlerts: 'immediate' | 'off' | null;
+  /** Texts (D-180 §12): only an explicit `on` texts; missing means off. */
+  smsAlerts?: 'on' | 'off' | null;
 }
 
 /**
@@ -71,6 +88,41 @@ export function planAlertRecipients(input: {
         m.stockAlerts !== 'off',
     )
     .map((m) => m.uid);
+}
+
+/**
+ * Who gets a text about this event (D-180 §12): the same people as the emails, but only those who
+ * turned texts on, whatever their email choice. The plan, the number and STOP are checked at send.
+ */
+export function planSmsRecipients(input: {
+  type: string;
+  payload: Record<string, unknown>;
+  companyActive: boolean;
+  managers: readonly AlertRecipient[];
+}): string[] {
+  const everyone = planAlertRecipients({
+    ...input,
+    managers: input.managers.map((m) => ({ ...m, stockAlerts: null })),
+  });
+  return input.managers
+    .filter((m) => m.smsAlerts === 'on' && everyone.includes(m.uid))
+    .map((m) => m.uid);
+}
+
+/**
+ * The text (D-180 §12, SECURITY §10): a link, never the item's name. The company's name is kept to
+ * plain ASCII and 30 characters, so the text stays one GSM-7 segment (about US$0.016).
+ */
+export function alertSmsText(companyName: string, itemUrl: string): string {
+  const name =
+    companyName
+      .normalize('NFKD')
+      .replace(/[^\x20-\x7e]/g, '')
+      .replace(/[\s]+/g, ' ')
+      .trim()
+      .slice(0, 30)
+      .trim() || 'your company';
+  return `Pilotbin: an item at ${name} is low on stock. Open: ${itemUrl} Reply STOP to stop.`;
 }
 
 /** When to try again after `attempts` failed tries, or null when they're used up. */

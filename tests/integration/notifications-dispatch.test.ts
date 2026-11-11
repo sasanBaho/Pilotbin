@@ -43,6 +43,8 @@ const deps = () => ({
   findPendingEvents,
   findDueDeliveries,
   sender: () => sender,
+  // Texts are off in the seed (D-180 §12); Twilio is never reached from a test.
+  smsSender: () => Promise.reject(new Error('Twilio was not expected here')),
   linkKey: () => 'k'.repeat(40),
   appOrigin: () => 'http://localhost:3000',
   onFailure: (_step: string, _cid: string, error: unknown) => {

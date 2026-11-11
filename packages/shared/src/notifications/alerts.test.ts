@@ -4,9 +4,12 @@ import {
   ALERT_WINDOW_MS,
   alertDeliveryId,
   alertItemId,
+  alertSmsText,
+  deliveryChannel,
   emailAllowed,
   nextRetryAt,
   planAlertRecipients,
+  planSmsRecipients,
   type AlertRecipient,
 } from './alerts';
 
@@ -98,5 +101,63 @@ describe('the dev allowlist', () => {
     expect(emailAllowed('delivered@resend.dev', list)).toBe(true);
     expect(emailAllowed('sam@example.com', list)).toBe(false);
     expect(emailAllowed('x@notpilotbin.com', list)).toBe(false);
+  });
+});
+
+describe('texts (D-180 §12)', () => {
+  const manager = (
+    uid: string,
+    smsAlerts: 'on' | 'off' | null,
+    stockAlerts: 'immediate' | 'off' | null = null,
+  ) => ({
+    uid,
+    role: 'manager',
+    status: 'active',
+    stockAlerts,
+    smsAlerts,
+  });
+
+  it('only managers who turned texts on, whatever their email choice; never the reporter', () => {
+    expect(
+      planSmsRecipients({
+        type: 'request.created',
+        payload: { itemId: 'itemAAAAAAAAAAAAAAA1', requestedBy: 'cara' },
+        companyActive: true,
+        managers: [
+          manager('ann', 'on', 'off'),
+          manager('bo', null),
+          manager('cara', 'on'),
+          manager('dee', 'off'),
+        ],
+      }),
+    ).toEqual(['ann']);
+    expect(
+      planSmsRecipients({
+        type: 'item.low_stock',
+        payload: { itemId: 'itemAAAAAAAAAAAAAAA1' },
+        companyActive: false,
+        managers: [manager('ann', 'on')],
+      }),
+    ).toEqual([]);
+  });
+
+  it('a text has its own delivery and window, beside the email', () => {
+    const at = Date.UTC(2026, 10, 10, 15);
+    expect(alertDeliveryId('ann', 'itemAAAAAAAAAAAAAAA1', at, 'sms')).toMatch(/^sms_ann_item_/);
+    expect(alertDeliveryId('ann', 'itemAAAAAAAAAAAAAAA1', at)).toMatch(/^email_ann_item_/);
+    expect(deliveryChannel('sms_ann_item_x_1')).toBe('sms');
+    expect(deliveryChannel('email_ann_item_x_1')).toBe('email');
+  });
+
+  it('the text: a link, the company in plain ASCII, one segment', () => {
+    const url = 'https://app.pilotbin.com/i/?id=itemAAAAAAAAAAAAAAA1';
+    const text = alertSmsText('Café Crème — Downtown Kitchen & Bakery', url);
+    // Accents folded, the dash dropped, cut at 30 characters.
+    expect(text).toBe(
+      `Pilotbin: an item at Cafe Creme Downtown Kitchen & is low on stock. Open: ${url} Reply STOP to stop.`,
+    );
+    expect(text.length).toBeLessThanOrEqual(160);
+    expect(/^[\x20-\x7e]+$/.test(text)).toBe(true);
+    expect(alertSmsText('日本料理', url)).toContain('an item at your company is low');
   });
 });

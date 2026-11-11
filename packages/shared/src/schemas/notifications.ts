@@ -43,18 +43,30 @@ export const DELIVERY_ERROR_CODES = [
   'provider_unavailable',
   'retries_exhausted',
   'bounced',
+  // Texts (D-180 §12).
+  'sms_unavailable',
+  'not_on_plan',
+  'no_phone',
+  'sms_off',
+  'sms_opted_out',
+  'cap_sms_user',
+  'cap_sms_company',
+  'cap_sms_global',
+  /** Twilio may or may not have taken it (a timeout): never retried, to never text twice. */
+  'provider_unknown',
 ] as const;
 export type DeliveryErrorCode = (typeof DELIVERY_ERROR_CODES)[number];
 
 /**
- * companies/{cid}/notificationDeliveries/{id} (D-180 §5): one email to one person about one event.
- * No address, no item name, no subject: the email is built from the event when it is sent. The ID
+ * companies/{cid}/notificationDeliveries/{id} (D-180 §5): one email or text (§12) to one person
+ * about one event. No address, no number, no item name, no subject: it is built from the event when
+ * it is sent. The ID
  * carries the 12-hour window, so a second alert about the same item in it is the same document.
  */
 export const notificationDeliveryDocSchema = z.strictObject({
   eventId: z.string().regex(/^[A-Za-z0-9_-]{1,200}$/),
   recipientUid: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
-  channel: z.literal('email'),
+  channel: z.enum(['email', 'sms']),
   status: z.enum(DELIVERY_STATUSES),
   attempts: z.number().int().min(0).max(20),
   nextAttemptAt: timestampSchema,

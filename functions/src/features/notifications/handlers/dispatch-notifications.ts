@@ -6,6 +6,7 @@ import { FUNCTIONS_REGION } from '../../../core/config';
 import { logJobFailure } from '../../../core/logger';
 import { SCHEDULED_JOBS } from '../../../core/scheduled-jobs';
 import { appOriginFor } from '../../billing/service/billing-sessions';
+import { secretManagerReader } from '../../../core/runtime-secrets';
 import { resendSender } from '../email-sender';
 import {
   NOTIFY_LINK_KEY,
@@ -13,6 +14,7 @@ import {
   validateLinkKey,
   validateResendKey,
 } from '../notify-config';
+import { smsSenderFrom } from '../sms-config';
 import {
   dispatchNotifications as run,
   findDueDeliveries,
@@ -26,6 +28,8 @@ import {
  * `dispatchNotifications unauthorized` (Resend refused our key or domain) is for the operator's
  * log-based alert.
  */
+const secrets = secretManagerReader();
+
 export const dispatchNotifications = onSchedule(
   {
     ...SCHEDULED_JOBS.dispatchNotifications,
@@ -42,6 +46,8 @@ export const dispatchNotifications = onSchedule(
       findPendingEvents,
       findDueDeliveries,
       sender: () => resendSender(validateResendKey(RESEND_API_KEY.value())),
+      // D-180 §12: Twilio's credentials from Secret Manager, only when a text is due.
+      smsSender: () => smsSenderFrom(secrets),
       linkKey: () => validateLinkKey(NOTIFY_LINK_KEY.value()),
       appOrigin: () => appOriginFor(),
       onFailure: (step, companyId, error) => {
@@ -49,6 +55,7 @@ export const dispatchNotifications = onSchedule(
       },
     });
     if (result.unauthorized) logger.error('dispatchNotifications unauthorized', result);
+    else if (result.smsUnauthorized) logger.error('dispatchNotifications sms unauthorized', result);
     else logger.info('dispatchNotifications', result);
   },
 );
