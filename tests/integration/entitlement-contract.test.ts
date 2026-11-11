@@ -251,6 +251,8 @@ const INPUTS: Record<string, () => unknown> = {
   }),
   createPortalSession: () => ({ companyId: COMPANY_A }),
   getBillingPlans: () => ({ companyId: COMPANY_A }),
+  // D-180: a manager's own email choice; class account.
+  updateNotificationSettings: () => ({ companyId: COMPANY_A, stockAlerts: 'off' }),
   saveImportTemplate: () => ({
     companyId: COMPANY_A,
     requestId: crypto.randomUUID(),

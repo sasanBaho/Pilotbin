@@ -52,6 +52,7 @@ import {
 import { timeZoneLabel, timeZoneOptions } from '../time-zones';
 import { EmployeesSection } from './employees-section';
 import { LifecycleSection } from './lifecycle-section';
+import { MyNotificationsSection } from './my-notifications-section';
 import { CardFrame, Part, useSection } from './section';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { useReadOnlyText } from '../../company/entitlement-context';
@@ -107,6 +108,7 @@ const CARDS = [
   { id: 'company', label: 'Company' },
   { id: 'stock', label: 'Stock and follow-ups' },
   { id: 'employees', label: 'Employees' },
+  { id: 'notifications', label: 'My notifications' },
   { id: 'status', label: 'Company status' },
 ] as const;
 
@@ -187,6 +189,7 @@ function Settings({ companyId }: { companyId: CompanyId }) {
           live={live('employees')}
           readServer={readServer('employees')}
         />
+        <MyNotificationsSection companyId={companyId} />
         <LifecycleSection
           companyId={companyId}
           name={values.profile.name}

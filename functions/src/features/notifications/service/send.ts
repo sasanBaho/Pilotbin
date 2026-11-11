@@ -189,7 +189,7 @@ export async function sendDelivery(
     companyName: prepared.companyName,
     itemUrl: `${deps.appOrigin}/c/items/item/?${query({ item: prepared.itemId })}`,
     unsubscribeUrl,
-    settingsUrl: `${deps.appOrigin}/c/settings/?${query({})}#notifications`,
+    settingsUrl: `${deps.appOrigin}/c/settings/?${query({})}#settings-notifications`,
   });
   const result = await deps.sender.send(
     {

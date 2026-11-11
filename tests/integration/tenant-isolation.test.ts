@@ -582,6 +582,13 @@ const REFERENCE_OPERATIONS: Operation[] = [
     ok: () =>
       result({ checkoutEnabled: false, lockedCurrency: null, plans: expect.any(Array) as unknown }),
   },
+  // D-180: a manager's own email choice for the company.
+  {
+    name: 'updateNotificationSettings',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, stockAlerts: 'off' }),
+    ok: () => result({ stockAlerts: 'off' }),
+  },
   // D-153: the commit and its resume, managers only; on a missing job here.
   {
     name: 'commitImport',

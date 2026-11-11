@@ -52,6 +52,10 @@ vi.mock('../queries/use-company-settings', () => ({
   },
 }));
 vi.mock('../api/settings-client', () => state.api);
+// D-180: the My notifications card has its own tests.
+vi.mock('../queries/use-my-notifications', () => ({
+  useMyNotifications: () => ({ state: 'loading' }),
+}));
 const lifecycle = vi.hoisted(() => ({ deactivate: vi.fn(), reactivate: vi.fn() }));
 vi.mock('../../company/api/lifecycle-client', () => ({
   deactivateCompany: lifecycle.deactivate,
@@ -133,7 +137,7 @@ describe('who sees the settings', () => {
     expect(state.hookCalls).toBe(0);
   });
 
-  it('a manager sees the four cards with the live values (D-070, D-158)', async () => {
+  it('a manager sees the five cards with the live values (D-070, D-158, D-180)', async () => {
     const { container } = renderView();
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby'))).toEqual([
       // The profile and the currency (D-136).
@@ -142,6 +146,8 @@ describe('who sees the settings', () => {
       'stock-heading',
       // What employees can do (D-135).
       'employees-heading',
+      // The manager's own low-stock emails (D-180).
+      'notifications-heading',
       // Deactivate the company (D-120), last.
       'settings-lifecycle',
     ]);
@@ -154,6 +160,7 @@ describe('who sees the settings', () => {
       ['Company', '#settings-company'],
       ['Stock and follow-ups', '#settings-stock'],
       ['Employees', '#settings-employees'],
+      ['My notifications', '#settings-notifications'],
       ['Company status', '#settings-status'],
     ]);
     expect(valueOf(screen.getByLabelText('Company name'))).toBe('Acme Signs');
