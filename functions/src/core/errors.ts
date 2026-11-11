@@ -140,7 +140,10 @@ function allowedDetails(code: ErrorCode, details: ErrorDetails | undefined): Err
     const id = details.jobId;
     return typeof id === 'string' && AUTO_ID_PATTERN.test(id) ? { jobId: id } : null;
   }
-  if (code === 'FOLLOW_UP_TOO_SOON' && 'availableAtMs' in details) {
+  if (
+    (code === 'FOLLOW_UP_TOO_SOON' || code === 'CHECKOUT_IN_PROGRESS') &&
+    'availableAtMs' in details
+  ) {
     const ms = details.availableAtMs;
     return Number.isSafeInteger(ms) && ms >= 0 ? { availableAtMs: ms } : null;
   }

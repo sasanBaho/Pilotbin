@@ -299,6 +299,24 @@ export const OPERATION_MANIFEST = {
    * answer; nothing stored. Managers only (`export_data`, never switchable). Class `export`: works
    * read-only (trial ended, deactivated) and blocked (U-006).
    */
+  /** Stripe Checkout for a paid plan (D-178): managers; recent sign-in; read-only companies too. */
+  createCheckoutSession: {
+    operationClass: 'billing',
+    auth: 'required',
+    company: { capability: 'manage_billing' },
+  },
+  /** Stripe's customer portal: change plan, card, cancel, invoices (D-178). */
+  createPortalSession: {
+    operationClass: 'billing',
+    auth: 'required',
+    company: { capability: 'manage_billing' },
+  },
+  /** The billing page's plans: limits from plans/*, prices from Stripe (D-178). */
+  getBillingPlans: {
+    operationClass: 'billing',
+    auth: 'required',
+    company: { capability: 'manage_billing' },
+  },
   exportData: {
     operationClass: 'export',
     auth: 'required',

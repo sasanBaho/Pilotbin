@@ -556,6 +556,32 @@ const REFERENCE_OPERATIONS: Operation[] = [
     }),
     ok: () => result({ deleted: false }),
   },
+  // D-178: billing, managers only. Billing is switched off in the seed, so no Stripe call is made.
+  {
+    name: 'createCheckoutSession',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      planId: 'starter',
+      interval: 'month',
+      currency: 'usd',
+      requestId: crypto.randomUUID(),
+    }),
+    ok: () => failure(400, 'FAILED_PRECONDITION', 'BILLING_UNAVAILABLE'),
+  },
+  {
+    name: 'createPortalSession',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId }),
+    ok: () => failure(400, 'FAILED_PRECONDITION', 'NO_BILLING_ACCOUNT'),
+  },
+  {
+    name: 'getBillingPlans',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId }),
+    ok: () =>
+      result({ checkoutEnabled: false, lockedCurrency: null, plans: expect.any(Array) as unknown }),
+  },
   // D-153: the commit and its resume, managers only; on a missing job here.
   {
     name: 'commitImport',

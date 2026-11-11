@@ -48,3 +48,17 @@ describe('the Stripe catalogue by lookup key (D-178)', () => {
     expect(isBillingCurrency('eur')).toBe(false);
   });
 });
+
+describe('Stripe IDs in our documents', () => {
+  it('test-mode IDs (with underscores) are accepted; other prefixes are not', async () => {
+    const { checkoutPendingSchema, stripeCustomerIdSchema } = await import('../schemas/billing');
+    const at = { toMillis: () => 0, seconds: 0, nanoseconds: 0 };
+    expect(
+      checkoutPendingSchema.safeParse({ sessionId: 'cs_test_a1B2c3', by: 'alice', expiresAt: at })
+        .success,
+    ).toBe(true);
+    expect(stripeCustomerIdSchema.safeParse('cus_Q1w2E3r4').success).toBe(true);
+    expect(stripeCustomerIdSchema.safeParse('sub_Q1w2E3r4').success).toBe(false);
+    expect(stripeCustomerIdSchema.safeParse('cus_').success).toBe(false);
+  });
+});

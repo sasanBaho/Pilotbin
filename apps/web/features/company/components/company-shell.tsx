@@ -127,6 +127,7 @@ export function CompanyShell({ children }: { children: ReactNode }) {
             entitlement={entitlement.entitlement}
             role={role}
             timeZone={header.timeZone}
+            billingHref={companyHref(companyId, 'billing')}
           />
           <DeactivatedBanner
             companyId={companyId}

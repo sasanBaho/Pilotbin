@@ -4,9 +4,12 @@ import { BILLING_CURRENCIES, BILLING_INTERVALS, PAID_PLAN_IDS } from '../billing
 import { requestIdSchema, timestampSchema } from './common';
 import { companyIdSchema } from './ids';
 
-/** Stripe's object IDs as we store them: `cus_…`, `sub_…`, `evt_…`, `price_…`, `cs_…`. */
+/**
+ * Stripe's object IDs as we store them: `cus_…`, `sub_…`, `evt_…`, `cs_…`. Test-mode IDs have
+ * more underscores (`cs_test_a1B2…`), so they're allowed after the prefix.
+ */
 const stripeIdSchema = (prefix: string) =>
-  z.string().regex(new RegExp(`^${prefix}_[A-Za-z0-9]{1,250}$`));
+  z.string().regex(new RegExp(`^${prefix}_[A-Za-z0-9_]{1,250}$`));
 
 export const stripeCustomerIdSchema = stripeIdSchema('cus');
 export const stripeEventIdSchema = stripeIdSchema('evt');

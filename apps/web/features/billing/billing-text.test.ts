@@ -1,0 +1,75 @@
+import type { SubscriptionDoc } from '@pilotbin/shared';
+import { describe, expect, it } from 'vitest';
+
+import {
+  billingErrorText,
+  BILLING_MESSAGES as M,
+  formatPrice,
+  isPaying,
+  statusLine,
+} from './billing-text';
+
+const DAY = 86_400_000;
+const NOW = Date.UTC(2026, 10, 10, 15);
+const ts = (ms: number) => ({ toMillis: () => ms, seconds: ms / 1000, nanoseconds: 0 }) as never;
+const sub = (over: Partial<SubscriptionDoc> = {}): SubscriptionDoc => ({
+  status: 'trialing',
+  trialStartedAt: ts(NOW - DAY),
+  trialEndsAt: ts(NOW + 20 * DAY),
+  planId: 'trial',
+  cancelAtPeriodEnd: false,
+  provider: 'none',
+  updatedAt: ts(0),
+  version: 1,
+  ...over,
+});
+const callableError = (code: string, details?: unknown) =>
+  Object.assign(new Error(code), { code: 'functions/failed-precondition', message: code, details });
+
+describe('billing words (D-178 §15)', () => {
+  it('prices: whole amounts, the currency always named', () => {
+    expect(formatPrice(2900, 'cad')).toBe('$29 CAD');
+    expect(formatPrice(49200, 'usd')).toBe('$492 USD');
+    expect(formatPrice(4950, 'usd')).toBe('$49.50 USD');
+  });
+
+  it('paying means Stripe and active or past due (a suspension keeps what it was)', () => {
+    expect(isPaying(sub())).toBe(false);
+    expect(isPaying(sub({ status: 'active', provider: 'stripe' }))).toBe(true);
+    expect(isPaying(sub({ status: 'past_due', provider: 'stripe' }))).toBe(true);
+    expect(isPaying(sub({ status: 'canceled', provider: 'stripe' }))).toBe(false);
+    expect(
+      isPaying(sub({ status: 'suspended', suspendedFromStatus: 'active', provider: 'stripe' })),
+    ).toBe(true);
+  });
+
+  it('where it stands, in a line', () => {
+    const tz = 'America/Toronto';
+    expect(statusLine(sub(), tz, NOW)).toMatch(/^Trial ends /);
+    expect(statusLine(sub({ status: 'trial_expired' }), tz, NOW)).toBe('Trial ended');
+    expect(
+      statusLine(sub({ status: 'active', currentPeriodEnd: ts(NOW + 30 * DAY) }), tz, NOW),
+    ).toMatch(/^Renews /);
+    expect(
+      statusLine(
+        sub({ status: 'active', cancelAtPeriodEnd: true, currentPeriodEnd: ts(NOW + 30 * DAY) }),
+        tz,
+        NOW,
+      ),
+    ).toMatch(/^Ends /);
+    expect(
+      statusLine(sub({ status: 'past_due', graceEndsAt: ts(NOW + 7 * DAY) }), tz, NOW),
+    ).toMatch(/^Payment failed: update your card by .+ to keep making changes$/);
+    expect(statusLine(sub({ status: 'canceled' }), tz, NOW)).toBe('Ended');
+  });
+
+  it('refusals in words, never the code', () => {
+    expect(billingErrorText(callableError('BILLING_UNAVAILABLE'), null)).toBe(M.unavailable);
+    expect(billingErrorText(callableError('ALREADY_SUBSCRIBED'), null)).toBe(M.alreadySubscribed);
+    expect(billingErrorText(callableError('COMPANY_DEACTIVATED'), null)).toBe(M.deactivated);
+    expect(
+      billingErrorText(callableError('CHECKOUT_IN_PROGRESS', { availableAtMs: NOW }), 'UTC'),
+    ).toMatch(/^Another manager is checking out right now\. Try again after /);
+    expect(billingErrorText(new Error('offline'), null)).toBe(M.failed);
+  });
+});

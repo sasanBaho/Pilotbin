@@ -1,0 +1,209 @@
+'use client';
+
+import type {
+  BillingCurrency,
+  BillingInterval,
+  GetBillingPlansResult,
+  PaidPlanId,
+} from '@pilotbin/shared';
+import { useSearchParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
+
+import { Button } from '../../../components/ui/button';
+import { FormAlert } from '../../../components/ui/form-alert';
+import { newRequestId } from '../../../lib/ids';
+import { useAuth } from '../../auth/auth-provider';
+import { useActiveCompany } from '../../company/company-context';
+import { useCompanyHeader } from '../../company/queries/use-company-name';
+import { ReauthCancelled, useRecentSignIn } from '../../members/recent-sign-in';
+import {
+  createCheckoutSession,
+  createPortalSession,
+  getBillingPlans,
+  goToStripe,
+} from '../api/billing-client';
+import {
+  BILLING_MESSAGES as M,
+  billingErrorText,
+  isPaying,
+  planName,
+  statusLine,
+} from '../billing-text';
+import { browserLanguages, defaultCurrency, readPlanChoice } from '../plan-choice';
+import { useSubscription } from '../queries/use-subscription';
+import { PlanPicker } from './plan-picker';
+
+/** How long "Updating your plan…" waits for the webhook before saying it's slow. */
+export const CHECKOUT_WAIT_MS = 60_000;
+
+type Plans =
+  { state: 'loading' } | { state: 'error' } | { state: 'ready'; value: GetBillingPlansResult };
+
+/**
+ * /c/billing/ (D-178 §15), managers: the current plan and where it stands, then either the plan
+ * cards with Subscribe (Stripe Checkout) or Manage billing (Stripe's portal). Works in a
+ * read-only company, so a trial that ended can subscribe. Card details never touch Pilotbin.
+ */
+export function BillingView() {
+  const { companyId, role } = useActiveCompany();
+  const isManager = role === 'manager';
+  const auth = useAuth();
+  return (
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+      <h1 className="text-3xl leading-tight font-extrabold tracking-tight text-fg sm:text-4xl">
+        {M.title}
+      </h1>
+      {!isManager ? (
+        <FormAlert tone="info">{M.managersOnly}</FormAlert>
+      ) : auth.status !== 'signed_in' ? null : (
+        <ManagerBilling companyId={companyId} user={auth.user} />
+      )}
+    </main>
+  );
+}
+
+function ManagerBilling({
+  companyId,
+  user,
+}: {
+  companyId: Parameters<typeof getBillingPlans>[0];
+  user: Parameters<typeof useRecentSignIn>[0];
+}) {
+  const search = useSearchParams();
+  const checkout = search.get('checkout');
+  const header = useCompanyHeader(companyId);
+  const sub = useSubscription(companyId, true);
+  const { run, dialog } = useRecentSignIn(user);
+  const [plans, setPlans] = useState<Plans>({ state: 'loading' });
+  const [choice] = useState(() => readPlanChoice());
+  const [currency, setCurrency] = useState<BillingCurrency>(
+    () => choice?.currency ?? defaultCurrency(browserLanguages()),
+  );
+  const [period, setPeriod] = useState<BillingInterval>(choice?.interval ?? 'year');
+  const [busy, setBusy] = useState<PaidPlanId | 'portal' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    getBillingPlans(companyId).then(
+      (value) => {
+        if (live) setPlans({ state: 'ready', value });
+      },
+      () => {
+        if (live) setPlans({ state: 'error' });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [companyId]);
+
+  const paying = sub.state === 'ready' && isPaying(sub.subscription);
+  const waiting = checkout === 'done' && sub.state === 'ready' && !paying;
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = setTimeout(() => {
+      setSlow(true);
+    }, CHECKOUT_WAIT_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [waiting]);
+
+  async function open(kind: PaidPlanId | 'portal') {
+    setError(null);
+    setBusy(kind);
+    try {
+      const { url } = await run(() =>
+        kind === 'portal'
+          ? createPortalSession(companyId)
+          : createCheckoutSession(
+              companyId,
+              { planId: kind, interval: period, currency },
+              newRequestId(),
+            ),
+      );
+      goToStripe(url);
+    } catch (err) {
+      setBusy(null);
+      if (err instanceof ReauthCancelled) return;
+      setError(billingErrorText(err, header.timeZone));
+    }
+  }
+
+  if (sub.state === 'loading' || plans.state === 'loading') {
+    return (
+      <p role="status" className="text-fg-muted">
+        {M.loading}
+      </p>
+    );
+  }
+  if (sub.state === 'error' || plans.state === 'error') {
+    return <FormAlert tone="error">{M.loadFailed}</FormAlert>;
+  }
+  const subscription = sub.subscription;
+  const { checkoutEnabled, lockedCurrency } = plans.value;
+
+  return (
+    <>
+      {dialog}
+      {checkout === 'cancelled' && !paying ? (
+        <FormAlert tone="info">{M.checkoutCancelled}</FormAlert>
+      ) : null}
+      {waiting ? (
+        <p
+          role="status"
+          className="rounded-control border-l-4 border-border-strong bg-surface px-4 py-3 text-fg"
+        >
+          {slow ? M.checkoutSlow : M.checkoutDone}
+        </p>
+      ) : null}
+      <section
+        aria-labelledby="billing-current"
+        className="flex flex-col gap-1 rounded-card border border-border bg-surface p-5"
+      >
+        <h2 id="billing-current" className="text-sm font-semibold text-fg-muted">
+          {M.currentPlan}
+        </h2>
+        <p className="text-xl font-bold text-fg">
+          {planName(subscription.planId)}
+          {subscription.planInterval === undefined ? null : (
+            <span className="font-semibold text-fg-muted">
+              {' '}
+              · {subscription.planInterval === 'month' ? M.monthly : M.yearly}
+            </span>
+          )}
+        </p>
+        <p className="text-fg">{statusLine(subscription, header.timeZone, Date.now())}</p>
+      </section>
+      {error === null ? null : <FormAlert tone="error">{error}</FormAlert>}
+      {paying ? (
+        <div className="flex flex-col gap-2">
+          <Button
+            className="sm:w-auto sm:self-start"
+            busy={busy === 'portal'}
+            onClick={() => void open('portal')}
+          >
+            {M.manage}
+          </Button>
+          <p className="text-sm text-fg-muted">{M.manageHint}</p>
+        </div>
+      ) : !checkoutEnabled ? (
+        <FormAlert tone="info">{M.unavailable}</FormAlert>
+      ) : (
+        <PlanPicker
+          plans={plans.value.plans}
+          currency={lockedCurrency ?? currency}
+          interval={period}
+          lockedCurrency={lockedCurrency}
+          chosenPlan={choice?.planId ?? null}
+          busyPlan={busy === null || busy === 'portal' ? null : busy}
+          onCurrency={setCurrency}
+          onInterval={setPeriod}
+          onSubscribe={(planId) => void open(planId)}
+        />
+      )}
+    </>
+  );
+}

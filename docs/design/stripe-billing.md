@@ -1,6 +1,6 @@
 # Paid subscriptions with Stripe (D-178)
 
-Status: **Design, not built (2026-11-10).** Nothing here is approved until the owner answers §20.
+Status: **Approved (owner, 2026-11-10, D-178) with the answers in §25. Slices 1–3 built, test mode only; slices 4–6 not built.** What changed while building is in §25.
 Related: ARCHITECTURE §7 (entitlement, the §7.4 Stripe sketch this note replaces) · DATABASE_SCHEMA
 §3.7, §3.26 · SECURITY §7, §9 · DECISIONS D-006, D-016, D-017, D-018, D-057, D-059, D-061, D-065,
 D-069, D-120, D-177 · IMPLEMENTATION_PLAN Phase 11 · docs/design/deletion-tools.md ·
@@ -807,3 +807,40 @@ Nothing in §8 is cut: the webhook's checks are what make billing correct.
 
 **To verify again when building:** the API version, the location of the period fields on
 subscription items, and Stripe Tax's per-transaction price for API integrations.
+
+## 25. The owner's answers, and what changed while building (2026-11-10)
+
+**Answers:**
+- **Currency:** USD stays; Canadian customers are shown and charged **the same numbers in
+  CAD**. A CAD price is a **deliberately lower effective price**, not a conversion. Each of the
+  six prices is USD by default with a CAD currency option; Checkout is told the currency (and
+  Adaptive Pricing is off), so nobody is charged a converted amount.
+- **Members:** Starter 3, Ultra 7, Premium 15. Items 200 / 500 / 2,000. History limits stay
+  "planned".
+- **Tax:** one config value, `featureFlags.stripeTax`, off. Turning it on applies to **new**
+  Checkouts only: Stripe says existing subscriptions need `automatic_tax[enabled]=true` set on
+  each (docs.stripe.com/tax/subscriptions/update), so enabling tax later also needs a one-off
+  update of the live subscriptions (an operator step, not code), and Stripe Tax set up in the
+  Dashboard.
+- **Everything else** in §20 as recommended.
+
+**Changed from §5–§21 while building:**
+- **Prices by lookup key, not stored IDs.** The functions find a price by its lookup key
+  (`starter_monthly` … `premium_yearly`) and the webhook maps a price back to its plan the same
+  way, so there is no `set-plan-stripe` command and no `plans/*.stripe` field; the owner only
+  names the prices in the Dashboard. The billing page's amounts come from Stripe
+  (`getBillingPlans`, cached 10 minutes), not from Firestore.
+- **One currency per company.** A Stripe customer has one currency for recurring billing (the
+  Customer object's `currency`), so a company that paid before always checks out in its own
+  currency; the page then hides the toggle.
+- **Return addresses** are fixed per project in code (`pilotbin-dev` → staging,
+  `pilotbin-prod` → app), not an `APP_ORIGIN` parameter.
+- **Switches:** Checkout is `featureFlags.billingCheckout` (missing means off), tax
+  `featureFlags.stripeTax`.
+- **Test mode only** until slice 4: a live key (`sk_live_`, `rk_live_`) is refused.
+- **Not built yet:** delete-company's refusal while a subscription is live and the Stripe cancel
+  (slices 4–5); the payment-failed and subscription-ended events for D-180; usage against limits
+  on the billing page; a past-due banner in the shell (the billing page says it).
+- **Unverified in Stripe's docs, checked on dev instead:** which currency the portal uses on a
+  plan switch (CLOUD_DEV_RUNBOOK §70 step 16).
+

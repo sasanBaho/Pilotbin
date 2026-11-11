@@ -23,6 +23,8 @@ const COMPANY_PAGES = {
   /** Items → Print labels (D-179), managers: QR labels as a PDF; `?item=…` preselects one. */
   labels: '/c/items/labels/',
   dashboard: '/c/dashboard/',
+  /** Billing (D-178), managers: the plan, Subscribe and Manage billing. */
+  billing: '/c/billing/',
   members: '/c/members/',
   catalog: '/c/catalog/',
   settings: '/c/settings/',

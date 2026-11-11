@@ -350,7 +350,10 @@ describe('trial banner (D-065, D-068 §6, decision 4)', () => {
     state.entitlement.mockResolvedValue(result({ showTrialBanner: true, trialEndsAt: end }));
     const { container } = renderShell();
     const banner = await findTrial();
-    expect(banner.textContent).toMatch(/^Your free trial ends on Tue 29 Oct \(in \d+ days\)\.$/);
+    // Managers also get the billing page's link (D-178).
+    expect(banner.textContent).toMatch(
+      /^Your free trial ends on Tue 29 Oct \(in \d+ days\)\. Choose a plan$/,
+    );
     await expectNoAxeViolations(container);
   });
 
@@ -370,7 +373,7 @@ describe('trial banner (D-065, D-068 §6, decision 4)', () => {
     );
     renderShell();
     expect((await findTrial()).textContent).toBe(
-      'Your trial has ended. You can still view your data, but changes are turned off.',
+      'Your trial has ended. You can still view your data, but changes are turned off. Choose a plan',
     );
   });
 

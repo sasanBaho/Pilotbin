@@ -19,11 +19,14 @@ export function LifecycleSection({
   companyId,
   name,
   deactivated,
+  paid = false,
   onChanged,
 }: {
   companyId: CompanyId;
   name: string;
   deactivated: boolean;
+  /** The company pays through Stripe now (D-178): the dialog says billing goes on. */
+  paid?: boolean;
   onChanged: () => void;
 }) {
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
@@ -82,7 +85,9 @@ export function LifecycleSection({
             setNotice(null);
             setConfirm({
               title: LIFECYCLE_MESSAGES.confirmTitle(name),
-              body: LIFECYCLE_MESSAGES.confirmBody,
+              body: paid
+                ? `${LIFECYCLE_MESSAGES.confirmBody} ${LIFECYCLE_MESSAGES.paidNote}`
+                : LIFECYCLE_MESSAGES.confirmBody,
               confirmLabel: 'Deactivate',
               busyLabel: 'Deactivating…',
               run: async () => {

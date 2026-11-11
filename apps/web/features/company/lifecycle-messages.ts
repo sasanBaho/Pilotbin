@@ -8,6 +8,9 @@ export const LIFECYCLE_MESSAGES = {
   confirmTitle: (name: string) => `Deactivate ${name}?`,
   confirmBody:
     'Everyone loses the ability to make changes, and it leaves the company list. Nothing is deleted. Any manager can reactivate it from “Show deactivated companies”.',
+  /** D-178: a paid company's billing goes on while it is deactivated. */
+  paidNote:
+    'Deactivating doesn’t stop billing. To stop payments, cancel in Billing → Manage billing.',
   deactivated: (name: string) => `${name} is deactivated.`,
   reactivated: (name: string) => `${name} is active again.`,
   suspended:

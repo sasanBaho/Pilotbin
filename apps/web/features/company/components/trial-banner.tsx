@@ -8,6 +8,9 @@ import type { EntitlementState } from '../entitlement-context';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** The trial banner's link to the billing page, managers only (D-178). */
+export const CHOOSE_A_PLAN = 'Choose a plan';
+
 function supportEmail(): string | undefined {
   try {
     return readPublicEnv().supportEmail;
@@ -32,11 +35,14 @@ export function TrialBanner({
   entitlement,
   role,
   timeZone,
+  billingHref,
   nowMs = Date.now(),
 }: {
   entitlement: EntitlementState;
   role: MemberRole;
   timeZone: string | null;
+  /** The billing page (D-178): managers get "Choose a plan". */
+  billingHref?: string;
   nowMs?: number;
 }) {
   if (entitlement.state !== 'ready') return null;
@@ -44,6 +50,15 @@ export function TrialBanner({
   // Deactivated: DeactivatedBanner says so instead (D-120).
   if (readOnlyReason === 'deactivated') return null;
   const email = role === 'manager' ? supportEmail() : undefined;
+  const choose =
+    role === 'manager' && billingHref !== undefined ? (
+      <>
+        {' '}
+        <a className="font-semibold underline underline-offset-2" href={billingHref}>
+          {CHOOSE_A_PLAN}
+        </a>
+      </>
+    ) : null;
   const contact = email ? (
     <>
       {' '}
@@ -64,7 +79,8 @@ export function TrialBanner({
               ? 'Your subscription has ended.'
               : 'Your trial has ended.'}
           </strong>{' '}
-          You can still view your data, but changes are turned off.{contact}
+          You can still view your data, but changes are turned off.{choose}
+          {contact}
         </p>
       </div>
     );
@@ -75,7 +91,8 @@ export function TrialBanner({
       <p className="mx-auto max-w-3xl">
         Your free trial ends on{' '}
         <strong className="font-semibold">{formatShortDate(trialEndsAt, timeZone)}</strong> (
-        {daysLeft(trialEndsAt, nowMs)}).{contact}
+        {daysLeft(trialEndsAt, nowMs)}).{choose}
+        {contact}
       </p>
     </div>
   );

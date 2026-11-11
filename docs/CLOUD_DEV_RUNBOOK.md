@@ -3265,3 +3265,111 @@ made in production point at `https://app.pilotbin.com`, so print a fresh sheet i
    so sign in once in Safari.
 8. **Production, after the production web release:** repeat steps 3–4 with a few real items, and
    step 7.1 once. **Proof:** the codes open `https://app.pilotbin.com/…`.
+
+## 70. Stripe billing in test mode on `pilotbin-dev` (D-178)
+
+Slices 1–3: functions (`stripeWebhook`, `createCheckoutSession`, `createPortalSession`,
+`getBillingPlans`), rules, the `billingEvents` TTL, plans and config, the web app and the site's
+pricing page. **Test mode only:** the code refuses a live key. Every Stripe step is in a Stripe
+**sandbox**, never live mode.
+
+**In Stripe (sandbox)**
+
+1. **[P] A sandbox:** in the Stripe Dashboard, create a sandbox named `pilotbin-dev` and switch
+   to it. Everything below is inside it.
+2. **[P] Adaptive Pricing off:** Settings → Payments → Adaptive Pricing → off. (Checkout also
+   turns it off per session; this keeps the Dashboard the same.)
+3. **[P] One product, six prices:** Product catalogue → **Add product** "Pilotbin". Add six
+   **recurring** prices. For each: the **USD** amount first (it's the default currency), then
+   **+ Add a price by currency** → **CAD**, the same amount. Set **tax behaviour: exclusive** on
+   both currencies (it can't be changed later). Under the price's advanced options, the **lookup
+   key** exactly as below:
+
+   | Lookup key | Interval | USD | CAD |
+   |---|---|---|---|
+   | `starter_monthly` | monthly | 29.00 | 29.00 |
+   | `starter_yearly` | yearly | 288.00 | 288.00 |
+   | `ultra_monthly` | monthly | 49.00 | 49.00 |
+   | `ultra_yearly` | yearly | 492.00 | 492.00 |
+   | `premium_monthly` | monthly | 79.00 | 79.00 |
+   | `premium_yearly` | yearly | 792.00 | 792.00 |
+
+4. **[P] Customer portal:** Settings → Billing → **Customer portal**:
+   - on: payment methods, invoice history, customer information (email, billing address, tax ID);
+   - **cancel subscriptions: at the end of the billing period**, with cancellation reasons;
+   - **switch plans:** product "Pilotbin", all six prices; prorate upgrades and **invoice
+     immediately**; downgrades and shorter intervals **at the end of the billing period**;
+   - business information, and the links `https://www.pilotbin.com/terms` and
+     `https://www.pilotbin.com/privacy`. Save.
+5. **[P] Failed payments:** Settings → Billing → Subscriptions and emails → **Smart Retries**,
+   retry for **2 weeks**, then **cancel the subscription**. Customer emails: successful payments,
+   failed payments (with the link to update the card), expiring cards.
+6. **[P] A restricted key:** Developers → API keys → **Create restricted key**, named
+   `pilotbin-dev functions`, with **Write** on Customers, Checkout Sessions and Customer portal,
+   and **Read** on Subscriptions and Prices; nothing else. Keep the page open for step 7.
+
+**In Google Cloud and Firebase (`pilotbin-dev`)**
+
+7. **[P] The key:** `firebase functions:secrets:set STRIPE_SECRET_KEY --project pilotbin-dev`
+   and paste the `rk_test_…` key at the prompt (never in chat or a file).
+8. **[P] A placeholder signing secret** (the real one exists only once the endpoint does, step
+   13): `firebase functions:secrets:set STRIPE_WEBHOOK_SECRET --project pilotbin-dev`, value
+   `whsec_placeholder`. Until step 13 the webhook answers 500 and Stripe retries.
+9. **[P] Plans and config:**
+   ```bash
+   node scripts/seed-config.mjs --project pilotbin-dev --doc plans/starter --overwrite          # dry run
+   node scripts/seed-config.mjs --project pilotbin-dev --doc plans/starter --overwrite --apply
+   node scripts/seed-config.mjs --project pilotbin-dev                                          # dry run: creates plans/ultra, plans/premium
+   node scripts/seed-config.mjs --project pilotbin-dev --apply
+   ```
+   Then `billingSessionsPerHourPerUser`: check `platformConfig/global.rateLimits` in the console
+   first (`--set rateLimits` replaces the whole map with the seed's values), then
+   `node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits --apply`, or add the one
+   key (`billingSessionsPerHourPerUser: 10`) in the console. **Proof:** the console shows
+   `plans/starter` (200 items, 3 members, active), `plans/ultra` (500, 7), `plans/premium`
+   (2,000, 15), and the rate limit.
+10. **[R] Deploy** to `pilotbin-dev`: Firestore rules and indexes (the `billingEvents` TTL),
+    all functions, and the web app to staging, as RELEASE_RUNBOOK does for each. Then
+    RELEASE_RUNBOOK §4's loop: the same three `PRIVATE:` lines, and **`stripewebhook` not among
+    them** (it must be public).
+11. **[P] The endpoint's address:**
+    ```bash
+    gcloud run services describe stripewebhook --project pilotbin-dev --region northamerica-northeast2 --format='value(status.url)'
+    ```
+12. **[P] The webhook in Stripe:** Developers → Webhooks → **Add destination**: that URL, API
+    version **`2026-09-30.endive`**, events exactly: `checkout.session.completed`,
+    `customer.subscription.created`, `customer.subscription.updated`,
+    `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`.
+13. **[P] The real signing secret:** reveal it, `firebase functions:secrets:set
+    STRIPE_WEBHOOK_SECRET --project pilotbin-dev`, paste the `whsec_…` value, then redeploy
+    only `stripeWebhook` (`--only functions:stripeWebhook --project pilotbin-dev`), so it reads
+    the new version.
+14. **[P] Open billing on dev:** in the console, `platformConfig/global` → `featureFlags` → add
+    `billingCheckout` (boolean) `true`. Leave `stripeTax` unset (off).
+
+**The test on staging.pilotbin.com** (a test company of your own; card numbers are Stripe's
+test cards, any future expiry, any CVC, any postal code)
+
+15. **Subscribe during the trial:** as a manager, Settings → **Billing and plan**, choose
+    **CAD**, Ultra, Yearly → **Subscribe** (confirm your sign-in if asked) → on Stripe's page pay
+    with `4242 4242 4242 4242`. **Proof:** back on the billing page, "Payment received. Updating
+    your plan…" turns into **Ultra · Yearly**, "Renews …" at your trial's end (the rest of the
+    trial was kept); Stripe shows the subscription **trialing** in **CAD**; Activity shows "The
+    subscription changed".
+16. **Manage billing:** opens Stripe's portal. Switch to Starter monthly (a downgrade: it's
+    scheduled for the period's end) and back; **check the portal shows CAD prices** (Stripe's
+    docs don't say how the portal picks a currency on a plan switch; this checks it).
+17. **3D Secure:** a second test company, Subscribe with `4000 0025 0000 3155`, approve the test
+    authentication. **Proof:** subscribed as in step 15.
+18. **A failed payment:** in that company's portal, change the card to `4000 0000 0000 0341`
+    (accepted, then declined), then upgrade the plan (charged at once). **Proof:** the billing
+    page says "Payment failed: update your card by …" (7 days), changes still work; put back
+    `4242…` in the portal → active again.
+19. **Cancel:** portal → cancel. **Proof:** "Ends …" on the billing page, still active. In the
+    Stripe Dashboard, cancel it **immediately** → "Ended", and the company is read-only.
+20. **Duplicates:** Dashboard → Webhooks → an event → **Resend**. **Proof:** the function's log
+    says `duplicate`; nothing changes.
+21. **USD and the pricing page:** on www.pilotbin.com's pricing page (once the site is
+    released), the toggle shows CAD on a Canadian-English browser, USD otherwise; a plan button
+    opens sign-up with `plan`, `billing` and `currency`; after creating a company, the billing
+    page starts on that plan and currency.

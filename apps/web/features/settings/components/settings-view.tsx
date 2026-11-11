@@ -7,12 +7,14 @@ import {
   type CompanyId,
   type Currency,
 } from '@pilotbin/shared';
+import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 
 import { FormAlert } from '../../../components/ui/form-alert';
 import { SelectField } from '../../../components/ui/select-field';
 import { Switch } from '../../../components/ui/switch';
 import { TextField } from '../../../components/ui/text-field';
+import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
 import {
   readOnlyReasonOf,
@@ -63,6 +65,9 @@ import { useReadOnlyText } from '../../company/entitlement-context';
  * deactivated, Reactivate; D-120). The callables decide everything;
  * an employee who reaches this page gets a notice and no form.
  */
+/** Settings → Billing (D-178), managers. */
+export const BILLING_LINK = 'Billing and plan';
+
 export function SettingsView() {
   const { companyId, role } = useActiveCompany();
   const { name } = useCompanyHeader(companyId);
@@ -74,6 +79,14 @@ export function SettingsView() {
         </h1>
         <p className="text-fg-muted">{settingsIntro(name)}</p>
       </div>
+      {role === 'manager' ? (
+        <Link
+          href={companyHref(companyId, 'billing')}
+          className="inline-flex min-h-11 items-center self-start rounded-full border border-control-border bg-surface px-4 font-bold text-fg hover:bg-surface-sunken"
+        >
+          {BILLING_LINK}
+        </Link>
+      ) : null}
       {role === 'manager' ? (
         <Settings companyId={companyId} />
       ) : (
@@ -178,6 +191,11 @@ function Settings({ companyId }: { companyId: CompanyId }) {
           companyId={companyId}
           name={values.profile.name}
           deactivated={readOnlyReasonOf(entitlement) === 'deactivated'}
+          paid={
+            entitlement.state === 'ready' &&
+            (entitlement.value.subscriptionStatus === 'active' ||
+              entitlement.value.subscriptionStatus === 'past_due')
+          }
           onChanged={refresh}
         />
       </div>

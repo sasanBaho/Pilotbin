@@ -241,6 +241,16 @@ const INPUTS: Record<string, () => unknown> = {
     history: '30d',
     includeArchived: false,
   }),
+  // D-178: billing (switched off in the seed, so no Stripe call); class billing.
+  createCheckoutSession: () => ({
+    companyId: COMPANY_A,
+    planId: 'starter',
+    interval: 'month',
+    currency: 'usd',
+    requestId: crypto.randomUUID(),
+  }),
+  createPortalSession: () => ({ companyId: COMPANY_A }),
+  getBillingPlans: () => ({ companyId: COMPANY_A }),
   saveImportTemplate: () => ({
     companyId: COMPANY_A,
     requestId: crypto.randomUUID(),

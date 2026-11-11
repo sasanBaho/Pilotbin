@@ -25,7 +25,7 @@ vi.stubGlobal('__SITE_CONFIG__', {
 // The forms' network module: each test says how the send ends.
 const sent = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('../src/send', () => sent);
-const { formPayload, route, submit } = await import('../src/site');
+const { defaultCurrency, formPayload, planLinks, route, submit } = await import('../src/site');
 
 /** The marketing site's page (docs/design/marketing-site.md §2, §5, §6). */
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -675,5 +675,38 @@ describe('owner’s changes (2026-11-08)', () => {
     expect(text(viewOf(set, 'contact'))).toContain(`Mailing address ${address}`);
     // Escaped: the value is text, never markup.
     expect(fillPage(SOURCE, set)).toContain('PO Box 12, Example, ON A1A 1A1 &#60;&#38;&#62;');
+  });
+});
+
+describe('prices in USD or CAD (D-178)', () => {
+  it('CAD for a browser set to Canadian English or French, USD otherwise (no IP lookup)', () => {
+    expect(defaultCurrency(['en-CA', 'en'])).toBe('cad');
+    expect(defaultCurrency(['fr-CA'])).toBe('cad');
+    expect(defaultCurrency(['en-US', 'fr-FR'])).toBe('usd');
+    expect(defaultCurrency([])).toBe('usd');
+  });
+
+  it('no note says USD alone any more', () => {
+    for (const note of [...document.querySelectorAll('.plans-note, .muted.ta-c')].map(text)) {
+      if (/Prices in/.test(note)) expect(note, note).toMatch(/CAD/);
+    }
+  });
+
+  it('the pricing page’s plan buttons carry the plan, period and currency to sign-up', () => {
+    const view = document.querySelector('[data-view="pricing"]') ?? document;
+    const links = [...view.querySelectorAll<HTMLAnchorElement>('a[data-plan]')];
+    expect(links.map((a) => a.dataset['plan'])).toEqual(['starter', 'ultra', 'premium']);
+    view.querySelector('.billing')?.classList.add('is-yearly');
+    for (const b of view.querySelectorAll<HTMLButtonElement>('.currency button')) {
+      b.setAttribute('aria-pressed', b.dataset['currency'] === 'cad' ? 'true' : 'false');
+    }
+    planLinks(view);
+    for (const link of links) {
+      const url = new URL(link.href);
+      expect(`${url.origin}${url.pathname}`).toBe('https://app.pilotbin.com/signup/');
+      expect(url.searchParams.get('billing')).toBe('yearly');
+      expect(url.searchParams.get('currency')).toBe('cad');
+      expect(link.textContent).toBe('Start free trial');
+    }
   });
 });
