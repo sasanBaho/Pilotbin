@@ -912,3 +912,19 @@ describe('unit cost (D-136)', () => {
     expect(hasRow('Unit cost')).toBe(false);
   });
 });
+
+describe('opened from a QR label (D-179)', () => {
+  it('focus goes to the item’s name; nothing opens by itself', async () => {
+    state.search = new URLSearchParams({ company: C, item: ID, from: 'scan' });
+    await renderView('employee');
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    expect(document.activeElement?.textContent).toBe('Black ink 700 ml');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Update/ })).toBeTruthy();
+  });
+
+  it('opened any other way, focus stays put', async () => {
+    await renderView('employee');
+    expect(document.activeElement).not.toBe(screen.getByRole('heading', { level: 1 }));
+  });
+});

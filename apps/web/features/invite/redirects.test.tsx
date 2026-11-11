@@ -42,6 +42,7 @@ import LoginPage from '../../app/login/page';
 import OnboardingPage from '../../app/onboarding/page';
 import SignUpPage from '../../app/signup/page';
 import { ROUTES } from '../../lib/routes/app-routes';
+import { clearPendingItem, PENDING_ITEM_KEY, savePendingItem } from '../scan/pending-item';
 import { clearPendingInvite, PENDING_INVITE_KEY, savePendingInvite } from './pending-invite';
 import {
   checkEmailDestination,
@@ -229,5 +230,59 @@ describe('"I\'ve verified my email" while an invite is pending (race found by E2
       await Promise.resolve();
     });
     expect(state.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe('a pending scanned item (D-179)', () => {
+  const ITEM = 'itemAAAAAAAAAAAAAAA1';
+  const itemPage = `/i/?id=${ITEM}`;
+  const verified = AUTH['verified'] as AuthState;
+
+  beforeEach(() => {
+    clearPendingItem();
+  });
+
+  it('sign-in, sign-up and check-email go back to the item', () => {
+    savePendingItem(ITEM);
+    expect(signedInDestination(verified)).toBe(itemPage);
+    expect(checkEmailDestination(verified)).toBe(itemPage);
+    for (const Page of [LoginPage, CheckEmailPage]) {
+      state.replace.mockReset();
+      state.auth = verified;
+      render(<Page />);
+      expect(state.replace).toHaveBeenCalledWith(itemPage);
+    }
+  });
+
+  it('a pending invite still comes first', () => {
+    savePendingItem(ITEM);
+    setPending('valid');
+    expect(signedInDestination(verified)).toBe(ROUTES.invite);
+  });
+
+  it('an hour-old item is dropped: onboarding as before', () => {
+    sessionStorage.setItem(PENDING_ITEM_KEY, JSON.stringify({ itemId: ITEM, savedAt: 1 }));
+    expect(signedInDestination(verified)).toBe(ROUTES.onboarding);
+    expect(sessionStorage.getItem(PENDING_ITEM_KEY)).toBeNull();
+  });
+
+  it.each(Object.keys(AUTH))('%s: no loop through the item page', (auth) => {
+    savePendingItem(ITEM);
+    const walk = (page: string): string | null =>
+      page === itemPage
+        ? redirectFor(AUTH[auth] as AuthState, { requireVerified: true })
+        : next(page, AUTH[auth] as AuthState);
+    for (const start of [...PAGES, itemPage]) {
+      const seen: string[] = [start];
+      let page: string = start;
+      for (;;) {
+        const destination = walk(page);
+        if (destination === null) break;
+        expect(seen, `cycle: ${[...seen, destination].join(' → ')}`).not.toContain(destination);
+        seen.push(destination);
+        page = destination;
+      }
+      expect(seen.length).toBeLessThanOrEqual(3);
+    }
   });
 });

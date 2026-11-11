@@ -30,6 +30,7 @@ import { httpsCallable } from 'firebase/functions';
 import { getFirebaseAuth, getFunctionsClient } from '../../../lib/firebase/client';
 import { ROUTES } from '../../../lib/routes/app-routes';
 import { clearPendingInvite } from '../../invite/pending-invite';
+import { clearPendingItem } from '../../scan/pending-item';
 
 /**
  * The one interface the UI uses for authentication. Email/password and Google sit behind the
@@ -89,8 +90,12 @@ export async function signInWithGoogle(): Promise<User> {
  * Signs out and forgets any pending invite (D-068), unless the invite page itself is switching
  * account ("Use a different account", or after INVITE_EMAIL_MISMATCH).
  */
-export async function signOutUser(options: { keepPendingInvite?: boolean } = {}): Promise<void> {
+export async function signOutUser(
+  options: { keepPendingInvite?: boolean; keepPendingItem?: boolean } = {},
+): Promise<void> {
   if (options.keepPendingInvite !== true) clearPendingInvite();
+  // The scanned item (D-179) likewise, unless its not-found screen is switching account.
+  if (options.keepPendingItem !== true) clearPendingItem();
   await signOut(getFirebaseAuth());
 }
 

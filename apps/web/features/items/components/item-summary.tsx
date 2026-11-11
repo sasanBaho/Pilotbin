@@ -1,5 +1,5 @@
 import { formatQuantity, itemStatus, type ItemDoc } from '@pilotbin/shared';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 import { StatusPill } from '../../../components/ui/status-pill';
 
@@ -7,10 +7,21 @@ import { StatusPill } from '../../../components/ui/status-pill';
  * Beside the photo, on the item card (D-099; D-129): the name, large, and the status. No SKU
  * here since D-129 (owner): it is a row in Details. Long names wrap.
  */
-export function ItemTitle({ item }: { item: ItemDoc }) {
+export function ItemTitle({
+  item,
+  headingRef,
+}: {
+  item: ItemDoc;
+  /** The page moves focus here after a scan (D-179), so the name is read first. */
+  headingRef?: Ref<HTMLHeadingElement>;
+}) {
   return (
     <div className="flex min-w-0 flex-col items-start gap-2">
-      <h1 className="text-[22px] leading-tight font-extrabold tracking-tight [overflow-wrap:anywhere] text-on-hero sm:text-3xl">
+      <h1
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-[22px] leading-tight font-extrabold tracking-tight [overflow-wrap:anywhere] text-on-hero sm:text-3xl"
+      >
         {item.name}
       </h1>
       <StatusPill status={itemStatus(item)} />

@@ -1,5 +1,7 @@
 import type { AuthState } from '../auth/auth-provider';
 import { ROUTES } from '../../lib/routes/app-routes';
+import { itemLinkPath } from '../scan/item-link';
+import { readPendingItem } from '../scan/pending-item';
 import { readPendingInvite } from './pending-invite';
 
 /**
@@ -11,9 +13,14 @@ import { readPendingInvite } from './pending-invite';
  * invite", and /invite/ never sends a verified user anywhere automatically, so no cycle exists.
  */
 
-/** Where a verified user goes once signed in: the pending invite, else onboarding. */
+/**
+ * Where a verified user goes once signed in: the pending invite, else a scanned item they opened
+ * signed out (D-179), else onboarding. /i/ never sends a verified user back here, so no cycle.
+ */
 export function afterSignIn(): string {
-  return readPendingInvite() === null ? ROUTES.onboarding : ROUTES.invite;
+  if (readPendingInvite() !== null) return ROUTES.invite;
+  const itemId = readPendingItem();
+  return itemId === null ? ROUTES.onboarding : itemLinkPath(itemId);
 }
 
 /** /login/ and /signup/ (RedirectIfSignedIn). */

@@ -4,12 +4,13 @@ import { shownCustomValues, type CompanyId } from '@pilotbin/shared';
 import { ChevronLeft, ClipboardCheck, Pencil } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { Icon } from '../../../components/ui/icons';
 import { MenuButton } from '../../../components/ui/menu-button';
+import { focusHeading } from '../../../lib/focus/quiet-focus';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
@@ -70,8 +71,19 @@ function listHref(companyId: CompanyId): string {
 export function ItemDetailView() {
   const readOnly = useReadOnlyText();
   const { companyId, role } = useActiveCompany();
-  const id = useSearchParams().get('item');
+  const search = useSearchParams();
+  const id = search.get('item');
   const { loaded, reload, patch, refetch } = useItem(companyId, id);
+  // Opened from a QR label (D-179): focus goes to the item's name once, so it is read first.
+  // Update stays where it is, in the first screen on a phone; nothing opens by itself.
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const scanFocused = useRef(false);
+  const fromScan = search.get('from') === 'scan';
+  useEffect(() => {
+    if (!fromScan || scanFocused.current || loaded.state !== 'ready' || !titleRef.current) return;
+    scanFocused.current = true;
+    focusHeading(titleRef.current);
+  }, [fromScan, loaded.state]);
   const names = useReferenceNames(companyId);
   const header = useCompanyHeader(companyId);
   const { entitlement, refresh } = useCompanyEntitlement();
@@ -262,7 +274,7 @@ export function ItemDetailView() {
                 itemName={loaded.item.name}
                 photo={loaded.item.photo}
                 canChange={canChange}
-                beside={<ItemTitle item={loaded.item} />}
+                beside={<ItemTitle item={loaded.item} headingRef={titleRef} />}
                 onEntitlementChange={refresh}
               />
             </div>
