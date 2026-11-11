@@ -20,6 +20,7 @@ import { runDeleteUser } from './delete-user';
 import { adminDeletionStore, adminUserDeletionStore } from './deletion-store';
 import { checkTarget, DELETION_PROJECTS, Refusal } from './guards';
 import { adcEmail } from './identity';
+import { stripeKeyFromSecretManager, stripeRest } from './stripe-rest';
 
 /**
  * cloud-check-deletion (D-177, CLOUD_DEV_RUNBOOK §66): the deletion tools against `pilotbin-dev`,
@@ -34,6 +35,10 @@ import { adcEmail } from './identity';
  * kept its manager and the other accounts; then cleans up B and the accounts. Every ID it makes is new and
  * checked unused first; it reads and deletes nothing it didn't make. A's tombstone and operator
  * entry stay (Q15: no personal data). Prints IDs and counts, never a password.
+ *
+ * Since D-178 slice 5, company A also has a Stripe **sandbox** subscription (the test key is read
+ * from Secret Manager with your credentials): deleting A must cancel it and keep the customer
+ * without our company ID. The check's own sandbox customer is deleted afterwards.
  */
 const PROJECT = 'pilotbin-dev';
 
@@ -91,7 +96,13 @@ async function main(): Promise<number> {
   const run = hex(4);
   const A: CompanyId = hex(16);
   const B: CompanyId = hex(16);
-  const created: { uids: string[]; companies: CompanyId[] } = { uids: [], companies: [] };
+  const created: { uids: string[]; companies: CompanyId[]; customers: string[] } = {
+    uids: [],
+    companies: [],
+    customers: [],
+  };
+  // D-178 slice 5: the sandbox's own test key, from Secret Manager with your credentials.
+  const stripe = stripeRest(await stripeKeyFromSecretManager(PROJECT));
   const results: Array<[string, boolean]> = [];
   const check = (label: string, pass: boolean) => {
     results.push([label, pass]);
@@ -224,6 +235,44 @@ async function main(): Promise<number> {
     await seedCompany(B, 'b', shared.uid);
     say('Seeded both companies (documents in every kind of collection, a file per prefix).');
 
+    // D-178 slice 5: A pays through the Stripe sandbox (Stripe's test card token), so deleting it
+    // must cancel the subscription and keep the customer.
+    const price = await stripe.call('GET', '/prices?lookup_keys[]=starter_monthly&active=true');
+    const priceId = ((price.body['data'] as Array<{ id?: unknown }> | undefined) ?? [])[0]?.id;
+    if (typeof priceId !== 'string') {
+      throw new Refusal(
+        'Refusing: the sandbox has no active starter_monthly price (CLOUD_DEV_RUNBOOK §70 step 3).',
+      );
+    }
+    const customer = await stripe.call('POST', '/customers', {
+      name: `cloud-check ${run}`,
+      'metadata[companyId]': A,
+    });
+    const customerId = String(customer.body['id']);
+    created.customers.push(customerId);
+    const card = await stripe.call('POST', '/payment_methods/pm_card_visa/attach', {
+      customer: customerId,
+    });
+    const subscription = await stripe.call('POST', '/subscriptions', {
+      customer: customerId,
+      'items[0][price]': priceId,
+      default_payment_method: String(card.body['id']),
+    });
+    const subscriptionId = String(subscription.body['id']);
+    check('A has a live Stripe sandbox subscription', subscription.body['status'] === 'active');
+    // The webhook finds A through this map, and records A's later events as company_gone.
+    await db()
+      .doc(`stripeCustomers/${customerId}`)
+      .set({ companyId: A, createdAt: Timestamp.now() });
+    await jobCompanyDoc(A).collection('billing').doc('subscription').set(
+      {
+        provider: 'stripe',
+        providerCustomerId: customerId,
+        providerSubscriptionId: subscriptionId,
+      },
+      { merge: true },
+    );
+
     const bBefore = await fingerprint(jobCompanyDoc(B));
     const bFiles = async () => {
       let n = 0;
@@ -243,6 +292,7 @@ async function main(): Promise<number> {
         connect: connectAdmin,
         identity: () => Promise.resolve(operator),
         store: adminDeletionStore,
+        stripe: () => Promise.resolve(stripe),
         webApps,
         now: () => Date.now(),
         requestId: () => randomUUID(),
@@ -254,6 +304,14 @@ async function main(): Promise<number> {
       (await tool(['--apply', '--reason', 'test_data'])) === 0,
     );
     check('--verify finds nothing of A and exits 0', (await tool(['--verify'])) === 0);
+    const after = await stripe.call('GET', `/subscriptions/${subscriptionId}`);
+    check('A’s Stripe subscription is cancelled', after.body['status'] === 'canceled');
+    const kept = await stripe.call('GET', `/customers/${customerId}`);
+    const metadata = (kept.body['metadata'] ?? {}) as Record<string, unknown>;
+    check(
+      'A’s Stripe customer is kept (its invoices are tax records), without our company ID',
+      kept.status === 200 && kept.body['deleted'] !== true && metadata['companyId'] === undefined,
+    );
     check(
       'B’s documents are byte for byte the same',
       (await fingerprint(jobCompanyDoc(B))) === bBefore,
@@ -294,6 +352,7 @@ async function main(): Promise<number> {
         identity: () => Promise.resolve(operator),
         userStore: () => adminUserDeletionStore(bucketName),
         store: adminDeletionStore,
+        stripe: () => Promise.resolve(stripe),
         webApps,
         now: () => Date.now(),
         requestId: () => userRequestId,
@@ -347,6 +406,14 @@ async function main(): Promise<number> {
     for (const uid of created.uids) {
       await db().recursiveDelete(db().doc(`users/${uid}`));
       await auth.deleteUser(uid).catch(() => undefined);
+    }
+    // The check's own sandbox customer: removed after the check (a real company's is kept).
+    for (const customerId of created.customers) {
+      await stripe.call('DELETE', `/customers/${customerId}`).catch(() => undefined);
+      await db()
+        .doc(`stripeCustomers/${customerId}`)
+        .delete()
+        .catch(() => undefined);
     }
     say(
       `Cleaned up run ${run}: ${String(created.companies.length)} companies, ${String(created.uids.length)} accounts. A's tombstone and operator entry stay (Q15).`,

@@ -57,7 +57,7 @@ Auth, logs and backups.
 | C2 | `members/{uid}` | T+P | **email, displayName**, uid, `invitedBy`, `removedBy` |
 | C3 | `invites/{id}` | T+P | **invitee email**, `createdByName`, `acceptedBy`, `revokedBy` |
 | C4 | `meta/usage`, `meta/counters`, `meta/importLock` | T | none |
-| C5 | `billing/subscription` | T | none today (Stripe customer IDs later) |
+| C5 | `billing/subscription` | T | Stripe customer and subscription IDs (D-178); delete-company cancels the subscription and keeps the customer (§11.4) |
 | C6 | `categories`, `locations`, `customFields` | T | none (free-text notes could name people) |
 | C7 | `suppliers` | T+P | **contactName, email, phone** (third parties), notes |
 | C8 | `items` | T (+P) | `createdByName`, `photo.uploadedBy`, free text (description, custom fields) |
@@ -642,4 +642,31 @@ on.
     items have real auto IDs. The guard is unchanged; the list of `createMovement` callers gains
     the cloud check (it passes usage, like every caller). The lesson: run the full unit suite
     (`pnpm -w test`), not only the touched folders, since source-scan guards live elsewhere.
+
+### 11.4 Deletion with Stripe (D-178 slice 5, 2026-11-10)
+30. **delete-company cancels the subscription immediately** (no proration, no refund) through
+    Stripe's API, after the fence and before the purge, and **keeps the Stripe customer** with its
+    invoices as tax records (the period is the accountant's to confirm); only the customer's
+    `metadata.companyId` is cleared. The dry run says both, without an ID. The key is the
+    project's own `STRIPE_SECRET_KEY`, read from Secret Manager with the operator's credentials
+    (never a file); a live key is refused until billing slice 4.
+31. **No tombstone checkpoint** (the billing note's §17 had one). Both calls are safe to repeat
+    (an ended subscription is `already_ended`, a missing one `missing`), so they run on every
+    `--apply`, a resume included, until Stripe has answered. If Stripe can't be reached or
+    refuses, the tool stops **before deleting anything**, the company stays fenced, and the same
+    command finishes the job. Once the purge has taken `billing/subscription`, a resume has no IDs
+    and skips Stripe.
+32. **`stripeCustomers/{customerId}` stays** (the deletion table already said `keep`; the billing
+    note's §17 said it went with the purge): it maps a kept customer to a tombstone, holds no
+    personal data, and makes a late Stripe event `company_gone` rather than `unknown_customer`.
+33. **"Refuses while a subscription is live" was never built.** It belonged to billing slice 4,
+    which waits for the legal review; slice 5's cancel replaces it, so there was nothing to remove.
+34. **delete-user doesn't touch Stripe.** For each surviving company that pays and where the person
+    was a manager, the dry run and `--apply` say the billing email may be theirs, for a remaining
+    manager to change in Manage billing (§17).
+35. **The cloud check** gives company A a real **sandbox** subscription (Stripe's test card token
+    `pm_card_visa`, the `starter_monthly` price) and checks that deleting A cancelled it and kept
+    the customer without our company ID; it deletes its own sandbox customer when it cleans up.
+    So it now needs CLOUD_DEV_RUNBOOK §70's Stripe test setup, and the operator needs
+    `secretmanager.versions.access` on `STRIPE_SECRET_KEY`.
 

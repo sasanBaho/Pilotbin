@@ -130,6 +130,8 @@ function io(store?: (bucket: string, max: number) => DeletionStore): DeleteCompa
     prompt: () => Promise.resolve(CONFIRM),
     connect: connectAdmin,
     identity: () => Promise.reject(new Error('the emulator never asks for credentials')),
+    // Overridden where a company has Stripe IDs (D-178 slice 5).
+    stripe: () => Promise.reject(new Error('Stripe was not expected here')),
     store: store ?? adminDeletionStore,
     webApps: {},
     now: () => Date.now(),

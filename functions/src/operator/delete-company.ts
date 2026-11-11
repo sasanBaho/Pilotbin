@@ -23,6 +23,7 @@ import {
   type PurgeWriter,
 } from './company-purge';
 import { checkTarget, DELETION_PROJECTS, Refusal, type Target } from './guards';
+import { StripeOperatorError, type OperatorStripe } from './stripe-rest';
 
 /**
  * Deleting a company, the operator tool (D-177, docs/design/deletion-tools.md §5):
@@ -91,6 +92,11 @@ export interface DeleteCompanyIo {
   /** The verified email of the credentials (cloud only). */
   identity: (target: Target) => Promise<string>;
   store: (bucket: string, maxWrites: number) => DeletionStore;
+  /**
+   * Stripe, for a company that has a Stripe subscription or customer (D-178 slice 5): made only
+   * when one is there, after the fence.
+   */
+  stripe: (target: Target) => Promise<OperatorStripe>;
   webApps: WebApps;
   now: () => number;
   requestId: () => string;
@@ -305,6 +311,8 @@ interface DryRunResult {
   /** Undefined when no --requester was given. */
   requesterIsManager: boolean | undefined;
   tombstone: { status: string; phase: string } | undefined;
+  /** The company's Stripe IDs, from its subscription document (D-178), if any. */
+  stripe: { subscriptionId?: string; customerId?: string };
 }
 
 async function dryRun(
@@ -325,15 +333,34 @@ async function dryRun(
     const left = await reader.listCollectionIds(jobCompanyPath(cid));
     if (left.length === 0) {
       io.print('No company with that ID. Nothing was read beyond that.');
-      return { code: 1, counts, requesterIsManager: undefined, tombstone: undefined };
+      return { code: 1, counts, requesterIsManager: undefined, tombstone: undefined, stripe: {} };
     }
   }
   const subscription = await reader.fields(`${jobCompanyPath(cid)}/billing/subscription`, [
     'status',
+    'providerSubscriptionId',
+    'providerCustomerId',
   ]);
   io.print(
     `Company ${cid}: ${company === undefined ? 'no company document' : `status ${String(company['status'])}`}; subscription ${subscription === undefined ? 'none' : String(subscription['status'])}.`,
   );
+  const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined);
+  const subscriptionId = text(subscription?.['providerSubscriptionId']);
+  const customerId = text(subscription?.['providerCustomerId']);
+  const stripe = {
+    ...(subscriptionId === undefined ? {} : { subscriptionId }),
+    ...(customerId === undefined ? {} : { customerId }),
+  };
+  if (subscriptionId !== undefined) {
+    io.print(
+      'Stripe: a subscription, cancelled at once with --apply (no refund), before anything is deleted.',
+    );
+  }
+  if (customerId !== undefined) {
+    io.print(
+      'Stripe: a customer, kept with its invoices (tax records); only our company ID is cleared from it.',
+    );
+  }
 
   // Members: role and status only; whose mirrors exist; who belongs elsewhere.
   const members = await reader.members(cid);
@@ -418,6 +445,7 @@ async function dryRun(
     code: 0,
     counts,
     requesterIsManager,
+    stripe,
     tombstone:
       tombstone === undefined
         ? undefined
@@ -427,12 +455,56 @@ async function dryRun(
 
 const NOT_DELETED = 'Nothing was deleted.';
 
+/**
+ * Cancels the subscription at once and detaches the customer (D-178 slice 5). False, with the
+ * reason printed, when Stripe can't be reached or refuses: the company stays fenced and nothing is
+ * deleted, so the same command resumes. Prints outcomes, never an ID.
+ */
+async function settleStripe(
+  ids: DryRunResult['stripe'],
+  target: Target,
+  io: DeleteCompanyIo,
+): Promise<boolean> {
+  if (ids.subscriptionId === undefined && ids.customerId === undefined) return true;
+  try {
+    const stripe = await io.stripe(target);
+    if (ids.subscriptionId !== undefined) {
+      const outcome = await stripe.cancelSubscriptionNow(ids.subscriptionId);
+      io.print(
+        outcome === 'canceled'
+          ? 'Stripe: the subscription is cancelled (no refund).'
+          : outcome === 'already_ended'
+            ? 'Stripe: the subscription had already ended.'
+            : 'Stripe: no such subscription (nothing to cancel).',
+      );
+    }
+    if (ids.customerId !== undefined) {
+      const outcome = await stripe.detachCustomer(ids.customerId);
+      io.print(
+        outcome === 'detached'
+          ? 'Stripe: the customer is kept with its invoices; our company ID is cleared from it.'
+          : 'Stripe: no such customer.',
+      );
+    }
+    return true;
+  } catch (error) {
+    if (error instanceof Refusal) io.print(error.message);
+    const status =
+      error instanceof StripeOperatorError ? ` (Stripe answered ${String(error.status)})` : '';
+    io.print(
+      `Stopped before deleting anything${status}: the company stays blocked; run the same command again once Stripe can be reached.`,
+    );
+    return false;
+  }
+}
+
 /** `--apply` (§5.4, §5.5): the dry run again, the typed confirmation, the fence, the purge. */
 async function apply(
   args: Args,
   store: DeletionStore,
   io: DeleteCompanyIo,
   operatorEmail: string,
+  target: Target,
 ): Promise<number> {
   const cid = args.companyId;
   const shown = await dryRun(args, store, io);
@@ -489,6 +561,9 @@ async function apply(
       ? `Resuming the purge at phase ${plan.phase}.`
       : 'Fenced: the company is blocked for everyone, the tombstone and audit entry are written.',
   );
+  // D-178 slice 5: Stripe first, so a company is never deleted while still being charged. Both
+  // calls are safe to repeat: a resume calls them again until they've answered.
+  if (!(await settleStripe(shown.stripe, target, io))) return 1;
   try {
     await runPurge(store, cid, io.now, (phase: CompanyPurgePhase, count: number) => {
       io.print(`  deleted ${phase.padEnd(18)} ${String(count)}`);
@@ -563,7 +638,7 @@ export async function runDeleteCompany(
     if (target.mode === 'cloud') io.print(`Running as ${operatorEmail}`);
     const store = io.store(bucket, args.maxWrites);
     if (args.mode === 'verify') return await verify(args, store, io);
-    if (args.mode === 'apply') return await apply(args, store, io, operatorEmail);
+    if (args.mode === 'apply') return await apply(args, store, io, operatorEmail, target);
     return (await dryRun(args, store, io)).code;
   } catch (error) {
     if (error instanceof Refusal) {

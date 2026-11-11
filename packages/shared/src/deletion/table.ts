@@ -198,6 +198,6 @@ export const DELETION_TABLE: Readonly<Record<RegisteredPath, DeletionRule>> = {
     kind: 'tenant',
     company: 'keep',
     user: 'none',
-    why: 'customer → company only; removed with Stripe in billing slice 5; the webhook ignores a deleted company (D-178)',
+    why: 'kept: maps the kept Stripe customer (its invoices are tax records) to the tombstone; delete-company cancels the subscription first and late events are recorded as company_gone (D-178 slice 5)',
   },
 };

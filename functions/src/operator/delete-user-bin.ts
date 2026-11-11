@@ -9,6 +9,7 @@ import { runDeleteUser } from './delete-user';
 import { adminDeletionStore, adminUserDeletionStore } from './deletion-store';
 import { checkTarget, DELETION_PROJECTS } from './guards';
 import { adcEmail } from './identity';
+import { operatorStripeFor } from './stripe-rest';
 
 /**
  * Entry point of delete-user.mjs (bundled to scripts/operator/dist, never deployed): the owner's
@@ -44,6 +45,8 @@ const code = await runDeleteUser(argv, {
     );
   },
   store: adminDeletionStore,
+  // D-178 slice 5: a sole company with a Stripe subscription is cancelled first.
+  stripe: operatorStripeFor,
   webApps,
   now: () => Date.now(),
   requestId: () => randomUUID(),

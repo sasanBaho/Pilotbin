@@ -176,7 +176,13 @@ interface Place {
   /** Active managers and active members of the company, the person included. */
   activeManagers: number;
   activeMembers: number;
+  /** The company pays through Stripe (D-178 slice 5): its billing email may be this person's. */
+  paying: boolean;
 }
+
+/** Stripe is not touched: the billing email is the company's to change (D-178 §17). */
+const BILLING_EMAIL_NOTE =
+  'the billing email in Stripe may be theirs: ask a remaining manager to change it in Manage billing';
 
 type Blocker = 'last_manager_with_others' | 'sole_member';
 
@@ -224,6 +230,12 @@ async function find(args: UserArgs, store: UserDeletionStore): Promise<Found> {
             { field: 'role', op: '==', value: 'manager' },
           ]),
           activeMembers: await store.count(members, [active]),
+          paying:
+            typeof (
+              await store.fields(`${jobCompanyPath(companyId)}/billing/subscription`, [
+                'providerCustomerId',
+              ])
+            )?.['providerCustomerId'] === 'string',
         });
       }
     }
@@ -254,7 +266,9 @@ function describeFound(found: Found, io: DeleteUserIo): void {
         ? ` — the last manager, with ${plural(others, 'other active member')}: refused until the company promotes someone (Q7)`
         : blocker === 'sole_member'
           ? ' — the only member: the company is deleted too, only with --delete-sole-companies'
-          : '';
+          : place.paying && m.role === 'manager'
+            ? ` — ${BILLING_EMAIL_NOTE}`
+            : '';
     io.print(
       `  company ${place.companyId}: ${m.status} ${m.role}${m.scrubbed ? ' (already scrubbed)' : ''}${note}`,
     );
@@ -368,6 +382,9 @@ async function apply(
       return 1;
     }
     io.print(`  company ${place.companyId}: ${outcome}`);
+    if (place.paying && place.membership.role === 'manager') {
+      io.print(`  company ${place.companyId}: ${BILLING_EMAIL_NOTE}`);
+    }
     companies.push(place.companyId);
   }
 

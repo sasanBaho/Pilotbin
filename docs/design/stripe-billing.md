@@ -838,8 +838,13 @@ subscription items, and Stripe Tax's per-transaction price for API integrations.
 - **Switches:** Checkout is `featureFlags.billingCheckout` (missing means off), tax
   `featureFlags.stripeTax`.
 - **Test mode only** until slice 4: a live key (`sk_live_`, `rk_live_`) is refused.
-- **Not built yet:** delete-company's refusal while a subscription is live and the Stripe cancel
-  (slices 4–5); the payment-failed and subscription-ended events for D-180; usage against limits
+- **Slice 5 (built):** delete-company cancels at once and keeps the customer, over Stripe's REST
+  API with the key from Secret Manager (no SDK in the operator bundle). No tombstone checkpoint:
+  both calls are safe to repeat and run before any delete, so a failure stops with nothing deleted.
+  `stripeCustomers` stays (§17 said purge it): it maps the kept customer to the tombstone. The
+  "refuses while a subscription is live" step (slice 4) was never built and is no longer needed.
+  Details: `deletion-tools.md` §11.4.
+- **Not built yet:** the payment-failed and subscription-ended events for D-180; usage against limits
   on the billing page; a past-due banner in the shell (the billing page says it).
 - **Unverified in Stripe's docs, checked on dev instead:** which currency the portal uses on a
   plan switch (CLOUD_DEV_RUNBOOK §70 step 16).

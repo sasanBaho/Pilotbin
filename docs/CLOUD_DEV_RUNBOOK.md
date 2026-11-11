@@ -3139,7 +3139,9 @@ Not run yet: written for the owner to run on `pilotbin-dev`. `pilotbin-prod` is 
 network call (slice 6). Nothing is deployed: the tools run on your machine with your own
 Application Default Credentials.
 
-**66.1 The cloud check first** (throwaway data only):
+**66.1 The cloud check first** (throwaway data only). Since D-178 slice 5 it needs §70's Stripe
+test setup (the `starter_monthly` price, `STRIPE_SECRET_KEY` a **test** key) and your account
+needs `secretmanager.versions.access` on that secret (Owner has it):
 1. **[P]** `gcloud auth application-default login` (if needed), then:
    ```bash
    pnpm --filter @pilotbin/functions build:operator
@@ -3150,8 +3152,10 @@ Application Default Credentials.
    `Cloud check deletion <run> a|b` with new random IDs (checked unused); deletes company A with
    delete-company's own `--apply` and `--verify`; checks B, its files and the accounts are
    untouched; then deletes B's employee with delete-user's own `--apply` and `--verify` (slice 4);
-   then cleans up B and the accounts. **Proof:** `cloud-check-deletion: 14 of 14 checks passed.`
-   and `Cleaned up run <run>`. A's tombstone and the two operator entries stay (Q15; no personal
+   then cleans up B and the accounts. Company A pays through a Stripe **sandbox** subscription
+   (test card `pm_card_visa`); deleting A must cancel it and keep the customer without our
+   company ID; the check deletes its own sandbox customer at the end. **Proof:**
+   `cloud-check-deletion: 17 of 17 checks passed.` and `Cleaned up run <run>`. A's tombstone and the two operator entries stay (Q15; no personal
    data).
 3. If it stops before cleaning up, the line `Run <run>: company A <id>, company B <id>` names what
    it made: delete them with the tool (`--reason test_data`), and the two accounts in the console.

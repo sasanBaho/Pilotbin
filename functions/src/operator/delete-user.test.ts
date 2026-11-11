@@ -226,6 +226,7 @@ function io(
     identity: () => Promise.resolve('owner@example.com'),
     userStore: () => fakeUserStore(w, fail),
     store: () => fakeStore(w.docs, files, [], writes),
+    stripe: () => Promise.reject(new Error('Stripe was not expected here')),
     webApps: {},
     now: () => NOW,
     requestId: () => '8f14e45f-ceea-467a-9575-0a0a0a0a0a0a',
@@ -313,6 +314,31 @@ describe('the dry run: counts and company IDs only', () => {
       new RegExp(`company ${D}: active manager — the last manager, with 1 other active member`),
     );
     expect(out()).toMatch(new RegExp(`company ${C}: active manager — the only member`));
+  });
+});
+
+describe('a paying company (D-178 slice 5): Stripe untouched, the billing email named', () => {
+  it('a manager of a company that pays: the dry run and the apply say to change the billing email', async () => {
+    const w = world([A, B]);
+    w.docs.set(`companies/${B}/billing/subscription`, {
+      status: 'active',
+      providerCustomerId: 'cus_test_B1',
+    });
+    w.docs.set(`companies/${A}/billing/subscription`, {
+      status: 'active',
+      providerCustomerId: 'cus_test_A1',
+    });
+    await run(w, ['--uid', SAM]);
+    // B: a manager there; A: an employee, so no line.
+    expect(out()).toContain(
+      `company ${B}: active manager — the billing email in Stripe may be theirs`,
+    );
+    expect(out()).toContain(`company ${A}: active employee`);
+    expect(out()).not.toMatch(new RegExp(`company ${A}: active employee — `));
+    lines = [];
+    expect(await run(w, APPLY)).toBe(0);
+    expect(out()).toContain(`company ${B}: the billing email in Stripe may be theirs`);
+    expect(out()).not.toContain('cus_test');
   });
 });
 

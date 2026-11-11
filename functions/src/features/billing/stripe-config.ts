@@ -1,6 +1,7 @@
 import { defineSecret } from 'firebase-functions/params';
 
 import { AppError } from '../../core/errors';
+import { LIVE_MODE_KEY, TEST_MODE_KEY } from './stripe-version';
 
 /**
  * Stripe's credentials (D-178 §14), in Secret Manager, one per project and bound only to the
@@ -11,21 +12,17 @@ import { AppError } from '../../core/errors';
 export const STRIPE_SECRET_KEY = defineSecret('STRIPE_SECRET_KEY');
 export const STRIPE_WEBHOOK_SECRET = defineSecret('STRIPE_WEBHOOK_SECRET');
 
-/**
- * Pinned, so a package update can't change what the API returns (D-178 §5). It is the version
- * stripe 23.0.1 is typed for; the webhook endpoint in Stripe must be created with the same one.
- */
-export const STRIPE_API_VERSION = '2026-09-30.endive';
+export { STRIPE_API_VERSION } from './stripe-version';
 
 /**
  * Test mode only until billing slice 4 (owner, 2026-11-10): a live key is refused, so this
  * build can never charge a real card. Restricted (`rk_test_`) or secret (`sk_test_`) keys only.
  */
 export function validateStripeKey(key: string | undefined): string {
-  if (key === undefined || !/^(sk|rk)_test_[A-Za-z0-9]{10,}$/.test(key)) {
+  if (key === undefined || !TEST_MODE_KEY.test(key)) {
     throw new AppError(
       'INTERNAL',
-      /^(sk|rk)_live_/.test(key ?? '') ? 'stripe_live_key_refused' : 'stripe_key_missing',
+      LIVE_MODE_KEY.test(key ?? '') ? 'stripe_live_key_refused' : 'stripe_key_missing',
     );
   }
   return key;

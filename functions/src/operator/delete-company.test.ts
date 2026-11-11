@@ -7,7 +7,10 @@ import {
   runDeleteCompany,
   type DeleteCompanyIo,
 } from './delete-company';
+import { STRIPE_API_VERSION } from '../features/billing/stripe-version';
 import { fakeStore, type Docs, type StoredFile } from './deletion-fakes.testkit';
+import { Refusal } from './guards';
+import { StripeOperatorError, stripeRest, type OperatorStripe } from './stripe-rest';
 
 /**
  * delete-company (D-177): the dry run, --apply and --verify against an in-memory store. The real
@@ -141,6 +144,8 @@ function io(
     },
     identity: () => Promise.resolve('owner@example.com'),
     store: () => fakeStore(docs, files, calls, writes, failOn),
+    // A company without Stripe IDs never asks for Stripe (D-178 slice 5).
+    stripe: () => Promise.reject(new Error('Stripe was not expected here')),
     webApps: WEB_APPS,
     now: () => NOW,
     requestId: () => '8f14e45f-ceea-467a-9575-0a0a0a0a0a0a',
@@ -599,5 +604,143 @@ describe('--apply (slice 3): the confirmation, the fence, the purge, resume', ()
       ),
     ).toBe(1);
     expect(writes).toEqual([]);
+  });
+});
+
+describe('--apply with Stripe (D-178 slice 5): cancel now, keep the customer', () => {
+  const APPLY = ['--company', A, '--apply', '--reason', 'test_data'];
+  const SUB = 'sub_test_A1';
+  const CUS = 'cus_test_A1';
+  const paying = () => {
+    const docs = seed();
+    docs.set(`companies/${A}/billing/subscription`, {
+      status: 'active',
+      providerSubscriptionId: SUB,
+      providerCustomerId: CUS,
+    });
+    return docs;
+  };
+  /** A fake Stripe that records its calls next to the store's writes. */
+  const fakeStripe = (fail?: 'cancel' | 'detach' | 'connect') => {
+    const seen: string[] = [];
+    const stripe = (): Promise<OperatorStripe> => {
+      if (fail === 'connect') return Promise.reject(new Refusal('Refusing: no Stripe key.'));
+      return Promise.resolve({
+        cancelSubscriptionNow: (id: string) => {
+          seen.push(`cancel ${id}`);
+          writes.push('stripe cancel');
+          return fail === 'cancel'
+            ? Promise.reject(new StripeOperatorError(503))
+            : Promise.resolve('canceled' as const);
+        },
+        detachCustomer: (id: string) => {
+          seen.push(`detach ${id}`);
+          writes.push('stripe detach');
+          return fail === 'detach'
+            ? Promise.reject(new StripeOperatorError(500))
+            : Promise.resolve('detached' as const);
+        },
+      });
+    };
+    return { seen, stripe };
+  };
+  const applyWith = (docs: Docs, stripe: DeleteCompanyIo['stripe'], files = [...FILES]) =>
+    runDeleteCompany(['--project', 'demo-pilotbin', ...APPLY], io(docs, files, { stripe }));
+
+  it('the dry run says what happens in Stripe, without printing an ID', async () => {
+    expect(await run(['--company', A], paying())).toBe(0);
+    expect(out()).toContain('Stripe: a subscription, cancelled at once with --apply');
+    expect(out()).toContain('Stripe: a customer, kept with its invoices');
+    expect(out()).not.toContain(SUB);
+    expect(out()).not.toContain(CUS);
+  });
+
+  it('cancels and detaches after the fence and before any delete; then the purge', async () => {
+    const docs = paying();
+    const { seen, stripe } = fakeStripe();
+    expect(await applyWith(docs, stripe)).toBe(0);
+    expect(seen).toEqual([`cancel ${SUB}`, `detach ${CUS}`]);
+    const fence = writes.indexOf('fence');
+    const firstDelete = writes.findIndex((w) => w.startsWith('delete'));
+    expect(fence).toBeGreaterThanOrEqual(0);
+    expect(writes.indexOf('stripe cancel')).toBeGreaterThan(fence);
+    expect(writes.indexOf('stripe detach')).toBeLessThan(firstDelete);
+    expect(out()).toContain('Stripe: the subscription is cancelled (no refund).');
+    expect(out()).not.toContain(SUB);
+    expect([...docs.keys()].filter((p) => p.includes(A))).toEqual([`deletedCompanies/${A}`]);
+  });
+
+  it('a Stripe failure stops before deleting anything; the company stays blocked; a rerun finishes', async () => {
+    for (const fail of ['cancel', 'detach', 'connect'] as const) {
+      const docs = paying();
+      lines = [];
+      writes = [];
+      expect(await applyWith(docs, fakeStripe(fail).stripe)).toBe(1);
+      expect(out()).toContain('Stopped before deleting anything');
+      expect(writes.filter((w) => w.startsWith('delete'))).toEqual([]);
+      expect(docs.get(`companies/${A}`)?.['status']).toBe('deletion_pending');
+      expect(docs.has(`companies/${A}/items/i1`)).toBe(true);
+      // The same command again, once Stripe answers: the purge finishes.
+      lines = [];
+      const again = fakeStripe();
+      expect(await applyWith(docs, again.stripe)).toBe(0);
+      expect(again.seen).toEqual([`cancel ${SUB}`, `detach ${CUS}`]);
+      expect([...docs.keys()].filter((p) => p.includes(A))).toEqual([`deletedCompanies/${A}`]);
+    }
+  });
+
+  it('a company without Stripe IDs (a trial) never asks for Stripe', async () => {
+    // io()'s default stripe rejects: reaching it would fail this apply.
+    expect(
+      await runDeleteCompany(['--project', 'demo-pilotbin', ...APPLY], io(seed(), [...FILES])),
+    ).toBe(0);
+    expect(out()).not.toContain('Stripe');
+  });
+});
+
+describe('stripeRest (D-178 slice 5): test keys only, safe to repeat', () => {
+  const KEY = 'sk_test_abcdefghijklmnop';
+  const reply = (status: number, body: unknown) =>
+    Promise.resolve(new Response(JSON.stringify(body), { status }));
+
+  it('refuses a live key or anything that isn’t a test key, before any call', () => {
+    let called = 0;
+    const fetchImpl = (() => {
+      called += 1;
+      return reply(200, {});
+    }) as unknown as typeof fetch;
+    expect(() => stripeRest('sk_live_abcdefghijklmnop', fetchImpl)).toThrow(/live Stripe key/);
+    expect(() => stripeRest('nope', fetchImpl)).toThrow(/not a Stripe test key/);
+    expect(called).toBe(0);
+  });
+
+  it('cancel: GET then DELETE, with the pinned version; ended or gone is fine', async () => {
+    const seen: string[] = [];
+    let status = 'active';
+    const fetchImpl = ((url: string, init: RequestInit) => {
+      seen.push(`${String(init.method)} ${url.replace('https://api.stripe.com/v1', '')}`);
+      expect((init.headers as Record<string, string>)['stripe-version']).toBe(STRIPE_API_VERSION);
+      if (url.includes('sub_gone')) return reply(404, { error: {} });
+      return reply(200, { status });
+    }) as unknown as typeof fetch;
+    const stripe = stripeRest(KEY, fetchImpl);
+    expect(await stripe.cancelSubscriptionNow('sub_1')).toBe('canceled');
+    expect(seen).toEqual(['GET /subscriptions/sub_1', 'DELETE /subscriptions/sub_1']);
+    status = 'canceled';
+    expect(await stripe.cancelSubscriptionNow('sub_1')).toBe('already_ended');
+    expect(await stripe.cancelSubscriptionNow('sub_gone')).toBe('missing');
+    await expect(stripe.cancelSubscriptionNow('../customers')).rejects.toThrow(/not a Stripe ID/);
+  });
+
+  it('detach clears only our company ID; a Stripe error is an error', async () => {
+    const bodies: string[] = [];
+    const fetchImpl = ((_url: string, init: RequestInit) => {
+      bodies.push(init.body as string);
+      return reply(bodies.length === 1 ? 200 : 500, {});
+    }) as unknown as typeof fetch;
+    const stripe = stripeRest(KEY, fetchImpl);
+    expect(await stripe.detachCustomer('cus_1')).toBe('detached');
+    expect(bodies[0]).toBe('metadata%5BcompanyId%5D=');
+    await expect(stripe.detachCustomer('cus_1')).rejects.toBeInstanceOf(StripeOperatorError);
   });
 });

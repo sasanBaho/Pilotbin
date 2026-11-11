@@ -7,6 +7,7 @@ import { connectAdmin } from './connect';
 import { runDeleteCompany, type WebApps } from './delete-company';
 import { adminDeletionStore } from './deletion-store';
 import { adcEmail } from './identity';
+import { operatorStripeFor } from './stripe-rest';
 
 /**
  * Entry point of delete-company.mjs (bundled to scripts/operator/dist, never deployed): the
@@ -34,6 +35,8 @@ const code = await runDeleteCompany(process.argv.slice(2), {
   connect: connectAdmin,
   identity: () => adcEmail(),
   store: adminDeletionStore,
+  // D-178 slice 5: the project's own test key, from Secret Manager with your credentials.
+  stripe: operatorStripeFor,
   webApps,
   now: () => Date.now(),
   requestId: () => randomUUID(),

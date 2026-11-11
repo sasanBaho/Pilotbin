@@ -89,6 +89,8 @@ function io(userStore?: () => UserDeletionStore): DeleteUserIo {
     prompt: (question) => Promise.resolve(`delete ${/"delete ([^"]+)"/.exec(question)?.[1] ?? ''}`),
     connect: connectAdmin,
     identity: () => Promise.reject(new Error('the emulator never asks for credentials')),
+    // Overridden where a company has Stripe IDs (D-178 slice 5).
+    stripe: () => Promise.reject(new Error('Stripe was not expected here')),
     userStore: userStore ?? (() => adminUserDeletionStore(BUCKET)),
     store: adminDeletionStore,
     webApps: {},
