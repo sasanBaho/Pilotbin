@@ -270,6 +270,7 @@ Practices: separate secrets per environment; rotate on suspicion or staff change
 - Delivery adapters run server-side with secrets from Secret Manager; payloads contain minimal data (no PII beyond what's needed; deep link rather than inventory details for SMS/push).
 - Device tokens are write-only from the client's perspective (registered via callable, never returned); tokens are disabled on logout/removal/invalid-token responses.
 - SMS/email abuse protections: per-company daily caps, per-recipient dedupe windows, opt-out handling, verified phone numbers only.
+- **Texts as built (D-180 §12, behind `featureFlags.smsAlerts`):** a link only, never an item's name; a number is added only with a 6-digit code (hashed, 10 minutes, 5 tries; 3 an hour per person, 10 a day per number under a keyed hash) and consent recorded with its version, words and time, in a **server-only** document (a readable code hash could be cracked offline). STOP per number in the server-only `smsOptOuts`, checked at every send. `twilioInbound` is public by design and checks `X-Twilio-Signature` over the configured URL. Twilio's credentials are in Secret Manager, read at run time by the functions' service account (not bound), never logged; no log line carries a number or a message.
 
 ---
 

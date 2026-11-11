@@ -104,6 +104,12 @@ describe('twilioInbound (D-180 §12)', () => {
       `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${HELP_TEXT}</Message></Response>`,
     );
     expect(optOut()).toBeUndefined();
+    // Twilio's Advanced Opt-Out answered it already: no second text.
+    const handled = await handleTwilioInbound(
+      request({ Body: 'HELP', OptOutType: 'HELP' }),
+      deps(),
+    );
+    expect(handled.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
   });
 
   it('anything else is ignored: we don’t read replies', async () => {

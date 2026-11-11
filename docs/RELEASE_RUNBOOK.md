@@ -244,6 +244,8 @@ PRIVATE: sweeptrials
 
 **Once the D-180 email functions are deployed** (`dispatchNotifications`, `resendWebhook`), the proof is **four** lines: the three above plus `PRIVATE: dispatchnotifications` (the email dispatcher, a scheduled job). `resendwebhook` is **public by design** like `stripewebhook` below (Resend sends no token; the Svix signature on the raw body is its only protection): if it appears as `PRIVATE:`, bounces and complaints go unrecorded, so redeploy it (`--only functions:resendWebhook`). If `dispatchnotifications` is missing from the output, it has been made public: stop and tell me.
 
+**Once the D-180 SMS functions are deployed** (S1–S3), `twilioinbound` is also **public by design** (Twilio sends no token; its `X-Twilio-Signature` is its only protection) and must not appear as `PRIVATE:`; the four SMS callables are public like every callable. The proof stays the same `PRIVATE:` lines. Turning texts on is CLOUD_DEV_RUNBOOK §72.
+
 `stripewebhook` (D-178) is **public by design** and is not a callable: Stripe sends no Firebase token or App Check, so the signature on the raw body is its only protection. It must **not** appear as `PRIVATE:`. If it does, every Stripe delivery fails with 403, Stripe keeps retrying (3 days in live mode), and payments go unrecorded: redeploy it (`--only functions:stripeWebhook`) and run the loop again.
 
 Any other `PRIVATE:` service is a callable the app cannot reach (its calls fail as `unauthenticated` or `internal`): redeploy that function (`pnpm exec firebase deploy --only functions:<name> --project pilotbin-prod`) and run the loop again. If `integritycheck` or `sweeptrials` is missing from the output, or `importchunk` is missing, it has been made public: stop and tell me before anything else.

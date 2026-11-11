@@ -304,6 +304,8 @@ Receiving is recorded by a stock movement (`source.type='delivery'`, `refId=requ
 ### 3.22 `notificationDeliveries/{deliveryId}`
 `{ eventId, notificationId?, recipientUid, channel: 'in_app'|'email'|'push'|'sms', status: 'pending'|'sent'|'failed'|'retrying'|'suppressed', attempts, lastAttemptAt?, nextAttemptAt?, errorCode?, providerMessageId?, dedupeKey, createdAt }`. **No client access.** Unique `dedupeKey` per (recipient, channel, window) enforced through deterministic IDs.
 
+**As built (D-180):** under `companies/{cid}/notificationDeliveries`, `channel: 'email' | 'sms'` (texts since S2, IDs `sms_<uid>_item_<itemId>_<window>`), 30-day TTL; no address, number or item name. **Texts (S1–S3):** `users/{uid}/private/sms` `{ phone?, verifiedAt?, consent?: { version, text, at }, pending?: { phone, codeHash, expiresAt, tries }, updatedAt }`, **server-only** (deleted with the account); `smsOptOuts/{phone}` `{ status: 'opted_out' | 'opted_in', keyword, changedAt }`, server-only, kept after an account is deleted (lawyer); `users/{uid}/notificationSettings/{cid}.sms?: { stockAlerts: 'on' | 'off' }`. Details: design/notifications.md §23.
+
 ### 3.23 `users/{uid}/devices/{deviceId}` (post-MVP)
 `{ platform: 'ios'|'android'|'web', pushToken, appVersion, createdAt, lastSeenAt, disabledAt? }`. **No client read** (tokens are sensitive); register/remove through callables.
 

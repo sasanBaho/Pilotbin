@@ -103,7 +103,11 @@ export async function handleTwilioInbound(
     body: twiml(message),
     outcome,
   });
-  if (HELP_WORDS.has(keyword)) return ok('help', HELP_TEXT);
+  // With Twilio's Advanced Opt-Out (OptOutType sent), Twilio has already answered HELP with the
+  // text set there (CLOUD_DEV_RUNBOOK §72): answering again would send two texts.
+  if (HELP_WORDS.has(keyword)) {
+    return params.get('OptOutType') === null ? ok('help', HELP_TEXT) : ok('help');
+  }
   if (!PHONE.test(from)) return ok('ignored');
   if (STOP_WORDS.has(keyword)) {
     await recordOptOut(from, keyword.toLowerCase(), nowMs, 'opted_out');

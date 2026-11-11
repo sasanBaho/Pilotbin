@@ -3466,3 +3466,101 @@ is live in production** (it says managers get emails).
 19. **The webhook reaches us:** Resend → Webhooks → the endpoint → send a test event. **Proof:**
     the function's log says `resendWebhook` with an outcome (a test event isn't one of our
     emails, so `unknown_delivery` or `ignored`), and no log line anywhere shows an address.
+
+## 72. Low-stock texts (SMS) on `pilotbin-dev` (D-180 §12)
+
+S1–S3: four callables (`getSmsStatus`, `startSmsVerification`, `confirmSmsVerification`,
+`removeSmsPhone`), texts in `updateNotificationSettings` and in `dispatchNotifications`, and one
+public HTTP function, `twilioInbound`. **Nothing texts until all of these are true:** email alerts
+are on (§71), `featureFlags.smsAlerts` is `true`, `platformConfig.sms.fromNumber` is set, the five
+`rateLimits.sms…` keys exist, the company is on a plan with `features.smsAlerts` (Premium), and
+Twilio's two credentials exist in Secret Manager **and** the functions' service account can read
+them. Until then Settings shows nothing about texts and `twilioInbound` answers 503.
+
+Twilio's credentials are **not bound** to any function (no `defineSecret`): the functions read them
+from Secret Manager when a text is due. So deploys never ask for them, and texts simply stay off
+until steps 9–10.
+
+**Twilio (start early: toll-free verification takes days to weeks)**
+
+1. **[P]** Sign up at twilio.com, turn on two-step authentication, and **upgrade** the account
+   (a trial account only texts verified numbers, with a "trial account" prefix).
+2. **[P]** Phone Numbers → Buy a number → **Toll-free**, with **SMS**. Note it in E.164
+   (`+18…`).
+3. **[P]** Messaging → Services → **Create** "Pilotbin alerts"; add the toll-free number to its
+   sender pool. **Opt-out management → Advanced Opt-Out:** keep STOP and START; set the **HELP**
+   reply to exactly: `Pilotbin low-stock alerts. Manage them at app.pilotbin.com. Reply STOP to
+   stop. support@pilotbin.com` (our function then stays silent on HELP, so nobody gets two).
+4. **[P] Toll-free verification** (the number's page, or Regulatory Compliance → Toll-free
+   verifications). Business: Sasan Baho, sole proprietor, operating as Pilotbin, the PO box
+   (`OPERATOR_MAILING_ADDRESS`, once final), www.pilotbin.com, support@pilotbin.com. Use case:
+   **account notifications**, "low-stock alerts to business users who opt in". Opt-in: **web
+   form**; paste the consent words (`SMS_CONSENT_TEXTS` in `packages/shared/src/schemas/sms.ts`)
+   and attach a screenshot of Settings → My notifications showing them (from step 13).
+   Sample message: `Pilotbin: an item at Bakery Co is low on stock. Open:
+   https://app.pilotbin.com/i/?id=… Reply STOP to stop.` Volume: under 1,000 a month. Until it is
+   approved, texts to Canada and the US fail (error 30032).
+5. **[P] Spending:** turn **auto-recharge off** and keep a small balance (that is Twilio's only hard
+   limit); add a usage trigger (Usage → Triggers) on SMS spend at US$10 that emails you.
+6. **[P] Logs:** in Messaging settings, turn on whatever redaction or shortest retention of
+   message bodies and numbers Twilio offers, and tell me what it offers (the privacy policy must
+   say how long Twilio keeps them).
+
+**The project**
+
+7. **[P]** Seed the new values (dry run first, then `--apply`):
+   ```bash
+   node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
+   node scripts/seed-config.mjs --project pilotbin-dev --doc plans/premium --set features
+   ```
+   `--set rateLimits` replaces the whole `rateLimits` with the seed's values: if you've tuned any
+   on dev, add the five `sms…` keys by hand instead (`smsAlertsPerDayPerUser` 10,
+   `smsAlertsPer30DaysPerCompany` 300, `smsAlertsPerDayGlobal` 1000,
+   `smsVerificationsPerHourPerUser` 3, `smsVerificationsPerDayPerPhone` 10).
+   **Proof:** `plans/premium.features.smsAlerts` is `true`.
+8. **[R]** Deploy functions (and the web app) as usual. **Proof:** §4's check in RELEASE_RUNBOOK
+   still shows the same `PRIVATE:` lines; `twilioinbound` is **public by design** (like
+   `resendwebhook`) and must not appear as `PRIVATE:`.
+9. **[P] The credentials** (typed at the prompt, never in chat or a file; finish each with
+   Return then Ctrl-D):
+   ```bash
+   gcloud secrets create TWILIO_ACCOUNT_SID --project pilotbin-dev \
+     --replication-policy=user-managed --locations=northamerica-northeast2 --data-file=-
+   gcloud secrets create TWILIO_AUTH_TOKEN --project pilotbin-dev \
+     --replication-policy=user-managed --locations=northamerica-northeast2 --data-file=-
+   ```
+   The Account SID starts `AC`; the auth token is 32 hex characters (Console → Account info).
+10. **[P] Let the functions read them** (they run as the default compute service account):
+    ```bash
+    SA="$(gcloud projects describe pilotbin-dev --format='value(projectNumber)')-compute@developer.gserviceaccount.com"
+    for s in TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN; do
+      gcloud secrets add-iam-policy-binding "$s" --project pilotbin-dev \
+        --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor
+    done
+    ```
+11. **[P] The webhook address:**
+    `gcloud functions describe twilioInbound --region northamerica-northeast2 --project pilotbin-dev --format='value(url)'`.
+    In Twilio, the Messaging Service → Integration → **Send a webhook**, incoming messages, to that
+    exact URL (POST). In the console, `platformConfig/global` → add `sms` (map): `fromNumber`
+    (string, the toll-free number in E.164) and `inboundUrl` (string, the **same** URL, character
+    for character: Twilio signs it).
+12. **[P] Switch texts on for dev:** `platformConfig/global` → `featureFlags` → add `smsAlerts`
+    (boolean) `true`.
+
+**The check on staging** (your own Premium test company, §70; your own mobile number)
+
+13. Settings → My notifications → **Low-stock texts** → your number → **Text me a code**.
+    **Proof:** a text within a minute; the code and **Agree and turn on texts** turn them on; the
+    consent words are on screen (screenshot for step 4).
+14. An item drops below its level. **Proof:** within 5 minutes a text with a link and no item
+    name; the link opens the item (signed in).
+15. Reply **HELP**: one reply, the text from step 3. Reply **STOP**: Twilio's own confirmation;
+    Settings says you replied STOP, and the next low item sends no text. Reply **START**: texts
+    can be turned on again.
+16. **Proof in the logs:** `twilioInbound` lines show outcomes only; no line anywhere shows a
+    number or a message.
+
+**Production** waits for the legal review (the consent words, the privacy policy naming Twilio as
+in use, CASL) and toll-free verification. Then steps 7–12 with `--project pilotbin-prod`.
+**Turning texts off** at any time: `featureFlags.smsAlerts` → `false` (nothing texts; numbers and
+consent stay).

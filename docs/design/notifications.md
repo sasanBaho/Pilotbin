@@ -652,3 +652,45 @@ and /info.htm.
 - **Not built:** RFC 8058 one-click (`List-Unsubscribe-Post`), the digest (E5), employee alerts,
   reporter alerts, SMS.
 
+
+## 23. SMS as built (S1–S4, 2026-11-10)
+
+Built behind `featureFlags.smsAlerts` (**off**), with the owner's approvals: Twilio with a
+toll-free number, link-only texts, Premium only, explicit consent with its version and time,
+STOP and HELP, the §12 caps. Every test fakes Twilio; no key is used or needed to build.
+
+**What differs from §12:**
+- **`users/{uid}/private/sms` is server-only**, not readable by the person. It also holds the
+  pending code's hash, and a readable 6-digit hash can be cracked offline, so anyone could
+  "verify" a number they don't own. Settings reads everything through `getSmsStatus`.
+- **Consent is per person, once,** when the code is confirmed: the version, the exact words with
+  the number, and the time (`SMS_CONSENT_TEXTS`, **lawyer**). Texts are then on or off per company
+  (`sms.stockAlerts`). Confirming turns them on for the company it was done from.
+- **STOP is recorded per number, not per account:** `smsOptOuts/{phone}` (`opted_out` or
+  `opted_in`, the keyword, the time), checked at every send and when a number is added. So
+  `twilioInbound` needs no phone-to-account lookup (no new collection-group index, no delete-user
+  change). The record stays after an account is deleted: keeping the number is what keeps texts
+  from it (**lawyer**). START records a fresh opt-in there (the design asked for a fresh consent
+  record; this is it, by number).
+- **Twilio's credentials are read from Secret Manager at run time** (`core/runtime-secrets.ts`),
+  not bound with `defineSecret`: binding makes every deploy of the email dispatcher fail until
+  they exist. The functions' service account needs `secretAccessor` on them (CLOUD_DEV_RUNBOOK
+  §72 step 10).
+- **No retry after a timeout:** Twilio's Messages API has no idempotency key, so a text whose
+  answer was lost is `provider_unknown`, never retried. Only 429 and 5xx retry.
+- **The sending number and the webhook's address** are `platformConfig.sms`
+  (`fromNumber`, `inboundUrl`); Twilio signs the exact URL it calls, so the function checks
+  against the configured one.
+- **HELP:** answered by our function, unless Twilio's Advanced Opt-Out already did
+  (`OptOutType=HELP`): set Twilio's HELP text to ours (§72 step 3).
+- **The per-number code limit** is counted under a keyed hash of the number (`p:` subjects),
+  never the number.
+- **The 30-day company cap** is a fixed 30-day window, not a calendar month.
+- **The text** keeps the company's name in plain ASCII, at most 30 characters, so it stays one
+  segment.
+
+**New:** six error codes (`SMS_UNAVAILABLE`, `SMS_NOT_ON_PLAN`, `SMS_OPTED_OUT`,
+`SMS_CODE_INVALID`, `SMS_NO_PHONE`, `SMS_SEND_FAILED`), five rate-limit keys, five functions (four
+callables, `twilioInbound`), two collections (both server-only), `channel: 'sms'` deliveries.
+**Not built:** texts for employees; a dev allowlist for numbers (only numbers verified by code on
+dev can get texts); the site's "texts are live" wording (it stays "planned" until production).
