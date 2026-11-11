@@ -32,3 +32,15 @@ export const activeManagers = (cid: CompanyId): Query =>
 export const userRef = (uid: string): DocumentReference => db().collection('users').doc(uid);
 export const settingsRef = (uid: string, cid: CompanyId): DocumentReference =>
   userRef(uid).collection('notificationSettings').doc(checked(cid));
+/** D-180 §12: the person's number, consent and pending code (server-only). */
+export const smsPhoneRef = (uid: string): DocumentReference =>
+  userRef(uid).collection('private').doc('sms');
+/** D-180 §12: what a number last said (STOP or START), keyed by the number in E.164. */
+export const smsOptOutRef = (phone: string): DocumentReference => {
+  if (!/^\+1[0-9]{10}$/.test(phone)) throw new Error('smsOptOutRef: not a phone number');
+  return db().collection('smsOptOuts').doc(phone);
+};
+export const planRef = (planId: string): DocumentReference => {
+  if (!/^[a-z][a-z0-9_]{0,39}$/.test(planId)) throw new Error('planRef: not a plan ID');
+  return db().collection('plans').doc(planId);
+};

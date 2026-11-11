@@ -253,6 +253,15 @@ const INPUTS: Record<string, () => unknown> = {
   getBillingPlans: () => ({ companyId: COMPANY_A }),
   // D-180: a manager's own email choice; class account.
   updateNotificationSettings: () => ({ companyId: COMPANY_A, stockAlerts: 'off' }),
+  // D-180 §12: texts, class account (switched off in the seed: SMS_UNAVAILABLE, never a text).
+  getSmsStatus: () => ({ companyId: COMPANY_A }),
+  startSmsVerification: () => ({ companyId: COMPANY_A, phone: '416 555 0123' }),
+  confirmSmsVerification: () => ({
+    companyId: COMPANY_A,
+    code: '123456',
+    consentVersion: 'sms-2026-11-10',
+  }),
+  removeSmsPhone: () => ({ companyId: COMPANY_A }),
   saveImportTemplate: () => ({
     companyId: COMPANY_A,
     requestId: crypto.randomUUID(),

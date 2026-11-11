@@ -73,6 +73,12 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   CHECKOUT_IN_PROGRESS: 'failed-precondition',
   NO_BILLING_ACCOUNT: 'failed-precondition',
   COMPANY_DEACTIVATED: 'failed-precondition',
+  SMS_UNAVAILABLE: 'failed-precondition',
+  SMS_NOT_ON_PLAN: 'failed-precondition',
+  SMS_OPTED_OUT: 'failed-precondition',
+  SMS_CODE_INVALID: 'invalid-argument',
+  SMS_NO_PHONE: 'failed-precondition',
+  SMS_SEND_FAILED: 'unavailable',
   INTERNAL: 'internal',
 };
 

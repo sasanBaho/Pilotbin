@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { BILLING_CURRENCIES, BILLING_INTERVALS } from '../billing/catalog';
 import { checkoutPendingSchema } from './billing';
 import { notificationsConfigSchema } from './notifications';
+import { smsConfigSchema } from './sms';
 import { MEMBER_ROLES, MEMBER_STATUSES } from '../constants/members';
 import {
   boundedMetadataSchema,
@@ -319,6 +320,8 @@ const platformConfigObject = z.strictObject({
   featureFlags: z.record(z.string().regex(FEATURE_FLAG_KEY), z.boolean()).optional(),
   /** Email alerts (D-180): optional; without it, or not enabled, nothing is sent. */
   notifications: notificationsConfigSchema.optional(),
+  /** Texts (D-180 §12): the sending number; with `featureFlags.smsAlerts` off, unused. */
+  sms: smsConfigSchema.optional(),
   /** Rate limits (D-062, D-066): required; a config without them refuses limited operations. */
   rateLimits: z.strictObject({
     writesPerMinutePerUser: z.number().int().min(1).max(10_000),
@@ -360,6 +363,12 @@ const platformConfigObject = z.strictObject({
     alertEmailsPerDayPerCompany: z.number().int().min(1).max(10_000).optional(),
     alertEmailsPerDayGlobal: z.number().int().min(1).max(100_000).optional(),
     unsubscribesPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+    /** Texts (D-180 §12): nothing is texted until all five are set. */
+    smsAlertsPerDayPerUser: z.number().int().min(1).max(100).optional(),
+    smsAlertsPer30DaysPerCompany: z.number().int().min(1).max(10_000).optional(),
+    smsAlertsPerDayGlobal: z.number().int().min(1).max(100_000).optional(),
+    smsVerificationsPerHourPerUser: z.number().int().min(1).max(100).optional(),
+    smsVerificationsPerDayPerPhone: z.number().int().min(1).max(100).optional(),
     /** The marketing site's forms (marketing-site.md §4); each refuses without its key. */
     siteFormsPerHourPerIp: z.number().int().min(1).max(1_000).optional(),
     siteFormsPerDayGlobal: z.number().int().min(1).max(100_000).optional(),
@@ -404,6 +413,10 @@ export function parsePlatformConfigData(data: unknown) {
     !notificationsConfigSchema.safeParse(known['notifications']).success
   ) {
     Reflect.deleteProperty(known, 'notifications');
+  }
+  // Texts: a malformed block is dropped too (no texts), never fatal.
+  if ('sms' in known && !smsConfigSchema.safeParse(known['sms']).success) {
+    Reflect.deleteProperty(known, 'sms');
   }
   if ('featureFlags' in known) {
     const flags = known['featureFlags'];

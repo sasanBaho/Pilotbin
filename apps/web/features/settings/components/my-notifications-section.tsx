@@ -7,6 +7,7 @@ import { FormAlert } from '../../../components/ui/form-alert';
 import { useAuth } from '../../auth/auth-provider';
 import { updateNotificationSettings } from '../api/notifications-client';
 import { useMyNotifications } from '../queries/use-my-notifications';
+import { SmsAlerts } from './sms-alerts';
 
 export const MY_NOTIFICATIONS_MESSAGES = {
   title: 'My notifications',
@@ -99,6 +100,7 @@ export function MyNotificationsSection({ companyId }: { companyId: CompanyId }) 
           {mine.emailStatus === 'complained' ? (
             <FormAlert tone="info">{M.complained}</FormAlert>
           ) : null}
+          <SmsAlerts companyId={companyId} />
         </>
       )}
       <div aria-live="polite">

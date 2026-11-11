@@ -365,6 +365,30 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'manage_settings' },
   },
+  /**
+   * Texts (D-180 §12, slice S1): a manager's own number, code and consent, from the same
+   * Settings section; every access mode, like the email choice.
+   */
+  getSmsStatus: {
+    operationClass: 'account',
+    auth: 'required',
+    company: { capability: 'manage_settings' },
+  },
+  startSmsVerification: {
+    operationClass: 'account',
+    auth: 'required',
+    company: { capability: 'manage_settings' },
+  },
+  confirmSmsVerification: {
+    operationClass: 'account',
+    auth: 'required',
+    company: { capability: 'manage_settings' },
+  },
+  removeSmsPhone: {
+    operationClass: 'account',
+    auth: 'required',
+    company: { capability: 'manage_settings' },
+  },
   /** The alert email's unsubscribe link (D-180 §8): public, the HMAC token is the proof. */
   unsubscribeEmail: { operationClass: 'account', auth: 'public' },
   sendContactMessage: { operationClass: 'account', auth: 'public' },

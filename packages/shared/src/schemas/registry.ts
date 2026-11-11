@@ -43,6 +43,7 @@ import {
   notificationSettingsDocSchema,
   notificationWebhookEventDocSchema,
 } from './notifications';
+import { smsOptOutDocSchema, smsPhoneDocSchema } from './sms';
 
 /** Who may read via Security Rules (DATABASE_SCHEMA §8). Every client read also needs a verified email (D-050). */
 export type ReadAccess =
@@ -111,6 +112,15 @@ export const COLLECTION_REGISTRY = [
     path: 'users/{uid}/notificationSettings/{companyId}',
     schema: notificationSettingsDocSchema,
     read: 'self',
+    clientWrite: 'none',
+    phase: 9,
+  },
+  {
+    // D-180 §12: the person's verified number, consent and a pending code (only `sms`).
+    // Server-only: the pending code's hash must never be readable.
+    path: 'users/{uid}/private/{docId}',
+    schema: smsPhoneDocSchema,
+    read: 'none',
     clientWrite: 'none',
     phase: 9,
   },
@@ -378,6 +388,13 @@ export const COLLECTION_REGISTRY = [
     path: 'notificationWebhookEvents/{eventId}',
     schema: notificationWebhookEventDocSchema,
     read: 'none', // Resend's webhook deliveries, 30-day TTL
+    clientWrite: 'none',
+    phase: 9,
+  },
+  {
+    path: 'smsOptOuts/{phone}',
+    schema: smsOptOutDocSchema,
+    read: 'none', // STOP and START per number (D-180 §12), checked at every send
     clientWrite: 'none',
     phase: 9,
   },

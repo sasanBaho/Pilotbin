@@ -115,6 +115,12 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'CHECKOUT_IN_PROGRESS':
     case 'NO_BILLING_ACCOUNT':
     case 'COMPANY_DEACTIVATED':
+    case 'SMS_UNAVAILABLE':
+    case 'SMS_NOT_ON_PLAN':
+    case 'SMS_OPTED_OUT':
+    case 'SMS_CODE_INVALID':
+    case 'SMS_NO_PHONE':
+    case 'SMS_SEND_FAILED':
     case 'INTERNAL':
     case null:
       return { kind: 'message', text: CREATE_COMPANY_MESSAGES.retry };

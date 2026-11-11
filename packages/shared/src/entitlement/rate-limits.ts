@@ -50,6 +50,16 @@ export const RATE_LIMITS = {
   alertEmailsPerDayPerUser: { windowMs: 86_400_000, subject: 'user' },
   alertEmailsPerDayPerCompany: { windowMs: 86_400_000, subject: 'company' },
   alertEmailsPerDayGlobal: { windowMs: 86_400_000, subject: 'global' },
+  /**
+   * Texts (D-180 §12): alerts per recipient per UTC day, per company per 30-day window (about a
+   * month; the cost guard), and project-wide per day. The sends stop, not the alerts' emails.
+   */
+  smsAlertsPerDayPerUser: { windowMs: 86_400_000, subject: 'user' },
+  smsAlertsPer30DaysPerCompany: { windowMs: 2_592_000_000, subject: 'company' },
+  smsAlertsPerDayGlobal: { windowMs: 86_400_000, subject: 'global' },
+  /** Verification codes: per person per hour, and per number per day (a keyed hash of it). */
+  smsVerificationsPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
+  smsVerificationsPerDayPerPhone: { windowMs: 86_400_000, subject: 'phone' },
   /** The unsubscribe link (D-180 §8): per person in the token, after it checks out. */
   unsubscribesPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
   /**
@@ -60,7 +70,7 @@ export const RATE_LIMITS = {
   siteFormsPerDayGlobal: { windowMs: 86_400_000, subject: 'global' },
 } as const satisfies Record<
   string,
-  { windowMs: number; subject: 'user' | 'company' | 'ip' | 'global' }
+  { windowMs: number; subject: 'user' | 'company' | 'ip' | 'phone' | 'global' }
 >;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;
@@ -82,14 +92,18 @@ export function retryAfterSeconds(nowMs: number, windowMs: number): number {
 
 /**
  * The subject a counter is kept for: only a verified uid (`u:`), a verified company ID (`c:`), a
- * salted SHA-256 of an IP address (`i:`, 64 hex: never the address itself), or the whole project
- * (`g:all`); never anything the caller sent. Every format is validated, so none can change the
- * shape of the document ID.
+ * salted SHA-256 of an IP address (`i:`, 64 hex: never the address itself), a keyed hash of a
+ * phone number (`p:`, 64 hex, D-180 §12), or the whole project (`g:all`); never anything the
+ * caller sent. Every format is validated, so none can change the shape of the document ID.
  */
-export function rateLimitSubject(kind: 'user' | 'company' | 'ip' | 'global', id: string): string {
+export function rateLimitSubject(
+  kind: 'user' | 'company' | 'ip' | 'phone' | 'global',
+  id: string,
+): string {
   if (kind === 'user' && uidSchema.safeParse(id).success) return `u:${id}`;
   if (kind === 'company' && COMPANY_ID_PATTERN.test(id)) return `c:${id}`;
   if (kind === 'ip' && /^[0-9a-f]{64}$/.test(id)) return `i:${id}`;
+  if (kind === 'phone' && /^[0-9a-f]{64}$/.test(id)) return `p:${id}`;
   if (kind === 'global' && id === 'all') return 'g:all';
   throw new Error('Invalid rate-limit subject');
 }
@@ -100,12 +114,12 @@ export function rateLimitCounterId(limit: RateLimitName, subject: string, index:
 }
 
 export const RATE_LIMIT_COUNTER_ID_PATTERN =
-  /^[a-zA-Z]+:(u:[A-Za-z0-9_-]{1,128}|c:[0-9a-f]{32}|i:[0-9a-f]{64}|g:all):[0-9]{1,15}$/;
+  /^[a-zA-Z0-9]+:(u:[A-Za-z0-9_-]{1,128}|c:[0-9a-f]{32}|[ip]:[0-9a-f]{64}|g:all):[0-9]{1,15}$/;
 
 /** rateLimits/{counterId} — server-only (D-066). */
 export const rateLimitCounterDocSchema = z.strictObject({
   limit: z.enum(RATE_LIMIT_NAMES as [RateLimitName, ...RateLimitName[]]),
-  subject: z.string().regex(/^(u:[A-Za-z0-9_-]{1,128}|c:[0-9a-f]{32}|i:[0-9a-f]{64}|g:all)$/),
+  subject: z.string().regex(/^(u:[A-Za-z0-9_-]{1,128}|c:[0-9a-f]{32}|[ip]:[0-9a-f]{64}|g:all)$/),
   windowStart: timestampSchema,
   count: z.number().int().min(0),
   expiresAt: timestampSchema,

@@ -589,6 +589,39 @@ const REFERENCE_OPERATIONS: Operation[] = [
     payload: (companyId) => ({ companyId, stockAlerts: 'off' }),
     ok: () => result({ stockAlerts: 'off' }),
   },
+  // D-180 §12: a manager's own texts; switched off in the seed, so nothing is ever texted.
+  {
+    name: 'getSmsStatus',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId }),
+    ok: () =>
+      result({
+        available: false,
+        onPlan: false,
+        phone: null,
+        pendingPhone: null,
+        optedOut: false,
+        stockAlerts: 'off',
+      }),
+  },
+  {
+    name: 'startSmsVerification',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, phone: '416 555 0123' }),
+    ok: () => failure(400, 'FAILED_PRECONDITION', 'SMS_UNAVAILABLE'),
+  },
+  {
+    name: 'confirmSmsVerification',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, code: '123456', consentVersion: 'sms-2026-11-10' }),
+    ok: () => failure(400, 'FAILED_PRECONDITION', 'SMS_UNAVAILABLE'),
+  },
+  {
+    name: 'removeSmsPhone',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId }),
+    ok: () => result({ removed: false }),
+  },
   // D-153: the commit and its resume, managers only; on a missing job here.
   {
     name: 'commitImport',

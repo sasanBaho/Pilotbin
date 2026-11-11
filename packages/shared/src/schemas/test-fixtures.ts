@@ -443,6 +443,18 @@ export const validDocs = {
     expiresAt: ts(Date.UTC(2027, 1, 1)),
   },
   'stripeCustomers/{customerId}': { companyId: 'a'.repeat(32), createdAt: ts() },
+  // D-180 §12: a verified number with consent, and a number that replied STOP.
+  'users/{uid}/private/{docId}': {
+    phone: '+14165550123',
+    verifiedAt: ts(),
+    consent: {
+      version: 'sms-2026-11-10',
+      text: 'Text me Pilotbin low-stock alerts at +1 416 555 0123.',
+      at: ts(),
+    },
+    updatedAt: ts(),
+  },
+  'smsOptOuts/{phone}': { status: 'opted_out', keyword: 'stop', changedAt: ts() },
   // D-177: a purge that finished.
   'deletedCompanies/{companyId}': {
     status: 'done',

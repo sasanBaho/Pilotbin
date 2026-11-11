@@ -8,6 +8,7 @@ export * from './constants/legal';
 export * from './constants/operator';
 export * from './notifications/alerts';
 export * from './schemas/notifications';
+export * from './schemas/sms';
 export * from './billing/catalog';
 export * from './billing/stripe-subscription';
 export * from './schemas/billing';

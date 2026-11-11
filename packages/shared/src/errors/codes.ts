@@ -133,6 +133,18 @@ export const ERROR_CODES = [
   'NO_BILLING_ACCOUNT',
   /** Subscribing while the company is deactivated: reactivate it first. */
   'COMPANY_DEACTIVATED',
+  /** Texts (D-180 §12): switched off (`featureFlags.smsAlerts`) or no sending number set. */
+  'SMS_UNAVAILABLE',
+  /** Texts are a Premium feature (`plans/{planId}.features.smsAlerts`). */
+  'SMS_NOT_ON_PLAN',
+  /** The number replied STOP: texts to it are off until it replies START. */
+  'SMS_OPTED_OUT',
+  /** A wrong, expired or used-up verification code. */
+  'SMS_CODE_INVALID',
+  /** Turning texts on without a verified number and consent. */
+  'SMS_NO_PHONE',
+  /** The verification text couldn't be sent (a refused number, or Twilio unavailable). */
+  'SMS_SEND_FAILED',
   'INTERNAL',
 ] as const;
 

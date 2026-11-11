@@ -17,7 +17,19 @@ vi.mock('../../auth/auth-provider', () => ({
   useAuth: () => ({ status: 'signed_in', user: { uid: 'alice' }, emailVerified: true }),
 }));
 vi.mock('../queries/use-my-notifications', () => ({ useMyNotifications: () => state.mine }));
-vi.mock('../api/notifications-client', () => ({ updateNotificationSettings: state.save }));
+vi.mock('../api/notifications-client', () => ({
+  updateNotificationSettings: state.save,
+  // Texts switched off (D-180 §12): the section adds nothing; sms-alerts.test.tsx covers them.
+  getSmsStatus: () =>
+    Promise.resolve({
+      available: false,
+      onPlan: false,
+      phone: null,
+      pendingPhone: null,
+      optedOut: false,
+      stockAlerts: 'off',
+    }),
+}));
 
 import { MY_NOTIFICATIONS_MESSAGES as M, MyNotificationsSection } from './my-notifications-section';
 

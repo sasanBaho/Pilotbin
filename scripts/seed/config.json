@@ -67,7 +67,12 @@
       "alertEmailsPerDayPerUser": 30,
       "alertEmailsPerDayPerCompany": 300,
       "alertEmailsPerDayGlobal": 1500,
-      "unsubscribesPerHourPerUser": 20
+      "unsubscribesPerHourPerUser": 20,
+      "smsAlertsPerDayPerUser": 10,
+      "smsAlertsPer30DaysPerCompany": 300,
+      "smsAlertsPerDayGlobal": 1000,
+      "smsVerificationsPerHourPerUser": 3,
+      "smsVerificationsPerDayPerPhone": 10
     },
     "inviteExpiryDays": 7,
     "recentSignInMinutes": 5,
@@ -127,7 +132,7 @@
       "maxStorageMb": 1024,
       "maxCustomFields": 25
     },
-    "features": {}
+    "features": { "smsAlerts": true }
   },
   "plans/business": {
     "name": "Business (placeholder)",

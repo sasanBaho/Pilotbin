@@ -77,6 +77,12 @@ export const DELETION_TABLE: Readonly<Record<RegisteredPath, DeletionRule>> = {
     user: 'delete',
     why: 'a person’s own email choices; goes with their account (D-180)',
   },
+  'users/{uid}/private/{docId}': {
+    kind: 'personal',
+    company: 'keep',
+    user: 'delete',
+    why: 'the person’s phone number and consent for texts; goes with their account (D-180 §12)',
+  },
   'companies/{cid}': PURGED_KEPT_FOR_USER('both', 'deactivation.byName stays (Q1)'),
   'companies/{cid}/members/{uid}': {
     kind: 'both',
@@ -187,6 +193,12 @@ export const DELETION_TABLE: Readonly<Record<RegisteredPath, DeletionRule>> = {
     company: 'ttl',
     user: 'ttl',
     why: 'Resend delivery IDs and outcomes only; 30-day TTL (D-180)',
+  },
+  'smsOptOuts/{phone}': {
+    kind: 'personal',
+    company: 'none',
+    user: 'keep',
+    why: 'a number that replied STOP stays stopped: keeping it is what keeps texts from it (lawyer, D-180 §12)',
   },
   'billingEvents/{eventId}': {
     kind: 'tenant',

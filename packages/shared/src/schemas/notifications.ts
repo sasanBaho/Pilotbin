@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { timestampSchema } from './common';
 import { companyIdSchema } from './ids';
+import { SMS_STOCK_ALERT_CHOICES } from './sms';
 
 /**
  * Email notifications (D-180). Server-written except a person's own settings, which only the
@@ -14,6 +15,8 @@ export type StockAlertChoice = (typeof STOCK_ALERT_CHOICES)[number];
 /** users/{uid}/notificationSettings/{companyId}: one person's choices for one company. */
 export const notificationSettingsDocSchema = z.strictObject({
   email: z.strictObject({ stockAlerts: z.enum(STOCK_ALERT_CHOICES) }),
+  /** Low-stock texts (D-180 §12, Premium): missing means off. On only with a verified number. */
+  sms: z.strictObject({ stockAlerts: z.enum(SMS_STOCK_ALERT_CHOICES) }).optional(),
   updatedAt: timestampSchema,
   version: z.number().int().min(1),
 });
@@ -85,13 +88,21 @@ export type NotificationsConfig = z.infer<typeof notificationsConfigSchema>;
 
 // Callables ------------------------------------------------------------------------------------
 
-export const updateNotificationSettingsInputSchema = z.strictObject({
-  companyId: companyIdSchema,
-  stockAlerts: z.enum(STOCK_ALERT_CHOICES),
-});
+/** Either choice, or both: email (D-180 §4) and, since S1, texts. */
+export const updateNotificationSettingsInputSchema = z
+  .strictObject({
+    companyId: companyIdSchema,
+    stockAlerts: z.enum(STOCK_ALERT_CHOICES).optional(),
+    smsStockAlerts: z.enum(SMS_STOCK_ALERT_CHOICES).optional(),
+  })
+  .refine((input) => input.stockAlerts !== undefined || input.smsStockAlerts !== undefined, {
+    error: 'Nothing to change.',
+  });
 export type UpdateNotificationSettingsInput = z.input<typeof updateNotificationSettingsInputSchema>;
+/** `smsStockAlerts` only when the call changed texts, so an older app's strict parse still passes. */
 export const updateNotificationSettingsResultSchema = z.strictObject({
   stockAlerts: z.enum(STOCK_ALERT_CHOICES),
+  smsStockAlerts: z.enum(SMS_STOCK_ALERT_CHOICES).optional(),
 });
 
 /** The unsubscribe link's token: opaque, bounded. */

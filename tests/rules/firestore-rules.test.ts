@@ -342,6 +342,12 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
   // Stripe billing (D-178): server-only, for every actor.
   'billingEvents/{eventId}': [{ eventId: 'evt1' }],
   'stripeCustomers/{customerId}': [{ customerId: 'cus_1' }],
+  // D-180 §12: texts, server-only (a person can't read even their own).
+  'users/{uid}/private/{docId}': [
+    { uid: 'alice', docId: 'sms' },
+    { uid: 'carol', docId: 'sms' },
+  ],
+  'smsOptOuts/{phone}': [{ phone: '+14165550123' }],
   // Rules v3 (D-072): members of the company read these; nobody reads guards.
   'companies/{cid}/categories/{categoryId}': [
     { cid: COMPANY_A, categoryId: 'entry1' },

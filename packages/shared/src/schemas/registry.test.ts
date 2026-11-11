@@ -88,6 +88,9 @@ describe('collection registry', () => {
       // D-180: email alerts, server-only.
       'companies/{cid}/notificationDeliveries/{deliveryId}': 'none',
       'notificationWebhookEvents/{eventId}': 'none',
+      // D-180 §12: texts, server-only.
+      'users/{uid}/private/{docId}': 'none',
+      'smsOptOuts/{phone}': 'none',
       // D-178: Stripe billing, server-only.
       'billingEvents/{eventId}': 'none',
       'stripeCustomers/{customerId}': 'none',

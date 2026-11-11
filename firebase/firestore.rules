@@ -78,6 +78,12 @@ service cloud.firestore {
       match /notificationSettings/{companyId} {
         allow read: if isSelf(uid);
       }
+
+      // D-180 §12: the person's number, consent and pending code; server-only, so a code's hash
+      // can never be read.
+      match /private/{docId} {
+        allow read, write: if false;
+      }
     }
 
     match /companies/{cid} {
@@ -271,6 +277,10 @@ service cloud.firestore {
     // webhook and the billing callables write them; no client reads or writes.
     // notificationWebhookEvents/{eventId}: Resend's webhook deliveries (D-180), server-only.
     match /notificationWebhookEvents/{eventId} {
+      allow read, write: if false;
+    }
+    // smsOptOuts/{phone}: STOP and START per number (D-180 §12), server-only.
+    match /smsOptOuts/{phone} {
       allow read, write: if false;
     }
     match /billingEvents/{eventId} {

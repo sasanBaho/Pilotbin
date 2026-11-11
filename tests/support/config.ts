@@ -43,6 +43,11 @@ export const TEST_RATE_LIMITS = {
   alertEmailsPerDayPerCompany: 10_000,
   alertEmailsPerDayGlobal: 100_000,
   unsubscribesPerHourPerUser: 1_000,
+  smsAlertsPerDayPerUser: 100,
+  smsAlertsPer30DaysPerCompany: 10_000,
+  smsAlertsPerDayGlobal: 100_000,
+  smsVerificationsPerHourPerUser: 100,
+  smsVerificationsPerDayPerPhone: 100,
   // The marketing site's forms: every test call comes from one address (127.0.0.1).
   siteFormsPerHourPerIp: 1_000,
   siteFormsPerDayGlobal: 100_000,
