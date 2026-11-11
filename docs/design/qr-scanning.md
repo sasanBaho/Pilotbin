@@ -1,6 +1,6 @@
 # QR labels and phone scanning (D-179)
 
-Status: **Design, not built (2026-11-10).** Nothing here is approved until the owner answers §13.
+Status: **Approved with every §13 default (owner, 2026-11-10). Slices 1–3 built (D-179); slice 4, the scanner in the app, not built.** What changed while building is in §15.
 Related: D-010, D-042 (static export, IDs in the query) · D-068 (pending invite, `afterSignIn`) ·
 D-079, D-087, D-122, D-139 (the item page and its Update button) · D-128, D-135 (receiving, employee
 switches) · D-154 (archive) · D-171 (Terms gate) · D-173 (browser download) · SECURITY S-2, S-3 ·
@@ -372,3 +372,22 @@ Nothing in §4's not-found rules or the sign-in return is cut.
 - **Avery 5160 dimensions:** Avery's template, to be confirmed by a test print.
 - **To check when building:** `lean-qr`'s current version and its API for the module matrix, and
   `barcode-detector`'s current override API.
+
+## 15. As built (2026-11-10)
+
+What differs from the design above, and why:
+- **The code's size:** about **19 mm** square on a 5160 label (the design said about 22 mm). The
+  quiet zone is inside the label, so the code itself is the label's height less 4 modules on each
+  side and a 2-point edge. A real QR reader (macOS's) decodes a rendered sample.
+- **The single label's name** may take **3 lines** (the 5160 keeps 2): the text beside the code
+  is only about 1 in wide.
+- **"Print label" in an item's ⋯ menu** shows only when the company has full access, because that
+  menu does. In a read-only company, Items → Print labels still works.
+- **The chosen-items list shows 200 rows at a time;** search and the category filter narrow the
+  rest ("Select all shown" ticks what is shown).
+- **The print tip is a plain note,** not a live region, so screen readers don't announce it as
+  news when the page opens.
+- **No QR preview on screen:** nothing needed one, so the inline-SVG point in §6 doesn't arise.
+- **A deactivated company's items are not opened by a label** (§4's list), even for its
+  employees, who can still open that company from its address.
+

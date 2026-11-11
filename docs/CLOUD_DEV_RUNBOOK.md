@@ -3220,3 +3220,48 @@ A functions change: `ensureProfile` and `createCompany` check the Auth account e
    `users/<uid>` exists). Then the cloud check (§66) still passes 14 of 14.
 4. For production: RELEASE_RUNBOOK §13.
 
+
+## 69. QR labels: the print and phone check (D-179)
+
+A web-only change: the label landing page `/i/` and Items → Print labels. No functions, rules,
+indexes or config change. Labels made on staging point at `https://staging.pilotbin.com`; labels
+made in production point at `https://app.pilotbin.com`, so print a fresh sheet in each.
+
+1. **[R] Release the web app to staging** as RELEASE_RUNBOOK's web steps do.
+2. **[P] Set up on staging:** a company with five items (one with a long name, one with accents,
+   such as "Crème brûlée ramekins", two with a SKU); an employee in it (a second account); and a
+   second company, under a third account, with one item of its own.
+3. **[P] A trial print on plain paper:** as the manager, Items → **Print labels** → "All active
+   items" → "Sheet: Avery 5160…" → **Make PDF**. Open the PDF and print it with the scale at
+   **Actual size / 100%** (never "Fit to page" or "Shrink to fit"; on a Mac: Scale 100%; in
+   Chrome's dialog: More settings → Scale → Default or 100). Lay the paper on a real Avery 5160
+   sheet and hold both up to a light.
+   **Proof:** every code and its text sits inside its label's outline, with white around the
+   code on all four sides. If everything is shifted the same way, note by how much (in mm) and
+   tell me; if it's scaled, check the scale setting.
+4. **[P] The real sheet:** print the same PDF on the Avery 5160 sheet.
+   **Proof:** as in step 3, on the sheet itself; peel one label off and its code is whole.
+5. **[P] Finishing a part-used sheet:** on that sheet's leftovers (or a fresh one), choose two
+   items, set **Start at label** to the first free position (1 is the top left, then across each
+   row), and print. **Proof:** the two labels land on the free positions.
+6. **[P] Single labels (if you have a label printer):** "Single labels, 2 × 1 in" → Make PDF →
+   print at 100% on 2 × 1 in (or 2¼ × 1¼ in) labels. **Proof:** one label per page, centred,
+   the code whole.
+7. **[P] Scan with phones** (the iPhone Camera app, and an Android phone's Camera or Google
+   Lens), from 10 to 30 cm, in normal room light:
+   1. **Signed in** as the employee in the phone's browser (Safari or Chrome): scan a label.
+      **Proof:** the item opens on its page, its name at the top and **Update** in view without
+      scrolling; nothing opens by itself; Update works.
+   2. **Signed out:** sign out in that browser, then scan. **Proof:** the sign-in page; after
+      signing in, the same item opens (not Home).
+   3. **Archived:** as the manager, archive one labelled item, then scan its label as the
+      employee. **Proof:** "This label doesn't match an item you can open", with "Signed in as
+      <your email>".
+   4. **Another company:** sign in as the second company's manager and scan a label of the
+      first company. **Proof:** the same screen, word for word, with no company or item name.
+   5. **Switch account:** on that screen tap **Switch account**, sign in as the employee.
+      **Proof:** the item opens.
+   On iPhone, a Pilotbin icon on the home screen has its own sign-in: the Camera app opens Safari,
+   so sign in once in Safari.
+8. **Production, after the production web release:** repeat steps 3–4 with a few real items, and
+   step 7.1 once. **Proof:** the codes open `https://app.pilotbin.com/…`.

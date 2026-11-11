@@ -528,6 +528,8 @@ For the Firebase usage check: what one load of each screen reads, from the code.
 | Members (managers) | members listener N; pending invites listener N; usage document 1 | |
 | Settings (managers) | company document listener 1 | |
 | Stock count request sheet (managers) | members listener N; for a category or location, one `count()` (1) | when opened |
+| Label link `/i/?id=…` (D-179) | the membership mirrors listener N; then `companies/{cid}/items/{id}` once per active, not deactivated company the person belongs to, 20 at a time (usually 1 read); no query, no index | a malformed ID reads nothing |
+| Print labels (managers, D-179) | `items` where `status == 'active'` ordered by `nameLower`, then `__name__`, in pages of 500 (the Items list's existing `status, nameLower` index): one read per active item, at most 2,000 on the largest plan; category names (shared copy) | read once when the page opens |
 
 ---
 
