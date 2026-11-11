@@ -20,4 +20,12 @@ export const HTTP_FUNCTIONS = {
     timeoutSeconds: 60,
     memory: '256MiB',
   },
+  /** D-180 §12: Twilio's incoming texts (STOP, START, HELP); its signature on the form body. */
+  twilioInbound: {
+    invoker: 'public',
+    maxInstances: 5,
+    concurrency: 20,
+    timeoutSeconds: 30,
+    memory: '256MiB',
+  },
 } as const;

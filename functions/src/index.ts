@@ -67,3 +67,4 @@ export {
   startSmsVerification,
 } from './features/notifications/handlers/sms-settings';
 export { resendWebhook } from './features/notifications/handlers/resend-webhook';
+export { twilioInbound } from './features/notifications/handlers/twilio-inbound';
