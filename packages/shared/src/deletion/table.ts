@@ -170,4 +170,16 @@ export const DELETION_TABLE: Readonly<Record<RegisteredPath, DeletionRule>> = {
     user: 'none',
     why: 'the PII-free tombstone itself; kept for restores (Q15)',
   },
+  'billingEvents/{eventId}': {
+    kind: 'tenant',
+    company: 'ttl',
+    user: 'none',
+    why: 'Stripe event IDs and outcomes, no personal data; 90-day TTL (D-178)',
+  },
+  'stripeCustomers/{customerId}': {
+    kind: 'tenant',
+    company: 'keep',
+    user: 'none',
+    why: 'customer → company only; removed with Stripe in billing slice 5; the webhook ignores a deleted company (D-178)',
+  },
 };

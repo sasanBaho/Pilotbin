@@ -53,13 +53,30 @@ async function read(path: string): Promise<DocumentData | undefined> {
 }
 
 describe('scripts/seed-config.mjs (D-031)', () => {
-  it('creates the two inactive placeholder plans with --apply (D-061)', async () => {
+  it('creates the paid plans (D-178) and the inactive placeholder (D-061) with --apply', async () => {
     await seed(['--project', PROJECT_ID, '--apply']);
-    for (const path of ['plans/starter', 'plans/business'] as const) {
+    for (const path of [
+      'plans/starter',
+      'plans/ultra',
+      'plans/premium',
+      'plans/business',
+    ] as const) {
       const plan = planDocSchema.parse(await read(path));
-      expect(plan.active, path).toBe(false);
+      expect(plan.active, path).toBe(path !== 'plans/business');
       expect(plan).toMatchObject(SEED[path] ?? {});
     }
+  });
+
+  it('--doc plans/starter --overwrite replaces only that plan (the old placeholder, D-178)', async () => {
+    await asAdmin(env, async (db) => {
+      await setDoc(doc(db, 'plans/starter'), { name: 'Starter (placeholder)', active: false });
+      await setDoc(doc(db, 'platformConfig/global'), { trialDays: 99 });
+    });
+    await seed(['--project', PROJECT_ID, '--doc', 'plans/starter', '--overwrite', '--apply']);
+    expect(planDocSchema.parse(await read('plans/starter'))).toMatchObject(
+      SEED['plans/starter'] ?? {},
+    );
+    expect(await read('platformConfig/global')).toEqual({ trialDays: 99 });
   });
 
   it('--add-missing adds the Phase 2 config keys to a live config without changing values', async () => {

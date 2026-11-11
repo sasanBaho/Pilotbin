@@ -62,7 +62,8 @@
       "downloadImportReportPerHourPerUser": 30,
       "exportsPerHourPerUser": 10,
       "siteFormsPerHourPerIp": 5,
-      "siteFormsPerDayGlobal": 500
+      "siteFormsPerDayGlobal": 500,
+      "billingSessionsPerHourPerUser": 10
     },
     "inviteExpiryDays": 7,
     "recentSignInMinutes": 5,
@@ -83,15 +84,43 @@
     "features": {}
   },
   "plans/starter": {
-    "name": "Starter (placeholder)",
-    "active": false,
+    "name": "Starter",
+    "active": true,
     "sortOrder": 10,
     "limits": {
-      "maxItems": 2000,
-      "maxMembers": 10,
+      "maxItems": 200,
+      "maxMembers": 3,
       "maxImportRows": 5000,
       "maxImportFileMb": 10,
-      "maxStorageMb": 5120,
+      "maxStorageMb": 1024,
+      "maxCustomFields": 25
+    },
+    "features": {}
+  },
+  "plans/ultra": {
+    "name": "Ultra",
+    "active": true,
+    "sortOrder": 20,
+    "limits": {
+      "maxItems": 500,
+      "maxMembers": 7,
+      "maxImportRows": 5000,
+      "maxImportFileMb": 10,
+      "maxStorageMb": 1024,
+      "maxCustomFields": 25
+    },
+    "features": {}
+  },
+  "plans/premium": {
+    "name": "Premium",
+    "active": true,
+    "sortOrder": 30,
+    "limits": {
+      "maxItems": 2000,
+      "maxMembers": 15,
+      "maxImportRows": 5000,
+      "maxImportFileMb": 10,
+      "maxStorageMb": 1024,
       "maxCustomFields": 25
     },
     "features": {}
@@ -99,7 +128,7 @@
   "plans/business": {
     "name": "Business (placeholder)",
     "active": false,
-    "sortOrder": 20,
+    "sortOrder": 40,
     "limits": {
       "maxItems": 20000,
       "maxMembers": 50,

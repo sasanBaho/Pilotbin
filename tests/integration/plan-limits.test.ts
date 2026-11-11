@@ -51,7 +51,7 @@ beforeEach(async () => {
 });
 
 const trialMembers = (SEED['plans/trial'] as { limits: { maxMembers: number } }).limits.maxMembers;
-const starterItems = (SEED['plans/starter'] as { limits: { maxItems: number } }).limits.maxItems;
+const businessItems = (SEED['plans/business'] as { limits: { maxItems: number } }).limits.maxItems;
 
 const check = (user: TestUser, key: string, current: number) =>
   call('probePlanLimit', { companyId: COMPANY_A, key, current }, user.idToken);
@@ -101,8 +101,10 @@ describe('plan limits (D-061)', () => {
   });
 
   it('reads the plan named by the subscription, even an inactive placeholder', async () => {
-    await seedSubscription(env, COMPANY_A, { planId: 'starter' });
-    expect(await check(actors.alice, 'maxItems', starterItems - 1)).toEqual(allowed(starterItems));
+    await seedSubscription(env, COMPANY_A, { planId: 'business' });
+    expect(await check(actors.alice, 'maxItems', businessItems - 1)).toEqual(
+      allowed(businessItems),
+    );
   });
 
   it.each([

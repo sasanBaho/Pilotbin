@@ -410,6 +410,16 @@ export const validDocs = {
     addedAt: ts(),
     addedBy: 'owner@example.com',
   },
+  // D-178: a Stripe event the webhook applied, and a customer's company.
+  'billingEvents/{eventId}': {
+    type: 'customer.subscription.updated',
+    outcome: 'applied',
+    companyId: 'a'.repeat(32),
+    subscriptionId: 'sub_1Test',
+    receivedAt: ts(),
+    expiresAt: ts(Date.UTC(2027, 1, 1)),
+  },
+  'stripeCustomers/{customerId}': { companyId: 'a'.repeat(32), createdAt: ts() },
   // D-177: a purge that finished.
   'deletedCompanies/{companyId}': {
     status: 'done',

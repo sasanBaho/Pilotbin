@@ -8,16 +8,30 @@ import { ts } from './test-fixtures';
 const written = (values: object) => ({ ...values, updatedAt: ts(), updatedBy: 'seed-config' });
 
 describe('config seed fixture (D-031)', () => {
-  it('seeds platformConfig/global, the trial plan and two placeholder plans (D-061)', () => {
+  it('seeds platformConfig/global, the trial plan, the three paid plans and one placeholder', () => {
     expect(Object.keys(seed).sort()).toEqual(
-      ['plans/business', 'plans/starter', 'plans/' + TRIAL_PLAN_ID, 'platformConfig/global'].sort(),
+      [
+        'plans/business',
+        'plans/premium',
+        'plans/starter',
+        'plans/ultra',
+        'plans/' + TRIAL_PLAN_ID,
+        'platformConfig/global',
+      ].sort(),
     );
   });
 
-  it('the placeholder plans are valid and inactive (not offered), the trial plan is active', () => {
-    for (const path of ['plans/starter', 'plans/business'] as const) {
-      expect(planDocSchema.parse(written(seed[path])).active, path).toBe(false);
-    }
+  it('the paid plans (D-178, owner): items 200 / 500 / 2,000, members 3 / 7 / 15, offered', () => {
+    const paid = (['plans/starter', 'plans/ultra', 'plans/premium'] as const).map((path) =>
+      planDocSchema.parse(written(seed[path])),
+    );
+    expect(paid.map((p) => [p.name, p.active, p.limits.maxItems, p.limits.maxMembers])).toEqual([
+      ['Starter', true, 200, 3],
+      ['Ultra', true, 500, 7],
+      ['Premium', true, 2000, 15],
+    ]);
+    // The placeholder stays, inactive (not offered), so a company on it keeps its limits (D-061).
+    expect(planDocSchema.parse(written(seed['plans/business'])).active).toBe(false);
   });
 
   it('seeds the Phase 2 config values decided in D-062 to D-065', () => {

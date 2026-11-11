@@ -41,6 +41,8 @@ export const RATE_LIMITS = {
    * check, before anything is read; a history period over the cap is refused before that.
    */
   exportsPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
+  /** Billing (D-178): Checkout and portal sessions a manager opens, per hour. */
+  billingSessionsPerHourPerUser: { windowMs: 3_600_000, subject: 'user' },
   /**
    * The marketing site's forms (docs/design/marketing-site.md §4): per IP address, kept only as a
    * salted hash, and a ceiling for the whole project; both forms share them.

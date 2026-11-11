@@ -261,5 +261,14 @@ service cloud.firestore {
     match /deletedCompanies/{companyId} {
       allow read, write: if false;
     }
+
+    // billingEvents/{eventId}, stripeCustomers/{customerId}: Stripe billing (D-178). Only the
+    // webhook and the billing callables write them; no client reads or writes.
+    match /billingEvents/{eventId} {
+      allow read, write: if false;
+    }
+    match /stripeCustomers/{customerId} {
+      allow read, write: if false;
+    }
   }
 }

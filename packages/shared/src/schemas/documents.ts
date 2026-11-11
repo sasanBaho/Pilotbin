@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { BILLING_CURRENCIES, BILLING_INTERVALS } from '../billing/catalog';
+import { checkoutPendingSchema } from './billing';
 import { MEMBER_ROLES, MEMBER_STATUSES } from '../constants/members';
 import {
   boundedMetadataSchema,
@@ -177,6 +179,16 @@ export const subscriptionDocSchema = z.strictObject({
   providerSubscriptionId: z.string().max(255).optional(),
   lastProviderEventId: z.string().max(255).optional(),
   lastProviderEventAt: timestampSchema.optional(),
+  /** D-178: the paid plan's interval and currency, from the Stripe subscription. */
+  planInterval: z.enum(BILLING_INTERVALS).optional(),
+  currency: z.enum(BILLING_CURRENCIES).optional(),
+  providerPriceId: z.string().max(255).optional(),
+  /** Stripe's own status, for support (ours is `status`). */
+  providerStatus: z.string().max(40).optional(),
+  /** When the webhook fetched what it last wrote: the ordering guard (D-178 §8.4). */
+  providerSyncedAt: timestampSchema.optional(),
+  /** A manager's Checkout in progress (D-178 §7.1). */
+  checkoutPending: checkoutPendingSchema.optional(),
   limitOverrides: z.record(z.string(), z.number().int().min(0)).optional(),
   /** Set by suspend-company, removed by unsuspend-company (D-069). */
   suspendedAt: timestampSchema.optional(),
@@ -333,6 +345,8 @@ const platformConfigObject = z.strictObject({
     downloadImportReportPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
     /** Export (D-173); exportData refuses (INTERNAL) until it is set (seed --set rateLimits). */
     exportsPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
+    /** Billing (D-178): Checkout and portal sessions; both refuse (INTERNAL) without it. */
+    billingSessionsPerHourPerUser: z.number().int().min(1).max(1_000).optional(),
     /** The marketing site's forms (marketing-site.md §4); each refuses without its key. */
     siteFormsPerHourPerIp: z.number().int().min(1).max(1_000).optional(),
     siteFormsPerDayGlobal: z.number().int().min(1).max(100_000).optional(),

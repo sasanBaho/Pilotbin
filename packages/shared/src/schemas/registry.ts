@@ -37,6 +37,7 @@ import { uploadIntentDocSchema } from './photos';
 import { betaAllowlistDocSchema } from './beta-allowlist';
 import { siteContactMessageDocSchema, siteWaitlistDocSchema } from './site-forms';
 import { deletedCompanyDocSchema } from './deletion';
+import { billingEventDocSchema, stripeCustomerDocSchema } from './billing';
 
 /** Who may read via Security Rules (DATABASE_SCHEMA §8). Every client read also needs a verified email (D-050). */
 export type ReadAccess =
@@ -351,6 +352,21 @@ export const COLLECTION_REGISTRY = [
     read: 'none',
     clientWrite: 'none',
     phase: 8,
+  },
+  // D-178 (Phase 11): Stripe billing, server-only.
+  {
+    path: 'billingEvents/{eventId}',
+    schema: billingEventDocSchema,
+    read: 'none', // the webhook's record of each Stripe event, 90-day TTL (D-017)
+    clientWrite: 'none',
+    phase: 11,
+  },
+  {
+    path: 'stripeCustomers/{customerId}',
+    schema: stripeCustomerDocSchema,
+    read: 'none', // the server's own map from a Stripe customer to its company
+    clientWrite: 'none',
+    phase: 11,
   },
 ] as const satisfies readonly CollectionEntry[];
 

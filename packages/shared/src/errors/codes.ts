@@ -123,6 +123,16 @@ export const ERROR_CODES = [
   'EXPORT_TOO_LARGE',
   /** exportData: reading and building took longer than its budget. */
   'EXPORT_TIMEOUT',
+  /** Billing (D-178): Checkout isn't switched on (`featureFlags.billingCheckout`). */
+  'BILLING_UNAVAILABLE',
+  /** createCheckoutSession for a company already paying: Manage billing instead. */
+  'ALREADY_SUBSCRIBED',
+  /** Another manager's Checkout for the company is still open; sent with `{ expiresAt }`. */
+  'CHECKOUT_IN_PROGRESS',
+  /** createPortalSession before the company has a Stripe customer. */
+  'NO_BILLING_ACCOUNT',
+  /** Subscribing while the company is deactivated: reactivate it first. */
+  'COMPANY_DEACTIVATED',
   'INTERNAL',
 ] as const;
 

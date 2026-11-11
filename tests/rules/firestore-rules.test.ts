@@ -265,6 +265,7 @@ beforeEach(async () => {
     });
     await setDoc(doc(db, 'users/alice/devices/d1'), { token: 'x' });
     await setDoc(doc(db, 'billingEvents/evt1'), { type: 'x' });
+    await setDoc(doc(db, 'stripeCustomers/cus_1'), { companyId: COMPANY_A });
     await setDoc(doc(db, 'operatorAuditLog/op1'), { action: 'operator.suspended' });
     await setDoc(doc(db, `siteWaitlist/${'cd'.repeat(32)}`), { email: 'sam@example.com' });
     await setDoc(doc(db, 'siteContactMessages/msg1'), { email: 'sam@example.com' });
@@ -327,6 +328,9 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
   'betaAllowlist/{entryId}': [{ entryId: 'ef'.repeat(32) }],
   // A deleted company's tombstone (D-177): server-only, for every actor.
   'deletedCompanies/{companyId}': [{ companyId: COMPANY_A }],
+  // Stripe billing (D-178): server-only, for every actor.
+  'billingEvents/{eventId}': [{ eventId: 'evt1' }],
+  'stripeCustomers/{customerId}': [{ customerId: 'cus_1' }],
   // Rules v3 (D-072): members of the company read these; nobody reads guards.
   'companies/{cid}/categories/{categoryId}': [
     { cid: COMPANY_A, categoryId: 'entry1' },

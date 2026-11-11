@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Seeds platformConfig/global and plans/trial from scripts/seed/config.json (D-031).
 //
-//   node scripts/seed-config.mjs --project <id> [--apply] [--add-missing | --set <key> | --overwrite]
+//   node scripts/seed-config.mjs --project <id> [--apply] [--add-missing | --set <key> | --overwrite] [--doc <path>]
 //
 // - Emulator (FIRESTORE_EMULATOR_HOST set): the project must start with `demo-`.
 // - Cloud: Application Default Credentials (the owner's IAM identity; no key files). Without
@@ -12,6 +12,8 @@
 // - --set <key>: replaces exactly one top-level key, in the one seed document that defines it,
 //   with the fixture's value; the document must already exist. Nothing else changes.
 // - --overwrite: replaces whole documents with the fixture (resets every value).
+// - --doc <path>: only that seed document (e.g. `--doc plans/starter --overwrite` turns the old
+//   placeholder into the paid plan, D-178, without touching platformConfig/global).
 // Values are validated by the shared schemas in packages/shared (config-seed.test.ts) and in the
 // emulator suite, which runs this script.
 import { readFileSync } from 'node:fs';
@@ -24,7 +26,7 @@ const UPDATED_BY = 'seed-config';
 const STAMP_KEYS = new Set(['updatedAt', 'updatedBy']);
 
 function parseArgs(argv) {
-  const args = { project: undefined, apply: false, mode: 'create', key: undefined };
+  const args = { project: undefined, apply: false, mode: 'create', key: undefined, doc: undefined };
   const setMode = (mode) => {
     if (args.mode !== 'create')
       throw new Error('Use only one of --add-missing, --set, --overwrite.');
@@ -34,7 +36,12 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '--project') args.project = argv[(i += 1)];
     else if (arg === '--apply') args.apply = true;
-    else if (arg === '--overwrite') setMode('overwrite');
+    else if (arg === '--doc') {
+      args.doc = argv[(i += 1)];
+      if (!args.doc || !Object.hasOwn(SEED, args.doc)) {
+        throw new Error(`--doc needs one of: ${Object.keys(SEED).join(', ')}`);
+      }
+    } else if (arg === '--overwrite') setMode('overwrite');
     else if (arg === '--add-missing') setMode('add-missing');
     else if (arg === '--set') {
       setMode('set');
@@ -61,7 +68,7 @@ function documentForKey(key) {
 const stamp = () => ({ updatedAt: FieldValue.serverTimestamp(), updatedBy: UPDATED_BY });
 
 async function main() {
-  const { project, apply, mode, key } = parseArgs(process.argv.slice(2));
+  const { project, apply, mode, key, doc } = parseArgs(process.argv.slice(2));
   const emulator = process.env.FIRESTORE_EMULATOR_HOST;
   if (emulator && !project.startsWith('demo-')) {
     throw new Error(
@@ -82,6 +89,7 @@ async function main() {
   const db = getFirestore(initializeApp({ projectId: project }));
   for (const [path, values] of Object.entries(SEED)) {
     if (keyPath !== undefined && path !== keyPath) continue;
+    if (doc !== undefined && path !== doc) continue;
     const ref = db.doc(path);
     const snapshot = await ref.get();
     const existing = snapshot.exists ? snapshot.data() : undefined;

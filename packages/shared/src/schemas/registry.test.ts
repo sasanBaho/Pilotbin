@@ -84,6 +84,9 @@ describe('collection registry', () => {
       'betaAllowlist/{entryId}': 'none',
       // D-177: the deleted company's tombstone, server-only.
       'deletedCompanies/{companyId}': 'none',
+      // D-178: Stripe billing, server-only.
+      'billingEvents/{eventId}': 'none',
+      'stripeCustomers/{customerId}': 'none',
     });
   });
 

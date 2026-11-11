@@ -68,6 +68,11 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   EXPORT_HISTORY_TOO_LARGE: 'failed-precondition',
   EXPORT_TOO_LARGE: 'failed-precondition',
   EXPORT_TIMEOUT: 'deadline-exceeded',
+  BILLING_UNAVAILABLE: 'failed-precondition',
+  ALREADY_SUBSCRIBED: 'failed-precondition',
+  CHECKOUT_IN_PROGRESS: 'failed-precondition',
+  NO_BILLING_ACCOUNT: 'failed-precondition',
+  COMPANY_DEACTIVATED: 'failed-precondition',
   INTERNAL: 'internal',
 };
 

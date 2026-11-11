@@ -213,6 +213,17 @@ describe('owner’s changes (2026-11-04)', () => {
     expect(HTML.split(ULTRA_MEMBERS).length - 1).toBe(3);
   });
 
+  it('the plans’ member limits are the paid plans’ (D-178): Starter 3, Ultra 7, Premium 15', () => {
+    expect(ULTRA_MEMBERS).toBe(`Up to ${String(SEED['plans/ultra']?.limits?.maxMembers)}`);
+    const premium = `Up to ${String(SEED['plans/premium']?.limits?.maxMembers)}`;
+    expect(HTML.split(`<b>${premium}</b> team members`).length - 1).toBe(2);
+    expect(HTML).toContain(`<td>${premium}</td>`);
+    expect(SEED['plans/starter']?.limits?.maxMembers).toBe(3);
+    expect(HTML.split('<b>1–3</b> team members').length - 1).toBe(2);
+    expect(HTML).not.toContain('10+');
+    expect(HTML).not.toContain('Up to 9');
+  });
+
   it('every plan’s item and member limit is marked planned; the trial is the live plan', () => {
     const lines = [...document.querySelectorAll('.feat.limits li, .plans-table td:first-child')]
       .map(text)

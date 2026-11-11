@@ -2,8 +2,8 @@
 // src/index.html wherever `{{name}}` appears, HTML-escaped, and refuses a page with a `{{…}}` left
 // over. `{{#name}}…{{/name}}` is kept only when `name` is not empty.
 
-/** Ultra's planned member limit (the owner confirms 5 or 9), on the home, pricing and compare-plans lists. */
-export const ULTRA_MEMBERS = 'Up to 9';
+/** Ultra's member limit (owner, D-178: 7), on the home, pricing and compare-plans lists. */
+export const ULTRA_MEMBERS = 'Up to 7';
 
 /**
  * Who sends Pilotbin's emails, on the privacy and contact pages. The mailing address is shown

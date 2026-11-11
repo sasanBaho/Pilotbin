@@ -1009,6 +1009,12 @@
       "indexes": []
     },
     {
+      "collectionGroup": "billingEvents",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "items",
       "fieldPath": "confirmRequestId",
       "indexes": []
