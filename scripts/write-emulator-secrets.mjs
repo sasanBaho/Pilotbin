@@ -15,6 +15,10 @@ const REPO = new URL('../', import.meta.url);
 const SECRETS = {
   TRIAL_CLAIM_HMAC_KEY: 'emulator-only-trial-claim-key-not-secret-0000000000',
   SITE_IP_SALT: 'emulator-only-site-ip-salt-not-secret-000000000000000',
+  // D-178: deliberately not Stripe-shaped, so the emulator can never reach Stripe: billing
+  // refuses them (validateStripeKey, validateWebhookSecret) and tests use a fake gateway.
+  STRIPE_SECRET_KEY: 'emulator-no-stripe',
+  STRIPE_WEBHOOK_SECRET: 'emulator-no-stripe',
 };
 
 const CODEBASES = ['functions', 'tests/probe-functions'];

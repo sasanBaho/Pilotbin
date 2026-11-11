@@ -242,6 +242,8 @@ PRIVATE: sweeptrials
 
 `joinwaitlist` and `sendcontactmessage` (the marketing site's forms) are public like every callable, and are the only ones a visitor calls without signing in.
 
+`stripewebhook` (D-178) is **public by design** and is not a callable: Stripe sends no Firebase token or App Check, so the signature on the raw body is its only protection. It must **not** appear as `PRIVATE:`. If it does, every Stripe delivery fails with 403, Stripe keeps retrying (3 days in live mode), and payments go unrecorded: redeploy it (`--only functions:stripeWebhook`) and run the loop again.
+
 Any other `PRIVATE:` service is a callable the app cannot reach (its calls fail as `unauthenticated` or `internal`): redeploy that function (`pnpm exec firebase deploy --only functions:<name> --project pilotbin-prod`) and run the loop again. If `integritycheck` or `sweeptrials` is missing from the output, or `importchunk` is missing, it has been made public: stop and tell me before anything else.
 
 ---

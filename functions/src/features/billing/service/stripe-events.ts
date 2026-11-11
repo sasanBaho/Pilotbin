@@ -1,0 +1,289 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  BILLING_EVENT_RETENTION_DAYS,
+  companyDocSchema,
+  isCompanyId,
+  mapStripeSubscription,
+  resolveCompanyAccess,
+  stripeCustomerDocSchema,
+  subscriptionDocSchema,
+  type BillingEventOutcome,
+  type Clock,
+  type CompanyId,
+  type StripeBillingFields,
+  type SubscriptionDoc,
+} from '@pilotbin/shared';
+import { FieldValue, Timestamp, type Transaction } from 'firebase-admin/firestore';
+
+import { db } from '../../../core/admin';
+import { writeJobAudit } from '../../../core/audit';
+import { AppError } from '../../../core/errors';
+import { parsePlatformConfig, platformConfigRef } from '../../../core/platform-config';
+import {
+  billingEventRef,
+  companyRefFor,
+  deletedCompanyRef,
+  stripeCustomerRef,
+  subscriptionRefFor,
+} from '../repo/billing-refs';
+import type { BillingGateway, WebhookEventView } from '../stripe-gateway';
+
+/** The events the endpoint subscribes to (D-178 §8.3); anything else is answered and ignored. */
+export const HANDLED_EVENT_TYPES = [
+  'checkout.session.completed',
+  'customer.subscription.created',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
+  'invoice.paid',
+  'invoice.payment_failed',
+] as const;
+
+/** Used when platformConfig has no graceDays (it is seeded at 7). */
+export const DEFAULT_GRACE_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface StripeEventDeps {
+  gateway: BillingGateway;
+  clock: Clock;
+}
+
+export type StripeEventOutcome = BillingEventOutcome | 'duplicate';
+
+export interface StripeEventResult {
+  outcome: StripeEventOutcome;
+  companyId?: CompanyId;
+  /** Unpaid or paused, or a second subscription: logged for the operator. */
+  alert?: 'unexpected_status' | 'duplicate_subscription' | 'unknown_customer';
+}
+
+const LIVE = new Set(['active', 'past_due']);
+
+function eventRecord(
+  event: WebhookEventView,
+  outcome: BillingEventOutcome,
+  nowMs: number,
+  extra: { companyId?: CompanyId; subscriptionId?: string | null } = {},
+) {
+  return {
+    type: event.type,
+    outcome,
+    ...(extra.companyId === undefined ? {} : { companyId: extra.companyId }),
+    ...(extra.subscriptionId ? { subscriptionId: extra.subscriptionId } : {}),
+    receivedAt: Timestamp.fromMillis(nowMs),
+    expiresAt: Timestamp.fromMillis(nowMs + BILLING_EVENT_RETENTION_DAYS * DAY_MS),
+  };
+}
+
+/** Records an event handled outside a transaction; a second delivery finds it and stops. */
+async function recordOutside(
+  event: WebhookEventView,
+  outcome: BillingEventOutcome,
+  nowMs: number,
+): Promise<void> {
+  await db().runTransaction(async (tx: Transaction) => {
+    const ref = billingEventRef(event.id);
+    if (!(await tx.get(ref)).exists) tx.create(ref, eventRecord(event, outcome, nowMs));
+  });
+}
+
+const tsOrDelete = (msValue: number | null) =>
+  msValue === null ? FieldValue.delete() : Timestamp.fromMillis(msValue);
+
+/** The subscription document's new fields, from the mapping (null removes a field). */
+function subscriptionWrite(
+  fields: StripeBillingFields,
+  stored: SubscriptionDoc,
+  event: WebhookEventView,
+  nowMs: number,
+  syncedAtMs: number,
+): Record<string, unknown> {
+  const suspended = stored.status === 'suspended';
+  return {
+    // An operator's suspension wins: Stripe's state waits in suspendedFromStatus (D-069).
+    ...(suspended ? { suspendedFromStatus: fields.status } : { status: fields.status }),
+    planId: fields.planId,
+    planInterval: fields.planInterval,
+    currency: fields.currency,
+    currentPeriodStart: tsOrDelete(fields.currentPeriodStartMs),
+    currentPeriodEnd: Timestamp.fromMillis(fields.currentPeriodEndMs),
+    cancelAtPeriodEnd: fields.cancelAtPeriodEnd,
+    canceledAt: tsOrDelete(fields.canceledAtMs),
+    graceEndsAt: tsOrDelete(fields.graceEndsAtMs),
+    lastPaymentFailureAt: tsOrDelete(fields.lastPaymentFailureAtMs),
+    provider: 'stripe',
+    providerCustomerId: fields.providerCustomerId,
+    providerSubscriptionId: fields.providerSubscriptionId,
+    providerPriceId: fields.providerPriceId,
+    providerStatus: fields.providerStatus,
+    providerSyncedAt: Timestamp.fromMillis(syncedAtMs),
+    lastProviderEventId: event.id,
+    lastProviderEventAt: Timestamp.fromMillis(nowMs),
+    checkoutPending: FieldValue.delete(),
+    updatedAt: Timestamp.fromMillis(nowMs),
+    version: stored.version + 1,
+  };
+}
+
+/** The stored subscription as it will read after the write, for the access hint. */
+function afterWrite(stored: SubscriptionDoc, fields: StripeBillingFields) {
+  const status = stored.status === 'suspended' ? 'suspended' : fields.status;
+  return {
+    status,
+    trialEndsAtMs: stored.trialEndsAt.toMillis(),
+    currentPeriodEndMs: fields.currentPeriodEndMs,
+    ...(fields.graceEndsAtMs === null ? {} : { graceEndsAtMs: fields.graceEndsAtMs }),
+  };
+}
+
+/**
+ * One verified Stripe event (D-178 §8.4). The event is only a signal: the subscription is fetched
+ * fresh from Stripe, so events arriving out of order or twice can't leave old state behind. Then
+ * one transaction writes the subscription, the company's access hint, the audit entry and the
+ * event's record together. Throws on anything Stripe should retry (the handler answers 500).
+ */
+export async function processStripeEvent(
+  event: WebhookEventView,
+  deps: StripeEventDeps,
+): Promise<StripeEventResult> {
+  const nowMs = deps.clock.now().getTime();
+  if ((await billingEventRef(event.id).get()).exists) return { outcome: 'duplicate' };
+  if (
+    !(HANDLED_EVENT_TYPES as readonly string[]).includes(event.type) ||
+    event.subscriptionId === null
+  ) {
+    await recordOutside(event, 'ignored', nowMs);
+    return { outcome: 'ignored' };
+  }
+
+  // Outside the transaction (no side effects inside it): Stripe's current state, and when we saw it.
+  const syncedAtMs = deps.clock.now().getTime();
+  const view = await deps.gateway.retrieveSubscription(event.subscriptionId);
+
+  const mapping = stripeCustomerDocSchema.safeParse(
+    (await stripeCustomerRef(view.customerId).get()).data(),
+  );
+  if (!mapping.success || !isCompanyId(mapping.data.companyId)) {
+    await recordOutside(event, 'unknown_customer', nowMs);
+    return { outcome: 'unknown_customer', alert: 'unknown_customer' };
+  }
+  const companyId = mapping.data.companyId;
+
+  return db().runTransaction(async (tx: Transaction): Promise<StripeEventResult> => {
+    const [eventSnap, companySnap, tombstoneSnap, subSnap, configSnap] = await tx.getAll(
+      billingEventRef(event.id),
+      companyRefFor(companyId),
+      deletedCompanyRef(companyId),
+      subscriptionRefFor(companyId),
+      platformConfigRef(),
+    );
+    if (eventSnap?.exists === true) return { outcome: 'duplicate', companyId };
+    const record = (outcome: BillingEventOutcome) =>
+      tx.create(
+        billingEventRef(event.id),
+        eventRecord(event, outcome, nowMs, { companyId, subscriptionId: view.id }),
+      );
+
+    // Gone: no company document, a tombstone (D-177), or a deletion in progress. Nothing of
+    // billing is ever written for it again. A company document that fails its schema is not
+    // "gone": that's an error, and Stripe retries.
+    if (tombstoneSnap?.exists === true || companySnap?.exists !== true) {
+      record('company_gone');
+      return { outcome: 'company_gone', companyId };
+    }
+    const company = companyDocSchema.safeParse(companySnap.data());
+    if (!company.success) throw new AppError('INTERNAL', 'company_malformed');
+    if (company.data.status === 'deletion_pending') {
+      record('company_gone');
+      return { outcome: 'company_gone', companyId };
+    }
+    const parsed = subscriptionDocSchema.safeParse(subSnap?.data());
+    if (!parsed.success) throw new AppError('INTERNAL', 'subscription_malformed');
+    const stored = parsed.data;
+
+    // A second live subscription for one company (two Checkouts at once): keep the first.
+    const storedLive =
+      LIVE.has(stored.status) ||
+      (stored.status === 'suspended' &&
+        stored.suspendedFromStatus !== undefined &&
+        LIVE.has(stored.suspendedFromStatus));
+    if (
+      stored.providerSubscriptionId !== undefined &&
+      stored.providerSubscriptionId !== view.id &&
+      storedLive &&
+      LIVE.has(view.status === 'trialing' ? 'active' : view.status)
+    ) {
+      record('duplicate_subscription');
+      return { outcome: 'duplicate_subscription', companyId, alert: 'duplicate_subscription' };
+    }
+    // The ordering guard: a later fetch has already been written.
+    if (stored.providerSyncedAt !== undefined && stored.providerSyncedAt.toMillis() > syncedAtMs) {
+      record('stale');
+      return { outcome: 'stale', companyId };
+    }
+
+    const config = parsePlatformConfig(configSnap);
+    const result = mapStripeSubscription(
+      {
+        status: stored.status,
+        graceEndsAtMs: stored.graceEndsAt?.toMillis() ?? null,
+        lastPaymentFailureAtMs: stored.lastPaymentFailureAt?.toMillis() ?? null,
+      },
+      view,
+      nowMs,
+      config.graceDays ?? DEFAULT_GRACE_DAYS,
+    );
+    if (result.kind === 'ignore') {
+      record('ignored');
+      return { outcome: 'ignored', companyId };
+    }
+    if (result.kind === 'error') throw new AppError('INTERNAL', `stripe_${result.reason}`);
+    const { fields } = result;
+
+    tx.update(
+      subscriptionRefFor(companyId),
+      subscriptionWrite(fields, stored, event, nowMs, syncedAtMs),
+    );
+    const access = resolveCompanyAccess(
+      company.data.status,
+      afterWrite(stored, fields),
+      nowMs,
+      config.webhookToleranceHours,
+    );
+    if (company.data.accessMode !== access.mode) {
+      tx.update(companyRefFor(companyId), {
+        accessMode: access.mode,
+        accessModeUpdatedAt: Timestamp.fromMillis(nowMs),
+      });
+    }
+    const before = stored.status === 'suspended' ? stored.suspendedFromStatus : stored.status;
+    if (
+      before !== fields.status ||
+      stored.planId !== fields.planId ||
+      stored.planInterval !== fields.planInterval ||
+      stored.cancelAtPeriodEnd !== fields.cancelAtPeriodEnd
+    ) {
+      writeJobAudit(tx, companyId, 'system', {
+        action: 'billing.subscription_changed',
+        summary: 'The subscription changed',
+        targetType: 'company',
+        targetId: companyId,
+        metadata: {
+          from: before ?? 'none',
+          to: fields.status,
+          planId: fields.planId,
+          interval: fields.planInterval,
+          currency: fields.currency,
+          cancelAtPeriodEnd: fields.cancelAtPeriodEnd,
+        },
+        requestId: randomUUID(),
+      });
+    }
+    record('applied');
+    return {
+      outcome: 'applied',
+      companyId,
+      ...(result.unexpected ? { alert: 'unexpected_status' as const } : {}),
+    };
+  });
+}

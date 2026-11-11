@@ -154,6 +154,8 @@ export default tseslint.config(
       'functions/src/core/audit.ts',
       'functions/src/features/trials/**',
       'functions/src/features/integrity/**',
+      // D-178: the Stripe webhook reaches a company through stripeCustomers, never a request.
+      'functions/src/features/billing/repo/billing-refs.ts',
       'functions/src/operator/**',
       'functions/src/**/*.test.ts',
     ],

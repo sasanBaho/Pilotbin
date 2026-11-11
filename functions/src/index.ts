@@ -53,3 +53,4 @@ export { deleteImportTemplate } from './features/imports/handlers/delete-import-
 export { joinWaitlist } from './features/site-forms/handlers/join-waitlist';
 export { sendContactMessage } from './features/site-forms/handlers/send-contact-message';
 export { exportData } from './features/exports/handlers/export-data';
+export { stripeWebhook } from './features/billing/handlers/stripe-webhook';

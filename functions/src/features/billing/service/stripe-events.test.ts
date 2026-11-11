@@ -1,0 +1,332 @@
+import { readFileSync } from 'node:fs';
+
+import {
+  DEFAULT_COMPANY_SETTINGS,
+  fixedClock,
+  type StripeSubscriptionView,
+} from '@pilotbin/shared';
+import { Timestamp } from 'firebase-admin/firestore';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { FakeStore } from '../../../core/fake-firestore.testkit';
+
+/**
+ * The webhook's event handling (D-178 §8.4) against the in-memory Firestore and a fake Stripe.
+ * The emulator suite repeats the main sequence over real transactions (CI).
+ */
+const store = vi.hoisted((): FakeStore => ({
+  docs: new Map(),
+  committed: [],
+  attempts: 0,
+  reads: [],
+  autoId: 0,
+}));
+vi.mock('../../../core/admin', async () => {
+  const kit = await import('../../../core/fake-firestore.testkit');
+  return kit.fakeAdmin(store);
+});
+
+import type { BillingGateway, WebhookEventView } from '../stripe-gateway';
+import { processStripeEvent } from './stripe-events';
+
+/** The seeded config (scripts/seed/config.json): graceDays 7. */
+const CONFIG = (
+  JSON.parse(
+    readFileSync(new URL('../../../../../scripts/seed/config.json', import.meta.url), 'utf8'),
+  ) as Record<string, object>
+)['platformConfig/global'];
+const NOW = new Date('2026-11-10T12:00:00Z');
+const DAY = 86_400_000;
+const CID = 'a'.repeat(32);
+const ts = (ms: number) => Timestamp.fromMillis(ms);
+const SUB = `companies/${CID}/billing/subscription`;
+
+function seed(sub: Record<string, unknown> = {}, company: Record<string, unknown> = {}) {
+  store.docs.clear();
+  store.committed.length = 0;
+  store.docs.set('platformConfig/global', { ...CONFIG, updatedAt: ts(0), updatedBy: 'seed' });
+  store.docs.set(`companies/${CID}`, {
+    name: 'Harbor Print Co.',
+    timezone: 'America/Toronto',
+    status: 'active',
+    planId: 'trial',
+    accessMode: 'full',
+    accessModeUpdatedAt: ts(NOW.getTime() - 10 * DAY),
+    settings: { ...DEFAULT_COMPANY_SETTINGS, units: [{ label: 'each', precision: 0 }] },
+    createdAt: ts(NOW.getTime() - 10 * DAY),
+    createdBy: 'aliceUid01',
+    updatedAt: ts(NOW.getTime() - 10 * DAY),
+    version: 1,
+    ...company,
+  });
+  store.docs.set(SUB, {
+    status: 'trialing',
+    trialStartedAt: ts(NOW.getTime() - 10 * DAY),
+    trialEndsAt: ts(NOW.getTime() + 20 * DAY),
+    planId: 'trial',
+    cancelAtPeriodEnd: false,
+    provider: 'none',
+    providerCustomerId: 'cus_1',
+    checkoutPending: {
+      sessionId: 'cs_1',
+      by: 'aliceUid01',
+      expiresAt: ts(NOW.getTime() + 60_000),
+    },
+    updatedAt: ts(NOW.getTime() - 10 * DAY),
+    version: 3,
+    ...sub,
+  });
+  store.docs.set('stripeCustomers/cus_1', { companyId: CID, createdAt: ts(0) });
+}
+
+const stripeSub = (over: Partial<StripeSubscriptionView> = {}): StripeSubscriptionView => ({
+  id: 'sub_1',
+  customerId: 'cus_1',
+  status: 'active',
+  currency: 'cad',
+  cancelAtPeriodEnd: false,
+  cancelAtMs: null,
+  canceledAtMs: null,
+  endedAtMs: null,
+  trialEndMs: null,
+  items: [
+    {
+      priceId: 'price_u',
+      lookupKey: 'ultra_monthly',
+      currentPeriodStartMs: NOW.getTime(),
+      currentPeriodEndMs: NOW.getTime() + 30 * DAY,
+    },
+  ],
+  ...over,
+});
+
+let current: StripeSubscriptionView;
+const retrieve = vi.fn((id: string) => Promise.resolve({ ...current, id }));
+const gateway = { retrieveSubscription: retrieve } as unknown as BillingGateway;
+const deps = () => ({ gateway, clock: fixedClock(NOW) });
+const event = (over: Partial<WebhookEventView> = {}): WebhookEventView => ({
+  id: 'evt_1',
+  type: 'customer.subscription.updated',
+  subscriptionId: 'sub_1',
+  ...over,
+});
+const sub = () => store.docs.get(SUB) as Record<string, unknown>;
+const audits = () => [...store.docs.keys()].filter((p) => p.includes('/auditLog/'));
+
+beforeEach(() => {
+  seed();
+  current = stripeSub();
+  retrieve.mockClear();
+});
+
+describe('processStripeEvent (D-178 §8.4)', () => {
+  it('subscribing during the trial: active, paid through the carried trial, Stripe IDs, audited', async () => {
+    current = stripeSub({ status: 'trialing', trialEndMs: NOW.getTime() + 20 * DAY });
+    expect(await processStripeEvent(event({ type: 'checkout.session.completed' }), deps())).toEqual(
+      {
+        outcome: 'applied',
+        companyId: CID,
+      },
+    );
+    expect(sub()).toMatchObject({
+      status: 'active',
+      planId: 'ultra',
+      planInterval: 'month',
+      currency: 'cad',
+      provider: 'stripe',
+      providerCustomerId: 'cus_1',
+      providerSubscriptionId: 'sub_1',
+      providerPriceId: 'price_u',
+      providerStatus: 'trialing',
+      cancelAtPeriodEnd: false,
+      lastProviderEventId: 'evt_1',
+      version: 4,
+    });
+    expect((sub()['currentPeriodEnd'] as Timestamp).toMillis()).toBe(NOW.getTime() + 20 * DAY);
+    expect(sub()['checkoutPending']).toBeUndefined();
+    // Still trialing dates kept as history.
+    expect((sub()['trialEndsAt'] as Timestamp).toMillis()).toBe(NOW.getTime() + 20 * DAY);
+    const [audit] = audits();
+    expect(store.docs.get(audit ?? '')).toMatchObject({
+      action: 'billing.subscription_changed',
+      actorType: 'system',
+      actorName: 'Pilotbin',
+      metadata: { from: 'trialing', to: 'active', planId: 'ultra', currency: 'cad' },
+    });
+    expect(store.docs.get('billingEvents/evt_1')).toMatchObject({
+      type: 'checkout.session.completed',
+      outcome: 'applied',
+      companyId: CID,
+      subscriptionId: 'sub_1',
+    });
+  });
+
+  it('a trial-ended company that subscribes gets full access back (the hint too)', async () => {
+    seed(
+      { status: 'trial_expired', trialEndsAt: ts(NOW.getTime() - DAY) },
+      { accessMode: 'read_only' },
+    );
+    await processStripeEvent(event(), deps());
+    expect(sub()['status']).toBe('active');
+    expect(store.docs.get(`companies/${CID}`)).toMatchObject({ accessMode: 'full' });
+  });
+
+  it('a failed payment: past_due with 7 days of grace, kept (not pushed) by the next retry', async () => {
+    seed({ status: 'active', provider: 'stripe', providerSubscriptionId: 'sub_1' });
+    current = stripeSub({ status: 'past_due' });
+    await processStripeEvent(event({ id: 'evt_f1', type: 'invoice.payment_failed' }), deps());
+    expect((sub()['graceEndsAt'] as Timestamp).toMillis()).toBe(NOW.getTime() + 7 * DAY);
+    const later = { gateway, clock: fixedClock(new Date(NOW.getTime() + 3 * DAY)) };
+    await processStripeEvent(event({ id: 'evt_f2', type: 'invoice.payment_failed' }), later);
+    expect((sub()['graceEndsAt'] as Timestamp).toMillis()).toBe(NOW.getTime() + 7 * DAY);
+    // Paid at last: grace and failure gone.
+    current = stripeSub();
+    await processStripeEvent(event({ id: 'evt_p', type: 'invoice.paid' }), later);
+    expect(sub()['status']).toBe('active');
+    expect(sub()['graceEndsAt']).toBeUndefined();
+    expect(sub()['lastPaymentFailureAt']).toBeUndefined();
+  });
+
+  it('canceled: read-only now, data kept, the hint follows', async () => {
+    seed({ status: 'active', provider: 'stripe', providerSubscriptionId: 'sub_1' });
+    current = stripeSub({
+      status: 'canceled',
+      canceledAtMs: NOW.getTime() - 1000,
+      endedAtMs: NOW.getTime() - 1000,
+    });
+    await processStripeEvent(event({ type: 'customer.subscription.deleted' }), deps());
+    expect(sub()['status']).toBe('canceled');
+    expect(store.docs.get(`companies/${CID}`)).toMatchObject({ accessMode: 'read_only' });
+  });
+
+  it('an operator’s suspension wins: Stripe’s state waits in suspendedFromStatus', async () => {
+    seed(
+      { status: 'suspended', suspendedFromStatus: 'trialing', suspendedAt: ts(0) },
+      { accessMode: 'blocked' },
+    );
+    await processStripeEvent(event(), deps());
+    expect(sub()).toMatchObject({
+      status: 'suspended',
+      suspendedFromStatus: 'active',
+      planId: 'ultra',
+    });
+    expect(store.docs.get(`companies/${CID}`)).toMatchObject({ accessMode: 'blocked' });
+  });
+
+  it('a deleted company (tombstone) or one being deleted: nothing written but the record', async () => {
+    store.docs.set(`deletedCompanies/${CID}`, { status: 'done' });
+    const before = JSON.stringify(sub());
+    expect((await processStripeEvent(event(), deps())).outcome).toBe('company_gone');
+    expect(JSON.stringify(sub())).toBe(before);
+    seed({}, { status: 'deletion_pending' });
+    expect((await processStripeEvent(event({ id: 'evt_2' }), deps())).outcome).toBe('company_gone');
+  });
+
+  it('a malformed company document is an error (Stripe retries), not "gone"', async () => {
+    seed({}, { name: '' });
+    await expect(processStripeEvent(event(), deps())).rejects.toThrow();
+    expect(store.docs.has('billingEvents/evt_1')).toBe(false);
+  });
+
+  it('a later fetch already written: this one is stale and changes nothing', async () => {
+    seed({ providerSyncedAt: ts(NOW.getTime() + 1000) });
+    const before = JSON.stringify(sub());
+    expect((await processStripeEvent(event(), deps())).outcome).toBe('stale');
+    expect(JSON.stringify(sub())).toBe(before);
+    expect(store.docs.get('billingEvents/evt_1')).toMatchObject({ outcome: 'stale' });
+  });
+
+  it('a second live subscription for the same company: the first is kept, flagged', async () => {
+    seed({ status: 'active', provider: 'stripe', providerSubscriptionId: 'sub_first' });
+    current = stripeSub({ id: 'sub_second' });
+    const result = await processStripeEvent(event({ subscriptionId: 'sub_second' }), deps());
+    expect(result).toEqual({
+      outcome: 'duplicate_subscription',
+      companyId: CID,
+      alert: 'duplicate_subscription',
+    });
+    expect(sub()['providerSubscriptionId']).toBe('sub_first');
+  });
+
+  it('resubscribing after a cancellation replaces the old subscription', async () => {
+    seed({ status: 'canceled', provider: 'stripe', providerSubscriptionId: 'sub_old' });
+    current = stripeSub({ id: 'sub_new' });
+    await processStripeEvent(event({ subscriptionId: 'sub_new' }), deps());
+    expect(sub()).toMatchObject({ status: 'active', providerSubscriptionId: 'sub_new' });
+  });
+
+  it('the same event twice: handled once', async () => {
+    await processStripeEvent(event(), deps());
+    const writes = store.committed.length;
+    expect(await processStripeEvent(event(), deps())).toEqual({ outcome: 'duplicate' });
+    expect(store.committed.length).toBe(writes);
+    expect(retrieve).toHaveBeenCalledTimes(1);
+  });
+
+  it('a delivery recorded meanwhile (by a parallel delivery) is not applied twice', async () => {
+    retrieve.mockImplementationOnce((id: string) => {
+      store.docs.set('billingEvents/evt_1', { outcome: 'applied' });
+      return Promise.resolve({ ...current, id });
+    });
+    expect(await processStripeEvent(event(), deps())).toEqual({
+      outcome: 'duplicate',
+      companyId: CID,
+    });
+    expect(sub()['status']).toBe('trialing');
+  });
+
+  it('events we don’t handle, or without a subscription: answered and recorded as ignored', async () => {
+    expect((await processStripeEvent(event({ type: 'charge.refunded' }), deps())).outcome).toBe(
+      'ignored',
+    );
+    expect(
+      (await processStripeEvent(event({ id: 'evt_x', subscriptionId: null }), deps())).outcome,
+    ).toBe('ignored');
+    expect(retrieve).not.toHaveBeenCalled();
+    expect(sub()['status']).toBe('trialing');
+  });
+
+  it('a customer we never made: recorded, flagged, nothing written to any company', async () => {
+    current = stripeSub({ customerId: 'cus_unknown' });
+    expect(await processStripeEvent(event(), deps())).toEqual({
+      outcome: 'unknown_customer',
+      alert: 'unknown_customer',
+    });
+    expect(sub()['status']).toBe('trialing');
+  });
+
+  it('the first payment not through yet (incomplete): nothing changes', async () => {
+    current = stripeSub({ status: 'incomplete' });
+    expect((await processStripeEvent(event(), deps())).outcome).toBe('ignored');
+    expect(sub()['provider']).toBe('none');
+  });
+
+  it('a price that isn’t ours: an error (Stripe retries), nothing recorded', async () => {
+    current = stripeSub({
+      items: [{ priceId: 'p', lookupKey: 'other', currentPeriodStartMs: 0, currentPeriodEndMs: 1 }],
+    });
+    await expect(processStripeEvent(event(), deps())).rejects.toThrow();
+    expect(store.docs.has('billingEvents/evt_1')).toBe(false);
+  });
+
+  it('unpaid (our settings never produce it): read-only, flagged for the operator', async () => {
+    current = stripeSub({ status: 'unpaid' });
+    const result = await processStripeEvent(event(), deps());
+    expect(result).toMatchObject({ outcome: 'applied', alert: 'unexpected_status' });
+    expect(sub()['status']).toBe('canceled');
+  });
+
+  it('cancel at period end: still active, the flag set, audited', async () => {
+    seed({
+      status: 'active',
+      provider: 'stripe',
+      providerSubscriptionId: 'sub_1',
+      planId: 'ultra',
+      planInterval: 'month',
+    });
+    current = stripeSub({ cancelAtPeriodEnd: true });
+    await processStripeEvent(event(), deps());
+    expect(sub()).toMatchObject({ status: 'active', cancelAtPeriodEnd: true });
+    expect(audits()).toHaveLength(1);
+  });
+});

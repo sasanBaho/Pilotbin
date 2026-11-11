@@ -6,15 +6,17 @@ import { PROBE_MANIFEST } from '../testing/probe-manifest';
 import { FUNCTIONS_REGION } from './config';
 import { OPERATION_MANIFEST } from './operation-manifest';
 import { SCHEDULED_JOBS } from './scheduled-jobs';
+import { HTTP_FUNCTIONS } from './http-functions';
 import { TASK_FUNCTIONS } from './task-functions';
 
 describe('operation manifest (D-032)', () => {
-  it('src/index.ts exports exactly the manifest callables, the scheduled jobs and the task functions (D-069, D-153)', () => {
+  it('src/index.ts exports exactly the manifest callables, the scheduled jobs, the task functions and the HTTP functions (D-069, D-153, D-178)', () => {
     expect(Object.keys(callables).sort()).toEqual(
       [
         ...Object.keys(OPERATION_MANIFEST),
         ...Object.keys(SCHEDULED_JOBS),
         ...Object.keys(TASK_FUNCTIONS),
+        ...Object.keys(HTTP_FUNCTIONS),
       ].sort(),
     );
   });
