@@ -20,6 +20,8 @@ const COMPANY_PAGES = {
   imports: '/c/items/import/',
   /** One import, at whatever step it is (`?job=…`, D-159). */
   importJob: '/c/items/import/job/',
+  /** Items → Print labels (D-179), managers: QR labels as a PDF; `?item=…` preselects one. */
+  labels: '/c/items/labels/',
   dashboard: '/c/dashboard/',
   members: '/c/members/',
   catalog: '/c/catalog/',

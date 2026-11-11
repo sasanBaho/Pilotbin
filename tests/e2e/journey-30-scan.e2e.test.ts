@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
@@ -104,7 +104,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 30 (QR label link) on %s', (na
   let blocked: string[][] = [];
 
   async function newPage(): Promise<Page> {
-    const context = await browser.newContext({ viewport });
+    const context = await browser.newContext({ viewport, acceptDownloads: true });
     blocked.push(await guardNetwork(context));
     contexts.push(context);
     const page = await context.newPage();
@@ -164,6 +164,36 @@ describe.each(Object.entries(VIEWPORTS))('journey 30 (QR label link) on %s', (na
     await update.waitFor();
     expect(await update.isVisible()).toBe(true);
     expect(await page.getByRole('dialog').count()).toBe(0);
+    expect(blocked.flat()).toEqual([]);
+  });
+
+  it('a manager prints a sheet of labels: a one-page PDF with each item’s link', async () => {
+    const harbor = await company(`labels-${name}`, 'Harbor Print Co.');
+    const ids = [
+      await harbor.item('Black ink'),
+      await harbor.item('Paper'),
+      await harbor.item('Toner'),
+    ];
+    const page = await newPage();
+    await page.goto(`${site.url}/login/`);
+    await fillSignIn(page, harbor.manager.email);
+    await page.waitForURL((url) => url.pathname === '/c/dashboard/');
+    await page.goto(`${site.url}/c/items/?company=${harbor.companyId}`);
+    await page.getByRole('link', { name: 'Print labels' }).click();
+    await page.getByRole('heading', { level: 1, name: 'Print labels' }).waitFor();
+    await page.getByRole('radio', { name: 'All active items (3)' }).waitFor();
+    expect(await axeViolations(page)).toEqual([]);
+    const [saved] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Make PDF' }).click(),
+    ]);
+    expect(saved.suggestedFilename()).toMatch(/^Pilotbin-labels-\d{4}-\d{2}-\d{2}\.pdf$/);
+    const file = readFileSync(await saved.path()).toString('latin1');
+    expect(file.startsWith('%PDF-1.4')).toBe(true);
+    expect(file).toContain('/Count 1');
+    expect(file).toContain('/FlateDecode');
+    expect(ids).toHaveLength(3);
+    await page.getByText(/^Saved Pilotbin-labels-/).waitFor();
     expect(blocked.flat()).toEqual([]);
   });
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { ITEM_PAGE_SIZE, MAX_ITEM_PAGES, type CompanyId } from '@pilotbin/shared';
-import { FileUp, Truck } from 'lucide-react';
+import { FileUp, QrCode, Truck } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -37,6 +37,7 @@ import { ORDER_MESSAGES } from '../../restock/restock-messages';
 import { IMPORT_TEXT } from '../../imports/import-text';
 import { ExportButton } from '../../exports/components/export-button';
 import { EXPORT_TEXT } from '../../exports/export-text';
+import { LABELS_MESSAGES } from '../../labels/labels-messages';
 import { ItemSearch } from './item-search';
 
 export const ITEMS_MESSAGES = {
@@ -158,6 +159,16 @@ export function ItemsView() {
                 setFocusNotice(true);
               }}
             />
+          ) : null}
+          {/* Items → Print labels (D-179), managers only; printing is a read. */}
+          {isManager ? (
+            <Link
+              href={companyHref(companyId, 'labels')}
+              className="inline-flex min-h-12 items-center gap-2 rounded-full border border-control-border bg-surface px-4 font-bold text-fg hover:bg-surface-sunken"
+            >
+              <Icon icon={QrCode} className="size-[18px] flex-none" strokeWidth={2.2} />
+              {LABELS_MESSAGES.title}
+            </Link>
           ) : null}
           <AddItemButton companyId={companyId} canAdd={canAdd} allowed={allowedToAdd} />
         </div>

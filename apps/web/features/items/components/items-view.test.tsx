@@ -251,6 +251,15 @@ describe('the list', () => {
     expect(screen.queryByRole('link', { name: 'Import' })).toBeNull();
   });
 
+  it('Print labels is in the header for managers only, read-only included (D-179)', () => {
+    const manager = renderView('manager', entitlement('read_only'));
+    const link = screen.getByRole('link', { name: 'Print labels' });
+    expect(link.getAttribute('href')).toMatch(new RegExp(`^/c/items/labels/?\\?company=${C}$`));
+    manager.unmount();
+    renderView('employee');
+    expect(screen.queryByRole('link', { name: 'Print labels' })).toBeNull();
+  });
+
   it('Export is in the header for managers only, read-only included (D-173)', () => {
     const manager = renderView('manager', entitlement('read_only'));
     expect(screen.getByRole('button', { name: 'Export' }).getAttribute('aria-haspopup')).toBe(

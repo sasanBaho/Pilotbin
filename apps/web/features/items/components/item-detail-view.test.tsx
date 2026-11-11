@@ -395,6 +395,10 @@ describe('what an item is', () => {
     // Archive item is in "⋯", marked as the dangerous choice.
     fireEvent.click(screen.getByRole('button', { name: 'More actions for Black ink 700 ml' }));
     expect(screen.getByRole('menuitem', { name: 'Archive item' })).toBeTruthy();
+    // QR labels (D-179): the labels page with this item chosen.
+    expect(screen.getByRole('menuitem', { name: 'Print label' }).getAttribute('href')).toMatch(
+      new RegExp(`^/c/items/labels/?\\?item=${ID}&company=${C}$`),
+    );
   });
 
   describe('Stock count request (D-093, D-109)', () => {

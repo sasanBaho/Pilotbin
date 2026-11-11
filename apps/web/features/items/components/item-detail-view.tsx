@@ -68,6 +68,9 @@ function listHref(companyId: CompanyId): string {
  * used, added or counted (D-084), and adds, replaces or removes its photo (D-094). Managers also archive and restore it, open it for editing
  * (D-080), and see when no minimum is set.
  */
+/** The item menu's entry to the labels page (D-179). */
+export const PRINT_LABEL = 'Print label';
+
 export function ItemDetailView() {
   const readOnly = useReadOnlyText();
   const { companyId, role } = useActiveCompany();
@@ -198,6 +201,11 @@ export function ItemDetailView() {
                   label={`More actions for ${ready.name}`}
                   buttonClassName="grid size-11 place-items-center rounded-full border border-border-strong bg-surface text-fg hover:bg-surface-sunken"
                   actions={[
+                    // QR labels (D-179): the labels page with this item chosen.
+                    {
+                      label: PRINT_LABEL,
+                      href: companyHref(companyId, 'labels', { item: id ?? '' }),
+                    },
                     // On order (D-125): archiving is refused, so it is off, with why.
                     onOrder
                       ? { label: ARCHIVE_ITEM_MESSAGES.label, disabledReason: ON_ORDER }
