@@ -727,6 +727,10 @@ The first release of D-171 is this same order. Every existing account, including
 
 Web app first (§3), then functions (§8.9). Profiles keep `termsVersion` and `termsAcceptedAt`; the older code ignores them. The site's pages can stay.
 
+### 10.4 The legal release (D-174, `TERMS_VERSION` 2026-11-10)
+
+Same order as §10.2, with nothing else in it. **Hold it until the lawyer has reviewed the text and the PO box is set** (`OPERATOR_MAILING_ADDRESS`, then rebuild: the site's pages and the functions' alert emails carry it). **Proof** for the site: both pages show `Last updated 2026-11-10`, the operator block names Sasan Baho, and no page says "arrives before launch".
+
 ## 11. The Excel export (D-173)
 
 `exportData` builds the file on request and returns it; nothing is stored. **One new callable (54 → 55), one rate-limit key; no rules, index, Storage, lifecycle, IAM or Cloud Tasks change.** Staging first (CLOUD_DEV_RUNBOOK §64, cloud check included), then production. The site's and the legal pages' wording ("arrives before launch") changes in a separate release after this one (D-174).

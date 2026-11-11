@@ -591,7 +591,7 @@ Removed members lose access immediately because rules re-check `members/{uid}.st
 | Company deletion | After manager request (re-auth + typed confirmation) + short grace (default 7 days, cancellable) → recursive delete of company subtree + Storage prefix + membership mirrors; tombstone kept | `processCompanyDeletion` job |
 | User account deletion | Remove `users/{uid}`, devices, membership mirrors, `members` → `removed`; history keeps `…ByName` snapshot + opaque uid | `deleteMyAccount` callable (blocked if sole manager) |
 | Import source files (`importFiles/`) | Deleted after 30 days (job metadata kept); deleted at once when the job is cancelled or the file refused (D-143) | Bucket lifecycle rule by prefix, set with the `staging/` rule (CLOUD_DEV_RUNBOOK §55) |
-| Import `rows` staging | Deleted after 30 days | job |
+| Import `rows` staging | **Kept with the job for as long as the company exists:** the 30-day cleanup was deferred (phase-7-import.md, "until then, rows stay"); deleted with the company (D-174 corrected this line) | — (cleanup not built) |
 | Export files | 7 days (configurable) | Storage lifecycle + job |
 | Rate-limit counters (`rateLimits`) | 1 day after the window ends | Firestore TTL policy on `expiresAt` (D-066) |
 | Notifications | 90 days | TTL policy/job |

@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 
 import {
   joinWaitlistInputSchema,
+  OPERATOR,
+  OPERATOR_MAILING_ADDRESS,
   sendContactMessageInputSchema,
   SITE_CONSENT_TEXTS,
   type SiteConsentVersion,
@@ -11,7 +13,14 @@ import {
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { inlineProblems } from '../../../scripts/lib/site-build.mjs';
-import { fillPage, PAGE_VALUES, SENDER, ULTRA_MEMBERS } from '../site.config.mjs';
+import {
+  fillPage,
+  OPERATOR_INFO,
+  PAGE_VALUES,
+  SENDER,
+  TERMS_VERSION as SITE_TERMS_VERSION,
+  ULTRA_MEMBERS,
+} from '../site.config.mjs';
 
 vi.stubGlobal('__SITE_CONFIG__', {
   mode: 'emulator',
@@ -148,13 +157,14 @@ describe('the page', () => {
     );
   });
 
-  it('claims nothing that isn’t built: SMS, export and notifications always say so (§6)', () => {
+  // Excel export is built (D-173), so only SMS and notifications must still say so (D-174).
+  it('claims nothing that isn’t built: SMS and notifications always say so (§6)', () => {
     const blocks = [...document.querySelectorAll('p, li, td, h1, h2, h3, h4, summary, small, b')]
       .filter((el) => el.querySelector('p, li, td') === null)
       .map(text);
     const unqualified = blocks.filter(
       (t) =>
-        /\bSMS\b|export|notification/i.test(t) &&
+        /\bSMS\b|notification/i.test(t) &&
         !t.endsWith('?') &&
         !/on the roadmap|planned|before launch/i.test(t),
     );
@@ -561,7 +571,7 @@ describe('owner’s changes (2026-11-08)', () => {
     ]) {
       expect(privacy, words).toContain(words);
     }
-    for (const gone of ['never store or log', 'about a day', 'payment', 'Account:', 'Toronto']) {
+    for (const gone of ['never store or log', 'about a day', 'Account:', 'Toronto']) {
       expect(privacy, gone).not.toContain(gone);
     }
   });
@@ -621,9 +631,9 @@ describe('owner’s changes (2026-11-08)', () => {
       'there is no service-level agreement or guaranteed uptime',
       '30-day free trial, with no credit card, one per person',
       'the company becomes read-only',
-      "Billing hasn't started: we don't take payment, and nothing is charged during the beta.",
+      'Paid plans and billing',
       'belongs to that company',
-      'Export to Excel is planned before launch.',
+      'A manager can export it to Excel at any time',
       'Acceptable use',
       'asks you to agree before you continue',
       'Limitation of liability',
@@ -631,7 +641,13 @@ describe('owner’s changes (2026-11-08)', () => {
     ]) {
       expect(terms, words).toContain(words);
     }
-    for (const gone of ['renew automatically', 'can delete the company and its data']) {
+    for (const gone of [
+      "Billing hasn't started",
+      'nothing is charged during the beta',
+      'planned before launch',
+      'which during the beta is nothing',
+      'can delete the company and its data',
+    ]) {
       expect(terms, gone).not.toContain(gone);
     }
   });
@@ -652,17 +668,26 @@ describe('owner’s changes (2026-11-08)', () => {
     );
   });
 
-  it('the sender shows on privacy and contact; the mailing address only once it is set', () => {
+  it('the sender shows on privacy and contact, with the mailing address; none if it were empty', () => {
     expect(SENDER).toEqual({
       name: 'Pilotbin',
       email: 'hello@pilotbin.com',
       region: 'Ontario, Canada',
-      mailingAddress: '',
+      mailingAddress: OPERATOR_MAILING_ADDRESS,
     });
-    expect(senderLines(PAGE_VALUES)).toEqual(['Pilotbin', 'hello@pilotbin.com', 'Ontario, Canada']);
+    expect(senderLines(PAGE_VALUES)).toEqual([
+      'Pilotbin',
+      'hello@pilotbin.com',
+      'Ontario, Canada',
+      OPERATOR_MAILING_ADDRESS,
+    ]);
     const contact = text(viewOf(PAGE_VALUES, 'contact'));
     expect(contact).toContain('Based in Ontario, Canada');
-    expect(contact).not.toContain('Mailing address');
+    expect(contact).toContain(`Mailing address ${OPERATOR_MAILING_ADDRESS}`);
+
+    const none = { ...PAGE_VALUES, mailingAddress: '' };
+    expect(senderLines(none)).toEqual(['Pilotbin', 'hello@pilotbin.com', 'Ontario, Canada']);
+    expect(text(viewOf(none, 'contact'))).not.toContain('Mailing address');
 
     const address = 'PO Box 12, Example, ON A1A 1A1 <&>';
     const set = { ...PAGE_VALUES, mailingAddress: address };
@@ -723,5 +748,95 @@ describe('email alerts on the site (D-180 §16)', () => {
     ).toBe(3);
     expect(flat).toContain('SMS alerts are planned for Premium.');
     expect(flat).toContain('Each manager can turn these emails off.');
+  });
+});
+
+describe('the legal release (D-174)', () => {
+  const page = (view: string) => text(document.querySelector(`[data-view="${view}"]`) as Element);
+
+  it('the operator, the privacy address, the mailing address and the version are the shared constants', () => {
+    expect(OPERATOR_INFO).toEqual({
+      operatedBy: OPERATOR.operatedBy,
+      privacyEmail: OPERATOR.privacyEmail,
+      mailingAddress: OPERATOR_MAILING_ADDRESS,
+    });
+    expect(SITE_TERMS_VERSION).toBe(TERMS_VERSION);
+    expect(PAGE_VALUES['termsVersion']).toBe(TERMS_VERSION);
+    // One placeholder until the PO box is final: never typed into the page itself.
+    expect(SOURCE).not.toContain(OPERATOR_MAILING_ADDRESS);
+    expect(SOURCE).not.toContain(OPERATOR.operatedBy);
+  });
+
+  it('both legal pages name the operator and give the privacy and mailing addresses', () => {
+    for (const view of ['privacy', 'terms']) {
+      const words = page(view);
+      expect(words, view).toContain(`${OPERATOR.operatedBy}, a sole proprietor in Ontario, Canada`);
+      expect(words, view).toContain(OPERATOR.privacyEmail);
+      const operator = document.querySelector(`[data-view="${view}"] address.operator`);
+      const lines = (operator?.innerHTML ?? '')
+        .split(/<br\s*\/?>/u)
+        .map((line) => line.replace(/\s+/g, ' ').trim());
+      expect(lines, view).toEqual([
+        `${OPERATOR.operatedBy}, operating as Pilotbin`,
+        OPERATOR.privacyEmail,
+        OPERATOR_MAILING_ADDRESS,
+      ]);
+    }
+  });
+
+  it('no page says export arrives before launch any more', () => {
+    expect(HTML.replace(/\s+/g, ' ')).not.toMatch(/arrives before launch|export is planned/i);
+    expect(text(document.body)).toContain('Excel export');
+  });
+
+  it('the privacy page covers payments, email, SMS (planned), backups, logs, imports and deletion', () => {
+    const privacy = page('privacy');
+    for (const words of [
+      'Your card details go straight to Stripe; we never see or store them.',
+      "we send Stripe the company's name and that manager's email address",
+      'Stripe Privacy Policy',
+      'low-stock emails are sent through Resend, from its servers in the United States',
+      'Text messages (SMS) are planned, not available.',
+      'through Twilio in the United States',
+      'may be accessible to its courts, law enforcement and national security authorities',
+      'each daily backup is kept for 14 days',
+      'each weekly backup is kept for 98 days',
+      'restored to any moment in the last 7 days',
+      'at most 98 days later',
+      'Google Cloud keeps them for 30 days',
+      'The rows read from the file are kept with the company',
+      'Records of alert emails: 30 days.',
+      'for 3 years after your last trial',
+      'We check the request, then delete with our own operator tools.',
+      'cancels its paid plan at once, with no refund',
+      'keeps the name you had when you did something',
+      "we don't keep a copy",
+      'Office of the Privacy Commissioner of Canada',
+    ]) {
+      expect(privacy, words).toContain(words);
+    }
+    expect(privacy).not.toContain('Twilio is');
+  });
+
+  it('the terms cover paid plans: renewal, cancelling, refunds, failed payments, limits, taxes, currency', () => {
+    const terms = page('terms');
+    for (const words of [
+      'renews automatically at the end of each month or year',
+      "until it's cancelled",
+      'The plan continues until the end of the period already paid for',
+      "We don't refund partial periods, monthly or yearly",
+      "This doesn't limit any refund the law entitles you to.",
+      'the company keeps full access for 7 days',
+      'Stripe retries the payment for about 2 weeks',
+      "If a company is over a lower plan's limit, nothing is removed",
+      "Prices don't include taxes.",
+      'the same amounts in Canadian dollars for customers in Canada',
+      'at least 30 days before a new price applies',
+      "Deactivating a company doesn't stop its billing",
+      'you keep the rest of it, and the first charge is when it ends',
+      `seller: ${OPERATOR.operatedBy}, operating as Pilotbin, ${OPERATOR_MAILING_ADDRESS}.`,
+    ]) {
+      expect(terms, words).toContain(words);
+    }
   });
 });
