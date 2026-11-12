@@ -79,11 +79,22 @@ function ManagerBilling({
     if (shownPlan.current !== null && shownPlan.current !== planId) refresh();
     shownPlan.current = planId;
   }, [planId, refresh]);
-  const { run, dialog } = useRecentSignIn(user);
+  const { run, dialog } = useRecentSignIn(user, M.reauthReason);
   const [plans, setPlans] = useState<Plans>({ state: 'loading' });
   const [choice] = useState(() => readPlanChoice());
   const [period, setPeriod] = useState<BillingInterval>(choice?.interval ?? 'year');
   const [busy, setBusy] = useState<PaidPlanId | 'portal' | null>(null);
+  // Back from Stripe, the browser can restore this page as it was (its back/forward cache), with
+  // the button still busy: nothing could be pressed again, not even to confirm the sign-in.
+  useEffect(() => {
+    const ready = () => {
+      setBusy(null);
+    };
+    window.addEventListener('pageshow', ready);
+    return () => {
+      window.removeEventListener('pageshow', ready);
+    };
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
 

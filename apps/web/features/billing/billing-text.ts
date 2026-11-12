@@ -42,6 +42,8 @@ export const BILLING_MESSAGES = {
     `Another manager is checking out right now. Try again after ${at} if they don't finish.`,
   deactivated: 'Reactivate the company in Settings to subscribe.',
   noAccount: 'Your company has no billing account yet. Choose a plan first.',
+  /** The re-sign-in dialog's reason on this page (the app's own prompt, D-064). */
+  reauthReason: 'For your security, confirm your sign-in before opening Stripe.',
   stillNotConfirmed:
     "We still couldn't confirm your sign-in. Sign out and sign in again, then try once more.",
   failed: "We couldn't open Stripe. Check your connection and try again.",

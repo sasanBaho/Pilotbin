@@ -51,7 +51,11 @@ function reauthMessage(error: unknown): string | null {
  * RECENT_SIGN_IN_REQUIRED reaches the caller, which shows STILL_NOT_CONFIRMED. Closing the
  * dialog rejects with ReauthCancelled.
  */
-export function useRecentSignIn(user: User) {
+/** Why the dialog asks, by default (the members page's sensitive actions). */
+export const MEMBERS_REAUTH_REASON =
+  'For your security, confirm your sign-in to change roles, remove members or invite a manager.';
+
+export function useRecentSignIn(user: User, reason: string = MEMBERS_REAUTH_REASON) {
   const [open, setOpen] = useState(false);
   const pending = useRef<((confirmed: boolean) => void) | null>(null);
 
@@ -83,6 +87,7 @@ export function useRecentSignIn(user: User) {
     <ReauthDialog
       open={open}
       user={user}
+      reason={reason}
       onConfirmed={() => {
         finish(true);
       }}
@@ -97,11 +102,13 @@ export function useRecentSignIn(user: User) {
 function ReauthDialog({
   open,
   user,
+  reason,
   onConfirmed,
   onCancel,
 }: {
   open: boolean;
   user: User;
+  reason: string;
   onConfirmed: () => void;
   onCancel: () => void;
 }) {
@@ -141,9 +148,7 @@ function ReauthDialog({
 
   return (
     <Dialog open={open} title="Confirm it's you" onCancel={cancel}>
-      <p className="text-fg">
-        For your security, confirm your sign-in to change roles, remove members or invite a manager.
-      </p>
+      <p className="text-fg">{reason}</p>
       {message ? <FormAlert tone="error">{message}</FormAlert> : null}
       {methods.password || !methods.google ? (
         <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
