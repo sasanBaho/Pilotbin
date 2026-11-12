@@ -1250,6 +1250,7 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
   - **Measured:** the peak fell to 37 workers (about 7.3 GB). All eight groups passed.
 - **The cost:** the local run went from 288 s to 464 s, because each group starts its own emulators. The CI emulator job's limit goes from 20 to 30 minutes.
 - **Not changed:** the tests themselves, and how many calls each race makes.
+- **Follow-up (2026-11-12): tenant isolation runs in 3 parts.** CI runs #206 and #209 died in group 1 ("The operation was canceled", 11 s of silence first). Tenant isolation alone now calls 58 functions: **~65–77 workers, about 17.5 GB** measured locally, more than D-088's whole-suite peak. `scripts/run-emulator-suite.mjs` runs it three times, each with fresh emulators and `TENANT_ISOLATION_PART=i/3`; the file keeps the tests of its part, chosen by a hash of the operation's (or section's) name (`tests/support/parts.ts`), so no test moves when others are added. Every test runs exactly once; the coverage guard ("every company-scoped function is listed", on the full list) runs in every part, with a check that every name is in exactly one part. Unset, the whole file runs (a run by hand). **Measured:** peaks 6.8, 9.1 and 6.2 GB (26, 37 and 24 workers), 149 s in all against 115 s whole. The emulator job also prints the runner's memory, CPUs and image, memory after each group, and any out-of-memory kill.
 
 ### D-089 — The demotion race runs 5 rounds (owner, 2026-10-23)
 - **Why:** the members race "two managers demoting each other at once" ran 20 rounds, taking 77–92 s locally against a 120 s limit. It stalled once in the emulator (two calls held each other past the 60 s function limit), and the members tests after it then failed on stale sign-ins.
@@ -2903,6 +2904,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-12 — D-088 follow-up:** tenant isolation runs in 3 parts (memory); CI prints the runner’s memory.
 - **2026-11-12 — D-181 added:** required custom fields on edits: a value can’t be removed; items without one aren’t blocked.
 - **2026-11-10 — D-177 slice 5 approved and extended:** `createCompany` gets the same account check; the web sign-out is recorded as deliberately not built; RELEASE_RUNBOOK §13 (the Auth viewer grant for production).
 - **2026-11-10 — D-177 fix (CI red since slice 3):** `cloud-check-deletion` seeds its movements through `createMovement` instead of writing `stockMovements` directly; D-008's guard unchanged (the note's §11.3, item 29).

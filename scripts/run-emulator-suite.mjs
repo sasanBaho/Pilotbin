@@ -23,6 +23,15 @@ const TESTS = join(REPO, 'tests');
 const GROUP_SIZE = 6;
 /** Each calls every company-scoped function: a worker per function. */
 const ALONE = ['integration/tenant-isolation.test.ts', 'integration/entitlement-contract.test.ts'];
+/**
+ * D-088 follow-up: run in parts, each with fresh emulators. Tenant isolation alone started a
+ * worker for each of its 58 functions (~65 at once, ~17.5 GB measured locally) and ran CI's
+ * runner out of memory (#206, #209). The file reads `variable` ("2/3") and keeps the tests of its
+ * part, chosen by a hash of each name so none moves when others are added (tests/support/parts.ts).
+ */
+const SPLIT = {
+  'integration/tenant-isolation.test.ts': { variable: 'TENANT_ISOLATION_PART', parts: 3 },
+};
 
 const list = (dir) =>
   readdirSync(join(TESTS, dir))
@@ -46,9 +55,19 @@ for (const dir of ['integration', 'rules']) {
 const integration = list('integration');
 const rules = list('rules');
 const rest = integration.filter((file) => !ALONE.includes(file));
-const groups = ALONE.filter((file) => integration.includes(file)).map((file) => [file]);
-for (let i = 0; i < rest.length; i += GROUP_SIZE) groups.push(rest.slice(i, i + GROUP_SIZE));
-groups.push(rules);
+/** Each group: its files, and the environment its vitest run gets (a part, for a split file). */
+const groups = ALONE.filter((file) => integration.includes(file)).flatMap((file) => {
+  const split = SPLIT[file];
+  if (split === undefined) return [{ files: [file], env: {} }];
+  return Array.from({ length: split.parts }, (_, i) => ({
+    files: [file],
+    env: { [split.variable]: `${String(i + 1)}/${String(split.parts)}` },
+  }));
+});
+for (let i = 0; i < rest.length; i += GROUP_SIZE) {
+  groups.push({ files: rest.slice(i, i + GROUP_SIZE), env: {} });
+}
+groups.push({ files: rules, env: {} });
 
 /** D-088: the runner's free memory after each group, on Linux (CI); nothing elsewhere. */
 function printMemory(label) {
@@ -69,9 +88,12 @@ const suiteStart = Date.now();
 const timings = [];
 
 const failed = [];
-for (const [i, files] of groups.entries()) {
+for (const [i, { files, env }] of groups.entries()) {
   const label = `group ${String(i + 1)}/${String(groups.length)}`;
-  console.log(`\nrun-emulator-suite: ${label}: ${files.join(' ')}`);
+  const part = Object.entries(env)
+    .map(([key, value]) => ` (${key}=${value})`)
+    .join('');
+  console.log(`\nrun-emulator-suite: ${label}: ${files.join(' ')}${part}`);
   const start = Date.now();
   const result = spawnSync(
     'pnpm',
@@ -88,12 +110,12 @@ for (const [i, files] of groups.entries()) {
       'auth,firestore,functions,storage,tasks',
       `pnpm --filter @pilotbin/tests exec vitest run ${files.join(' ')}`,
     ],
-    { cwd: REPO, stdio: 'inherit' },
+    { cwd: REPO, stdio: 'inherit', env: { ...process.env, ...env } },
   );
   if (result.status !== 0) failed.push(label);
   const ms = Date.now() - start;
   timings.push(
-    `${label}  ${took(ms)}  ${result.status === 0 ? 'passed' : 'FAILED'}  (${String(files.length)} files)`,
+    `${label}  ${took(ms)}  ${result.status === 0 ? 'passed' : 'FAILED'}  (${String(files.length)} files)${part}`,
   );
   console.log(`run-emulator-suite: ${label} took ${took(ms)}`);
   printMemory(label);
