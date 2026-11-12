@@ -79,7 +79,11 @@ export const createCheckoutSessionResultSchema = z.strictObject({
 });
 export type CreateCheckoutSessionResult = z.infer<typeof createCheckoutSessionResultSchema>;
 
-export const createPortalSessionInputSchema = z.strictObject({ companyId: companyIdSchema });
+export const createPortalSessionInputSchema = z.strictObject({
+  companyId: companyIdSchema,
+  /** `change_plan`: open the portal straight on its plan change (the billing page's Change plan). */
+  flow: z.enum(['change_plan']).optional(),
+});
 export type CreatePortalSessionInput = z.input<typeof createPortalSessionInputSchema>;
 export const createPortalSessionResultSchema = z.strictObject({ url: portalUrlSchema });
 export type CreatePortalSessionResult = z.infer<typeof createPortalSessionResultSchema>;

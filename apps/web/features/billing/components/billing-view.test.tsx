@@ -180,8 +180,14 @@ describe('usage against the plan’s limits (D-178 slice 6)', () => {
       '300 MB of 1 GB',
     ]);
     expect(within(region).getByText(/Includes 1 pending invite\./)).toBeTruthy();
-    // Members are at the limit: said in words, not only by colour.
-    expect(within(region).getAllByText(/Limit reached/)).toHaveLength(1);
+    // Members are at the limit: a link to the plans, not only a colour.
+    const upgrade = within(region).getAllByRole('link', { name: 'Upgrade to add more' });
+    expect(upgrade).toHaveLength(1);
+    expect(upgrade[0]?.getAttribute('href')).toBe('#billing-plans');
+    // Neutral below 80%, the warning colour from 80% (3 of 3 here).
+    const fill = (m: HTMLElement) => (m.firstElementChild as HTMLElement).className;
+    expect(fill(meters[0] as HTMLElement)).toContain('bg-fg-muted');
+    expect(fill(meters[1] as HTMLElement)).toContain('bg-warning-fg');
     await expectNoAxeViolations(container);
   });
 
@@ -210,7 +216,9 @@ describe('the billing page (D-178 §15)', () => {
   it('a trial: the plan and when it ends, then the three plans with prices and limits', async () => {
     await renderView();
     expect(screen.getByText('Free trial')).toBeTruthy();
-    expect(screen.getByText(/^Trial ends /)).toBeTruthy();
+    expect(screen.getByText(/^Your trial ends /)).toBeTruthy();
+    expect(screen.getByText('Trial')).toBeTruthy();
+    expect(screen.getByText(/^\d+ days left$/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Subscribe to Ultra' })).toBeTruthy();
     expect(screen.getByText(M.items(500))).toBeTruthy();
     expect(screen.getByText(M.members(15))).toBeTruthy();
@@ -222,7 +230,7 @@ describe('the billing page (D-178 §15)', () => {
     await renderView();
     // Automatic currency: no toggle, the server's currency shown (D-178 follow-up).
     expect(screen.queryByRole('group', { name: M.currency })).toBeNull();
-    expect(screen.getByText(M.currencyNote('cad'))).toBeTruthy();
+    expect(screen.getByText(M.currencyNote('cad'), { exact: false })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: M.monthly }));
     expect(screen.getAllByText('$29 CAD').length).toBeGreaterThan(0);
     await act(async () => {
@@ -253,7 +261,7 @@ describe('the billing page (D-178 §15)', () => {
   it('a company that paid before stays in its currency', async () => {
     state.plans = () => Promise.resolve({ ...PLANS, lockedCurrency: 'usd', currency: 'usd' });
     await renderView();
-    expect(screen.getByText(M.lockedCurrency('usd'))).toBeTruthy();
+    expect(screen.getByText(M.lockedCurrency('usd'), { exact: false })).toBeTruthy();
   });
 
   it('paying: Manage billing opens Stripe’s portal; no plan cards', async () => {
@@ -323,5 +331,91 @@ describe('the billing page (D-178 §15)', () => {
   it('no axe violations', async () => {
     const { container } = await renderView();
     await expectNoAxeViolations(container);
+  });
+});
+
+describe('the redesigned billing page (D-178 follow-up)', () => {
+  it('paying: the plan card (badge, price, "Renews …"), Manage billing and Change plan', async () => {
+    state.sub = trialing({
+      status: 'active',
+      provider: 'stripe',
+      planId: 'ultra',
+      planInterval: 'year',
+      currentPeriodEnd: ts(Date.now() + 300 * DAY),
+    });
+    const { container } = await renderView();
+    const card = screen.getByRole('region', { name: /Ultra/ });
+    expect(within(card).getByText('Active')).toBeTruthy();
+    expect(within(card).getByText('$492 USD/year')).toBeTruthy();
+    expect(within(card).getByText(/^Renews \w{3} \d{1,2} \w{3,4}$/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: M.changePlan }));
+      await Promise.resolve();
+    });
+    expect(state.portal).toHaveBeenCalledWith(C, 'change_plan');
+    await expectNoAxeViolations(container);
+  });
+
+  it('subscribed during the trial: "Your trial ends …, then $492 USD/year", and the days left', async () => {
+    state.sub = trialing({
+      status: 'active',
+      provider: 'stripe',
+      providerStatus: 'trialing',
+      planId: 'ultra',
+      planInterval: 'year',
+      currentPeriodEnd: ts(Date.now() + 12 * DAY),
+    });
+    await renderView();
+    expect(screen.getByText('Trial')).toBeTruthy();
+    expect(screen.getByText(/^Your trial ends .+, then \$492 USD\/year\.$/)).toBeTruthy();
+    expect(screen.getByText('12 days left')).toBeTruthy();
+  });
+
+  it.each([
+    [{ status: 'past_due', provider: 'stripe', planId: 'starter' }, 'Past due'],
+    [
+      {
+        status: 'active',
+        provider: 'stripe',
+        planId: 'starter',
+        cancelAtPeriodEnd: true,
+        currentPeriodEnd: ts(Date.now() + 9 * DAY),
+      },
+      'Canceling',
+    ],
+  ])('the badge says %s', async (over, label) => {
+    state.sub = trialing(over);
+    await renderView();
+    expect(screen.getByText(label)).toBeTruthy();
+  });
+
+  it('choosing a plan: three cards, the middle "Most popular", the yearly saving as a number, a checklist', async () => {
+    await renderView();
+    const cards = within(screen.getByRole('region', { name: M.choose })).getAllByRole('listitem');
+    const plans = cards.filter((c) => c.querySelector('h3') !== null);
+    expect(plans.map((c) => c.querySelector('h3')?.textContent)).toEqual([
+      'Starter',
+      'Ultra',
+      'Premium',
+    ]);
+    expect(within(plans[1] as HTMLElement).getByText(M.mostPopular)).toBeTruthy();
+    expect(within(plans[0] as HTMLElement).queryByText(M.mostPopular)).toBeNull();
+    // Yearly is the default here: Ultra saves 12 × $49 − $492 = $96 USD.
+    expect(screen.getByRole('button', { name: /Yearly/ }).textContent).toContain('Save $96 USD');
+    expect(within(plans[0] as HTMLElement).getByText('Save $60 USD a year')).toBeTruthy();
+    expect(within(plans[1] as HTMLElement).getByText('Low-stock email alerts')).toBeTruthy();
+    // No currency choice (automatic).
+    expect(screen.queryByRole('button', { name: 'CAD' })).toBeNull();
+  });
+
+  it('a paying company at a limit: "Upgrade to add more" opens the plan change', async () => {
+    state.sub = trialing({ status: 'active', provider: 'stripe', planId: 'starter' });
+    withUsage({ maxMembers: 3 });
+    await renderView();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Upgrade to add more' }));
+      await Promise.resolve();
+    });
+    expect(state.portal).toHaveBeenCalledWith(C, 'change_plan');
   });
 });

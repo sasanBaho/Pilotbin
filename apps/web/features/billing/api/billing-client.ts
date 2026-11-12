@@ -31,9 +31,11 @@ export const createCheckoutSession = (
     { companyId, requestId, ...choice },
   );
 
-export const createPortalSession = (companyId: CompanyId) =>
+/** `change_plan`: the portal opens straight on changing the plan (the page's Change plan). */
+export const createPortalSession = (companyId: CompanyId, flow?: 'change_plan') =>
   invoke('createPortalSession', createPortalSessionInputSchema, createPortalSessionResultSchema, {
     companyId,
+    ...(flow === undefined ? {} : { flow }),
   });
 
 /** Leaves for Stripe's hosted page (a full page load, never an embed). */

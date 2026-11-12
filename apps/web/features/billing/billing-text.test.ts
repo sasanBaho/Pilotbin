@@ -6,8 +6,15 @@ import {
   BILLING_MESSAGES as M,
   formatPrice,
   isPaying,
+  daysLeftText,
+  planFeatures,
+  priceText,
+  statusBadge,
   statusLine,
+  summaryLine,
+  trialEndMs,
   usageRows,
+  yearlySaving,
 } from './billing-text';
 
 const DAY = 86_400_000;
@@ -95,5 +102,69 @@ describe('usage rows (D-178 slice 6)', () => {
     expect(usageRows({ ...usage, storageBytes: 1536 * MB }, { maxStorageMb: 500 })[0]?.text).toBe(
       '1.5 GB of 500 MB',
     );
+  });
+});
+
+describe('the plan card and plan cards (billing redesign)', () => {
+  const TZ = 'America/Toronto';
+  it('the badge: Trial, Active, Past due, Canceling, and the rest, in words', () => {
+    expect(statusBadge(sub())).toEqual({ label: 'Trial', tone: 'info' });
+    expect(statusBadge(sub({ status: 'active', provider: 'stripe' }))).toEqual({
+      label: 'Active',
+      tone: 'success',
+    });
+    expect(statusBadge(sub({ status: 'active', providerStatus: 'trialing' })).label).toBe('Trial');
+    expect(statusBadge(sub({ status: 'past_due' })).label).toBe('Past due');
+    expect(statusBadge(sub({ status: 'active', cancelAtPeriodEnd: true })).label).toBe('Canceling');
+    expect(statusBadge(sub({ status: 'canceled' })).label).toBe('Ended');
+    expect(statusBadge(sub({ status: 'trial_expired' })).label).toBe('Trial ended');
+    expect(statusBadge(sub({ status: 'suspended' })).label).toBe('Suspended');
+  });
+
+  it('one plain sentence', () => {
+    const end = ts(NOW + 8 * DAY);
+    const price = priceText(49200, 'usd', 'year');
+    expect(price).toBe('$492 USD/year');
+    expect(summaryLine(sub(), TZ, NOW, null)).toMatch(/^Your trial ends \w{3} \d{1,2} \w{3,4}\.$/);
+    expect(
+      summaryLine(
+        sub({ status: 'active', providerStatus: 'trialing', currentPeriodEnd: end }),
+        TZ,
+        NOW,
+        price,
+      ),
+    ).toMatch(/^Your trial ends .+, then \$492 USD\/year\.$/);
+    expect(summaryLine(sub({ status: 'active', currentPeriodEnd: end }), TZ, NOW, price)).toMatch(
+      /^Renews /,
+    );
+    expect(
+      summaryLine(
+        sub({ status: 'active', currentPeriodEnd: end, cancelAtPeriodEnd: true }),
+        TZ,
+        NOW,
+        price,
+      ),
+    ).toMatch(/^Ends .+; it won’t renew\.$/);
+    expect(summaryLine(sub({ status: 'trial_expired' }), TZ, NOW, null)).toMatch(
+      /^Your trial has ended/,
+    );
+  });
+
+  it('days left only while a trial runs', () => {
+    expect(trialEndMs(sub(), NOW)).toBe(NOW + 20 * DAY);
+    expect(trialEndMs(sub({ trialEndsAt: ts(NOW - 1) }), NOW)).toBeNull();
+    expect(trialEndMs(sub({ status: 'active', currentPeriodEnd: ts(NOW + DAY) }), NOW)).toBeNull();
+    expect(daysLeftText(1)).toBe('1 day left');
+    expect(daysLeftText(30)).toBe('30 days left');
+  });
+
+  it('the yearly saving, as a number; the checklist', () => {
+    expect(yearlySaving({ month: 2900, year: 28800 })).toBe(6000);
+    expect(yearlySaving({ month: 2900, year: 34800 })).toBeNull();
+    expect(yearlySaving(undefined)).toBeNull();
+    expect(planFeatures({ maxItems: 500, maxMembers: 7 }).slice(0, 2)).toEqual([
+      M.items(500),
+      M.members(7),
+    ]);
   });
 });

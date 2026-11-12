@@ -52,7 +52,12 @@ export interface BillingGateway {
     request: CheckoutRequest,
     idempotencyKey: string,
   ): Promise<{ id: string; url: string | null }>;
-  createPortalSession(customerId: string, returnUrl: string): Promise<{ url: string }>;
+  /** `changePlanFor`: open on the plan change of that subscription (portal flow). */
+  createPortalSession(
+    customerId: string,
+    returnUrl: string,
+    options?: { changePlanFor: string },
+  ): Promise<{ url: string }>;
   retrieveSubscription(id: string): Promise<StripeSubscriptionView>;
   /** Verifies the signature on the raw bytes and returns the event; throws when it doesn't hold. */
   verifyEvent(rawBody: Buffer, signature: string, secret: string): WebhookEventView;
@@ -249,11 +254,20 @@ export function stripeGateway(apiKey: string, fetchImpl?: typeof fetch): Billing
         return { id: session.id, url: session.url };
       });
     },
-    createPortalSession(customerId, returnUrl) {
+    createPortalSession(customerId, returnUrl, options) {
       return logged('createPortalSession', async () => {
         const session = await stripe.billingPortal.sessions.create({
           customer: customerId,
           return_url: returnUrl,
+          ...(options === undefined
+            ? {}
+            : {
+                flow_data: {
+                  type: 'subscription_update',
+                  subscription_update: { subscription: options.changePlanFor },
+                  after_completion: { type: 'redirect', redirect: { return_url: returnUrl } },
+                },
+              }),
         });
         return { url: session.url };
       });

@@ -10,5 +10,5 @@ export const createPortalSession = defineCallable({
   name: 'createPortalSession',
   input: createPortalSessionInputSchema,
   secrets: [STRIPE_SECRET_KEY],
-  handler: ({ company, auth }) => run(company, auth, billingDeps),
+  handler: ({ company, auth, input }) => run(company, auth, billingDeps, input.flow),
 });

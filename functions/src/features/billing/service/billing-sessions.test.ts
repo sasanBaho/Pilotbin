@@ -80,6 +80,7 @@ let prices: PriceView[];
 let priceCalls: number;
 /** What Stripe says the customer's currency is (fixed after its first subscription). */
 let stripeCustomerCurrency: 'usd' | 'cad' | null;
+let portalOptions: Array<{ changePlanFor: string } | undefined> = [];
 const gateway: BillingGateway = {
   createCustomer: (input, key) => {
     customers.push(key);
@@ -99,8 +100,9 @@ const gateway: BillingGateway = {
     checkouts.push({ request, key });
     return Promise.resolve({ id: 'cs_test_1', url: 'https://checkout.stripe.com/c/pay/cs_test_1' });
   },
-  createPortalSession: (customerId, returnUrl) => {
+  createPortalSession: (customerId, returnUrl, options) => {
     expect(returnUrl).toBe(`https://staging.pilotbin.com/c/billing/?company=${CID}`);
+    portalOptions.push(options);
     return Promise.resolve({ url: `https://billing.stripe.com/p/session/${customerId}` });
   },
   retrieveSubscription: () => Promise.reject(new Error('unused')),
@@ -128,6 +130,7 @@ function seed(
   prices = PRICES;
   priceCalls = 0;
   stripeCustomerCurrency = null;
+  portalOptions = [];
   clearPriceCacheForTests();
   const config = SEED['platformConfig/global'] ?? {};
   store.docs.set('platformConfig/global', {
@@ -516,5 +519,25 @@ describe('automatic currency (D-178 follow-up, items 1–3)', () => {
     expect(await createPortalSession(alice, freshAuth, deps)).toEqual({
       url: 'https://billing.stripe.com/p/session/cus_9',
     });
+  });
+});
+
+describe('Change plan opens the portal on the plan change (billing redesign)', () => {
+  it('with a subscription: the portal flow for it; without the flow: the plain portal', async () => {
+    seed({
+      status: 'active',
+      provider: 'stripe',
+      providerCustomerId: 'cus_9',
+      providerSubscriptionId: 'sub_9',
+    });
+    await createPortalSession(alice, freshAuth, deps, 'change_plan');
+    await createPortalSession(alice, freshAuth, deps);
+    expect(portalOptions).toEqual([{ changePlanFor: 'sub_9' }, undefined]);
+  });
+
+  it('no subscription to change (only a customer): the plain portal', async () => {
+    seed({ status: 'canceled', provider: 'stripe', providerCustomerId: 'cus_9' });
+    await createPortalSession(alice, freshAuth, deps, 'change_plan');
+    expect(portalOptions).toEqual([undefined]);
   });
 });

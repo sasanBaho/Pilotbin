@@ -258,9 +258,11 @@ export async function createPortalSession(
   context: CompanyContext,
   auth: AuthContext,
   deps: BillingDeps,
+  /** Straight to changing the plan (when there is a subscription to change). */
+  flow?: 'change_plan',
 ): Promise<CreatePortalSessionResult> {
   const nowMs = deps.clock.now().getTime();
-  const customerId = await db().runTransaction(async (tx) => {
+  const found = await db().runTransaction(async (tx) => {
     await reverifyAccessInTransaction(tx, context, 'billing', deps.clock);
     const config = await readPlatformConfigInTransaction(tx);
     const subSnap = await tx.get(subscriptionRef(context));
@@ -272,11 +274,20 @@ export async function createPortalSession(
     const max = config.rateLimits.billingSessionsPerHourPerUser;
     if (max === undefined) throw new AppError('INTERNAL', 'rate_limit_unconfigured');
     consumeCounter(tx, counter, max);
-    return sub.data.providerCustomerId;
+    return {
+      customerId: sub.data.providerCustomerId,
+      subscriptionId: sub.data.providerSubscriptionId ?? null,
+    };
   });
   const session = await deps
     .gateway()
-    .createPortalSession(customerId, billingUrl(deps.appOrigin(), context.companyId));
+    .createPortalSession(
+      found.customerId,
+      billingUrl(deps.appOrigin(), context.companyId),
+      flow === 'change_plan' && found.subscriptionId !== null
+        ? { changePlanFor: found.subscriptionId }
+        : undefined,
+    );
   const url = portalUrlSchema.safeParse(session.url);
   if (!url.success) throw new AppError('INTERNAL', 'stripe_portal_url');
   return { url: url.data };

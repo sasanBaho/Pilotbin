@@ -6,53 +6,22 @@ import type {
   GetBillingPlansResult,
   PaidPlanId,
 } from '@pilotbin/shared';
+import { Check } from 'lucide-react';
 
 import { Button } from '../../../components/ui/button';
-import { BILLING_MESSAGES as M, formatPrice, intervalWord } from '../billing-text';
-
-/** Two or more pressed-state buttons, one group with a name (the site's billing toggle's pattern). */
-function Toggle<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: ReadonlyArray<{ value: T; text: string }>;
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label={label}
-      className="inline-flex rounded-full border border-control-border bg-surface p-1"
-    >
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          aria-pressed={option.value === value}
-          className={`min-h-11 rounded-full px-4 font-bold ${
-            option.value === value
-              ? 'bg-primary text-on-primary'
-              : 'text-fg hover:bg-surface-sunken'
-          }`}
-          onClick={() => {
-            onChange(option.value);
-          }}
-        >
-          {option.text}
-        </button>
-      ))}
-    </div>
-  );
-}
+import {
+  BILLING_MESSAGES as M,
+  formatPrice,
+  intervalWord,
+  MOST_POPULAR,
+  planFeatures,
+  yearlySaving,
+} from '../billing-text';
 
 /**
- * The three plans (D-178 §15): a period, each plan's price from Stripe and its limits from
- * Pilotbin, and Subscribe. The currency is the server's (automatic: the company's time zone, or
- * the currency Stripe already bills it in); there is no choice.
+ * Choosing a plan (D-178 follow-up): a Monthly / Yearly toggle with the yearly saving as a
+ * number, then three plan cards, the middle one "Most popular", each with its price, a short
+ * checklist and one button. The currency is the server's (automatic): no choice.
  */
 export function PlanPicker({
   plans,
@@ -73,49 +42,94 @@ export function PlanPicker({
   onInterval: (interval: BillingInterval) => void;
   onSubscribe: (planId: PaidPlanId) => void;
 }) {
+  const popular = plans.find((p) => p.planId === MOST_POPULAR) ?? plans[1];
+  const saving = yearlySaving(popular?.prices[currency]);
   return (
-    <section aria-labelledby="billing-choose" className="flex flex-col gap-4">
-      <h2 id="billing-choose" className="text-xl font-bold text-fg">
-        {M.choose}
-      </h2>
-      <div className="flex flex-wrap items-center gap-3">
-        <Toggle
-          label={M.interval}
-          value={interval}
-          onChange={onInterval}
-          options={[
-            { value: 'month', text: M.monthly },
-            { value: 'year', text: M.yearly },
-          ]}
-        />
-        <p className="text-fg-muted">
-          {lockedCurrency === null ? M.currencyNote(currency) : M.lockedCurrency(lockedCurrency)}
-        </p>
+    <section id="billing-plans" aria-labelledby="billing-choose" className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h2 id="billing-choose" className="text-xl font-extrabold text-fg">
+          {M.choose}
+        </h2>
+        <div
+          role="group"
+          aria-label={M.interval}
+          className="inline-flex self-start rounded-full border border-control-border bg-surface p-1"
+        >
+          {(['month', 'year'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={value === interval}
+              className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 font-bold ${
+                value === interval
+                  ? 'bg-primary text-on-primary'
+                  : 'text-fg hover:bg-surface-sunken'
+              }`}
+              onClick={() => {
+                onInterval(value);
+              }}
+            >
+              {value === 'month' ? M.monthly : M.yearly}
+              {value === 'year' && saving !== null ? (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-extrabold ${
+                    value === interval
+                      ? 'bg-on-primary text-primary'
+                      : 'bg-success-bg text-success-fg'
+                  }`}
+                >
+                  {M.save(formatPrice(saving, currency))}
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
       </div>
-      <ul className="grid gap-4 md:grid-cols-3">
+      <ul className="grid gap-4 md:grid-cols-3 md:items-stretch">
         {plans.map((plan) => {
-          const amounts = plan.prices[currency];
-          const amount = amounts?.[interval];
+          const prices = plan.prices[currency];
+          const amount = prices?.[interval];
+          const isPopular = plan.planId === MOST_POPULAR;
+          const yearSaving = interval === 'year' ? yearlySaving(prices) : null;
           return (
             <li
               key={plan.planId}
-              className={`flex flex-col gap-3 rounded-card border bg-surface p-5 ${
-                plan.planId === chosenPlan ? 'border-2 border-primary' : 'border-border'
+              className={`relative flex flex-col gap-4 rounded-card bg-surface p-5 sm:p-6 ${
+                isPopular || plan.planId === chosenPlan
+                  ? 'border-2 border-primary'
+                  : 'border border-border'
               }`}
             >
-              <h3 className="text-lg font-bold text-fg">{plan.name}</h3>
-              <p className="text-2xl font-extrabold text-fg">
-                {amount === undefined ? '—' : formatPrice(amount, currency)}
-                <span className="text-base font-semibold text-fg-muted">
-                  {intervalWord(interval)}
+              {isPopular ? (
+                <span className="self-start rounded-full bg-primary px-3 py-1 text-xs font-extrabold text-on-primary">
+                  {M.mostPopular}
                 </span>
-              </p>
-              <ul className="flex flex-col gap-1 text-fg">
-                <li>{M.items(plan.maxItems)}</li>
-                <li>{M.members(plan.maxMembers)}</li>
+              ) : null}
+              <div className="flex flex-col gap-1">
+                <h3 className="text-lg font-extrabold text-fg">{plan.name}</h3>
+                <p className="text-3xl font-extrabold text-fg">
+                  {amount === undefined ? '—' : formatPrice(amount, currency)}
+                  <span className="text-base font-semibold text-fg-muted">
+                    {intervalWord(interval)}
+                  </span>
+                </p>
+                {yearSaving === null ? null : (
+                  <p className="text-sm font-semibold text-success-fg">
+                    {M.saveYearly(formatPrice(yearSaving, currency))}
+                  </p>
+                )}
+              </div>
+              <ul className="flex flex-col gap-2 text-fg">
+                {planFeatures(plan).map((feature) => (
+                  <li key={feature} className="flex items-start gap-2">
+                    <Check aria-hidden="true" className="mt-0.5 size-4 flex-none text-success-fg" />
+                    <span>{feature}</span>
+                  </li>
+                ))}
               </ul>
               <Button
                 className="mt-auto"
+                variant={isPopular ? 'primary' : 'secondary'}
                 busy={busyPlan === plan.planId}
                 disabled={amount === undefined || (busyPlan !== null && busyPlan !== plan.planId)}
                 onClick={() => {
@@ -129,6 +143,7 @@ export function PlanPicker({
         })}
       </ul>
       <p className="text-sm text-fg-muted">
+        {lockedCurrency === null ? M.currencyNote(currency) : M.lockedCurrency(lockedCurrency)}{' '}
         {M.taxNote} {M.paidNote}
       </p>
     </section>

@@ -18,7 +18,11 @@ export const BILLING_MESSAGES = {
   yearly: 'Yearly',
   subscribe: (plan: string) => `Subscribe to ${plan}`,
   manage: 'Manage billing',
-  manageHint: 'Change plan, update your card, cancel, or see invoices, on Stripe’s secure page.',
+  changePlan: 'Change plan',
+  mostPopular: 'Most popular',
+  save: (amount: string) => `Save ${amount}`,
+  saveYearly: (amount: string) => `Save ${amount} a year`,
+  manageHint: 'Update your card, cancel, or see invoices, on Stripe’s secure page.',
   opening: 'Opening Stripe…',
   checkoutDone: 'Payment received. Updating your plan…',
   checkoutSlow:
@@ -67,7 +71,7 @@ export const USAGE_MESSAGES = {
   of: (used: string, limit: string) => `${used} of ${limit}`,
   pending: (n: number) =>
     n === 1 ? 'Includes 1 pending invite.' : `Includes ${String(n)} pending invites.`,
-  full: 'Limit reached: choose a bigger plan to add more.',
+  upgrade: 'Upgrade to add more',
 } as const;
 
 export interface UsageRow {
@@ -185,6 +189,104 @@ export function statusLine(sub: SubscriptionDoc, timeZone: string | null, nowMs:
   if (end === undefined) return 'Active';
   return sub.cancelAtPeriodEnd ? `Ends ${on(end)}` : `Renews ${on(end)}`;
 }
+
+// The billing page redesign (D-178 follow-up) -------------------------------------------------
+
+export type BadgeTone = 'info' | 'success' | 'warning' | 'danger' | 'neutral';
+export interface StatusBadge {
+  label: string;
+  tone: BadgeTone;
+}
+
+/** Stripe is in its trial period for a plan already chosen (subscribed during the free trial). */
+const stripeTrialing = (sub: SubscriptionDoc) =>
+  sub.status === 'active' && sub.providerStatus === 'trialing';
+
+/** The badge beside the plan's name: Trial, Active, Past due, Canceling, and the rarer ones. */
+export function statusBadge(sub: SubscriptionDoc): StatusBadge {
+  if (sub.status === 'suspended') return { label: 'Suspended', tone: 'danger' };
+  if (sub.status === 'trialing' || stripeTrialing(sub)) {
+    return sub.cancelAtPeriodEnd
+      ? { label: 'Canceling', tone: 'warning' }
+      : { label: 'Trial', tone: 'info' };
+  }
+  if (sub.status === 'trial_expired') return { label: 'Trial ended', tone: 'warning' };
+  if (sub.status === 'past_due') return { label: 'Past due', tone: 'danger' };
+  if (sub.status === 'canceled') return { label: 'Ended', tone: 'neutral' };
+  return sub.cancelAtPeriodEnd
+    ? { label: 'Canceling', tone: 'warning' }
+    : { label: 'Active', tone: 'success' };
+}
+
+/** When the trial ends, while one runs (the free trial, or Stripe's carried one); else null. */
+export function trialEndMs(sub: SubscriptionDoc, nowMs: number): number | null {
+  const end =
+    sub.status === 'trialing'
+      ? sub.trialEndsAt.toMillis()
+      : stripeTrialing(sub)
+        ? (sub.currentPeriodEnd?.toMillis() ?? null)
+        : null;
+  return end !== null && end > nowMs ? end : null;
+}
+
+/** "$492 CAD/year". */
+export const priceText = (minor: number, currency: BillingCurrency, interval: BillingInterval) =>
+  `${formatPrice(minor, currency)}${intervalWord(interval)}`;
+
+/**
+ * The plan card's one plain sentence: "Renews Thu 19 Nov", "Your trial ends Thu 19 Nov, then
+ * $492 CAD/year", and the rest. `price` is the plan's price text, or null when there is none.
+ */
+export function summaryLine(
+  sub: SubscriptionDoc,
+  timeZone: string | null,
+  nowMs: number,
+  price: string | null,
+): string {
+  const on = (ms: number) => formatShortDate(ms, timeZone);
+  const trialEnd = trialEndMs(sub, nowMs);
+  if (sub.status === 'suspended') return 'Suspended by Pilotbin. Contact support.';
+  if (trialEnd !== null) {
+    if (sub.cancelAtPeriodEnd) return `Your trial ends ${on(trialEnd)}; the plan won’t start.`;
+    return price === null || sub.status === 'trialing'
+      ? `Your trial ends ${on(trialEnd)}.`
+      : `Your trial ends ${on(trialEnd)}, then ${price}.`;
+  }
+  if (sub.status === 'trialing' || sub.status === 'trial_expired') {
+    return 'Your trial has ended. Choose a plan to keep making changes.';
+  }
+  if (sub.status === 'past_due') return statusLine(sub, timeZone, nowMs);
+  if (sub.status === 'canceled')
+    return 'Your plan has ended. Choose a plan to keep making changes.';
+  const end = sub.currentPeriodEnd?.toMillis();
+  if (end === undefined) return 'Active';
+  return sub.cancelAtPeriodEnd ? `Ends ${on(end)}; it won’t renew.` : `Renews ${on(end)}`;
+}
+
+/** "12 days left" (the trial). */
+export const daysLeftText = (days: number) =>
+  days === 1 ? '1 day left' : `${String(days)} days left`;
+
+/** What a year costs less than twelve months, in minor units; null when it isn't cheaper. */
+export function yearlySaving(prices: { month: number; year: number } | undefined): number | null {
+  if (prices === undefined) return null;
+  const saving = prices.month * 12 - prices.year;
+  return saving > 0 ? saving : null;
+}
+
+/** The plan cards' short checklist: the plan's own limits, then what every plan includes. */
+export function planFeatures(plan: { maxItems: number; maxMembers: number }): string[] {
+  return [
+    BILLING_MESSAGES.items(plan.maxItems),
+    BILLING_MESSAGES.members(plan.maxMembers),
+    'Low-stock email alerts',
+    'Orders, follow-ups and history',
+    'Import and Excel export',
+  ];
+}
+
+/** The plan card in the middle of the three. */
+export const MOST_POPULAR = 'ultra';
 
 /** A refused billing call, in words; never the code. */
 export function billingErrorText(error: unknown, timeZone: string | null): string {

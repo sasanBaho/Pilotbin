@@ -18,16 +18,11 @@ import {
   getBillingPlans,
   goToStripe,
 } from '../api/billing-client';
-import {
-  BILLING_MESSAGES as M,
-  billingErrorText,
-  isPaying,
-  planName,
-  statusLine,
-} from '../billing-text';
+import { BILLING_MESSAGES as M, billingErrorText, isPaying, priceText } from '../billing-text';
 import { readPlanChoice } from '../plan-choice';
 import { useSubscription } from '../queries/use-subscription';
 import { PlanPicker } from './plan-picker';
+import { PlanSummary } from './plan-summary';
 import { UsageCard } from './usage-card';
 
 /** How long "Updating your plan…" waits for the webhook before saying it's slow. */
@@ -83,7 +78,7 @@ function ManagerBilling({
   const [plans, setPlans] = useState<Plans>({ state: 'loading' });
   const [choice] = useState(() => readPlanChoice());
   const [period, setPeriod] = useState<BillingInterval>(choice?.interval ?? 'year');
-  const [busy, setBusy] = useState<PaidPlanId | 'portal' | null>(null);
+  const [busy, setBusy] = useState<PaidPlanId | 'portal' | 'change_plan' | null>(null);
   // Back from Stripe, the browser can restore this page as it was (its back/forward cache), with
   // the button still busy: nothing could be pressed again, not even to confirm the sign-in.
   useEffect(() => {
@@ -125,14 +120,16 @@ function ManagerBilling({
     };
   }, [waiting]);
 
-  async function open(kind: PaidPlanId | 'portal') {
+  async function open(kind: PaidPlanId | 'portal' | 'change_plan') {
     setError(null);
     setBusy(kind);
     try {
       const { url } = await run(() =>
         kind === 'portal'
           ? createPortalSession(companyId)
-          : createCheckoutSession(companyId, { planId: kind, interval: period }, newRequestId()),
+          : kind === 'change_plan'
+            ? createPortalSession(companyId, 'change_plan')
+            : createCheckoutSession(companyId, { planId: kind, interval: period }, newRequestId()),
       );
       goToStripe(url);
     } catch (err) {
@@ -154,6 +151,16 @@ function ManagerBilling({
   }
   const subscription = sub.subscription;
   const { checkoutEnabled, lockedCurrency, currency } = plans.value;
+  // The plan's own price, in the company's currency, for the plan card.
+  const interval = subscription.planInterval;
+  const amount =
+    interval === undefined
+      ? undefined
+      : plans.value.plans.find((p) => p.planId === subscription.planId)?.prices[currency]?.[
+          interval
+        ];
+  const currentPrice =
+    amount === undefined || interval === undefined ? null : priceText(amount, currency, interval);
 
   return (
     <>
@@ -169,35 +176,42 @@ function ManagerBilling({
           {slow ? M.checkoutSlow : M.checkoutDone}
         </p>
       ) : null}
-      <section
-        aria-labelledby="billing-current"
-        className="flex flex-col gap-1 rounded-card border border-border bg-surface p-5"
-      >
-        <h2 id="billing-current" className="text-sm font-semibold text-fg-muted">
-          {M.currentPlan}
-        </h2>
-        <p className="text-xl font-bold text-fg">
-          {planName(subscription.planId)}
-          {subscription.planInterval === undefined ? null : (
-            <span className="font-semibold text-fg-muted">
-              {' '}
-              · {subscription.planInterval === 'month' ? M.monthly : M.yearly}
-            </span>
-          )}
-        </p>
-        <p className="text-fg">{statusLine(subscription, header.timeZone, Date.now())}</p>
-      </section>
-      <UsageCard companyId={companyId} />
+      <PlanSummary
+        subscription={subscription}
+        price={currentPrice}
+        timeZone={header.timeZone}
+        nowMs={Date.now()}
+      />
       {error === null ? null : <FormAlert tone="error">{error}</FormAlert>}
+      <UsageCard
+        companyId={companyId}
+        upgrade={
+          paying
+            ? {
+                onClick: () => {
+                  void open('change_plan');
+                },
+              }
+            : checkoutEnabled
+              ? { href: '#billing-plans' }
+              : null
+        }
+      />
       {paying ? (
         <div className="flex flex-col gap-2">
-          <Button
-            className="sm:w-auto sm:self-start"
-            busy={busy === 'portal'}
-            onClick={() => void open('portal')}
-          >
-            {M.manage}
-          </Button>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Button busy={busy === 'portal'} onClick={() => void open('portal')}>
+              {M.manage}
+            </Button>
+            <Button
+              variant="secondary"
+              busy={busy === 'change_plan'}
+              disabled={busy === 'portal'}
+              onClick={() => void open('change_plan')}
+            >
+              {M.changePlan}
+            </Button>
+          </div>
           <p className="text-sm text-fg-muted">{M.manageHint}</p>
         </div>
       ) : !checkoutEnabled ? (
@@ -209,7 +223,7 @@ function ManagerBilling({
           interval={period}
           lockedCurrency={lockedCurrency}
           chosenPlan={choice?.planId ?? null}
-          busyPlan={busy === null || busy === 'portal' ? null : busy}
+          busyPlan={busy === null || busy === 'portal' || busy === 'change_plan' ? null : busy}
           onInterval={setPeriod}
           onSubscribe={(planId) => void open(planId)}
         />
