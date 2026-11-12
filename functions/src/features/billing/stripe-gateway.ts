@@ -105,12 +105,17 @@ export function subscriptionView(sub: Stripe.Subscription): StripeSubscriptionVi
   };
 }
 
-export function stripeGateway(apiKey: string): BillingGateway {
+/**
+ * `fetchImpl` is for tests only: Stripe's own fetch client over a fake, so a test can see exactly
+ * what the SDK would send.
+ */
+export function stripeGateway(apiKey: string, fetchImpl?: typeof fetch): BillingGateway {
   const stripe = new Stripe(apiKey, {
     apiVersion: STRIPE_API_VERSION,
-    maxNetworkRetries: 2,
+    maxNetworkRetries: fetchImpl === undefined ? 2 : 0,
     timeout: 20_000,
     appInfo: { name: 'Pilotbin' },
+    ...(fetchImpl === undefined ? {} : { httpClient: Stripe.createFetchHttpClient(fetchImpl) }),
   });
   return {
     async createCustomer(input, idempotencyKey) {
@@ -165,6 +170,10 @@ export function stripeGateway(apiKey: string): BillingGateway {
           // Our own price in this currency, never Stripe's conversion (Adaptive Pricing off).
           currency: request.currency,
           adaptive_pricing: { enabled: false },
+          // Explicitly off, so an account default can never turn on Managed Payments (Stripe as
+          // merchant of record) for us (D-178 follow-up, item 5). The portal takes no such
+          // parameter: it only manages subscriptions made here.
+          managed_payments: { enabled: false },
           client_reference_id: request.companyId,
           subscription_data: {
             metadata: { companyId: request.companyId },

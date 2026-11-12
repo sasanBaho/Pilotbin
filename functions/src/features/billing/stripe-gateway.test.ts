@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import * as functions from '../../index';
 import { STRIPE_API_VERSION, validateStripeKey, validateWebhookSecret } from './stripe-config';
-import { subscriptionIdOf, subscriptionView } from './stripe-gateway';
+import { stripeGateway, subscriptionIdOf, subscriptionView } from './stripe-gateway';
 
 describe('the Stripe adapter (D-178)', () => {
   it('finds the subscription of a subscription, a Checkout session or an invoice', () => {
@@ -120,5 +120,44 @@ describe('the emulators never reach Stripe', () => {
     const value = (name: string) => new RegExp(`${name}: '([^']*)'`).exec(script)?.[1];
     expect(() => validateStripeKey(value('STRIPE_SECRET_KEY'))).toThrow();
     expect(validateWebhookSecret(value('STRIPE_WEBHOOK_SECRET'))).toBeNull();
+  });
+});
+
+describe('what Checkout sends to Stripe (D-178 follow-up, item 5)', () => {
+  it('managed_payments[enabled]=false, explicitly, with Adaptive Pricing off', async () => {
+    const bodies: string[] = [];
+    const fakeFetch = ((url: string, init: RequestInit) => {
+      expect(url).toBe('https://api.stripe.com/v1/checkout/sessions');
+      bodies.push(init.body as string);
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            id: 'cs_test_1',
+            object: 'checkout.session',
+            url: 'https://checkout.stripe.com/c/pay/cs_test_1',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    }) as unknown as typeof fetch;
+    const gateway = stripeGateway(`sk_test_${'a'.repeat(24)}`, fakeFetch);
+    await gateway.createCheckoutSession(
+      {
+        customerId: 'cus_1',
+        priceId: 'price_1',
+        currency: 'cad',
+        companyId: 'a'.repeat(32),
+        trialEndSeconds: null,
+        automaticTax: false,
+        successUrl: 'https://staging.pilotbin.com/c/billing/?checkout=done',
+        cancelUrl: 'https://staging.pilotbin.com/c/billing/?checkout=cancelled',
+        expiresAtSeconds: 2_000_000_000,
+      },
+      'checkout-key',
+    );
+    const form = new URLSearchParams(bodies[0]);
+    expect(form.get('managed_payments[enabled]')).toBe('false');
+    expect(form.get('adaptive_pricing[enabled]')).toBe('false');
+    expect(form.get('currency')).toBe('cad');
   });
 });

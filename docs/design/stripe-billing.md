@@ -760,6 +760,9 @@ Nothing in §8 is cut: the webhook's checks are what make billing correct.
     - website;
     - the GST/HST number if registered.
 15. Repeat steps 3–7 in **live mode**, with new IDs and a new restricted key.
+    - **Check Managed Payments is off in the live Stripe account** (a separate setting from the
+      sandbox). Checkout also sends `managed_payments[enabled]=false` on every session (D-178
+      follow-up), so an account default can't turn it on.
 16. Repeat steps 8–12 with `--project pilotbin-prod`.
 17. Publish the site and terms changes (§15, §18).
 18. Run the one real payment check (§19), then set `checkoutEnabled: true` on prod.
