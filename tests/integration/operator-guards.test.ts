@@ -1,4 +1,6 @@
 import { execFile } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire, isBuiltin } from 'node:module';
 import { promisify } from 'node:util';
 
 import { describe, expect, it } from 'vitest';
@@ -444,5 +446,40 @@ describe('scripts/operator/dist/delete-user.mjs refuses before any network use (
     await expectRefusal(TOOL, user('pilotbin-dev'), /never a key file/, {
       GOOGLE_APPLICATION_CREDENTIALS: KEY_FILE,
     });
+  });
+});
+
+describe('the operator bundles import only what scripts/ has (Node built-ins and firebase-admin)', () => {
+  // scripts/package.json installs firebase-admin only; everything else is inlined (tsup.operator).
+  // A bare import that doesn't resolve from scripts/operator/dist fails the command at start-up
+  // (ERR_MODULE_NOT_FOUND), as firebase-functions did through core/errors.ts.
+  const DIST = `${REPO_ROOT}scripts/operator/dist/`;
+  const bundles = readdirSync(DIST).filter((name) => name.endsWith('.mjs'));
+  const resolveFromDist = createRequire(DIST);
+  const SPECIFIER =
+    /(?:^|[\s;])(?:import|export)\s[^'"]*?from\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)|\brequire\s*\(\s*["']([^"']+)["']\s*\)|^import\s*["']([^"']+)["']/gm;
+
+  it('there are bundles to check', () => {
+    expect(bundles.length).toBeGreaterThanOrEqual(14);
+  });
+
+  it.each(bundles)('%s', (name) => {
+    const source = readFileSync(`${DIST}${name}`, 'utf8');
+    const specifiers = new Set(
+      [...source.matchAll(SPECIFIER)]
+        .map((m) => m[1] ?? m[2] ?? m[3] ?? m[4] ?? '')
+        .filter((s) => s !== '' && !s.startsWith('.') && !s.startsWith('/')),
+    );
+    const missing = [...specifiers].filter((specifier) => {
+      if (isBuiltin(specifier)) return false;
+      try {
+        resolveFromDist.resolve(specifier);
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    expect(missing).toEqual([]);
+    expect([...specifiers].filter((s) => s.startsWith('firebase-functions'))).toEqual([]);
   });
 });

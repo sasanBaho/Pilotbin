@@ -8,7 +8,8 @@ import { z } from 'zod';
 import { withCompanyContext, type CompanyContext } from './company-context';
 import { FUNCTIONS_REGION } from './config';
 import { assertEntitlement } from './entitlement';
-import { AppError, RATE_LIMIT_CAUSES, RateLimitedError, toHttpsError } from './errors';
+import { AppError, RATE_LIMIT_CAUSES, RateLimitedError } from './errors';
+import { toHttpsError } from './https-error';
 import { logInfo, logUnexpected, type LogContext } from './logger';
 import {
   OPERATION_MANIFEST,
