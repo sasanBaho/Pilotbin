@@ -134,6 +134,8 @@ export function ItemForm({
         onEntitlementChange: () => void;
         /** null: not known yet for an employee (D-138), so no field button at all. */
         canCreate: boolean | null;
+        /** "Required for new items" in the panel (D-181): managers only (manage_catalog). */
+        canRequire?: boolean;
       }
     | undefined;
   /**
@@ -470,6 +472,7 @@ export function ItemForm({
               onCreated={addField.read}
               onEntitlementChange={addField.onEntitlementChange}
               canCreate={addField.canCreate}
+              canRequire={addField.canRequire ?? false}
               onClose={() => {
                 setPanelOpen(false);
               }}

@@ -305,6 +305,7 @@ export function ItemCreateView() {
           canCreate: switchesKnown(role, switches)
             ? canDo(role, 'create_custom_fields', switches)
             : null,
+          canRequire: canDo(role, 'manage_catalog', switches),
         }}
         removable={{ hidden, onRemove: removable.remove, onRestore: removable.restore }}
         cost={canSetCost && currency !== undefined ? { currency } : undefined}

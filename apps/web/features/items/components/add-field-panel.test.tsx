@@ -287,6 +287,72 @@ describe('create a new field', () => {
     expect(state.createCustomField.mock.calls[0]?.[2]).toMatchObject({ appliesTo: 'all' });
   });
 
+  it('Required (managers): ticking it turns "all items" on and locks it, with why', async () => {
+    const { baseElement } = renderView();
+    const panel = choose();
+    const required = panel.getByRole('checkbox', { name: ADD_FIELD_MESSAGES.required });
+    const all = panel.getByRole<HTMLInputElement>('checkbox', {
+      name: ADD_FIELD_MESSAGES.allItems,
+    });
+    expect((required as HTMLInputElement).checked).toBe(false);
+    expect(panel.getByText(ADD_FIELD_MESSAGES.requiredHint)).toBeTruthy();
+    expect(all.checked).toBe(false);
+    expect(all.disabled).toBe(false);
+    fireEvent.click(required);
+    expect(all.checked).toBe(true);
+    expect(all.disabled).toBe(true);
+    expect(all.getAttribute('aria-describedby')).not.toBeNull();
+    expect(panel.getByText(ADD_FIELD_MESSAGES.allItemsLocked)).toBeTruthy();
+    await expectNoAxeViolations(baseElement);
+    // Unticked again: "all items" stays as it is, and can be changed.
+    fireEvent.click(required);
+    expect(all.checked).toBe(true);
+    expect(all.disabled).toBe(false);
+    expect(panel.getByText(ADD_FIELD_MESSAGES.allItemsHint)).toBeTruthy();
+  });
+
+  it('Required: created as required on all items, then this new item needs its value', async () => {
+    state.createCustomField.mockResolvedValue({ id: NEW_ID, created: true });
+    state.created = field(NEW_ID, {
+      label: 'Serial',
+      appliesTo: 'all',
+      required: true,
+      order: 4,
+    });
+    renderView();
+    const panel = choose();
+    fireEvent.change(panel.getByLabelText('Name'), { target: { value: 'Serial' } });
+    fireEvent.click(panel.getByRole('checkbox', { name: ADD_FIELD_MESSAGES.required }));
+    await settle(() => {
+      fireEvent.submit(panel.getByRole('button', { name: 'Create field' }));
+    });
+    expect(state.createCustomField).toHaveBeenCalledWith(C, expect.any(String), {
+      label: 'Serial',
+      type: 'text',
+      required: true,
+      appliesTo: 'all',
+    });
+    // On the form, marked required; Add item is refused until it has a value.
+    const input = screen.getByLabelText(/^Serial/);
+    expect(input.getAttribute('aria-required')).toBe('true');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Drill' } });
+    await settle(() => {
+      fireEvent.submit(screen.getByRole('button', { name: 'Add item' }));
+    });
+    expect(state.createItem).not.toHaveBeenCalled();
+    expect(screen.getByText('Fill this in: it’s required for new items.')).toBeTruthy();
+  });
+
+  it('an employee creating a field (switch on) has no Required box', () => {
+    renderView('employee');
+    const panel = choose();
+    expect(panel.queryByRole('checkbox', { name: ADD_FIELD_MESSAGES.required })).toBeNull();
+    const all = panel.getByRole<HTMLInputElement>('checkbox', {
+      name: ADD_FIELD_MESSAGES.allItems,
+    });
+    expect(all.disabled).toBe(false);
+  });
+
   it('a double tap creates one field, with one request ID per opened panel', async () => {
     let resolve: (value: unknown) => void = () => undefined;
     state.createCustomField.mockReturnValue(

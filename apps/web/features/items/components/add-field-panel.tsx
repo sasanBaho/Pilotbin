@@ -44,6 +44,11 @@ export const ADD_FIELD_MESSAGES = {
     'Creating a field adds it to your company’s custom fields right away, even if you don’t save this item.',
   allItems: 'Add this custom field to all items',
   allItemsHint: 'Ticked, every item shows it. Unticked, only items with a value for it do.',
+  /** Managers only (manage_catalog), as Catalog's switch (D-074, D-181). */
+  required: 'Required for new items',
+  requiredHint: 'New items can’t be saved without a value. Existing items aren’t changed.',
+  /** Under "all items" while Required is ticked: why it's on and can't be turned off. */
+  allItemsLocked: 'A required field is on all items, so this stays ticked.',
   readFailed: 'The field was created, but couldn’t be shown here. Reload the page to fill it in.',
 } as const;
 
@@ -60,7 +65,8 @@ const blankDraft = (): FieldDraft => ({
 /**
  * "Add custom field" on Add and Edit item (D-115), managers only. Two choices: use an active field
  * that only some items have and this item doesn't show yet, or create a new one (a label, a type,
- * a select field's options, and "Add this custom field to all items", unticked). Creating goes
+ * a select field's options, "Required for new items" for managers (D-181), which turns on and
+ * locks "Add this custom field to all items", otherwise unticked). Creating goes
  * through the manager-only `createCustomField` (its name and cap checks), with one request ID per
  * opened panel, so a double tap or a retry makes one field. It says plainly that creating is a
  * company-wide change made at once. Either way the field appears in the form for its value.
@@ -74,6 +80,7 @@ export function AddFieldPanel({
   onClose,
   onEntitlementChange,
   canCreate = true,
+  canRequire = false,
 }: {
   open: boolean;
   companyId: CompanyId;
@@ -90,6 +97,11 @@ export function AddFieldPanel({
    * meanwhile says so.
    */
   canCreate?: boolean;
+  /**
+   * "Required for new items" (D-181): managers only, the Catalog page's permission
+   * (manage_catalog); the server refuses `required` from anyone else (D-135).
+   */
+  canRequire?: boolean;
 }) {
   const id = useId();
   const [mode, setMode] = useState<Mode>('existing');
@@ -122,6 +134,9 @@ export function AddFieldPanel({
   useEffect(() => {
     if (failure !== null) alertRef.current?.focus();
   }, [failure]);
+
+  /** Required (managers) keeps "all items" on and locked (D-115, D-181). */
+  const locked = canRequire && draft.required;
 
   const edit = (patch: Partial<FieldDraft>) => {
     const next = { ...draft, ...patch };
@@ -264,11 +279,40 @@ export function AddFieldPanel({
               }}
             />
           ) : null}
-          <label className="flex min-h-11 cursor-pointer items-start gap-3">
+          {canRequire ? (
+            <label className="flex min-h-11 cursor-pointer items-start gap-3">
+              <span className="grid size-11 shrink-0 place-items-center">
+                <input
+                  type="checkbox"
+                  checked={draft.required}
+                  aria-labelledby={`${id}-required-label`}
+                  aria-describedby={`${id}-required-hint`}
+                  onChange={(event) => {
+                    // Required only on all items (D-115): ticking it turns "all items" on.
+                    const required = event.target.checked;
+                    edit(required ? { required, appliesTo: 'all' } : { required });
+                  }}
+                  className="size-5 accent-primary"
+                />
+              </span>
+              <span className="flex flex-col pt-2.5">
+                <span id={`${id}-required-label`} className="font-medium text-fg">
+                  {ADD_FIELD_MESSAGES.required}
+                </span>
+                <span id={`${id}-required-hint`} className="text-sm text-fg-muted">
+                  {ADD_FIELD_MESSAGES.requiredHint}
+                </span>
+              </span>
+            </label>
+          ) : null}
+          <label
+            className={`flex min-h-11 items-start gap-3 ${locked ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+          >
             <span className="grid size-11 shrink-0 place-items-center">
               <input
                 type="checkbox"
                 checked={draft.appliesTo === 'all'}
+                disabled={locked}
                 aria-labelledby={`${id}-all-label`}
                 aria-describedby={`${id}-all-hint`}
                 onChange={(event) => {
@@ -282,7 +326,7 @@ export function AddFieldPanel({
                 {ADD_FIELD_MESSAGES.allItems}
               </span>
               <span id={`${id}-all-hint`} className="text-sm text-fg-muted">
-                {ADD_FIELD_MESSAGES.allItemsHint}
+                {locked ? ADD_FIELD_MESSAGES.allItemsLocked : ADD_FIELD_MESSAGES.allItemsHint}
               </span>
             </span>
           </label>

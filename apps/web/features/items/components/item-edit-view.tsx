@@ -211,6 +211,7 @@ export function ItemEditView() {
           canCreate: switchesKnown(role, switches)
             ? canDo(role, 'create_custom_fields', switches)
             : null,
+          canRequire: canDo(role, 'manage_catalog', switches),
         }}
         onEdit={(patch) => {
           const next = { ...current, ...patch };
