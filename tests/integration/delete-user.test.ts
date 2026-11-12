@@ -197,7 +197,9 @@ describe('delete-user --apply on the emulator (D-177 slice 4)', () => {
     expect(operatorAuditEntryDocSchema.parse(entry)).toMatchObject({
       action: 'operator.user_deleted',
       companies: [COMPANY_A],
-      counts: { memberships: 1, siteEntries: 1, allowlist: 1 },
+      // siteEntries is waitlist + contact messages (deletion-tools.md §5.6): Bob's waitlist entry
+      // and m1 above; the allowlist is counted on its own.
+      counts: { memberships: 1, siteEntries: 2, allowlist: 1 },
     });
     expect(JSON.stringify(entry)).not.toContain(bob.uid);
     expect(JSON.stringify(entry)).not.toContain(bob.email);
