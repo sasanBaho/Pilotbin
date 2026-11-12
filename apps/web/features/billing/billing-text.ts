@@ -26,7 +26,11 @@ export const BILLING_MESSAGES = {
   checkoutCancelled: 'No payment was taken.',
   lockedCurrency: (currency: BillingCurrency) =>
     `Your company is billed in ${currency.toUpperCase()}.`,
-  cadNote: 'Canadian customers pay the same numbers in CAD.',
+  /** Automatic currency (D-178 follow-up): from the company's time zone, no choice. */
+  currencyNote: (currency: BillingCurrency) =>
+    currency === 'cad'
+      ? 'Prices in Canadian dollars (CAD), from your company’s time zone in Settings.'
+      : 'Prices in US dollars (USD), from your company’s time zone in Settings.',
   taxNote: 'Prices are per company. Taxes may apply.',
   items: (n: number) => `${n.toLocaleString('en-CA')} unique items`,
   members: (n: number) => `Up to ${String(n)} team members`,

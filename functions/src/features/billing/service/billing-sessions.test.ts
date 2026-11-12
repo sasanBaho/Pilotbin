@@ -232,8 +232,8 @@ describe('createCheckoutSession (D-178 §7.1)', () => {
 
   it('a trial-ended (read-only) company can subscribe; it has no trial to carry', async () => {
     seed({ status: 'trial_expired', trialEndsAt: ts(NOW - DAY) });
-    await createCheckoutSession(alice, freshAuth, input({ currency: 'usd' }), deps);
-    expect(checkouts[0]?.request).toMatchObject({ currency: 'usd', trialEndSeconds: null });
+    await createCheckoutSession(alice, freshAuth, input(), deps);
+    expect(checkouts[0]?.request).toMatchObject({ currency: 'cad', trialEndSeconds: null });
   });
 
   it('tax collection is one switch (featureFlags.stripeTax), off unless set', async () => {
@@ -389,6 +389,7 @@ describe('getBillingPlans (D-178 §15)', () => {
     expect(result).toEqual({
       checkoutEnabled: true,
       lockedCurrency: null,
+      currency: 'cad',
       plans: [
         {
           planId: 'starter',
@@ -436,5 +437,38 @@ describe('the return address', () => {
     expect(appOriginFor({ GCLOUD_PROJECT: 'pilotbin-dev' })).toBe('https://staging.pilotbin.com');
     expect(appOriginFor({ GCLOUD_PROJECT: 'pilotbin-prod' })).toBe('https://app.pilotbin.com');
     expect(() => appOriginFor({ GCLOUD_PROJECT: 'someone-else' })).toThrow();
+  });
+});
+
+describe('automatic currency (D-178 follow-up, items 1–3)', () => {
+  const zone = (timezone: string) => seed({}, { company: { timezone } });
+
+  it.each([
+    ['a Canadian zone', 'America/Vancouver', 'cad'],
+    ['another Canadian zone', 'America/St_Johns', 'cad'],
+    ['a US zone', 'America/New_York', 'usd'],
+    ['a zone outside North America', 'Europe/Paris', 'usd'],
+  ] as const)('%s (%s): Checkout charges %s', async (_label, timezone, expected) => {
+    zone(timezone);
+    const result = await createCheckoutSession(
+      alice,
+      freshAuth,
+      input({ currency: undefined }),
+      deps,
+    );
+    expect(result.currency).toBe(expected);
+    expect(checkouts[0]?.request.currency).toBe(expected);
+    expect(checkouts[0]?.request.priceId).toBe('price_ultra_yearly');
+    // The billing page shows the same currency.
+    expect((await getBillingPlans(alice, deps)).currency).toBe(expected);
+  });
+
+  it('a client sending the wrong currency is ignored: the server decides', async () => {
+    zone('America/Chicago');
+    await createCheckoutSession(alice, freshAuth, input({ currency: 'cad' }), deps);
+    expect(checkouts[0]?.request.currency).toBe('usd');
+    zone('America/Toronto');
+    await createCheckoutSession(alice, freshAuth, input({ currency: 'usd' }), deps);
+    expect(checkouts[0]?.request.currency).toBe('cad');
   });
 });

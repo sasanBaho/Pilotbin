@@ -5,7 +5,6 @@ import {
   createPortalSessionResultSchema,
   getBillingPlansInputSchema,
   getBillingPlansResultSchema,
-  type BillingCurrency,
   type BillingInterval,
   type CompanyId,
   type PaidPlanId,
@@ -21,7 +20,8 @@ export const getBillingPlans = (companyId: CompanyId) =>
 
 export const createCheckoutSession = (
   companyId: CompanyId,
-  choice: { planId: PaidPlanId; interval: BillingInterval; currency: BillingCurrency },
+  // No currency: the server decides it (automatic currency, D-178 follow-up).
+  choice: { planId: PaidPlanId; interval: BillingInterval },
   requestId: string,
 ) =>
   invoke(

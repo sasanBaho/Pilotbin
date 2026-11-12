@@ -580,7 +580,13 @@ const REFERENCE_OPERATIONS: Operation[] = [
     managerOnly: true,
     payload: (companyId) => ({ companyId }),
     ok: () =>
-      result({ checkoutEnabled: false, lockedCurrency: null, plans: expect.any(Array) as unknown }),
+      result({
+        checkoutEnabled: false,
+        lockedCurrency: null,
+        // Automatic currency: from each company's saved time zone (D-178 follow-up).
+        currency: expect.stringMatching(/^(usd|cad)$/) as unknown,
+        plans: expect.any(Array) as unknown,
+      }),
   },
   // D-180: a manager's own email choice for the company.
   {

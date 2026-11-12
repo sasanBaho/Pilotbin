@@ -59,7 +59,11 @@ export const createCheckoutSessionInputSchema = z.strictObject({
   companyId: companyIdSchema,
   planId: z.enum(PAID_PLAN_IDS),
   interval: z.enum(BILLING_INTERVALS),
-  currency: z.enum(BILLING_CURRENCIES),
+  /**
+   * Ignored (automatic currency, D-178 follow-up): the server decides from the company's saved
+   * time zone, or the currency Stripe already fixed. Accepted only so an older app still works.
+   */
+  currency: z.enum(BILLING_CURRENCIES).optional(),
   requestId: requestIdSchema,
 });
 export type CreateCheckoutSessionInput = z.input<typeof createCheckoutSessionInputSchema>;
@@ -94,6 +98,11 @@ export const getBillingPlansResultSchema = z.strictObject({
   checkoutEnabled: z.boolean(),
   /** The company's currency once it has subscribed (one currency per Stripe customer). */
   lockedCurrency: z.enum(BILLING_CURRENCIES).nullable(),
+  /**
+   * The currency the page shows and Checkout charges: the fixed one, else CAD for a Canadian
+   * time zone and USD otherwise (`effectiveBillingCurrency`). No customer choice.
+   */
+  currency: z.enum(BILLING_CURRENCIES),
   plans: z.array(
     z.strictObject({
       planId: z.enum(PAID_PLAN_IDS),

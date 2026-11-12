@@ -1,11 +1,6 @@
 'use client';
 
-import type {
-  BillingCurrency,
-  BillingInterval,
-  GetBillingPlansResult,
-  PaidPlanId,
-} from '@pilotbin/shared';
+import type { BillingInterval, GetBillingPlansResult, PaidPlanId } from '@pilotbin/shared';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
@@ -30,7 +25,7 @@ import {
   planName,
   statusLine,
 } from '../billing-text';
-import { browserLanguages, defaultCurrency, readPlanChoice } from '../plan-choice';
+import { readPlanChoice } from '../plan-choice';
 import { useSubscription } from '../queries/use-subscription';
 import { PlanPicker } from './plan-picker';
 import { UsageCard } from './usage-card';
@@ -87,9 +82,6 @@ function ManagerBilling({
   const { run, dialog } = useRecentSignIn(user);
   const [plans, setPlans] = useState<Plans>({ state: 'loading' });
   const [choice] = useState(() => readPlanChoice());
-  const [currency, setCurrency] = useState<BillingCurrency>(
-    () => choice?.currency ?? defaultCurrency(browserLanguages()),
-  );
   const [period, setPeriod] = useState<BillingInterval>(choice?.interval ?? 'year');
   const [busy, setBusy] = useState<PaidPlanId | 'portal' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -129,11 +121,7 @@ function ManagerBilling({
       const { url } = await run(() =>
         kind === 'portal'
           ? createPortalSession(companyId)
-          : createCheckoutSession(
-              companyId,
-              { planId: kind, interval: period, currency },
-              newRequestId(),
-            ),
+          : createCheckoutSession(companyId, { planId: kind, interval: period }, newRequestId()),
       );
       goToStripe(url);
     } catch (err) {
@@ -154,7 +142,7 @@ function ManagerBilling({
     return <FormAlert tone="error">{M.loadFailed}</FormAlert>;
   }
   const subscription = sub.subscription;
-  const { checkoutEnabled, lockedCurrency } = plans.value;
+  const { checkoutEnabled, lockedCurrency, currency } = plans.value;
 
   return (
     <>
@@ -206,12 +194,11 @@ function ManagerBilling({
       ) : (
         <PlanPicker
           plans={plans.value.plans}
-          currency={lockedCurrency ?? currency}
+          currency={currency}
           interval={period}
           lockedCurrency={lockedCurrency}
           chosenPlan={choice?.planId ?? null}
           busyPlan={busy === null || busy === 'portal' ? null : busy}
-          onCurrency={setCurrency}
           onInterval={setPeriod}
           onSubscribe={(planId) => void open(planId)}
         />

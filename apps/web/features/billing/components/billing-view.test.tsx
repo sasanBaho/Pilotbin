@@ -63,6 +63,7 @@ import { BillingView } from './billing-view';
 const PLANS: GetBillingPlansResult = {
   checkoutEnabled: true,
   lockedCurrency: null,
+  currency: 'usd',
   plans: [
     {
       planId: 'starter',
@@ -216,17 +217,21 @@ describe('the billing page (D-178 §15)', () => {
     expect(screen.getAllByText('$492 USD').length).toBeGreaterThan(0);
   });
 
-  it('Subscribe opens Stripe Checkout with the shown plan, period and currency', async () => {
+  it('Subscribe opens Stripe Checkout with the shown plan and period; the server picks the currency', async () => {
+    state.plans = () => Promise.resolve({ ...PLANS, currency: 'cad' });
     await renderView();
-    fireEvent.click(screen.getByRole('button', { name: 'CAD' }));
+    // Automatic currency: no toggle, the server's currency shown (D-178 follow-up).
+    expect(screen.queryByRole('group', { name: M.currency })).toBeNull();
+    expect(screen.getByText(M.currencyNote('cad'))).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: M.monthly }));
+    expect(screen.getAllByText('$29 CAD').length).toBeGreaterThan(0);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Subscribe to Starter' }));
       await Promise.resolve();
     });
     expect(state.checkout).toHaveBeenCalledWith(
       C,
-      { planId: 'starter', interval: 'month', currency: 'cad' },
+      { planId: 'starter', interval: 'month' },
       expect.any(String),
     );
     expect(state.go).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_1');
@@ -238,17 +243,16 @@ describe('the billing page (D-178 §15)', () => {
       JSON.stringify({ planId: 'premium', interval: 'month', currency: 'cad' }),
     );
     await renderView();
-    expect(screen.getByRole('button', { name: 'CAD' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: M.monthly }).getAttribute('aria-pressed')).toBe(
       'true',
     );
-    expect(screen.getAllByText('$79 CAD').length).toBeGreaterThan(0);
+    // The pricing page's currency is not a choice any more: the server's (USD here) is shown.
+    expect(screen.getAllByText('$79 USD').length).toBeGreaterThan(0);
   });
 
   it('a company that paid before stays in its currency', async () => {
-    state.plans = () => Promise.resolve({ ...PLANS, lockedCurrency: 'usd' });
+    state.plans = () => Promise.resolve({ ...PLANS, lockedCurrency: 'usd', currency: 'usd' });
     await renderView();
-    expect(screen.queryByRole('button', { name: 'CAD' })).toBeNull();
     expect(screen.getByText(M.lockedCurrency('usd'))).toBeTruthy();
   });
 

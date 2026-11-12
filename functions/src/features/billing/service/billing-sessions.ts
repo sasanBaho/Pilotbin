@@ -3,6 +3,7 @@ import {
   CHECKOUT_HOLD_MS,
   checkoutUrlSchema,
   companyDocSchema,
+  effectiveBillingCurrency,
   featureFlagOn,
   MIN_CARRIED_TRIAL_MS,
   PAID_PLAN_IDS,
@@ -118,6 +119,7 @@ async function checkoutPreconditions(
     companyName: company.data.name,
     customerId: sub.data.providerCustomerId ?? null,
     lockedCurrency: sub.data.currency ?? null,
+    timeZone: company.data.timezone,
     trialEndsAtMs: sub.data.status === 'trialing' ? sub.data.trialEndsAt.toMillis() : null,
     automaticTax: featureFlagOn(config, 'stripeTax'),
   };
@@ -182,7 +184,8 @@ export async function createCheckoutSession(
   input: {
     planId: PaidPlanId;
     interval: 'month' | 'year';
-    currency: BillingCurrency;
+    /** Ignored: the server decides (automatic currency). */
+    currency?: BillingCurrency | undefined;
     requestId: string;
   },
   deps: BillingDeps,
@@ -192,8 +195,11 @@ export async function createCheckoutSession(
     checkoutPreconditions(tx, context, auth, input.planId, nowMs, deps.clock),
   );
   const gateway = deps.gateway();
-  // One currency per Stripe customer: a company that subscribed before keeps its own.
-  const currency = pre.lockedCurrency ?? input.currency;
+  // Automatic currency: never the client's. One currency per Stripe customer, so a company that
+  // subscribed before keeps its own (our record of it, else Stripe's customer); otherwise CAD for
+  // a Canadian time zone and USD for any other.
+  const fixed = pre.lockedCurrency;
+  const currency = effectiveBillingCurrency(fixed, pre.timeZone);
   const price = await priceFor(gateway, input.planId, input.interval, currency);
   const customerId = await ensureCustomer(
     context,
@@ -290,14 +296,17 @@ export async function getBillingPlans(
   const read = await db().runTransaction(async (tx) => {
     await reverifyAccessInTransaction(tx, context, 'billing', deps.clock);
     const config = await readPlatformConfigInTransaction(tx);
-    const [subSnap, ...planSnaps] = await tx.getAll(
+    const [subSnap, companySnap, ...planSnaps] = await tx.getAll(
       subscriptionRef(context),
+      companyDoc(context),
       ...PAID_PLAN_IDS.map(planRef),
     );
     const sub = subscriptionDocSchema.safeParse(subSnap?.data());
+    const company = companyDocSchema.safeParse(companySnap?.data());
     return {
       checkoutEnabled: featureFlagOn(config, 'billingCheckout'),
       lockedCurrency: sub.success ? (sub.data.currency ?? null) : null,
+      timeZone: company.success ? company.data.timezone : null,
       plans: PAID_PLAN_IDS.flatMap((planId, i) => {
         const plan = planDocSchema.safeParse(planSnaps[i]?.data());
         return plan.success && plan.data.active ? [{ planId, plan: plan.data }] : [];
@@ -326,6 +335,7 @@ export async function getBillingPlans(
   return {
     checkoutEnabled: read.checkoutEnabled,
     lockedCurrency: read.lockedCurrency,
+    currency: effectiveBillingCurrency(read.lockedCurrency, read.timeZone),
     plans: read.plans.map(({ planId, plan }) => {
       const usd = amounts(planId, 'usd');
       const cad = amounts(planId, 'cad');

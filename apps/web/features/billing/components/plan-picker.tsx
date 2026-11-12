@@ -50,8 +50,9 @@ function Toggle<T extends string>({
 }
 
 /**
- * The three plans (D-178 §15): a currency and a period, each plan's price from Stripe and its
- * limits from Pilotbin, and Subscribe. A company that paid before stays in its currency.
+ * The three plans (D-178 §15): a period, each plan's price from Stripe and its limits from
+ * Pilotbin, and Subscribe. The currency is the server's (automatic: the company's time zone, or
+ * the currency Stripe already bills it in); there is no choice.
  */
 export function PlanPicker({
   plans,
@@ -60,7 +61,6 @@ export function PlanPicker({
   lockedCurrency,
   chosenPlan,
   busyPlan,
-  onCurrency,
   onInterval,
   onSubscribe,
 }: {
@@ -70,7 +70,6 @@ export function PlanPicker({
   lockedCurrency: BillingCurrency | null;
   chosenPlan: PaidPlanId | null;
   busyPlan: PaidPlanId | null;
-  onCurrency: (currency: BillingCurrency) => void;
   onInterval: (interval: BillingInterval) => void;
   onSubscribe: (planId: PaidPlanId) => void;
 }) {
@@ -89,19 +88,9 @@ export function PlanPicker({
             { value: 'year', text: M.yearly },
           ]}
         />
-        {lockedCurrency === null ? (
-          <Toggle
-            label={M.currency}
-            value={currency}
-            onChange={onCurrency}
-            options={[
-              { value: 'usd', text: 'USD' },
-              { value: 'cad', text: 'CAD' },
-            ]}
-          />
-        ) : (
-          <p className="text-fg-muted">{M.lockedCurrency(lockedCurrency)}</p>
-        )}
+        <p className="text-fg-muted">
+          {lockedCurrency === null ? M.currencyNote(currency) : M.lockedCurrency(lockedCurrency)}
+        </p>
       </div>
       <ul className="grid gap-4 md:grid-cols-3">
         {plans.map((plan) => {
@@ -140,7 +129,7 @@ export function PlanPicker({
         })}
       </ul>
       <p className="text-sm text-fg-muted">
-        {M.taxNote} {M.cadNote} {M.paidNote}
+        {M.taxNote} {M.paidNote}
       </p>
     </section>
   );
