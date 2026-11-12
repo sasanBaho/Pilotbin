@@ -5,12 +5,13 @@ import type { ReactNode } from 'react';
 
 import { SelectField } from '../../../components/ui/select-field';
 import { TextField } from '../../../components/ui/text-field';
+import { customRequiredNow } from '../item-form';
 
 /**
  * One custom field's input (D-074, D-080). A choice list offers active options only, plus the
  * archived one an edited item already has (marked). Yes/no is a choice, so "not set" stays
- * possible. A required field has a red asterisk when creating, where it applies (D-119); the
- * others say nothing.
+ * possible. A required field has a red asterisk when creating (D-119), and on Edit when the item
+ * already has a value, which can't be removed; the others say nothing.
  */
 export function CustomFieldInput({
   entry,
@@ -32,7 +33,7 @@ export function CustomFieldInput({
 }) {
   const { field } = entry;
   const label = field.label;
-  const marks = { requiredMark: field.required && creating, labelAside };
+  const marks = { requiredMark: customRequiredNow(field, { creating, previous }), labelAside };
   const change = (event: { target: { value: string } }) => {
     onChange(event.target.value);
   };

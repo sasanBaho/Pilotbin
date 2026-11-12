@@ -179,6 +179,27 @@ describe('types and required fields', () => {
       customValuesProblems(required, null, { [WIDTH]: 3, ['nope'.padEnd(20, 'A')]: 1 }),
     ).toEqual({ ['nope'.padEnd(20, 'A')]: 'unknown_field' });
   });
+
+  it('an edit can’t remove a required value, but an item that never had one still saves', () => {
+    const required = fields({
+      [WIDTH]: { required: true },
+      [SINCE]: { required: true, status: 'archived' },
+    });
+    // Had a width, the edit drops it: refused.
+    expect(customValuesProblems(required, { [WIDTH]: 3 }, { [COLOUR]: 'Teal' })).toEqual({
+      [WIDTH]: 'required',
+    });
+    // Had a width, the edit changes it: fine.
+    expect(customValuesProblems(required, { [WIDTH]: 3 }, { [WIDTH]: 4 })).toEqual({});
+    // Never had one (made required later), the edit changes something else: fine.
+    expect(customValuesProblems(required, { [COLOUR]: 'Red' }, { [COLOUR]: 'Teal' })).toEqual({});
+    // An archived required field is never enforced, even when its value goes.
+    expect(customValuesProblems(required, { [WIDTH]: 3, [SINCE]: ts(5) }, { [WIDTH]: 3 })).toEqual(
+      {},
+    );
+    // A field that isn't required can be cleared.
+    expect(customValuesProblems(fields({}), { [WIDTH]: 3 }, {})).toEqual({});
+  });
 });
 
 describe('where a field shows (D-115)', () => {

@@ -7,6 +7,7 @@ import {
   filledKeys,
   hiddenFields,
   checkDraft,
+  customRequiredNow,
   draftFromItem,
   emptyDraft,
   toCreateItem,
@@ -106,6 +107,34 @@ describe('checking a draft (D-080)', () => {
         previous,
       }),
     ).toEqual({});
+  });
+
+  it('Edit: a required value can’t be removed; an item that never had one still saves', () => {
+    const edit = (previous: ItemDraft, next: ItemDraft) =>
+      checkDraft(next, { fields: FIELDS, canSetLevels: true, previous });
+    // Had a width; emptied: blocked, by the field.
+    expect(edit(draft({ custom: { [SIZE.id]: '12' } }), draft({ custom: {} })).custom).toEqual({
+      [SIZE.id]: 'This field is required, so it can’t be left empty.',
+    });
+    expect(
+      edit(draft({ custom: { [SIZE.id]: '12' } }), draft({ custom: { [SIZE.id]: ' ' } })).custom,
+    ).toEqual({ [SIZE.id]: 'This field is required, so it can’t be left empty.' });
+    // Never had one (made required later): another change saves.
+    expect(edit(draft({ custom: {} }), draft({ name: 'Wider primer', custom: {} }))).toEqual({});
+    // A field that isn't required can be emptied.
+    expect(
+      edit(
+        draft({ custom: { [SIZE.id]: '12', [OK.id]: 'yes' } }),
+        draft({ custom: { [SIZE.id]: '12' } }),
+      ),
+    ).toEqual({});
+  });
+
+  it('the asterisk follows the same rule', () => {
+    expect(customRequiredNow(SIZE.field, { creating: true, previous: undefined })).toBe(true);
+    expect(customRequiredNow(SIZE.field, { creating: false, previous: '12' })).toBe(true);
+    expect(customRequiredNow(SIZE.field, { creating: false, previous: undefined })).toBe(false);
+    expect(customRequiredNow(OK.field, { creating: true, previous: undefined })).toBe(false);
   });
 });
 

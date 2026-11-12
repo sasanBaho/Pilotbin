@@ -432,6 +432,33 @@ describe('updateItem', () => {
     await update(id, { custom: { [FIELD]: 'optMatte' } });
     expect(item(id)?.['custom']).toEqual({ [FIELD]: 'optMatte', [other]: 'Teal' });
   });
+
+  it('a required field: its value can’t be removed, but an item without one still saves', async () => {
+    const width = 'widthAAAAAAAAAAAAAA1';
+    const fieldRef = `${base}/customFields/${FIELD}`;
+    store.docs.set(fieldRef, { ...store.docs.get(fieldRef), required: true });
+    store.docs.set(`${base}/customFields/${width}`, {
+      label: 'Width',
+      type: 'number',
+      required: false,
+      order: 1,
+      status: 'active',
+      createdAt: ts(0),
+      createdBy: 'alice',
+      updatedAt: ts(0),
+      version: 1,
+    });
+    // Made required after the item was created: an unrelated edit saves, nothing is filled in.
+    store.docs.set(`${base}/items/${id}`, { ...item(id), custom: { [width]: 3 } });
+    expect(await code(update(id, { custom: { [width]: 4 } }))).toBe('ok');
+    expect(item(id)?.['custom']).toEqual({ [width]: 4 });
+    expect(await code(update(id, { name: 'Primer' }, 2))).toBe('ok');
+    // Filled in, then removed: refused, and nothing changes.
+    expect(await code(update(id, { custom: { [FIELD]: 'optMatte' } }, 3))).toBe('ok');
+    expect(await code(update(id, { custom: { [width]: 4 } }, 4))).toBe('INVALID_INPUT');
+    expect(item(id)?.['custom']).toEqual({ [FIELD]: 'optMatte' });
+    expect(item(id)?.['version']).toBe(4);
+  });
 });
 
 describe('the order link (D-097)', () => {

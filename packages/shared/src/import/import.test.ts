@@ -13,6 +13,7 @@ import {
   REFERENCES,
   UNITS,
 } from './import-fixtures';
+import { rowProblemText } from './problems';
 import { buildProblemReport, csvField, neutralizeCell } from './report';
 import { normalizeImportRow } from './row';
 import {
@@ -261,6 +262,20 @@ describe('classification (§6)', () => {
     expect(codes({ Name: 'Glue', Unit: 'pallet', Hazmat: 'no' })).toEqual(['ROW_UNIT_UNKNOWN']);
     expect(codes({ Name: 'Glue', Unit: 'box' })).toEqual(['ROW_REQUIRED_FIELD']);
     expect(one({ Name: 'Glue', Unit: 'box' }).problems[0]?.column).toBe('Hazmat');
+    // The row's message names the field.
+    const [problem] = one({ Name: 'Glue', Unit: 'box' }).problems;
+    expect(problem === undefined ? '' : rowProblemText(problem)).toBe(
+      'Hazmat is required for new items.',
+    );
+    // An existing item that never had a Hazmat value can still be updated (the edit rule), and
+    // one that has it keeps it: a blank cell clears nothing.
+    expect(one({ Name: 'Cable roll', Qty: '3' })).toMatchObject({
+      outcome: 'updated',
+      problems: [],
+    });
+    const kept = one({ SKU: 'ink-bk', Qty: '9' });
+    expect(kept.problems).toEqual([]);
+    expect(kept.write?.custom).toEqual({});
     // A blank quantity starts at 0; a new item never starts below 0.
     expect(one({ ...NEW }).write?.quantity).toEqual({ mode: 'set', to: 0 });
     expect(codes({ ...NEW, Qty: '-1' })).toEqual(['ROW_NEGATIVE']);

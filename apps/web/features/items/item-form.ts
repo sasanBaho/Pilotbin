@@ -183,6 +183,18 @@ function unitCostMinor(text: string): number | null {
   return parsed.ok ? parsed.minor : null;
 }
 
+/**
+ * Whether the form must have a value for this field: a required field on a new item, or on an
+ * edited item that already has one (its value can't be removed). An item that never had one (the
+ * field was made required later) isn't forced to fill it, so its other changes still save.
+ */
+export function customRequiredNow(
+  field: FieldWithId['field'],
+  { creating, previous }: { creating: boolean; previous: string | undefined },
+): boolean {
+  return field.required && (creating || (previous ?? '').trim() !== '');
+}
+
 function customError(
   entry: FieldWithId,
   text: string,
@@ -190,7 +202,10 @@ function customError(
 ): string | undefined {
   const { field } = entry;
   if (text.trim() === '') {
-    return creating && field.required ? 'Fill this in: it’s required for new items.' : undefined;
+    if (!customRequiredNow(field, { creating, previous })) return undefined;
+    return creating
+      ? 'Fill this in: it’s required for new items.'
+      : 'This field is required, so it can’t be left empty.';
   }
   switch (field.type) {
     case 'text':

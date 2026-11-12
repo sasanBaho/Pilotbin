@@ -2846,6 +2846,13 @@ The design note `docs/design/notifications.md` is approved with its §17 default
 - **SMS S1–S4 (built 2026-11-10, behind `featureFlags.smsAlerts`, off):** owner's approvals: Twilio with a toll-free number, link-only texts (no item names), Premium only (`plans/premium.features.smsAlerts`), explicit per-user consent with its version and time, STOP and HELP handled, the note's caps (10 a day per person, 300 per 30 days per company, 1,000 a day overall; codes 3 an hour per person, 10 a day per number). **S1:** `getSmsStatus`, `startSmsVerification`, `confirmSmsVerification`, `removeSmsPhone`, and texts in `updateNotificationSettings`; the number, consent and pending code in a **server-only** `users/{uid}/private/sms` (the design said person-readable: the code's hash would then be readable). **S2:** a text delivery beside the email in the same dispatcher (`sms_…` IDs, own 12-hour window); Twilio over fetch; a timeout is never retried (Twilio has no idempotency key). **S3:** `twilioInbound` (public; Twilio's signature over `platformConfig.sms.inboundUrl`): STOP and START per number in `smsOptOuts/{phone}` (no phone-to-account lookup, so no new index); HELP answered unless Twilio's Advanced Opt-Out already did. **Twilio's credentials are read from Secret Manager at run time, not bound** (binding would make every deploy fail until they exist). **S4:** CLOUD_DEV_RUNBOOK §72; the site keeps "SMS alerts are planned for Premium" until texts are on in production. No Twilio key used or needed to build; every test fakes Twilio.
 - **Not built:** the daily digest (E5), emails to the reporter when ordered or received, RFC 8058 one-click unsubscribe (the link and `List-Unsubscribe` header are there), billing events for alerts.
 
+### D-181 — Required custom fields on edits (owner, 2026-11-12)
+Amends D-074 ("required for new items") and D-119 (the asterisk). Shared rule, functions, web and import; **no data, rules or index change, nothing to migrate.**
+- **New items** must fill every active required field: the form, `createItem` and import (`ROW_REQUIRED_FIELD`, "<Field> is required for new items.") — unchanged.
+- **Edits:** a required field's stored value can't be removed: the form says "This field is required, so it can’t be left empty." by the field, and `updateItem` refuses it (`INVALID_INPUT`, nothing written). An item that never had a value (the field was made required later) is **not** forced to fill it: its other edits still save. Import updates never clear a value (a blank cell is left out), so they are never refused for it.
+- **Making an existing field required** writes nothing to items and blocks nothing; items get the value as people fill it in.
+- **The asterisk** shows on Add, and on Edit where the item already has a value. The Catalog switch stays "Required for new items"; its description now says a value once filled in can't be removed.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2895,6 +2902,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-12 — D-181 added:** required custom fields on edits: a value can’t be removed; items without one aren’t blocked.
 - **2026-11-10 — D-177 slice 5 approved and extended:** `createCompany` gets the same account check; the web sign-out is recorded as deliberately not built; RELEASE_RUNBOOK §13 (the Auth viewer grant for production).
 - **2026-11-10 — D-177 fix (CI red since slice 3):** `cloud-check-deletion` seeds its movements through `createMovement` instead of writing `stockMovements` directly; D-008's guard unchanged (the note's §11.3, item 29).
 - **2026-11-10 — D-177 slice 5 built:** `ensureProfile` won't recreate the profile of a deleted account (one Auth lookup, only when creating); CLOUD_DEV_RUNBOOK §68 (the Auth viewer grant first).

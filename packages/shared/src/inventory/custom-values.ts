@@ -83,7 +83,9 @@ export function customValueProblem(
 
 /**
  * Every problem with an item's custom values, by field ID. `previous` is the stored item's
- * values, or null for a new item, where active required fields must be filled.
+ * values, or null for a new item, where active required fields must be filled. On an edit, a
+ * required field's stored value can't be removed; an item that never had one (the field was made
+ * required later) isn't forced to fill it, so its other edits still save.
  */
 export function customValuesProblems(
   fields: readonly FieldWithId[],
@@ -98,12 +100,9 @@ export function customValuesProblems(
       field === undefined ? 'unknown_field' : customValueProblem(field, value, previous?.[fieldId]);
     if (problem !== null) problems[fieldId] = problem;
   }
-  if (previous === null) {
-    for (const { id, field } of fields) {
-      if (field.status === 'active' && field.required && next[id] === undefined) {
-        problems[id] = 'required';
-      }
-    }
+  for (const { id, field } of fields) {
+    if (field.status !== 'active' || !field.required || next[id] !== undefined) continue;
+    if (previous === null || previous[id] !== undefined) problems[id] = 'required';
   }
   return problems;
 }

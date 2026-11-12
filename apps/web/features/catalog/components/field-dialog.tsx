@@ -198,7 +198,7 @@ function FieldForm({
           label="Required for new items"
           description={
             draft.appliesTo === 'all'
-              ? "Items added from now on must fill it in. Existing items aren't affected."
+              ? "Items added from now on must fill it in, and a value once filled in can't be removed. Items without one can still be edited."
               : 'Only a field on all items can be required.'
           }
           checked={draft.appliesTo === 'all' && draft.required}
