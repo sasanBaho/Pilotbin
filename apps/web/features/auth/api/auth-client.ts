@@ -159,7 +159,31 @@ export async function sendPasswordReset(form: ResetPasswordForm): Promise<void> 
   await sendPasswordResetEmail(getFirebaseAuth(), email);
 }
 
-export async function ensureProfile(input: EnsureProfileInput = {}): Promise<EnsureProfileResult> {
+/**
+ * ensureProfile calls still running, by signed-in uid and input. The AuthProvider and the
+ * check-email panel can ask at the same moment for the same person; their two transactions on
+ * users/{uid} then wait on each other (in the emulator, until its lock timeout). Overlapping calls
+ * with the same uid and input share one request instead. Nothing is kept once it settles: the next
+ * call runs again, and a failure reaches every caller waiting on it, then the next call retries.
+ * The input is part of the key so that "I agree" (acceptTermsVersion) never joins a plain call and
+ * loses its acceptance; another person never shares a call; with no signed-in user, no sharing.
+ */
+const ensureProfileInFlight = new Map<string, Promise<EnsureProfileResult>>();
+
+export function ensureProfile(input: EnsureProfileInput = {}): Promise<EnsureProfileResult> {
+  const uid = getFirebaseAuth().currentUser?.uid;
+  if (uid === undefined) return callEnsureProfile(input);
+  const key = `${uid}\u0000${JSON.stringify(input)}`;
+  const running = ensureProfileInFlight.get(key);
+  if (running !== undefined) return running;
+  const call = callEnsureProfile(input).finally(() => {
+    ensureProfileInFlight.delete(key);
+  });
+  ensureProfileInFlight.set(key, call);
+  return call;
+}
+
+async function callEnsureProfile(input: EnsureProfileInput): Promise<EnsureProfileResult> {
   const callable = httpsCallable<EnsureProfileInput, EnsureProfileResult>(
     getFunctionsClient(),
     'ensureProfile',
