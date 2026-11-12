@@ -41,6 +41,11 @@ export interface BillingGateway {
     idempotencyKey: string,
   ): Promise<{ id: string }>;
   deleteCustomer(id: string): Promise<void>;
+  /**
+   * The customer's currency once Stripe has fixed it (after its first subscription), else null.
+   * Automatic currency never overrides it (D-178 follow-up, item 2).
+   */
+  customerCurrency(id: string): Promise<'usd' | 'cad' | null>;
   pricesByLookupKey(keys: readonly string[]): Promise<PriceView[]>;
   createCheckoutSession(
     request: CheckoutRequest,
@@ -121,6 +126,12 @@ export function stripeGateway(apiKey: string): BillingGateway {
     },
     async deleteCustomer(id) {
       await stripe.customers.del(id);
+    },
+    async customerCurrency(id) {
+      const customer = await stripe.customers.retrieve(id);
+      if (customer.deleted === true) return null;
+      const currency = customer.currency;
+      return currency === 'usd' || currency === 'cad' ? currency : null;
     },
     async pricesByLookupKey(keys) {
       const list = await stripe.prices.list({

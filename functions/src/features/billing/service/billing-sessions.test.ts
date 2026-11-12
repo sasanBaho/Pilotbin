@@ -78,6 +78,8 @@ let customers: string[];
 let deleted: string[];
 let prices: PriceView[];
 let priceCalls: number;
+/** What Stripe says the customer's currency is (fixed after its first subscription). */
+let stripeCustomerCurrency: 'usd' | 'cad' | null;
 const gateway: BillingGateway = {
   createCustomer: (input, key) => {
     customers.push(key);
@@ -88,6 +90,7 @@ const gateway: BillingGateway = {
     deleted.push(id);
     return Promise.resolve();
   },
+  customerCurrency: () => Promise.resolve(stripeCustomerCurrency),
   pricesByLookupKey: (keys) => {
     priceCalls += 1;
     return Promise.resolve(prices.filter((p) => keys.includes(p.lookupKey ?? '')));
@@ -124,6 +127,7 @@ function seed(
   deleted = [];
   prices = PRICES;
   priceCalls = 0;
+  stripeCustomerCurrency = null;
   clearPriceCacheForTests();
   const config = SEED['platformConfig/global'] ?? {};
   store.docs.set('platformConfig/global', {
@@ -470,5 +474,35 @@ describe('automatic currency (D-178 follow-up, items 1–3)', () => {
     zone('America/Toronto');
     await createCheckoutSession(alice, freshAuth, input({ currency: 'usd' }), deps);
     expect(checkouts[0]?.request.currency).toBe('cad');
+  });
+
+  it('a company Stripe already bills keeps its currency after moving time zone', async () => {
+    seed(
+      { status: 'canceled', provider: 'stripe', providerCustomerId: 'cus_old', currency: 'cad' },
+      { company: { timezone: 'America/New_York' } },
+    );
+    expect(await getBillingPlans(alice, deps)).toMatchObject({
+      lockedCurrency: 'cad',
+      currency: 'cad',
+    });
+    const result = await createCheckoutSession(alice, freshAuth, input({ currency: 'usd' }), deps);
+    expect(result.currency).toBe('cad');
+    expect(checkouts[0]?.request).toMatchObject({ customerId: 'cus_old', currency: 'cad' });
+  });
+
+  it('no currency on our record yet, but Stripe has fixed the customer’s: Stripe’s wins', async () => {
+    seed({ providerCustomerId: 'cus_old' }, { company: { timezone: 'America/Toronto' } });
+    stripeCustomerCurrency = 'usd';
+    expect((await createCheckoutSession(alice, freshAuth, input(), deps)).currency).toBe('usd');
+  });
+
+  it('the portal never depends on the time zone', async () => {
+    seed(
+      { status: 'active', provider: 'stripe', providerCustomerId: 'cus_9', currency: 'usd' },
+      { company: { timezone: 'America/Halifax' } },
+    );
+    expect(await createPortalSession(alice, freshAuth, deps)).toEqual({
+      url: 'https://billing.stripe.com/p/session/cus_9',
+    });
   });
 });

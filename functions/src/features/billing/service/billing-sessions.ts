@@ -198,7 +198,9 @@ export async function createCheckoutSession(
   // Automatic currency: never the client's. One currency per Stripe customer, so a company that
   // subscribed before keeps its own (our record of it, else Stripe's customer); otherwise CAD for
   // a Canadian time zone and USD for any other.
-  const fixed = pre.lockedCurrency;
+  const fixed =
+    pre.lockedCurrency ??
+    (pre.customerId === null ? null : await gateway.customerCurrency(pre.customerId));
   const currency = effectiveBillingCurrency(fixed, pre.timeZone);
   const price = await priceFor(gateway, input.planId, input.interval, currency);
   const customerId = await ensureCustomer(

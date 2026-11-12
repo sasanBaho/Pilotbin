@@ -218,6 +218,16 @@ describe('processStripeEvent (D-178 §8.4)', () => {
     expect(events()).toHaveLength(2);
   });
 
+  it('a renewal or plan change keeps Stripe’s currency, whatever the company’s time zone now (item 2)', async () => {
+    seed(
+      { status: 'active', provider: 'stripe', providerSubscriptionId: 'sub_1', currency: 'cad' },
+      { timezone: 'America/New_York' },
+    );
+    current = stripeSub({ currency: 'cad' });
+    await processStripeEvent(event({ id: 'evt_renew', type: 'invoice.paid' }), deps());
+    expect(sub()).toMatchObject({ status: 'active', currency: 'cad' });
+  });
+
   it('canceled: read-only now, data kept, the hint follows', async () => {
     seed({ status: 'active', provider: 'stripe', providerSubscriptionId: 'sub_1' });
     current = stripeSub({
