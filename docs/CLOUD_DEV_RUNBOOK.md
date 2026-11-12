@@ -3354,8 +3354,9 @@ pricing page. **Test mode only:** the code refuses a live key. Every Stripe step
 **The test on staging.pilotbin.com** (a test company of your own; card numbers are Stripe's
 test cards, any future expiry, any CVC, any postal code)
 
-15. **Subscribe during the trial:** as a manager, Settings → **Billing and plan**, choose
-    **CAD**, Ultra, Yearly → **Subscribe** (confirm your sign-in if asked) → on Stripe's page pay
+15. **Subscribe during the trial:** as a manager of a company whose time zone (Settings →
+    Company) is Canadian, e.g. America/Toronto: Settings → **Billing and plan**. **Proof:** the
+    prices say CAD and there is no currency choice. Choose Ultra, Yearly → **Subscribe** (confirm your sign-in if asked) → on Stripe's page pay
     with `4242 4242 4242 4242`. **Proof:** back on the billing page, "Payment received. Updating
     your plan…" turns into **Ultra · Yearly**, "Renews …" at your trial's end (the rest of the
     trial was kept); Stripe shows the subscription **trialing** in **CAD**; Activity shows "The
@@ -3373,10 +3374,13 @@ test cards, any future expiry, any CVC, any postal code)
     Stripe Dashboard, cancel it **immediately** → "Ended", and the company is read-only.
 20. **Duplicates:** Dashboard → Webhooks → an event → **Resend**. **Proof:** the function's log
     says `duplicate`; nothing changes.
-21. **USD and the pricing page:** on www.pilotbin.com's pricing page (once the site is
-    released), the toggle shows CAD on a Canadian-English browser, USD otherwise; a plan button
-    opens sign-up with `plan`, `billing` and `currency`; after creating a company, the billing
-    page starts on that plan and currency.
+21. **Automatic currency (D-178 follow-up):** a second test company with time zone
+    America/New_York: its billing page shows **USD** and Checkout charges USD. Then change the
+    first (CAD, subscribed) company's time zone to America/New_York. **Proof:** its billing page
+    still says it's billed in CAD, the portal still shows CAD, and a plan switch in the portal
+    stays in CAD. On www.pilotbin.com's pricing page (once the site is released) a plan button
+    opens sign-up with `plan` and `billing`; the billing page starts on that plan and period, in
+    the company's own currency (the link's `currency` is ignored).
 
 ## 71. Email alerts on `pilotbin-dev` (D-180)
 

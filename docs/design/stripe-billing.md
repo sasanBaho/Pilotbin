@@ -830,6 +830,9 @@ subscription items, and Stripe Tax's per-transaction price for API integrations.
   way, so there is no `set-plan-stripe` command and no `plans/*.stripe` field; the owner only
   names the prices in the Dashboard. The billing page's amounts come from Stripe
   (`getBillingPlans`, cached 10 minutes), not from Firestore.
+- **Automatic currency (owner, 2026-11-11, replaces the billing page's choice):** CAD for a
+  Canadian time zone (Settings → Company), USD otherwise; the server decides
+  (`effectiveBillingCurrency`), a currency Stripe already fixed always wins.
 - **One currency per company.** A Stripe customer has one currency for recurring billing (the
   Customer object's `currency`), so a company that paid before always checks out in its own
   currency; the page then hides the toggle.
