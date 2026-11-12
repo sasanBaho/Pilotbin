@@ -236,6 +236,10 @@ export function stripeGateway(apiKey: string, fetchImpl?: typeof fetch): Billing
             // merchant of record) for us (D-178 follow-up, item 5). The portal takes no such
             // parameter: it only manages subscriptions made here.
             managed_payments: { enabled: false },
+            // A promotion code box on Checkout: the codes are made in Stripe, nothing here. A
+            // discount leaves the price (and its lookup key) as is, so the webhook maps the plan
+            // the same; with a trial it applies to the invoices after it.
+            allow_promotion_codes: true,
             client_reference_id: request.companyId,
             subscription_data: {
               metadata: { companyId: request.companyId },

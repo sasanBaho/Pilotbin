@@ -80,6 +80,36 @@ describe('the Stripe adapter (D-178)', () => {
     });
   });
 
+  it('a discounted subscription (a promotion code) maps exactly like one without', () => {
+    const base = {
+      id: 'sub_1',
+      customer: 'cus_1',
+      status: 'trialing',
+      currency: 'usd',
+      cancel_at_period_end: false,
+      cancel_at: null,
+      canceled_at: null,
+      ended_at: null,
+      trial_end: 1_800_000_000,
+      items: {
+        data: [
+          {
+            price: { id: 'price_1', lookup_key: 'starter_monthly' },
+            current_period_start: 1_700_000_000,
+            current_period_end: 1_800_000_000,
+          },
+        ],
+      },
+    };
+    const discounted = {
+      ...base,
+      discounts: [{ id: 'di_1', coupon: { id: 'LAUNCH20', percent_off: 20 } }],
+    };
+    const view = subscriptionView(discounted as unknown as Stripe.Subscription);
+    expect(view).toEqual(subscriptionView(base as unknown as Stripe.Subscription));
+    expect(view.items[0]?.lookupKey).toBe('starter_monthly');
+  });
+
   it('test mode only: a live key is refused, and so is anything not a Stripe key', () => {
     expect(validateStripeKey('rk_test_abcdefghijklmnop')).toBe('rk_test_abcdefghijklmnop');
     expect(validateStripeKey('sk_test_abcdefghijklmnop')).toBe('sk_test_abcdefghijklmnop');
@@ -173,6 +203,39 @@ describe('what Checkout sends to Stripe (D-178 follow-up, item 5)', () => {
     expect(form.get('managed_payments[enabled]')).toBe('false');
     expect(form.get('adaptive_pricing[enabled]')).toBe('false');
     expect(form.get('currency')).toBe('cad');
+    expect(form.get('allow_promotion_codes')).toBe('true');
+    expect(form.has('discounts[0][coupon]')).toBe(false);
+  });
+
+  it('a promotion code box together with the 30-day trial: both are sent', async () => {
+    const bodies: string[] = [];
+    const fakeFetch = ((_url: string, init: RequestInit) => {
+      bodies.push(init.body as string);
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ id: 'cs_test_2', object: 'checkout.session', url: 'https://x' }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    }) as unknown as typeof fetch;
+    const gateway = stripeGateway(`sk_test_${'a'.repeat(24)}`, fakeFetch);
+    await gateway.createCheckoutSession(
+      {
+        customerId: 'cus_1',
+        priceId: 'price_1',
+        currency: 'usd',
+        companyId: 'a'.repeat(32),
+        trialEndSeconds: 1_800_000_000,
+        automaticTax: false,
+        successUrl: 'https://staging.pilotbin.com/c/billing/?checkout=done',
+        cancelUrl: 'https://staging.pilotbin.com/c/billing/?checkout=cancelled',
+        expiresAtSeconds: 2_000_000_000,
+      },
+      'checkout-key-2',
+    );
+    const form = new URLSearchParams(bodies[0]);
+    expect(form.get('allow_promotion_codes')).toBe('true');
+    expect(form.get('subscription_data[trial_end]')).toBe('1800000000');
   });
 });
 

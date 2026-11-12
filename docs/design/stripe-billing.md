@@ -839,6 +839,12 @@ subscription items, and Stripe Tax's per-transaction price for API integrations.
 - **One currency per company.** A Stripe customer has one currency for recurring billing (the
   Customer object's `currency`), so a company that paid before always checks out in its own
   currency; the page then hides the toggle.
+- **Promotion codes (owner, 2026-11-12):** Checkout shows Stripe's promotion code box
+  (`allow_promotion_codes: true`). Coupons and codes are made in the Stripe Dashboard only; we
+  store nothing about them. A discount leaves the price and its lookup key as they are, so the
+  webhook maps the plan the same and the billing page shows the list price. With the trial, a
+  discount applies to the invoices after it; prefer `forever` or `repeating` coupons (a `once`
+  coupon may be spent on the $0 trial invoice: check in test mode with a test clock).
 - **Return addresses** are fixed per project in code (`pilotbin-dev` → staging,
   `pilotbin-prod` → app), not an `APP_ORIGIN` parameter.
 - **Switches:** Checkout is `featureFlags.billingCheckout` (missing means off), tax
