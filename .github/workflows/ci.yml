@@ -29,7 +29,7 @@ permissions:
 # The event is in the group so the nightly run and a run on demand never cancel a push's run.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 env:
   # D-172: a change to any of these runs the emulator suite and E2E. The workflows and the
