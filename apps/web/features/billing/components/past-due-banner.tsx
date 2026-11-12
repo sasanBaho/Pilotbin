@@ -32,7 +32,10 @@ export function PastDueBanner({
     entitlement.value.subscriptionStatus === 'past_due' &&
     entitlement.value.accessMode === 'full';
   const sub = useSubscription(companyId, show);
-  if (!show) return null;
+  // Wait for the subscription before saying anything: shown at once, the sentence without a date
+  // would change under the reader a moment later. No date only when there is none (or the read
+  // failed).
+  if (!show || sub.state === 'loading') return null;
   const graceEndsAt = sub.state === 'ready' ? sub.subscription.graceEndsAt?.toMillis() : undefined;
   return (
     <div role="status" className="border-b border-border bg-warning-bg px-4 py-3 text-warning-fg">

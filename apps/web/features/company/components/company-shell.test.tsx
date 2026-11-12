@@ -544,9 +544,17 @@ describe('past-due banner (D-178 slice 6)', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('before the date has loaded: the same words without it', async () => {
+  it('before the date has loaded: no banner yet, so its words never change under the reader', async () => {
     pastDue();
     state.sub = { state: 'loading' };
+    renderShell();
+    await screen.findByText('entitlement: ready');
+    expect(trialStatuses()).toEqual([]);
+  });
+
+  it('the subscription could not be read: the same words without the date', async () => {
+    pastDue();
+    state.sub = { state: 'error' };
     renderShell();
     expect((await findTrial()).textContent).toBe(
       'A payment failed. Update your card to keep making changes. Manage billing',
