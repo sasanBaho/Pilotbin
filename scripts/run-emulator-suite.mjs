@@ -14,7 +14,7 @@
 // entitlement contract) each get a fresh emulator of their own: they start a worker per
 // function. The rest go in groups of six. The rules files run last, together: their coverage
 // gate reads what the rules tests evaluated (D-052).
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -50,6 +50,18 @@ const groups = ALONE.filter((file) => integration.includes(file)).map((file) => 
 for (let i = 0; i < rest.length; i += GROUP_SIZE) groups.push(rest.slice(i, i + GROUP_SIZE));
 groups.push(rules);
 
+/** D-088: the runner's free memory after each group, on Linux (CI); nothing elsewhere. */
+function printMemory(label) {
+  if (process.platform !== 'linux') return;
+  try {
+    console.log(
+      `run-emulator-suite: memory after ${label}\n${execFileSync('free', ['-m'], { encoding: 'utf8' })}`,
+    );
+  } catch {
+    console.log(`run-emulator-suite: memory after ${label}: free not available`);
+  }
+}
+
 /** Minutes and seconds, for the timing lines CI logs show. */
 const took = (ms) =>
   `${String(Math.floor(ms / 60_000))}m ${String(Math.round((ms % 60_000) / 1000)).padStart(2, '0')}s`;
@@ -84,6 +96,7 @@ for (const [i, files] of groups.entries()) {
     `${label}  ${took(ms)}  ${result.status === 0 ? 'passed' : 'FAILED'}  (${String(files.length)} files)`,
   );
   console.log(`run-emulator-suite: ${label} took ${took(ms)}`);
+  printMemory(label);
 }
 
 console.log(
