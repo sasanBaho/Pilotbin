@@ -1,9 +1,23 @@
 import type Stripe from 'stripe';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+const logged = vi.hoisted(() => ({ errors: [] as Array<[string, Record<string, unknown>]> }));
+vi.mock('firebase-functions/logger', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  error: (message: unknown, data: unknown) => {
+    logged.errors.push([String(message), data as Record<string, unknown>]);
+  },
+}));
 
 import * as functions from '../../index';
 import { STRIPE_API_VERSION, validateStripeKey, validateWebhookSecret } from './stripe-config';
-import { stripeGateway, subscriptionIdOf, subscriptionView } from './stripe-gateway';
+import {
+  redactStripeMessage,
+  stripeErrorFields,
+  stripeGateway,
+  subscriptionIdOf,
+  subscriptionView,
+} from './stripe-gateway';
 
 describe('the Stripe adapter (D-178)', () => {
   it('finds the subscription of a subscription, a Checkout session or an invoice', () => {
@@ -159,5 +173,65 @@ describe('what Checkout sends to Stripe (D-178 follow-up, item 5)', () => {
     expect(form.get('managed_payments[enabled]')).toBe('false');
     expect(form.get('adaptive_pricing[enabled]')).toBe('false');
     expect(form.get('currency')).toBe('cad');
+  });
+});
+
+describe('readable Stripe errors in the logs (D-178 follow-up, item 6)', () => {
+  it('the whole message and the code, with keys, card-like numbers and emails masked', () => {
+    const message =
+      'Your account has Managed Payments turned on by default; you can disable it for this request by passing in managed_payments[enabled]=false. See https://docs.stripe.com/payments/managed-payments for details. Key sk_test_51AbCdEf****wxyz, customer jo@example.com, card 4242 4242 4242 4242.';
+    const fields = stripeErrorFields('createCheckoutSession', {
+      type: 'StripeInvalidRequestError',
+      code: 'parameter_invalid',
+      param: 'managed_payments',
+      statusCode: 400,
+      requestId: 'req_123',
+      message,
+    });
+    expect(fields).toMatchObject({
+      operation: 'createCheckoutSession',
+      stripeType: 'StripeInvalidRequestError',
+      stripeCode: 'parameter_invalid',
+      stripeParam: 'managed_payments',
+      stripeStatus: 400,
+      stripeRequestId: 'req_123',
+    });
+    const logged = String(fields['stripeMessage']);
+    expect(logged.length).toBeGreaterThan(200);
+    expect(logged).toContain('managed_payments[enabled]=false');
+    expect(logged).toContain('https://docs.stripe.com/payments/managed-payments');
+    expect(logged).not.toMatch(/sk_test_|jo@example\.com|4242 4242/);
+    expect(redactStripeMessage('whsec_abc123 and rk_live_zzz')).toBe('<secret> and <key>');
+  });
+
+  it('a failed call is logged that way, then thrown on unchanged', async () => {
+    logged.errors.length = 0;
+    const fakeFetch = (() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            error: {
+              type: 'invalid_request_error',
+              code: 'resource_missing',
+              param: 'customer',
+              message: 'No such customer: cus_404',
+            },
+          }),
+          { status: 404, headers: { 'content-type': 'application/json', 'request-id': 'req_9' } },
+        ),
+      )) as unknown as typeof fetch;
+    const gateway = stripeGateway(`sk_test_${'a'.repeat(24)}`, fakeFetch);
+    await expect(gateway.customerCurrency('cus_404')).rejects.toThrow('No such customer: cus_404');
+    expect(logged.errors).toEqual([
+      [
+        'stripe call failed',
+        expect.objectContaining({
+          operation: 'customerCurrency',
+          stripeCode: 'resource_missing',
+          stripeStatus: 404,
+          stripeMessage: 'No such customer: cus_404',
+        }),
+      ],
+    ]);
   });
 });
