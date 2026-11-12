@@ -5,6 +5,7 @@ import {
   joinWaitlistInputSchema,
   OPERATOR,
   OPERATOR_MAILING_ADDRESS,
+  TRIAL_DAYS,
   sendContactMessageInputSchema,
   SITE_CONSENT_TEXTS,
   type SiteConsentVersion,
@@ -838,5 +839,15 @@ describe('the legal release (D-174)', () => {
     ]) {
       expect(terms, words).toContain(words);
     }
+  });
+});
+
+describe('the trial length (D-178 follow-up)', () => {
+  it('every "N-day free trial" on the site is the shared TRIAL_DAYS', () => {
+    const flat = HTML.replace(/\s+/g, ' ');
+    const days = [...flat.matchAll(/(\d+)-day free trial/g)].map((m) => Number(m[1]));
+    expect(days.length).toBeGreaterThan(0);
+    for (const n of days) expect(n).toBe(TRIAL_DAYS);
+    expect(flat).not.toMatch(/(7|14)-day (free )?trial|trial (lasts|of) (a|one) week/i);
   });
 });

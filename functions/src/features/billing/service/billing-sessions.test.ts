@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { DEFAULT_COMPANY_SETTINGS, type Clock } from '@pilotbin/shared';
+import { DEFAULT_COMPANY_SETTINGS, TRIAL_DAYS, type Clock } from '@pilotbin/shared';
 import { Timestamp } from 'firebase-admin/firestore';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -226,6 +226,18 @@ describe('createCheckoutSession (D-178 §7.1)', () => {
       actorUid: 'alice',
       metadata: { planId: 'ultra', interval: 'year', currency: 'cad' },
     });
+  });
+
+  it('a brand-new company, 30 days of trial left: all of it carried into the subscription', async () => {
+    seed({ trialStartedAt: ts(NOW), trialEndsAt: ts(NOW + TRIAL_DAYS * DAY) });
+    await createCheckoutSession(alice, freshAuth, input(), deps);
+    expect(checkouts[0]?.request.trialEndSeconds).toBe(Math.floor((NOW + TRIAL_DAYS * DAY) / 1000));
+  });
+
+  it('no trial left (it ends now): charged at once, nothing carried', async () => {
+    seed({ trialEndsAt: ts(NOW) });
+    await createCheckoutSession(alice, freshAuth, input(), deps);
+    expect(checkouts[0]?.request.trialEndSeconds).toBeNull();
   });
 
   it('less than 2 days of trial left: charged at once, no trial carried', async () => {

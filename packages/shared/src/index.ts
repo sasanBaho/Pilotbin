@@ -6,6 +6,7 @@ export * from './constants/region';
 export * from './constants/photos';
 export * from './constants/legal';
 export * from './constants/operator';
+export * from './constants/trial';
 export * from './notifications/alerts';
 export * from './schemas/notifications';
 export * from './schemas/sms';
