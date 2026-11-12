@@ -198,6 +198,12 @@ service cloud.firestore {
         allow read, write: if false;
       }
 
+      // notificationDeliveries/{deliveryId}: one email or text to one manager (D-180), written
+      // and read only by the dispatcher; no client access.
+      match /notificationDeliveries/{deliveryId} {
+        allow read, write: if false;
+      }
+
       // importJobs/{jobId}, their rows and importTemplates/{templateId} (D-133 §10, D-143):
       // imports are managers only (import_data). Managers read and list them; only the server
       // writes. Collection-group reads stay denied (no rule matches them).
