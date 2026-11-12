@@ -50,10 +50,17 @@ const groups = ALONE.filter((file) => integration.includes(file)).map((file) => 
 for (let i = 0; i < rest.length; i += GROUP_SIZE) groups.push(rest.slice(i, i + GROUP_SIZE));
 groups.push(rules);
 
+/** Minutes and seconds, for the timing lines CI logs show. */
+const took = (ms) =>
+  `${String(Math.floor(ms / 60_000))}m ${String(Math.round((ms % 60_000) / 1000)).padStart(2, '0')}s`;
+const suiteStart = Date.now();
+const timings = [];
+
 const failed = [];
 for (const [i, files] of groups.entries()) {
   const label = `group ${String(i + 1)}/${String(groups.length)}`;
   console.log(`\nrun-emulator-suite: ${label}: ${files.join(' ')}`);
+  const start = Date.now();
   const result = spawnSync(
     'pnpm',
     [
@@ -72,7 +79,16 @@ for (const [i, files] of groups.entries()) {
     { cwd: REPO, stdio: 'inherit' },
   );
   if (result.status !== 0) failed.push(label);
+  const ms = Date.now() - start;
+  timings.push(
+    `${label}  ${took(ms)}  ${result.status === 0 ? 'passed' : 'FAILED'}  (${String(files.length)} files)`,
+  );
+  console.log(`run-emulator-suite: ${label} took ${took(ms)}`);
 }
+
+console.log(
+  `\nrun-emulator-suite: timing\n  ${timings.join('\n  ')}\n  total     ${took(Date.now() - suiteStart)}`,
+);
 
 if (failed.length > 0) {
   console.error(`\nrun-emulator-suite: failed: ${failed.join(', ')}`);

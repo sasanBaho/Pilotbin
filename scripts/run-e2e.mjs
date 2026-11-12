@@ -62,9 +62,16 @@ const inherited = Object.fromEntries(
 );
 const webEnv = { ...inherited, ...Object.fromEntries(names.map((n) => [n, values[n] ?? ''])) };
 
+/** Minutes and seconds, for the timing lines CI logs show. */
+const took = (ms) =>
+  `${String(Math.floor(ms / 60_000))}m ${String(Math.round((ms % 60_000) / 1000)).padStart(2, '0')}s`;
+const runStart = Date.now();
+
 const step = (label, command, args, options = {}) => {
   console.log(`run-e2e: ${label}`);
+  const start = Date.now();
   execFileSync(command, args, { cwd: REPO, stdio: 'inherit', env: inherited, ...options });
+  console.log(`run-e2e: ${label} took ${took(Date.now() - start)}`);
 };
 
 step('emulator isolation check', process.execPath, ['scripts/check-emulator-isolation.mjs']);
@@ -127,6 +134,7 @@ if (!site.includes(PROJECT))
   throw new Error(`E2E refuses to run: the built site has no ${PROJECT} config.`);
 
 console.log('run-e2e: journeys (emulators:exec, test config)');
+const journeysStart = Date.now();
 const result = spawnSync(
   'pnpm',
   [
@@ -142,5 +150,8 @@ const result = spawnSync(
     'pnpm --filter @pilotbin/tests test:e2e',
   ],
   { cwd: REPO, stdio: 'inherit', env: inherited },
+);
+console.log(
+  `run-e2e: journeys took ${took(Date.now() - journeysStart)}; builds and journeys ${took(Date.now() - runStart)}`,
 );
 process.exit(result.status ?? 1);
