@@ -426,11 +426,16 @@ describe.each(Object.entries(DEVICES))(
         await checkAndShoot(manager, 'bar-settings');
         await manager.keyboard.press('Escape');
       } else {
+        // Everything inline from 1024 px, the Tools group (D-184) before Members.
         expect(await bar.getByRole('link').allInnerTexts()).toEqual([
           'Home',
           'Items',
+          'Scan',
           'Catalog',
           'Activity',
+          'Restock',
+          'Import',
+          'Print labels',
           'Members',
           'Settings',
         ]);
