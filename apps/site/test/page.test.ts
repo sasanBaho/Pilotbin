@@ -610,7 +610,7 @@ describe('owner’s changes (2026-11-08)', () => {
     for (const words of [
       'PIPEDA',
       'Your password is handled by Firebase Authentication; we never see or store it.',
-      'which version of our Terms and this policy you agreed to, and when',
+      'which version of our Terms and this policy you agreed to, when, and how (at sign-up or in the app)',
       'items with their details, quantities, custom fields, unit costs and photos',
       'the spreadsheet files you import and their results',
       'the app has no analytics',
@@ -815,7 +815,8 @@ describe('the legal release (D-174)', () => {
       'deleted files for 7 days',
       'Google Cloud keeps these logs for 30 days',
       'The rows read from the file are kept with the company',
-      'Records of alert emails: 30 days.',
+      'Alert emails: our record of each one, 30 days; at Resend, the email',
+      'keeps the email',
       'for 3 years after your last trial, then delete them',
       "We check that the request comes from you, delete the data, and tell you when it's done.",
       'keeps the name you had when you did something',
@@ -906,6 +907,19 @@ describe('the legal update, phase 2 (D-186, D-187)', () => {
     }
   });
 
+  // App Check is in monitoring mode on Firestore and Storage in prod (owner, 2026-11-13): no page
+  // may say it blocks, refuses or checks every request.
+  it('App Check: described as adding a token, never as blocking or checking every request', () => {
+    for (const view of ['privacy', 'terms']) {
+      const words = page(view);
+      expect(words, view).not.toMatch(/App Check[^.]*\b(block|reject|refuse|stop|enforce)/iu);
+      expect(words, view).not.toMatch(/every request[^.]*checked by Firebase App Check/iu);
+    }
+    expect(page('privacy')).toContain(
+      "which adds a token to the app's requests so we can tell they come from our app",
+    );
+  });
+
   it('the browser section lists what the app keeps there, not only sign-in', () => {
     const privacy = page('privacy');
     expect(privacy).toContain("your item list's search and filters");
@@ -918,7 +932,7 @@ describe('the legal update, phase 2 (D-186, D-187)', () => {
       "can't be edited or deleted",
       'operator tools',
       'If we ever restore',
-      'keeps them for 30 days',
+      'for a limited time, under its privacy policy',
       'mailing address',
       // Never a claim that operator access is logged (Data Access audit logs are off, D-187).
       'access is logged',
