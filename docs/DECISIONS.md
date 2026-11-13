@@ -2863,6 +2863,14 @@ Extends D-180 (the alert email) with D-097's order link. Functions and shared on
 - **Click tracking:** Resend has no per-email tracking option; tracking is a domain setting (`open_tracking`, `click_tracking`, active only with a verified `tracking_subdomain`). It stays off (CLOUD_DEV_RUNBOOK, Resend step 7, now with a check); our request sends no tracking field (a test pins the body's keys).
 - **SMS: unchanged** (owner). An order link would make a text up to 5 segments, risks carrier filtering on the toll-free number, and SECURITY §10 keeps texts to one link; the text's item link already leads to the order link.
 
+### D-183 — Alert emails to people outside the company: planned, after the prod release (owner, 2026-11-12)
+Design: docs/design/alert-recipients.md, Part A. **Not built.** Managers would add up to a few outside email addresses that, once confirmed by a link, get the same low-stock and reported-low emails as managers, each with an unsubscribe link that needs no account.
+- **When:** after the prod release, once the member alerts have run cleanly in prod and DMARC is past `p=none`.
+- **Cap: 5 per company,** every status counted, the same on every plan.
+- **Reported-low emails to outside recipients leave out the reporter's name** ("Tiramisu was reported low at Bakery Co."): an employee's name doesn't go outside the company.
+- **Removing an outside recipient is allowed while the company is read-only** (class `account`): stopping emails to outsiders is never blocked by billing. Adding and resending stay `write`.
+- **Open (lawyer):** CASL for the confirmation request (third-party referral) and the alerts; keeping a hash of an address that unsubscribed; the privacy policy (design §10).
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2912,6 +2920,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-12 — D-183 added:** alert emails to outside recipients planned for after the prod release (cap 5, no reporter name, removal allowed when read-only); not built.
 - **2026-11-12 — D-182 added:** alert emails show the item's order link as "Order from <domain>" (https only; no SMS change).
 - **2026-11-12 — D-088 follow-up:** tenant isolation runs in 3 parts (memory); CI prints the runner’s memory.
 - **2026-11-12 — D-181 added:** required custom fields on edits: a value can’t be removed; items without one aren’t blocked.
