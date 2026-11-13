@@ -237,6 +237,65 @@ describe('dispatchNotifications (D-180 §5)', () => {
     expect(sent[0]?.email.subject).toBe('Out of stock: Tiramisu · Bakery Co');
   });
 
+  describe('the Order link (D-182)', () => {
+    const LINK = 'https://shop.example.com/tiramisu?size=2&pack=6';
+    const item = (orderLink?: string) => {
+      store.docs.set(`companies/${CID}/items/${ITEM}`, {
+        name: 'Tiramisu',
+        ...(orderLink === undefined ? {} : { orderLink }),
+      });
+    };
+    const hrefs = (html: string | undefined) =>
+      [...(html ?? '').matchAll(/href="([^"]*)"/g)].map((m) => (m[1] ?? '').replace(/&amp;/g, '&'));
+
+    it('the item’s stored link, exactly, in both parts of every manager’s email', async () => {
+      item(LINK);
+      lowStock();
+      await dispatchNotifications(deps());
+      expect(sent).toHaveLength(2);
+      for (const { email } of sent) {
+        expect(hrefs(email.html)).toContain(LINK);
+        expect(email.html).toContain('>Order from shop.example.com</a>');
+        expect(email.text).toContain(`Order from shop.example.com: ${LINK}`);
+      }
+    });
+
+    it('read when sent: a link changed after the event is the new one', async () => {
+      item('https://old.example.com/');
+      lowStock();
+      item(LINK);
+      await dispatchNotifications(deps());
+      expect(hrefs(sent[0]?.email.html)).toContain(LINK);
+      expect(sent[0]?.email.html).not.toContain('old.example.com');
+    });
+
+    it('no link, a deleted item, or a link that isn’t a stored https one: no Order button', async () => {
+      for (const setUp of [
+        () => {
+          item();
+        },
+        () => {
+          // The item is gone.
+        },
+        () => {
+          store.docs.set(`companies/${CID}/items/${ITEM}`, {
+            orderLink: 'http://shop.example.com/',
+          });
+        },
+      ]) {
+        seed();
+        setUp();
+        lowStock();
+        await dispatchNotifications(deps());
+        expect(sent).toHaveLength(2);
+        for (const { email } of sent) {
+          expect(email.html).not.toContain('Order from');
+          expect(email.text).not.toContain('Order from');
+        }
+      }
+    });
+  });
+
   it('a second run sends nothing more', async () => {
     lowStock();
     await dispatchNotifications(deps());

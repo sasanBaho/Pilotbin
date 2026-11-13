@@ -92,6 +92,58 @@ describe('the alert email (D-180 §7)', () => {
     expect(subject).not.toContain('‮');
   });
 
+  describe('the Order link (D-182)', () => {
+    const LINK = 'https://www.shop.example.com/p?id=1&size=2&q=%22x%27';
+
+    it('beside Open: the domain in the link text; the href exactly the stored link, escaped', () => {
+      const { html, text } = buildAlertEmail(input({ orderLink: LINK }));
+      expect(html).toContain(
+        'href="https://www.shop.example.com/p?id=1&amp;size=2&amp;q=%22x%27" rel="noreferrer"',
+      );
+      expect(html).toContain('>Order from shop.example.com</a>');
+      const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map((m) =>
+        (m[1] ?? '').replace(/&amp;/g, '&'),
+      );
+      expect(hrefs).toContain(LINK);
+      expect(text).toContain(`Order from shop.example.com: ${LINK}\n`);
+      // On the same line as nothing else, right after the Open line.
+      expect(text).toContain(
+        `Open Tiramisu: https://app.pilotbin.com/c/items/item/?company=c&item=i\nOrder from shop.example.com: ${LINK}`,
+      );
+    });
+
+    it('in reported-low emails too', () => {
+      const { text } = buildAlertEmail(
+        input({
+          content: { kind: 'reported', itemName: 'Tiramisu', reporterName: 'Maya' },
+          orderLink: LINK,
+        }),
+      );
+      expect(text).toContain(`Order from shop.example.com: ${LINK}`);
+    });
+
+    it.each([
+      ['none', undefined],
+      ['http', 'http://shop.example.com/'],
+      ['javascript', 'javascript:alert(1)'],
+      ['not normalised', 'https://Shop.Example.com'],
+      ['a quote that would break the attribute', 'https://shop.example.com/"><script>'],
+      ['not a string', 42],
+    ])('nothing extra when the link is %s', (_, orderLink) => {
+      const { html, text } = buildAlertEmail(input({ orderLink }));
+      expect(html).not.toContain('Order from');
+      expect(text).not.toContain('Order from');
+      expect(html).not.toContain('<script>');
+      expect(html).toEqual(buildAlertEmail(input()).html);
+    });
+
+    it('only the app and the shop: no tracking or redirect hosts', () => {
+      const { html } = buildAlertEmail(input({ orderLink: LINK }));
+      const hosts = [...html.matchAll(/https?:\/\/([^/"?]+)/g)].map((m) => m[1]);
+      expect(new Set(hosts)).toEqual(new Set(['app.pilotbin.com', 'www.shop.example.com']));
+    });
+  });
+
   it('names: one line, no control or direction characters, at most 80 characters', () => {
     expect(cleanName('  Ink\n\tblue\u0007 ')).toBe('Ink blue');
     expect(cleanName('x'.repeat(200))).toHaveLength(80);

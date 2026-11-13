@@ -103,3 +103,16 @@ export const orderLinkStoredSchema = z.string().refine(
 export function orderLinkHost(href: string): string {
   return new URL(href).hostname.replace(/^www\./, '');
 }
+
+/**
+ * An item's order link as an alert email shows it (D-182): only a value that is already exactly
+ * its normalised `https://` form (what an item may store), with the host to show beside it. Anything
+ * else (`http:`, `javascript:`, a value that isn't normalised, not a string) is dropped, never
+ * repaired: the email then goes without the link.
+ */
+export function emailOrderLink(value: unknown): { href: string; host: string } | null {
+  if (typeof value !== 'string') return null;
+  const result = normalizeOrderLink(value);
+  if (!result.ok || result.href !== value) return null;
+  return { href: result.href, host: orderLinkHost(result.href) };
+}

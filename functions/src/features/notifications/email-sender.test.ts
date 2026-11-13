@@ -46,6 +46,21 @@ describe('Resend over fetch (D-180 §5)', () => {
     });
   });
 
+  it('no tracking options and the body as given (D-182): Resend tracking is per domain, kept off', async () => {
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response(JSON.stringify({ id: 'msg_1' }), { status: 200 })),
+    );
+    const html =
+      '<a href="https://shop.example.com/p?id=1&amp;s=2">Order from shop.example.com</a>';
+    await resendSender('re_test_0000000000', fetchMock).send({ ...EMAIL, html }, 'k');
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const body = JSON.parse(init.body as string) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(
+      ['from', 'headers', 'html', 'reply_to', 'subject', 'tags', 'text', 'to'].sort(),
+    );
+    expect(body['html']).toBe(html);
+  });
+
   it('a network failure or timeout is a retry, never an error', async () => {
     const failing = vi.fn(() => Promise.reject(new Error('timeout')));
     expect(

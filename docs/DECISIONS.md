@@ -2855,6 +2855,14 @@ Amends D-074 ("required for new items") and D-119 (the asterisk). Shared rule, f
 - **The Add custom field popup** (Add and Edit item) has a "Required for new items" box for managers only (`manage_catalog`, as Catalog; an employee creating a field under D-135 never sees it and the server refuses `required` from them). Ticking it turns "Add this custom field to all items" on and locks it, saying why; unticking unlocks it. It sends through the same `toNewField` and server rule as Catalog. The new field goes onto the item being added, where it is then required. Catalog's dialog (create and edit) already had the switch; "Use an existing field" lists only fields on some items, which can't be required.
 - **The asterisk** shows on Add, and on Edit where the item already has a value. The Catalog switch stays "Required for new items"; its description now says a value once filled in can't be removed.
 
+### D-182 — An Order link in alert emails (owner, 2026-11-12)
+Extends D-180 (the alert email) with D-097's order link. Functions and shared only; **no data, rules or index change.** Design: docs/design/alert-recipients.md, Part B.
+- **What:** when the item has an order link, the low-stock and reported-low emails show **Order from <domain>** beside **Open <item>**, in the HTML and as a line `Order from <domain>: <link>` in the plain text. No link, nothing extra.
+- **Which links:** only a value that is already exactly its stored, normalised `https://` form (`emailOrderLink`, `packages/shared/src/schemas/order-link.ts`); `http:`, other schemes, or anything not normalised is dropped, never repaired. The domain is `orderLinkHost` (no `www.`, punycode for an internationalised name), and it is part of the link text so a reader sees where it goes. The `href` is the stored link exactly, HTML-escaped; `rel="noreferrer"`.
+- **Read at send time:** the dispatcher reads the item in the send transaction (one read per email), so the link is the current one; a deleted item just has none. The event payload is unchanged.
+- **Click tracking:** Resend has no per-email tracking option; tracking is a domain setting (`open_tracking`, `click_tracking`, active only with a verified `tracking_subdomain`). It stays off (CLOUD_DEV_RUNBOOK, Resend step 7, now with a check); our request sends no tracking field (a test pins the body's keys).
+- **SMS: unchanged** (owner). An order link would make a text up to 5 segments, risks carrier filtering on the toll-free number, and SECURITY §10 keeps texts to one link; the text's item link already leads to the order link.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2904,6 +2912,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-12 — D-182 added:** alert emails show the item's order link as "Order from <domain>" (https only; no SMS change).
 - **2026-11-12 — D-088 follow-up:** tenant isolation runs in 3 parts (memory); CI prints the runner’s memory.
 - **2026-11-12 — D-181 added:** required custom fields on edits: a value can’t be removed; items without one aren’t blocked.
 - **2026-11-10 — D-177 slice 5 approved and extended:** `createCompany` gets the same account check; the web sign-out is recorded as deliberately not built; RELEASE_RUNBOOK §13 (the Auth viewer grant for production).

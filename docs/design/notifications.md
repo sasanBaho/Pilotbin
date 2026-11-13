@@ -649,6 +649,8 @@ and /info.htm.
 - **The 12-hour window** is aligned to the clock (UTC, in 12-hour blocks), so two alerts either side
   of a block's edge can still send two emails a few minutes apart. Accepted: rare, and never more
   than one per block.
+- **The Order link (D-182, 2026-11-12):** when the item has an order link, the email shows
+  "Order from <domain>" beside Open (https only, read from the item when sent; texts unchanged).
 - **Not built:** RFC 8058 one-click (`List-Unsubscribe-Post`), the digest (E5), employee alerts,
   reporter alerts, SMS.
 

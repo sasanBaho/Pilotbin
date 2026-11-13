@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   completeOrderLink,
+  emailOrderLink,
   normalizeOrderLink,
   ORDER_LINK_MAX,
   ORDER_LINK_MESSAGES,
@@ -192,5 +193,36 @@ describe('completeOrderLink (D-114): what a person types, completed for the stri
     expect(ORDER_LINK_MESSAGES.notHttps).toBe(
       'Use a web address, like shop.example.com/item. Other kinds of links can’t be used.',
     );
+  });
+});
+
+describe('emailOrderLink: the order link an alert email shows (D-182)', () => {
+  it('a stored https link: exactly as stored, with its host (no www.)', () => {
+    const href = 'https://www.shop.example.com/item?id=1&size=2';
+    expect(emailOrderLink(href)).toEqual({ href, host: 'shop.example.com' });
+  });
+
+  it('an internationalised host is shown in punycode, never as look-alike letters', () => {
+    const href = normalizeOrderLink('https://bücher.example/x');
+    expect(href.ok).toBe(true);
+    if (href.ok) expect(emailOrderLink(href.href)?.host).toBe('xn--bcher-kva.example');
+  });
+
+  it.each([
+    ['http, never stored', 'http://shop.example.com/'],
+    ['javascript', 'javascript:alert(1)'],
+    ['data', 'data:text/html,x'],
+    ['not normalised', 'https://Shop.Example.com'],
+    ['with credentials', 'https://u:p@shop.example.com/'],
+    ['too long', `https://shop.example.com/${'a'.repeat(ORDER_LINK_MAX)}`],
+    ['empty', ''],
+  ])('dropped: %s', (_, value) => {
+    expect(emailOrderLink(value)).toBeNull();
+  });
+
+  it('dropped: anything that isn’t a string', () => {
+    for (const value of [undefined, null, 42, { href: 'https://shop.example.com/' }]) {
+      expect(emailOrderLink(value)).toBeNull();
+    }
   });
 });

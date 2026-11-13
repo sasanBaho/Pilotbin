@@ -3421,6 +3421,10 @@ is live in production** (it says managers get emails).
 
 6. **[P] Verify** the domain (DNS can take up to 72 hours; "Restart verification" after that).
 7. **[P]** The domain's settings: **open tracking off**, **click tracking off**.
+   **Check** (D-182, the alert's Order link must reach the shop unchanged): Resend has no
+   per-email switch, so this domain setting is the only one. Domains → `pilotbin.com` shows both
+   off and no tracking subdomain. After the dev email check, the received alert's **Order from …**
+   link points straight at the shop's address, not at a `links.`/tracking host.
 8. **[P]** API Keys → **Create API key**: name `pilotbin-dev`, permission **Sending access**,
    domain `pilotbin.com`. Keep it on screen for step 9 only.
 

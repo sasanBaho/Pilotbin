@@ -24,6 +24,7 @@ import {
   companyRef,
   deliveryRef,
   eventRef,
+  itemRef,
   memberRef,
   settingsRef,
   userRef,
@@ -70,6 +71,8 @@ type Prepared =
       content: AlertContent;
       companyName: string;
       itemId: string;
+      /** The item's order link as stored now (D-182); the template checks it. */
+      orderLink: unknown;
     };
 
 /**
@@ -131,6 +134,11 @@ async function prepare(due: DueDelivery, nowMs: number, deps: SendDeps): Promise
       const reporter = memberDocSchema.safeParse(reporterSnap?.data());
       reporterName = reporter.success ? reporter.data.displayName : '';
     }
+    // D-182: the item's current order link (it may have changed since the event); an item that's
+    // gone just has none. Read before the counters below write.
+    const [itemSnap] = await tx.getAll(itemRef(due.companyId, itemId));
+    const orderLink: unknown = itemSnap?.data()?.['orderLink'];
+
     const perUser = await readCounter(tx, 'alertEmailsPerDayPerUser', uid, nowMs);
     const perCompany = await readCounter(tx, 'alertEmailsPerDayPerCompany', due.companyId, nowMs);
     const global = await readCounter(tx, 'alertEmailsPerDayGlobal', 'all', nowMs);
@@ -168,6 +176,7 @@ async function prepare(due: DueDelivery, nowMs: number, deps: SendDeps): Promise
       content,
       companyName: company.data.name,
       itemId,
+      orderLink,
     };
   });
 }
@@ -191,6 +200,7 @@ export async function sendDelivery(
     itemUrl: `${deps.appOrigin}/c/items/item/?${query({ item: prepared.itemId })}`,
     unsubscribeUrl,
     settingsUrl: `${deps.appOrigin}/c/settings/?${query({})}#settings-notifications`,
+    orderLink: prepared.orderLink,
   });
   const result = await deps.sender.send(
     {

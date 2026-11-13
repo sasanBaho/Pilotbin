@@ -20,6 +20,9 @@ export const eventRef = (cid: CompanyId, eventId: string): DocumentReference =>
   jobCompanyCollection(checked(cid), 'events').doc(eventId);
 export const deliveryRef = (cid: CompanyId, deliveryId: string): DocumentReference =>
   jobCompanyCollection(checked(cid), 'notificationDeliveries').doc(deliveryId);
+/** D-182: the item an alert is about, read at send time for its current order link. */
+export const itemRef = (cid: CompanyId, itemId: string): DocumentReference =>
+  jobCompanyCollection(checked(cid), 'items').doc(itemId);
 export const memberRef = (cid: CompanyId, uid: string): DocumentReference =>
   jobCompanyCollection(checked(cid), 'members').doc(uid);
 /** The active managers, at most 20 (the members index on status and role). */

@@ -1,4 +1,4 @@
-import { OPERATOR } from '@pilotbin/shared';
+import { emailOrderLink, OPERATOR } from '@pilotbin/shared';
 
 /**
  * The alert email (D-180 §7–§8): plain and small, one link, the same words as HTML and as text.
@@ -21,6 +21,11 @@ export interface AlertEmailInput {
   itemUrl: string;
   unsubscribeUrl: string;
   settingsUrl: string;
+  /**
+   * The item's order link as stored (D-182), read when the email is sent. Shown as "Order from
+   * <host>" only when it is a normalised https address (`emailOrderLink`); anything else is dropped.
+   */
+  orderLink?: unknown;
 }
 
 export interface AlertEmail {
@@ -98,6 +103,13 @@ export function buildAlertEmail(input: AlertEmailInput): AlertEmail {
   const action = `Open ${itemName}`;
   const [why, sender] = footerLines(company);
   const e = escapeHtml;
+  // The domain is in the link's own text, so readers (and screen readers) see where it goes.
+  const order = emailOrderLink(input.orderLink);
+  const orderAction = order === null ? '' : `Order from ${order.host}`;
+  const button = (href: string, label: string, rel = '') =>
+    `<a href="${e(href)}"${rel} style="display:inline-block;margin:0 8px 8px 0;padding:10px 18px;border:2px solid currentColor;border-radius:999px;font-weight:700;text-decoration:underline;">${e(label)}</a>`;
+  const orderHtml =
+    order === null ? '' : ` ${button(order.href, orderAction, ' rel="noreferrer"')}`;
 
   const html = `<!doctype html>
 <html lang="en">
@@ -111,7 +123,7 @@ export function buildAlertEmail(input: AlertEmailInput): AlertEmail {
 <body style="margin:0;padding:24px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;">
 <div style="max-width:560px;margin:0 auto;">
 <h1 style="font-size:20px;line-height:1.3;margin:0 0 12px;">${e(sentence)}</h1>
-<p style="margin:0 0 24px;"><a href="${e(input.itemUrl)}" style="display:inline-block;padding:10px 18px;border:2px solid currentColor;border-radius:999px;font-weight:700;text-decoration:underline;">${e(action)}</a></p>
+<p style="margin:0 0 24px;">${button(input.itemUrl, action)}${orderHtml}</p>
 <hr style="border:0;border-top:1px solid currentColor;opacity:0.3;margin:24px 0 16px;">
 <p style="margin:0 0 8px;font-size:14px;">${e(why ?? '')}</p>
 <p style="margin:0 0 8px;font-size:14px;"><a href="${e(input.unsubscribeUrl)}" style="text-decoration:underline;">Unsubscribe from low-stock emails</a> · <a href="${e(input.settingsUrl)}" style="text-decoration:underline;">Manage notifications</a></p>
@@ -124,6 +136,7 @@ export function buildAlertEmail(input: AlertEmailInput): AlertEmail {
     sentence,
     '',
     `${action}: ${input.itemUrl}`,
+    ...(order === null ? [] : [`${orderAction}: ${order.href}`]),
     '',
     '--',
     why,
