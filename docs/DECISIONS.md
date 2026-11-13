@@ -2954,6 +2954,17 @@ Legal update item D1 (design/legal-update-plan.md Part 4); a release prerequisit
   - emulator, `trial-claims.test.ts`: every claim has `expiresAt` 3 years after its last trial, moved by a second company;
   - emulator, `backfill-trial-claims.test.ts`: the script agrees with shared; a dry run writes nothing and prints no ID; `--apply` sets older claims, leaves one already set, still expires a malformed one; a second run changes nothing; a cloud project is refused while pointed at the emulator.
 
+### D-189 — The deletion tools in production (D-177 slice 6) (owner, 2026-11-13)
+Legal update item D2; a release prerequisite (P3): the Privacy policy says we delete on request. Amends D-177 (production refused) and Q13.
+- **`DELETION_PROJECTS` = `pilotbin-dev`, `pilotbin-prod`.** Every other project is refused before any network call, as before.
+- **A second confirmation in production:** `--apply` (company and user) first asks for the project's name typed out (`CONFIRM_BY_NAME_PROJECTS`, `confirmProject` in `guards.ts`), before the usual `delete <first 8>`. A wrong answer stops before the fence or any write. Dry runs and `--verify` never ask.
+- **Stripe:** the company tool calls Stripe only for a company with Stripe IDs; no production company has any (billing isn't open), so production's placeholder Stripe secret can't block a deletion.
+- **Procedure:** RELEASE_RUNBOOK §15 covers:
+  - first use: dev's cloud check, your roles, a production dry run;
+  - a request: check it, record it, dry run, apply, verify (a user twice, an hour apart), tell them;
+  - after a backup restore, re-applying every deletion since the backup, from the privacy-request log. The restored database has no record of them. The restore drill (D7) tests it.
+- **Tests:** guards (both projects only; `confirmProject` in production, dev and the emulator); company and user tools in production (a dry run asks nothing; a wrong name writes nothing; the right one goes on to the usual confirmation and the purge). A mutation that drops the production prompt fails the company tests.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -3003,6 +3014,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-13 — D-189 added; D-177 amended:** the deletion tools run in production for verified requests, `--apply` asking for the project's name first; RELEASE_RUNBOOK §15 (requests, and re-applying deletions after a restore).
 - **2026-11-13 — D-188 added:** trial claims get `expiresAt` (3 years after the last trial) and a TTL policy; a backfill for older claims; RELEASE_RUNBOOK §14.
 - **2026-11-13 — D-187 added:** the Privacy policy and Terms redrafted from the legal review (phase 2), not released; release prerequisites and the D items in design/legal-update-plan.md Part 4; the incident-response procedure drafted.
 - **2026-11-13 — D-186 added; D-174 and RELEASE_RUNBOOK §10.4 amended:** no lawyer until a trigger (design/legal-revisit-with-counsel.md); no PO box, `OPERATOR_ADDRESS` "Ontario, Canada"; the legal name a marked placeholder that production deploys refuse; no marketing email until a real address and consent evidence exist; a street address removed from the docs (still in git history).

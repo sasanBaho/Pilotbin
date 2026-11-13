@@ -912,3 +912,45 @@ or every first sign-in and first company of a new account fails. Dev first (CLOU
 5. **Proof in the console:** any `trialClaims` document has `expiresAt` 3 years after its `lastClaimedAt`.
 
 **Rolling back:** functions as §8.9 (the older `createCompany` rewrites a claim without `expiresAt`, so a later trial of that person would keep the older expiry until it's back). Turning the policy off: `gcloud firestore fields ttls update expiresAt --collection-group=trialClaims --disable-ttl --project=<id>`. The backfilled fields are harmless to leave.
+
+## 15. Deleting a company or an account in production, on request (D-177 slice 6, D-189)
+
+`pnpm delete-company` and `pnpm delete-user` (D-177) run against `pilotbin-prod` since D-189, only for a verified request. Run by the owner from **[P]** `~/Documents/Pilotbin` on `main`, with your own credentials (no key file). In production, `--apply` asks first for the project's name (`This is PRODUCTION. Type "pilotbin-prod" to go on:`), then for the usual `delete <first 8>`; any other answer stops with nothing written. The Privacy policy promises: we check the request comes from the person, delete, and tell them when it's done.
+
+### 15.1 Before the first production use (once), and after any change to the tools
+
+1. **Dev's cloud check passes** (CLOUD_DEV_RUNBOOK §66–§67: `cloud-check-deletion`). **Proof:** every line `PASS`.
+2. **Your roles in production:** Firestore read and write (`roles/datastore.user` or Owner), Storage object delete on `pilotbin-prod.firebasestorage.app`, Firebase Auth admin. **Proof:** `gcloud projects get-iam-policy pilotbin-prod --flatten=bindings --filter="bindings.members:user:$(gcloud config get-value account)" --format='value(bindings.role)'` lists `roles/owner`, or those three.
+3. **A production dry run with nothing applied,** on a company you own: `pnpm delete-company --project pilotbin-prod --company <id>`. **Proof:** counts per collection, `Running as <you>`, and `Dry run: nothing was deleted.`
+
+### 15.2 A request
+
+1. **Check the request.**
+   - **A company:** it must come from the email of one of its active managers. The `--requester` check below says yes or no.
+   - **An account:** it must come from that account's own email.
+   - **Record it** in the privacy-request log: the date, what was asked, and the company ID or uid. The log is private and kept outside Firestore and the repo, because §15.3 needs it after a restore.
+   - **Ask a company to export first** (Items → Export).
+2. **Dry run:**
+   ```bash
+   pnpm delete-company --project pilotbin-prod --company <id> --requester <their email> --reason owner_request
+   pnpm delete-user    --project pilotbin-prod --email <their email> --reason user_request
+   ```
+   **Proof:** the counts, and for a company `the requester is an active manager of this company`. For a user, no refusal: the last manager of a company with other members must promote someone first (the tool refuses). Add `--delete-sole-companies` only if they asked for those companies to go too.
+3. **Apply:** the same with `--apply`; type `pilotbin-prod`, then `delete <first 8>`. **Proof:** `Deleted. Run --verify to confirm nothing is left.` (company) or the account's removal lines (user).
+4. **Verify:**
+   ```bash
+   pnpm delete-company --project pilotbin-prod --company <id> --verify
+   pnpm delete-user    --project pilotbin-prod --uid <uid> --email <their email> --verify
+   ```
+   **Proof:** `Clean: …`. For a user, run `--verify` again after an hour (D-177 §4.7).
+5. **Tell them it's done,** from privacy@ or support@: what was deleted, and that copies leave backups within 98 days and deleted files within 7. Note the date in the log.
+
+**If it stops halfway** (network, laptop closed): the company stays blocked; run the same `--apply` again to resume, then verify.
+
+### 15.3 After restoring a backup (never without this)
+
+A backup restore brings back whatever was deleted after the backup was made. The restored database has no record of those deletions: its tombstones and operator entries are as old as the backup. So:
+
+1. **Before restoring:** list every deletion since the backup's time from the privacy-request log. If the live database is still readable, also list `deletedCompanies` and the `operatorAuditLog` `operator.user_deleted` entries with `createdAt` after it.
+2. **After restoring,** run §15.2 steps 3–4 again for each company ID and each account. An account's sign-in was deleted in Auth, which a Firestore restore doesn't bring back, so its re-run removes the restored profile and memberships.
+3. **The first restore drill** (in a scratch project, never `pilotbin-dev`; D7 in design/legal-update-plan.md) checks this step works before it's ever needed.

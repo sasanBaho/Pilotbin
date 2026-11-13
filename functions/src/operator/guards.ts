@@ -11,9 +11,26 @@ export const OPERATOR_PROJECTS: readonly string[] = ['pilotbin-dev'];
 export const SITE_FORMS_PROJECTS: readonly string[] = ['pilotbin-dev', 'pilotbin-prod'];
 
 /**
- * The deletion tools (D-177): dev only until slice 6 adds production by a deliberate change (Q13).
+ * The deletion tools (D-177): dev, and production since slice 6 (D-189, Q13), for a verified
+ * request only (RELEASE_RUNBOOK §15). In production, `--apply` first asks for the project's name.
  */
-export const DELETION_PROJECTS: readonly string[] = ['pilotbin-dev'];
+export const DELETION_PROJECTS: readonly string[] = ['pilotbin-dev', 'pilotbin-prod'];
+
+/** Where a destructive `--apply` first asks for the project's name, typed out (D-189). */
+export const CONFIRM_BY_NAME_PROJECTS: readonly string[] = ['pilotbin-prod'];
+
+/**
+ * In production, a second confirmation before any other: the project's name, typed. True to go
+ * on; false when the answer is anything else. Every other target goes on without asking.
+ */
+export async function confirmProject(
+  target: Target,
+  prompt: (question: string) => Promise<string>,
+): Promise<boolean> {
+  if (target.mode !== 'cloud' || !CONFIRM_BY_NAME_PROJECTS.includes(target.project)) return true;
+  const typed = await prompt(`This is PRODUCTION. Type "${target.project}" to go on: `);
+  return typed.trim() === target.project;
+}
 
 /** The closed beta's allowlist (beta-access.mjs, D-169): both projects by name, never an alias. */
 export const BETA_ACCESS_PROJECTS: readonly string[] = ['pilotbin-dev', 'pilotbin-prod'];

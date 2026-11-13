@@ -263,15 +263,45 @@ describe('arguments and guards: refused before any network call', () => {
     expect(connected).toBe(0);
   });
 
-  it('production is refused in every mode, before connecting', async () => {
-    for (const extra of [[], ['--apply', '--reason', 'test_data'], ['--verify']]) {
+  it('only pilotbin-dev and pilotbin-prod, refused before connecting otherwise', async () => {
+    for (const project of ['prod', 'pilotbin-staging']) {
       const cloud = io(world(), { env: {} });
-      expect(
-        await runDeleteUser(['--project', 'pilotbin-prod', '--uid', SAM, ...extra], cloud),
-      ).toBe(1);
+      expect(await runDeleteUser(['--project', project, '--uid', SAM], cloud)).toBe(1);
     }
-    expect(out()).toMatch(/only against pilotbin-dev/);
+    expect(out()).toMatch(/only against pilotbin-dev, pilotbin-prod/);
     expect(connected).toBe(0);
+  });
+
+  it('production (D-189): --apply asks for the project name first; a wrong one writes nothing', async () => {
+    const prod = (name: string) =>
+      runDeleteUser(
+        ['--project', 'pilotbin-prod', ...APPLY],
+        io(world(), {
+          env: {},
+          prompt: (question) => {
+            prompts.push(question);
+            if (question.startsWith('This is PRODUCTION')) return Promise.resolve(name);
+            const id = /"delete ([0-9a-zA-Z_-]{1,8})"/.exec(question)?.[1] ?? '';
+            return Promise.resolve(`delete ${id}`);
+          },
+        }),
+      );
+    expect(await prod('yes')).toBe(1);
+    expect(prompts).toEqual(['This is PRODUCTION. Type "pilotbin-prod" to go on: ']);
+    expect(writes).toEqual([]);
+
+    prompts = [];
+    expect(await prod('pilotbin-prod')).toBe(0);
+    expect(prompts[0]).toBe('This is PRODUCTION. Type "pilotbin-prod" to go on: ');
+    expect(prompts[1]).toMatch(/^Type "delete [0-9a-zA-Z_-]{1,8}" to delete this account: $/u);
+    expect(writes.slice(-3)).toEqual(['entry', 'account', 'profile']);
+  });
+
+  it('the dry run in production asks nothing', async () => {
+    const cloud = io(world(), { env: {} });
+    expect(await runDeleteUser(['--project', 'pilotbin-prod', '--uid', SAM], cloud)).toBe(0);
+    expect(prompts).toEqual([]);
+    expect(writes).toEqual([]);
   });
 
   it('--apply needs an interactive terminal', async () => {

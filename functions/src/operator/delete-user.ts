@@ -8,7 +8,7 @@ import {
 import { jobCompanyPath } from '../core/repo';
 import type { DeleteCompanyIo, DeletionReader, DeletionStore } from './delete-company';
 import { runDeleteCompany } from './delete-company';
-import { checkTarget, DELETION_PROJECTS, Refusal, type Target } from './guards';
+import { checkTarget, confirmProject, DELETION_PROJECTS, Refusal, type Target } from './guards';
 
 /**
  * Deleting a user, the operator tool (D-177, docs/design/deletion-tools.md §3.2, §4, §5):
@@ -301,6 +301,7 @@ async function apply(
   store: UserDeletionStore,
   io: DeleteUserIo,
   operatorEmail: string,
+  target: Target,
 ): Promise<number> {
   const found = await find(args, store);
   describeFound(found, io);
@@ -326,6 +327,11 @@ async function apply(
     io.print(
       `Refusing: the only member of ${companiesText(sole.length)}; add --delete-sole-companies to delete ${sole.length === 1 ? 'it' : 'them'} first. ${NOT_DELETED}`,
     );
+    return 1;
+  }
+  // D-189: production asks for its name first; a wrong answer stops before anything is written.
+  if (!(await confirmProject(target, (question) => io.prompt(question)))) {
+    io.print(`Not confirmed. ${NOT_DELETED}`);
     return 1;
   }
   const uid = found.uid;
@@ -496,7 +502,7 @@ export async function runDeleteUser(argv: readonly string[], io: DeleteUserIo): 
     if (target.mode === 'cloud') io.print(`Running as ${operatorEmail}`);
     const store = io.userStore();
     if (args.mode === 'verify') return await verify(args, store, io);
-    if (args.mode === 'apply') return await apply(args, store, io, operatorEmail);
+    if (args.mode === 'apply') return await apply(args, store, io, operatorEmail, target);
     const found = await find(args, store);
     describeFound(found, io);
     if (found.uid === undefined && found.account === undefined) {

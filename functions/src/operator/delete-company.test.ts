@@ -190,16 +190,47 @@ describe('arguments and guards: refused before any network call', () => {
     expect(calls).toEqual([]);
   });
 
-  it('runs only against pilotbin-dev in the cloud, --apply too (production joins in slice 6, Q13)', async () => {
-    for (const extra of [[], ['--apply', '--reason', 'test_data'], ['--verify']]) {
+  it('runs against pilotbin-dev and pilotbin-prod only (production since slice 6, D-189)', async () => {
+    for (const project of ['prod', 'pilotbin-staging', 'pilotbin-prod-marketing']) {
       const cloud = io(seed(), FILES, { env: {} });
-      expect(
-        await runDeleteCompany(['--project', 'pilotbin-prod', '--company', A, ...extra], cloud),
-      ).toBe(1);
+      expect(await runDeleteCompany(['--project', project, '--company', A], cloud)).toBe(1);
     }
-    expect(out()).toMatch(/only against pilotbin-dev/);
+    expect(out()).toMatch(/only against pilotbin-dev, pilotbin-prod/);
     expect(connected).toBe(0);
     expect(prompts).toEqual([]);
+  });
+
+  it('production: a dry run and --verify never ask; --apply asks for the project name first', async () => {
+    const answers = (first: string) => {
+      const queue = [first, `delete ${A.slice(0, 8)}`];
+      return (question: string) => {
+        prompts.push(question);
+        return Promise.resolve(queue.shift() ?? '');
+      };
+    };
+    const prod = (extra: string[], prompt = answers('pilotbin-prod')) =>
+      runDeleteCompany(
+        ['--project', 'pilotbin-prod', '--company', A, ...extra],
+        io(seed(), [...FILES], { env: {}, prompt }),
+      );
+
+    expect(await prod([])).toBe(0);
+    expect(prompts).toEqual([]);
+
+    // A wrong name: stopped before the fence, nothing written, no second question.
+    expect(await prod(['--apply', '--reason', 'test_data'], answers('pilotbin-dev'))).toBe(1);
+    expect(prompts).toEqual(['This is PRODUCTION. Type "pilotbin-prod" to go on: ']);
+    expect(writes).toEqual([]);
+    expect(out()).toContain('Not confirmed. Nothing was deleted.');
+
+    prompts = [];
+    expect(await prod(['--apply', '--reason', 'test_data'])).toBe(0);
+    expect(prompts).toEqual([
+      'This is PRODUCTION. Type "pilotbin-prod" to go on: ',
+      `Type "delete ${A.slice(0, 8)}" to delete this company: `,
+    ]);
+    expect(writes[0]).toBe('fence');
+    expect(out()).toContain('Deleted. Run --verify to confirm nothing is left.');
   });
 
   it('--apply needs an interactive terminal, checked before any network call', async () => {

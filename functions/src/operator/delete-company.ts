@@ -22,7 +22,7 @@ import {
   type PurgeCounts,
   type PurgeWriter,
 } from './company-purge';
-import { checkTarget, DELETION_PROJECTS, Refusal, type Target } from './guards';
+import { checkTarget, confirmProject, DELETION_PROJECTS, Refusal, type Target } from './guards';
 import { StripeOperatorError, type OperatorStripe } from './stripe-rest';
 
 /**
@@ -525,6 +525,11 @@ async function apply(
       io.print(`Refusing: the requester is not an active manager of this company. ${NOT_DELETED}`);
       return 1;
     }
+  }
+  // D-189: production asks for its name first; a wrong answer stops before anything is written.
+  if (!(await confirmProject(target, (question) => io.prompt(question)))) {
+    io.print(`Not confirmed. ${NOT_DELETED}`);
+    return 1;
   }
   const expected = `delete ${cid.slice(0, 8)}`;
   const typed = (
