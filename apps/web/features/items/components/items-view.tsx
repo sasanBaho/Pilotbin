@@ -1,7 +1,7 @@
 'use client';
 
 import { ITEM_PAGE_SIZE, MAX_ITEM_PAGES, type CompanyId } from '@pilotbin/shared';
-import { FileUp, QrCode, Truck } from 'lucide-react';
+import { FileUp, QrCode, ScanQrCode, Truck } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -38,6 +38,7 @@ import { IMPORT_TEXT } from '../../imports/import-text';
 import { ExportButton } from '../../exports/components/export-button';
 import { EXPORT_TEXT } from '../../exports/export-text';
 import { LABELS_MESSAGES } from '../../labels/labels-messages';
+import { SCANNER_MESSAGES } from '../../scan/scan-messages';
 import { ItemSearch } from './item-search';
 
 export const ITEMS_MESSAGES = {
@@ -130,6 +131,14 @@ export function ItemsView() {
           Items
         </h1>
         <div className="flex flex-wrap items-start justify-end gap-2.5">
+          {/* Scan (D-179 §9): a label read with the camera opens its item; every member. */}
+          <Link
+            href={companyHref(companyId, 'scan')}
+            className="inline-flex min-h-12 items-center gap-2 rounded-full border border-control-border bg-surface px-4 font-bold text-fg hover:bg-surface-sunken"
+          >
+            <Icon icon={ScanQrCode} className="size-[18px] flex-none" strokeWidth={2.2} />
+            {SCANNER_MESSAGES.title}
+          </Link>
           {/* Items → Restock (D-128): reports, orders and deliveries, for every member. */}
           <Link
             href={companyHref(companyId, 'restock')}

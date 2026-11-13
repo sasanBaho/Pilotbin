@@ -3269,6 +3269,24 @@ made in production point at `https://app.pilotbin.com`, so print a fresh sheet i
    so sign in once in Safari.
 8. **Production, after the production web release:** repeat steps 3–4 with a few real items, and
    step 7.1 once. **Proof:** the codes open `https://app.pilotbin.com/…`.
+9. **[P] The in-app scanner (D-179 §9, slice 4),** on staging, on an iPhone (Safari) and an
+   Android phone (Chrome). The release must carry the app's `Permissions-Policy: camera=(self)`
+   (`firebase.json`); the marketing site keeps `camera=()`.
+   1. As the employee: the bottom bar has **Scan** (between Items and More/the end); tap it, then
+      **Start camera**. **Proof:** the browser asks for the camera only now; allow it; point at a
+      label: the item opens on its page, as in step 7.1. On iPhone the reader is the built-in
+      WebAssembly one (the first scan can take a second while it loads).
+   2. **Another company's label** (as the second company's manager): **Proof:** "This item was not
+      found in this company." and nothing of the other company.
+   3. **A QR that isn't ours** (any product or Wi-Fi QR): **Proof:** "This QR code isn't a
+      Pilotbin item label."
+   4. **Refused:** deny the camera when asked (or turn it off for the site in the browser's
+      settings). **Proof:** the message saying how to allow it again, and **Type the item name
+      instead** still searches Items.
+   5. Lock the phone while the camera is on, unlock. **Proof:** the camera is off (Start camera
+      again); the camera light went out.
+   6. As a manager on a phone: **Catalog** is now in **More**; on a computer it stays in the
+      sidebar.
 
 ## 70. Stripe billing in test mode on `pilotbin-dev` (D-178)
 

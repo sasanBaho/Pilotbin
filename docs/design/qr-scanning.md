@@ -391,3 +391,16 @@ What differs from the design above, and why:
 - **A deactivated company's items are not opened by a label** (§4's list), even for its
   employees, who can still open that company from its address.
 
+## 16. Slice 4 as built (2026-11-12)
+
+The in-app scanner of §9, with these differences:
+- **Entries:** Scan in the navigation for every member (after Items), not only a button on Items;
+  on phones a manager's Catalog moves into More so the bar keeps five. Items has a Scan button too.
+- **No camera:** the page still shows (Scan is in the navigation for everyone); it says there's no
+  camera, or that the browser can't scan, and offers **Type the item name instead**.
+- **Lookup:** the current company only, not every company of the person (§4's walk is for the
+  phone's Camera app): another company's label says "This item was not found in this company."
+- **Reader:** `barcode-detector` 3.2.3 with `zxing-wasm` 3.1.6; the reader `.wasm` is copied into
+  the build by `apps/web/scripts/copy-scanner-wasm.ts` under a versioned name.
+- **E2E:** journey 32 plays a Y4M of a label made in the test through Chrome's fake camera.
+

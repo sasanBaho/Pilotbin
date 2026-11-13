@@ -7,6 +7,8 @@ tests/probe-functions/lib/
 scripts/operator/dist/
 apps/web/.next/
 apps/web/out/
+# the scanner's QR reader, copied from node_modules at dev and build (D-179 §9)
+apps/web/public/vendor/
 apps/site/dist/
 apps/web/next-env.d.ts
 *.tsbuildinfo

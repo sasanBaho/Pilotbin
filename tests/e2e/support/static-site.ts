@@ -19,6 +19,8 @@ const TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.txt': 'text/plain; charset=utf-8',
   '.woff2': 'font/woff2',
+  // The scanner's QR reader (D-179 §9): compiled as it streams only with this type.
+  '.wasm': 'application/wasm',
 };
 
 /**

@@ -30,9 +30,10 @@ import { TrialBanner } from './trial-banner';
 
 /**
  * Home (the dashboard) first and the landing page for every role (D-117, superseding D-079's Items
- * first), then Items; Catalog, Activity, Members and Settings for managers only (D-068 decision
- * 11, D-069 decision 10, D-073, D-096); the pages and the server check again. On phones the bar
- * holds at most five: a manager's Members and Settings move into More (`inMore`).
+ * first), then Items and Scan (every member, D-179 §9); Catalog, Activity, Members and Settings
+ * for managers only (D-068 decision 11, D-069 decision 10, D-073, D-096); the pages and the server
+ * check again. On phones the bar holds at most five: a manager's Catalog, Members and Settings
+ * move into More (`inMore`); from 1024 px every entry is in the sidebar.
  */
 const NAV: Array<{
   page: CompanyPage;
@@ -43,7 +44,8 @@ const NAV: Array<{
 }> = [
   { page: 'dashboard', label: 'Home', section: 'home' },
   { page: 'items', label: 'Items', section: 'items' },
-  { page: 'catalog', label: 'Catalog', section: 'catalog', managersOnly: true },
+  { page: 'scan', label: 'Scan', section: 'scan' },
+  { page: 'catalog', label: 'Catalog', section: 'catalog', managersOnly: true, inMore: true },
   { page: 'activity', label: 'Activity', section: 'activity', managersOnly: true },
   { page: 'members', label: 'Members', section: 'members', managersOnly: true, inMore: true },
   { page: 'settings', label: 'Settings', section: 'settings', managersOnly: true, inMore: true },

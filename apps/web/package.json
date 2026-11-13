@@ -4,15 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "dev:cloud": "node scripts/with-cloud-env.ts next dev",
-    "build": "next build",
+    "dev": "node scripts/copy-scanner-wasm.ts && next dev",
+    "dev:cloud": "node scripts/copy-scanner-wasm.ts && node scripts/with-cloud-env.ts next dev",
+    "build": "node scripts/copy-scanner-wasm.ts && next build",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },
   "dependencies": {
     "@hookform/resolvers": "5.9.1",
     "@pilotbin/shared": "workspace:*",
+    "barcode-detector": "3.2.3",
     "firebase": "13.0.0",
     "lean-qr": "2.7.4",
     "lucide-react": "1.57.0",
@@ -20,7 +21,8 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-hook-form": "7.90.0",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "zxing-wasm": "3.1.6"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.3",

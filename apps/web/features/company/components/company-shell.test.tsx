@@ -215,15 +215,23 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('managers: all six inline from 1024 px; on phones Members and Settings are in More', async () => {
+  it('managers: all seven inline from 1024 px; on phones Catalog, Members and Settings are in More', async () => {
     renderShell('manager');
-    expect(linkTexts()).toEqual(['Home', 'Items', 'Catalog', 'Activity', 'Members', 'Settings']);
-    for (const name of ['Members', 'Settings']) {
+    expect(linkTexts()).toEqual([
+      'Home',
+      'Items',
+      'Scan',
+      'Catalog',
+      'Activity',
+      'Members',
+      'Settings',
+    ]);
+    for (const name of ['Catalog', 'Members', 'Settings']) {
       expect(within(nav()).getByRole('link', { name }).closest('li')?.className).toBe(
         'hidden lg:block',
       );
     }
-    for (const name of ['Home', 'Items', 'Catalog', 'Activity']) {
+    for (const name of ['Home', 'Items', 'Scan', 'Activity']) {
       expect(within(nav()).getByRole('link', { name }).closest('li')?.className).not.toMatch(
         /hidden/,
       );
@@ -239,6 +247,7 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
         // Plain links that load the page, like the inline entries (Next's Link would drop the slash).
         .map((item) => [item.textContent, item.getAttribute('href')]),
     ).toEqual([
+      ['Catalog', `/c/catalog/?company=${C}`],
       ['Members', `/c/members/?company=${C}`],
       ['Settings', `/c/settings/?company=${C}`],
     ]);
@@ -246,6 +255,7 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
   });
 
   it.each([
+    ['/c/catalog/', 'Catalog'],
     ['/c/members/', 'Members'],
     ['/c/settings/', 'Settings'],
   ])('on %s, More shows it is open, and the menu marks the page', async (path, label) => {
@@ -264,7 +274,7 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
     fireEvent.click(more);
     const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
     expect(items.map((item) => item.getAttribute('aria-current'))).toEqual(
-      label === 'Members' ? ['page', null] : [null, 'page'],
+      ['Catalog', 'Members', 'Settings'].map((entry) => (entry === label ? 'page' : null)),
     );
     await screen.findByText('entitlement: ready');
     await expectNoAxeViolations(container);
@@ -304,6 +314,7 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
   it.each([
     ['/c/dashboard/', 'Home'],
     ['/c/items/item/', 'Items'],
+    ['/c/scan/', 'Scan'],
     ['/c/activity/', 'Activity'],
   ])(
     'on %s the current page shows without colour: bold, an edge bar, aria-current (D-127)',
@@ -326,9 +337,12 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
     },
   );
 
-  it('employees: Home and Items only, and no More', async () => {
+  it('employees: Home, Items and Scan (every member scans, D-179 §9), and no More', async () => {
     renderShell('employee');
-    expect(linkTexts()).toEqual(['Home', 'Items']);
+    expect(linkTexts()).toEqual(['Home', 'Items', 'Scan']);
+    expect(within(nav()).getByRole('link', { name: 'Scan' }).getAttribute('href')).toBe(
+      `/c/scan/?company=${C}`,
+    );
     expect(within(nav()).queryByRole('button', { name: /^More/ })).toBeNull();
     await screen.findByText('entitlement: ready');
   });

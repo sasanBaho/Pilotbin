@@ -22,6 +22,8 @@ const COMPANY_PAGES = {
   importJob: '/c/items/import/job/',
   /** Items → Print labels (D-179), managers: QR labels as a PDF; `?item=…` preselects one. */
   labels: '/c/items/labels/',
+  /** Scan (D-179 §9), every member: a label read with the camera opens its item. */
+  scan: '/c/scan/',
   dashboard: '/c/dashboard/',
   /** Billing (D-178), managers: the plan, Subscribe and Manage billing. */
   billing: '/c/billing/',

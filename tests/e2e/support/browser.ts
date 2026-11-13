@@ -3,13 +3,15 @@ import { chromium, type Browser, type BrowserContext } from 'playwright-core';
 /**
  * The system Chrome (playwright-core downloads no browsers, D-045). CHROME_PATH overrides the
  * lookup; otherwise Playwright's "chrome" channel finds the standard Google Chrome install
- * (GitHub's ubuntu-24.04 runner has one).
+ * (GitHub's ubuntu-24.04 runner has one). `args`: extra Chrome flags (journey 32's fake camera).
  */
-export async function launchChrome(): Promise<Browser> {
+export async function launchChrome(args: string[] = []): Promise<Browser> {
   const executablePath = process.env['CHROME_PATH'];
   try {
     return await chromium.launch(
-      executablePath ? { executablePath, headless: true } : { channel: 'chrome', headless: true },
+      executablePath
+        ? { executablePath, headless: true, args }
+        : { channel: 'chrome', headless: true, args },
     );
   } catch (error) {
     throw new Error(

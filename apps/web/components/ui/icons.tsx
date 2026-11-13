@@ -1,4 +1,13 @@
-import { Clock, House, LayoutGrid, Package, Settings, Users, type LucideIcon } from 'lucide-react';
+import {
+  Clock,
+  House,
+  LayoutGrid,
+  Package,
+  ScanQrCode,
+  Settings,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 
 /**
  * Icons (D-078): lucide-react, imported by name so the bundle keeps only what is used. Every
@@ -32,6 +41,7 @@ const BAR = 'bg-tile-strong';
 export const SECTIONS = {
   home: { icon: House, tile: TILE, strong: STRONG, bar: BAR },
   items: { icon: Package, tile: TILE, strong: STRONG, bar: BAR },
+  scan: { icon: ScanQrCode, tile: TILE, strong: STRONG, bar: BAR },
   catalog: { icon: LayoutGrid, tile: TILE, strong: STRONG, bar: BAR },
   activity: { icon: Clock, tile: TILE, strong: STRONG, bar: BAR },
   members: { icon: Users, tile: TILE, strong: STRONG, bar: BAR },
