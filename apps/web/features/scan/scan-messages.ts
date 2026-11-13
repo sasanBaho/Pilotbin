@@ -7,6 +7,8 @@ export const SCANNER_MESSAGES = {
   start: 'Start camera',
   stop: 'Stop camera',
   again: 'Scan again',
+  tryAgain: 'Try again',
+  close: 'Close',
   starting: 'Starting the camera…',
   scanning: 'Looking for a label…',
   checking: 'Opening the item…',

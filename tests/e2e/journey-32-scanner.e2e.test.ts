@@ -21,9 +21,9 @@ import { agreedUser, axeViolations, PASSWORD } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
- * E2E journey 32 (D-179 §9): the in-app scanner with Chrome's fake camera, which plays a Y4M
- * video of a label made here. An employee taps Scan in the bottom bar, starts the camera and lands
- * on the item; a label of another company's item says "not found in this company" and names
+ * E2E journey 32 (D-179 §9, D-185): the in-app scanner with Chrome's fake camera, which plays a
+ * Y4M video of a label made here. On a phone (touch, narrow) an employee taps Scan in the bottom
+ * bar and the camera starts by itself, landing on the item; on a desktop, after Start camera, a label of another company's item says "not found in this company" and names
  * nothing of it. The reader is whichever this Chrome has: on GitHub's Linux runner there is no
  * native BarcodeDetector, so it is the WebAssembly ponyfill, served from the build itself.
  */
@@ -136,8 +136,17 @@ async function employeeOf(companyId: string, managerToken: string, email: string
   return employee;
 }
 
-async function signIn(browser: Browser, email: string) {
-  const context = await browser.newContext({ viewport: VIEWPORTS.phone });
+/**
+ * A phone (D-185: a coarse pointer and the narrow layout, so the camera starts as Scan opens) or
+ * a desktop (Start camera, as before).
+ */
+const MODES = {
+  phone: { viewport: VIEWPORTS.phone, hasTouch: true, isMobile: true },
+  desktop: { viewport: VIEWPORTS.desktop, hasTouch: false, isMobile: false },
+} as const;
+
+async function signIn(browser: Browser, email: string, mode: keyof typeof MODES) {
+  const context = await browser.newContext(MODES[mode]);
   const blocked = await guardNetwork(context);
   const page = await context.newPage();
   await page.goto(`${site.url}/login/`);
@@ -148,18 +157,20 @@ async function signIn(browser: Browser, email: string) {
   return { page, blocked };
 }
 
-async function openScanner(page: Page) {
+async function openScanner(page: Page, mode: keyof typeof MODES) {
   await page
     .getByRole('navigation', { name: 'Company' })
     .getByRole('link', { name: 'Scan' })
     .click();
   await page.getByRole('heading', { level: 1, name: 'Scan' }).waitFor();
-  expect(await axeViolations(page)).toEqual([]);
-  await page.getByRole('button', { name: 'Start camera' }).click();
+  if (mode === 'desktop') {
+    expect(await axeViolations(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Start camera' }).click();
+  }
 }
 
-describe('journey 32 (the in-app scanner) on a phone', () => {
-  it('an employee scans a label of their company: straight to the item', async () => {
+describe('journey 32 (the in-app scanner)', () => {
+  it('on a phone, an employee scans a label of their company: the camera starts by itself, straight to the item', async () => {
     const harbor = await companyWithItem('cam-a', 'Harbor Print Co.', 'Black ink');
     const employee = await employeeOf(
       harbor.companyId,
@@ -170,8 +181,20 @@ describe('journey 32 (the in-app scanner) on a phone', () => {
       labelVideo(`${site.url}/i/?id=${harbor.itemId}`, 'harbor.y4m'),
     );
     try {
-      const { page, blocked } = await signIn(browser, employee.email);
-      await openScanner(page);
+      const { page, blocked } = await signIn(browser, employee.email, 'phone');
+      // A phone (D-185): no Start camera, a Close button, and nothing to type while it runs.
+      expect(
+        await page.evaluate(
+          () =>
+            (
+              globalThis as unknown as { matchMedia: (q: string) => { matches: boolean } }
+            ).matchMedia('(pointer: coarse) and (max-width: 1023.98px)').matches,
+        ),
+      ).toBe(true);
+      await openScanner(page, 'phone');
+      await page.getByRole('button', { name: 'Close' }).waitFor();
+      expect(await page.getByRole('button', { name: 'Start camera' }).count()).toBe(0);
+      expect(await page.getByRole('searchbox').count()).toBe(0);
       await page.waitForURL(
         (url) =>
           url.pathname === '/c/items/item/' &&
@@ -187,15 +210,15 @@ describe('journey 32 (the in-app scanner) on a phone', () => {
     }
   });
 
-  it('a label of another company’s item: "not found in this company", nothing of theirs', async () => {
+  it('on a desktop (Start camera), a label of another company’s item: "not found in this company", nothing of theirs', async () => {
     const harbor = await companyWithItem('cam-b', 'Harbor Print Co.', 'Black ink');
     const other = await companyWithItem('cam-c', 'Bayside Bakery', 'Flour');
     const browser = await cameraBrowser(
       labelVideo(`${site.url}/i/?id=${other.itemId}`, 'bayside.y4m'),
     );
     try {
-      const { page, blocked } = await signIn(browser, harbor.manager.email);
-      await openScanner(page);
+      const { page, blocked } = await signIn(browser, harbor.manager.email, 'desktop');
+      await openScanner(page, 'desktop');
       await page.getByRole('alert').filter({ hasText: NOT_FOUND }).waitFor({ timeout: 30_000 });
       const text = await page.locator('main').innerText();
       expect(text).not.toContain('Bayside');

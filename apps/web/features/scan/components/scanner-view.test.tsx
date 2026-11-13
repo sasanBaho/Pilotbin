@@ -7,14 +7,15 @@ import type { QrDetector } from '../detector';
 import type { ItemProbe } from '../resolve-scan';
 import { SCANNER_MESSAGES as M } from '../scan-messages';
 import type { ScannerDeps } from '../use-qr-scanner';
-import { ScannerView } from './scanner-view';
+import { PHONE_SCAN_QUERY, ScannerView } from './scanner-view';
 
 const C = 'a'.repeat(32);
 const ID = 'abcDEF0123456789wxyz';
 const ORIGIN = 'https://app.pilotbin.com';
 
 const push = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+const back = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, back }) }));
 
 // jsdom has no media playback: a video that is always "ready" with a no-op play().
 const readyState = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'readyState');
@@ -74,9 +75,35 @@ async function startAndSettle() {
   });
 }
 
+/** The phone check (D-185): a coarse pointer and the narrow layout, or not. */
+function asPhone(phone: boolean) {
+  const queries: string[] = [];
+  window.matchMedia = (query: string) => {
+    queries.push(query);
+    return { matches: phone, media: query } as MediaQueryList;
+  };
+  return queries;
+}
+
+async function settle() {
+  await act(async () => {
+    for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setTimeout(resolve, 2));
+  });
+}
+
+function setVisibility(state: 'hidden' | 'visible') {
+  Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+}
+
 beforeEach(() => {
   push.mockReset();
+  back.mockReset();
   stopTrack.mockReset();
+  // jsdom has no matchMedia: by default not a phone, as on a desktop.
+  Reflect.deleteProperty(window, 'matchMedia');
 });
 
 describe('the in-app scanner (D-179 §9)', () => {
@@ -176,5 +203,134 @@ describe('the in-app scanner (D-179 §9)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: M.search }));
     expect(push).toHaveBeenCalledWith(`/c/items/?q=Tiramisu&company=${C}`);
+  });
+});
+
+describe('on a phone (D-185)', () => {
+  it('asks for a coarse pointer and the narrow layout together', async () => {
+    const queries = asPhone(true);
+    await renderScanner(deps());
+    expect(queries).toEqual([PHONE_SCAN_QUERY]);
+    expect(PHONE_SCAN_QUERY).toBe('(pointer: coarse) and (max-width: 1023.98px)');
+  });
+
+  it('the camera starts as the page opens: no Start camera, nothing to type while it runs, a Close button', async () => {
+    asPhone(true);
+    const d = deps();
+    const { container } = await renderScanner(d);
+    await settle();
+    expect(d.getUserMedia).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: M.start })).toBeNull();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.queryByRole('link', { name: M.typeInstead })).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe(M.scanning);
+    expect(container.querySelector('video')?.parentElement?.className).toContain('-mx-4');
+    await expectNoAxeViolations(container);
+    // Close: the camera off, and back where they came from (or Items without history).
+    fireEvent.click(screen.getByRole('button', { name: M.close }));
+    expect(stopTrack).toHaveBeenCalled();
+    expect(push.mock.calls.length + back.mock.calls.length).toBe(1);
+  });
+
+  it('a label of this company opens its item, with no tap at all', async () => {
+    asPhone(true);
+    const d = deps({ codes: [`${ORIGIN}/i/?id=${ID}`] });
+    await renderScanner(d);
+    await settle();
+    expect(d.open).toHaveBeenCalledWith(ID);
+    expect(stopTrack).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['NotAllowedError', M.camera.denied, true],
+    ['NotReadableError', M.camera.failed, true],
+    ['NotFoundError', M.camera.no_camera, false],
+  ])(
+    'the camera can’t start (%s): the reason, Try again where it can help, and Type the item name instead',
+    async (name, text, retry) => {
+      asPhone(true);
+      const d = deps({
+        getUserMedia: vi.fn(() => Promise.reject(Object.assign(new Error('x'), { name }))),
+      });
+      const { container } = await renderScanner(d);
+      await settle();
+      expect(screen.getByRole('alert').textContent).toBe(text);
+      const link = screen.getByRole('link', { name: M.typeInstead });
+      expect(link.getAttribute('href')).toMatch(new RegExp(`^/c/items/?\\?company=${C}$`));
+      const tryAgain = screen.queryByRole('button', { name: M.tryAgain });
+      expect(tryAgain !== null).toBe(retry);
+      if (tryAgain !== null) {
+        fireEvent.click(tryAgain);
+        await settle();
+        expect(d.getUserMedia).toHaveBeenCalledTimes(2);
+      }
+      await expectNoAxeViolations(container);
+    },
+  );
+
+  it('an unsupported browser: the reason and the link, no Try again', async () => {
+    asPhone(true);
+    await renderScanner(deps({ supported: () => false }));
+    await settle();
+    expect(screen.getByRole('alert').textContent).toBe(M.camera.unsupported);
+    expect(screen.queryByRole('button', { name: M.tryAgain })).toBeNull();
+    expect(screen.getByRole('link', { name: M.typeInstead })).toBeTruthy();
+  });
+
+  it('after a read that opens nothing: Scan again, and no search', async () => {
+    asPhone(true);
+    await renderScanner(
+      deps({ codes: [`${ORIGIN}/i/?id=${ID}`], probe: () => Promise.resolve('missing') }),
+    );
+    await settle();
+    expect(screen.getByRole('alert').textContent).toBe(M.notFound);
+    expect(screen.getByRole('button', { name: M.again })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: M.typeInstead })).toBeNull();
+  });
+
+  it('hidden: the camera goes off; shown again: back on by itself', async () => {
+    asPhone(true);
+    const d = deps();
+    await renderScanner(d);
+    await settle();
+    setVisibility('hidden');
+    expect(stopTrack).toHaveBeenCalledTimes(1);
+    setVisibility('visible');
+    await settle();
+    expect(d.getUserMedia).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('status').textContent).toBe(M.scanning);
+  });
+
+  it('hidden while the permission prompt is up: the stream that comes late is stopped', async () => {
+    asPhone(true);
+    let grant: (stream: MediaStream) => void = () => undefined;
+    const d = deps({
+      getUserMedia: vi.fn(
+        () =>
+          new Promise<MediaStream>((resolve) => {
+            grant = resolve;
+          }),
+      ),
+    });
+    await renderScanner(d);
+    await settle();
+    expect(screen.getByRole('status').textContent).toBe(M.starting);
+    setVisibility('hidden');
+    grant(stream);
+    await settle();
+    expect(stopTrack).toHaveBeenCalledTimes(1);
+    setVisibility('visible');
+    await settle();
+    expect(d.getUserMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it('not a phone (a fine pointer, or the wide layout): Start camera, as before', async () => {
+    asPhone(false);
+    const d = deps();
+    await renderScanner(d);
+    await settle();
+    expect(d.getUserMedia).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: M.start })).toBeTruthy();
+    expect(screen.getByRole('searchbox', { name: M.nameLabel })).toBeTruthy();
   });
 });

@@ -2882,6 +2882,14 @@ Web only; **no data, rules, functions or URL change.** Below 1024 px:
 - **Navigation: a "Tools" group** with the same four entries (Export opens the same Export dialog; a saved export is said at the top of the page). From 1024 px a named group in the sidebar, before Members and Settings (at the end for employees, who see Restock only); on phones under a "Tools" heading in More, after Catalog, Members and Settings, so employees now have More too (Restock). On a tool's page its entry is the current one, not Items. `MenuButton` actions take an optional `group` (a named `role="group"`).
 - **Accessible names:** "Filters" (or "Filters, N active"), "Item tools", "Scan"; 48 px targets with the standard focus ring.
 
+### D-185 — The scanner on phones starts the camera at once (owner, 2026-11-12)
+Amends D-179 §9 (slice 4). Web only.
+- **A phone** is a coarse (touch-first) pointer **and** the narrow layout: `(pointer: coarse) and (max-width: 1023.98px)` (`PHONE_SCAN_QUERY`), read once when the Scan page opens. Both, so a touch laptop, or a tablet wide enough for the sidebar, keeps today's page.
+- **On a phone:** opening Scan starts the camera (no Start camera). The view fills the width, with **Close** (back to the previous page, or Items without one). While the camera runs there is nothing else on the page. It stops as before: a code read, the page hidden, the page left; shown again after being hidden, it starts again by itself. If it can't start, the same messages as before, with **Try again** where a second try can help (refused: after allowing it in settings; "couldn't start", which is also a camera in use by another app), and a **Type the item name instead** link to Items, in those states only. After a read that opens nothing: **Scan again**.
+- **Elsewhere:** unchanged: Start camera, and the search by name below.
+- **iPhone Safari:** getUserMedia needs no tap (unlike sound), so the start doesn't fail for want of one; the muted, inline video plays without a tap. While Safari's camera question is up, the page says "Starting the camera…" with Close; Allow starts it, Don't Allow gives the refused message. Safari asks again on later visits unless the site's camera setting is Allow. A page hidden while the question is up drops the camera that comes after.
+- **Tests:** unit tests for both modes, Close, each start failure and the hide-during-the-question case; E2E journey 32 runs its first case as a phone (Chrome with touch and a narrow screen: the camera starts by itself) and its second on a desktop (Start camera).
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2931,6 +2939,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-12 — D-185 added:** on a phone (coarse pointer and narrow layout) the scanner starts the camera at once, full width with Close; desktop unchanged.
 - **2026-11-12 — D-184 added:** Items on phones: the Filters sheet with a badge and Clear all, the gear "Item tools", Scan beside it; a "Tools" group in the navigation; desktop unchanged.
 - **2026-11-12 — D-179 slice 4 built:** the in-app scanner (`/c/scan/`, Scan in the navigation and on Items; Catalog into More on phones), `barcode-detector` with a self-hosted reader, `camera=(self)`.
 - **2026-11-12 — D-179 follow-up:** the item page shows the item's QR code; managers print its label from beside it.

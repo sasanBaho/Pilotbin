@@ -39,14 +39,24 @@ export function useQrScanner(
   companyId: CompanyId,
   video: RefObject<HTMLVideoElement | null>,
   deps: ScannerDeps,
+  /**
+   * Phones (D-185): the camera, stopped because the page was hidden, starts again when it is
+   * shown; elsewhere it waits for a tap on Start camera.
+   */
+  options: { resumeWhenShown?: boolean } = {},
 ): { state: ScannerState; start: () => void; stop: () => void } {
   const [state, setState] = useState<ScannerState>({ kind: 'idle' });
   const stream = useRef<MediaStream | null>(null);
+  const stoppedByHiding = useRef(false);
+  /** A start waiting for getUserMedia (the permission prompt may be up). */
+  const pending = useRef(false);
+  const resumeWhenShown = options.resumeWhenShown === true;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const run = useRef(0);
 
   const release = useCallback(() => {
     run.current += 1;
+    pending.current = false;
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
     for (const track of stream.current?.getTracks() ?? []) track.stop();
@@ -88,6 +98,7 @@ export function useQrScanner(
       return;
     }
     setState({ kind: 'starting' });
+    pending.current = true;
     void (async () => {
       let detector: QrDetector;
       try {
@@ -99,6 +110,7 @@ export function useQrScanner(
           for (const track of media.getTracks()) track.stop();
           return;
         }
+        pending.current = false;
         stream.current = media;
         const element = video.current;
         if (element !== null) {
@@ -111,7 +123,10 @@ export function useQrScanner(
           }
         }
       } catch (error) {
-        if (mine === run.current) setState({ kind: 'camera', problem: cameraProblem(error) });
+        if (mine === run.current) {
+          pending.current = false;
+          setState({ kind: 'camera', problem: cameraProblem(error) });
+        }
         return;
       }
       try {
@@ -143,17 +158,29 @@ export function useQrScanner(
     })();
   }, [deps, found, release, video]);
 
-  // Hidden (another app, the lock screen): the camera goes off; back on only after a tap.
+  // Hidden (another app, the lock screen): the camera goes off. Shown again: back on by itself on
+  // a phone (`resumeWhenShown`), otherwise only after a tap.
   useEffect(() => {
-    const onHide = () => {
-      if (document.visibilityState === 'hidden' && stream.current !== null) stop();
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        // On, or still starting (a permission prompt up): off, and a late stream is dropped.
+        if (stream.current !== null || pending.current) {
+          stoppedByHiding.current = true;
+          stop();
+        }
+      } else if (stoppedByHiding.current) {
+        stoppedByHiding.current = false;
+        if (resumeWhenShown) start();
+      }
     };
-    document.addEventListener('visibilitychange', onHide);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      document.removeEventListener('visibilitychange', onHide);
-      release();
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [release, stop]);
+  }, [resumeWhenShown, start, stop]);
+
+  // Leaving the page: the camera goes off.
+  useEffect(() => release, [release]);
 
   return { state, start, stop };
 }

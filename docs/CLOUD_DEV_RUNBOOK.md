@@ -3272,9 +3272,11 @@ made in production point at `https://app.pilotbin.com`, so print a fresh sheet i
 9. **[P] The in-app scanner (D-179 §9, slice 4),** on staging, on an iPhone (Safari) and an
    Android phone (Chrome). The release must carry the app's `Permissions-Policy: camera=(self)`
    (`firebase.json`); the marketing site keeps `camera=()`.
-   1. As the employee: the bottom bar has **Scan** (between Items and More/the end); tap it, then
-      **Start camera**. **Proof:** the browser asks for the camera only now; allow it; point at a
-      label: the item opens on its page, as in step 7.1. On iPhone the reader is the built-in
+   1. As the employee: the bottom bar has **Scan**; tap it. **Proof (D-185):** on a phone the
+      camera starts at once (no Start camera button): the browser asks for the camera now; while
+      the question is up the page says "Starting the camera…" with **Close**; allow it; the view
+      fills the width; point at a label: the item opens on its page, as in step 7.1. On a computer
+      the page still has **Start camera**. On iPhone the reader is the built-in
       WebAssembly one (the first scan can take a second while it loads).
    2. **Another company's label** (as the second company's manager): **Proof:** "This item was not
       found in this company." and nothing of the other company.
@@ -3283,8 +3285,9 @@ made in production point at `https://app.pilotbin.com`, so print a fresh sheet i
    4. **Refused:** deny the camera when asked (or turn it off for the site in the browser's
       settings). **Proof:** the message saying how to allow it again, and **Type the item name
       instead** still searches Items.
-   5. Lock the phone while the camera is on, unlock. **Proof:** the camera is off (Start camera
-      again); the camera light went out.
+   5. Lock the phone while the camera is on, unlock. **Proof:** the camera light went out while
+      locked; unlocked, the camera comes back on by itself (D-185). **Close** goes back to the page
+      you came from. A refused camera shows **Try again** and **Type the item name instead**.
    6. As a manager on a phone: **Catalog** is now in **More**; on a computer it stays in the
       sidebar.
 
