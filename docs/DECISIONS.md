@@ -2766,6 +2766,7 @@ The app had no terms, and the site's pages covered only the site. The owner aske
 - **Estimate:** about 33 minutes saved per push, less about 33 a night on days `main` changed: from about 162 to about 65 billed minutes a day. Confirm with a run's Usage page after a week.
 - **Safety given up:** a push's emulator and E2E results come up to a day later, and one nightly run covers several pushes, so a failure names a range of commits. The local run of the whole CLAUDE.md list before each commit stays the first gate, and the run on demand before a release the second.
 - **No repository setting changes.** A job skipped by its `if:` reports as skipped, which satisfies a required status check.
+- **Amended 2026-11-13 (owner): a night skips what the commit already passed.** If the current `main` commit already has a manual (`workflow_dispatch`) or scheduled run whose job "Emulator suite, then E2E journeys" passed, the nightly job says `run=false`, and the night ends in seconds with no emulator suite or E2E. It checks the job, not the run, since a night that skipped the suites also ends "success". If GitHub can't be asked, or the job is renamed, nothing is found and the earlier rule decides (the suites run if anything outside `docs/` changed since the last passing night). Otherwise the nightly is unchanged. Checked locally with a fake `gh`: a commit that passed → skip; one whose only night skipped → the earlier rule.
 
 ### D-173 — Excel export: items and stock history, built on request, nothing stored (owner, 2026-11-09)
 The marketing site promised "Excel export before launch". The owner chose, from the plan: managers only; `.xlsx` only; the dialog asks for current items only or current items and stock history (a second sheet); build on request and store nothing (option A); a 70,000-change cap with the periods 30 days, 3 months, 12 months (the default) and all time; archived items behind a checkbox, off by default; notes included; no other lists (suppliers, categories, locations, requests, orders) for now; the company's name in the file name, cleaned. **Amends ARCHITECTURE §6.6, DATABASE_SCHEMA §3.18 and SECURITY §6.4 (signed URLs and a stored file, planned before, are not used).**
@@ -3028,6 +3029,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-13 — D-172 amended:** the nightly skips the emulator suite and E2E when the current `main` commit already passed them in a manual or scheduled run.
 - **2026-11-13 — D-190 added; D-171 amended:** `ensureProfile` records how each person agreed (`termsAcceptedVia`: sign-up or the accept screen).
 - **2026-11-13 — D-189 added; D-177 amended:** the deletion tools run in production for verified requests, `--apply` asking for the project's name first; RELEASE_RUNBOOK §15 (requests, and re-applying deletions after a restore).
 - **2026-11-13 — D-188 added:** trial claims get `expiresAt` (3 years after the last trial) and a TTL policy; a backfill for older claims; RELEASE_RUNBOOK §14.
