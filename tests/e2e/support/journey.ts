@@ -252,3 +252,26 @@ export async function openSection(page: Page, name: string): Promise<void> {
   await nav.getByRole('button', { name: /^More/ }).click();
   await page.getByRole('menuitem', { name, exact: true }).click();
 }
+
+/**
+ * Opens a company page from the navigation: its link, or below 1024 px from More when the phone
+ * bar keeps it there (Catalog, Members, Settings; D-179 §9 moved Catalog into More).
+ */
+export async function openFromNav(page: Page, label: string): Promise<void> {
+  const nav = page.getByRole('navigation', { name: 'Company' });
+  if ((page.viewportSize()?.width ?? 1280) >= 1024) {
+    await nav.getByRole('link', { name: label, exact: true }).click();
+    return;
+  }
+  const link = nav.getByRole('link', { name: label, exact: true });
+  await nav.getByRole('link', { name: 'Home', exact: true }).waitFor();
+  if (await link.isVisible()) {
+    await link.click();
+    return;
+  }
+  await nav.getByRole('button', { name: /^More/ }).click();
+  await page
+    .getByRole('menu', { name: /^More/ })
+    .getByRole('menuitem', { name: label, exact: true })
+    .click();
+}

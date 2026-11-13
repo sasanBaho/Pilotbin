@@ -17,7 +17,7 @@ import {
   REPO_ROOT,
 } from '../support/emulators';
 import { guardNetwork, launchChrome, VIEWPORTS } from './support/browser';
-import { agreedUser, managerWithCompany, PASSWORD } from './support/journey';
+import { agreedUser, managerWithCompany, openFromNav, PASSWORD } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
@@ -118,7 +118,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (names copy) on %s', (name, 
     await nav(page).getByRole('link', { name: 'Items' }).click();
     await page.getByRole('heading', { level: 1, name: 'Items' }).waitFor();
 
-    await nav(page).getByRole('link', { name: 'Catalog' }).click();
+    await openFromNav(page, 'Catalog');
     await page.getByRole('heading', { level: 1, name: 'Catalog' }).waitFor();
     await addEntry(page, 'category', 'Paint');
     await addEntry(page, 'category', 'Brushes');

@@ -20,6 +20,7 @@ import {
   axeViolations,
   inviteAndAccept,
   managerWithCompany,
+  openFromNav,
   openSection,
   pageWidths,
 } from './support/journey';
@@ -119,7 +120,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (catalog) on %s', (name, vie
       `catalog-${name}@example.com`,
       'Maple Hardware',
     );
-    await nav(manager).getByRole('link', { name: 'Catalog' }).click();
+    await openFromNav(manager, 'Catalog');
     await manager.getByRole('heading', { level: 1, name: 'Catalog' }).waitFor();
     await manager.getByText('No categories yet.').waitFor();
     expect(await axeViolations(manager)).toEqual([]);
@@ -233,7 +234,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (catalog) on %s', (name, vie
       `fields-${name}@example.com`,
       'Maple Hardware',
     );
-    await nav(manager).getByRole('link', { name: 'Catalog' }).click();
+    await openFromNav(manager, 'Catalog');
     await manager.getByRole('tab', { name: 'Custom fields' }).click();
     await manager.getByText('No custom fields yet.').waitFor();
     expect(await axeViolations(manager)).toEqual([]);

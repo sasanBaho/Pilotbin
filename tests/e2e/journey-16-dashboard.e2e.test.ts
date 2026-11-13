@@ -385,7 +385,7 @@ describe.each(Object.entries(DEVICES))(
         expect(await bar.getByRole('link').allInnerTexts()).toEqual([
           'Home',
           'Items',
-          'Catalog',
+          'Scan',
           'Activity',
         ]);
         const more = bar.getByRole('button', { name: 'More' });
@@ -393,7 +393,11 @@ describe.each(Object.entries(DEVICES))(
         await checkAndShoot(manager, 'bar-closed');
         await tap(more);
         const menu = manager.getByRole('menu', { name: 'More' });
-        expect(await menu.getByRole('menuitem').allInnerTexts()).toEqual(['Members', 'Settings']);
+        expect(await menu.getByRole('menuitem').allInnerTexts()).toEqual([
+          'Catalog',
+          'Members',
+          'Settings',
+        ]);
         for (const item of await menu.getByRole('menuitem').all()) {
           expect(await height(item)).toBeGreaterThanOrEqual(44);
         }

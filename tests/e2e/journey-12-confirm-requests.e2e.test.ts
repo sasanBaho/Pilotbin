@@ -22,6 +22,7 @@ import {
   axeViolations,
   inviteAndAccept,
   managerWithCompany,
+  openFromNav,
   pageWidths,
   reviewShot,
 } from './support/journey';
@@ -178,7 +179,7 @@ describe.each(Object.entries(DEVICES))(
         'Harbour Signs',
       );
       await seedCatalog(companyId, uid);
-      await nav(page).getByRole('link', { name: 'Catalog' }).click();
+      await openFromNav(page, 'Catalog');
       await page.getByRole('heading', { level: 1, name: 'Catalog' }).waitFor();
 
       // The row menu by keyboard: Enter opens it on Stock count request, Enter opens the sheet,

@@ -20,6 +20,7 @@ import { guardNetwork, launchChrome, VIEWPORTS } from './support/browser';
 import {
   agreedUser,
   axeViolations,
+  openFromNav,
   openSection,
   pageWidths,
   PASSWORD,
@@ -194,8 +195,8 @@ describe.each(Object.entries(VIEWPORTS))('journey 6 (members, D-096) on %s', (na
     // Home first (D-117); on phones Members and Settings are in More.
     expect(await nav(manager).getByRole('link').allInnerTexts()).toEqual(
       name === 'phone'
-        ? ['Home', 'Items', 'Catalog', 'Activity']
-        : ['Home', 'Items', 'Catalog', 'Activity', 'Members', 'Settings'],
+        ? ['Home', 'Items', 'Scan', 'Activity']
+        : ['Home', 'Items', 'Scan', 'Catalog', 'Activity', 'Members', 'Settings'],
     );
     await openSection(manager, 'Members');
     const team = manager.getByRole('region', { name: 'Team' });
@@ -207,7 +208,11 @@ describe.each(Object.entries(VIEWPORTS))('journey 6 (members, D-096) on %s', (na
     const employee = await newPage();
     await login(employee, s.employeeEmail);
     await nav(employee).getByRole('link', { name: 'Items' }).waitFor();
-    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual(['Home', 'Items']);
+    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual([
+      'Home',
+      'Items',
+      'Scan',
+    ]);
     await reviewShot(employee, `members-${name}-employee-nav`);
 
     // The address typed in: the notice only, from the first paint on.
@@ -218,7 +223,11 @@ describe.each(Object.entries(VIEWPORTS))('journey 6 (members, D-096) on %s', (na
     const main = employee.locator('main');
     expect(await main.getByRole('button').count()).toBe(0);
     expect(await main.innerText()).not.toMatch(/Erin|Morgan|@example\.com|Leave/);
-    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual(['Home', 'Items']);
+    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual([
+      'Home',
+      'Items',
+      'Scan',
+    ]);
     const [scrollWidth, clientWidth] = await pageWidths(employee);
     expect(scrollWidth).toBe(clientWidth);
     expect(await axeViolations(employee)).toEqual([]);
@@ -236,8 +245,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 6 (members, D-096) on %s', (na
       .click();
     await manager.getByText('Erin Employee is now a manager.').waitFor();
     await employee.getByRole('region', { name: 'Team' }).getByText('Morgan Manager').waitFor();
-    // Catalog is shown at every width (Members is in More on phones).
-    await nav(employee).getByRole('link', { name: 'Catalog' }).waitFor();
+    // Now a manager: Catalog opens from the navigation (in More on phones, D-179 §9).
+    await openFromNav(employee, 'Catalog');
+    await employee.getByRole('heading', { level: 1, name: 'Catalog' }).waitFor();
 
     for (const list of blocked) expect(list).toEqual([]);
   }, 120_000);
