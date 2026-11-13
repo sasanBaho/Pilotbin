@@ -9,7 +9,9 @@ export const BILLING_MESSAGES = {
   managersOnly: 'Only managers manage billing.',
   loading: 'Loading billing…',
   loadFailed: "We couldn't load billing. Check your connection and try again.",
-  unavailable: "Paid plans aren't open yet. Your company keeps its trial until then.",
+  // Never a promise about the trial: it ends on its date whether or not billing is open.
+  unavailable:
+    "Paid plans aren't open yet, so there's nothing to subscribe to and nothing is charged.",
   currentPlan: 'Current plan',
   choose: 'Choose a plan',
   currency: 'Currency',

@@ -304,6 +304,8 @@ describe('the billing page (D-178 §15)', () => {
     await renderView();
     expect(screen.getByText(M.unavailable)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Subscribe/ })).toBeNull();
+    // The trial ends on its date anyway: the notice promises nothing about it.
+    expect(M.unavailable).not.toMatch(/trial/iu);
   });
 
   it('a refusal is said in words; nothing opens', async () => {

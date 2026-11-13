@@ -4126,9 +4126,11 @@
                 that, Google receives information about your browser and device, and may set its own
                 cookies, under the
                 <a href="https://policies.google.com/privacy">Google Privacy Policy</a> and
-                <a href="https://policies.google.com/terms">Terms of Service</a>. Until you send a
-                form, the site loads nothing from Google or anyone else: its fonts are served from
-                this site, and it sets no cookies of its own and uses no analytics.
+                <a href="https://policies.google.com/terms">Terms of Service</a>. The site itself is
+                served by Firebase Hosting, a Google service, which receives each request (such as
+                your internet address and browser details). Beyond that, until you send a form, the
+                site loads nothing from Google or anyone else: its fonts are served from this site,
+                and it sets no cookies of its own and uses no analytics.
               </p>
               <h3>How we use it</h3>
               <p>
@@ -4358,10 +4360,10 @@
                   days.
                 </li>
                 <li>
-                  Logs: our own log lines record which account and company made a request, never
-                  what you type, email addresses or passwords. Google Cloud's request logs also
-                  record internet addresses and browser details. Google Cloud keeps these logs for
-                  30 days, then deletes them.
+                  Logs: our own log lines record which account and company made a request, and are
+                  designed to leave out what you type, email addresses and passwords. Google Cloud's
+                  request logs also record internet addresses and browser details. Google Cloud
+                  keeps these logs for 30 days, then deletes them.
                 </li>
                 <li>
                   Backups: the database is backed up every day, and each daily backup is kept for 14

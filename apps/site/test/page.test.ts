@@ -623,7 +623,7 @@ describe('owner’s changes (2026-11-08)', () => {
       "An upload that's never added to an item is deleted after 1 day.",
       'deleted 30 days after upload',
       'for 3 years after your last trial',
-      'never what you type, email addresses or passwords',
+      'designed to leave out what you type, email addresses and passwords',
       "unless you're its last manager",
       "There's no button yet to delete your account, or a company and its data.",
     ]) {
@@ -918,6 +918,20 @@ describe('the legal update, phase 2 (D-186, D-187)', () => {
     expect(page('privacy')).toContain(
       "which adds a token to the app's requests so we can tell they come from our app",
     );
+  });
+
+  // 2026-11-13: the site is served by Firebase Hosting (Google), so "loads nothing from Google"
+  // holds only beyond that, and the page says so.
+  it('the site names Firebase Hosting before saying it loads nothing else until a form is sent', () => {
+    const privacy = page('privacy');
+    expect(privacy).toContain(
+      'The site itself is served by Firebase Hosting, a Google service, which receives each request',
+    );
+    expect(privacy.indexOf('served by Firebase Hosting')).toBeLessThan(
+      privacy.indexOf('the site loads nothing from Google or anyone else'),
+    );
+    // Our logs: a design aim, not an absolute (an unexpected error is logged by the platform).
+    expect(privacy).not.toContain('never what you type');
   });
 
   it('the browser section lists what the app keeps there, not only sign-in', () => {
