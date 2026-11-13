@@ -844,6 +844,9 @@ describe('the legal update, phase 2 (D-186, D-187)', () => {
       'sent through Resend, from its servers in the United States',
       'payments will be handled by Stripe, which stores and processes payment information in the United States and other countries',
       'through Twilio in the United States',
+      // Our mailbox (owner, 2026-11-13); where its servers are isn't verified, so "may".
+      'are kept by our email provider, Namecheap (Private Email), which may store them outside Canada.',
+      'kept by our email provider, Namecheap (Private Email), which may store it outside Canada.',
     ]) {
       expect(privacy, words).toContain(words);
     }
@@ -860,7 +863,7 @@ describe('the legal update, phase 2 (D-186, D-187)', () => {
       "It isn't meant for anyone under 18",
       'We remain responsible for the personal information we give these providers',
       'Our server logs are kept by Google Cloud, which may store them outside Canada.',
-      'kept by our email provider',
+      'kept by our email provider, Namecheap (Private Email)',
       'Pilotbin has no administrator access inside the app.',
       'Only our founder can sign in to Pilotbin',
     ]) {

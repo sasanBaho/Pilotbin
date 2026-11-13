@@ -50,10 +50,10 @@ When one fires, take this list, the current pages (`apps/site/src/index.html`, t
 | L21 | **Sensitive data ban** (2.5) | Patient or health records, payment card numbers, government ID numbers banned; nothing enforces it technically | Enough for dental and other clinics? Add contractual remedies? |
 | L22 | **Paid-plan terms** (3.8, legal-release Q9, Q10, Q15) | Not in the pages: "paid plans aren't open yet"; the D-174 billing text is held (legal-update-plan.md Part 4) | Refunds, auto-renewal, price-change notice, taxes, registration |
 | L23 | **Business name registration** (legal-release Q16) | The legal name is a placeholder until the owner decides | Register "Pilotbin" in Ontario, or incorporate? |
-| L24 | **The email provider behind our addresses** | Not named ("kept by our email provider") | Must it be named? |
+| L24 | **The email provider behind our addresses** | Named since 2026-11-13: Namecheap (Private Email), "which may store [email] outside Canada" (the owner hasn't verified where its servers are) | Is "may store outside Canada" enough, or must the location be found and stated? |
 | L25 | **Access requests: 30 days and extensions** | 30 days, or notice within 30 days of a lawful extension | Wording against PIPEDA s. 8 |
 | L26 | **Operator access isn't logged** (Data Access audit logs off in prod, owner-checked 2026-11-13) | The pages make no logging claim: "Only our founder can sign in to Pilotbin's cloud accounts, and we look at a company's data only to run, fix or secure the service, to answer a request…, or when the law requires it" | Is an unlogged single operator acceptable? Turning the logs on is D8 (cost and retention to weigh) |
-| L27 | **The contact form's consent line** says "It's stored in Canada" (`contact-2026-11-1`) | True of the message itself (Firestore, Toronto); our replies are kept by our email provider, whose location isn't stated | Change the line in a new consent version with D5? |
+| L27 | **The contact form's consent line** says "It's stored in Canada" (`contact-2026-11-1`) | True of the message itself (Firestore, Toronto); our replies are kept by our email provider (Namecheap Private Email, location not verified) | Change the line in a new consent version with D5? |
 
 When an item is settled, record the decision in DECISIONS.md, change the pages in a release
 commit (a new `TERMS_VERSION`), and strike it here with the date.

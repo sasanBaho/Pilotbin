@@ -2947,6 +2947,7 @@ From the review PDF (2026-11-13) and [design/legal-update-plan.md](design/legal-
   - **The site:** names Firebase Hosting (Google) before "loads nothing from Google or anyone else".
   - **Waitlist email:** no code path sends one.
   - `functions/src/core/privacy-guards.test.ts` pins the export, logging and email statements as source scans.
+- **Our mailbox provider (owner, 2026-11-13):** hello@, support@ and privacy@ are hosted by Namecheap (Private Email). The privacy page names it in the provider list and where it explains replies to contact messages, and says it may store email outside Canada. Its server locations aren't verified (counsel list L24).
 - **The incident-response procedure** is drafted for the owner to adopt ([design/incident-response.md](design/incident-response.md)); adopting it is release prerequisite P4.
 - **Tests:** the site's page tests pin the new statements, the removed ones, the address and the placeholder guard (prod refused; dev and the emulator allowed; a real name passes); the alert email's footer test pins the legal name and "Ontario, Canada", with no PO box.
 
