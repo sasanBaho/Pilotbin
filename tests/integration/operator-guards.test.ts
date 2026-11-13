@@ -352,8 +352,10 @@ describe('cloud-check-photos setup names each sub-step (owner: which one threw)'
 });
 
 /**
- * The deletion tools (D-177): `pilotbin-dev` only until slice 6, so production is refused before
- * any network use, as are a key file and --apply without a terminal.
+ * The deletion tools (D-177): `pilotbin-dev` and, since slice 6 (D-189), `pilotbin-prod`. Every
+ * other project is refused before any network use, as are a key file and --apply without a
+ * terminal (production's included, before its typed confirmation). A production dry run or
+ * --verify would connect, so they are covered by the unit tests' fakes, never here.
  */
 describe.each(['scripts/operator/dist/delete-company.mjs'])(
   '%s refuses before any network use (D-177)',
@@ -366,14 +368,17 @@ describe.each(['scripts/operator/dist/delete-company.mjs'])(
       ...extra,
     ];
     it.each([
-      ['production', company('pilotbin-prod'), /only against pilotbin-dev/],
       [
-        'production with --apply',
+        'production with --apply, without a terminal',
         company('pilotbin-prod', '--apply', '--reason', 'test_data'),
-        /only against pilotbin-dev/,
+        /interactive terminal/,
       ],
-      ['production --verify', company('pilotbin-prod', '--verify'), /only against pilotbin-dev/],
-      ['a lookalike', company('pilotbin-dev2'), /only against pilotbin-dev/],
+      ['a lookalike', company('pilotbin-dev2'), /only against pilotbin-dev, pilotbin-prod\./],
+      [
+        'a production lookalike',
+        company('pilotbin-prod2'),
+        /only against pilotbin-dev, pilotbin-prod\./,
+      ],
       ['demo- without the emulator', company('demo-pilotbin'), /only in the emulator/],
       ['a malformed company', ['--project', 'pilotbin-dev', '--company', 'x'], /company ID/],
       ['--apply without a reason', company('pilotbin-dev', '--apply'), /--apply needs --reason/],
@@ -398,7 +403,8 @@ describe('scripts/operator/dist/cloud-check-deletion.mjs refuses before any netw
   const CHECK = 'scripts/operator/dist/cloud-check-deletion.mjs';
   it.each([
     ['no project', [], /Usage/],
-    ['production', ['--project', 'pilotbin-prod'], /only against pilotbin-dev/],
+    // The check seeds throwaway data: dev only, even though the tools now reach production (D-189).
+    ['production', ['--project', 'pilotbin-prod'], /this check only runs against pilotbin-dev\./],
     ['a lookalike', ['--project', 'pilotbin-dev2'], /only against pilotbin-dev/],
     ['an extra flag', ['--project', 'pilotbin-dev', '--apply'], /Usage/],
     ['without a terminal', ['--project', 'pilotbin-dev'], /interactive terminal/],
@@ -424,13 +430,12 @@ describe('scripts/operator/dist/delete-user.mjs refuses before any network use (
   ];
   it.each([
     ['no person', ['--project', 'pilotbin-dev'], /Usage/],
-    ['production', user('pilotbin-prod'), /only against pilotbin-dev/],
     [
-      'production with --apply',
+      'production with --apply, without a terminal',
       user('pilotbin-prod', '--apply', '--reason', 'test_data'),
-      /only against pilotbin-dev/,
+      /interactive terminal/,
     ],
-    ['production --verify', user('pilotbin-prod', '--verify'), /only against pilotbin-dev/],
+    ['a lookalike', user('pilotbin-dev2'), /only against pilotbin-dev, pilotbin-prod\./],
     ['demo- without the emulator', user('demo-pilotbin'), /only in the emulator/],
     ['--apply without a reason', user('pilotbin-dev', '--apply'), /--apply needs --reason/],
     [
