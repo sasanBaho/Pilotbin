@@ -185,7 +185,7 @@ differences:
 - **Footer:**
   > You get this because a manager of Bakery Co added this address to its low-stock emails and you
   > confirmed. Unsubscribe from Bakery Co's low-stock emails ·
-  > Sent by Pilotbin, operated by …, [PO BOX ADDRESS TO BE CONFIRMED] …
+  > Sent by Pilotbin, operated by …, Ontario, Canada …
 - **No "Manage notifications" link.**
 - **Headers:** `List-Unsubscribe` with the `recipient-stop` link.
 

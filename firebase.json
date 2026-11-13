@@ -53,7 +53,10 @@
         "**/*.log",
         "**/.!(npmrc)"
       ],
-      "predeploy": ["pnpm --dir \"$PROJECT_DIR\" build:functions"]
+      "predeploy": [
+        "pnpm --dir \"$PROJECT_DIR\" build:functions",
+        "node \"$PROJECT_DIR/scripts/check-operator-final.mjs\""
+      ]
     }
   ],
   "emulators": {

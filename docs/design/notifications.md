@@ -13,8 +13,8 @@ D-179 (the `/i/?id=` item link) · docs/design/stripe-billing.md §12 (billing e
 - SMS designed now, built **last**, and it may ship after launch;
 - launch at the end of November 2026, with open sign-up.
 
-**Operator, for the footer:** Sasan Baho, 111 Foxtail Ridge, Newmarket, Ontario;
-privacy@pilotbin.com.
+**Operator, for the footer:** the operator's legal name and address, from the shared constants
+(`OPERATOR_LEGAL_NAME`, `OPERATOR_ADDRESS`, D-186); privacy@pilotbin.com. Never a home address.
 
 ---
 
@@ -258,7 +258,7 @@ removes them.
 ```
 You get this because you're a manager of Bakery Co on Pilotbin.
 Unsubscribe from low-stock emails · Manage notifications
-Pilotbin, operated by Sasan Baho · 111 Foxtail Ridge, Newmarket, Ontario <postal code>, Canada
+Sent by Pilotbin, operated by <legal name>, Ontario, Canada. privacy@pilotbin.com
 privacy@pilotbin.com
 ```
 
@@ -284,10 +284,8 @@ privacy@pilotbin.com
 
 **The mailing address (Q3):**
 - CASL's identification needs a mailing address plus one contact method **(lawyer)**.
-- The address given has **no postal code**, and is likely a home address that would go into every
-  email.
-- A PO box or virtual mailbox is common. The site's `SENDER.mailingAddress` (still empty) should
-  carry the same address.
+- **Decided (D-186):** no PO box; the footer gives "Ontario, Canada" (`OPERATOR_ADDRESS`) until a
+  real mailing address exists. Never a home address.
 
 ## 9. Sender domain (owner steps, exact order)
 
@@ -629,10 +627,10 @@ and /info.htm.
 
 ## 22. As built (2026-11-10)
 
-- **The mailing address** in every footer is one constant, `OPERATOR_MAILING_ADDRESS` in
-  `packages/shared/src/constants/operator.ts`, set to "[PO BOX ADDRESS TO BE CONFIRMED]" until the
-  PO box is final (owner). The footer also names the operator, Sasan Baho, and
-  privacy@pilotbin.com.
+- **The footer's sender line** comes from `packages/shared/src/constants/operator.ts`: the
+  operator's legal name (`OPERATOR_LEGAL_NAME`, a marked placeholder until confirmed; the
+  functions' predeploy step refuses it for production) and the address (`OPERATOR_ADDRESS`,
+  "Ontario, Canada": no PO box, D-186), then privacy@pilotbin.com.
 - **The daily caps are rate limits** (`rateLimits.alertEmailsPerDayPerUser`, `…PerCompany`,
   `…Global`, and `unsubscribesPerHourPerUser`), like every other limit, not keys of
   `platformConfig.notifications`, which holds only `enabled` and the dev `emailAllowlist`. Nothing

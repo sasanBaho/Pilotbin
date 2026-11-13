@@ -3486,8 +3486,8 @@ is live in production** (it says managers get emails).
 16. **A low-stock email:** an item with a low-stock level of 5 and 6 in stock → Update to 4.
     **Proof:** within 5 minutes one email from `alerts@pilotbin.com`, "Low stock: …"; in Gmail,
     "Show original" says `SPF: PASS`, `DKIM: PASS`, `DMARC: PASS`; it reads well in Gmail light
-    and dark and in Outlook; the footer shows `[PO BOX ADDRESS TO BE CONFIRMED]` (until the PO
-    box is set in `packages/shared/src/constants/operator.ts`).
+    and dark and in Outlook; the footer says "Sent by Pilotbin, operated by" the legal name
+    (on dev, the placeholder `[LEGAL OPERATOR NAME]` until it's set, D-186), "Ontario, Canada".
 17. **No second email:** report the same item low (as an employee). **Proof:** no new email
     for that item within 12 hours.
 18. **Unsubscribe:** the email's link → "Stop these emails" → done. **Proof:** Settings → My
@@ -3521,8 +3521,9 @@ until steps 9–10.
    reply to exactly: `Pilotbin low-stock alerts. Manage them at app.pilotbin.com. Reply STOP to
    stop. support@pilotbin.com` (our function then stays silent on HELP, so nobody gets two).
 4. **[P] Toll-free verification** (the number's page, or Regulatory Compliance → Toll-free
-   verifications). Business: Sasan Baho, sole proprietor, operating as Pilotbin, the PO box
-   (`OPERATOR_MAILING_ADDRESS`, once final), www.pilotbin.com, support@pilotbin.com. Use case:
+   verifications). Business: the operator's legal name (`OPERATOR_LEGAL_NAME`, once confirmed), operating as
+   Pilotbin, the business address Twilio asks for (it needs a full one: there's none yet, D-186,
+   so verification waits for it), www.pilotbin.com, support@pilotbin.com. Use case:
    **account notifications**, "low-stock alerts to business users who opt in". Opt-in: **web
    form**; paste the consent words (`SMS_CONSENT_TEXTS` in `packages/shared/src/schemas/sms.ts`)
    and attach a screenshot of Settings → My notifications showing them (from step 13).

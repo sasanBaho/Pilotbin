@@ -416,3 +416,5 @@ For the owner to accept or change:
       sender block and the contact page the region; each shows the mailing address only when it
       is set (`{{#mailingAddress}}…{{/mailingAddress}}`; every value is HTML-escaped). A page
       test covers both cases. Public text says "Ontario, Canada" where it said Toronto.
+      **Since D-186:** no PO box and no separate mailing address; one `operatorAddress` value
+      (`OPERATOR_ADDRESS`, "Ontario, Canada") on the privacy, terms and contact pages.

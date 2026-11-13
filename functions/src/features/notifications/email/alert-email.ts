@@ -92,7 +92,7 @@ function words(content: AlertContent, company: string): { subject: string; sente
 export function footerLines(company: string): string[] {
   return [
     `You get this because you're a manager of ${company} on Pilotbin.`,
-    `Sent by ${OPERATOR.business}, operated by ${OPERATOR.operatedBy}, ${OPERATOR.mailingAddress}, ${OPERATOR.region}. ${OPERATOR.privacyEmail}`,
+    `Sent by ${OPERATOR.business}, operated by ${OPERATOR.legalName}, ${OPERATOR.address}. ${OPERATOR.privacyEmail}`,
   ];
 }
 

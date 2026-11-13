@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { fingerprint } from './hosting-build.mjs';
+import { operatorPlaceholderProblems } from './operator-final.mjs';
 
 /** The Hosting site of each cloud project (firebase.site.json, firebase.site.dev.json). */
 export const SITE_IDS = Object.freeze({
@@ -166,5 +167,6 @@ export function distProblems(dist, target, projects, siteApps) {
   if (/fonts\.(googleapis|gstatic)\.com/.test(text)) {
     problems.push('the build loads Google Fonts (the fonts are self-hosted)');
   }
+  problems.push(...operatorPlaceholderProblems(text, target));
   return problems;
 }

@@ -729,9 +729,17 @@ The first release of D-171 is this same order. Every existing account, including
 
 Web app first (§3), then functions (§8.9). Profiles keep `termsVersion` and `termsAcceptedAt`; the older code ignores them. The site's pages can stay.
 
-### 10.4 The legal release (D-174, `TERMS_VERSION` 2026-11-10)
+### 10.4 The legal release (D-174, D-186, D-187)
 
-Same order as §10.2, with nothing else in it. **Hold it until the lawyer has reviewed the text and the PO box is set** (`OPERATOR_MAILING_ADDRESS`, then rebuild: the site's pages and the functions' alert emails carry it). **Proof** for the site: both pages show `Last updated 2026-11-10`, the operator block names Sasan Baho, and no page says "arrives before launch".
+Same order as §10.2, with nothing else in it. **It no longer waits for a lawyer** (D-186: counsel reviews later, at the triggers in [design/legal-revisit-with-counsel.md](design/legal-revisit-with-counsel.md)). **It waits for:**
+
+1. **The legal operator name:** `OPERATOR_LEGAL_NAME` in `packages/shared/src/constants/operator.ts` is set (no longer `[LEGAL OPERATOR NAME]`). Both predeploy checks refuse a `pilotbin-prod` deploy while it isn't: the site's (`check-site-build`) and the functions' (`check-operator-final`, after the build), because the alert emails' footer carries it too.
+2. **The release prerequisites** in [design/legal-update-plan.md](design/legal-update-plan.md) Part 4 (the statements the new text makes that must be true on the day: the trial-claim expiry, the deletion tools in production, the adopted incident procedure, and the cloud settings checked).
+3. **The release commit** sets `TERMS_VERSION` to the release date. Everyone agrees again on their next visit (D-171's flow).
+
+The address is "Ontario, Canada" (`OPERATOR_ADDRESS`; no PO box, D-186). **Proof** for the site: both pages show `Last updated <TERMS_VERSION>`, the operator block shows the real legal name, "operating as Pilotbin", privacy@pilotbin.com and "Ontario, Canada", and no page shows `[LEGAL OPERATOR NAME]`, `PO BOX` or "arrives before launch".
+
+**No waitlist or launch marketing email** is sent from any tool until a real mailing address replaces "Ontario, Canada" and the waitlist keeps its consent evidence (D-186; legal-update-plan.md Part 4, item D5).
 
 ## 11. The Excel export (D-173)
 

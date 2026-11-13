@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import {
   joinWaitlistInputSchema,
   OPERATOR,
-  OPERATOR_MAILING_ADDRESS,
+  OPERATOR_ADDRESS,
+  OPERATOR_LEGAL_NAME,
+  OPERATOR_PLACEHOLDER_MARK,
   TRIAL_DAYS,
   sendContactMessageInputSchema,
   SITE_CONSENT_TEXTS,
@@ -13,6 +15,10 @@ import {
 } from '@pilotbin/shared';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  OPERATOR_PLACEHOLDER_MARK as SCRIPT_PLACEHOLDER_MARK,
+  operatorPlaceholderProblems,
+} from '../../../scripts/lib/operator-final.mjs';
 import { inlineProblems } from '../../../scripts/lib/site-build.mjs';
 import {
   fillPage,
@@ -563,16 +569,17 @@ describe('owner’s changes (2026-11-08)', () => {
     for (const words of [
       'This policy covers this website, with its two forms',
       'and the Pilotbin app at app.pilotbin.com',
-      "when you last sent the form and how many times you've sent it",
+      "when you first joined, when you last sent the form, how many times you've sent it",
       "We don't store internet addresses in our database",
       'request logs may record your internet address for a limited time',
       'deleted automatically within a few days',
-      'stored on Google Cloud in Canada',
+      'stored in our database on Google Cloud in Toronto, Ontario, Canada',
       "If we add any service provider that handles this data, we'll update this page.",
     ]) {
       expect(privacy, words).toContain(words);
     }
-    for (const gone of ['never store or log', 'about a day', 'Account:', 'Toronto']) {
+    // 'Toronto' was here until 2026-11-13 (D-187): see the Toronto test below.
+    for (const gone of ['never store or log', 'about a day', 'Account:']) {
       expect(privacy, gone).not.toContain(gone);
     }
   });
@@ -581,10 +588,10 @@ describe('owner’s changes (2026-11-08)', () => {
     const privacy = text(document.querySelector('[data-view="privacy"]') as Element);
     for (const words of [
       'Email from Pilotbin',
-      'Every email names Pilotbin as the sender and includes our mailing address and how to unsubscribe.',
+      'Every waitlist email will name Pilotbin and its operator, give our address and how to contact us, and tell you how to unsubscribe.',
       'reply "unsubscribe" or write to hello@pilotbin.com',
       'within 10 business days at most',
-      'a record of when and how you agreed to our emails for as long as we email you',
+      'We keep the record of your agreement for as long as we may email you.',
     ]) {
       expect(privacy, words).toContain(words);
     }
@@ -612,7 +619,7 @@ describe('owner’s changes (2026-11-08)', () => {
       'may store and process them outside Canada',
       'Firebase App Check with Google reCAPTCHA Enterprise',
       'It sets no cookies of its own.',
-      "Stock history and the activity record can't be edited or deleted.",
+      "they can't be changed or removed in the app, and are deleted when the company is deleted",
       "An upload that's never added to an item is deleted after 1 day.",
       'deleted 30 days after upload',
       'for 3 years after your last trial',
@@ -627,12 +634,12 @@ describe('owner’s changes (2026-11-08)', () => {
   it('the terms cover the beta, the trial, billing, the data, liability and Ontario law', () => {
     const terms = text(document.querySelector('[data-view="terms"]') as Element);
     for (const words of [
-      'Pilotbin is in a private beta.',
+      'Pilotbin is in a beta.',
       'provided "as is" and "as available"',
       'there is no service-level agreement or guaranteed uptime',
       '30-day free trial, with no credit card, one per person',
       'the company becomes read-only',
-      'Paid plans and billing',
+      'Paid plans',
       'belongs to that company',
       'A manager can export it to Excel at any time',
       'Acceptable use',
@@ -661,45 +668,47 @@ describe('owner’s changes (2026-11-08)', () => {
     }
   });
 
-  it('no public text says Toronto; the page says Ontario, Canada', () => {
-    expect(HTML).not.toMatch(/Toronto/u);
-    expect(SENDER.region).toBe('Ontario, Canada');
+  // Amended 2026-11-13 (D-187): the privacy page names Toronto where it says where data is
+  // stored (northamerica-northeast2); nowhere else.
+  it('Toronto only where the privacy page says where data is stored; elsewhere Ontario, Canada', () => {
+    const withoutPrivacy = HTML.replace(
+      /<div\s+class="view"\s+data-view="privacy"[\s\S]*?<\/main>/u,
+      '',
+    );
+    expect(withoutPrivacy).not.toMatch(/Toronto/u);
+    const privacy = text(document.querySelector('[data-view="privacy"]') as Element);
+    expect(privacy.match(/Toronto/gu)).toHaveLength(2);
+    expect(privacy).toContain(
+      'run on Google Cloud (Firebase) in Toronto, Ontario, Canada (its northamerica-northeast2 region)',
+    );
+    expect(SENDER.address).toBe('Ontario, Canada');
     expect(text(document.querySelector('footer.site-foot') as Element)).toContain(
       'Made in Ontario, Canada.',
     );
   });
 
-  it('the sender shows on privacy and contact, with the mailing address; none if it were empty', () => {
+  it('the sender shows on privacy and contact with the operator address (no PO box, D-186)', () => {
     expect(SENDER).toEqual({
       name: 'Pilotbin',
       email: 'hello@pilotbin.com',
-      region: 'Ontario, Canada',
-      mailingAddress: OPERATOR_MAILING_ADDRESS,
+      address: OPERATOR_ADDRESS,
     });
-    expect(senderLines(PAGE_VALUES)).toEqual([
-      'Pilotbin',
-      'hello@pilotbin.com',
-      'Ontario, Canada',
-      OPERATOR_MAILING_ADDRESS,
-    ]);
+    expect(OPERATOR_ADDRESS).toBe('Ontario, Canada');
+    expect(senderLines(PAGE_VALUES)).toEqual(['Pilotbin', 'hello@pilotbin.com', 'Ontario, Canada']);
     const contact = text(viewOf(PAGE_VALUES, 'contact'));
     expect(contact).toContain('Based in Ontario, Canada');
-    expect(contact).toContain(`Mailing address ${OPERATOR_MAILING_ADDRESS}`);
+    expect(contact).not.toContain('Mailing address');
+    expect(HTML).not.toMatch(/PO BOX|PO box|TO BE CONFIRMED/u);
 
-    const none = { ...PAGE_VALUES, mailingAddress: '' };
-    expect(senderLines(none)).toEqual(['Pilotbin', 'hello@pilotbin.com', 'Ontario, Canada']);
-    expect(text(viewOf(none, 'contact'))).not.toContain('Mailing address');
-
+    // A real address later is the one constant; every value is escaped text, never markup.
     const address = 'PO Box 12, Example, ON A1A 1A1 <&>';
-    const set = { ...PAGE_VALUES, mailingAddress: address };
+    const set = { ...PAGE_VALUES, operatorAddress: address };
     expect(senderLines(set)).toEqual([
       'Pilotbin',
       'hello@pilotbin.com',
-      'Ontario, Canada',
       'PO Box 12, Example, ON A1A 1A1 &lt;&amp;&gt;',
     ]);
-    expect(text(viewOf(set, 'contact'))).toContain(`Mailing address ${address}`);
-    // Escaped: the value is text, never markup.
+    expect(text(viewOf(set, 'contact'))).toContain(`Based in ${address}`);
     expect(fillPage(SOURCE, set)).toContain('PO Box 12, Example, ON A1A 1A1 &#60;&#38;&#62;');
   });
 });
@@ -755,32 +764,32 @@ describe('email alerts on the site (D-180 §16)', () => {
 describe('the legal release (D-174)', () => {
   const page = (view: string) => text(document.querySelector(`[data-view="${view}"]`) as Element);
 
-  it('the operator, the privacy address, the mailing address and the version are the shared constants', () => {
+  it('the operator name, address, privacy address and version are the shared constants', () => {
     expect(OPERATOR_INFO).toEqual({
-      operatedBy: OPERATOR.operatedBy,
+      legalName: OPERATOR_LEGAL_NAME,
+      address: OPERATOR_ADDRESS,
       privacyEmail: OPERATOR.privacyEmail,
-      mailingAddress: OPERATOR_MAILING_ADDRESS,
     });
+    expect(OPERATOR.legalName).toBe(OPERATOR_LEGAL_NAME);
     expect(SITE_TERMS_VERSION).toBe(TERMS_VERSION);
     expect(PAGE_VALUES['termsVersion']).toBe(TERMS_VERSION);
-    // One placeholder until the PO box is final: never typed into the page itself.
-    expect(SOURCE).not.toContain(OPERATOR_MAILING_ADDRESS);
-    expect(SOURCE).not.toContain(OPERATOR.operatedBy);
+    // The name lives in the constant only, never typed into the page itself.
+    expect(SOURCE).not.toContain(OPERATOR_LEGAL_NAME);
   });
 
-  it('both legal pages name the operator and give the privacy and mailing addresses', () => {
+  it('both legal pages name the operator with its address, and give the privacy address', () => {
     for (const view of ['privacy', 'terms']) {
       const words = page(view);
-      expect(words, view).toContain(`${OPERATOR.operatedBy}, a sole proprietor in Ontario, Canada`);
+      expect(words, view).toContain(`${OPERATOR_LEGAL_NAME}, ${OPERATOR_ADDRESS}`);
       expect(words, view).toContain(OPERATOR.privacyEmail);
       const operator = document.querySelector(`[data-view="${view}"] address.operator`);
       const lines = (operator?.innerHTML ?? '')
         .split(/<br\s*\/?>/u)
         .map((line) => line.replace(/\s+/g, ' ').trim());
       expect(lines, view).toEqual([
-        `${OPERATOR.operatedBy}, operating as Pilotbin`,
+        `${OPERATOR_LEGAL_NAME}, operating as Pilotbin`,
         OPERATOR.privacyEmail,
-        OPERATOR_MAILING_ADDRESS,
+        OPERATOR_ADDRESS,
       ]);
     }
   });
@@ -790,12 +799,10 @@ describe('the legal release (D-174)', () => {
     expect(text(document.body)).toContain('Excel export');
   });
 
-  it('the privacy page covers payments, email, SMS (planned), backups, logs, imports and deletion', () => {
+  it('the privacy page covers email, SMS (planned), payments (not open), backups, logs, imports and deletion', () => {
     const privacy = page('privacy');
     for (const words of [
-      'Your card details go straight to Stripe; we never see or store them.',
-      "we send Stripe the company's name and that manager's email address",
-      'Stripe Privacy Policy',
+      "paid plans aren't open yet, and no payment information is collected",
       'low-stock emails are sent through Resend, from its servers in the United States',
       'Text messages (SMS) are planned, not available.',
       'through Twilio in the United States',
@@ -804,12 +811,13 @@ describe('the legal release (D-174)', () => {
       'each weekly backup is kept for 98 days',
       'restored to any moment in the last 7 days',
       'at most 98 days later',
-      'Google Cloud keeps them for 30 days',
+      'can still be recovered by us for 7 days',
+      'deleted files for 7 days',
+      'Google Cloud keeps these logs for 30 days',
       'The rows read from the file are kept with the company',
       'Records of alert emails: 30 days.',
-      'for 3 years after your last trial',
-      'We check the request, then delete with our own operator tools.',
-      'cancels its paid plan at once, with no refund',
+      'for 3 years after your last trial, then delete them',
+      "We check that the request comes from you, delete the data, and tell you when it's done.",
       'keeps the name you had when you did something',
       "we don't keep a copy",
       'Office of the Privacy Commissioner of Canada',
@@ -818,27 +826,152 @@ describe('the legal release (D-174)', () => {
     }
     expect(privacy).not.toContain('Twilio is');
   });
+});
 
-  it('the terms cover paid plans: renewal, cancelling, refunds, failed payments, limits, taxes, currency', () => {
+describe('the legal update, phase 2 (D-186, D-187)', () => {
+  const page = (view: string) => text(document.querySelector(`[data-view="${view}"]`) as Element);
+
+  // The owner's verified facts (2026-11-13): every provider outside Toronto is named with where it
+  // processes; nothing says all data stays in Canada.
+  it('each provider that isn’t Toronto-only is named with its location', () => {
+    const privacy = page('privacy');
+    for (const words of [
+      'Firebase Authentication, a Google service that may store and process them outside Canada',
+      'from locations inside and outside Canada',
+      'may process it outside Canada',
+      'Our server logs are kept by Google Cloud, which may store them outside Canada.',
+      'sent through Resend, from its servers in the United States',
+      'payments will be handled by Stripe, which stores and processes payment information in the United States and other countries',
+      'through Twilio in the United States',
+    ]) {
+      expect(privacy, words).toContain(words);
+    }
+    expect(privacy).not.toMatch(
+      /all (of )?(your|our)? ?data (stays|is stored) in Canada|only in Canada/iu,
+    );
+  });
+
+  it('the privacy page names the Privacy Officer, the providers’ reach and our accountability', () => {
+    const privacy = page('privacy');
+    for (const words of [
+      "Our Privacy Officer is Pilotbin's founder",
+      'including the Personal Information Protection and Electronic Documents Act (PIPEDA)',
+      "It isn't meant for anyone under 18",
+      'We remain responsible for the personal information we give these providers',
+      'Our server logs are kept by Google Cloud, which may store them outside Canada.',
+      'kept by our email provider',
+      'Pilotbin has no administrator access inside the app.',
+      'Only our founder can sign in to Pilotbin',
+    ]) {
+      expect(privacy, words).toContain(words);
+    }
+  });
+
+  it('companies are responsible for what they put in; sensitive data is banned on both pages', () => {
+    expect(page('privacy')).toContain(
+      'The company is responsible for having the right to put that information in and to use it.',
+    );
+    for (const view of ['privacy', 'terms']) {
+      expect(page(view), view).toContain(
+        "Don't put patient or health records, payment card numbers, or government identification numbers",
+      );
+    }
+  });
+
+  it('security and breaches: only safeguards that exist; the RROSH report and a 24-month record', () => {
+    const privacy = page('privacy');
+    for (const words of [
+      "automated tests check that one company can't reach another's data",
+      'Invitations work only for the verified email address they were sent to.',
+      'No online service can be perfectly secure.',
+      'Where it creates a real risk of significant harm',
+      'We keep a record of every such breach for at least 24 months.',
+    ]) {
+      expect(privacy, words).toContain(words);
+    }
+    // Claims the review warns against unless verified (§10): none of them is made.
+    expect(privacy).not.toMatch(/certif|guarantee|24\/7|penetration test|SOC 2|ISO 27001/iu);
+  });
+
+  it('privacy requests: how, identity, 30 days with the lawful extension, limits, complaints', () => {
+    const privacy = page('privacy');
+    for (const words of [
+      'from the email address you use with Pilotbin',
+      'or tell you within those 30 days if we need longer',
+      "we'll tell you what and why",
+      'we may involve that company',
+      "or to your province's privacy commissioner where its law applies",
+    ]) {
+      expect(privacy, words).toContain(words);
+    }
+  });
+
+  it('the browser section lists what the app keeps there, not only sign-in', () => {
+    const privacy = page('privacy');
+    expect(privacy).toContain("your item list's search and filters");
+    expect(privacy).toContain("choices you haven't finished");
+  });
+
+  it('statements that weren’t true are gone (phase 1, part 3)', () => {
+    const privacy = page('privacy');
+    for (const gone of [
+      "can't be edited or deleted",
+      'operator tools',
+      'If we ever restore',
+      'keeps them for 30 days',
+      'mailing address',
+      // Never a claim that operator access is logged (Data Access audit logs are off, D-187).
+      'access is logged',
+      'audit log',
+    ]) {
+      expect(privacy, gone).not.toContain(gone);
+    }
+    const terms = page('terms');
+    for (const gone of [
+      'private beta',
+      'renews automatically',
+      'Stripe',
+      'GST/HST',
+      'seller:',
+      'at least 30 days before a new price',
+    ]) {
+      expect(terms, gone).not.toContain(gone);
+    }
+  });
+
+  it('the terms: who may use it, data, suspension, IP, confidentiality, claims and the liability floor', () => {
     const terms = page('terms');
     for (const words of [
-      'renews automatically at the end of each month or year',
-      "until it's cancelled",
-      'The plan continues until the end of the period already paid for',
-      "We don't refund partial periods, monthly or yearly",
-      "This doesn't limit any refund the law entitles you to.",
-      'the company keeps full access for 7 days',
-      'Stripe retries the payment for about 2 weeks',
-      "If a company is over a lower plan's limit, nothing is removed",
-      "Prices don't include taxes.",
-      'the same amounts in Canadian dollars for customers in Canada',
-      'at least 30 days before a new price applies',
-      "Deactivating a company doesn't stop its billing",
-      'you keep the rest of it, and the first charge is when it ends',
-      `seller: ${OPERATOR.operatedBy}, operating as Pilotbin, ${OPERATOR_MAILING_ADDRESS}.`,
+      'You must be at least 18, and use Pilotbin for a business',
+      "Paid plans aren't open yet",
+      'and ask you to agree to them',
+      '"Company data" is what a company and its members put into Pilotbin',
+      'only as needed to run, secure and support Pilotbin for you, and as the law requires',
+      'We may suspend an account or a company',
+      'its managers can still export its data',
+      'with at least 30 days',
+      'a limited, non-exclusive, non-transferable right to use Pilotbin',
+      'We keep your company',
+      'to the extent you caused it',
+      'the greater of what you paid us in the 12 months before the claim and 100 Canadian dollars',
+      'such as for fraud or wilful misconduct',
+      'the courts of Ontario',
     ]) {
       expect(terms, words).toContain(words);
     }
+  });
+
+  it('the legal name is one marked placeholder, and production refuses it (D-186)', () => {
+    expect(OPERATOR_LEGAL_NAME.startsWith(OPERATOR_PLACEHOLDER_MARK)).toBe(true);
+    expect(SCRIPT_PLACEHOLDER_MARK).toBe(OPERATOR_PLACEHOLDER_MARK);
+    // The filled page carries it, so a production deploy of this build is refused…
+    expect(operatorPlaceholderProblems(HTML, 'pilotbin-prod')).toHaveLength(1);
+    // …while dev and the emulator may show it.
+    expect(operatorPlaceholderProblems(HTML, 'pilotbin-dev')).toEqual([]);
+    expect(operatorPlaceholderProblems(HTML, 'demo-pilotbin')).toEqual([]);
+    // A real name passes.
+    const named = fillPage(SOURCE, { ...PAGE_VALUES, operatorName: 'Example Name' });
+    expect(operatorPlaceholderProblems(named, 'pilotbin-prod')).toEqual([]);
   });
 });
 

@@ -2890,6 +2890,57 @@ Amends D-179 §9 (slice 4). Web only.
 - **iPhone Safari:** getUserMedia needs no tap (unlike sound), so the start doesn't fail for want of one; the muted, inline video plays without a tap. While Safari's camera question is up, the page says "Starting the camera…" with Close; Allow starts it, Don't Allow gives the refused message. Safari asks again on later visits unless the site's camera setting is Allow. A page hidden while the question is up drops the camera that comes after.
 - **Tests:** unit tests for both modes, Close, each start failure and the hide-during-the-question case; E2E journey 32 runs its first case as a phone (Chrome with touch and a narrow screen: the camera starts by itself) and its second on a desktop (Start camera).
 
+### D-186 — Legal: best-effort text without counsel until a trigger; no PO box; no marketing email yet (owner, 2026-11-13)
+Amends D-174 (the mailing address, the lawyer hold) and RELEASE_RUNBOOK §10.4. Answers part of U-005.
+- **No lawyer until a trigger:** 20 paying customers, the first enterprise customer (or a DPA, SLA or security-questionnaire request), the first customer in a regulated field, a breach or a privacy complaint, or a decision to target Quebec. Until then the pages are the owner's best-effort, conservative text. Every item for counsel, with the position the pages take, is in [design/legal-revisit-with-counsel.md](design/legal-revisit-with-counsel.md), including the liability cap, the indemnity, Quebec and the trial hashes. **The legal release no longer waits for a lawyer** (RELEASE_RUNBOOK §10.4).
+- **No PO box.** `OPERATOR_MAILING_ADDRESS` is gone. The address everywhere (privacy, terms and contact pages, the alert emails' footer) is one constant, `OPERATOR_ADDRESS` = "Ontario, Canada", replaced by a real mailing address when one exists. Never a home address. The site's `senderRegion` and `mailingAddress` values become one `operatorAddress`.
+- **No waitlist or launch marketing email** from any tool until a real mailing address replaces "Ontario, Canada" **and** the waitlist keeps its consent evidence: the first consent kept rather than overwritten by a repeat sign-up, and a suppression record on unsubscribe (legal-update-plan.md Part 4, D5).
+- **Defaults for the open questions:**
+  - Privacy Officer: the founder, at privacy@pilotbin.com;
+  - patient or health records, payment card numbers and government ID numbers banned;
+  - 18 or over, business use only;
+  - Quebec not targeted at launch (no French marketing).
+- **The legal operator name is one marked placeholder,** `OPERATOR_LEGAL_NAME` = `[LEGAL OPERATOR NAME]` (shared `constants/operator.ts`; `OPERATOR.operatedBy` is gone). Production can't show it: the site's predeploy check (`distProblems`) and a new functions predeploy step (`scripts/check-operator-final.mjs`, after the build) refuse a `pilotbin-prod` deploy whose built output contains `[LEGAL OPERATOR NAME`. Dev and the emulator may show it. What's needed to fill it: legal-update-plan.md §4.5.
+- **Found and removed:** `docs/design/notifications.md` (from `5072dac`, 2026-11-10) held a street address for the operator. It is gone from the docs. **It stays in git history;** removing it from there needs a history rewrite and a force push (owner's call).
+
+### D-187 — The Privacy policy and Terms redrafted (phase 2), not released (owner, 2026-11-13)
+From the review PDF (2026-11-13) and [design/legal-update-plan.md](design/legal-update-plan.md) Parts 1–3. Every statement is either verified (Part 1) or backed by a release prerequisite (Part 4, P1–P8). **`TERMS_VERSION` is unchanged;** the release commit sets it.
+- **Privacy:**
+  - Added:
+    - the Privacy Officer and PIPEDA by name;
+    - 18+;
+    - information a company puts in, and the banned data;
+    - who can see data, with founder-only cloud access and no in-app admin;
+    - providers with logs and our email provider;
+    - accountability for providers;
+    - a security section (only safeguards that exist) with breach handling (RROSH, the OPC, the people and the companies affected, a 24-month record);
+    - the full browser-storage list;
+    - rights (identity, 30 days with the lawful extension, limits, company records, provincial commissioners);
+    - changes to the policy.
+  - Removed or corrected:
+    - the PO box;
+    - Stripe and billing ("paid plans aren't open yet");
+    - "can't be edited or deleted" (now: the company's history, deleted with the company);
+    - "operator tools";
+    - the restore promise;
+    - Resend's 30 days;
+    - the waitlist-email promises (now future and conditional).
+- **Terms:**
+  - who can use Pilotbin;
+  - "a beta" (not "private");
+  - paid plans not open (the D-174 billing text held, Part 4.4);
+  - company data defined, with a limited licence;
+  - banned data;
+  - suspension;
+  - ending with 30 days' notice where reasonable;
+  - IP and feedback;
+  - confidentiality;
+  - a narrow claims clause;
+  - liability capped at the greater of 12 months' fees and CA$100, with fraud and wilful misconduct uncapped.
+- **Owner's additions (2026-11-13):** the privacy page says data is stored in **Toronto**, Ontario, Canada (`northamerica-northeast2`; the owner confirmed the database and the bucket are there), which reverses the 2026-11-08 rule "no public text says Toronto" for those two sentences only (the test allows exactly them). **Deleted files can be recovered for 7 days** (the bucket's soft-delete policy, confirmed by the owner), stated for photos, imported files and a deleted company's files. Backups stay as stated (point-in-time 7 days, daily kept 14, weekly kept 98; "at most 98 days later"). **The owner's verified prod facts (2026-11-13):** Firestore and Storage in Toronto; PITR 7 days; daily backups 14 days, weekly 98; soft delete 7 days; Cloud Logging 30 days; Data Access audit logs **off**. So the pages claim no logging of operator access and never that all data stays in Canada: Firebase Authentication, Hosting, App Check, the logs, Resend (US), Stripe (US and elsewhere, when payments open) and Twilio (US, planned) each appear with where they process. App Check enforcement and Resend's retention are still to come from the owner.
+- **The incident-response procedure** is drafted for the owner to adopt ([design/incident-response.md](design/incident-response.md)); adopting it is release prerequisite P4.
+- **Tests:** the site's page tests pin the new statements, the removed ones, the address and the placeholder guard (prod refused; dev and the emulator allowed; a real name passes); the alert email's footer test pins the legal name and "Ontario, Canada", with no PO box.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2913,7 +2964,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 | ~~U-002~~ | Launch sequence | **Resolved:** private beta with manual trial extensions; public launch only after Stripe is built. No credit card for the trial; after expiry users keep read-only access and can export to Excel but cannot update data and must subscribe. | — |
 | ~~U-003~~ | Mobile packaging | **Resolved:** Capacitor with a static-export build (D-010 stands). | — |
 | ~~U-004~~ | Retention | **Resolved:** data is kept indefinitely; the manager can delete all data and the account (FR-LIFE-03). Legal erasure procedure remains under U-005. | — |
-| **U-005** | Privacy/legal review (PIPEDA, Quebec Law 25, terms/privacy policy, DPA) and where customer data may be processed (Stripe, email/SMS providers, AI). Includes trial claims (D-057): keyed email hashes kept after account deletion for abuse prevention, 3-year retention. | Not started | Required before public launch. |
+| **U-005** | Privacy/legal review (PIPEDA, Quebec Law 25, terms/privacy policy, DPA) and where customer data may be processed (Stripe, email/SMS providers, AI). Includes trial claims (D-057): keyed email hashes kept after account deletion for abuse prevention, 3-year retention. | **D-186:** no lawyer until a trigger (design/legal-revisit-with-counsel.md); the owner's best-effort text meanwhile (D-187) | Required before public launch. |
 | **U-006** | Behavior for `suspended` companies (operator-set; full block vs read-only+export). | Blocked, but managers may still request export | Fairness vs abuse handling. |
 | ~~U-007~~ | Explicit company owner role | **Resolved (owner, 2026-10-18):** no separate owner; any manager can delete the company's data and account (re-auth + typed confirmation + cancellable grace). | — |
 | **U-008** | Offline stock adjustments in the shop floor (poor Wi-Fi)? | Online-only MVP | Large complexity jump if required. |
@@ -2939,6 +2990,8 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-13 — D-187 added:** the Privacy policy and Terms redrafted from the legal review (phase 2), not released; release prerequisites and the D items in design/legal-update-plan.md Part 4; the incident-response procedure drafted.
+- **2026-11-13 — D-186 added; D-174 and RELEASE_RUNBOOK §10.4 amended:** no lawyer until a trigger (design/legal-revisit-with-counsel.md); no PO box, `OPERATOR_ADDRESS` "Ontario, Canada"; the legal name a marked placeholder that production deploys refuse; no marketing email until a real address and consent evidence exist; a street address removed from the docs (still in git history).
 - **2026-11-12 — D-185 added:** on a phone (coarse pointer and narrow layout) the scanner starts the camera at once, full width with Close; desktop unchanged.
 - **2026-11-12 — D-184 added:** Items on phones: the Filters sheet with a badge and Clear all, the gear "Item tools", Scan beside it; a "Tools" group in the navigation; desktop unchanged.
 - **2026-11-12 — D-179 slice 4 built:** the in-app scanner (`/c/scan/`, Scan in the navigation and on Items; Catalog into More on phones), `barcode-detector` with a self-hosted reader, `camera=(self)`.

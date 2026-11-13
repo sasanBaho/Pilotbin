@@ -31,14 +31,15 @@ function sharedConstant(file, name) {
 }
 
 /**
- * Who runs Pilotbin (D-174), from the shared constants the alert emails use. **The mailing address
- * is a placeholder until the PO box is final: edit `OPERATOR_MAILING_ADDRESS` in
- * `packages/shared/src/constants/operator.ts`, nowhere else.** Never a home address.
+ * Who runs Pilotbin (D-174, D-186), from the shared constants the alert emails use: edit them in
+ * `packages/shared/src/constants/operator.ts`, nowhere else. The legal name is a placeholder until
+ * the owner confirms it (the predeploy check refuses it for production); the address is "Ontario,
+ * Canada" until a real mailing address exists (no PO box). Never a home address.
  */
 export const OPERATOR_INFO = Object.freeze({
-  operatedBy: sharedConstant('operator', 'operatedBy'),
+  legalName: sharedConstant('operator', 'OPERATOR_LEGAL_NAME'),
+  address: sharedConstant('operator', 'OPERATOR_ADDRESS'),
   privacyEmail: sharedConstant('operator', 'privacyEmail'),
-  mailingAddress: sharedConstant('operator', 'OPERATOR_MAILING_ADDRESS'),
 });
 
 /** The Terms version in force (`TERMS_VERSION`), shown as "Last updated" on both legal pages. */
@@ -47,25 +48,19 @@ export const TERMS_VERSION = sharedConstant('legal', 'TERMS_VERSION');
 /** Ultra's member limit (owner, D-178: 7), on the home, pricing and compare-plans lists. */
 export const ULTRA_MEMBERS = 'Up to 7';
 
-/**
- * Who sends Pilotbin's emails, on the privacy and contact pages. The mailing address is the shared
- * placeholder until the PO box is final (D-174); a `{{#mailingAddress}}` block still drops out if
- * it is ever empty.
- */
+/** Who sends Pilotbin's emails, on the privacy and contact pages: the operator's address. */
 export const SENDER = Object.freeze({
   name: 'Pilotbin',
   email: 'hello@pilotbin.com',
-  region: 'Ontario, Canada',
-  mailingAddress: OPERATOR_INFO.mailingAddress,
+  address: OPERATOR_INFO.address,
 });
 
 export const PAGE_VALUES = Object.freeze({
   ultraMembers: ULTRA_MEMBERS,
   senderName: SENDER.name,
   senderEmail: SENDER.email,
-  senderRegion: SENDER.region,
-  mailingAddress: SENDER.mailingAddress,
-  operatedBy: OPERATOR_INFO.operatedBy,
+  operatorAddress: OPERATOR_INFO.address,
+  operatorName: OPERATOR_INFO.legalName,
   privacyEmail: OPERATOR_INFO.privacyEmail,
   termsVersion: TERMS_VERSION,
 });

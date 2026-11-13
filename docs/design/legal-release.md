@@ -8,7 +8,12 @@ agreement), D-173 (export), D-177 (deletion), D-178 (billing), D-179 (QR), D-180
 
 - **Operator:** Sasan Baho, sole proprietor, Ontario, Canada, operating as Pilotbin.
 - **Privacy contact:** privacy@pilotbin.com.
-- **Mailing address:** one placeholder, `OPERATOR_MAILING_ADDRESS` = "[PO BOX ADDRESS TO BE
+- **Since D-186 (2026-11-13):** no PO box. The address is `OPERATOR_ADDRESS` = "Ontario, Canada"
+  until a real mailing address exists; the legal name is the one placeholder
+  (`OPERATOR_LEGAL_NAME`), refused for production by the predeploy checks. The questions below
+  move to [legal-revisit-with-counsel.md](legal-revisit-with-counsel.md); the pages were redrafted
+  in phase 2 (D-187, [legal-update-plan.md](legal-update-plan.md)). Kept below as written then:
+- **Mailing address (superseded):** one placeholder, `OPERATOR_MAILING_ADDRESS` = "[PO BOX ADDRESS TO BE
   CONFIRMED]" in `packages/shared/src/constants/operator.ts`. The site reads it from there
   (`site.config.mjs` reads the shared constants' source, since the site's build runs in plain
   Node), and so do the alert emails. The PO box is a one-line edit; never a home address.

@@ -1,4 +1,4 @@
-import { OPERATOR_MAILING_ADDRESS } from '@pilotbin/shared';
+import { OPERATOR_ADDRESS, OPERATOR_LEGAL_NAME } from '@pilotbin/shared';
 import { describe, expect, it } from 'vitest';
 
 import { buildAlertEmail, cleanName, type AlertEmailInput } from './alert-email';
@@ -53,8 +53,7 @@ describe('the alert email (D-180 §7)', () => {
       expect(part).toContain('https://app.pilotbin.com/u/?t=abc.def');
       expect(part).toContain('Unsubscribe from low-stock emails');
       expect(part).toContain('Manage notifications');
-      expect(part).toContain('operated by Sasan Baho');
-      expect(part).toContain(OPERATOR_MAILING_ADDRESS);
+      expect(part).toContain(`operated by ${OPERATOR_LEGAL_NAME}, ${OPERATOR_ADDRESS}.`);
       expect(part).toContain('privacy@pilotbin.com');
       expect(part).toContain(
         "you're a manager of Bakery Co".replace("'", part === email.html ? '&#39;' : "'"),
@@ -62,8 +61,10 @@ describe('the alert email (D-180 §7)', () => {
     }
   });
 
-  it('the mailing address is the one placeholder, never anything else', () => {
-    expect(OPERATOR_MAILING_ADDRESS).toBe('[PO BOX ADDRESS TO BE CONFIRMED]');
+  it('the address is "Ontario, Canada" (no PO box, D-186); no placeholder address anywhere', () => {
+    expect(OPERATOR_ADDRESS).toBe('Ontario, Canada');
+    const { html, text } = buildAlertEmail(input());
+    for (const part of [html, text]) expect(part).not.toMatch(/PO BOX|TO BE CONFIRMED/u);
   });
 
   it('no images, no tracking pixels, no remote styles, no scripts; dark-mode safe', () => {
