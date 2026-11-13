@@ -937,6 +937,15 @@ describe('the legal update, phase 2 (D-186, D-187)', () => {
     expect(privacy).not.toContain('never what you type');
   });
 
+  // Option A (owner, 2026-11-13): true while prod's emailAllowlist limits who gets them, and after.
+  it('low-stock emails: turned on in stages, none sent until they are on for the company', () => {
+    const privacy = page('privacy');
+    expect(privacy).toContain(
+      "A company's managers can get an email when an item runs low or someone reports it low. We're turning these emails on in stages; until they're on for your company, none are sent. Once on, they're on for managers unless you turn them off",
+    );
+    expect(privacy).not.toContain("A company's managers get an email when");
+  });
+
   it('the browser section lists what the app keeps there, not only sign-in', () => {
     const privacy = page('privacy');
     expect(privacy).toContain("your item list's search and filters");
