@@ -892,3 +892,23 @@ or every first sign-in and first company of a new account fails. Dev first (CLOU
 2. **[R] Deploy** both functions: `--only functions:ensureProfile,functions:createCompany --project pilotbin-prod`.
 3. **Proof:** a new account signs up on production and gets `users/<uid>` (Firestore console).
 
+
+## 14. Trial claims expire after 3 years (D-188)
+
+`createCompany` writes `expiresAt` (3 years after the trial) on both trial claims, and a TTL policy on `trialClaims.expiresAt` deletes them then. Claims written before need the backfill. **Functions, one TTL policy and a backfill; no rules change, no new function.** Dev first, then production; it is a prerequisite of the legal release (§10.4, P2). Folders as §12: **[R]** for deploys, **[P]** for the rest.
+
+1. **[R] The TTL policy:** `pnpm exec firebase deploy --only firestore:indexes --project <id>`. Answer **No** to any delete prompt; never `--force` (D-164). Then:
+   ```bash
+   gcloud firestore fields ttls list --project=<id>
+   ```
+   **Proof:** six TTL fields, `trialClaims` `expiresAt` among them, `state: CREATING` then `ACTIVE` (up to a day).
+2. **[R] Functions, all of them** (§8.5; it ships with the rest of the release). **Proof:** `✔  Deploy complete!`, then §8.6's checks.
+3. **[P] The backfill, dry run:**
+   ```bash
+   node scripts/operator/backfill-trial-claims.mjs --project <id>
+   ```
+   **Proof:** `[dry run …]`, then `done: N claims; would set M, already set K, without a claim date 0, changed meanwhile 0`. It prints counts only. `without a claim date` above 0 means a malformed claim: it still gets an expiry (3 years from the run); tell me.
+4. **[P] The backfill:** the same with `--apply`. **Proof:** `set M` (the dry run's `would set`); then the dry run again prints `would set 0, already set N`.
+5. **Proof in the console:** any `trialClaims` document has `expiresAt` 3 years after its `lastClaimedAt`.
+
+**Rolling back:** functions as §8.9 (the older `createCompany` rewrites a claim without `expiresAt`, so a later trial of that person would keep the older expiry until it's back). Turning the policy off: `gcloud firestore fields ttls update expiresAt --collection-group=trialClaims --disable-ttl --project=<id>`. The backfilled fields are harmless to leave.

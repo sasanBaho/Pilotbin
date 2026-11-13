@@ -1,7 +1,12 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { auditEntryDocSchema, subscriptionDocSchema, trialClaimDocSchema } from '@pilotbin/shared';
+import {
+  auditEntryDocSchema,
+  subscriptionDocSchema,
+  trialClaimDocSchema,
+  trialClaimExpiresAtMs,
+} from '@pilotbin/shared';
 import {
   collection,
   doc,
@@ -137,7 +142,11 @@ describe('trial claims (D-057)', () => {
       const parsed = trialClaimDocSchema.parse(claim.data);
       expect(parsed.claimCount).toBe(1);
       expect(Object.keys(claim.data).sort()).toEqual(
-        ['claimCount', 'firstClaimedAt', 'keyVersion', 'kind', 'lastClaimedAt'].sort(),
+        ['claimCount', 'expiresAt', 'firstClaimedAt', 'keyVersion', 'kind', 'lastClaimedAt'].sort(),
+      );
+      // D-188: the TTL policy deletes it 3 years after this trial.
+      expect(parsed.expiresAt?.toMillis()).toBe(
+        trialClaimExpiresAtMs(parsed.lastClaimedAt.toMillis()),
       );
     }
     const everything = JSON.stringify(stored).toLowerCase();
@@ -157,7 +166,14 @@ describe('trial claims (D-057)', () => {
       accessMode: 'read_only',
       audit: { planId: 'trial', trialDays: 0, trial: 'repeat' },
     });
-    for (const claim of await claims()) expect(claim.data['claimCount']).toBe(2);
+    for (const claim of await claims()) {
+      const parsed = trialClaimDocSchema.parse(claim.data);
+      expect(parsed.claimCount).toBe(2);
+      // A later trial moves the expiry: 3 years after the last one (D-188).
+      expect(parsed.expiresAt?.toMillis()).toBe(
+        trialClaimExpiresAtMs(parsed.lastClaimedAt.toMillis()),
+      );
+    }
   });
 
   it('repeatTrialDays above 0 gives a shorter trial', async () => {

@@ -2941,6 +2941,19 @@ From the review PDF (2026-11-13) and [design/legal-update-plan.md](design/legal-
 - **The incident-response procedure** is drafted for the owner to adopt ([design/incident-response.md](design/incident-response.md)); adopting it is release prerequisite P4.
 - **Tests:** the site's page tests pin the new statements, the removed ones, the address and the placeholder guard (prod refused; dev and the emulator allowed; a real name passes); the alert email's footer test pins the legal name and "Ontario, Canada", with no PO box.
 
+### D-188 — Trial claims expire 3 years after the last trial (owner, 2026-11-13)
+Legal update item D1 (design/legal-update-plan.md Part 4); a release prerequisite (P2): the Privacy policy says trial records are deleted 3 years after the last trial, and until now nothing deleted them.
+- **`expiresAt`** on `trialClaims` = `lastClaimedAt` + 3 calendar years (UTC; 29 February → 1 March), written by `createCompany` with every claim, so a later trial moves it. `TRIAL_CLAIM_RETENTION_YEARS` and `trialClaimExpiresAtMs` in shared. The schema field is optional, so claims written before stay readable.
+- **A TTL policy** on `trialClaims.expiresAt` (the sixth; `firestore.indexes.json`). Firestore deletes expired documents typically within a day or so of `expiresAt`. A claim past its expiry but not yet deleted still counts.
+- **The backfill** `scripts/operator/backfill-trial-claims.mjs` (dry run by default, `--apply`): gives older claims `lastClaimedAt` + 3 years. It uses `firstClaimedAt` without a `lastClaimedAt`; with neither, it uses the run's time. It never touches a claim that has `expiresAt`. Each update is conditional on the document being unchanged since it was read. It prints counts only, never a claim ID.
+- **After expiry,** the person can get a free trial again: intended, it is the retention the policy states.
+- **Release:** RELEASE_RUNBOOK §14 (the TTL policy, the functions, the backfill), dev then production.
+- **Tests:**
+  - shared: the arithmetic and the leap day;
+  - the TTL policy pinned (six fields);
+  - emulator, `trial-claims.test.ts`: every claim has `expiresAt` 3 years after its last trial, moved by a second company;
+  - emulator, `backfill-trial-claims.test.ts`: the script agrees with shared; a dry run writes nothing and prints no ID; `--apply` sets older claims, leaves one already set, still expires a malformed one; a second run changes nothing; a cloud project is refused while pointed at the emulator.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2990,6 +3003,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-13 — D-188 added:** trial claims get `expiresAt` (3 years after the last trial) and a TTL policy; a backfill for older claims; RELEASE_RUNBOOK §14.
 - **2026-11-13 — D-187 added:** the Privacy policy and Terms redrafted from the legal review (phase 2), not released; release prerequisites and the D items in design/legal-update-plan.md Part 4; the incident-response procedure drafted.
 - **2026-11-13 — D-186 added; D-174 and RELEASE_RUNBOOK §10.4 amended:** no lawyer until a trigger (design/legal-revisit-with-counsel.md); no PO box, `OPERATOR_ADDRESS` "Ontario, Canada"; the legal name a marked placeholder that production deploys refuse; no marketing email until a real address and consent evidence exist; a street address removed from the docs (still in git history).
 - **2026-11-12 — D-185 added:** on a phone (coarse pointer and narrow layout) the scanner starts the camera at once, full width with Close; desktop unchanged.

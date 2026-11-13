@@ -17,7 +17,7 @@ describe('TTL policies in firestore.indexes.json (D-164)', () => {
     }>;
   };
 
-  it('declares exactly the five TTL fields, each exempt from indexing', () => {
+  it('declares exactly the six TTL fields, each exempt from indexing', () => {
     expect(file.fieldOverrides.filter((override) => override.ttl !== undefined)).toEqual([
       // Counters, a day after their window ends (D-066).
       { collectionGroup: 'rateLimits', fieldPath: 'expiresAt', ttl: true, indexes: [] },
@@ -33,6 +33,8 @@ describe('TTL policies in firestore.indexes.json (D-164)', () => {
         ttl: true,
         indexes: [],
       },
+      // Trial claims, 3 years after the last trial (D-188).
+      { collectionGroup: 'trialClaims', fieldPath: 'expiresAt', ttl: true, indexes: [] },
     ]);
   });
 

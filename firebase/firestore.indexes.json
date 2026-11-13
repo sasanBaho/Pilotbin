@@ -1043,6 +1043,12 @@
       "indexes": []
     },
     {
+      "collectionGroup": "trialClaims",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "items",
       "fieldPath": "confirmRequestId",
       "indexes": []

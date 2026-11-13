@@ -442,7 +442,9 @@ export function featureFlagOn(
 /**
  * trialClaims/{claimId} — server-only record that a trial was used (D-057). The ID is
  * `v1_e_<HMAC(normalized email)>` or `v1_u_<HMAC(uid)>`; the document never holds the email,
- * the uid, or a company ID. Kept after company and account deletion (3-year retention, U-005).
+ * the uid, or a company ID. Kept after company and account deletion, until `expiresAt`: 3 years
+ * after `lastClaimedAt` (D-188), when the TTL policy deletes it. Optional for reads: claims
+ * written before D-188 get it from `scripts/operator/backfill-trial-claims.mjs`.
  */
 export const TRIAL_CLAIM_ID_PATTERN = /^v1_[eu]_[0-9a-f]{64}$/;
 export const trialClaimDocSchema = z.strictObject({
@@ -451,6 +453,7 @@ export const trialClaimDocSchema = z.strictObject({
   firstClaimedAt: timestampSchema,
   lastClaimedAt: timestampSchema,
   claimCount: z.number().int().min(1),
+  expiresAt: timestampSchema.optional(),
 });
 export type TrialClaimDoc = z.infer<typeof trialClaimDocSchema>;
 

@@ -5,6 +5,7 @@ import {
   TRIAL_CLAIM_ID_PATTERN,
   TRIAL_PLAN_ID,
   trialClaimDocSchema,
+  trialClaimExpiresAtMs,
   type CompanyDoc,
   type MemberDoc,
   type MembershipMirrorDoc,
@@ -12,7 +13,7 @@ import {
   type PlatformConfigDoc,
   type SubscriptionDoc,
 } from '@pilotbin/shared';
-import type { DocumentReference, Timestamp, Transaction } from 'firebase-admin/firestore';
+import { Timestamp, type DocumentReference, type Transaction } from 'firebase-admin/firestore';
 
 import { db } from '../../../core/admin';
 import type { CompanyContext } from '../../../core/company-context';
@@ -169,7 +170,8 @@ export function recordCompanyCreated(
 
 /**
  * Records trial use for both keys in the creation transaction (D-057): a new claim is created,
- * an existing one gets its count and last-claimed time updated. Nothing else is stored.
+ * an existing one gets its count, last-claimed time and expiry (3 years on, D-188) updated.
+ * Nothing else is stored.
  */
 export function recordTrialClaims(
   tx: Transaction,
@@ -187,6 +189,8 @@ export function recordTrialClaims(
         firstClaimedAt: state.exists && state.firstClaimedAt !== null ? state.firstClaimedAt : now,
         lastClaimedAt: now,
         claimCount: (state.exists ? state.claimCount : 0) + 1,
+        // Deleted by the TTL policy 3 years after this trial (D-188); a later trial moves it.
+        expiresAt: Timestamp.fromMillis(trialClaimExpiresAtMs(now.toMillis())),
       }),
     );
   }

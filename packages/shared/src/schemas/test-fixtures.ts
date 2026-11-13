@@ -176,6 +176,7 @@ export const validDocs = {
     firstClaimedAt: ts(),
     lastClaimedAt: ts(),
     claimCount: 1,
+    expiresAt: ts(Date.UTC(2029, 9, 19)),
   },
   'companies/{cid}/events/{eventId}': {
     type: 'trial.expired',
