@@ -196,18 +196,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 6 (members, D-096) on %s', (na
     expect(await nav(manager).getByRole('link').allInnerTexts()).toEqual(
       name === 'phone'
         ? ['Home', 'Items', 'Scan', 'Activity']
-        : [
-            'Home',
-            'Items',
-            'Scan',
-            'Catalog',
-            'Activity',
-            'Restock',
-            'Import',
-            'Print labels',
-            'Members',
-            'Settings',
-          ],
+        : ['Home', 'Items', 'Scan', 'Catalog', 'Activity', 'Members', 'Settings'],
     );
     await openSection(manager, 'Members');
     const team = manager.getByRole('region', { name: 'Team' });
@@ -219,10 +208,12 @@ describe.each(Object.entries(VIEWPORTS))('journey 6 (members, D-096) on %s', (na
     const employee = await newPage();
     await login(employee, s.employeeEmail);
     await nav(employee).getByRole('link', { name: 'Items' }).waitFor();
-    // Tools (D-184): Restock in the sidebar; on phones it is in More.
-    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual(
-      name === 'phone' ? ['Home', 'Items', 'Scan'] : ['Home', 'Items', 'Scan', 'Restock'],
-    );
+    // Tools (D-191): Restock under the sidebar's closed Tools entry; on phones it is in More.
+    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual([
+      'Home',
+      'Items',
+      'Scan',
+    ]);
     await reviewShot(employee, `members-${name}-employee-nav`);
 
     // The address typed in: the notice only, from the first paint on.
@@ -233,10 +224,12 @@ describe.each(Object.entries(VIEWPORTS))('journey 6 (members, D-096) on %s', (na
     const main = employee.locator('main');
     expect(await main.getByRole('button').count()).toBe(0);
     expect(await main.innerText()).not.toMatch(/Erin|Morgan|@example\.com|Leave/);
-    // Tools (D-184): Restock in the sidebar; on phones it is in More.
-    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual(
-      name === 'phone' ? ['Home', 'Items', 'Scan'] : ['Home', 'Items', 'Scan', 'Restock'],
-    );
+    // Tools (D-191): Restock under the sidebar's closed Tools entry; on phones it is in More.
+    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual([
+      'Home',
+      'Items',
+      'Scan',
+    ]);
     const [scrollWidth, clientWidth] = await pageWidths(employee);
     expect(scrollWidth).toBe(clientWidth);
     expect(await axeViolations(employee)).toEqual([]);

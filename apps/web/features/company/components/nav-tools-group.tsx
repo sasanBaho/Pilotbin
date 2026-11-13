@@ -1,5 +1,6 @@
 import type { CompanyId } from '@pilotbin/shared';
-import { useId } from 'react';
+import { ChevronDown, Wrench } from 'lucide-react';
+import { useId, useState } from 'react';
 
 import { Icon, SECTIONS } from '../../../components/ui/icons';
 import { companyHref, isCompanyPage, type CompanyPage } from '../../../lib/routes/company-href';
@@ -18,8 +19,11 @@ export const isToolCurrent = (pathname: string | null, tool: ItemTool) =>
     (tool.page === 'imports' && isCompanyPage(pathname, 'importJob')));
 
 /**
- * The navigation's Tools group from 1024 px (D-184): its name, then each item tool as an entry
- * (Export a button that opens its dialog). On phones the same tools are in More.
+ * The sidebar's last entry from 1024 px (D-191, amending D-184): "Tools", a button that opens and
+ * closes the item tools under it (Export a button that opens its dialog). Closed by default; open,
+ * and marked like a current entry, on a tool's own page, so the current tool shows. A native
+ * button with aria-expanded: Enter and Space toggle it. The shell remounts it on every page, so a
+ * new page starts closed again unless it is a tool's. On phones the same tools are in More.
  */
 export function NavToolsGroup({
   companyId,
@@ -32,16 +36,37 @@ export function NavToolsGroup({
   tools: readonly ItemTool[];
   onExport: () => void;
 }) {
-  const toolsHeading = useId();
+  const listId = useId();
+  const active = tools.some((tool) => isToolCurrent(pathname, tool));
+  const [open, setOpen] = useState(active);
   return (
-    <li className="hidden lg:block lg:pt-2">
-      <span
-        id={toolsHeading}
-        className="block px-2 pb-1 text-xs font-bold tracking-wide text-on-chrome-muted uppercase"
+    <li className="hidden lg:block">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => {
+          setOpen((was) => !was);
+        }}
+        className={`w-full ${entryClass(active)}`}
       >
+        <span
+          aria-hidden="true"
+          className={`grid size-9 flex-none place-items-center rounded-full ${
+            active ? SECTIONS.items.strong : 'text-on-chrome-muted'
+          }`}
+        >
+          <Icon icon={Wrench} className="size-5" />
+        </span>
         {TOOLS_GROUP}
-      </span>
-      <ul aria-labelledby={toolsHeading} className="flex flex-col gap-1">
+        <Icon
+          icon={ChevronDown}
+          className={`ml-auto size-4 transition-transform motion-reduce:transition-none ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+      <ul id={listId} hidden={!open} className="mt-1 flex flex-col gap-1 pl-4">
         {tools.map((tool) => {
           const current = isToolCurrent(pathname, tool);
           const face = (

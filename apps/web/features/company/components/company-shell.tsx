@@ -86,12 +86,9 @@ export function CompanyShell({ children }: { children: ReactNode }) {
 
   const items = NAV.filter((item) => role === 'manager' || item.managersOnly !== true);
   const more = items.filter((item) => item.inMore === true);
-  // The item tools (D-184): a group in the sidebar before Members and Settings (at the end for
-  // employees), and in More on phones. The same list, and rules, as the Items page's.
+  // The item tools (D-184, D-191): the sidebar's last entry, "Tools", which opens to show them,
+  // and in More on phones. The same list, and rules, as the Items page's.
   const tools = itemTools(role);
-  const toolsAt = items.findIndex((item) => item.page === 'members');
-  const before = toolsAt === -1 ? items : items.slice(0, toolsAt);
-  const after = toolsAt === -1 ? [] : items.slice(toolsAt);
   const toolCurrent = tools.find((tool) => isToolCurrent(pathname, tool));
   const moreCurrent =
     more.find((item) => isCurrent(pathname, item.page)) ??
@@ -172,9 +169,11 @@ export function CompanyShell({ children }: { children: ReactNode }) {
               className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-chrome px-1.5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:static lg:w-60 lg:flex-none lg:border-t-0 lg:border-r lg:px-3.5 lg:py-5"
             >
               <ul className="flex justify-around lg:flex-col lg:justify-start lg:gap-1">
-                {before.map(entry)}
-                {/* Tools (D-184), from 1024 px: a named group of the four item tools. */}
+                {items.map(entry)}
+                {/* Tools (D-191), from 1024 px: the last entry; it opens to show the item tools.
+                    Keyed by the page, so each page starts closed unless it is a tool's own. */}
                 <NavToolsGroup
+                  key={pathname}
                   companyId={companyId}
                   pathname={pathname}
                   tools={tools}
@@ -182,7 +181,6 @@ export function CompanyShell({ children }: { children: ReactNode }) {
                     setExporting(true);
                   }}
                 />
-                {after.map(entry)}
                 {more.length > 0 || tools.length > 0 ? (
                   <li className="min-w-0 flex-1 lg:hidden">
                     <MenuButton

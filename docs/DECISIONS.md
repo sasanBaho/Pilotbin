@@ -2989,6 +2989,16 @@ Legal update item D10 (the review's §10: record the version, the time and the m
   - emulator: recorded on a new and an existing profile; dropped when a new version comes without one; refused alone;
   - rules: no client write.
 
+### D-191 — The desktop sidebar: Tools as the last entry, opening to its tools (owner, 2026-11-13)
+Amends D-184 (Tools as a headed group before Members). Desktop only (from 1024 px); phones unchanged.
+- **Order:** Home, Items, Scan, Catalog, Activity, Members, Settings, then **Tools** last, each by role as before. An employee sees Home, Items, Scan and Tools, with Restock in it.
+- **Tools** is an entry like the others (a wrench icon in the same quiet pill, the label, and a chevron that turns when open). It is a `<button>` with `aria-expanded` and `aria-controls`, so Enter and Space toggle it natively. It opens a list under it with Restock, Import, Export (a button that opens its dialog) and Print labels. The "TOOLS" heading is gone.
+- **Open state:** closed by default. On a tool's own page it starts open, and is marked like a current entry (bold, tinted, the pill filled), so the current tool (which keeps its edge bar and `aria-current`) is visible. The shell keys it by the page, so every page starts in that state.
+- **Phones:** unchanged. Tools stays desktop-only, and More holds the tools under their heading.
+- **Tests:**
+  - unit: the order, closed by default, the toggle, the links, Export's dialog, open and marked on each tool page, employees, axe closed and open;
+  - E2E: the desktop navigation lists without the hidden tool links (journeys 2-activity, 2-invite, 3-items, 6, 16). Journey 16 opens Tools with Enter, checks the four tools, takes the review shots with it open, and closes it with Space.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -3038,6 +3048,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-13 — D-191 added; D-184 amended:** on desktop, Tools is the sidebar's last entry and opens to show the four tools; phones unchanged.
 - **2026-11-13 — D-172 amended:** the nightly skips the emulator suite and E2E when the current `main` commit already passed them in a manual or scheduled run.
 - **2026-11-13 — D-190 added; D-171 amended:** `ensureProfile` records how each person agreed (`termsAcceptedVia`: sign-up or the accept screen).
 - **2026-11-13 — D-189 added; D-177 amended:** the deletion tools run in production for verified requests, `--apply` asking for the project's name first; RELEASE_RUNBOOK §15 (requests, and re-applying deletions after a restore).

@@ -215,20 +215,35 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('managers: everything inline from 1024 px, Tools before Members; on phones Catalog, Members, Settings and Tools are in More', async () => {
+  it('managers: everything inline from 1024 px, Tools last (D-191); on phones Catalog, Members, Settings and Tools are in More', async () => {
     renderShell('manager');
+    // Tools is closed: its links aren't shown until it opens.
     expect(linkTexts()).toEqual([
       'Home',
       'Items',
       'Scan',
       'Catalog',
       'Activity',
-      'Restock',
-      'Import',
-      'Print labels',
       'Members',
       'Settings',
     ]);
+    // The sidebar's own entries in order: Tools last (More is the phones' last).
+    const entries = [...(nav().querySelector('ul')?.children ?? [])].map(
+      (li) => li.querySelector('a, button')?.textContent,
+    );
+    expect(entries).toEqual([
+      'Home',
+      'Items',
+      'Scan',
+      'Catalog',
+      'Activity',
+      'Members',
+      'Settings',
+      'Tools',
+      'More',
+    ]);
+    // No section heading any more (D-184's "TOOLS" label): Tools is an entry.
+    expect(within(nav()).queryByText('Tools', { selector: 'span' })).toBeNull();
     for (const name of ['Catalog', 'Members', 'Settings']) {
       expect(within(nav()).getByRole('link', { name }).closest('li')?.className).toBe(
         'hidden lg:block',
@@ -353,19 +368,47 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
     },
   );
 
-  it('Tools from 1024 px (D-184): a named list of the four tools; Export opens its dialog', async () => {
+  it('Tools from 1024 px (D-191): a button, closed by default, that opens the four tools; Export opens its dialog', async () => {
     const { container } = renderShell('manager');
-    const tools = within(nav()).getByRole('list', { name: 'Tools' });
-    expect(tools.closest('li')?.className).toContain('hidden lg:block');
+    const toggle = within(nav()).getByRole('button', { name: 'Tools' });
+    // A native button: Enter and Space toggle it; it says whether it's open and what it opens.
+    expect(toggle.tagName).toBe('BUTTON');
+    expect(toggle.getAttribute('type')).toBe('button');
+    expect(toggle.closest('li')?.className).toContain('hidden lg:block');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    const list = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+    expect(list?.hidden).toBe(true);
+    // Styled as an entry, not a heading; not marked current away from the tools.
+    expect(toggle.className).toMatch(/\bfont-semibold\b/);
+    await expectNoAxeViolations(container);
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(list?.hidden).toBe(false);
     expect(
-      within(tools)
+      within(list as HTMLElement)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual(['Restock', 'Import', 'Export', 'Print labels']);
-    fireEvent.click(within(tools).getByRole('button', { name: 'Export' }));
-    expect(screen.getByRole('dialog', { name: 'Export to Excel' })).toBeTruthy();
-    await screen.findByText('entitlement: ready');
+    expect(
+      within(list as HTMLElement)
+        .getAllByRole('link')
+        .map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['Restock', `/c/items/restock/?company=${C}`],
+      ['Import', `/c/items/import/?company=${C}`],
+      ['Print labels', `/c/items/labels/?company=${C}`],
+    ]);
     await expectNoAxeViolations(container);
+
+    fireEvent.click(within(list as HTMLElement).getByRole('button', { name: 'Export' }));
+    expect(screen.getByRole('dialog', { name: 'Export to Excel' })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(list?.hidden).toBe(true);
+    await screen.findByText('entitlement: ready');
   });
 
   it.each([
@@ -376,6 +419,11 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
   ])('on %s its tool is the current entry, not Items', async (path, label) => {
     state.pathname = path;
     renderShell('manager');
+    // Open on a tool's page, and marked like a current entry (D-191).
+    const toggle = within(nav()).getByRole('button', { name: 'Tools' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.className).toMatch(/\bfont-extrabold\b/);
+    expect(toggle.querySelector('span')?.className).toContain('bg-tile-strong');
     const current = within(nav())
       .getAllByRole('link')
       .filter((link) => link.getAttribute('aria-current') === 'page')
@@ -387,12 +435,15 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
 
   it('employees: Home, Items and Scan (every member scans, D-179 §9); Tools has only Restock, in More on phones', async () => {
     renderShell('employee');
-    expect(linkTexts()).toEqual(['Home', 'Items', 'Scan', 'Restock']);
+    expect(linkTexts()).toEqual(['Home', 'Items', 'Scan']);
     expect(within(nav()).getByRole('link', { name: 'Scan' }).getAttribute('href')).toBe(
       `/c/scan/?company=${C}`,
     );
+    const toggle = within(nav()).getByRole('button', { name: 'Tools' });
+    fireEvent.click(toggle);
+    expect(linkTexts()).toEqual(['Home', 'Items', 'Scan', 'Restock']);
     expect(
-      within(within(nav()).getByRole('list', { name: 'Tools' }))
+      within(document.getElementById(toggle.getAttribute('aria-controls') ?? '') as HTMLElement)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual(['Restock']);

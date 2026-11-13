@@ -197,18 +197,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (items 6a) on %s', (name, vi
     expect(await nav(page).getByRole('link').allInnerTexts()).toEqual(
       name === 'phone'
         ? ['Home', 'Items', 'Scan', 'Activity']
-        : [
-            'Home',
-            'Items',
-            'Scan',
-            'Catalog',
-            'Activity',
-            'Restock',
-            'Import',
-            'Print labels',
-            'Members',
-            'Settings',
-          ],
+        : ['Home', 'Items', 'Scan', 'Catalog', 'Activity', 'Members', 'Settings'],
     );
     await list(page).waitFor();
     expect(await list(page).getByRole('link').count()).toBe(25);
@@ -282,9 +271,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (items 6a) on %s', (name, vi
     const page = await newPage();
     await login(page, email);
     await list(page).waitFor();
-    expect(await nav(page).getByRole('link').allInnerTexts()).toEqual(
-      name === 'phone' ? ['Home', 'Items', 'Scan'] : ['Home', 'Items', 'Scan', 'Restock'],
-    );
+    expect(await nav(page).getByRole('link').allInnerTexts()).toEqual(['Home', 'Items', 'Scan']);
     expect(await page.getByRole('button', { name: 'Archived' }).count()).toBe(0);
     expect(await page.getByText('No minimum', { exact: true }).count()).toBe(0);
 

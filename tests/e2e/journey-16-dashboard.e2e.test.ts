@@ -426,20 +426,42 @@ describe.each(Object.entries(DEVICES))(
         await checkAndShoot(manager, 'bar-settings');
         await manager.keyboard.press('Escape');
       } else {
-        // Everything inline from 1024 px, the Tools group (D-184) before Members.
+        // Everything inline from 1024 px; Tools last, closed, opening to its four tools (D-191).
         expect(await bar.getByRole('link').allInnerTexts()).toEqual([
           'Home',
           'Items',
           'Scan',
           'Catalog',
           'Activity',
-          'Restock',
-          'Import',
-          'Print labels',
           'Members',
           'Settings',
         ]);
         expect(await bar.getByRole('button', { name: /^More/ }).isVisible()).toBe(false);
+        const tools = bar.getByRole('button', { name: 'Tools', exact: true });
+        expect(await tools.getAttribute('aria-expanded')).toBe('false');
+        // By keyboard: a native button, so Enter opens it and Space closes it again.
+        await tools.focus();
+        await manager.keyboard.press('Enter');
+        expect(await tools.getAttribute('aria-expanded')).toBe('true');
+        expect(await bar.getByRole('link').allInnerTexts()).toEqual([
+          'Home',
+          'Items',
+          'Scan',
+          'Catalog',
+          'Activity',
+          'Members',
+          'Settings',
+          'Restock',
+          'Import',
+          'Print labels',
+        ]);
+        expect(await bar.getByRole('button', { name: 'Export', exact: true }).isVisible()).toBe(
+          true,
+        );
+        await checkAndShoot(manager, 'bar-tools-open');
+        await tools.focus();
+        await manager.keyboard.press('Space');
+        expect(await tools.getAttribute('aria-expanded')).toBe('false');
       }
 
       // A change, read again when the page comes back into view, is said politely.
