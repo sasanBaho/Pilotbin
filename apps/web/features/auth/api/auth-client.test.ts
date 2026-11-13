@@ -63,8 +63,8 @@ describe('signUpWithEmail', () => {
       'updateProfile(Ada Lovelace)',
       'refreshToken(inProgress=true)',
       'sendVerification',
-      // The agreement ticked on the form is recorded with the profile (D-171).
-      `ensureProfile(inProgress=false, {"acceptTermsVersion":"${TERMS_VERSION}"})`,
+      // The agreement ticked on the form is recorded with the profile, as a sign-up (D-171, D-190).
+      `ensureProfile(inProgress=false, {"acceptTermsVersion":"${TERMS_VERSION}","acceptedVia":"signup"})`,
     ]);
     expect(isSignUpInProgress()).toBe(false);
   });
@@ -112,10 +112,10 @@ describe('signUpWithEmail', () => {
 });
 
 describe('acceptTerms', () => {
-  it('records the version in force, and nothing else', async () => {
+  it('records the version in force, from the accept screen (D-190), and nothing else', async () => {
     await acceptTerms();
     expect(calls.log).toEqual([
-      `ensureProfile(inProgress=false, {"acceptTermsVersion":"${TERMS_VERSION}"})`,
+      `ensureProfile(inProgress=false, {"acceptTermsVersion":"${TERMS_VERSION}","acceptedVia":"screen"})`,
     ]);
   });
 });

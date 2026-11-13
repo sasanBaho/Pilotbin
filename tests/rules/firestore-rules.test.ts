@@ -656,6 +656,7 @@ describe('users/{uid} self-update (DATABASE_SCHEMA §3.1)', () => {
     ['termsAcceptedAt', { termsAcceptedAt: serverTimestamp() }],
     ['both together', { termsVersion: '2026-11-09', termsAcceptedAt: serverTimestamp() }],
     ['an older termsVersion', { termsVersion: '2020-01-01' }],
+    ['termsAcceptedVia (D-190)', { termsAcceptedVia: 'signup' }],
   ])('the owner cannot record their own Terms agreement: %s', async (_l, fields) => {
     await assertFails(update(aliceDb(), 'alice', fields));
   });

@@ -40,6 +40,8 @@ export const userDocSchema = z.strictObject({
   /** The Terms and Privacy version agreed to, and when; written together, by the server only (D-171). */
   termsVersion: z.string().min(1).max(32).optional(),
   termsAcceptedAt: timestampSchema.optional(),
+  /** How they agreed to that version (D-190); absent if the app that recorded it didn't say. */
+  termsAcceptedVia: z.enum(['signup', 'screen']).optional(),
   /** Set by the Resend webhook (D-180): emails to this address bounced, or were marked spam. */
   emailStatus: z.enum(['bounced', 'complained']).optional(),
   createdAt: timestampSchema,

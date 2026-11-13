@@ -54,7 +54,10 @@ export async function ensureProfile(
     const terms: TermsAgreement | undefined =
       accepting === undefined || (current.exists && current.termsVersion === accepting)
         ? undefined
-        : { termsVersion: accepting };
+        : {
+            termsVersion: accepting,
+            ...(input.acceptedVia === undefined ? {} : { via: input.acceptedVia }),
+          };
     if (!current.exists) {
       // Reads before writes: the check comes before the transaction writes anything.
       if (!(await deps.accountExists(auth.uid))) {

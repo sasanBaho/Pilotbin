@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { TERMS_VERSION } from '../constants/legal';
-import { DISPLAY_NAME_MAX_LENGTH, ensureProfileInputSchema, initialDisplayName } from './profile';
+import {
+  DISPLAY_NAME_MAX_LENGTH,
+  ensureProfileInputSchema,
+  initialDisplayName,
+  TERMS_ACCEPTANCE_METHODS,
+} from './profile';
 
 describe('ensureProfileInputSchema', () => {
   it('accepts an empty object', () => {
@@ -29,6 +34,23 @@ describe('ensureProfileInputSchema', () => {
         false,
       );
     }
+  });
+
+  it('records how they agreed (D-190): sign-up or the screen, only with an agreement', () => {
+    for (const acceptedVia of TERMS_ACCEPTANCE_METHODS) {
+      expect(
+        ensureProfileInputSchema.safeParse({ acceptTermsVersion: TERMS_VERSION, acceptedVia })
+          .success,
+      ).toBe(true);
+      expect(ensureProfileInputSchema.safeParse({ acceptedVia }).success).toBe(false);
+    }
+    expect(TERMS_ACCEPTANCE_METHODS).toEqual(['signup', 'screen']);
+    expect(
+      ensureProfileInputSchema.safeParse({
+        acceptTermsVersion: TERMS_VERSION,
+        acceptedVia: 'email',
+      }).success,
+    ).toBe(false);
   });
 
   it('the version is an effective date', () => {

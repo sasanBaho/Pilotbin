@@ -12,15 +12,30 @@ export interface NewProfile extends ProfileMirror {
   displayName: string;
 }
 
-/** The Terms and Privacy version being agreed to now (D-171); stamped with the server time. */
+/**
+ * The Terms and Privacy version being agreed to now (D-171), stamped with the server time, and
+ * how (D-190). Without `via` (an app from before D-190) an earlier method is removed, so the
+ * method on record always belongs to the version on record.
+ */
 export interface TermsAgreement {
   termsVersion: string;
+  via?: 'signup' | 'screen';
 }
 
-function agreement(terms: TermsAgreement | undefined) {
-  return terms === undefined
-    ? {}
-    : { termsVersion: terms.termsVersion, termsAcceptedAt: FieldValue.serverTimestamp() };
+function agreement(terms: TermsAgreement | undefined, write: 'create' | 'update') {
+  if (terms === undefined) return {};
+  const via =
+    terms.via !== undefined
+      ? { termsAcceptedVia: terms.via }
+      : // A create has nothing to remove (and can't carry a delete).
+        write === 'update'
+        ? { termsAcceptedVia: FieldValue.delete() }
+        : {};
+  return {
+    termsVersion: terms.termsVersion,
+    termsAcceptedAt: FieldValue.serverTimestamp(),
+    ...via,
+  };
 }
 
 export function userRef(uid: string): DocumentReference {
@@ -48,7 +63,7 @@ export function createProfile(
 ): void {
   tx.create(ref, {
     ...profile,
-    ...agreement(terms),
+    ...agreement(terms, 'create'),
     companiesCreatedCount: 0,
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
@@ -65,5 +80,9 @@ export function updateMirror(
   changes: Partial<ProfileMirror>,
   terms?: TermsAgreement,
 ): void {
-  tx.update(ref, { ...changes, ...agreement(terms), updatedAt: FieldValue.serverTimestamp() });
+  tx.update(ref, {
+    ...changes,
+    ...agreement(terms, 'update'),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
 }

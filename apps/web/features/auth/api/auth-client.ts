@@ -68,7 +68,9 @@ export async function signUpWithEmail(form: SignUpForm): Promise<User> {
   // ensureProfile is retried by the AuthProvider on the next token event (and by createCompany);
   // then the agreement ticked here isn't recorded, and the accept screen asks once (D-171).
   await sendEmailVerification(user, verificationSettings());
-  await ensureProfile({ acceptTermsVersion: TERMS_VERSION }).catch(() => undefined);
+  await ensureProfile({ acceptTermsVersion: TERMS_VERSION, acceptedVia: 'signup' }).catch(
+    () => undefined,
+  );
   return user;
 }
 
@@ -191,7 +193,7 @@ async function callEnsureProfile(input: EnsureProfileInput): Promise<EnsureProfi
   return (await callable(input)).data;
 }
 
-/** "I agree" on the accept screen: records the version in force on the profile (D-171). */
+/** "I agree" on the accept screen: records the version in force on the profile (D-171, D-190). */
 export async function acceptTerms(): Promise<void> {
-  await ensureProfile({ acceptTermsVersion: TERMS_VERSION });
+  await ensureProfile({ acceptTermsVersion: TERMS_VERSION, acceptedVia: 'screen' });
 }

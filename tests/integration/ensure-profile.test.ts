@@ -247,6 +247,37 @@ describe('ensureProfile — agreeing to the Terms and Privacy policy', () => {
     expect(await profile(ada.uid)).toEqual(before);
   });
 
+  // D-190: how they agreed, with the version and the time.
+  it('records how they agreed: sign-up on a new profile, the screen on an existing one', async () => {
+    const ada = await createUser('ada@example.com', 'Ada');
+    await ensure(ada, { acceptTermsVersion: TERMS_VERSION, acceptedVia: 'signup' });
+    const created = await profile(ada.uid);
+    expect(created?.['termsAcceptedVia']).toBe('signup');
+    expect(userDocSchema.safeParse(created).success).toBe(true);
+
+    const bea = await markEmailVerified(await createUser('bea@example.com', 'Bea'));
+    await ensure(bea);
+    await ensure(bea, { acceptTermsVersion: TERMS_VERSION, acceptedVia: 'screen' });
+    expect((await profile(bea.uid))?.['termsAcceptedVia']).toBe('screen');
+  });
+
+  it('a new version agreed without a method (an older app) drops the old method; none alone', async () => {
+    const ada = await createUser('ada@example.com', 'Ada');
+    await ensure(ada);
+    await adminWrite(ada.uid, {
+      termsVersion: '2020-01-01',
+      termsAcceptedAt: Timestamp.fromMillis(1_000),
+      termsAcceptedVia: 'signup',
+    });
+    await ensure(ada, { acceptTermsVersion: TERMS_VERSION });
+    const data = await profile(ada.uid);
+    expect(data?.['termsVersion']).toBe(TERMS_VERSION);
+    expect(data).not.toHaveProperty('termsAcceptedVia');
+
+    const res = await ensure(ada, { acceptedVia: 'screen' });
+    expect(res.body.error).toEqual({ status: 'INVALID_ARGUMENT', message: 'INVALID_INPUT' });
+  });
+
   it('a plain call never removes or changes the agreement', async () => {
     const ada = await createUser('ada@example.com', 'Ada');
     await ensure(ada, { acceptTermsVersion: TERMS_VERSION });

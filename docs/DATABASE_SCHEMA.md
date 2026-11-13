@@ -92,6 +92,7 @@ deletedCompanies/{companyId}              # PII-free tombstone
 | `companiesCreatedCount` | number | server-owned; enforces `maxCompaniesPerUser` (D-034) |
 | `termsVersion?` | string | the Terms and Privacy version agreed to (`TERMS_VERSION`, the effective date, D-171); server-owned, written only by `ensureProfile` with `acceptTermsVersion`, which accepts only the version in force |
 | `termsAcceptedAt?` | Timestamp | server time of that agreement, written with `termsVersion`; agreeing again to the same version keeps the first time |
+| `termsAcceptedVia?` | `'signup' \| 'screen'` | how that agreement was given (D-190): the box at sign-up, or "I agree" on the accept screen; written with `termsVersion`, removed when a later version is agreed without a method (an app from before D-190) |
 | `createdAt`, `updatedAt` | Timestamp | |
 
 Access: **R(self)**. **W(self-limited)** only `displayName`, `lastCompanyId`, `locale`, `updatedAt` (rules `affectedKeys().hasOnly(...)`, plus type/length checks and `updatedAt == request.time`); everything else server (the rules tests deny a client write of `termsVersion` or `termsAcceptedAt`). Created/refreshed by `ensureProfile` and by `createCompany` (D-033).

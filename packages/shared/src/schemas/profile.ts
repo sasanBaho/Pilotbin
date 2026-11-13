@@ -18,13 +18,26 @@ export const displayNameSchema = z
   );
 
 /**
+ * How a person agreed to the Terms and Privacy policy (D-190): the box at sign-up, or "I agree" on
+ * the accept screen. Recorded with the version and the time, as the legal review asks.
+ */
+export const TERMS_ACCEPTANCE_METHODS = ['signup', 'screen'] as const;
+export type TermsAcceptanceMethod = (typeof TERMS_ACCEPTANCE_METHODS)[number];
+
+/**
  * Everything about the account comes from the verified ID token (D-033). The one input is the
  * caller agreeing to the Terms and Privacy policy (D-171): only the version in force is accepted,
- * so a page loaded before a new version can't record agreement to the old one.
+ * so a page loaded before a new version can't record agreement to the old one, with how they
+ * agreed (`acceptedVia`, D-190), which only comes with an agreement.
  */
-export const ensureProfileInputSchema = z.strictObject({
-  acceptTermsVersion: z.literal(TERMS_VERSION).optional(),
-});
+export const ensureProfileInputSchema = z
+  .strictObject({
+    acceptTermsVersion: z.literal(TERMS_VERSION).optional(),
+    acceptedVia: z.enum(TERMS_ACCEPTANCE_METHODS).optional(),
+  })
+  .refine((input) => input.acceptedVia === undefined || input.acceptTermsVersion !== undefined, {
+    error: 'acceptedVia comes only with acceptTermsVersion.',
+  });
 export type EnsureProfileInput = z.infer<typeof ensureProfileInputSchema>;
 
 export const ensureProfileResultSchema = z.strictObject({

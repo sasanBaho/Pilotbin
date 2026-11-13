@@ -2965,6 +2965,20 @@ Legal update item D2; a release prerequisite (P3): the Privacy policy says we de
   - after a backup restore, re-applying every deletion since the backup, from the privacy-request log. The restored database has no record of them. The restore drill (D7) tests it.
 - **Tests:** guards (both projects only; `confirmProject` in production, dev and the emulator); company and user tools in production (a dry run asks nothing; a wrong name writes nothing; the right one goes on to the usual confirmation and the purge). A mutation that drops the production prompt fails the company tests.
 
+### D-190 — How each person agreed to the Terms is recorded (owner, 2026-11-13)
+Legal update item D10 (the review's §10: record the version, the time and the method). Amends D-171.
+- **`ensureProfile`** takes an optional `acceptedVia: 'signup' | 'screen'` (`TERMS_ACCEPTANCE_METHODS`), accepted only together with `acceptTermsVersion`. It writes `termsAcceptedVia` on `users/{uid}` with `termsVersion` and `termsAcceptedAt`.
+  - An agreement without a method (an app from before D-190) removes an earlier method, so the method on record always belongs to the version on record.
+  - Agreeing again to the same version still changes nothing.
+- **The web app** sends `signup` from the sign-up box and `screen` from the accept screen ("I agree"). A Google sign-in or an invitee agrees on the screen.
+- **No rules change:** a client still writes only `displayName`, `lastCompanyId`, `locale` and `updatedAt`; a rules test now covers `termsAcceptedVia`. No new function.
+- **Release order:** functions before the web app, as §10.2 already requires. The previous `ensureProfile` refuses the new field (strict input), so the new web app against the old functions would fail "I agree". The old web app against the new functions is fine (the field is optional).
+- **Tests:**
+  - shared: the input, both methods, only with an agreement, nothing else;
+  - web: sign-up sends `signup`, the screen sends `screen`;
+  - emulator: recorded on a new and an existing profile; dropped when a new version comes without one; refused alone;
+  - rules: no client write.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -3014,6 +3028,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-13 — D-190 added; D-171 amended:** `ensureProfile` records how each person agreed (`termsAcceptedVia`: sign-up or the accept screen).
 - **2026-11-13 — D-189 added; D-177 amended:** the deletion tools run in production for verified requests, `--apply` asking for the project's name first; RELEASE_RUNBOOK §15 (requests, and re-applying deletions after a restore).
 - **2026-11-13 — D-188 added:** trial claims get `expiresAt` (3 years after the last trial) and a TTL policy; a backfill for older claims; RELEASE_RUNBOOK §14.
 - **2026-11-13 — D-187 added:** the Privacy policy and Terms redrafted from the legal review (phase 2), not released; release prerequisites and the D items in design/legal-update-plan.md Part 4; the incident-response procedure drafted.
