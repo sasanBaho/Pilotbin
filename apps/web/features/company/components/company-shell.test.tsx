@@ -215,7 +215,7 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('managers: all seven inline from 1024 px; on phones Catalog, Members and Settings are in More', async () => {
+  it('managers: everything inline from 1024 px, Tools before Members; on phones Catalog, Members, Settings and Tools are in More', async () => {
     renderShell('manager');
     expect(linkTexts()).toEqual([
       'Home',
@@ -223,6 +223,9 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
       'Scan',
       'Catalog',
       'Activity',
+      'Restock',
+      'Import',
+      'Print labels',
       'Members',
       'Settings',
     ]);
@@ -250,7 +253,18 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
       ['Catalog', `/c/catalog/?company=${C}`],
       ['Members', `/c/members/?company=${C}`],
       ['Settings', `/c/settings/?company=${C}`],
+      ['Restock', `/c/items/restock/?company=${C}`],
+      ['Import', `/c/items/import/?company=${C}`],
+      // Export opens its dialog: a button, no address.
+      ['Export', null],
+      ['Print labels', `/c/items/labels/?company=${C}`],
     ]);
+    // The tools sit under their own heading (D-184).
+    expect(
+      within(within(menu).getByRole('group', { name: 'Tools' }))
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Restock', 'Import', 'Export', 'Print labels']);
     await screen.findByText('entitlement: ready');
   });
 
@@ -274,7 +288,9 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
     fireEvent.click(more);
     const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
     expect(items.map((item) => item.getAttribute('aria-current'))).toEqual(
-      ['Catalog', 'Members', 'Settings'].map((entry) => (entry === label ? 'page' : null)),
+      ['Catalog', 'Members', 'Settings', 'Restock', 'Import', 'Export', 'Print labels'].map(
+        (entry) => (entry === label ? 'page' : null),
+      ),
     );
     await screen.findByText('entitlement: ready');
     await expectNoAxeViolations(container);
@@ -337,13 +353,55 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
     },
   );
 
-  it('employees: Home, Items and Scan (every member scans, D-179 §9), and no More', async () => {
+  it('Tools from 1024 px (D-184): a named list of the four tools; Export opens its dialog', async () => {
+    const { container } = renderShell('manager');
+    const tools = within(nav()).getByRole('list', { name: 'Tools' });
+    expect(tools.closest('li')?.className).toContain('hidden lg:block');
+    expect(
+      within(tools)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Restock', 'Import', 'Export', 'Print labels']);
+    fireEvent.click(within(tools).getByRole('button', { name: 'Export' }));
+    expect(screen.getByRole('dialog', { name: 'Export to Excel' })).toBeTruthy();
+    await screen.findByText('entitlement: ready');
+    await expectNoAxeViolations(container);
+  });
+
+  it.each([
+    ['/c/items/restock/', 'Restock'],
+    ['/c/items/import/', 'Import'],
+    ['/c/items/import/job/', 'Import'],
+    ['/c/items/labels/', 'Print labels'],
+  ])('on %s its tool is the current entry, not Items', async (path, label) => {
+    state.pathname = path;
+    renderShell('manager');
+    const current = within(nav())
+      .getAllByRole('link')
+      .filter((link) => link.getAttribute('aria-current') === 'page')
+      .map((link) => link.textContent);
+    expect(current).toEqual([label]);
+    expect(within(nav()).getByRole('button', { name: `More, ${label} open` })).toBeTruthy();
+    await screen.findByText('entitlement: ready');
+  });
+
+  it('employees: Home, Items and Scan (every member scans, D-179 §9); Tools has only Restock, in More on phones', async () => {
     renderShell('employee');
-    expect(linkTexts()).toEqual(['Home', 'Items', 'Scan']);
+    expect(linkTexts()).toEqual(['Home', 'Items', 'Scan', 'Restock']);
     expect(within(nav()).getByRole('link', { name: 'Scan' }).getAttribute('href')).toBe(
       `/c/scan/?company=${C}`,
     );
-    expect(within(nav()).queryByRole('button', { name: /^More/ })).toBeNull();
+    expect(
+      within(within(nav()).getByRole('list', { name: 'Tools' }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Restock']);
+    fireEvent.click(within(nav()).getByRole('button', { name: 'More' }));
+    expect(
+      within(screen.getByRole('menu', { name: 'More' }))
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Restock']);
     await screen.findByText('entitlement: ready');
   });
 });

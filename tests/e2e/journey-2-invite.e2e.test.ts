@@ -187,7 +187,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (invite) on %s', (name, view
     // The employee view: Items only; Members is for managers (D-096).
     const nav = employee.getByRole('navigation', { name: 'Company' });
     await nav.getByRole('link', { name: 'Items' }).waitFor();
-    expect(await nav.getByRole('link').allInnerTexts()).toEqual(['Home', 'Items', 'Scan']);
+    expect(await nav.getByRole('link').allInnerTexts()).toEqual(
+      name === 'phone' ? ['Home', 'Items', 'Scan'] : ['Home', 'Items', 'Scan', 'Restock'],
+    );
     // No Settings link; opening the page anyway shows the notice and no form.
     await employee.goto(`${site.url}/c/settings/?company=${companyId}`);
     await employee.getByText('Only managers can change company settings.').waitFor();

@@ -17,7 +17,14 @@ import {
   REPO_ROOT,
 } from '../support/emulators';
 import { guardNetwork, launchChrome, VIEWPORTS } from './support/browser';
-import { agreedUser, managerWithCompany, openFromNav, PASSWORD } from './support/journey';
+import {
+  agreedUser,
+  closeItemFilters,
+  itemFilters,
+  managerWithCompany,
+  openFromNav,
+  PASSWORD,
+} from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
@@ -138,8 +145,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (names copy) on %s', (name, 
 
     await openItems(page);
     await expect
-      .poll(() => options(page.getByLabel('Filter by')))
+      .poll(async () => options((await itemFilters(page)).getByLabel('Filter by')))
       .toEqual(['Any category, supplier or location', 'Paint', 'Acme Paints', 'Stock room']);
+    await closeItemFilters(page);
 
     await openAddItem(page);
     await expect

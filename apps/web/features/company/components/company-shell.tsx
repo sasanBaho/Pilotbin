@@ -2,9 +2,10 @@
 
 import { MoreHorizontal } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { LegalFooter } from '../../../components/legal-links';
+import { FormAlert } from '../../../components/ui/form-alert';
 import { Icon, SECTIONS, SectionTile, type Section } from '../../../components/ui/icons';
 import { MenuButton } from '../../../components/ui/menu-button';
 import { BrandMark } from '../../../components/ui/page-frame';
@@ -17,6 +18,9 @@ import {
 } from '../../../lib/routes/company-href';
 import { useAuth } from '../../auth/auth-provider';
 import { PastDueBanner } from '../../billing/components/past-due-banner';
+import { ExportDialog } from '../../exports/components/export-dialog';
+import { EXPORT_TEXT } from '../../exports/export-text';
+import { itemTools, TOOLS_GROUP } from '../../items/item-tools';
 import { NotificationBell } from '../../notifications/components/notification-bell';
 import { NotificationsProvider } from '../../notifications/notifications-context';
 import { useActiveCompany } from '../company-context';
@@ -26,6 +30,8 @@ import { useMemberships } from '../queries/use-memberships';
 import { AccountMenu } from './account-menu';
 import { BlockedScreen } from './blocked-screen';
 import { DeactivatedBanner } from './deactivated-banner';
+import { EdgeBar, entryClass } from './nav-parts';
+import { isToolCurrent, NavToolsGroup, onToolPage } from './nav-tools-group';
 import { TrialBanner } from './trial-banner';
 
 /**
@@ -51,33 +57,11 @@ const NAV: Array<{
   { page: 'settings', label: 'Settings', section: 'settings', managersOnly: true, inMore: true },
 ];
 
-/** Items is current on the list and on every item page. */
+/** Items is current on the list and on every item page (not on a tool's page). */
 const isCurrent = (pathname: string | null, page: CompanyPage) =>
-  page === 'items' ? isWithinCompanyPage(pathname, page) : isCompanyPage(pathname, page);
-
-/**
- * The navigation (D-127): quiet grey icons on the white chrome; the current page's icon sits in a
- * tangerine pill. It never shows by colour alone: its label is bold, an edge bar marks it (above
- * on phones, at the left from 1024 px), and it carries aria-current.
- */
-const entryClass = (current: boolean) =>
-  `relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-card px-1 text-xs lg:min-h-12 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-full lg:px-2 lg:text-[15px] ${
-    current
-      ? 'font-extrabold text-on-chrome lg:bg-surface-sunken'
-      : 'font-semibold text-on-chrome-muted hover:bg-surface-sunken hover:text-on-chrome'
-  }`;
-
-/** The current entry's edge bar, in tangerine. */
-function EdgeBar({ section }: { section: Section }) {
-  return (
-    <span
-      aria-hidden="true"
-      data-edge-bar=""
-      className={`absolute inset-x-5 -top-2 h-1 rounded-b-full lg:inset-x-auto lg:inset-y-3 lg:-left-3.5 lg:h-auto lg:w-1 lg:rounded-r-full lg:rounded-b-none ${SECTIONS[section].bar}`}
-    />
-  );
-}
-
+  page === 'items'
+    ? isWithinCompanyPage(pathname, page) && !onToolPage(pathname)
+    : isCompanyPage(pathname, page);
 /**
  * Every /c page (inside CompanyGate): the company name (the switcher with two or more companies,
  * D-105) and the account menu, the company navigation,
@@ -102,7 +86,42 @@ export function CompanyShell({ children }: { children: ReactNode }) {
 
   const items = NAV.filter((item) => role === 'manager' || item.managersOnly !== true);
   const more = items.filter((item) => item.inMore === true);
-  const moreCurrent = more.find((item) => isCurrent(pathname, item.page));
+  // The item tools (D-184): a group in the sidebar before Members and Settings (at the end for
+  // employees), and in More on phones. The same list, and rules, as the Items page's.
+  const tools = itemTools(role);
+  const toolsAt = items.findIndex((item) => item.page === 'members');
+  const before = toolsAt === -1 ? items : items.slice(0, toolsAt);
+  const after = toolsAt === -1 ? [] : items.slice(toolsAt);
+  const toolCurrent = tools.find((tool) => isToolCurrent(pathname, tool));
+  const moreCurrent =
+    more.find((item) => isCurrent(pathname, item.page)) ??
+    (toolCurrent === undefined
+      ? undefined
+      : { label: toolCurrent.label, section: 'items' as const });
+  const [exporting, setExporting] = useState(false);
+  const [exported, setExported] = useState<string | null>(null);
+  const entry = ({ page, label, section, inMore }: (typeof NAV)[number]) => {
+    const current = isCurrent(pathname, page);
+    return (
+      // In More on phones; inline from 1024 px.
+      <li key={page} className={inMore ? 'hidden lg:block' : 'min-w-0 flex-1 lg:flex-none'}>
+        <a
+          href={companyHref(companyId, page)}
+          aria-current={current ? 'page' : undefined}
+          className={entryClass(current)}
+        >
+          {current ? <EdgeBar section={section} /> : null}
+          <SectionTile
+            section={section}
+            current={current}
+            quiet
+            className="h-8 w-13 rounded-full lg:size-9"
+          />
+          {label}
+        </a>
+      </li>
+    );
+  };
 
   return (
     <EntitlementContext value={entitlement}>
@@ -153,32 +172,18 @@ export function CompanyShell({ children }: { children: ReactNode }) {
               className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-chrome px-1.5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:static lg:w-60 lg:flex-none lg:border-t-0 lg:border-r lg:px-3.5 lg:py-5"
             >
               <ul className="flex justify-around lg:flex-col lg:justify-start lg:gap-1">
-                {items.map(({ page, label, section, inMore }) => {
-                  const current = isCurrent(pathname, page);
-                  return (
-                    // In More on phones; inline from 1024 px.
-                    <li
-                      key={page}
-                      className={inMore ? 'hidden lg:block' : 'min-w-0 flex-1 lg:flex-none'}
-                    >
-                      <a
-                        href={companyHref(companyId, page)}
-                        aria-current={current ? 'page' : undefined}
-                        className={entryClass(current)}
-                      >
-                        {current ? <EdgeBar section={section} /> : null}
-                        <SectionTile
-                          section={section}
-                          current={current}
-                          quiet
-                          className="h-8 w-13 rounded-full lg:size-9"
-                        />
-                        {label}
-                      </a>
-                    </li>
-                  );
-                })}
-                {more.length > 0 ? (
+                {before.map(entry)}
+                {/* Tools (D-184), from 1024 px: a named group of the four item tools. */}
+                <NavToolsGroup
+                  companyId={companyId}
+                  pathname={pathname}
+                  tools={tools}
+                  onExport={() => {
+                    setExporting(true);
+                  }}
+                />
+                {after.map(entry)}
+                {more.length > 0 || tools.length > 0 ? (
                   <li className="min-w-0 flex-1 lg:hidden">
                     <MenuButton
                       label={moreCurrent === undefined ? 'More' : `More, ${moreCurrent.label} open`}
@@ -203,13 +208,33 @@ export function CompanyShell({ children }: { children: ReactNode }) {
                           More
                         </>
                       }
-                      actions={more.map(({ page, label }) => ({
-                        label,
-                        href: companyHref(companyId, page),
-                        current: isCurrent(pathname, page),
-                        // Like the inline entries: the page loads (and reads the entitlement).
-                        fullLoad: true,
-                      }))}
+                      actions={[
+                        ...more.map(({ page, label }) => ({
+                          label,
+                          href: companyHref(companyId, page),
+                          current: isCurrent(pathname, page),
+                          // Like the inline entries: the page loads (and reads the entitlement).
+                          fullLoad: true,
+                        })),
+                        // Tools (D-184): under its own heading in More.
+                        ...tools.map((tool) =>
+                          tool.page !== undefined
+                            ? {
+                                label: tool.label,
+                                href: companyHref(companyId, tool.page),
+                                current: isToolCurrent(pathname, tool),
+                                fullLoad: true,
+                                group: TOOLS_GROUP,
+                              }
+                            : {
+                                label: tool.label,
+                                group: TOOLS_GROUP,
+                                onSelect: () => {
+                                  setExporting(true);
+                                },
+                              },
+                        ),
+                      ]}
                     />
                   </li>
                 ) : null}
@@ -217,6 +242,9 @@ export function CompanyShell({ children }: { children: ReactNode }) {
             </nav>
             {/* Phones: room under the last card for the fixed bar and the home indicator (D-099). */}
             <div className="min-w-0 flex-1 px-4 pt-6 pb-[calc(8rem+env(safe-area-inset-bottom))] lg:px-8 lg:pb-10">
+              {exported !== null ? (
+                <FormAlert tone="success">{EXPORT_TEXT.saved(exported)}</FormAlert>
+              ) : null}
               {blocked && !onMembers ? (
                 <BlockedScreen companyId={companyId} companyName={header.name} role={role} />
               ) : (
@@ -224,6 +252,18 @@ export function CompanyShell({ children }: { children: ReactNode }) {
               )}
               <LegalFooter />
             </div>
+            {/* The navigation's Export (D-184): the same dialog as the Items page's. */}
+            <ExportDialog
+              companyId={companyId}
+              open={exporting}
+              onClose={() => {
+                setExporting(false);
+              }}
+              onSaved={(fileName) => {
+                setExporting(false);
+                setExported(fileName);
+              }}
+            />
           </div>
         </div>
       </NotificationsProvider>

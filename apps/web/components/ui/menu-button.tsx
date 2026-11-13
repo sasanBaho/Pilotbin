@@ -19,10 +19,18 @@ export type MenuAction =
    * `current`: the page it opens is the one on show; `fullLoad`: a plain link that loads the page,
    * like the navigation's own entries (the phone bar's More, D-117).
    */
-  | { label: string; href: string; current?: boolean; fullLoad?: boolean }
-  | { label: string; onSelect: () => void; tone?: 'danger' }
-  /** Shown but off, with why under it (a read-only company, D-109); choosing it does nothing. */
-  | { label: string; disabledReason: string };
+  (
+    | { label: string; href: string; current?: boolean; fullLoad?: boolean }
+    | { label: string; onSelect: () => void; tone?: 'danger' }
+    /** Shown but off, with why under it (a read-only company, D-109); choosing it does nothing. */
+    | { label: string; disabledReason: string }
+  ) & {
+    /**
+     * A heading the item sits under (the phone bar's More, "Tools", D-184): consecutive items with
+     * the same group are one `role="group"` named by it, its name shown above them.
+     */
+    group?: string;
+  };
 
 /**
  * A "⋯" button with a small menu (D-098), following the WAI-ARIA menu button pattern. The button
@@ -125,6 +133,83 @@ export function MenuButton({
       danger ? 'text-danger' : 'text-fg'
     }`;
 
+  const renderItem = (action: MenuAction, index: number) =>
+    'disabledReason' in action ? (
+      <div
+        key={action.label}
+        ref={(element) => {
+          items.current[index] = element;
+        }}
+        role="menuitem"
+        tabIndex={-1}
+        aria-disabled="true"
+        aria-describedby={`${menuId}-why-${String(index)}`}
+        className="flex min-h-11 w-full cursor-not-allowed flex-col justify-center rounded-control px-3 py-2 text-left focus:bg-surface-sunken"
+      >
+        <span className="font-medium text-disabled-fg">{action.label}</span>
+        {/* contain: the reason wraps within the labels' width instead of widening the menu. */}
+        <span
+          id={`${menuId}-why-${String(index)}`}
+          className="text-sm text-fg-muted [contain:inline-size]"
+        >
+          {action.disabledReason}
+        </span>
+      </div>
+    ) : 'href' in action ? (
+      action.fullLoad === true ? (
+        <a
+          key={action.label}
+          ref={(element) => {
+            items.current[index] = element;
+          }}
+          role="menuitem"
+          tabIndex={-1}
+          href={action.href}
+          aria-current={action.current === true ? 'page' : undefined}
+          onClick={() => {
+            setOpen(false);
+          }}
+          className={`${itemClass(false)} ${action.current === true ? 'bg-tint font-bold text-tint-fg' : ''}`}
+        >
+          {action.label}
+        </a>
+      ) : (
+        <Link
+          key={action.label}
+          ref={(element) => {
+            items.current[index] = element;
+          }}
+          role="menuitem"
+          tabIndex={-1}
+          href={action.href}
+          aria-current={action.current === true ? 'page' : undefined}
+          onClick={() => {
+            setOpen(false);
+          }}
+          className={`${itemClass(false)} ${action.current === true ? 'bg-tint font-bold text-tint-fg' : ''}`}
+        >
+          {action.label}
+        </Link>
+      )
+    ) : (
+      <button
+        key={action.label}
+        ref={(element) => {
+          items.current[index] = element;
+        }}
+        type="button"
+        role="menuitem"
+        tabIndex={-1}
+        onClick={() => {
+          close(true);
+          action.onSelect();
+        }}
+        className={itemClass(action.tone === 'danger')}
+      >
+        {action.label}
+      </button>
+    );
+
   return (
     // Open, it rises above the rows after it (a positioned, transformed wrapper is its own
     // stacking context, so the menu's own z-index alone wouldn't).
@@ -172,85 +257,47 @@ export function MenuButton({
           onKeyDown={onMenuKey}
           className={`absolute ${placement === 'above' ? 'bottom-full mb-1' : 'top-full mt-1'} ${align === 'end' ? 'right-0' : 'left-0'} z-20 flex w-max max-w-[calc(100vw-2rem)] min-w-44 flex-col rounded-control border border-border bg-surface p-1 shadow-lg`}
         >
-          {actions.map((action, index) =>
-            'disabledReason' in action ? (
-              <div
-                key={action.label}
-                ref={(element) => {
-                  items.current[index] = element;
-                }}
-                role="menuitem"
-                tabIndex={-1}
-                aria-disabled="true"
-                aria-describedby={`${menuId}-why-${String(index)}`}
-                className="flex min-h-11 w-full cursor-not-allowed flex-col justify-center rounded-control px-3 py-2 text-left focus:bg-surface-sunken"
-              >
-                <span className="font-medium text-disabled-fg">{action.label}</span>
-                {/* contain: the reason wraps within the labels' width instead of widening the menu. */}
-                <span
-                  id={`${menuId}-why-${String(index)}`}
-                  className="text-sm text-fg-muted [contain:inline-size]"
-                >
-                  {action.disabledReason}
-                </span>
-              </div>
-            ) : 'href' in action ? (
-              action.fullLoad === true ? (
-                <a
-                  key={action.label}
-                  ref={(element) => {
-                    items.current[index] = element;
-                  }}
-                  role="menuitem"
-                  tabIndex={-1}
-                  href={action.href}
-                  aria-current={action.current === true ? 'page' : undefined}
-                  onClick={() => {
-                    setOpen(false);
-                  }}
-                  className={`${itemClass(false)} ${action.current === true ? 'bg-tint font-bold text-tint-fg' : ''}`}
-                >
-                  {action.label}
-                </a>
-              ) : (
-                <Link
-                  key={action.label}
-                  ref={(element) => {
-                    items.current[index] = element;
-                  }}
-                  role="menuitem"
-                  tabIndex={-1}
-                  href={action.href}
-                  aria-current={action.current === true ? 'page' : undefined}
-                  onClick={() => {
-                    setOpen(false);
-                  }}
-                  className={`${itemClass(false)} ${action.current === true ? 'bg-tint font-bold text-tint-fg' : ''}`}
-                >
-                  {action.label}
-                </Link>
-              )
+          {segments(actions).map((segment) =>
+            segment.group === undefined ? (
+              segment.items.map(({ action, index }) => renderItem(action, index))
             ) : (
-              <button
-                key={action.label}
-                ref={(element) => {
-                  items.current[index] = element;
-                }}
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                onClick={() => {
-                  close(true);
-                  action.onSelect();
-                }}
-                className={itemClass(action.tone === 'danger')}
+              <div
+                key={`group-${segment.group}`}
+                role="group"
+                aria-labelledby={`${menuId}-group-${String(segment.items[0]?.index ?? 0)}`}
+                className="flex flex-col border-t border-border pt-1 first:border-t-0 first:pt-0"
               >
-                {action.label}
-              </button>
+                <span
+                  id={`${menuId}-group-${String(segment.items[0]?.index ?? 0)}`}
+                  className="px-3 pt-1.5 pb-0.5 text-xs font-bold tracking-wide text-fg-muted uppercase"
+                >
+                  {segment.group}
+                </span>
+                {segment.items.map(({ action, index }) => renderItem(action, index))}
+              </div>
             ),
           )}
         </div>
       ) : null}
     </div>
   );
+}
+
+/** Consecutive actions with the same `group`, in order; ungrouped ones stand alone. */
+function segments(
+  actions: readonly MenuAction[],
+): Array<{ group: string | undefined; items: Array<{ action: MenuAction; index: number }> }> {
+  const out: Array<{
+    group: string | undefined;
+    items: Array<{ action: MenuAction; index: number }>;
+  }> = [];
+  actions.forEach((action, index) => {
+    const last = out[out.length - 1];
+    if (last !== undefined && last.group !== undefined && last.group === action.group) {
+      last.items.push({ action, index });
+    } else {
+      out.push({ group: action.group, items: [{ action, index }] });
+    }
+  });
+  return out;
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { ITEM_PAGE_SIZE, MAX_ITEM_PAGES, type CompanyId } from '@pilotbin/shared';
-import { FileUp, QrCode, ScanQrCode, Truck } from 'lucide-react';
+import { ScanQrCode, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -33,11 +33,11 @@ import { ItemFilters } from './item-filters';
 import { ADD_ITEM_MESSAGES, AddItemButton } from './add-item-button';
 import { ARCHIVE_ITEM_MESSAGES, ItemRow, ROW_GRID } from './item-row';
 import { RestockNoticeView, useRestockFlow } from '../../restock/restock-flow';
-import { ORDER_MESSAGES } from '../../restock/restock-messages';
-import { IMPORT_TEXT } from '../../imports/import-text';
 import { ExportButton } from '../../exports/components/export-button';
+import { ExportDialog } from '../../exports/components/export-dialog';
+import { MenuButton } from '../../../components/ui/menu-button';
+import { ITEM_TOOLS_LABEL, itemTools } from '../item-tools';
 import { EXPORT_TEXT } from '../../exports/export-text';
-import { LABELS_MESSAGES } from '../../labels/labels-messages';
 import { SCANNER_MESSAGES } from '../../scan/scan-messages';
 import { ItemSearch } from './item-search';
 
@@ -52,6 +52,13 @@ export const ITEMS_MESSAGES = {
 
 /** Where the list remembers its address, for the item page's "All items" link (D-079). */
 export const LIST_QUERY_KEY = 'pilotbin.itemsListQuery';
+
+/** The header's buttons from 1024 px (D-128). */
+const PILL =
+  'inline-flex min-h-12 items-center gap-2 rounded-full border border-control-border bg-surface px-4 font-bold text-fg hover:bg-surface-sunken';
+/** Phones' icon-only buttons beside the title (D-184): 48 px, named by aria-label. */
+const ICON_BUTTON =
+  'grid size-12 flex-none place-items-center rounded-full border border-control-border bg-surface text-fg hover:bg-surface-sunken';
 
 const shown = (n: number) => `${String(n)} item${n === 1 ? '' : 's'} shown`;
 
@@ -84,6 +91,9 @@ export function ItemsView() {
     text: string;
   } | null>(null);
   const [archiving, setArchiving] = useState<ConfirmRequest | null>(null);
+  // The item tools (D-184): one list for the header's buttons and the phone's gear menu.
+  const tools = itemTools(role);
+  const [exporting, setExporting] = useState(false);
   // Restock (D-126): Report low stock and Follow up from each row's menu.
   const restock = useRestockFlow({
     companyId,
@@ -93,6 +103,11 @@ export function ItemsView() {
   });
   const noticeRef = useRef<HTMLDivElement>(null);
   const [focusNotice, setFocusNotice] = useState(false);
+  /** An export saved, from the Export button or the gear menu: said, and focused (D-173). */
+  const onExported = (fileName: string) => {
+    setNotice({ tone: 'success', text: EXPORT_TEXT.saved(fileName) });
+    setFocusNotice(true);
+  };
   useEffect(() => {
     if (!focusNotice || archiving !== null) return;
     noticeRef.current?.focus();
@@ -125,63 +140,78 @@ export function ItemsView() {
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-5 pb-24 lg:pb-0">
-      {/* Wraps on a phone when Add item is the read-only button with its reason (D-128). */}
+      {/* Wraps on a phone when Add item is the read-only button with its reason (D-128). Phones
+          (D-184): Scan and the gear "Item tools" beside the title; from 1024 px the same tools as
+          buttons, as before. Every one comes from itemTools(), so who sees what is decided once. */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl leading-tight font-extrabold tracking-tight text-fg sm:text-4xl">
-          Items
-        </h1>
-        <div className="flex flex-wrap items-start justify-end gap-2.5">
-          {/* Scan (D-179 §9): a label read with the camera opens its item; every member. */}
-          <Link
-            href={companyHref(companyId, 'scan')}
-            className="inline-flex min-h-12 items-center gap-2 rounded-full border border-control-border bg-surface px-4 font-bold text-fg hover:bg-surface-sunken"
-          >
-            <Icon icon={ScanQrCode} className="size-[18px] flex-none" strokeWidth={2.2} />
-            {SCANNER_MESSAGES.title}
-          </Link>
-          {/* Items → Restock (D-128): reports, orders and deliveries, for every member. */}
-          <Link
-            href={companyHref(companyId, 'restock')}
-            className="inline-flex min-h-12 items-center gap-2 rounded-full border border-control-border bg-surface px-4 font-bold text-fg hover:bg-surface-sunken"
-          >
-            <Icon icon={Truck} className="size-[18px] flex-none" strokeWidth={2.2} />
-            {ORDER_MESSAGES.link}
-          </Link>
-          {/* Items → Import (D-159), managers only; a read-only company still opens Past imports. */}
-          {isManager ? (
+        <div className="flex min-w-0 flex-1 items-center justify-between gap-3 lg:flex-none">
+          <h1 className="text-3xl leading-tight font-extrabold tracking-tight text-fg sm:text-4xl">
+            Items
+          </h1>
+          <div className="flex items-center gap-2 lg:hidden">
             <Link
-              href={companyHref(companyId, 'imports')}
-              className="inline-flex min-h-12 items-center gap-2 rounded-full border border-control-border bg-surface px-4 font-bold text-fg hover:bg-surface-sunken"
+              href={companyHref(companyId, 'scan')}
+              aria-label={SCANNER_MESSAGES.title}
+              className={ICON_BUTTON}
             >
-              <Icon icon={FileUp} className="size-[18px] flex-none" strokeWidth={2.2} />
-              {IMPORT_TEXT.link}
+              <Icon icon={ScanQrCode} className="size-5" strokeWidth={2.2} />
             </Link>
-          ) : null}
-          {/* Items → Export (D-173), managers only; on even when the company is read-only. */}
-          {isManager ? (
-            <ExportButton
-              companyId={companyId}
-              label={EXPORT_TEXT.link}
-              variant="pill"
-              onSaved={(fileName) => {
-                setNotice({ tone: 'success', text: EXPORT_TEXT.saved(fileName) });
-                setFocusNotice(true);
-              }}
+            <MenuButton
+              label={ITEM_TOOLS_LABEL}
+              face={<Icon icon={Settings} className="size-5" strokeWidth={2.2} />}
+              faceClassName={ICON_BUTTON}
+              actions={tools.map((tool) =>
+                tool.page !== undefined
+                  ? { label: tool.label, href: companyHref(companyId, tool.page) }
+                  : {
+                      label: tool.label,
+                      onSelect: () => {
+                        setExporting(true);
+                      },
+                    },
+              )}
             />
-          ) : null}
-          {/* Items → Print labels (D-179), managers only; printing is a read. */}
-          {isManager ? (
-            <Link
-              href={companyHref(companyId, 'labels')}
-              className="inline-flex min-h-12 items-center gap-2 rounded-full border border-control-border bg-surface px-4 font-bold text-fg hover:bg-surface-sunken"
-            >
-              <Icon icon={QrCode} className="size-[18px] flex-none" strokeWidth={2.2} />
-              {LABELS_MESSAGES.title}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-start justify-end gap-2.5">
+          <div className="hidden lg:contents">
+            {/* Scan (D-179 §9): a label read with the camera opens its item; every member. */}
+            <Link href={companyHref(companyId, 'scan')} className={PILL}>
+              <Icon icon={ScanQrCode} className="size-[18px] flex-none" strokeWidth={2.2} />
+              {SCANNER_MESSAGES.title}
             </Link>
-          ) : null}
+            {tools.map((tool) =>
+              tool.page !== undefined ? (
+                <Link key={tool.id} href={companyHref(companyId, tool.page)} className={PILL}>
+                  <Icon icon={tool.icon} className="size-[18px] flex-none" strokeWidth={2.2} />
+                  {tool.label}
+                </Link>
+              ) : (
+                <ExportButton
+                  key={tool.id}
+                  companyId={companyId}
+                  label={tool.label}
+                  variant="pill"
+                  onSaved={onExported}
+                />
+              ),
+            )}
+          </div>
           <AddItemButton companyId={companyId} canAdd={canAdd} allowed={allowedToAdd} />
         </div>
       </div>
+      {/* The gear menu's Export (phones): the same dialog as the Export button. */}
+      <ExportDialog
+        companyId={companyId}
+        open={exporting}
+        onClose={() => {
+          setExporting(false);
+        }}
+        onSaved={(fileName) => {
+          setExporting(false);
+          onExported(fileName);
+        }}
+      />
       <ConfirmBanner companyId={companyId} />
       {notice !== null ? (
         <FormAlert ref={noticeRef} tone={notice.tone}>

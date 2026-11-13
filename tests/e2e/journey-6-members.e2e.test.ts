@@ -196,7 +196,18 @@ describe.each(Object.entries(VIEWPORTS))('journey 6 (members, D-096) on %s', (na
     expect(await nav(manager).getByRole('link').allInnerTexts()).toEqual(
       name === 'phone'
         ? ['Home', 'Items', 'Scan', 'Activity']
-        : ['Home', 'Items', 'Scan', 'Catalog', 'Activity', 'Members', 'Settings'],
+        : [
+            'Home',
+            'Items',
+            'Scan',
+            'Catalog',
+            'Activity',
+            'Restock',
+            'Import',
+            'Print labels',
+            'Members',
+            'Settings',
+          ],
     );
     await openSection(manager, 'Members');
     const team = manager.getByRole('region', { name: 'Team' });

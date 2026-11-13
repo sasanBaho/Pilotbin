@@ -15,7 +15,7 @@ import {
   REPO_ROOT,
 } from '../support/emulators';
 import { guardNetwork, launchChrome, VIEWPORTS } from './support/browser';
-import { agreedUser, axeViolations, PASSWORD } from './support/journey';
+import { agreedUser, axeViolations, openItemTool, PASSWORD } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
@@ -179,7 +179,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 30 (QR label link) on %s', (na
     await fillSignIn(page, harbor.manager.email);
     await page.waitForURL((url) => url.pathname === '/c/dashboard/');
     await page.goto(`${site.url}/c/items/?company=${harbor.companyId}`);
-    await page.getByRole('link', { name: 'Print labels' }).click();
+    await openItemTool(page, 'Print labels');
     await page.getByRole('heading', { level: 1, name: 'Print labels' }).waitFor();
     await page.getByRole('radio', { name: 'All active items (3)' }).waitFor();
     expect(await axeViolations(page)).toEqual([]);

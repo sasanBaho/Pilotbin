@@ -213,11 +213,10 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (activity) on %s', (name, vi
     await inviteAndAccept(manager, employee, `staff-${name}@example.com`, 'Sam Staff');
     await employee.getByRole('link', { name: /^Open / }).click();
     await nav(employee).getByRole('link', { name: 'Items' }).waitFor();
-    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual([
-      'Home',
-      'Items',
-      'Scan',
-    ]);
+    // Tools (D-184): Restock in the sidebar; on phones it is in More.
+    expect(await nav(employee).getByRole('link').allInnerTexts()).toEqual(
+      name === 'phone' ? ['Home', 'Items', 'Scan'] : ['Home', 'Items', 'Scan', 'Restock'],
+    );
 
     await employee.goto(`${site.url}/c/activity/?company=${companyId}`);
     await employee.getByText('Only managers can see the activity log.').waitFor();

@@ -2873,6 +2873,15 @@ Design: docs/design/alert-recipients.md, Part A. **Not built.** Managers would a
 - **Removing an outside recipient is allowed while the company is read-only** (class `account`): stopping emails to outsiders is never blocked by billing. Adding and resending stay `write`.
 - **Open (lawyer):** CASL for the confirmation request (third-party referral) and the alerts; keeping a hash of an address that unsubscribed; the privacy policy (design §10).
 
+### D-184 — Items on phones: the Filters sheet, the gear "Item tools", and Tools in the navigation (owner, 2026-11-12)
+Web only; **no data, rules, functions or URL change.** Below 1024 px:
+- **Header:** the title "Items" with two icon-only buttons beside it: **Scan** (D-179 §9) and a gear, **Item tools**, a menu of Restock, Import, Export and Print labels. Add item stays the round + above the bottom bar (or the read-only button with its reason).
+- **Toolbar:** the search with an icon-only **Filters** button in the same row. Show (All / Low stock / Out of stock / Archived), Filter by and Sort by move into a bottom sheet ("Filters", `placement="sheet"`) with **Clear all** and **Done**. A badge on the button counts what is set: Show other than All, a Filter by choice, and a sort other than Name while the sort applies; the search is not counted, and **Clear all** keeps it. Every change applies at once to the page address, as before: the same URLs, the same saved list state (`LIST_QUERY_KEY`).
+- **Desktop (from 1024 px): unchanged.** The same buttons and the same one-card toolbar; the code is shared (the controls are one component, `FilterControls`, inline there and in the sheet).
+- **The four tools are one list,** `itemTools(role)` (`features/items/item-tools.ts`): Restock for every member; Import, Export and Print labels for managers, in every access mode, as the header always had. The header's buttons, the gear menu and the navigation all read it; the pages and the server still check.
+- **Navigation: a "Tools" group** with the same four entries (Export opens the same Export dialog; a saved export is said at the top of the page). From 1024 px a named group in the sidebar, before Members and Settings (at the end for employees, who see Restock only); on phones under a "Tools" heading in More, after Catalog, Members and Settings, so employees now have More too (Restock). On a tool's page its entry is the current one, not Items. `MenuButton` actions take an optional `group` (a named `role="group"`).
+- **Accessible names:** "Filters" (or "Filters, N active"), "Item tools", "Scan"; 48 px targets with the standard focus ring.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -2922,6 +2931,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-12 — D-184 added:** Items on phones: the Filters sheet with a badge and Clear all, the gear "Item tools", Scan beside it; a "Tools" group in the navigation; desktop unchanged.
 - **2026-11-12 — D-179 slice 4 built:** the in-app scanner (`/c/scan/`, Scan in the navigation and on Items; Catalog into More on phones), `barcode-detector` with a self-hosted reader, `camera=(self)`.
 - **2026-11-12 — D-179 follow-up:** the item page shows the item's QR code; managers print its label from beside it.
 - **2026-11-12 — D-183 added:** alert emails to outside recipients planned for after the prod release (cap 5, no reporter name, removal allowed when read-only); not built.

@@ -20,7 +20,9 @@ import { itemDoc } from '../support/items';
 import { guardNetwork, launchChrome } from './support/browser';
 import {
   axeViolations,
+  closeItemFilters,
   inviteAndAccept,
+  itemFilters,
   managerWithCompany,
   pageWidths,
   reviewShot,
@@ -325,9 +327,15 @@ describe.each(Object.entries(DEVICES))(
       await tap(card(manager, '2 Out-of-stock items'));
       await manager.waitForURL(/\/c\/items\/\?show=out&/);
       await manager.getByText('2 items shown').waitFor();
+      // On phones Show is in the Filters sheet (D-184), whose button counts it.
       expect(
-        await manager.getByRole('button', { name: 'Out of stock' }).getAttribute('aria-pressed'),
+        await (
+          await itemFilters(manager)
+        )
+          .getByRole('button', { name: 'Out of stock' })
+          .getAttribute('aria-pressed'),
       ).toBe('true');
+      await closeItemFilters(manager);
       await checkAndShoot(manager, 'out-list');
       await manager.goBack();
       await tap(card(manager, /^2 items to confirm\b/));
@@ -397,6 +405,11 @@ describe.each(Object.entries(DEVICES))(
           'Catalog',
           'Members',
           'Settings',
+          // Tools (D-184), under its heading.
+          'Restock',
+          'Import',
+          'Export',
+          'Print labels',
         ]);
         for (const item of await menu.getByRole('menuitem').all()) {
           expect(await height(item)).toBeGreaterThanOrEqual(44);

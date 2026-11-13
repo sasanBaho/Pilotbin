@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 import { TERMS_VERSION } from '@pilotbin/shared';
-import type { Page, Route } from 'playwright-core';
+import type { Locator, Page, Route } from 'playwright-core';
 
 import { createUser, markEmailVerified, type TestUser } from '../../support/auth-emulator';
 import { call } from '../../support/callables';
@@ -272,6 +272,48 @@ export async function openFromNav(page: Page, label: string): Promise<void> {
   await nav.getByRole('button', { name: /^More/ }).click();
   await page
     .getByRole('menu', { name: /^More/ })
+    .getByRole('menuitem', { name: label, exact: true })
+    .click();
+}
+
+const wide = (page: Page) => (page.viewportSize()?.width ?? 1280) >= 1024;
+
+/**
+ * Where the Items page's Show, Filter by and Sort by are (D-184): the page from 1024 px; below,
+ * the Filters sheet, opened here if it isn't open yet. Query the controls inside what it returns.
+ */
+export async function itemFilters(page: Page): Promise<Locator> {
+  if (wide(page)) return page.getByRole('main');
+  const sheet = page.getByRole('dialog', { name: 'Filters' });
+  if (!(await sheet.isVisible())) await page.getByRole('button', { name: /^Filters/ }).click();
+  await sheet.waitFor();
+  return sheet;
+}
+
+/** Closes the Filters sheet (phones) if it is open; nothing from 1024 px. */
+export async function closeItemFilters(page: Page): Promise<void> {
+  const sheet = page.getByRole('dialog', { name: 'Filters' });
+  if (!wide(page) && (await sheet.isVisible())) {
+    await sheet.getByRole('button', { name: 'Done' }).click();
+    await sheet.waitFor({ state: 'hidden' });
+  }
+}
+
+/**
+ * Opens an item tool from the Items page (D-184): its button in the header from 1024 px (Export
+ * a button, the others links), or the gear "Item tools" menu on phones.
+ */
+export async function openItemTool(page: Page, label: string): Promise<void> {
+  if (wide(page)) {
+    const main = page.getByRole('main');
+    await main
+      .getByRole(label === 'Export' ? 'button' : 'link', { name: label, exact: true })
+      .click();
+    return;
+  }
+  await page.getByRole('button', { name: 'Item tools' }).click();
+  await page
+    .getByRole('menu', { name: 'Item tools' })
     .getByRole('menuitem', { name: label, exact: true })
     .click();
 }

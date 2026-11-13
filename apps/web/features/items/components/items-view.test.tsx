@@ -557,6 +557,98 @@ describe('search and sort (D-076, D-079)', () => {
   });
 });
 
+describe('phones (D-184): the header icons and the Filters sheet', () => {
+  const gear = () => screen.getByRole('button', { name: 'Item tools' });
+  const toolNames = () => {
+    fireEvent.click(gear());
+    return within(screen.getByRole('menu', { name: 'Item tools' }))
+      .getAllByRole('menuitem')
+      .map((item) => item.textContent);
+  };
+
+  it('beside the title: Scan and the gear, icon-only with names; the buttons row is for 1024 px and up', () => {
+    const { container } = renderView('manager');
+    const scan = screen.getAllByRole('link', { name: 'Scan' });
+    // The phone's icon link (named by aria-label) and the desktop button.
+    expect(scan).toHaveLength(2);
+    for (const link of scan) {
+      expect(link.getAttribute('href')).toMatch(new RegExp(`^/c/scan/?\\?company=${C}$`));
+    }
+    expect(scan[0]?.textContent).toBe('');
+    expect(scan[0]?.closest('.lg\\:hidden')).not.toBeNull();
+    expect(gear().closest('.lg\\:hidden')).not.toBeNull();
+    expect(gear().getAttribute('aria-haspopup')).toBe('menu');
+    expect(screen.getByRole('link', { name: 'Restock' }).closest('.lg\\:contents')).not.toBeNull();
+    expect(container.querySelector('.hidden.lg\\:contents')).not.toBeNull();
+  });
+
+  it('the gear menu: a manager’s four tools, read-only included; an employee’s Restock only', () => {
+    const manager = renderView('manager', entitlement('read_only'));
+    expect(toolNames()).toEqual(['Restock', 'Import', 'Export', 'Print labels']);
+    const menu = screen.getByRole('menu', { name: 'Item tools' });
+    expect(within(menu).getByRole('menuitem', { name: 'Restock' }).getAttribute('href')).toMatch(
+      new RegExp(`^/c/items/restock/?\\?company=${C}$`),
+    );
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Print labels' }).getAttribute('href'),
+    ).toMatch(new RegExp(`^/c/items/labels/?\\?company=${C}$`));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Export' }));
+    expect(screen.getByRole('dialog', { name: 'Export to Excel' })).toBeTruthy();
+    manager.unmount();
+    renderView('employee');
+    expect(toolNames()).toEqual(['Restock']);
+  });
+
+  it('no filters: "Filters", no badge, Clear all off', () => {
+    renderView();
+    const button = screen.getByRole('button', { name: 'Filters' });
+    expect(button.querySelector('[data-filter-badge]')).toBeNull();
+    expect(button.closest('.lg\\:hidden') ?? button).toBeTruthy();
+    expect(button.className).toContain('lg:hidden');
+    fireEvent.click(button);
+    const sheet = screen.getByRole('dialog', { name: 'Filters' });
+    expect(within(sheet).getByRole('button', { name: 'Clear all' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+  });
+
+  it('the badge counts Show, Filter by and the sort; Clear all resets all three', () => {
+    state.search = new URLSearchParams({
+      company: C,
+      show: 'low',
+      facet: `categoryId:${CAT}`,
+      sort: 'quantity',
+    });
+    renderView();
+    const button = screen.getByRole('button', { name: 'Filters, 3 active' });
+    expect(button.querySelector('[data-filter-badge]')?.textContent).toBe('3');
+    expect(button.querySelector('[data-filter-badge]')?.getAttribute('aria-hidden')).toBe('true');
+    fireEvent.click(button);
+    const sheet = screen.getByRole('dialog', { name: 'Filters' });
+    // The same controls as the desktop toolbar, and the same addresses.
+    expect(within(sheet).getByRole('group', { name: 'Show' })).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Out of stock' }));
+    expect(lastUrl()).toBe(
+      `/c/items/?show=out&facet=categoryId%3A${CAT}&sort=quantity&company=${C}`,
+    );
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Clear all' }));
+    expect(lastUrl()).toBe(`/c/items/?company=${C}`);
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('dialog', { name: 'Filters' })).toBeNull();
+  });
+
+  it('a search is not counted and Clear all keeps it; the sort off while searching is not counted', () => {
+    state.search = new URLSearchParams({ company: C, q: 'ink', show: 'low', sort: 'quantity' });
+    renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'Filters, 1 active' }));
+    const sheet = screen.getByRole('dialog', { name: 'Filters' });
+    expect(within(sheet).getByText(/^Search results are in name order/)).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Clear all' }));
+    expect(lastUrl()).toBe(`/c/items/?q=ink&company=${C}`);
+  });
+});
+
 describe('Filter by follows the names copy (D-082)', () => {
   const OLD = 'categoryOLDAAAAAAAA1';
   const options = () =>

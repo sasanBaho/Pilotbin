@@ -18,7 +18,7 @@ import {
   REPO_ROOT,
 } from '../support/emulators';
 import { guardNetwork, launchChrome, VIEWPORTS } from './support/browser';
-import { agreedUser, axeViolations, signIn } from './support/journey';
+import { agreedUser, axeViolations, openItemTool, signIn } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
 /**
@@ -160,7 +160,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 29 (Excel export) on %s', (nam
     await signIn(page, site.url, manager.email);
     await page.goto(`${site.url}/c/items/?company=${companyId}`);
     await page.getByRole('heading', { level: 1, name: 'Items' }).waitFor();
-    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await openItemTool(page, 'Export');
     const dialog = page.getByRole('dialog', { name: 'Export to Excel' });
     await dialog.waitFor();
     expect(await axeViolations(page)).toEqual([]);
@@ -202,8 +202,24 @@ describe.each(Object.entries(VIEWPORTS))('journey 29 (Excel export) on %s', (nam
     await signIn(page, site.url, employee.email);
     await page.goto(`${site.url}/c/items/?company=${companyId}`);
     await page.getByRole('heading', { level: 1, name: 'Items' }).waitFor();
-    await page.getByRole('link', { name: 'Restock' }).waitFor();
-    expect(await page.getByRole('button', { name: 'Export', exact: true }).count()).toBe(0);
+    // Item tools (D-184): Restock only, in the header (desktop) or the gear menu (phones).
+    if (name === 'phone') {
+      await page.getByRole('button', { name: 'Item tools' }).click();
+      expect(
+        await page.getByRole('menu', { name: 'Item tools' }).getByRole('menuitem').allInnerTexts(),
+      ).toEqual(['Restock']);
+    } else {
+      await page.getByRole('main').getByRole('link', { name: 'Restock' }).waitFor();
+      expect(
+        await page.getByRole('main').getByRole('button', { name: 'Export', exact: true }).count(),
+      ).toBe(0);
+    }
+    expect(
+      await page
+        .getByRole('navigation', { name: 'Company' })
+        .getByRole('button', { name: 'Export', exact: true })
+        .count(),
+    ).toBe(0);
   });
 
   it('after the trial (read-only), and from the suspended screen, the manager still exports', async () => {
@@ -218,7 +234,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 29 (Excel export) on %s', (nam
     await signIn(page, site.url, manager.email);
     await page.goto(`${site.url}/c/items/?company=${companyId}`);
     await page.getByText('Your trial has ended.').first().waitFor();
-    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await openItemTool(page, 'Export');
     expect((await cellsOf((await download(page)).bytes)).length).toBe(3);
 
     await asAdmin(env, async (db) => {

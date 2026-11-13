@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -203,5 +203,42 @@ describe('MenuButton options (D-099)', () => {
     const ref = createRef<HTMLButtonElement>();
     render(<MenuButton label="More" actions={ACTIONS()} buttonRef={ref} />);
     expect(ref.current).toBe(screen.getByRole('button', { name: 'More' }));
+  });
+});
+
+describe('MenuButton groups (D-184)', () => {
+  it('consecutive items of a group sit under its name, as a named group; the arrows run through all', async () => {
+    const onSelect = vi.fn();
+    const { container } = render(
+      <MenuButton
+        label="More"
+        actions={[
+          { label: 'Members', href: '/c/members/' },
+          { label: 'Restock', href: '/c/items/restock/', group: 'Tools' },
+          { label: 'Export', onSelect, group: 'Tools' },
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    const menu = screen.getByRole('menu', { name: 'More' });
+    const group = within(menu).getByRole('group', { name: 'Tools' });
+    expect(
+      within(group)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Restock', 'Export']);
+    const items = within(menu).getAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual(['Members', 'Restock', 'Export']);
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[2]);
+    fireEvent.click(items[2] as HTMLElement);
+    expect(onSelect).toHaveBeenCalledOnce();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    await expectNoAxeViolations(container);
   });
 });
