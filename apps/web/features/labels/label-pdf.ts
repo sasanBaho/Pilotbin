@@ -1,8 +1,7 @@
-import { correction, generate } from 'lean-qr';
-
 import { itemLinkUrl } from '../scan/item-link';
 import { pageSlots, slotCorner, type LabelFormat } from './label-formats';
 import { fitLines } from './label-text';
+import { qrRuns } from './qr-code';
 import { pdfNumber, pdfString, writePdf, type Deflate, type PdfPage } from './pdf/pdf-writer';
 
 /**
@@ -22,28 +21,6 @@ export const QUIET_ZONE = 4;
 const EDGE = 2;
 /** Labels made between pauses, so the page keeps responding and shows progress. */
 export const LABELS_PER_CHUNK = 100;
-
-/** The code's modules, row by row, as runs of dark modules: one rectangle each. */
-export function qrRuns(url: string): {
-  size: number;
-  runs: Array<[x: number, y: number, w: number]>;
-} {
-  const code = generate(url, { minCorrectionLevel: correction.M });
-  const runs: Array<[number, number, number]> = [];
-  for (let y = 0; y < code.size; y += 1) {
-    let x = 0;
-    while (x < code.size) {
-      if (!code.get(x, y)) {
-        x += 1;
-        continue;
-      }
-      const start = x;
-      while (x < code.size && code.get(x, y)) x += 1;
-      runs.push([start, y, x - start]);
-    }
-  }
-  return { size: code.size, runs };
-}
 
 /** The operators that draw one label with its top-left corner at (x, y). */
 export function labelOperators(

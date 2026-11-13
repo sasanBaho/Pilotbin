@@ -33,6 +33,7 @@ export function ItemDetails({
   names,
   timeZone,
   unitCost = null,
+  qr = null,
 }: {
   item: ItemDoc;
   shown: ShownCustomValue[];
@@ -44,6 +45,8 @@ export function ItemDetails({
    * The caller decides who sees it; this only shows it.
    */
   unitCost?: { minor: number | null; currency: Currency; editHref: string | null } | null;
+  /** The QR code row's content (D-179 follow-up), or null for none. */
+  qr?: ReactNode;
 }) {
   const amount = (value: number) => `${formatQuantity(value, item.precision)} ${item.unit}`;
   return (
@@ -71,6 +74,11 @@ export function ItemDetails({
         {item.orderLink !== undefined ? (
           <Row label="Order link">
             <OrderLinkText orderLink={item.orderLink} />
+          </Row>
+        ) : null}
+        {qr !== null ? (
+          <Row label="QR code" top>
+            {qr}
           </Row>
         ) : null}
         {item.minQuantity !== null ? <Row label="Minimum">{amount(item.minQuantity)}</Row> : null}
@@ -122,9 +130,20 @@ export function ItemDetails({
   );
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+/** `top`: the label at the value's top, for a value with no text line (the QR code). */
+function Row({
+  label,
+  top = false,
+  children,
+}: {
+  label: string;
+  top?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="grid min-h-11 grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)] items-baseline gap-x-4 py-2.5 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
+    <div
+      className={`grid min-h-11 grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)] ${top ? 'items-start' : 'items-baseline'} gap-x-4 py-2.5 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]`}
+    >
       <dt className="text-sm font-medium break-words text-fg-muted">{label}</dt>
       <dd className="min-w-0 font-medium [overflow-wrap:anywhere] text-fg">{children}</dd>
     </div>

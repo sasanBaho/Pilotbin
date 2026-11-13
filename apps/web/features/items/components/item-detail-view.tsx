@@ -33,6 +33,8 @@ import { useItem } from '../queries/use-item';
 import { useItemCost } from '../queries/use-item-cost';
 import { ItemHistory } from './item-history';
 import { ItemPhoto } from './item-photo';
+import { ItemQr } from './item-qr';
+import { isItemId } from '../../scan/item-link';
 import { LIST_QUERY_KEY } from './items-view';
 import { ItemDetails } from './item-details';
 import { ItemTitle, StockCard } from './item-summary';
@@ -412,6 +414,17 @@ export function ItemDetailView() {
                 names={names.state === 'ready' ? names.names : null}
                 timeZone={header.timeZone}
                 unitCost={unitCost}
+                qr={
+                  isItemId(id) ? (
+                    <ItemQr
+                      companyId={companyId}
+                      itemId={id}
+                      itemName={loaded.item.name}
+                      // Labels are managers' (D-179 §5) and never for archived items.
+                      canPrint={isManager && loaded.item.status === 'active'}
+                    />
+                  ) : null
+                }
               />
             </div>
             {id !== null ? (

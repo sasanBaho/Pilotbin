@@ -2825,6 +2825,7 @@ The design note `docs/design/qr-scanning.md` is approved with every default in i
 - **Slice 2 (built):** Items → Print labels (`/c/items/labels/`, managers; also "Print label" in an item's ⋯ menu when the company has full access). All active items, chosen ones (search, category, "Select all shown"; 200 rows on screen at a time) or the one item; 5160 sheets with "Start at label", or single labels. A PDF writer of our own (Helvetica, not embedded; deflate through `CompressionStream`), `lean-qr` 2.7.4 (level M; version 4 on production), the name in bold on 2 lines (3 on the narrow single label) and the SKU. 2,000 labels make 67 sheets of about 2.4 MB. A sample was rendered and its code read back by macOS's own QR detector.
 - **Slice 3:** the owner's print and phone check (CLOUD_DEV_RUNBOOK §69), these docs.
 - **Tests:** unit tests for the link, the pending item, the resolver, the page, the redirect walk with a pending item, the fonts, line fitting, the 5160 geometry, the PDF writer (cross-references, compression) and the labels page; E2E journey 30 (CI only: signed-out return to the item, the same not-found three ways, a manager's PDF download).
+- **Follow-up (owner, 2026-11-12): the QR on the item page.** Details has a **QR code** row for every member: the same link a label holds, drawn on the page as an inline SVG from the item's ID (nothing is stored; the code module `features/labels/qr-code.ts` is shared with the PDF), dark (#1E2530) on white in both themes, its accessible name "QR code for <name>. Scanning it opens this item in Pilotbin.". Managers get a print button beside it ("Print a label for <name>") for an active item, in every access mode: the labels page with this item chosen, as ⋯ → Print label (single labels and sheets were already there, so no new printing path).
 
 ### D-178 — Paid subscriptions with Stripe, test mode first (owner, 2026-11-10)
 The design note `docs/design/stripe-billing.md` is approved with these answers: **USD stays, and Canadian customers pay the same numbers in CAD** (29/49/79 a month, 288/492/792 a year) through each Stripe price's CAD currency option, a deliberately lower effective price, not a conversion; members Starter 3, Ultra 7, Premium 15 (items 200 / 500 / 2,000; history limits stay "planned"); GST/HST collection is one config value, `featureFlags.stripeTax`, off; every other default in the note's §20. Slices 1–3 are built in **test mode only**: a live key is refused (slice 4 lifts that), slices 5 and 6 are not built.
@@ -2920,6 +2921,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-12 — D-179 follow-up:** the item page shows the item's QR code; managers print its label from beside it.
 - **2026-11-12 — D-183 added:** alert emails to outside recipients planned for after the prod release (cap 5, no reporter name, removal allowed when read-only); not built.
 - **2026-11-12 — D-182 added:** alert emails show the item's order link as "Order from <domain>" (https only; no SMS change).
 - **2026-11-12 — D-088 follow-up:** tenant isolation runs in 3 parts (memory); CI prints the runner’s memory.

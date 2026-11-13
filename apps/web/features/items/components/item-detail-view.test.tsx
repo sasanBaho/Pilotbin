@@ -328,6 +328,7 @@ describe('what an item is', () => {
     expect(rows.map((r) => r.querySelector('dt')?.textContent)).toEqual([
       'SKU',
       'Category',
+      'QR code',
       'Minimum',
       'Description',
       'Finish',
@@ -399,6 +400,39 @@ describe('what an item is', () => {
     expect(screen.getByRole('menuitem', { name: 'Print label' }).getAttribute('href')).toMatch(
       new RegExp(`^/c/items/labels/?\\?item=${ID}&company=${C}$`),
     );
+  });
+
+  describe('the QR code in Details (D-179 follow-up)', () => {
+    const qrImage = () =>
+      screen.getByRole('img', {
+        name: 'QR code for Black ink 700 ml. Scanning it opens this item in Pilotbin.',
+      });
+    const printLink = () =>
+      screen.queryByRole('link', { name: 'Print a label for Black ink 700 ml' });
+
+    it('managers: the code and a print button to the labels page with this item chosen', async () => {
+      await renderView('manager');
+      expect(qrImage().tagName.toLowerCase()).toBe('svg');
+      expect(printLink()?.getAttribute('href')).toMatch(
+        new RegExp(`^/c/items/labels/?\\?item=${ID}&company=${C}$`),
+      );
+    });
+
+    it('read-only: printing is a read, so the button stays', async () => {
+      await renderView('manager', entitlement('read_only'));
+      expect(printLink()).not.toBeNull();
+    });
+
+    it('employees see the code, without the print button; archived items have no button', async () => {
+      const employee = await renderView('employee');
+      expect(qrImage()).toBeTruthy();
+      expect(printLink()).toBeNull();
+      employee.unmount();
+      state.item = { ...itemDoc(), status: 'archived' };
+      await renderView('manager');
+      expect(qrImage()).toBeTruthy();
+      expect(printLink()).toBeNull();
+    });
   });
 
   describe('Stock count request (D-093, D-109)', () => {

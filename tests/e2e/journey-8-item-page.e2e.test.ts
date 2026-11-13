@@ -271,6 +271,11 @@ describe.each(Object.entries(VIEWPORTS))('journey 8 (item page, D-099) at %s', (
       .getByRole('region', { name: 'Details' })
       .getByRole('link', { name: /^amazon\.ca/ })
       .waitFor();
+    // The item's QR code (D-179 follow-up), drawn on the page; checkLayout covers its row and axe.
+    await page
+      .getByRole('region', { name: 'Details' })
+      .getByRole('img', { name: /^QR code for Black ink 700 ml\./ })
+      .waitFor();
     await reviewShot(page, `item-${name}-photo-low-order-link`);
     await checkLayout(page);
 

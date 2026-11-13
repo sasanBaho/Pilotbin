@@ -2,7 +2,8 @@ import { correction, generate } from 'lean-qr';
 import { describe, expect, it, vi } from 'vitest';
 
 import { LABEL_FORMATS, slotCorner } from './label-formats';
-import { buildLabelsPdf, labelOperators, labelsFileName, qrRuns, QUIET_ZONE } from './label-pdf';
+import { buildLabelsPdf, labelOperators, labelsFileName, QUIET_ZONE } from './label-pdf';
+import { qrRuns } from './qr-code';
 
 const URL_PROD = 'https://app.pilotbin.com/i/?id=abcDEF0123456789wxyz';
 const sheet = LABEL_FORMATS.avery5160;
