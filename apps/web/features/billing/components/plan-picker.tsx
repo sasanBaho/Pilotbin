@@ -94,14 +94,17 @@ export function PlanPicker({
           return (
             <li
               key={plan.planId}
+              // Highlighted (2026-11-14): "Most popular", and a plan chosen on the pricing page,
+              // get the tangerine edge; the others keep the plain one.
               className={`relative flex flex-col gap-4 rounded-card bg-surface p-5 sm:p-6 ${
                 isPopular || plan.planId === chosenPlan
-                  ? 'border-2 border-primary'
+                  ? 'border-2 border-attention'
                   : 'border border-border'
               }`}
             >
               {isPopular ? (
-                <span className="self-start rounded-full bg-primary px-3 py-1 text-xs font-extrabold text-on-primary">
+                // Tangerine with its dark ink (4.7:1): white on this orange is only 3:1.
+                <span className="self-start rounded-full bg-attention px-3 py-1 text-xs font-extrabold text-on-attention">
                   {M.mostPopular}
                 </span>
               ) : null}
@@ -129,7 +132,7 @@ export function PlanPicker({
               </ul>
               <Button
                 className="mt-auto"
-                variant={isPopular ? 'primary' : 'secondary'}
+                variant={isPopular ? 'attention' : 'secondary'}
                 busy={busyPlan === plan.planId}
                 disabled={amount === undefined || (busyPlan !== null && busyPlan !== plan.planId)}
                 onClick={() => {

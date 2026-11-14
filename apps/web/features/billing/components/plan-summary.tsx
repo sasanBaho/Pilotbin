@@ -14,6 +14,9 @@ import {
 } from '../billing-text';
 
 const TONES: Record<BadgeTone, string> = {
+  // The trial's badge (2026-11-14): its words in the dark orange (6.1:1 on its grey); small text
+  // can't take the brighter tangerine (3:1).
+  trial: 'bg-info-bg text-attention-tint-fg',
   info: 'bg-info-bg text-info-fg',
   success: 'bg-success-bg text-success-fg',
   warning: 'bg-warning-bg text-warning-fg',
@@ -51,7 +54,8 @@ export function PlanSummary({
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="text-sm font-semibold text-fg-muted">{M.currentPlan}</p>
           <h2 id="billing-current" className="text-2xl font-extrabold text-fg sm:text-3xl">
-            {planName(subscription.planId)}
+            {/* The plan's name in tangerine: large text, 3:1 on the card in both themes. */}
+            <span className="text-attention">{planName(subscription.planId)}</span>
             {interval === undefined ? null : (
               <span className="font-bold text-fg-muted">
                 {' · '}

@@ -194,7 +194,7 @@ export function statusLine(sub: SubscriptionDoc, timeZone: string | null, nowMs:
 
 // The billing page redesign (D-178 follow-up) -------------------------------------------------
 
-export type BadgeTone = 'info' | 'success' | 'warning' | 'danger' | 'neutral';
+export type BadgeTone = 'trial' | 'info' | 'success' | 'warning' | 'danger' | 'neutral';
 export interface StatusBadge {
   label: string;
   tone: BadgeTone;
@@ -210,7 +210,7 @@ export function statusBadge(sub: SubscriptionDoc): StatusBadge {
   if (sub.status === 'trialing' || stripeTrialing(sub)) {
     return sub.cancelAtPeriodEnd
       ? { label: 'Canceling', tone: 'warning' }
-      : { label: 'Trial', tone: 'info' };
+      : { label: 'Trial', tone: 'trial' };
   }
   if (sub.status === 'trial_expired') return { label: 'Trial ended', tone: 'warning' };
   if (sub.status === 'past_due') return { label: 'Past due', tone: 'danger' };

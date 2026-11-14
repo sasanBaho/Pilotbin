@@ -112,6 +112,10 @@ const PAIRS: Array<[string, string, number]> = [
   ['on-tile-strong', 'tile-strong', TEXT],
   ['low-fg', 'surface', TEXT],
   ['attention-tint-fg', 'surface', TEXT],
+  // The billing page (2026-11-14): the trial badge's words on its grey, and the plan's name and
+  // the highlighted plan card's edge in tangerine on the card (large text, and an edge: 3:1).
+  ['attention-tint-fg', 'info-bg', TEXT],
+  ['attention', 'surface', LARGE],
   ['success-fg', 'surface', TEXT],
   // Icons and control edges (WCAG 1.4.11).
   ['low-icon', 'low-bg', LARGE],

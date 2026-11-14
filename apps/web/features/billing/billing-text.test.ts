@@ -109,7 +109,7 @@ describe('usage rows (D-178 slice 6)', () => {
 describe('the plan card and plan cards (billing redesign)', () => {
   const TZ = 'America/Toronto';
   it('the badge: Trial, Active, Past due, Canceling, and the rest, in words', () => {
-    expect(statusBadge(sub())).toEqual({ label: 'Trial', tone: 'info' });
+    expect(statusBadge(sub())).toEqual({ label: 'Trial', tone: 'trial' });
     expect(statusBadge(sub({ status: 'active', provider: 'stripe' }))).toEqual({
       label: 'Active',
       tone: 'success',

@@ -410,6 +410,39 @@ describe('the redesigned billing page (D-178 follow-up)', () => {
     expect(screen.queryByRole('button', { name: 'CAD' })).toBeNull();
   });
 
+  // The orange highlight (2026-11-14): tangerine with its dark ink, never white on it (3:1).
+  it('"Most popular" is tangerine: its edge, its badge and its Subscribe; the other cards stay plain', async () => {
+    await renderView();
+    const cards = within(screen.getByRole('region', { name: M.choose })).getAllByRole('listitem');
+    const [starter, ultra, premium] = cards.filter((c) => c.querySelector('h3') !== null) as [
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+    ];
+    expect(ultra.className).toContain('border-2 border-attention');
+    const badge = within(ultra).getByText(M.mostPopular).className.split(/\s+/u);
+    expect(badge).toContain('bg-attention');
+    expect(badge).toContain('text-on-attention');
+    const subscribe = within(ultra).getByRole('button', { name: 'Subscribe to Ultra' });
+    expect(subscribe.className).toContain('bg-attention text-on-attention');
+    expect(subscribe.className).not.toMatch(/text-white|text-on-primary/u);
+    for (const card of [starter, premium]) {
+      expect(card.className).toContain('border border-border');
+      expect(card.className).not.toContain('attention');
+      expect(within(card).getByRole('button', { name: /^Subscribe to/u }).className).not.toContain(
+        'bg-attention',
+      );
+    }
+  });
+
+  it('the current plan card: the plan name in tangerine, the Trial badge in the dark orange', async () => {
+    await renderView();
+    expect(screen.getByText('Free trial').className).toContain('text-attention');
+    const trial = screen.getByText('Trial', { selector: 'span' }).className.split(/\s+/u);
+    expect(trial).toContain('bg-info-bg');
+    expect(trial).toContain('text-attention-tint-fg');
+  });
+
   it('a paying company at a limit: "Upgrade to add more" opens the plan change', async () => {
     state.sub = trialing({ status: 'active', provider: 'stripe', planId: 'starter' });
     withUsage({ maxMembers: 3 });
