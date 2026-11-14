@@ -62,7 +62,7 @@ before any page relies on it.
 | Import source file and problem report | Deleted 30 days after upload; at once on cancel or refusal | Lifecycle `importFiles/` + code (`import-jobs.ts:431`, best-effort) | — |
 | Import rows (cell values) | Kept with the job while the company exists | Nothing (cleanup deferred, DATABASE_SCHEMA §10) | — |
 | Exports | Never stored: the file is built and returned (D-173) | Code | Only `export.created` with counts is audited |
-| Firestore backups | PITR 7 days; daily kept 14 days; weekly (Sundays) kept 98 days; delete protection **off** | Owner-checked 2026-11-10 (D-177) | No restore drill has been run; no restore runbook that re-applies deletions exists (slice 6, not built) |
+| Firestore backups | PITR 7 days; daily kept 14 days; weekly (Sundays) kept 98 days, **28 days since 2026-11-14 (D-194; dev differs on purpose: Monday weekly, 45 days, test data)**; delete protection **off** | Owner-checked 2026-11-10 (D-177) | No restore drill has been run; no restore runbook that re-applies deletions exists (slice 6, not built) |
 | Logs | `_Default` 30 days, `_Required` 400 days (GCP defaults) | **Unverified in prod** | Data Access audit logs for Firestore and Storage: ENVIRONMENT_SETUP §10 says enable in prod; **unverified** |
 | `deletedCompanies`, `operatorAuditLog` | Kept indefinitely, no personal data (except the operator's own email) | Nothing (Q15 default) | — |
 
@@ -260,7 +260,7 @@ tested. **Stage:** 1 = blocks opening sign-up (Stage 1 in the review: before exp
 | 2.4e | Trial expiry: how long read-only, never converts | **B** | *Delete never-converted companies after N months?* Default: keep while the beta lasts, then decide (e.g. 12 months read-only, a warning email, then deletion); no auto-delete job exists | 2 |
 | 2.4f | Audit history: correction, de-identification, access | **C** + **D** | Q1 (names after deletion); slice 7 (anonymise) unbuilt; access: managers only (rules) | 1 |
 | 2.4g | Trial hashes: purpose, why 3 years, access, destruction | **C** + **D** | Lawyer: 3 years defensible (Q2). D: **no cleanup**, so "3 years" is untrue today; needs `expiresAt` + a TTL policy (and a backfill of `lastClaimedAt + 3y`) | 1 |
-| 2.4h | Backups and logs schedule | **B** + **C** + **D** | B: *Shorten the weekly backup from 98 to 35 days?* Default: yes (Q5). D: verify log retention and location; no restore runbook | 1 |
+| 2.4h | Backups and logs schedule | **B** + **C** + **D** | B: *Shorten the weekly backup from 98 to 35 days?* Default: yes (Q5). **Done: 28 days in prod, 2026-11-14 (D-194).** D: verify log retention and location; no restore runbook | 1 |
 | 2.4i | Removed photos/imports: copies, thumbs, temps, caches, backups | **A** + **D** | A: photo + thumbnail deleted; staging 1 day; imports 30 days. D: verify bucket soft delete; failed deletes are only logged (orphans possible); import rows kept | 1 |
 | 2.4j | **A retention schedule** (the whole lifecycle) | **D** | 1.2 is a draft; it needs to be a maintained doc, with the gaps closed | 1 |
 

@@ -3025,6 +3025,18 @@ The release commit of the legal update (D-186, D-187). Release prerequisites P1�
 - **`TERMS_VERSION` 2026-11-10 → 2026-11-14:** both pages' "Last updated". Everyone agrees again on their next visit (D-171). Release order: the site, then functions, then the web app (RELEASE_RUNBOOK §10.2).
 - **"How the app uses it"** now matches option A: "…emailing its managers when stock runs low (once those emails are on for the company)…", pinned by a site test.
 
+### D-194 — Prod's weekly backup kept 28 days; the privacy page says so (owner, 2026-11-14)
+Amends D-177's recorded prod backup settings (weekly kept 98 days) and the Backups bullet of D-174 and D-187.
+- **Prod (`pilotbin-prod`, done and checked by the owner, 2026-11-14):**
+  - the weekly schedule `4a2454ae` keeps backups **28 days** (`2419200s`; was 98);
+  - the daily schedule `087c5446` is unchanged at 14 days (`1209600s`);
+  - point-in-time recovery is unchanged at 7 days;
+  - the one older weekly backup (`2c847519`, expiring 2027-02-14) was deleted, so the claim holds from day one. What remains is six daily backups, the last expiring 2026-11-28.
+- **Dev differs on purpose:** `pilotbin-dev` keeps one Monday weekly backup for 45 days. It holds test data only, and the privacy page describes prod.
+- **The page:** "Backups: the database is backed up every day, and each daily backup is kept for 14 days. It's also backed up every week, and each weekly backup is kept for 28 days. It can be restored to any moment in the last 7 days. Data deleted from the app stays in these backups until they expire, at most 28 days later. We use backups only to recover from a failure." A site test pins the whole bullet and refuses "98 days".
+- **What it costs:** recovery points older than 28 days are gone (irreversible). Point-in-time (7 days), daily (14) and weekly (28) remain.
+- **Docs updated:** PRIVACY_REQUESTS (what stays after deletion), RELEASE_RUNBOOK §15.2, the deletion-tools note, the legal-release note, the counsel list (L13) and the legal update plan.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -3074,6 +3086,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-14 — D-194 added; D-177's prod backup settings amended:** prod's weekly backup kept 28 days (the old weekly deleted); the privacy page says deleted data leaves backups within 28 days; dev differs on purpose.
 - **2026-11-14 — D-193 added; D-174 and D-186 amended:** the legal release: the operator is 1000750296 Ontario Incorporated, operating as Pilotbin; `TERMS_VERSION` 2026-11-14.
 - **2026-11-14 — D-192 added:** the incident-response procedure adopted (docs/INCIDENT_RESPONSE.md); docs/PRIVACY_REQUESTS.md.
 - **2026-11-13 — D-191 added; D-184 amended:** on desktop, Tools is the sidebar's last entry and opens to show the four tools; phones unchanged.

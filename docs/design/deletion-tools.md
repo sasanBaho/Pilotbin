@@ -160,6 +160,9 @@ The coverage test in §7.4 makes them join the tables when they are built.
   (7 days); a daily backup kept 14 days; a **weekly backup (Sundays) kept 98 days**; database
   delete protection **off** (to be turned on). This note assumed 35 days or less: the 98-day weekly
   retention must be shortened or disclosed in the privacy policy (pending legal review, with Q3).
+- **Since 2026-11-14 (D-194), prod's weekly backup is kept 28 days**, and the one older weekly
+  backup was deleted, so deleted data leaves prod's backups within 28 days. `pilotbin-dev` differs
+  on purpose: one Monday weekly backup kept 45 days, test data only.
 - **Logs:** Cloud Logging lines carry uids and companyIds for 30 days, then age out. Editing logs
   is neither possible nor proposed. **Q4.**
 

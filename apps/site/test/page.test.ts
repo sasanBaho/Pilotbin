@@ -807,10 +807,8 @@ describe('the legal release (D-174)', () => {
       'Text messages (SMS) are planned, not available.',
       'through Twilio in the United States',
       'may be accessible to its courts, law enforcement and national security authorities',
-      'each daily backup is kept for 14 days',
-      'each weekly backup is kept for 98 days',
-      'restored to any moment in the last 7 days',
-      'at most 98 days later',
+      // Prod's schedules (owner, 2026-11-14, D-194): daily 14 days, weekly 28, point-in-time 7.
+      "Backups: the database is backed up every day, and each daily backup is kept for 14 days. It's also backed up every week, and each weekly backup is kept for 28 days. It can be restored to any moment in the last 7 days. Data deleted from the app stays in these backups until they expire, at most 28 days later. We use backups only to recover from a failure.",
       'can still be recovered by us for 7 days',
       'deleted files for 7 days',
       'Google Cloud keeps these logs for 30 days',
@@ -964,6 +962,8 @@ describe('the legal update, phase 2 (D-186, D-187)', () => {
       'If we ever restore',
       'for a limited time, under its privacy policy',
       'mailing address',
+      // The old weekly retention (before D-194).
+      '98 days',
       // Never a claim that operator access is logged (Data Access audit logs are off, D-187).
       'access is logged',
       'audit log',

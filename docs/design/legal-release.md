@@ -76,7 +76,8 @@ is still accurate; the accept screen and `ensureProfile`.
 4. **Quebec customers: French.** The Charter of the French Language requires French for
    contracts of adhesion. **Recommend:** no sign-ups marketed to Quebec until French versions
    exist, or have the pages translated before launch.
-5. **Backups kept up to 98 days** after a deletion (the weekly backup). **Recommend:** shorten
+5. **Backups kept up to 98 days** after a deletion (the weekly backup). *(Since 2026-11-14,
+   D-194: 28 days in prod.)* **Recommend:** shorten
    the weekly backup's retention to 35 days, unless the lawyer is comfortable with 98 disclosed.
 6. **Trial records kept 3 years after an account is deleted** (keyed hashes). **Recommend:**
    keep them, as fraud prevention, disclosed as now.

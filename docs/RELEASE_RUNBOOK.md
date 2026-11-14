@@ -943,7 +943,7 @@ or every first sign-in and first company of a new account fails. Dev first (CLOU
    pnpm delete-user    --project pilotbin-prod --uid <uid> --email <their email> --verify
    ```
    **Proof:** `Clean: …`. For a user, run `--verify` again after an hour (D-177 §4.7).
-5. **Tell them it's done,** from privacy@ or support@: what was deleted, and that copies leave backups within 98 days and deleted files within 7. Note the date in the log.
+5. **Tell them it's done,** from privacy@ or support@: what was deleted, and that copies leave backups within 28 days and deleted files within 7 (prod's schedules, D-194). Note the date in the log.
 
 **If it stops halfway** (network, laptop closed): the company stays blocked; run the same `--apply` again to resume, then verify.
 

@@ -118,7 +118,7 @@ Reply from privacy@ with the file attached, to the verified address only.
   `users/<uid>/notificationSettings/<cid>` `email.stockAlerts` to `off` for each company. Waitlist
   emails: delete the entry (above).
 - **Tell them** what was deleted, and what stays and why: the free-trial records (3 years), each
-  company's history entries with their former name, logs (30 days), backups (up to 98 days),
+  company's history entries with their former name, logs (30 days), backups (up to 28 days),
   deleted files (7 days).
 
 ### A complaint
