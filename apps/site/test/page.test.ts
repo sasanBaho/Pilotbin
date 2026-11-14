@@ -944,6 +944,10 @@ describe('the legal update, phase 2 (D-186, D-187)', () => {
       "A company's managers can get an email when an item runs low or someone reports it low. We're turning these emails on in stages; until they're on for your company, none are sent. Once on, they're on for managers unless you turn them off",
     );
     expect(privacy).not.toContain("A company's managers get an email when");
+    // The purpose line says the same (release 2026-11-14).
+    expect(privacy).toContain(
+      'emailing its managers when stock runs low (once those emails are on for the company)',
+    );
   });
 
   it('the browser section lists what the app keeps there, not only sign-in', () => {
@@ -1001,17 +1005,18 @@ describe('the legal update, phase 2 (D-186, D-187)', () => {
     }
   });
 
-  it('the legal name is one marked placeholder, and production refuses it (D-186)', () => {
-    expect(OPERATOR_LEGAL_NAME.startsWith(OPERATOR_PLACEHOLDER_MARK)).toBe(true);
+  it('the legal name is the registered corporation (D-193); production still refuses the placeholder', () => {
+    expect(OPERATOR_LEGAL_NAME).toBe('1000750296 Ontario Incorporated');
+    expect(OPERATOR_LEGAL_NAME).not.toContain(OPERATOR_PLACEHOLDER_MARK);
     expect(SCRIPT_PLACEHOLDER_MARK).toBe(OPERATOR_PLACEHOLDER_MARK);
-    // The filled page carries it, so a production deploy of this build is refused…
-    expect(operatorPlaceholderProblems(HTML, 'pilotbin-prod')).toHaveLength(1);
-    // …while dev and the emulator may show it.
-    expect(operatorPlaceholderProblems(HTML, 'pilotbin-dev')).toEqual([]);
-    expect(operatorPlaceholderProblems(HTML, 'demo-pilotbin')).toEqual([]);
-    // A real name passes.
-    const named = fillPage(SOURCE, { ...PAGE_VALUES, operatorName: 'Example Name' });
-    expect(operatorPlaceholderProblems(named, 'pilotbin-prod')).toEqual([]);
+    // The real page passes the production guard…
+    expect(HTML).toContain('1000750296 Ontario Incorporated, operating as Pilotbin');
+    expect(operatorPlaceholderProblems(HTML, 'pilotbin-prod')).toEqual([]);
+    // …and a page showing the placeholder would still be refused there (and allowed elsewhere).
+    const placeholder = fillPage(SOURCE, { ...PAGE_VALUES, operatorName: '[LEGAL OPERATOR NAME]' });
+    expect(operatorPlaceholderProblems(placeholder, 'pilotbin-prod')).toHaveLength(1);
+    expect(operatorPlaceholderProblems(placeholder, 'pilotbin-dev')).toEqual([]);
+    expect(operatorPlaceholderProblems(placeholder, 'demo-pilotbin')).toEqual([]);
   });
 });
 

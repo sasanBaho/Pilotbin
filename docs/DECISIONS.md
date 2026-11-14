@@ -3011,6 +3011,20 @@ Release prerequisites P4 and P6 of the legal release (design/legal-update-plan.m
   - **The manual steps today:** gathering one person's data, correcting a name or an email, deleting (RELEASE_RUNBOOK §15.2, `site-forms --delete`), stopping emails, complaints.
 - **Still to do:** a security@ mailbox and `/.well-known/security.txt` (D3), and the access-request export tool (D6b). Until then the incident procedure points reports to privacy@, and access requests are gathered by hand.
 
+### D-193 — The legal release: the operator named, TERMS_VERSION 2026-11-14 (owner, 2026-11-14)
+The release commit of the legal update (D-186, D-187). Release prerequisites P1–P6 are now met (design/legal-update-plan.md 4.3). Amends D-174 (operator: "Sasan Baho, sole proprietor") and D-186 (the placeholder).
+- **The operator:**
+  - **The corporation:** **1000750296 Ontario Incorporated** (Ontario Corporation Number 1000750296).
+  - **The business name:** "Pilotbin", registered 2026-11-14 (transaction 3485435).
+  - **Where it's set:** `OPERATOR_LEGAL_NAME` in shared `constants/operator.ts`.
+  - **What reads it:**
+    - both pages: "1000750296 Ontario Incorporated, Ontario, Canada, operating as Pilotbin" in the Terms' parties line, "Pilotbin is operated by 1000750296 Ontario Incorporated, Ontario, Canada" in the Privacy policy, and the operator block "1000750296 Ontario Incorporated, operating as Pilotbin";
+    - the alert emails' footer.
+  - **The prod guard:** `check-operator-final` and the site's predeploy check now pass for `pilotbin-prod`, and still refuse a build that shows the placeholder (site test).
+  - The OCN and the registration number are recorded here only; the pages don't show them.
+- **`TERMS_VERSION` 2026-11-10 → 2026-11-14:** both pages' "Last updated". Everyone agrees again on their next visit (D-171). Release order: the site, then functions, then the web app (RELEASE_RUNBOOK §10.2).
+- **"How the app uses it"** now matches option A: "…emailing its managers when stock runs low (once those emails are on for the company)…", pinned by a site test.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -3060,6 +3074,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-14 — D-193 added; D-174 and D-186 amended:** the legal release: the operator is 1000750296 Ontario Incorporated, operating as Pilotbin; `TERMS_VERSION` 2026-11-14.
 - **2026-11-14 — D-192 added:** the incident-response procedure adopted (docs/INCIDENT_RESPONSE.md); docs/PRIVACY_REQUESTS.md.
 - **2026-11-13 — D-191 added; D-184 amended:** on desktop, Tools is the sidebar's last entry and opens to show the four tools; phones unchanged.
 - **2026-11-13 — D-172 amended:** the nightly skips the emulator suite and E2E when the current `main` commit already passed them in a manual or scheduled run.

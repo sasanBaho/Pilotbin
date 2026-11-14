@@ -573,7 +573,7 @@ The legal release (RELEASE_RUNBOOK §10.4) waits for all of these:
 
 | # | Prerequisite | Why (the statement it backs) |
 |---|---|---|
-| P1 | `OPERATOR_LEGAL_NAME` set (4.5) | Both pages, the alert emails; the predeploy checks enforce it |
+| P1 | `OPERATOR_LEGAL_NAME` set (4.5) (**done 2026-11-14, D-193:** 1000750296 Ontario Incorporated) | Both pages, the alert emails; the predeploy checks enforce it |
 | P2 | **D1** trial-claim expiry built and deployed | "for 3 years after your last trial, then delete them" |
 | P3 | **D2** deletion tools allowed in production | "We check that the request comes from you, delete the data, and tell you when it's done" |
 | P4 | **D3** incident procedure adopted (**done 2026-11-14, D-192**) | The breach paragraph (investigate, report on RROSH, 24-month record) |

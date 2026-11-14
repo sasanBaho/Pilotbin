@@ -4,13 +4,15 @@
  */
 
 /**
- * The operator's legal name. **A placeholder until the owner confirms it (D-186):** the legal
- * pages and the alert emails show it as written, and the predeploy checks refuse to send either to
- * `pilotbin-prod` while it is still the placeholder (`scripts/lib/operator-final.mjs`).
+ * The operator's legal name (D-193): the Ontario corporation that runs Pilotbin (OCN 1000750296),
+ * which has registered the business name "Pilotbin". The legal pages read "<name>, operating as
+ * Pilotbin", and the alert emails' footer names it. It was a placeholder until 2026-11-14 (D-186);
+ * the predeploy checks still refuse any `pilotbin-prod` build that shows the placeholder
+ * (`scripts/lib/operator-final.mjs`).
  */
-export const OPERATOR_LEGAL_NAME = '[LEGAL OPERATOR NAME]';
+export const OPERATOR_LEGAL_NAME = '1000750296 Ontario Incorporated';
 
-/** The marker that only a placeholder carries; the predeploy checks look for it. */
+/** The marker that only the placeholder carried; the predeploy checks look for it. */
 export const OPERATOR_PLACEHOLDER_MARK = '[LEGAL OPERATOR NAME';
 
 /**

@@ -3486,8 +3486,8 @@ is live in production** (it says managers get emails).
 16. **A low-stock email:** an item with a low-stock level of 5 and 6 in stock → Update to 4.
     **Proof:** within 5 minutes one email from `alerts@pilotbin.com`, "Low stock: …"; in Gmail,
     "Show original" says `SPF: PASS`, `DKIM: PASS`, `DMARC: PASS`; it reads well in Gmail light
-    and dark and in Outlook; the footer says "Sent by Pilotbin, operated by" the legal name
-    (on dev, the placeholder `[LEGAL OPERATOR NAME]` until it's set, D-186), "Ontario, Canada".
+    and dark and in Outlook; the footer says "Sent by Pilotbin, operated by 1000750296 Ontario
+    Incorporated, Ontario, Canada." (D-193).
 17. **No second email:** report the same item low (as an employee). **Proof:** no new email
     for that item within 12 hours.
 18. **Unsubscribe:** the email's link → "Stop these emails" → done. **Proof:** Settings → My
