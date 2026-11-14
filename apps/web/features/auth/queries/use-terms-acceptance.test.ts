@@ -42,6 +42,12 @@ describe('termsFromProfile (D-171)', () => {
     ['no profile yet', undefined],
     ['a profile without an agreement', { displayName: 'Ada' }],
     ['a non-string version', { termsVersion: 20261109 }],
+    // The staging test of 2026-11-14: the version deleted, the time and method left behind.
+    // Only the version counts, so this is "never agreed" (the first-time screen), not agreed.
+    [
+      'a deleted version, with its time and method still there',
+      { termsAcceptedAt: { seconds: 1, nanoseconds: 0 }, termsAcceptedVia: 'signup' },
+    ],
   ])('%s: not agreed', (_label, data) => {
     expect(termsFromProfile(data)).toEqual({ accepted: false, agreedVersion: null });
   });
