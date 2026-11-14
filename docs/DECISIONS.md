@@ -3037,6 +3037,45 @@ Amends D-177's recorded prod backup settings (weekly kept 98 days) and the Backu
 - **What it costs:** recovery points older than 28 days are gone (irreversible). Point-in-time (7 days), daily (14) and weekly (28) remain.
 - **Docs updated:** PRIVACY_REQUESTS (what stays after deletion), RELEASE_RUNBOOK §15.2, the deletion-tools note, the legal-release note, the counsel list (L13) and the legal update plan.
 
+### D-195 — Usage analytics v1: the managers' "Material costs" dashboard (owner, 2026-11-14)
+Amends D-136 Part B (design/unit-cost-and-analytics.md §10–§17) to a smaller first version, built on branch `analytics-v1`.
+- **The dashboard section "Material costs", for active managers only:**
+  - the company's material cost per month, as a bar chart of the last 12 months, with a table of the same numbers;
+  - a month picker, with "Total material costs" for the chosen month;
+  - the top 10 items by cost that month, each with its units, linking to the item page;
+  - a partial note when some units had no unit cost;
+  - money in the company's currency format;
+  - design tokens only, and the empty states in words.
+- **Not in v1 (v2):**
+  - the item page's "Usage over time" chart;
+  - pins (`pinItem`/`unpinItem`): v1 shows the top 10 instead, so **no new function (still 68)**;
+  - category and location filters;
+  - received cost and shrinkage;
+  - analytics in the Excel export;
+  - plan-flag enforcement.
+- **Data as designed (§11):**
+  - `movementCosts/{movementId}` (the unit cost then, and the change's used and received cost);
+  - `usageMonths/{itemId}_{YYYY-MM}`, both written in `adjustStock`, `receiveItem` and `correctMovement`;
+  - imports and the starting quantity add neither (D-101);
+  - a correction counts in its original's month, at its remembered cost;
+  - months in the company's zone.
+- **Changed from §11:**
+  - the month document is **written whole from the one the transaction already reads** (`nextUsageMonth`), not with `FieldValue.increment`, so the backfill and the live path share one function;
+  - it stores the item's **unit**, with `mixedUnits` when the unit changed within the month (costs still add; units don't);
+  - a correction's cost is the difference of two rounded costs, so a month ends exact.
+- **Indexes:** 2 composite, 55 → 57: `usageMonths (month ↑, usedCostMinor ↓)` for the total and the top 10, and `(month ↑, usedUnpriced ↑)` for the partial note. The item chart's index waits for v2.
+- **No change** to the Privacy policy, the Terms or `TERMS_VERSION`: unit costs and stock changes are already disclosed as company data, and analytics add no personal data.
+- **Commits:**
+  1. shared schemas and maths;
+  2. registry, rules, indexes, deletion table and the three stock writers;
+  3. `scripts/operator/backfill-analytics.mjs`;
+  4. the dashboard section;
+  5. E2E and docs.
+- **Commit 1 (built):**
+  - `quantityCostMinor`, `usageCost` and `correctionCost` (BigInt, half away from zero, unpriced past a safe integer, never −0);
+  - `usageMonthKey`, `usageDayKey`, `usageMonthId`, `lastMonths` and `nextUsageMonth` (the currency rule, mixed units, 3-decimal exact sums);
+  - `movementCostDocSchema` and `usageMonthDocSchema`.
+
 ### D-196 — The Billing page says when a scheduled plan change takes effect (owner, 2026-11-14)
 Builds what the billing design §10 planned ("Changes to Starter on 1 Feb"), after the owner saw on staging that a portal downgrade is scheduled in Stripe but the app showed nothing.
 - **Where it comes from:** the portal keeps a downgrade or a shorter interval as a **subscription schedule** (seen on staging: a phase from Premium yearly to Starter monthly on 2026-12-14). On each event the webhook already re-fetches the subscription; when it has a `schedule`, it now also fetches the schedule with `phases.items.price` expanded. The next phase after the current one gives the new price's lookup key and its start.
@@ -3100,6 +3139,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ## 5. Change log
 - **2026-11-15 — D-196 amended:** the webhook also handles the five `subscription_schedule.*` events (a change to an existing schedule sends only those); "Subscriptions: Read" already covers schedules.
 - **2026-11-14 — D-196 added:** the Billing page says when a plan change scheduled in the Stripe portal takes effect (`scheduledChange`, read from the subscription schedule).
+- **2026-11-14 — D-195 added; D-136 Part B amended:** analytics v1 (the managers' Material costs dashboard; no pins, no item chart, no filters yet); commit 1, the shared schemas and cost maths.
 - **2026-11-14 — D-194 added; D-177's prod backup settings amended:** prod's weekly backup kept 28 days (the old weekly deleted); the privacy page says deleted data leaves backups within 28 days; dev differs on purpose.
 - **2026-11-14 — D-193 added; D-174 and D-186 amended:** the legal release: the operator is 1000750296 Ontario Incorporated, operating as Pilotbin; `TERMS_VERSION` 2026-11-14.
 - **2026-11-14 — D-192 added:** the incident-response procedure adopted (docs/INCIDENT_RESPONSE.md); docs/PRIVACY_REQUESTS.md.
