@@ -1,11 +1,11 @@
-# Incident response and breach procedure (draft for the owner to adopt)
+# Incident response and breach procedure
 
-Status: **DRAFT, 2026-11-13 (D-187). Not in force until the owner adopts it** (record the date in
-DECISIONS.md, and move it to `docs/INCIDENT_RESPONSE.md`). The Privacy policy's security section
-promises what this procedure does, so it must be adopted before the legal release
-(RELEASE_RUNBOOK §10.4). Nothing here is legal advice; the reporting rules are PIPEDA's breach
-regulations as the owner understands them, to confirm with counsel at a trigger
-([legal-revisit-with-counsel.md](legal-revisit-with-counsel.md) L9).
+Status: **in force, adopted by the owner as written on 2026-11-14 (D-192).** Drafted 2026-11-13
+(D-187). The Privacy policy's security section promises what this procedure does. Nothing here is
+legal advice; the reporting rules are PIPEDA's breach regulations as the owner understands them,
+to confirm with counsel at a trigger
+([design/legal-revisit-with-counsel.md](design/legal-revisit-with-counsel.md) L9). Requests from
+people about their own data follow [PRIVACY_REQUESTS.md](PRIVACY_REQUESTS.md) instead.
 
 **Who:** the Privacy Officer (the founder) runs every step. There is no one else; write down who
 you told and when, so a second person could pick it up.
@@ -121,7 +121,7 @@ the same period. Store them privately (not in the repo, not in Firestore), backe
 ## 5. Contacts
 
 - **Reports to us:** privacy@pilotbin.com, until a security@ address and
-  `/.well-known/security.txt` exist (legal-update-plan.md Part 4, D3).
+  `/.well-known/security.txt` exist (design/legal-update-plan.md Part 4, D3).
 - **OPC:** priv.gc.ca, "Report a privacy breach at your business".
 - **Providers' security contacts:** Google Cloud support, GitHub, Resend, Namecheap, Stripe (when
   live): note each account's support page in the record template when adopting this.

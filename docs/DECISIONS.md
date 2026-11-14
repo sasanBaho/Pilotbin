@@ -2949,7 +2949,7 @@ From the review PDF (2026-11-13) and [design/legal-update-plan.md](design/legal-
   - `functions/src/core/privacy-guards.test.ts` pins the export, logging and email statements as source scans.
 - **Low-stock emails while prod's allowlist is on (owner, 2026-11-13, option A):** the page says managers *can* get them, that they're being turned on in stages and none are sent until they're on for the company, then the rest as before. True while `notifications.emailAllowlist` limits prod to `@pilotbin.com` and after it's lifted, so lifting it needs no new version.
 - **Our mailbox provider (owner, 2026-11-13):** hello@, support@ and privacy@ are hosted by Namecheap (Private Email). The privacy page names it in the provider list and where it explains replies to contact messages, and says it may store email outside Canada. Its server locations aren't verified (counsel list L24).
-- **The incident-response procedure** is drafted for the owner to adopt ([design/incident-response.md](design/incident-response.md)); adopting it is release prerequisite P4.
+- **The incident-response procedure** is drafted for the owner to adopt ([INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md), adopted in D-192); adopting it is release prerequisite P4.
 - **Tests:** the site's page tests pin the new statements, the removed ones, the address and the placeholder guard (prod refused; dev and the emulator allowed; a real name passes); the alert email's footer test pins the legal name and "Ontario, Canada", with no PO box.
 
 ### D-188 — Trial claims expire 3 years after the last trial (owner, 2026-11-13)
@@ -3000,6 +3000,17 @@ Amends D-184 (Tools as a headed group before Members). Desktop only (from 1024 p
   - unit: the order, closed by default, the toggle, the links, Export's dialog, open and marked on each tool page, employees, axe closed and open;
   - E2E: the desktop navigation lists without the hidden tool links (journeys 2-activity, 2-invite, 3-items, 6, 16). Journey 16 opens Tools with Enter, checks the four tools, takes the review shots with it open, and closes it with Space.
 
+### D-192 — The incident-response procedure adopted; the privacy-request procedure (owner, 2026-11-14)
+Release prerequisites P4 and P6 of the legal release (design/legal-update-plan.md 4.3).
+- **Adopted as written:** the incident and breach procedure drafted in D-187, now [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md). It covers severities, containment, the RROSH assessment, reporting to the OPC and telling people and companies, a 24-month breach record, and templates.
+- **[PRIVACY_REQUESTS.md](PRIVACY_REQUESTS.md):**
+  - **Arrival and the reply:** requests come to privacy@ (or are forwarded there from support@ and hello@) and get a reply within 2 business days.
+  - **Verifying:** from the account's own email address; a manager's for a company. Never a password or an ID document.
+  - **The clock:** 30 calendar days from arrival; one extension of up to 30 days, told to the person before day 30 with the reason and the OPC.
+  - **The log:** private, outside the repo and Firestore, kept at least 24 months.
+  - **The manual steps today:** gathering one person's data, correcting a name or an email, deleting (RELEASE_RUNBOOK §15.2, `site-forms --delete`), stopping emails, complaints.
+- **Still to do:** a security@ mailbox and `/.well-known/security.txt` (D3), and the access-request export tool (D6b). Until then the incident procedure points reports to privacy@, and access requests are gathered by hand.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -3049,6 +3060,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-14 — D-192 added:** the incident-response procedure adopted (docs/INCIDENT_RESPONSE.md); docs/PRIVACY_REQUESTS.md.
 - **2026-11-13 — D-191 added; D-184 amended:** on desktop, Tools is the sidebar's last entry and opens to show the four tools; phones unchanged.
 - **2026-11-13 — D-172 amended:** the nightly skips the emulator suite and E2E when the current `main` commit already passed them in a manual or scheduled run.
 - **2026-11-13 — D-190 added; D-171 amended:** `ensureProfile` records how each person agreed (`termsAcceptedVia`: sign-up or the accept screen).
