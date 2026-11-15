@@ -302,7 +302,9 @@ The endpoint subscribes to exactly these:
 - `checkout.session.completed`;
 - `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`;
 - `invoice.paid`;
-- `invoice.payment_failed`.
+- `invoice.payment_failed`;
+- (D-196) `subscription_schedule.created`, `subscription_schedule.updated`, `subscription_schedule.released`, `subscription_schedule.canceled`, `subscription_schedule.completed`: a change to a schedule that already exists (a second downgrade, or
+  undoing one) changes only the schedule, so no `customer.subscription.*` event says so.
 
 `updated` covers renewals, plan changes, cancel-at-period-end, and trial-to-active. Any other type
 that arrives → 200 `ignored`.
@@ -498,7 +500,7 @@ Every applied write sets `provider: 'stripe'`, `providerCustomerId`, `providerSu
 
 | Name | Where | Bound to | Notes |
 |---|---|---|---|
-| `STRIPE_SECRET_KEY` | Secret Manager, per project | `createCheckoutSession`, `createPortalSession`, `stripeWebhook` (and `billing-sync`, which runs as the operator, see below) | A **restricted key** (`rk_…`) with only: Customers write, Checkout Sessions write, Customer portal write, Subscriptions read/write, Prices read (and Subscription schedules read if Stripe lists it separately, D-196). Sandbox key on dev, live key on prod. |
+| `STRIPE_SECRET_KEY` | Secret Manager, per project | `createCheckoutSession`, `createPortalSession`, `stripeWebhook` (and `billing-sync`, which runs as the operator, see below) | A **restricted key** (`rk_…`) with only: Customers write, Checkout Sessions write, Customer portal write, Subscriptions read/write, Prices read (Subscriptions read covers `/v1/subscription_schedules`, D-196). Sandbox key on dev, live key on prod. |
 | `STRIPE_WEBHOOK_SECRET` | Secret Manager, per project | `stripeWebhook` only | `whsec_…`, from the endpoint. |
 | `APP_ORIGIN` | functions parameter (`.env.<project>`, not secret) | the two callables | return URLs |
 

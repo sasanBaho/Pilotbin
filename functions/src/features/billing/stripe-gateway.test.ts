@@ -36,6 +36,24 @@ describe('the Stripe adapter (D-178)', () => {
     expect(subscriptionIdOf({ object: 'invoice', parent: null })).toBeNull();
     expect(subscriptionIdOf({ object: 'checkout.session', subscription: null })).toBeNull();
     expect(subscriptionIdOf({ object: 'charge', id: 'ch_1' })).toBeNull();
+    // D-196: a schedule's events name its subscription, or the one it was released from.
+    expect(subscriptionIdOf({ object: 'subscription_schedule', subscription: 'sub_5' })).toBe(
+      'sub_5',
+    );
+    expect(
+      subscriptionIdOf({
+        object: 'subscription_schedule',
+        subscription: null,
+        released_subscription: 'sub_6',
+      }),
+    ).toBe('sub_6');
+    expect(
+      subscriptionIdOf({
+        object: 'subscription_schedule',
+        subscription: null,
+        released_subscription: null,
+      }),
+    ).toBeNull();
     expect(subscriptionIdOf(null)).toBeNull();
   });
 

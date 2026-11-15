@@ -78,6 +78,12 @@ export function subscriptionIdOf(object: unknown): string | null {
       return typeof record['id'] === 'string' ? record['id'] : null;
     case 'checkout.session':
       return idOf(record['subscription'] as string | { id: string } | null);
+    case 'subscription_schedule':
+      // A released schedule no longer points at its subscription; `released_subscription` does.
+      return idOf(
+        (record['subscription'] ?? record['released_subscription'] ?? null) as
+          string | { id: string } | null,
+      );
     case 'invoice': {
       const parent = record['parent'] as
         | { subscription_details?: { subscription?: string | { id: string } } | null }

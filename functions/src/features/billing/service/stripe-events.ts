@@ -39,6 +39,13 @@ export const HANDLED_EVENT_TYPES = [
   'customer.subscription.deleted',
   'invoice.paid',
   'invoice.payment_failed',
+  // D-196: a change to an existing schedule (another downgrade, or undoing one) touches only the
+  // schedule, so only these say so. Each re-reads the subscription like the rest.
+  'subscription_schedule.created',
+  'subscription_schedule.updated',
+  'subscription_schedule.released',
+  'subscription_schedule.canceled',
+  'subscription_schedule.completed',
 ] as const;
 
 /** Used when platformConfig has no graceDays (it is seeded at 7). */

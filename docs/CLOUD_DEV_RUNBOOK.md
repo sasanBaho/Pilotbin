@@ -3331,10 +3331,9 @@ pricing page. **Test mode only:** the code refuses a live key. Every Stripe step
    failed payments (with the link to update the card), expiring cards.
 6. **[P] A restricted key:** Developers → API keys → **Create restricted key**, named
    `pilotbin-dev functions`, with **Write** on Customers, Checkout Sessions and Customer portal,
-   and **Read** on Subscriptions and Prices; nothing else. If Stripe lists **Subscription
-   schedules** separately, give it **Read** too (D-196: the Billing page's "Changes to … on …"
-   notice). Without it the webhook still works, but logs `retrieveSubscriptionSchedule` failures
-   and shows no notice. Keep the page open for step 7.
+   and **Read** on Subscriptions and Prices; nothing else. (Subscriptions covers
+   `/v1/subscription_schedules` too, which the "Changes to … on …" notice reads, D-196.) Keep the
+   page open for step 7.
 
 **In Google Cloud and Firebase (`pilotbin-dev`)**
 
@@ -3367,7 +3366,10 @@ pricing page. **Test mode only:** the code refuses a live key. Every Stripe step
 12. **[P] The webhook in Stripe:** Developers → Webhooks → **Add destination**: that URL, API
     version **`2026-09-30.endive`**, events exactly: `checkout.session.completed`,
     `customer.subscription.created`, `customer.subscription.updated`,
-    `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`.
+    `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, and (D-196)
+    `subscription_schedule.created`, `subscription_schedule.updated`, `subscription_schedule.released`, `subscription_schedule.canceled`, `subscription_schedule.completed`. An endpoint made before D-196: edit it and add the five
+    `subscription_schedule.*` events (Developers → Webhooks → the destination → Edit
+    destination → events); the URL and signing secret stay, so nothing to redeploy.
 13. **[P] The real signing secret:** reveal it, `firebase functions:secrets:set
     STRIPE_WEBHOOK_SECRET --project pilotbin-dev`, paste the `whsec_…` value, then redeploy
     only `stripeWebhook` (`--only functions:stripeWebhook --project pilotbin-dev`), so it reads

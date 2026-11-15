@@ -401,6 +401,30 @@ describe('the scheduled plan change (D-196)', () => {
     expect(subscriptionDocSchema.safeParse(sub()).success).toBe(true);
   });
 
+  it('a schedule changed again (only subscription_schedule.updated): the notice follows', async () => {
+    current = stripeSub({ scheduledChange: { lookupKey: 'ultra_yearly', atMs: at } });
+    await processStripeEvent(event({ id: 'evt_s1' }), later(0));
+    current = stripeSub({ scheduledChange: { lookupKey: 'starter_yearly', atMs: at } });
+    expect(
+      await processStripeEvent(
+        event({ id: 'evt_s2', type: 'subscription_schedule.updated' }),
+        later(1000),
+      ),
+    ).toEqual({ outcome: 'applied', companyId: CID });
+    expect(sub()['scheduledChange']).toEqual({
+      planId: 'starter',
+      planInterval: 'year',
+      at: ts(at),
+    });
+    // Undone in the portal: the schedule is released.
+    current = stripeSub({ scheduledChange: null });
+    await processStripeEvent(
+      event({ id: 'evt_s3', type: 'subscription_schedule.released' }),
+      later(2000),
+    );
+    expect(sub()).not.toHaveProperty('scheduledChange');
+  });
+
   it('the subscription ends: the notice goes with it', async () => {
     seed({
       status: 'active',
