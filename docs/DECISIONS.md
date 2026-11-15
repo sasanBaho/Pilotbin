@@ -3084,6 +3084,11 @@ Amends D-136 Part B (design/unit-cost-and-analytics.md §10–§17) to a smaller
     - Nothing is written when the change adds no usage (a confirming count, the starting quantity, imports, a correction of a movement older than usage).
   - **Analytics never refuse a stock change:** an unreadable cost or month document is logged (`usageCosts`, the outcome and the movement ID only) and the change goes ahead; the backfill (commit 3) rebuilds months whole. A correction of a change made before analytics counts unpriced until the backfill.
   - **Deploy order when released:** rules and indexes (wait for **Enabled**), then functions. The dashboard (commit 4) is what reads them.
+- **Commit 3 (built): `pnpm backfill-analytics --project <id> [--company <cid>] [--apply]`** (an operator command in `functions/src/operator`, bundled like `delete-company`; dev and prod by name; prod's `--apply` asks for the project's name).
+  - **The plan is shared:** `planItemAnalytics` rebuilds an item's cost and month documents from its movements (in the order they were written) and its cost history (the cost in force at each change), with the stock writers' own functions. A unit test proves the plan equals what the live path wrote.
+  - **Writes only what differs, and deletes what the plan doesn't have**, so a second run writes nothing. Cost documents in batches; an item's months in one transaction that first checks the item's `updatedAt` is unchanged since its movements were read ("changed meanwhile": run again).
+  - **Prints counts only** per company (items, priced and unpriced changes, writes, deletes, unchanged), never an amount, an item or a name. Exit 2 when something was unreadable or changed meanwhile.
+  - **When:** after the release that carries commit 2, a dry run, then `--apply`, then a dry run that shows nothing to write.
 
 ### D-196 — The Billing page says when a scheduled plan change takes effect (owner, 2026-11-14)
 Builds what the billing design §10 planned ("Changes to Starter on 1 Feb"), after the owner saw on staging that a portal downgrade is scheduled in Stripe but the app showed nothing.

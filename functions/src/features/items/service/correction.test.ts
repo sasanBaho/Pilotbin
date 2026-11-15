@@ -18,6 +18,7 @@ vi.mock('../../../core/admin', async () => {
 import {
   correctionMovementId,
   fixedClock,
+  planItemAnalytics,
   initialMovementId,
   lowStockEventId,
 } from '@pilotbin/shared';
@@ -484,6 +485,79 @@ describe('usage analytics (D-195): what each change cost, and its month', () => 
       days: { '22': { used: 3, usedCostMinor: 3750 } },
     });
     expect(month('2026-11')).toMatchObject({ used: 1, usedCostMinor: 2000 });
+  });
+
+  it('the backfill’s plan from the movements and cost history equals what the live path wrote', async () => {
+    const history = (n: number, unitCostMinor: number, iso: string) => {
+      setCost(unitCostMinor);
+      store.docs.set(`${COST}/costHistory/000${String(n)}`, {
+        unitCostMinor,
+        currency: 'USD',
+        at: ts(new Date(iso).getTime()),
+        by: 'alice',
+      });
+    };
+    history(1, 1250, '2026-10-01T00:00:00Z');
+    const used = await adjust({ mode: 'delta', delta: -5 });
+    await adjust({ mode: 'delta', delta: 3 });
+    history(2, 2000, '2026-11-01T12:00:00Z');
+    await adjustAt('2026-11-05T15:00:00Z', -1);
+    await correctMovement(
+      alice,
+      {
+        companyId: CID,
+        movementId: used,
+        requestId: nextReq(),
+        intendedDelta: -3,
+        note: 'Recount',
+      },
+      at('2026-11-05T16:00:00Z'),
+    );
+
+    const ms = (value: unknown) => (value as Timestamp).toMillis();
+    const movements = under('stockMovements').map(([path, data]) => {
+      const m = data as {
+        unit: string;
+        source: { type: string };
+        correctsMovementId?: string;
+        usage?: { at: Timestamp; used: number; received: number };
+        createdAt: Timestamp;
+      };
+      return {
+        id: path.split('/').pop() ?? '',
+        unit: m.unit,
+        sourceType: m.source.type,
+        correctsMovementId: m.correctsMovementId,
+        usage:
+          m.usage === undefined
+            ? undefined
+            : { atMs: ms(m.usage.at), used: m.usage.used, received: m.usage.received },
+        createdAtMs: ms(m.createdAt),
+      };
+    });
+    const entries = [...store.docs.entries()]
+      .filter(([path]) => path.startsWith(`${COST}/costHistory/`))
+      .map(([, data]) => {
+        const e = data as { unitCostMinor: number; currency: 'USD'; at: Timestamp };
+        return { unitCostMinor: e.unitCostMinor, currency: e.currency, atMs: ms(e.at) };
+      });
+    const plan = planItemAnalytics(ITEM, movements, entries, 'America/Toronto', 'USD');
+
+    const liveCosts = Object.fromEntries(
+      under('movementCosts').map(([path, data]) => {
+        const { at, ...rest } = data as { at: Timestamp };
+        return [path.split('/').pop() ?? '', { ...rest, atMs: ms(at) }];
+      }),
+    );
+    expect(Object.fromEntries(plan.costs)).toEqual(liveCosts);
+    const liveMonths = Object.fromEntries(
+      under('usageMonths').map(([path, data]) => {
+        const rest: Record<string, unknown> = { ...(data as Record<string, unknown>) };
+        delete rest['updatedAt'];
+        return [path.split('/').pop() ?? '', rest];
+      }),
+    );
+    expect(Object.fromEntries(plan.months)).toEqual(liveMonths);
   });
 
   it('a correction of a change made before analytics counts unpriced', async () => {
