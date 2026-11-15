@@ -31,6 +31,12 @@ export interface StripeSubscriptionView {
     currentPeriodStartMs: number | null;
     currentPeriodEndMs: number | null;
   }>;
+  /**
+   * A change Stripe has scheduled (D-196): the subscription schedule's next phase, its price's
+   * lookup key and when it starts. Null: no change is scheduled. Absent: the schedule couldn't be
+   * read this time, so what is stored stays as it is.
+   */
+  scheduledChange?: { lookupKey: string | null; atMs: number } | null;
 }
 
 /** The parts of the stored subscription the mapping reads. */
@@ -56,6 +62,8 @@ export interface StripeBillingFields {
   providerSubscriptionId: string;
   providerPriceId: string;
   providerStatus: string;
+  /** The scheduled plan change (D-196); null removes it; absent leaves the stored one. */
+  scheduledChange?: { planId: PaidPlanId; planInterval: BillingInterval; atMs: number } | null;
 }
 
 export type StripeSync =
@@ -67,6 +75,23 @@ export type StripeSync =
   | { kind: 'apply'; fields: StripeBillingFields; unexpected: boolean };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The plan a scheduled change moves to (D-196), from the schedule's next phase. Null when nothing
+ * is scheduled, when the next phase's price isn't one of ours, or when it keeps the same plan and
+ * interval (a phase that only moves the billing date). Undefined: unknown this time (keep).
+ */
+function scheduledChangeOf(
+  view: StripeSubscriptionView,
+  current: { planId: PaidPlanId; interval: BillingInterval },
+): StripeBillingFields['scheduledChange'] {
+  if (view.scheduledChange === undefined) return undefined;
+  if (view.scheduledChange === null) return null;
+  const next = parsePriceLookupKey(view.scheduledChange.lookupKey);
+  if (next === null) return null;
+  if (next.planId === current.planId && next.interval === current.interval) return null;
+  return { planId: next.planId, planInterval: next.interval, atMs: view.scheduledChange.atMs };
+}
 
 /**
  * Maps the current Stripe subscription onto `billing/subscription` (D-178 §8.6). Pure, so the
@@ -97,7 +122,9 @@ export function mapStripeSubscription(
   const currency = view.currency.toLowerCase();
   if (!isBillingCurrency(currency)) return { kind: 'error', reason: 'unknown_currency' };
 
+  const scheduledChange = scheduledChangeOf(view, plan);
   const base = {
+    ...(scheduledChange === undefined ? {} : { scheduledChange }),
     planId: plan.planId,
     planInterval: plan.interval,
     currency,
@@ -157,6 +184,8 @@ export function mapStripeSubscription(
           ...base,
           status: 'canceled',
           cancelAtPeriodEnd: false,
+          // An ended subscription has nothing left to change.
+          scheduledChange: null,
           canceledAtMs: view.canceledAtMs ?? ended,
           currentPeriodEndMs: Math.min(ended, nowMs),
         },

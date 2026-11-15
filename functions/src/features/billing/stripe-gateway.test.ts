@@ -13,6 +13,7 @@ import * as functions from '../../index';
 import { STRIPE_API_VERSION, validateStripeKey, validateWebhookSecret } from './stripe-config';
 import {
   redactStripeMessage,
+  scheduledChangeOf,
   stripeErrorFields,
   stripeGateway,
   subscriptionIdOf,
@@ -294,6 +295,146 @@ describe('readable Stripe errors in the logs (D-178 follow-up, item 6)', () => {
           stripeStatus: 404,
           stripeMessage: 'No such customer: cus_404',
         }),
+      ],
+    ]);
+  });
+});
+
+describe('a change Stripe has scheduled (D-196)', () => {
+  const T = 1_800_000_000;
+  const phase = (start: number, lookupKey: string | null) =>
+    ({
+      start_date: start,
+      end_date: start + 1000,
+      items: [{ price: { id: `price_${String(start)}`, object: 'price', lookup_key: lookupKey } }],
+    }) as unknown as Stripe.SubscriptionSchedule.Phase;
+  const schedule = (over: Partial<Stripe.SubscriptionSchedule>) =>
+    ({
+      status: 'active',
+      current_phase: { start_date: T - 1000, end_date: T },
+      phases: [phase(T - 1000, 'premium_yearly'), phase(T, 'starter_monthly')],
+      ...over,
+    }) as Stripe.SubscriptionSchedule;
+
+  it('the next phase after the current one: its price’s lookup key and start', () => {
+    expect(scheduledChangeOf(schedule({}))).toEqual({
+      lookupKey: 'starter_monthly',
+      atMs: T * 1000,
+    });
+    // Phases out of order still give the nearest later one.
+    expect(
+      scheduledChangeOf(
+        schedule({
+          phases: [
+            phase(T + 5000, 'ultra_yearly'),
+            phase(T, 'starter_monthly'),
+            phase(T - 1000, 'premium_yearly'),
+          ],
+        }),
+      ),
+    ).toEqual({ lookupKey: 'starter_monthly', atMs: T * 1000 });
+  });
+
+  it('nothing left to run: null', () => {
+    for (const status of ['completed', 'released', 'canceled'] as const) {
+      expect(scheduledChangeOf(schedule({ status }))).toBeNull();
+    }
+    expect(scheduledChangeOf(schedule({ phases: [phase(T - 1000, 'premium_yearly')] }))).toBeNull();
+  });
+
+  it('a price not expanded: no lookup key (the mapping reads it as no change)', () => {
+    const unexpanded = {
+      start_date: T,
+      end_date: T + 1,
+      items: [{ price: 'price_x' }],
+    } as unknown as Stripe.SubscriptionSchedule.Phase;
+    expect(
+      scheduledChangeOf(schedule({ phases: [phase(T - 1000, 'premium_yearly'), unexpanded] })),
+    ).toEqual({ lookupKey: null, atMs: T * 1000 });
+  });
+
+  const json = (body: unknown, status = 200) =>
+    Promise.resolve(
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+  const subscription = (scheduleId: string | null) => ({
+    id: 'sub_1',
+    object: 'subscription',
+    customer: 'cus_1',
+    status: 'active',
+    currency: 'cad',
+    cancel_at_period_end: false,
+    cancel_at: null,
+    canceled_at: null,
+    ended_at: null,
+    trial_end: null,
+    schedule: scheduleId,
+    items: {
+      object: 'list',
+      data: [
+        {
+          price: { id: 'price_p', object: 'price', lookup_key: 'premium_yearly' },
+          current_period_start: T - 1000,
+          current_period_end: T,
+        },
+      ],
+    },
+  });
+
+  it('retrieveSubscription reads the schedule, with its prices expanded', async () => {
+    const urls: string[] = [];
+    const fakeFetch = ((url: string) => {
+      urls.push(url);
+      return url.includes('/subscription_schedules/')
+        ? json({ ...schedule({}), id: 'sub_sched_1', object: 'subscription_schedule' })
+        : json(subscription('sub_sched_1'));
+    }) as unknown as typeof fetch;
+    const view = await stripeGateway(`sk_test_${'a'.repeat(24)}`, fakeFetch).retrieveSubscription(
+      'sub_1',
+    );
+    expect(view.scheduledChange).toEqual({ lookupKey: 'starter_monthly', atMs: T * 1000 });
+    expect(decodeURIComponent(urls[1] ?? '')).toContain('expand[0]=phases.items.price');
+  });
+
+  it('no schedule: null, without a second call', async () => {
+    const urls: string[] = [];
+    const fakeFetch = ((url: string) => {
+      urls.push(url);
+      return json(subscription(null));
+    }) as unknown as typeof fetch;
+    const view = await stripeGateway(`sk_test_${'a'.repeat(24)}`, fakeFetch).retrieveSubscription(
+      'sub_1',
+    );
+    expect(view.scheduledChange).toBeNull();
+    expect(urls).toHaveLength(1);
+  });
+
+  it('the schedule can’t be read (say the key lacks the permission): logged, the rest kept', async () => {
+    logged.errors.length = 0;
+    const fakeFetch = ((url: string) =>
+      url.includes('/subscription_schedules/')
+        ? json(
+            {
+              error: {
+                type: 'invalid_request_error',
+                message: 'The provided key does not have the required permissions.',
+              },
+            },
+            403,
+          )
+        : json(subscription('sub_sched_1'))) as unknown as typeof fetch;
+    const view = await stripeGateway(`sk_test_${'a'.repeat(24)}`, fakeFetch).retrieveSubscription(
+      'sub_1',
+    );
+    expect('scheduledChange' in view).toBe(false);
+    expect(view.items[0]?.lookupKey).toBe('premium_yearly');
+    expect(logged.errors).toEqual([
+      [
+        'stripe call failed',
+        expect.objectContaining({ operation: 'retrieveSubscriptionSchedule' }),
       ],
     ]);
   });

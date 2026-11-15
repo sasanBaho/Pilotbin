@@ -265,6 +265,30 @@ export function summaryLine(
   return sub.cancelAtPeriodEnd ? `Ends ${on(end)}; it won’t renew.` : `Renews ${on(end)}`;
 }
 
+/**
+ * The plan change Stripe has scheduled (D-196), as one sentence: "Changes to Starter, billed
+ * monthly, on Mon 14 Dec. You keep Premium until then." Null when none is pending, when it has
+ * already come, or when the plan is ending anyway (canceling says it instead).
+ */
+export function scheduledChangeLine(
+  sub: SubscriptionDoc,
+  timeZone: string | null,
+  nowMs: number,
+): string | null {
+  const change = sub.scheduledChange;
+  if (change === undefined || sub.provider !== 'stripe' || sub.cancelAtPeriodEnd) return null;
+  const status = sub.status === 'suspended' ? sub.suspendedFromStatus : sub.status;
+  if (status !== 'active' && status !== 'past_due') return null;
+  const atMs = change.at.toMillis();
+  if (atMs <= nowMs) return null;
+  const billed = change.planInterval === 'month' ? 'monthly' : 'yearly';
+  const keep =
+    change.planId === sub.planId
+      ? `${sub.planInterval === 'year' ? 'yearly' : 'monthly'} billing`
+      : planName(sub.planId);
+  return `Changes to ${planName(change.planId)}, billed ${billed}, on ${formatShortDate(atMs, timeZone)}. You keep ${keep} until then.`;
+}
+
 /** "12 days left" (the trial). */
 export const daysLeftText = (days: number) =>
   days === 1 ? '1 day left' : `${String(days)} days left`;

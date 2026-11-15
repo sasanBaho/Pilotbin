@@ -3331,7 +3331,10 @@ pricing page. **Test mode only:** the code refuses a live key. Every Stripe step
    failed payments (with the link to update the card), expiring cards.
 6. **[P] A restricted key:** Developers → API keys → **Create restricted key**, named
    `pilotbin-dev functions`, with **Write** on Customers, Checkout Sessions and Customer portal,
-   and **Read** on Subscriptions and Prices; nothing else. Keep the page open for step 7.
+   and **Read** on Subscriptions and Prices; nothing else. If Stripe lists **Subscription
+   schedules** separately, give it **Read** too (D-196: the Billing page's "Changes to … on …"
+   notice). Without it the webhook still works, but logs `retrieveSubscriptionSchedule` failures
+   and shows no notice. Keep the page open for step 7.
 
 **In Google Cloud and Firebase (`pilotbin-dev`)**
 
@@ -3492,9 +3495,24 @@ is live in production** (it says managers get emails).
     for that item within 12 hours.
 18. **Unsubscribe:** the email's link → "Stop these emails" → done. **Proof:** Settings → My
     notifications shows **Off**, Activity shows the unsubscribe; turn it back on there.
-19. **The webhook reaches us:** Resend → Webhooks → the endpoint → send a test event. **Proof:**
-    the function's log says `resendWebhook` with an outcome (a test event isn't one of our
-    emails, so `unknown_delivery` or `ignored`), and no log line anywhere shows an address.
+19. **The webhook reaches us:** Resend has no "send a test event" button. Send one email to its
+    bounce test address instead, with the project's own key read from Secret Manager (never
+    printed, never pasted):
+    ```bash
+    RESEND_KEY=$(gcloud secrets versions access latest --secret=RESEND_API_KEY --project pilotbin-dev)
+    curl -s https://api.resend.com/emails -H "Authorization: Bearer $RESEND_KEY" -H "Content-Type: application/json" -d '{"from":"Pilotbin <alerts@pilotbin.com>","to":["bounced@resend.dev"],"subject":"Webhook test","text":"Test"}'
+    echo
+    unset RESEND_KEY
+    gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="resendwebhook"' --project pilotbin-dev --freshness=10m --limit=20 --format=json | grep -E '"(message|outcome|reason)"'
+    ```
+    **Proof:** `{"id":"…"}`; in Resend the endpoint shows `email.bounced` answered 200; the log
+    says `resendWebhook` with `unknown_delivery` (not one of our emails), and no log line
+    anywhere shows an address. `signature_invalid` means the secret isn't this endpoint's: check
+    the endpoint's URL is this project's `resendwebhook` (dev and prod endpoints sit side by side
+    in one Resend account). The same test on prod ran 2026-11-15 (`unknown_delivery`).
+    **Setting the secret:** `functions:secrets:set RESEND_WEBHOOK_SECRET` takes the name; the
+    `whsec_…` value goes only at its hidden prompt, never on the command line (it would land in
+    the shell history).
 
 ## 72. Low-stock texts (SMS) on `pilotbin-dev` (D-180 §12)
 

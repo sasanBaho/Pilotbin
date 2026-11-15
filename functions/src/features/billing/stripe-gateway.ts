@@ -112,6 +112,27 @@ export function subscriptionView(sub: Stripe.Subscription): StripeSubscriptionVi
 }
 
 /**
+ * The change a subscription schedule makes next (D-196): its first phase after the current one,
+ * that phase's price lookup key and start. The customer portal makes such a schedule for a
+ * downgrade or a shorter interval at the period's end. Null when the schedule has nothing left to
+ * run (completed, released or canceled, or no later phase).
+ */
+export function scheduledChangeOf(
+  schedule: Pick<Stripe.SubscriptionSchedule, 'status' | 'current_phase' | 'phases'>,
+): { lookupKey: string | null; atMs: number } | null {
+  if (schedule.status !== 'active' && schedule.status !== 'not_started') return null;
+  const after = schedule.current_phase?.start_date ?? -Infinity;
+  const next = [...schedule.phases]
+    .filter((phase) => phase.start_date > after)
+    .sort((a, b) => a.start_date - b.start_date)[0];
+  if (next === undefined) return null;
+  const price = next.items[0]?.price;
+  // Expanded on retrieve; an unexpanded ID carries no lookup key.
+  const lookupKey = typeof price !== 'object' || price.deleted === true ? null : price.lookup_key;
+  return { lookupKey, atMs: next.start_date * 1000 };
+}
+
+/**
  * Stripe's error message with only secrets masked (D-178 follow-up, item 6): API keys and webhook
  * secrets, anything as long as a card number, and email addresses. Not truncated, and URLs and
  * parameter names are kept, so a message like Managed Payments' stays readable.
@@ -278,7 +299,19 @@ export function stripeGateway(apiKey: string, fetchImpl?: typeof fetch): Billing
     },
     retrieveSubscription(id) {
       return logged('retrieveSubscription', async () => {
-        return subscriptionView(await stripe.subscriptions.retrieve(id));
+        const sub = await stripe.subscriptions.retrieve(id);
+        const view = subscriptionView(sub);
+        const scheduleId = idOf(sub.schedule);
+        if (scheduleId === null) return { ...view, scheduledChange: null };
+        try {
+          const schedule = await logged('retrieveSubscriptionSchedule', () =>
+            stripe.subscriptionSchedules.retrieve(scheduleId, { expand: ['phases.items.price'] }),
+          );
+          return { ...view, scheduledChange: scheduledChangeOf(schedule) };
+        } catch {
+          // The plan itself is still right; the notice keeps what it had until the next event.
+          return view;
+        }
       });
     },
     verifyEvent(rawBody, signature, secret) {

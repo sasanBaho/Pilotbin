@@ -216,3 +216,50 @@ describe('mapStripeSubscription (D-178 §8.6)', () => {
     });
   });
 });
+
+describe('the scheduled plan change (D-196)', () => {
+  const fieldsOf = (over: Partial<StripeSubscriptionView>) => {
+    const result = mapStripeSubscription(trialing, view(over), NOW, 7);
+    if (result.kind !== 'apply') throw new Error(result.kind);
+    return result.fields;
+  };
+
+  it('a downgrade at the period end: the new plan, interval and when', () => {
+    expect(
+      fieldsOf({ scheduledChange: { lookupKey: 'starter_yearly', atMs: END } }).scheduledChange,
+    ).toEqual({ planId: 'starter', planInterval: 'year', atMs: END });
+  });
+
+  it('the same plan on another interval is a change; the same plan and interval is not', () => {
+    expect(
+      fieldsOf({ scheduledChange: { lookupKey: 'ultra_yearly', atMs: END } }).scheduledChange,
+    ).toEqual({ planId: 'ultra', planInterval: 'year', atMs: END });
+    expect(
+      fieldsOf({ scheduledChange: { lookupKey: 'ultra_monthly', atMs: END } }).scheduledChange,
+    ).toBeNull();
+  });
+
+  it('nothing scheduled, or a price that isn’t ours: null, so the stored one is removed', () => {
+    expect(fieldsOf({ scheduledChange: null }).scheduledChange).toBeNull();
+    expect(
+      fieldsOf({ scheduledChange: { lookupKey: 'legacy_plan', atMs: END } }).scheduledChange,
+    ).toBeNull();
+    expect(
+      fieldsOf({ scheduledChange: { lookupKey: null, atMs: END } }).scheduledChange,
+    ).toBeNull();
+  });
+
+  it('the schedule unread this time: absent, so the stored one stays', () => {
+    expect('scheduledChange' in fieldsOf({})).toBe(false);
+  });
+
+  it('an ended subscription has no change left', () => {
+    expect(
+      fieldsOf({
+        status: 'canceled',
+        endedAtMs: NOW - 1000,
+        scheduledChange: { lookupKey: 'starter_monthly', atMs: END },
+      }).scheduledChange,
+    ).toBeNull();
+  });
+});

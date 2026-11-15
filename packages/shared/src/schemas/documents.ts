@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { BILLING_CURRENCIES, BILLING_INTERVALS } from '../billing/catalog';
+import { BILLING_CURRENCIES, BILLING_INTERVALS, PAID_PLAN_IDS } from '../billing/catalog';
 import { checkoutPendingSchema } from './billing';
 import { notificationsConfigSchema } from './notifications';
 import { smsConfigSchema } from './sms';
@@ -191,6 +191,18 @@ export const subscriptionDocSchema = z.strictObject({
   providerPriceId: z.string().max(255).optional(),
   /** Stripe's own status, for support (ours is `status`). */
   providerStatus: z.string().max(40).optional(),
+  /**
+   * A plan change Stripe has scheduled for later (D-196): a downgrade or a shorter interval at the
+   * end of the period. The webhook writes it from the subscription schedule and removes it when
+   * the schedule is released or has run. The Billing page says "Changes to … on …".
+   */
+  scheduledChange: z
+    .strictObject({
+      planId: z.enum(PAID_PLAN_IDS),
+      planInterval: z.enum(BILLING_INTERVALS),
+      at: timestampSchema,
+    })
+    .optional(),
   /** When the webhook fetched what it last wrote: the ordering guard (D-178 §8.4). */
   providerSyncedAt: timestampSchema.optional(),
   /** A manager's Checkout in progress (D-178 §7.1). */

@@ -9,6 +9,7 @@ import {
   daysLeftText,
   planFeatures,
   priceText,
+  scheduledChangeLine,
   statusBadge,
   statusLine,
   summaryLine,
@@ -166,5 +167,47 @@ describe('the plan card and plan cards (billing redesign)', () => {
       M.items(500),
       M.members(7),
     ]);
+  });
+});
+
+describe('the scheduled plan change (D-196)', () => {
+  const tz = 'America/Toronto';
+  const AT = NOW + 34 * DAY; // Mon 14 Dec 2026
+  const premium = (over: Partial<SubscriptionDoc> = {}) =>
+    sub({
+      status: 'active',
+      provider: 'stripe',
+      planId: 'premium',
+      planInterval: 'year',
+      currentPeriodEnd: ts(AT),
+      scheduledChange: { planId: 'starter', planInterval: 'month', at: ts(AT) },
+      ...over,
+    });
+
+  it('says what it changes to, when, and what stays until then', () => {
+    expect(scheduledChangeLine(premium(), tz, NOW)).toBe(
+      'Changes to Starter, billed monthly, on Mon 14 Dec. You keep Premium until then.',
+    );
+    expect(
+      scheduledChangeLine(
+        premium({ scheduledChange: { planId: 'premium', planInterval: 'month', at: ts(AT) } }),
+        tz,
+        NOW,
+      ),
+    ).toBe(
+      'Changes to Premium, billed monthly, on Mon 14 Dec. You keep yearly billing until then.',
+    );
+    expect(scheduledChangeLine(premium({ status: 'past_due' }), tz, NOW)).not.toBeNull();
+    expect(
+      scheduledChangeLine(premium({ status: 'suspended', suspendedFromStatus: 'active' }), tz, NOW),
+    ).not.toBeNull();
+  });
+
+  it('nothing to say: none pending, already come, canceling, or ended', () => {
+    expect(scheduledChangeLine(premium({ scheduledChange: undefined }), tz, NOW)).toBeNull();
+    expect(scheduledChangeLine(premium(), tz, AT)).toBeNull();
+    expect(scheduledChangeLine(premium({ cancelAtPeriodEnd: true }), tz, NOW)).toBeNull();
+    expect(scheduledChangeLine(premium({ status: 'canceled' }), tz, NOW)).toBeNull();
+    expect(scheduledChangeLine(premium({ provider: 'none' }), tz, NOW)).toBeNull();
   });
 });

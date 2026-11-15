@@ -4,6 +4,7 @@ import {
   DEFAULT_COMPANY_SETTINGS,
   eventDocSchema,
   fixedClock,
+  subscriptionDocSchema,
   type StripeSubscriptionView,
 } from '@pilotbin/shared';
 import { Timestamp } from 'firebase-admin/firestore';
@@ -369,5 +370,50 @@ describe('processStripeEvent (D-178 §8.4)', () => {
     await processStripeEvent(event(), deps());
     expect(sub()).toMatchObject({ status: 'active', cancelAtPeriodEnd: true });
     expect(audits()).toHaveLength(1);
+  });
+});
+
+describe('the scheduled plan change (D-196)', () => {
+  const at = NOW.getTime() + 30 * DAY;
+  const later = (n: number) => ({ gateway, clock: fixedClock(new Date(NOW.getTime() + n)) });
+
+  it('written when the portal schedules a downgrade, removed when it’s undone', async () => {
+    current = stripeSub({ scheduledChange: { lookupKey: 'starter_yearly', atMs: at } });
+    await processStripeEvent(event({ id: 'evt_a' }), later(0));
+    expect(sub()['scheduledChange']).toEqual({
+      planId: 'starter',
+      planInterval: 'year',
+      at: ts(at),
+    });
+    expect(subscriptionDocSchema.safeParse(sub()).success).toBe(true);
+    // The schedule couldn't be read this time: the notice stays.
+    current = stripeSub();
+    await processStripeEvent(event({ id: 'evt_b' }), later(1000));
+    expect(sub()['scheduledChange']).toEqual({
+      planId: 'starter',
+      planInterval: 'year',
+      at: ts(at),
+    });
+    // Released in the portal (or run): removed.
+    current = stripeSub({ scheduledChange: null });
+    await processStripeEvent(event({ id: 'evt_c' }), later(2000));
+    expect(sub()).not.toHaveProperty('scheduledChange');
+    expect(subscriptionDocSchema.safeParse(sub()).success).toBe(true);
+  });
+
+  it('the subscription ends: the notice goes with it', async () => {
+    seed({
+      status: 'active',
+      provider: 'stripe',
+      providerSubscriptionId: 'sub_1',
+      scheduledChange: { planId: 'starter', planInterval: 'month', at: ts(at) },
+    });
+    current = stripeSub({
+      status: 'canceled',
+      canceledAtMs: NOW.getTime() - DAY,
+      endedAtMs: NOW.getTime() - 1000,
+    });
+    await processStripeEvent(event({ type: 'customer.subscription.deleted' }), deps());
+    expect(sub()).not.toHaveProperty('scheduledChange');
   });
 });

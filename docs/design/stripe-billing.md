@@ -179,7 +179,8 @@ So the catalogue is:
    - `providerPriceId?`;
    - `providerStatus?` (Stripe's raw status, for support);
    - `providerSyncedAt?` (the ordering guard, §8.4);
-   - `checkoutPending?: { sessionId, by, expiresAt }` (§7.1).
+   - `checkoutPending?: { sessionId, by, expiresAt }` (§7.1);
+   - `scheduledChange?: { planId, planInterval, at }` (D-196, §10).
 
    `planId` becomes `starter | ultra | premium` once paid. `trialStartedAt` and `trialEndsAt` stay
    as history.
@@ -401,6 +402,12 @@ Every applied write sets `provider: 'stripe'`, `providerCustomerId`, `providerSu
     so nobody is refunded part of a period.
   - Stripe notes that a subscription with a scheduled change can't be changed again in the portal
     until then. The billing page says "Changes to Starter on 1 Feb".
+  - **Built (D-196):** the portal holds the change in a subscription schedule. The webhook reads
+    the subscription's `schedule` and, when it has one, the schedule with its prices expanded; the
+    next phase's lookup key and start become `scheduledChange`. Released or run, it's removed. If
+    the schedule can't be read, the event still applies and the stored notice stays as it was.
+    The plan card says "Changes to Starter, billed monthly, on Mon 14 Dec. You keep Premium until
+    then."
 - **Over the new plan's limit after a downgrade:** nothing is archived or removed, as the site's
   FAQ already promises ("You can keep using every item you already have. To add more, move up to
   the next plan."). In practice:
@@ -491,7 +498,7 @@ Every applied write sets `provider: 'stripe'`, `providerCustomerId`, `providerSu
 
 | Name | Where | Bound to | Notes |
 |---|---|---|---|
-| `STRIPE_SECRET_KEY` | Secret Manager, per project | `createCheckoutSession`, `createPortalSession`, `stripeWebhook` (and `billing-sync`, which runs as the operator, see below) | A **restricted key** (`rk_…`) with only: Customers write, Checkout Sessions write, Customer portal write, Subscriptions read/write, Prices read. Sandbox key on dev, live key on prod. |
+| `STRIPE_SECRET_KEY` | Secret Manager, per project | `createCheckoutSession`, `createPortalSession`, `stripeWebhook` (and `billing-sync`, which runs as the operator, see below) | A **restricted key** (`rk_…`) with only: Customers write, Checkout Sessions write, Customer portal write, Subscriptions read/write, Prices read (and Subscription schedules read if Stripe lists it separately, D-196). Sandbox key on dev, live key on prod. |
 | `STRIPE_WEBHOOK_SECRET` | Secret Manager, per project | `stripeWebhook` only | `whsec_…`, from the endpoint. |
 | `APP_ORIGIN` | functions parameter (`.env.<project>`, not secret) | the two callables | return URLs |
 

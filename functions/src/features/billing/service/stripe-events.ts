@@ -118,6 +118,19 @@ function subscriptionWrite(
     providerSubscriptionId: fields.providerSubscriptionId,
     providerPriceId: fields.providerPriceId,
     providerStatus: fields.providerStatus,
+    // D-196: absent when the schedule couldn't be read, so the stored notice stays as it is.
+    ...(fields.scheduledChange === undefined
+      ? {}
+      : {
+          scheduledChange:
+            fields.scheduledChange === null
+              ? FieldValue.delete()
+              : {
+                  planId: fields.scheduledChange.planId,
+                  planInterval: fields.scheduledChange.planInterval,
+                  at: Timestamp.fromMillis(fields.scheduledChange.atMs),
+                },
+        }),
     providerSyncedAt: Timestamp.fromMillis(syncedAtMs),
     lastProviderEventId: event.id,
     lastProviderEventAt: Timestamp.fromMillis(nowMs),

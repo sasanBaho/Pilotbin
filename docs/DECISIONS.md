@@ -3037,6 +3037,16 @@ Amends D-177's recorded prod backup settings (weekly kept 98 days) and the Backu
 - **What it costs:** recovery points older than 28 days are gone (irreversible). Point-in-time (7 days), daily (14) and weekly (28) remain.
 - **Docs updated:** PRIVACY_REQUESTS (what stays after deletion), RELEASE_RUNBOOK §15.2, the deletion-tools note, the legal-release note, the counsel list (L13) and the legal update plan.
 
+### D-196 — The Billing page says when a scheduled plan change takes effect (owner, 2026-11-14)
+Builds what the billing design §10 planned ("Changes to Starter on 1 Feb"), after the owner saw on staging that a portal downgrade is scheduled in Stripe but the app showed nothing.
+- **Where it comes from:** the portal keeps a downgrade or a shorter interval as a **subscription schedule** (seen on staging: a phase from Premium yearly to Starter monthly on 2026-12-14). On each event the webhook already re-fetches the subscription; when it has a `schedule`, it now also fetches the schedule with `phases.items.price` expanded. The next phase after the current one gives the new price's lookup key and its start.
+- **Stored:** `billing/subscription.scheduledChange { planId, planInterval, at }`, optional, server-written only.
+  - Removed when there's no schedule, when it's completed, released or canceled, when the next price isn't one of ours, when it keeps the same plan and interval, and when the subscription ends.
+  - If the schedule can't be read (say the key lacks the permission), the event still applies and the stored value is left as it was; the failure is logged as `retrieveSubscriptionSchedule`.
+- **Shown:** on the plan card, under the summary line: "Changes to Starter, billed monthly, on Mon 14 Dec. You keep Premium until then." (same plan, other interval: "You keep yearly billing until then."). Shown only while active or past due, not when canceling, and only before the date.
+- **No rule or index change.** The client reads the subscription document as before.
+- **Owner step:** the restricted key may need **Read** on Subscription schedules, if Stripe lists it separately (CLOUD_DEV_RUNBOOK §70 step 6; the prod key the same at release).
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -3086,6 +3096,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-14 — D-196 added:** the Billing page says when a plan change scheduled in the Stripe portal takes effect (`scheduledChange`, read from the subscription schedule).
 - **2026-11-14 — D-194 added; D-177's prod backup settings amended:** prod's weekly backup kept 28 days (the old weekly deleted); the privacy page says deleted data leaves backups within 28 days; dev differs on purpose.
 - **2026-11-14 — D-193 added; D-174 and D-186 amended:** the legal release: the operator is 1000750296 Ontario Incorporated, operating as Pilotbin; `TERMS_VERSION` 2026-11-14.
 - **2026-11-14 — D-192 added:** the incident-response procedure adopted (docs/INCIDENT_RESPONSE.md); docs/PRIVACY_REQUESTS.md.
