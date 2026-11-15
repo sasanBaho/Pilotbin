@@ -10,7 +10,7 @@ import {
   stockMovementDocSchema,
   zonedDayKey,
 } from '@pilotbin/shared';
-import { collection, doc, getDoc, getDocs, Timestamp, updateDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { PROBE_MARKER } from '../../functions/src/testing/probe-manifest';
@@ -945,6 +945,36 @@ describe('the integrity job and usage with deliveries mixed in (D-092, D-101)', 
     );
     await call('archiveItem', { companyId: COMPANY_A, id: b }, actors.alice.idToken);
     expect(await integrity()).toBe(0);
+  });
+
+  it('usage analytics (D-195): a delivery counts as received in its month, at the unit cost then', async () => {
+    const id = await newItem('Analytics', 5);
+    const rid = await ordered(id);
+    await asAdmin(env, async (db) => {
+      await setDoc(doc(db, `${A}/itemCosts/${id}`), {
+        unitCostMinor: 250,
+        updatedAt: Timestamp.now(),
+        updatedBy: actors.alice.uid,
+        version: 1,
+      });
+    });
+    const res = await receive(rid, 4, true);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const movementId = (res.body.result as { movementId: string }).movementId;
+    expect(await adminRead(`${A}/movementCosts/${movementId}`)).toMatchObject({
+      itemId: id,
+      unitCostMinor: 250,
+      usedCostMinor: 0,
+      receivedCostMinor: 1000,
+    });
+    const months = (await adminList(`${A}/usageMonths`)).filter((m) => m.data['itemId'] === id);
+    expect(months).toHaveLength(1);
+    expect(months[0]?.data).toMatchObject({
+      used: 0,
+      received: 4,
+      receivedCostMinor: 1000,
+      usedUnpriced: 0,
+    });
   });
 
   it('usage: deliveries count as Received, never as Used or counted', async () => {

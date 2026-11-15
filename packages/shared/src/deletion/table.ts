@@ -157,6 +157,12 @@ export const DELETION_TABLE: Readonly<Record<RegisteredPath, DeletionRule>> = {
   'companies/{cid}/itemCosts/{itemId}/costHistory/{entryId}': PURGED_NOTHING_PERSONAL(
     'cost changes; goes with its cost',
   ),
+  'companies/{cid}/movementCosts/{movementId}': PURGED_NOTHING_PERSONAL(
+    'what each stock change cost (D-195)',
+  ),
+  'companies/{cid}/usageMonths/{monthId}': PURGED_NOTHING_PERSONAL(
+    'usage and cost per item and month (D-195)',
+  ),
   'companies/{cid}/purchaseOrders/{orderId}': PURGED_KEPT_FOR_USER('both', 'orderedByName (Q1)'),
   'companies/{cid}/importJobs/{jobId}': PURGED_KEPT_FOR_USER('both', 'names (Q1)'),
   'companies/{cid}/importJobs/{jobId}/rows/{docId}': PURGED_KEPT_FOR_USER(

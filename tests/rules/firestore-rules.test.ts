@@ -35,7 +35,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   asAdmin,
@@ -212,6 +212,9 @@ beforeEach(async () => {
       await setDoc(doc(db, `companies/${cid}/itemCosts/item1/costHistory/0001`), {
         unitCostMinor: 1250,
       });
+      // Usage analytics (D-195): managers only, whatever "See item costs" says.
+      await setDoc(doc(db, `companies/${cid}/movementCosts/mv1`), { usedCostMinor: 1250 });
+      await setDoc(doc(db, `companies/${cid}/usageMonths/item1_2026-11`), { month: '2026-11' });
       // Import (D-143): a job, two of its row documents, a template; managers read.
       await setDoc(doc(db, `companies/${cid}/importJobs/job1`), {
         status: 'needs_mapping',
@@ -410,6 +413,15 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
   'companies/{cid}/itemCosts/{itemId}/costHistory/{entryId}': [
     { cid: COMPANY_A, itemId: 'item1', entryId: '0001' },
     { cid: COMPANY_B, itemId: 'item1', entryId: '0001' },
+  ],
+  // D-195: usage analytics, managers only.
+  'companies/{cid}/movementCosts/{movementId}': [
+    { cid: COMPANY_A, movementId: 'mv1' },
+    { cid: COMPANY_B, movementId: 'mv1' },
+  ],
+  'companies/{cid}/usageMonths/{monthId}': [
+    { cid: COMPANY_A, monthId: 'item1_2026-11' },
+    { cid: COMPANY_B, monthId: 'item1_2026-11' },
   ],
   // D-143: imports, managers only.
   'companies/{cid}/importJobs/{jobId}': [
@@ -1158,6 +1170,67 @@ describe('default deny for paths without rules', () => {
 });
 
 // --- Rules coverage (must stay last: it reads what every test above evaluated) ---------------
+
+describe('usage analytics (D-195): managers only, never opened by "See item costs"', () => {
+  const COST = `companies/${COMPANY_A}/movementCosts/mv1`;
+  const MONTH = `companies/${COMPANY_A}/usageMonths/item1_2026-11`;
+  const dbOf = (name: string) => (ACTORS[name] as Actor).context().firestore();
+  const setSwitch = (value: unknown) =>
+    asAdmin(env, async (db) => {
+      await updateDoc(doc(db, `companies/${COMPANY_A}`), {
+        'settings.employees.seeItemCosts': value === undefined ? deleteField() : value,
+      });
+    });
+
+  afterEach(async () => {
+    await setSwitch(undefined);
+  });
+
+  it('a manager reads both, one by one and as a list', async () => {
+    await assertSucceeds(getDoc(doc(dbOf('alice'), COST)));
+    await assertSucceeds(getDoc(doc(dbOf('alice'), MONTH)));
+    await assertSucceeds(
+      getDocs(
+        query(
+          collection(dbOf('alice'), `companies/${COMPANY_A}/usageMonths`),
+          where('month', '==', '2026-11'),
+        ),
+      ),
+    );
+  });
+
+  it('an employee is refused, even with "See item costs" on', async () => {
+    for (const value of [undefined, true]) {
+      await setSwitch(value);
+      await assertFails(getDoc(doc(dbOf('bob'), COST)));
+      await assertFails(getDoc(doc(dbOf('bob'), MONTH)));
+      await assertFails(getDocs(collection(dbOf('bob'), `companies/${COMPANY_A}/usageMonths`)));
+    }
+  });
+
+  it('a removed member, someone with no membership, and the other company are refused', async () => {
+    for (const name of ['eve', 'dave', 'carol']) {
+      await assertFails(getDoc(doc(dbOf(name), COST)));
+      await assertFails(getDoc(doc(dbOf(name), MONTH)));
+    }
+  });
+
+  it('every client write is refused, managers included', async () => {
+    for (const name of ['alice', 'bob']) {
+      const db = dbOf(name);
+      await assertFails(setDoc(doc(db, `companies/${COMPANY_A}/movementCosts/mv2`), { a: 1 }));
+      await assertFails(updateDoc(doc(db, COST), { usedCostMinor: 1 }));
+      await assertFails(deleteDoc(doc(db, MONTH)));
+    }
+  });
+
+  it('collection-group reads are refused, for managers too', async () => {
+    for (const name of ['alice', 'bob']) {
+      await assertFails(getDocs(collectionGroup(dbOf(name), 'movementCosts')));
+      await assertFails(getDocs(collectionGroup(dbOf(name), 'usageMonths')));
+    }
+  });
+});
 
 describe('unit costs (D-136): the first rule that reads a switch', () => {
   const COST = `companies/${COMPANY_A}/itemCosts/item1`;

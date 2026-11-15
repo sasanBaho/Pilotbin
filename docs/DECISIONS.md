@@ -3075,6 +3075,15 @@ Amends D-136 Part B (design/unit-cost-and-analytics.md §10–§17) to a smaller
   - `quantityCostMinor`, `usageCost` and `correctionCost` (BigInt, half away from zero, unpriced past a safe integer, never −0);
   - `usageMonthKey`, `usageDayKey`, `usageMonthId`, `lastMonths` and `nextUsageMonth` (the currency rule, mixed units, 3-decimal exact sums);
   - `movementCostDocSchema` and `usageMonthDocSchema`.
+- **Commit 2 (built):**
+  - **Registry, rules, purge:** `movementCosts/{movementId}` and `usageMonths/{monthId}`, read by active managers only ("See item costs" opens neither), no client writes, no collection-group reads; two purge phases after `itemCosts`, and two deletion-table rows (nothing personal).
+  - **Indexes:** the two above (57), and `usageMonths.days` exempt from single-field indexing (a map, never queried).
+  - **The writers:** `adjustStock`, `receiveItem` and `correctMovement` call `prepareUsageCosts` among their reads (before any write; in `receiveItem` before its rate-limit counter) and write both documents whole with the change.
+    - A manual change or a delivery is priced at the item's unit cost now; a correction at the cost its original remembered, in the original's month.
+    - Reads per change: the item's cost (or the original's cost document) and the month: +2. `receiveItem` also reads the company document now (zone and currency): +3.
+    - Nothing is written when the change adds no usage (a confirming count, the starting quantity, imports, a correction of a movement older than usage).
+  - **Analytics never refuse a stock change:** an unreadable cost or month document is logged (`usageCosts`, the outcome and the movement ID only) and the change goes ahead; the backfill (commit 3) rebuilds months whole. A correction of a change made before analytics counts unpriced until the backfill.
+  - **Deploy order when released:** rules and indexes (wait for **Enabled**), then functions. The dashboard (commit 4) is what reads them.
 
 ### D-196 — The Billing page says when a scheduled plan change takes effect (owner, 2026-11-14)
 Builds what the billing design §10 planned ("Changes to Starter on 1 Feb"), after the owner saw on staging that a portal downgrade is scheduled in Stripe but the app showed nothing.

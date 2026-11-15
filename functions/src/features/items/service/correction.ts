@@ -2,7 +2,6 @@ import {
   addQuantities,
   applyAdjustment,
   becomesLow,
-  companyDocSchema,
   correctionMovementId,
   fitsPrecision,
   isLowStock,
@@ -16,16 +15,17 @@ import {
   correctionUsageOf,
   noUsage,
 } from '@pilotbin/shared';
-import { Timestamp, type Transaction } from 'firebase-admin/firestore';
+import { Timestamp } from 'firebase-admin/firestore';
 import type { z } from 'zod';
 
 import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
 import { runContendedTransaction } from '../../../core/transactions';
 import { createEvent } from '../repo/event-repo';
-import { companyRef, itemRef } from '../repo/item-repo';
+import { itemRef } from '../repo/item-repo';
 import { createMovement, readMovement } from '../repo/movement-repo';
 import { lowStockDedupeKey } from './stock';
+import { prepareUsageCosts, readCompanyInTransaction } from './usage-costs';
 
 type Input = z.output<typeof correctMovementInputSchema>;
 
@@ -38,13 +38,6 @@ const defaultDeps: CorrectionDeps = { clock: systemClock };
 /** Manual changes, counts and the initial movement can be corrected; nothing else (D-091). */
 const CORRECTABLE = new Set(['manual', 'initial']);
 
-async function readAllowNegative(tx: Transaction, context: CompanyContext): Promise<boolean> {
-  const snapshot = await tx.get(companyRef(context));
-  const parsed = companyDocSchema.safeParse(snapshot.exists ? snapshot.data() : undefined);
-  if (!parsed.success) throw new AppError('INTERNAL', 'company_unreadable');
-  return parsed.data.settings.allowNegativeStock;
-}
-
 /**
  * correctMovement (FR-STK-07, D-008, D-091): managers only. History is never rewritten: the
  * correction is a new movement, `corr_{movementId}` (so a movement has at most one, and a retry
@@ -52,6 +45,8 @@ async function readAllowNegative(tx: Transaction, context: CompanyContext): Prom
  * the intended change minus the recorded one, applied to the quantity now, under the same rules
  * as any change: the item active, negative stock, the one low-stock event. The note is
  * required, and stays on the movement (D-086). No audit entry: the movement is the record.
+ * Usage analytics (D-195): the difference counts in the original's month, priced at the unit cost
+ * the original remembered (its `movementCosts` document; none yet: unpriced).
  */
 export async function correctMovement(
   context: CompanyContext,
@@ -98,11 +93,12 @@ export async function correctMovement(
     }
     const change = addQuantities(input.intendedDelta, -original.delta, precision);
     if (change === 0) throw new AppError('INVALID_INPUT', 'correction_changes_nothing');
+    const company = await readCompanyInTransaction(tx, context);
     const outcome = applyAdjustment(
       item.quantity,
       { mode: 'delta', delta: change },
       precision,
-      await readAllowNegative(tx, context),
+      company.settings.allowNegativeStock,
     );
     if (!outcome.ok) {
       throw new AppError(
@@ -112,6 +108,26 @@ export async function correctMovement(
     }
 
     const now = Timestamp.fromDate(deps.clock.now());
+    // In the original's period; nothing when the original predates usage (D-101).
+    const usage = correctionUsageOf(original, input.intendedDelta, precision) ?? noUsage(now);
+    // The last reads: the original's remembered cost and its month (D-195).
+    const writeUsageCosts =
+      original.usage === undefined
+        ? null
+        : await prepareUsageCosts(tx, context, {
+            movementId: correctionId,
+            itemId: original.itemId,
+            unit: item.unit,
+            precision,
+            usage,
+            pricing: {
+              kind: 'remembered',
+              originalMovementId: input.movementId,
+              recorded: { used: original.usage.used, received: original.usage.received },
+            },
+            company,
+            now,
+          });
     const lowStock = isLowStock(outcome.newQuantity, item.minQuantity);
     tx.update(itemRef(context, original.itemId), {
       quantity: outcome.newQuantity,
@@ -133,10 +149,10 @@ export async function correctMovement(
       performedByName: (context.displayName ?? '').slice(0, 80),
       requestId: input.requestId,
       note: input.note,
-      // In the original's period; nothing when the original predates usage (D-101).
-      usage: correctionUsageOf(original, input.intendedDelta, precision) ?? noUsage(now),
+      usage,
       createdAt: now,
     });
+    writeUsageCosts?.(tx);
     if (becomesLow(item.quantity, outcome.newQuantity, item.minQuantity)) {
       createEvent(tx, context, lowStockEventId(original.itemId, correctionId), {
         type: 'item.low_stock',

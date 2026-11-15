@@ -7,7 +7,7 @@ import {
   stockMovementDocSchema,
   type StockMovementDoc,
 } from '@pilotbin/shared';
-import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, setDoc, Timestamp } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -344,6 +344,41 @@ describe('correctMovement (D-091)', () => {
 });
 
 describe('concurrency (TEST_STRATEGY §6, D-083)', () => {
+  it(
+    `usage analytics (D-195): ${String(RACERS)} parallel "used 1" at 1.00 give one month with exactly ${String(RACERS)} used and 10.00; the starting quantity counts in none`,
+    async () => {
+      const id = await newItem(100, null);
+      await asAdmin(env, async (db) => {
+        await setDoc(doc(db, `${A}/itemCosts/${id}`), {
+          unitCostMinor: 100,
+          updatedAt: Timestamp.now(),
+          updatedBy: actors.alice.uid,
+          version: 1,
+        });
+      });
+      const months = async () =>
+        (await adminList(`${A}/usageMonths`)).filter((m) => m.data['itemId'] === id);
+      expect(await months()).toEqual([]);
+      await seedRaceManagers(env, COMPANY_A, racers);
+      const results = await Promise.all(
+        racers.map((user) => adjust(id, { mode: 'delta', delta: -1 }, user.idToken)),
+      );
+      expect(results.map((r) => r.status)).toEqual(results.map(() => 200));
+      const written = await months();
+      expect(written).toHaveLength(1);
+      expect(written[0]?.data).toMatchObject({
+        used: RACERS,
+        received: 0,
+        usedCostMinor: RACERS * 100,
+        usedUnpriced: 0,
+      });
+      const costs = (await adminList(`${A}/movementCosts`)).filter((c) => c.data['itemId'] === id);
+      expect(costs).toHaveLength(RACERS);
+      expect(costs.every((c) => c.data['usedCostMinor'] === 100)).toBe(true);
+    },
+    RACE_TIMEOUT_MS,
+  );
+
   it(
     `${String(RACERS)} parallel "used 1" on 100: exactly ${String(100 - RACERS)} left, ${String(RACERS)} movements in one unbroken chain`,
     async () => {

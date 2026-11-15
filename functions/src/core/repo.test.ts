@@ -31,6 +31,8 @@ describe('repository base helpers', () => {
       | 'purchaseRequests'
       | 'purchaseOrders'
       | 'itemCosts'
+      | 'movementCosts'
+      | 'usageMonths'
       | 'uniq'
       | 'uploadIntents'
       | 'confirmRequests'

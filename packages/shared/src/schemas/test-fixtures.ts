@@ -373,6 +373,29 @@ export const validDocs = {
     at: ts(),
     by: UID,
   },
+  // D-195: what a change cost, and its item's month.
+  'companies/{cid}/movementCosts/{movementId}': {
+    itemId: 'itemAAAAAAAAAAAAAAA1',
+    at: ts(),
+    unitCostMinor: 1250,
+    currency: 'CAD',
+    usedCostMinor: 6250,
+    receivedCostMinor: 0,
+  },
+  'companies/{cid}/usageMonths/{monthId}': {
+    itemId: 'itemAAAAAAAAAAAAAAA1',
+    month: '2026-11',
+    currency: 'CAD',
+    unit: 'box',
+    mixedUnits: false,
+    used: 5,
+    received: 0,
+    usedCostMinor: 6250,
+    receivedCostMinor: 0,
+    usedUnpriced: 0,
+    days: { '14': { used: 5, usedCostMinor: 6250 } },
+    updatedAt: ts(),
+  },
   // D-143: an import job after startParse, a sheet's preview, and a saved mapping (slice 4).
   'companies/{cid}/importJobs/{jobId}': {
     status: 'needs_mapping',

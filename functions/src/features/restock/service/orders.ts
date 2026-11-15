@@ -46,6 +46,7 @@ import { createEvent } from '../../items/repo/event-repo';
 import { companyRef, itemRef } from '../../items/repo/item-repo';
 import { createMovement, readMovement } from '../../items/repo/movement-repo';
 import { lowStockDedupeKey, movementIdFor } from '../../items/service/stock';
+import { prepareUsageCosts, readCompanyInTransaction } from '../../items/service/usage-costs';
 import { historyEntryRef, purchaseOrderRef, purchaseRequestRef } from '../repo/restock-repo';
 import {
   countCall,
@@ -541,9 +542,28 @@ export async function receiveItem(
       if (outcome !== null && !outcome.ok)
         throw new AppError('INVALID_INPUT', `receive_${outcome.reason}`);
       const nowDate = deps.clock.now();
+      const now = Timestamp.fromDate(nowDate);
+      const usage =
+        outcome === null
+          ? null
+          : usageOf({ delta: outcome.delta, source: { type: 'delivery' } }, now);
+      // Usage analytics (D-195), read before the counter below writes: the item's cost now, its
+      // month, and the company's zone and currency.
+      const writeUsageCosts =
+        usage === null
+          ? null
+          : await prepareUsageCosts(tx, context, {
+              movementId,
+              itemId: request.itemId,
+              unit: item.unit,
+              precision,
+              usage,
+              pricing: { kind: 'current' },
+              company: await readCompanyInTransaction(tx, context),
+              now,
+            });
       await countCall(tx, context, 'receiveItemPerHourPerUser', nowDate.getTime());
 
-      const now = Timestamp.fromDate(nowDate);
       const newQuantity = outcome === null ? item.quantity : outcome.newQuantity;
       const lowStock = isLowStock(newQuantity, item.minQuantity);
       const received = addQuantities(request.receivedQuantity, input.quantity, precision);
@@ -566,9 +586,10 @@ export async function receiveItem(
           performedByName: nameOf(context),
           requestId: input.requestId,
           ...(input.note === undefined ? {} : { note: input.note }),
-          usage: usageOf({ delta: outcome.delta, source: { type: 'delivery' } }, now),
+          usage: usage ?? usageOf({ delta: outcome.delta, source: { type: 'delivery' } }, now),
           createdAt: now,
         });
+        writeUsageCosts?.(tx);
         tx.update(itemRef(context, request.itemId), {
           quantity: newQuantity,
           lowStock,

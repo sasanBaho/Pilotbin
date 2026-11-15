@@ -37,6 +37,8 @@ export const COMPANY_PURGE_PHASES = [
   'notificationDeliveries',
   'events',
   'itemCosts',
+  'movementCosts',
+  'usageMonths',
   'stockMovements',
   'items',
   'suppliers',

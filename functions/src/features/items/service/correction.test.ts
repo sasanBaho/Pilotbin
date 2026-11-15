@@ -328,7 +328,8 @@ describe('one correction per movement', () => {
 describe('refusals write nothing', () => {
   it('nothing to correct, too many decimals, archived, read-only', async () => {
     const used = await adjust({ mode: 'delta', delta: -5 });
-    const writes = store.committed.length;
+    // Counted the same way before and after: the change's own analytics are `set`s (D-195).
+    const writes = store.committed.filter((w) => w.op !== 'set').length;
     expect(await code(correct(used, -5))).toBe('INVALID_INPUT');
     expect(await code(correct(used, -2.5))).toBe('INVALID_INPUT');
     store.docs.set(`${base}/items/${ITEM}`, { ...item(), status: 'archived' });
@@ -359,5 +360,137 @@ describe('the low-stock event', () => {
     expect(under('events').map(([path]) => path)).toEqual([
       `${base}/events/${lowStockEventId(ITEM, correctionMovementId(added))}`,
     ]);
+  });
+});
+
+describe('usage analytics (D-195): what each change cost, and its month', () => {
+  const COST = `${base}/itemCosts/${ITEM}`;
+  const setCost = (unitCostMinor: number) =>
+    store.docs.set(COST, { unitCostMinor, updatedAt: ts(0), updatedBy: 'alice', version: 1 });
+  const at = (iso: string) => ({ clock: fixedClock(new Date(iso)) });
+  const adjustAt = async (iso: string, delta: number) =>
+    (
+      await adjustStock(
+        bob,
+        { companyId: CID, itemId: ITEM, requestId: nextReq(), mode: 'delta', delta },
+        at(iso),
+      )
+    ).movementId;
+  const costOf = (movementId: string) => store.docs.get(`${base}/movementCosts/${movementId}`);
+  const month = (key: string) => store.docs.get(`${base}/usageMonths/${ITEM}_${key}`);
+
+  beforeEach(() => {
+    // A trial long enough for the November changes below.
+    seed({ quantity: 12, minQuantity: 4, trialEndsAt: NOW.getTime() + 60 * 86_400_000 });
+  });
+
+  it('a change priced at the unit cost now, in its month and day (the company’s zone)', async () => {
+    setCost(1250);
+    const used = await adjust({ mode: 'delta', delta: -5 });
+    expect(costOf(used)).toEqual({
+      itemId: ITEM,
+      at: ts(NOW.getTime()),
+      unitCostMinor: 1250,
+      currency: 'USD',
+      usedCostMinor: 6250,
+      receivedCostMinor: 0,
+    });
+    expect(month('2026-10')).toEqual({
+      itemId: ITEM,
+      month: '2026-10',
+      currency: 'USD',
+      unit: 'box',
+      mixedUnits: false,
+      used: 5,
+      received: 0,
+      usedCostMinor: 6250,
+      receivedCostMinor: 0,
+      usedUnpriced: 0,
+      days: { '22': { used: 5, usedCostMinor: 6250 } },
+      updatedAt: ts(NOW.getTime()),
+    });
+  });
+
+  it('changes add up in the month; received counts too', async () => {
+    setCost(1250);
+    await adjust({ mode: 'delta', delta: -5 });
+    await adjust({ mode: 'delta', delta: -1 });
+    await adjust({ mode: 'delta', delta: 4 });
+    expect(month('2026-10')).toMatchObject({
+      used: 6,
+      received: 4,
+      usedCostMinor: 7500,
+      receivedCostMinor: 5000,
+      days: { '22': { used: 6, usedCostMinor: 7500 } },
+    });
+  });
+
+  it('no unit cost: the units count as unpriced, with no money', async () => {
+    const used = await adjust({ mode: 'delta', delta: -5 });
+    expect(costOf(used)).toMatchObject({ unitCostMinor: null, currency: null, usedCostMinor: 0 });
+    expect(month('2026-10')).toMatchObject({ used: 5, usedCostMinor: 0, usedUnpriced: 5 });
+  });
+
+  it('the month is the company’s: 23:00 in Toronto on 31 October is October, not UTC’s November', async () => {
+    setCost(100);
+    await adjustAt('2026-11-01T03:00:00Z', -2);
+    expect(month('2026-10')).toMatchObject({ used: 2, days: { '31': { used: 2 } } });
+    expect(month('2026-11')).toBeUndefined();
+  });
+
+  it('the company’s currency when it has one', async () => {
+    const company = store.docs.get(base) as { settings: Record<string, unknown> };
+    store.docs.set(base, { ...company, settings: { ...company.settings, currency: 'CAD' } });
+    setCost(100);
+    const used = await adjust({ mode: 'delta', delta: -1 });
+    expect(costOf(used)).toMatchObject({ currency: 'CAD', usedCostMinor: 100 });
+    expect(month('2026-10')).toMatchObject({ currency: 'CAD' });
+  });
+
+  it('a confirming count (no change) adds nothing', async () => {
+    setCost(100);
+    await adjust({ mode: 'set', quantity: 12 });
+    expect(under('movementCosts')).toEqual([]);
+    expect(under('usageMonths')).toEqual([]);
+  });
+
+  it('a correction counts in its original’s month, at the cost the original remembered', async () => {
+    setCost(1250);
+    const used = await adjust({ mode: 'delta', delta: -5 }); // October, at 12.50
+    setCost(2000); // the cost changes since
+    await adjustAt('2026-11-05T15:00:00Z', -1); // November, at 20.00
+    const result = await correctMovement(
+      alice,
+      {
+        companyId: CID,
+        movementId: used,
+        requestId: nextReq(),
+        intendedDelta: -3,
+        note: 'Recounted the shelf',
+      },
+      at('2026-11-05T16:00:00Z'),
+    );
+    expect(costOf(result.movementId)).toEqual({
+      itemId: ITEM,
+      at: ts(NOW.getTime()),
+      unitCostMinor: 1250,
+      currency: 'USD',
+      usedCostMinor: -2500,
+      receivedCostMinor: 0,
+    });
+    expect(month('2026-10')).toMatchObject({
+      used: 3,
+      usedCostMinor: 3750,
+      days: { '22': { used: 3, usedCostMinor: 3750 } },
+    });
+    expect(month('2026-11')).toMatchObject({ used: 1, usedCostMinor: 2000 });
+  });
+
+  it('a correction of a change made before analytics counts unpriced', async () => {
+    setCost(1250);
+    const used = await adjust({ mode: 'delta', delta: -5 });
+    store.docs.delete(`${base}/movementCosts/${used}`);
+    await correct(used, -3);
+    expect(month('2026-10')).toMatchObject({ used: 3, usedCostMinor: 6250, usedUnpriced: -2 });
   });
 });

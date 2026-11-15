@@ -49,6 +49,8 @@ companies/{companyId}
   itemCosts/{itemId}                      # a manager's unit cost, if any (D-136)
     costHistory/{entryId}                 # append-only, ≤ 500 (not `history`, D-109)
   stockMovements/{movementId}             # immutable
+  movementCosts/{movementId}              # what a stock change cost; managers only (D-195)
+  usageMonths/{itemId}_{YYYY-MM}          # an item's usage and cost per month; managers only (D-195)
   purchaseRequests/{requestId}            # low-stock report -> ordered -> received
     history/{historyId}
   purchaseOrders/{orderId}                # groups requests marked Ordered together
@@ -556,6 +558,7 @@ Legend: M = active member, Mgr = active manager, S = self, ✖ = denied. Every a
 | `…/purchaseRequests` (+history), `…/purchaseOrders` | M | ✖ |
 | `…/itemCosts/{itemId}` | Mgr; M only while `settings.employees.seeItemCosts` is exactly `true` on the company document (D-136: the rule reads it; missing or not a boolean is off) | ✖ |
 | `…/itemCosts/{itemId}/costHistory` | Mgr | ✖ (append-only) |
+| `…/movementCosts/{movementId}`, `…/usageMonths/{monthId}` | Mgr only, whatever "See item costs" says (D-195; no collection-group query) | ✖ |
 | `…/importJobs` (+`rows`), `importTemplates` | Mgr (D-143; `get` and list, no collection-group query) | ✖ |
 | `…/exportJobs` | Mgr | ✖ |
 | `…/events`, `notificationDeliveries`, `uniq`, `uploadIntents`, `meta/counters`, `meta/importLock` | ✖ | ✖ |

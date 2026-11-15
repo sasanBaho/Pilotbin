@@ -47,6 +47,7 @@ describe('privacy statements the code must keep true', () => {
       'features/imports/service/commit.ts',
       'features/imports/service/import-jobs.ts',
       'features/items/service/confirm-requests.ts',
+      'features/items/service/usage-costs.ts', // D-195: the outcome and the movement ID only
       'features/notifications/handlers/dispatch-notifications.ts',
       'features/notifications/handlers/twilio-inbound.ts',
       'features/notifications/service/resend-webhook.ts',

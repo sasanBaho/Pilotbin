@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import {
   applyAdjustment,
   becomesLow,
-  companyDocSchema,
   isLowStock,
   itemDocSchema,
   lowStockEventId,
@@ -14,7 +13,7 @@ import {
   type Precision,
   usageOf,
 } from '@pilotbin/shared';
-import { Timestamp, type Transaction } from 'firebase-admin/firestore';
+import { Timestamp } from 'firebase-admin/firestore';
 import type { z } from 'zod';
 
 import { db } from '../../../core/admin';
@@ -24,8 +23,9 @@ import { AppError } from '../../../core/errors';
 import { CONTENDED_MAX_ATTEMPTS } from '../../../core/transactions';
 import { createEvent } from '../repo/event-repo';
 import { CLEAR_CONFIRM_FIELDS, readItemRequest, writeAnswer } from './confirm-requests';
-import { companyRef, itemRef } from '../repo/item-repo';
+import { itemRef } from '../repo/item-repo';
 import { createMovement, readMovement } from '../repo/movement-repo';
+import { prepareUsageCosts, readCompanyInTransaction } from './usage-costs';
 
 type Input = z.output<typeof adjustStockInputSchema>;
 
@@ -49,13 +49,6 @@ export function lowStockDedupeKey(itemId: string, movementId: string): string {
   return `low_stock_${hex.slice(0, 40)}`;
 }
 
-async function readAllowNegative(tx: Transaction, context: CompanyContext): Promise<boolean> {
-  const snapshot = await tx.get(companyRef(context));
-  const parsed = companyDocSchema.safeParse(snapshot.exists ? snapshot.data() : undefined);
-  if (!parsed.success) throw new AppError('INTERNAL', 'company_unreadable');
-  return parsed.data.settings.allowNegativeStock;
-}
-
 /**
  * adjustStock (FR-STK-01..07, D-007, D-083): one transaction that reads the item, applies the
  * change at the item's precision, writes `quantity`, `lowStock`, `updatedAt` and `updatedBy`
@@ -73,6 +66,8 @@ async function readAllowNegative(tx: Transaction, context: CompanyContext): Prom
  *   is the answer, whatever it changes (a confirming count, another count, or a change). In this
  *   transaction: the movement records `confirm`, its usage also counts the difference as counted,
  *   the item's two request fields are removed, and the request item and request are updated.
+ * - **Usage analytics (D-195):** what the change cost, at the item's unit cost now, and its
+ *   item's month, in this transaction (`prepareUsageCosts`).
  */
 export async function adjustStock(
   context: CompanyContext,
@@ -106,7 +101,8 @@ export async function adjustStock(
       }
 
       if (item.status !== 'active') throw new AppError('ITEM_ARCHIVED');
-      const allowNegative = await readAllowNegative(tx, context);
+      const company = await readCompanyInTransaction(tx, context);
+      const allowNegative = company.settings.allowNegativeStock;
       if (
         input.mode === 'set' &&
         input.expectedQuantity !== undefined &&
@@ -134,6 +130,18 @@ export async function adjustStock(
       const confirm = request?.open === true ? { requestId: request.confirmRequestId } : undefined;
 
       const now = Timestamp.fromDate(deps.clock.now());
+      const usage = usageOf({ delta: outcome.delta, source: { type: 'manual' }, confirm }, now);
+      // The last reads: the item's cost and month (D-195).
+      const writeUsageCosts = await prepareUsageCosts(tx, context, {
+        movementId,
+        itemId: input.itemId,
+        unit: item.unit,
+        precision: item.precision as Precision,
+        usage,
+        pricing: { kind: 'current' },
+        company,
+        now,
+      });
       const lowStock = isLowStock(outcome.newQuantity, item.minQuantity);
       tx.update(itemRef(context, input.itemId), {
         quantity: outcome.newQuantity,
@@ -159,9 +167,10 @@ export async function adjustStock(
         requestId: input.requestId,
         ...(input.note === undefined ? {} : { note: input.note }),
         ...(confirm === undefined ? {} : { confirm }),
-        usage: usageOf({ delta: outcome.delta, source: { type: 'manual' }, confirm }, now),
+        usage,
         createdAt: now,
       });
+      writeUsageCosts?.(tx);
       if (request !== null) {
         writeAnswer(tx, context, request, {
           itemId: input.itemId,

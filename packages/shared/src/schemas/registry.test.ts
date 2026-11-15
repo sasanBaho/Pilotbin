@@ -75,6 +75,8 @@ describe('collection registry', () => {
       // D-136: the first rule that reads a switch; the history is managers only.
       'companies/{cid}/itemCosts/{itemId}': 'managerOrCostSwitch',
       'companies/{cid}/itemCosts/{itemId}/costHistory/{entryId}': 'manager',
+      'companies/{cid}/movementCosts/{movementId}': 'manager',
+      'companies/{cid}/usageMonths/{monthId}': 'manager',
       // D-143: imports are managers only (import_data).
       'companies/{cid}/importJobs/{jobId}': 'manager',
       'companies/{cid}/importJobs/{jobId}/rows/{docId}': 'manager',

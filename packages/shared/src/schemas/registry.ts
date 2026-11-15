@@ -31,6 +31,7 @@ import {
   uniqGuardDocSchema,
 } from './inventory';
 import { itemCostDocSchema, itemCostHistoryDocSchema } from './item-costs';
+import { movementCostDocSchema, usageMonthDocSchema } from './analytics';
 import { importJobDocSchema, importJobRowsDocSchema, importTemplateDocSchema } from './imports';
 import { eventDocSchema, operatorAuditEntryDocSchema } from './jobs';
 import { uploadIntentDocSchema } from './photos';
@@ -312,6 +313,22 @@ export const COLLECTION_REGISTRY = [
     read: 'manager', // append-only
     clientWrite: 'none',
     phase: 7,
+  },
+  // Usage analytics (D-195): managers only, whatever "See item costs" says; server-written in the
+  // stock transactions.
+  {
+    path: 'companies/{cid}/movementCosts/{movementId}',
+    schema: movementCostDocSchema,
+    read: 'manager',
+    clientWrite: 'none',
+    phase: 11,
+  },
+  {
+    path: 'companies/{cid}/usageMonths/{monthId}',
+    schema: usageMonthDocSchema,
+    read: 'manager',
+    clientWrite: 'none',
+    phase: 11,
   },
   {
     path: 'companies/{cid}/purchaseOrders/{orderId}',

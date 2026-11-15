@@ -187,6 +187,16 @@ service cloud.firestore {
         }
       }
 
+      // Usage analytics (D-195): active managers only. "See item costs" opens unit costs, never
+      // these. Only the server writes (the stock transactions and the backfill).
+      match /movementCosts/{movementId} {
+        allow read: if activeManager(cid);
+      }
+
+      match /usageMonths/{monthId} {
+        allow read: if activeManager(cid);
+      }
+
       // uniq/{guardId}: uniqueness guards (D-072); server-only, never readable or writable.
       match /uniq/{guardId} {
         allow read, write: if false;

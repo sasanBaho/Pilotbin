@@ -77,6 +77,8 @@ async function seedAll() {
   await set(`${a}/confirmRequests/q1/requestItems/i1`, { status: 'open' });
   await set(`${a}/itemCosts/i1`, { unitCostMinor: 100 });
   await set(`${a}/itemCosts/i1/costHistory/0001`, { unitCostMinor: 100 });
+  await set(`${a}/movementCosts/m1`, { itemId: 'i1', usedCostMinor: 100 });
+  await set(`${a}/usageMonths/i1_2026-11`, { itemId: 'i1', month: '2026-11' });
   await set(`${a}/suppliers/s1`, { contactName: 'Sam', email: 'sam@example.com' });
   await set(`${a}/auditLog/a1`, { actorName: 'Alice' });
   await set(`${a}/billing/subscription`, { status: 'trialing' });

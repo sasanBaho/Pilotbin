@@ -342,7 +342,7 @@ describe('indexes (D-125)', () => {
     ]);
   });
 
-  it("55 composite indexes in all (49 before Phase 6; + an item's reports, D-137; + the email dispatcher's two, D-180)", () => {
-    expect(file.indexes).toHaveLength(55);
+  it("57 composite indexes in all (49 before Phase 6; + an item's reports, D-137; + the email dispatcher's two, D-180; + usage analytics' two, D-195)", () => {
+    expect(file.indexes).toHaveLength(57);
   });
 });
