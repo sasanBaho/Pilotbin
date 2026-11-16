@@ -5,19 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { expectNoAxeViolations } from '../../../test-support/axe';
 import { CompanyContext } from '../../company/company-context';
 import { EntitlementContext, type EntitlementState } from '../../company/entitlement-context';
-import type { ListedItem } from '../../items/queries/item-pages';
-import type { OpenRequests, RecentMovement } from '../queries/dashboard-queries';
+import type { RecentMovement } from '../queries/dashboard-queries';
 
 const api = vi.hoisted(() => ({
   countItems: vi.fn<(companyId: string, kind: ItemCountKind) => Promise<number>>(),
-  countRestock: vi.fn<(companyId: string, kind: string) => Promise<number>>(() =>
-    Promise.resolve(0),
-  ),
-  itemsToConfirm: vi.fn<(companyId: string, uid: string) => Promise<number>>(),
-  openRequests: vi.fn<(companyId: string) => Promise<OpenRequests>>(),
-  lowStockList: vi.fn<(companyId: string) => Promise<ListedItem[]>>(),
   recentActivity: vi.fn<(companyId: string) => Promise<RecentMovement[]>>(),
-  itemQuantity: vi.fn<(companyId: string, itemId: string) => Promise<number>>(),
 }));
 vi.mock('../queries/dashboard-queries', () => ({ dashboardApi: api }));
 vi.mock('../../auth/auth-provider', () => ({
@@ -34,16 +26,9 @@ vi.mock('../../company/queries/use-company-name', () => ({
 
 import { CARD_MESSAGES } from './dashboard-card';
 import { ADD_ITEM_MESSAGES } from '../../items/components/add-item-button';
-import { TODO_HEADING, TODO_MESSAGES } from './todo-list';
-import {
-  ANNOUNCE_GATHER_MS,
-  DASHBOARD_MESSAGES,
-  DashboardView,
-  soonestDueText,
-} from './dashboard-view';
+import { ANNOUNCE_GATHER_MS, DASHBOARD_MESSAGES, DashboardView } from './dashboard-view';
 
 const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-const DAY = 86_400_000;
 const COUNTS: Record<ItemCountKind, number> = { active: 12, low: 3, out: 1 };
 
 const entitlement = (accessMode: 'full' | 'read_only'): EntitlementState => ({
@@ -98,15 +83,9 @@ beforeEach(() => {
     receiveDeliveries: true,
   };
   api.countItems.mockReset();
-  api.itemsToConfirm.mockReset();
-  api.openRequests.mockReset();
-  api.lowStockList.mockReset();
   api.recentActivity.mockReset();
-  api.lowStockList.mockResolvedValue([]);
   api.recentActivity.mockResolvedValue([]);
   api.countItems.mockImplementation((_c, kind) => Promise.resolve(COUNTS[kind]));
-  api.itemsToConfirm.mockResolvedValue(4);
-  api.openRequests.mockResolvedValue({ count: 2, soonestDueMs: Date.now() + 3 * DAY });
 });
 
 describe('the overview card: stock counts (FR-DASH-01, D-116, D-127)', () => {
@@ -142,40 +121,14 @@ describe('the overview card: stock counts (FR-DASH-01, D-116, D-127)', () => {
     expect(stock.textContent).toBe('TodayStock12 Active items3 Low-stock items1 Out-of-stock item');
   });
 
-  // D-148: the card no longer says how many things need you, loading or loaded; To do does.
-  const NEEDS_YOU = /needs? you|caught up/i;
-
-  it('no "N things need you" line, while To do loads or once it has: the counts and To do stay', async () => {
-    api.itemsToConfirm.mockReturnValue(new Promise(() => undefined));
-    renderView('employee');
+  it('no "N things need you" line (D-148), and no To do or Running low (D-195)', async () => {
+    renderView('manager');
     await settle();
-    expect(screen.getByRole('region', { name: 'Stock' }).textContent).not.toMatch(NEEDS_YOU);
-    cleanup();
-
-    // Four To do rows (out, to confirm, open requests, low), one (low), none.
-    for (const { rows, toConfirm, open, out, low } of [
-      { rows: 4, toConfirm: 4, open: 2, out: 1, low: 3 },
-      { rows: 1, toConfirm: 0, open: 0, out: 0, low: 3 },
-      { rows: 0, toConfirm: 0, open: 0, out: 0, low: 0 },
-    ]) {
-      api.itemsToConfirm.mockResolvedValue(toConfirm);
-      api.openRequests.mockResolvedValue({
-        count: open,
-        soonestDueMs: open === 0 ? null : Date.now() + 3 * DAY,
-      });
-      api.countItems.mockImplementation((_c, kind) =>
-        Promise.resolve({ active: COUNTS.active, out, low }[kind]),
-      );
-      renderView('manager');
-      await settle();
-      const stock = within(screen.getByRole('region', { name: 'Stock' }));
-      expect(stock.queryByText(NEEDS_YOU)).toBeNull();
-      expect(stock.getAllByRole('link')).toHaveLength(3);
-      const todo = within(screen.getByRole('region', { name: TODO_HEADING }));
-      if (rows === 0) expect(todo.getByText(TODO_MESSAGES.empty)).toBeTruthy();
-      else expect(todo.getAllByRole('link')).toHaveLength(rows);
-      cleanup();
-    }
+    const stock = within(screen.getByRole('region', { name: 'Stock' }));
+    expect(stock.queryByText(/needs? you|caught up/i)).toBeNull();
+    expect(stock.getAllByRole('link')).toHaveLength(3);
+    expect(screen.queryByRole('heading', { name: 'To do' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Running low' })).toBeNull();
   });
 
   it('the dots beside low and out are decorative: the words say it', async () => {
@@ -314,7 +267,7 @@ describe('re-reading and the live region', () => {
     );
     await comeBack();
     expect(api.countItems).toHaveBeenCalledTimes(6);
-    expect(api.itemsToConfirm).toHaveBeenCalledTimes(2);
+    expect(api.recentActivity).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('link', { name: '13 Active items' })).toBeTruthy();
     await gathered();
     expect(live().textContent).toBe('13 Active items.');
@@ -331,11 +284,10 @@ describe('re-reading and the live region', () => {
     api.countItems.mockImplementation((_c, kind) =>
       Promise.resolve(kind === 'out' ? 2 : kind === 'low' ? 4 : COUNTS[kind]),
     );
-    api.itemsToConfirm.mockResolvedValue(0);
     await comeBack();
     expect(live().textContent).toBe('');
     await gathered();
-    expect(live().textContent).toBe('4 Low-stock items. 2 Out-of-stock items. 0 Items to confirm.');
+    expect(live().textContent).toBe('4 Low-stock items. 2 Out-of-stock items.');
   });
 
   it('a re-read keeps the number on show until its answer arrives', async () => {
@@ -344,95 +296,6 @@ describe('re-reading and the live region', () => {
     api.countItems.mockReturnValue(new Promise(() => undefined));
     await comeBack();
     expect(screen.getByRole('link', { name: '12 Active items' })).toBeTruthy();
-  });
-});
-
-describe('To do (D-093, D-111, D-116, D-127)', () => {
-  const todo = () => within(screen.getByRole('region', { name: TODO_HEADING }));
-
-  it('every member: items to confirm, with the banner sums, linking to To confirm', async () => {
-    renderView('employee');
-    await settle();
-    expect(href(/^4 items to confirm/)).toBe(`/c/items/confirm?company=${C}`);
-    expect(api.itemsToConfirm).toHaveBeenCalledWith(C, 'bobUid');
-  });
-
-  it('most urgent first: out of stock (tangerine Review), then to confirm (Start), then low', async () => {
-    const { container } = renderView('employee');
-    await settle();
-    const links = todo().getAllByRole('link');
-    expect(links.map((l) => l.textContent.split(',')[0]?.trim())).toEqual([
-      '1 item is out of stock',
-      '4 items to confirm',
-      '3 items are running low',
-    ]);
-    expect(href(/^1 item is out of stock/)).toBe(`/c/items?show=out&company=${C}`);
-    expect(href(/^3 items are running low/)).toBe(`/c/items?show=low&company=${C}`);
-    const review = within(links[0] as HTMLElement).getByText('Review');
-    expect(review.className).toContain('bg-attention');
-    expect(review.getAttribute('aria-hidden')).toBe('true');
-    expect(within(links[1] as HTMLElement).getByText('Start').className).toContain('bg-primary');
-    await expectNoAxeViolations(container);
-  });
-
-  it('a row shows only when there is something to do; nothing at all says so', async () => {
-    api.countItems.mockResolvedValue(0);
-    api.itemsToConfirm.mockResolvedValue(0);
-    renderView('employee');
-    await settle();
-    expect(todo().queryAllByRole('link')).toHaveLength(0);
-    expect(todo().getByText(TODO_MESSAGES.empty)).toBeTruthy();
-  });
-
-  it('a failed part fails on its own row, quietly, with Try again', async () => {
-    api.itemsToConfirm.mockRejectedValue(new Error('offline'));
-    renderView('employee');
-    await settle();
-    expect(todo().getByText(CARD_MESSAGES.failed)).toBeTruthy();
-    expect(screen.queryByRole('alert')).toBeNull();
-    api.itemsToConfirm.mockResolvedValue(2);
-    fireEvent.click(todo().getByRole('button', { name: 'Try again (Items to confirm)' }));
-    await settle();
-    expect(href(/^2 items to confirm/)).toBe(`/c/items/confirm?company=${C}`);
-  });
-
-  it('an employee never sees, or reads, the open requests', async () => {
-    renderView('employee');
-    await settle();
-    expect(screen.queryByRole('link', { name: /open request/i })).toBeNull();
-    expect(api.openRequests).not.toHaveBeenCalled();
-  });
-
-  it('a manager: open requests with the soonest due date, linking to Activity → Requests', async () => {
-    const due = Date.now() + 3 * DAY;
-    api.openRequests.mockResolvedValue({ count: 2, soonestDueMs: due });
-    const { container } = renderView('manager');
-    await settle();
-    const link = todo().getByRole('link', { name: /^2 open requests/ });
-    expect(link.getAttribute('href')?.replace('/?', '?')).toBe(
-      `/c/activity?view=requests&company=${C}`,
-    );
-    expect(link.textContent).toContain(soonestDueText(due, Date.now(), 'UTC'));
-    expect(api.openRequests).toHaveBeenCalledWith(C);
-    await expectNoAxeViolations(container);
-  });
-
-  it('overdue is said in words, and none open leaves the row out', async () => {
-    api.openRequests.mockResolvedValue({ count: 1, soonestDueMs: Date.now() - DAY });
-    renderView('manager');
-    await settle();
-    expect(todo().getByRole('link', { name: /^1 open request\W+Overdue/ })).toBeTruthy();
-    cleanup();
-    api.openRequests.mockResolvedValue({ count: 0, soonestDueMs: null });
-    renderView('manager');
-    await settle();
-    expect(screen.queryByRole('link', { name: /open request/i })).toBeNull();
-    expect(soonestDueText(Date.UTC(2026, 9, 27), Date.UTC(2026, 9, 28), 'UTC')).toBe(
-      'Overdue · was due Tue 27 Oct',
-    );
-    expect(soonestDueText(Date.UTC(2026, 9, 29), Date.UTC(2026, 9, 28), 'UTC')).toBe(
-      'Next due Thu 29 Oct',
-    );
   });
 });
 

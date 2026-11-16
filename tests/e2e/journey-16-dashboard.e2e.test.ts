@@ -30,11 +30,12 @@ import {
 import { serveStaticSite } from './support/static-site';
 
 /**
- * E2E journey 16: the dashboard (D-116; laid out in D-127), at 390 px (touch) and 1280 px, light and dark. A new
- * company's zeros and "No items yet"; then the counts (archived items in none), each card opening
- * its Items list with the same number of rows; loading; one failed card with Try again; the
- * manager's open requests and an employee's view without them; a change said politely after a
- * re-read. Every card is at least 44 px tall; nothing scrolls sideways.
+ * E2E journey 16: the dashboard (D-116; laid out in D-195), at 390 px (touch) and 1280 px, light
+ * and dark. A new company's zeros and "No items yet"; then the counts (archived items in none),
+ * each card opening its Items list with the same number of rows; loading; one failed card with Try
+ * again; the manager's cost cards and an employee's view without them; a change said politely
+ * after a re-read. Every card is at least 44 px tall; nothing scrolls sideways. (The cost cards'
+ * numbers: journey 25.)
  */
 const DEVICES = {
   phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
@@ -193,12 +194,16 @@ describe.each(Object.entries(DEVICES))(
       await manager.goto(dashboard);
       await card(manager, '0 Active items').waitFor();
       await manager.getByText('No items yet.').waitFor();
-      // The lists' empty states (D-117).
-      await manager.getByText('Nothing is low right now.').waitFor();
+      // Recent activity's empty state (D-117); the manager's cost cards, with nothing yet (D-195).
       await manager.getByText('No stock changes yet.').waitFor();
-      // Nothing to do (D-127): To do says so. The overview card has no "N things need you" or
+      await manager
+        .getByRole('region', { name: 'Material costs' })
+        .getByText(/^No material costs yet\./)
+        .waitFor();
+      // No To do and no Running low (D-195). The overview card has no "N things need you" or
       // "All caught up" line (D-148): only its heading and the three counts.
-      await manager.getByText('Nothing needs you right now.').waitFor();
+      expect(await manager.getByRole('heading', { name: 'To do' }).count()).toBe(0);
+      expect(await manager.getByRole('heading', { name: 'Running low' }).count()).toBe(0);
       expect(await stockText(manager)).toBe(
         'Today Stock 0 Active items 0 Low-stock items 0 Out-of-stock items',
       );
@@ -212,13 +217,8 @@ describe.each(Object.entries(DEVICES))(
       for (const label of ['1 Low-stock item', '2 Out-of-stock items']) {
         await card(manager, label).waitFor();
       }
-      // To do (D-127): most urgent first, each row a link.
-      await card(manager, /^2 items to confirm\b/).waitFor();
-      const open = card(manager, /^1 open request\b/);
-      await open.waitFor();
-      expect(await open.innerText()).toMatch(/Next due \w{3} \d{1,2} \w{3}/);
       expect(await manager.getByText('No items yet.').count()).toBe(0);
-      for (const target of [active, open]) expect(await height(target)).toBeGreaterThanOrEqual(44);
+      expect(await height(active)).toBeGreaterThanOrEqual(44);
       // The overview card (D-127): the three counts side by side at every width.
       const boxes = await Promise.all(
         ['4 Active items', '1 Low-stock item', '2 Out-of-stock items'].map(
@@ -232,26 +232,26 @@ describe.each(Object.entries(DEVICES))(
         'Today Stock 4 Active items 1 Low-stock item 2 Out-of-stock items',
       );
       // No empty middle where the line was (D-148): the counts sit just under the heading row
-      // (gap-6 and the divider's pt-4: 40 px), on the phone and beside a taller To do on desktop.
+      // (gap-6 and the divider's pt-4: 40 px), on the phone and on desktop.
       const pill = (await manager
         .getByRole('region', { name: 'Stock', exact: true })
         .getByText('Today')
         .boundingBox()) ?? { y: 0, height: 0 };
       const first = boxes[0] ?? { y: 0 };
       expect(first.y - (pill.y + pill.height)).toBeLessThanOrEqual(48);
-      await manager.getByRole('heading', { level: 2, name: 'To do' }).waitFor();
-      await manager.getByRole('heading', { level: 2, name: 'Running low' }).waitFor();
-      // The low-stock list (D-117): lowest first, out-of-stock items too, marked Out (D-121),
-      // though the card counts them only as out; See all without a number.
-      const low = manager.getByRole('list', { name: 'Low-stock items' });
-      expect(await low.getByRole('listitem').allInnerTexts()).toEqual([
-        expect.stringMatching(/^Black ink\s+Out\s+0 of 3 each\s*minimum\s+Update\s+Black ink$/),
-        expect.stringMatching(/^Cyan ink\s+Low\s+2 of 5 each\s*minimum\s+Update\s+Cyan ink$/),
+      // D-195: the sections in order, one column on a phone; two from the same top on desktop.
+      expect(await manager.getByRole('heading', { level: 2 }).allInnerTexts()).toEqual([
+        'Stock',
+        'Material costs',
+        'Top items by cost',
+        'Recent activity',
       ]);
-      for (const row of await low.getByRole('link').all()) {
-        expect(await height(row)).toBeGreaterThanOrEqual(44);
-      }
-      await manager.getByRole('link', { name: 'See all low-stock items', exact: true }).waitFor();
+      const top = async (region: string) =>
+        Math.round(
+          (await manager.getByRole('region', { name: region, exact: true }).boundingBox())?.y ?? 0,
+        );
+      if (name === 'desktop') expect(await top('Recent activity')).toBe(await top('Stock'));
+      else expect(await top('Recent activity')).toBeGreaterThan(await top('Top items by cost'));
       await manager.getByRole('link', { name: 'See all in Activity' }).waitFor();
       await checkAndShoot(manager, 'manager');
       // At 320 px, the narrowest phone: nothing spills out of a count, nothing scrolls sideways.
@@ -301,17 +301,17 @@ describe.each(Object.entries(DEVICES))(
         await manager.setViewportSize(device.viewport);
       }
 
-      // ± Update from the list: the item page's dialog; the result said; the list and recent
-      // activity read again.
-      await tap(manager.getByRole('button', { name: 'Update Cyan ink' }));
+      // A stock change on the item page (Update moved off Home in D-195): recent activity shows it.
+      await manager.goto(
+        `${site.url}/c/items/item/?item=dashLowAAAAAAAAAAAA1&company=${companyId}`,
+      );
+      await tap(manager.getByRole('button', { name: 'Update', exact: true }));
       const dialog = manager.getByRole('dialog', { name: 'Update stock' });
       await dialog.waitFor();
-      expect(await dialog.getByLabel('Quantity').inputValue()).toBe('2');
-      await checkAndShoot(manager, 'update-dialog');
       await tap(dialog.getByRole('button', { name: 'One less' }));
       await tap(dialog.getByRole('button', { name: 'Save' }));
       await manager.getByRole('status').filter({ hasText: 'Now 1 each' }).waitFor();
-      await low.getByText('1 of 5 each').waitFor();
+      await manager.goto(dashboard);
       const recent = manager.getByRole('group', { name: 'Recent stock changes' });
       await recent.getByText('Morgan Manager used 1 each of “Cyan ink”').waitFor();
       expect(await recent.getByRole('link').first().getAttribute('href')).toContain(
@@ -338,11 +338,6 @@ describe.each(Object.entries(DEVICES))(
       await closeItemFilters(manager);
       await checkAndShoot(manager, 'out-list');
       await manager.goBack();
-      await tap(card(manager, /^2 items to confirm\b/));
-      await manager.waitForURL(/\/c\/items\/confirm\/\?/);
-      await manager.goBack();
-      await tap(card(manager, /^1 open request/));
-      await manager.waitForURL(/\/c\/activity\/\?view=requests&/);
 
       // Loading: the aggregations held back.
       await manager.route('**/*:runAggregationQuery*', () => undefined);
@@ -367,11 +362,11 @@ describe.each(Object.entries(DEVICES))(
       await tap(retry);
       await card(manager, '1 Low-stock item').waitFor();
 
-      // An employee: the counts and items to confirm; no open requests.
+      // An employee: the counts and recent activity; nothing of costs (D-195).
       await employee.goto(dashboard);
       await card(employee, '4 Active items').waitFor();
-      await card(employee, /^2 items to confirm\b/).waitFor();
-      expect(await employee.getByText(/open request/i).count()).toBe(0);
+      expect(await employee.getByRole('region', { name: 'Material costs' }).count()).toBe(0);
+      expect(await employee.getByRole('region', { name: 'Top items by cost' }).count()).toBe(0);
       // Recent activity with the manager's name from the movement; no See all for employees.
       await employee
         .getByRole('group', { name: 'Recent stock changes' })

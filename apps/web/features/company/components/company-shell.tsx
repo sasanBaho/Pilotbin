@@ -125,8 +125,6 @@ export function CompanyShell({ children }: { children: ReactNode }) {
       <NotificationsProvider
         companyId={companyId}
         role={role}
-        // Home lists the open requests itself and passes their number on (D-118).
-        openRequestsFromPage={isCompanyPage(pathname, 'dashboard')}
         restockFromPage={isCompanyPage(pathname, 'restock')}
       >
         <div className="flex min-h-screen flex-col">

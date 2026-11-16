@@ -180,9 +180,9 @@ describe.each(Object.entries(DEVICES))('journey 17 (the bell, D-118) at %s', (na
 
     // Nobody has anything to do: no bell, for either.
     await manager.goto(at('dashboard'));
-    await manager.getByText('Nothing needs you right now.').waitFor();
+    await manager.getByText('No stock changes yet.').waitFor();
     await employee.goto(at('dashboard'));
-    await employee.getByText('Nothing needs you right now.').waitFor();
+    await employee.getByText('No stock changes yet.').waitFor();
     for (const page of [manager, employee]) {
       expect(await bellLink(page).count()).toBe(0);
       expect(await bellButton(page).count()).toBe(0);

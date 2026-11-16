@@ -23,8 +23,6 @@ import {
 } from '../../apps/web/features/items/history/history-sources';
 import {
   itemCountQuery,
-  lowStockListQuery,
-  openRequestsQuery,
   recentMovementsQuery,
 } from '../../apps/web/features/dashboard/queries/dashboard-query';
 import { answerMovementsQuery } from '../../apps/web/features/confirm/api/answer-query';
@@ -263,23 +261,10 @@ describe('the dashboard counts are company-scoped and count what the lists show 
     }
   });
 
-  it('the open requests: the manager lists them; the employee and outsiders are refused', async () => {
-    const listed = await getDocs(openRequestsQuery(db(actors.alice.uid), COMPANY_A));
-    expect(listed.docs.map((d) => d.id)).toContain('dashOpen1');
-    for (const other of [actors.bob.uid, actors.carol.uid, actors.eve.uid, actors.dave.uid, null]) {
-      await expect(getDocs(openRequestsQuery(db(other), COMPANY_A))).rejects.toMatchObject({
-        code: 'permission-denied',
-      });
-    }
-  });
-
   it("the bell's open-requests count (D-118): the manager counts them; nobody else", async () => {
     const counted = await getCountFromServer(
       openRequestCountQuery(db(actors.alice.uid), COMPANY_A),
     );
-    // As many as the manager's list holds.
-    const listed = await getDocs(openRequestsQuery(db(actors.alice.uid), COMPANY_A));
-    expect(counted.data().count).toBe(listed.size);
     expect(counted.data().count).toBeGreaterThanOrEqual(1);
     for (const other of [actors.bob.uid, actors.carol.uid, actors.eve.uid, actors.dave.uid, null]) {
       await expect(
@@ -301,22 +286,6 @@ describe('the dashboard counts are company-scoped and count what the lists show 
       await expect(
         getCountFromServer(requestAnswersCountQuery(db(other), COMPANY_A, 0)),
       ).rejects.toMatchObject({ code: 'permission-denied' });
-    }
-  });
-
-  it('the low-stock list: active low items, out of stock too, lowest first; members only', async () => {
-    for (const member of [actors.alice.uid, actors.bob.uid]) {
-      const listed = await getDocs(lowStockListQuery(db(member), COMPANY_A));
-      // The out-of-stock one is listed too (marked Out), though the card counts it only as out.
-      expect(listed.docs.map((d): unknown => d.get('name'))).toEqual([
-        'Dash out with a minimum',
-        'Dash low',
-      ]);
-    }
-    for (const outsider of [actors.carol.uid, actors.eve.uid, actors.dave.uid, null]) {
-      await expect(getDocs(lowStockListQuery(db(outsider), COMPANY_A))).rejects.toMatchObject({
-        code: 'permission-denied',
-      });
     }
   });
 

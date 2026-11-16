@@ -1,15 +1,14 @@
-import { CONFIRM_REQUEST_MAX_OPEN, type GetEntitlementResult } from '@pilotbin/shared';
+import type { GetEntitlementResult } from '@pilotbin/shared';
 import { act, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * The bell's read budget (D-118, DATABASE_SCHEMA §7.1): the real shell and pages over a Firestore
- * recorder. The shell reads the two to-confirm sums once for the page (the banner and the
- * dashboard share them) and a manager's one `count()` of the open requests, except on Home, whose
- * own list gives that number; and a manager's two restock counts (D-126), on every page. So: Home
- * costs what the dashboard always did plus a manager's answers and restock counts, a page with the
- * banner adds at most the managers' counts, and any other page the bell's own queries, no more.
+ * recorder. The shell reads the two to-confirm sums once for the page (the banner shares them),
+ * a manager's one `count()` of the open requests and two restock counts (D-126), on every page,
+ * Home included since D-195. So a page with the banner adds nothing of its own to the bell's, and
+ * Home adds only the dashboard's own reads.
  */
 interface Recorded {
   kind: 'count' | 'sum' | 'list' | 'doc' | 'listen';
@@ -116,7 +115,6 @@ import { CompanyContext } from '../company/company-context';
 import { CompanyShell } from '../company/components/company-shell';
 import { ConfirmBanner } from '../confirm/components/confirm-banner';
 import { DashboardView } from '../dashboard/components/dashboard-view';
-import { DASHBOARD_QUERIES } from '../dashboard/queries/dashboard-queries';
 import { RestockView } from '../restock/components/restock-view';
 import { RESTOCK_PAGE_QUERIES, RESTOCK_PAGE_SIZE } from '../restock/queries/restock-pages';
 import { BELL_QUERIES } from './queries/notification-queries';
@@ -135,19 +133,6 @@ async function load(role: 'manager' | 'employee', pathname: string, page: ReactN
   );
   await settle();
 }
-const ts = (ms: number) => ({ toMillis: () => ms, seconds: Math.floor(ms / 1000), nanoseconds: 0 });
-const openRequest = {
-  message: 'Please confirm quantity. Thanks!',
-  scope: { kind: 'items' },
-  itemCount: 1,
-  remaining: 1,
-  status: 'open',
-  dueAt: ts(5_000_000),
-  createdBy: 'alice',
-  createdByName: 'Alice Manager',
-  createdAt: ts(1_000),
-  updatedAt: ts(1_000),
-};
 const summed = () =>
   fs.reads
     .filter((r) => r.kind === 'sum')
@@ -215,34 +200,20 @@ describe('the bell read budget (D-118)', () => {
   );
 
   it.each(['employee', 'manager'] as const)(
-    'as %s on Home: what the dashboard always read, and for a manager the answers and restock counts',
+    'as %s on Home: the dashboard reads its own, and the bell reads what it reads everywhere (D-195)',
     async (role) => {
-      fs.listed = [openRequest, openRequest];
       await load(role, '/c/dashboard/', <DashboardView />);
-      // The open requests come from the dashboard's own list; the answers count is extra (D-121).
-      expect(fs.reads).toHaveLength(DASHBOARD_QUERIES[role] + (role === 'manager' ? 3 : 0));
-      expect(summed()).toHaveLength(2);
-      expect(counted().map((r) => r.where[0]?.[0])).toEqual(
-        role === 'manager' ? ['updatedAt'] : [],
+      const page = fs.reads.filter(
+        (r) => r.path.endsWith('/items') || r.path.endsWith('/stockMovements'),
       );
+      expect(fs.reads.length - page.length).toBe(BELL_QUERIES[role]);
+      expect(summed()).toHaveLength(2);
       // Restock (D-126): the dashboard has none; a manager's bell reads its two, on Home too.
       expect(restockCounted()).toHaveLength(role === 'manager' ? 2 : 0);
-      const bell = within(screen.getByRole('banner')).queryByRole('button', {
-        name: /^Notifications/,
-      });
-      // A manager's bell takes the dashboard's own list of 2 open requests, and its Restock
-      // counts (D-126); an employee has nothing to act on, and no restock line.
-      expect(bell?.getAttribute('aria-label') ?? null).toBe(
-        role === 'manager'
-          ? 'Notifications, 2 open requests, 2 low-stock reports, 2 orders overdue'
-          : null,
-      );
-      const lists = fs.reads.filter(
-        (r) => r.kind === 'list' && r.path.endsWith('/confirmRequests'),
-      );
-      expect(lists.map((r) => r.limit)).toEqual(
-        role === 'manager' ? [CONFIRM_REQUEST_MAX_OPEN] : [],
-      );
+      // Nothing of the open requests is listed on Home any more: the bell counts them.
+      expect(
+        fs.reads.filter((r) => r.kind === 'list' && r.path.endsWith('/confirmRequests')),
+      ).toEqual([]);
     },
   );
 

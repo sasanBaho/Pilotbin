@@ -23,8 +23,6 @@ export interface Notifications {
   toConfirm: ReturnType<typeof useCardValue<number>>;
   /** A manager's open requests (null for an employee). */
   openRequests: CardState<number> | null;
-  /** On Home: the dashboard passes on the number its own list of open requests read. */
-  reportOpenRequests: Dispatch<SetStateAction<CardState<number>>>;
   /** A manager's requests with new answers since they last looked (D-121; null for employees). */
   requestAnswers: CardState<number> | null;
   /** Activity → Requests is on show: answers so far are seen, on this device. */
@@ -51,9 +49,9 @@ export function useNotifications(): Notifications | null {
 
 /**
  * What the bell counts (D-118), read once per page load by the shell and again when the page
- * comes back into view: the to-confirm sums for every member (the banner and the dashboard use
- * these, never reading their own), and for managers one `count()` of the open requests, except
- * where the page already lists them (`openRequestsFromPage`, Home), which reports its number.
+ * comes back into view: the to-confirm sums for every member (the banner uses these, never
+ * reading its own), and for managers one `count()` of the open requests (D-195: Home no longer
+ * lists them, so the bell counts them on every page).
  * Managers' restock lines (D-126): the pending reports' and the overdue orders' `count()`s, on
  * every page except Items → Restock (`restockFromPage`, D-128), whose tabs count them and report
  * them, so the bell follows every action there without a read of its own.
@@ -61,13 +59,11 @@ export function useNotifications(): Notifications | null {
 export function NotificationsProvider({
   companyId,
   role,
-  openRequestsFromPage,
   restockFromPage,
   children,
 }: {
   companyId: CompanyId;
   role: MemberRole;
-  openRequestsFromPage: boolean;
   restockFromPage: boolean;
   children: ReactNode;
 }) {
@@ -80,10 +76,9 @@ export function NotificationsProvider({
   );
   const counted = useCardValue(
     useCallback(() => notificationsApi.openRequestCount(companyId), [companyId]),
-    isManager && !openRequestsFromPage,
+    isManager,
   );
-  const [reported, reportOpenRequests] = useState<CardState<number>>({ status: 'loading' });
-  const openRequests = !isManager ? null : openRequestsFromPage ? reported : counted.state;
+  const openRequests = !isManager ? null : counted.state;
 
   // Requests with new answers (D-121): since this manager last looked, on this device. The first
   // time, "now" is recorded and nothing is counted (no read).
@@ -139,7 +134,6 @@ export function NotificationsProvider({
     () => ({
       toConfirm,
       openRequests,
-      reportOpenRequests,
       requestAnswers,
       markRequestsSeen,
       lowStockReports,

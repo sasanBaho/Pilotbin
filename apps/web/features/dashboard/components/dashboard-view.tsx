@@ -8,57 +8,40 @@ import Link from 'next/link';
 
 import { Icon } from '../../../components/ui/icons';
 import { companyHref } from '../../../lib/routes/company-href';
-import { useAuth } from '../../auth/auth-provider';
 import { useActiveCompany } from '../../company/company-context';
-import {
-  useCompanyEntitlement,
-  useReadOnlyText,
-  writesAllowed,
-} from '../../company/entitlement-context';
+import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
 import { canDo, EMPLOYEE_SWITCH_MESSAGES, switchesKnown } from '../../company/employee-access';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
-import { useNotifications } from '../../notifications/notifications-context';
-import { StockSavedNotice } from './stock-saved-notice';
 import { AddItemButton } from '../../items/components/add-item-button';
-import { UpdateStockDialog } from '../../items/components/stock-actions';
-import type { ListedItem } from '../../items/queries/item-pages';
-import { resultNotice } from '../../items/stock-adjust';
 import { dashboardApi } from '../queries/dashboard-queries';
 import { useCardValue } from '../queries/use-card-value';
-import { RestockNoticeView, restockMenuAction, useRestockFlow } from '../../restock/restock-flow';
-import { LowStockList } from './low-stock-list';
+import { CostCards } from './cost-cards';
 import { DASHBOARD_MESSAGES, OverviewCard } from './overview-card';
 import { RecentActivity } from './recent-activity';
-import { TodoList } from './todo-list';
 
-export { soonestDueText } from './todo-list';
 export { DASHBOARD_MESSAGES, ITEM_CARDS } from './overview-card';
 
 /** Changes that arrive this close together (one re-read) are said together, once. */
 export const ANNOUNCE_GATHER_MS = 400;
 
 /**
- * /c/dashboard/ (FR-DASH-01, D-116; laid out in D-126), every member, phone first. The overview
- * card (the active, low-stock and out-of-stock counts, each a `count()` and a link to that Items
- * list; D-148 took out its "N things need you" line) beside To do (out of stock, items to confirm, a
- * manager's open requests, low stock). Under them the 10 lowest low items with "+ / − Update"
- * (D-117, D-119) and recent activity. Each part loads, fails and retries on its own; all read
- * again when the page comes back into view. Restock (D-126): Running low's rows show their
- * restock state (Reported, On order, Overdue) and have Report low stock or Follow up beside
- * Update; no counts of their own.
+ * /c/dashboard/ (FR-DASH-01, D-116; laid out in D-195), every member, phone first. The stock box
+ * (the active, low-stock and out-of-stock counts, each a `count()` and a link to that Items list)
+ * and, for managers, Material costs and Top items by cost (D-195); Recent activity beside them.
+ * Each part loads, fails and retries on its own; all read again when the page comes back into
+ * view. D-195 took out To do and Running low: what they offered stays on Items, Restock and the
+ * bell.
  */
 export function DashboardView() {
   const { companyId, role } = useActiveCompany();
   const isManager = role === 'manager';
-  const auth = useAuth();
-  const uid = auth.status === 'signed_in' ? auth.user.uid : null;
-  const { entitlement, refresh } = useCompanyEntitlement();
+  const { entitlement } = useCompanyEntitlement();
   const canWrite = writesAllowed(entitlement);
   const header = useCompanyHeader(companyId);
   // "Add items" (D-135), live: managers always; employees while it is on.
   const allowedToAdd = canDo(role, 'create_items', header.switches);
-  const [updating, setUpdating] = useState<ListedItem | null>(null);
-  const [saved, setSaved] = useState('');
+  // One "now" for the page: the chart's months and the default month don't move under it.
+  const [nowMs] = useState(() => Date.now());
   const [announcement, setAnnouncement] = useState('');
   const gathered = useRef<string[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -81,46 +64,12 @@ export function DashboardView() {
   const active = useItemCount(companyId, 'active');
   const low = useItemCount(companyId, 'low');
   const out = useItemCount(companyId, 'out');
-  // In the shell, items to confirm is the bell's count, read once for the page (D-118); alone,
-  // the page reads its own.
-  const shared = useNotifications();
-  const ownToConfirm = useCardValue(
-    useCallback(() => dashboardApi.itemsToConfirm(companyId, uid ?? ''), [companyId, uid]),
-    uid !== null && shared === null,
-  );
-  const toConfirm = shared?.toConfirm ?? ownToConfirm;
-  const open = useCardValue(
-    useCallback(() => dashboardApi.openRequests(companyId), [companyId]),
-    isManager,
-  );
-  // The bell's open-requests number on Home: this list's, so no count() of its own.
-  const report = shared?.reportOpenRequests;
-  useEffect(() => {
-    if (report === undefined || !isManager) return;
-    const { state } = open;
-    report(state.status === 'ready' ? { status: 'ready', value: state.value.count } : state);
-  }, [report, isManager, open.state]);
-  const lowList = useCardValue(
-    useCallback(() => dashboardApi.lowStockList(companyId), [companyId]),
-    true,
-  );
   const recent = useCardValue(
     useCallback(() => dashboardApi.recentActivity(companyId), [companyId]),
     true,
   );
   const empty = active.state.status === 'ready' && active.state.value === 0 && canWrite;
-  const { timeZone } = header;
-  const todo = { companyId, isManager, timeZone, out, low, toConfirm, open };
-
-  const readOnly = useReadOnlyText();
-  const restock = useRestockFlow({
-    companyId,
-    timeZone,
-    onChanged: () => {
-      lowList.reload();
-    },
-    onEntitlementChange: refresh,
-  });
+  const { timeZone, currency } = header;
 
   return (
     // pb-24: room on phones for the round Add item button (as on Items).
@@ -157,42 +106,20 @@ export function DashboardView() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-5">
-        <OverviewCard companyId={companyId} counts={{ active, low, out }} announce={announce} />
-        <TodoList {...todo} announce={announce} />
-      </div>
-
-      <StockSavedNotice text={saved} />
-      {restock.notice === null ? null : (
-        <RestockNoticeView companyId={companyId} notice={restock.notice} />
-      )}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-5">
-        <LowStockList
-          companyId={companyId}
-          state={lowList.state}
-          onRetry={lowList.retry}
-          canWrite={canWrite}
-          onUpdate={(listed) => {
-            setSaved('');
-            restock.clearNotice();
-            setUpdating(listed);
-          }}
-          restockAction={(listed) =>
-            restockMenuAction({
-              listed,
-              canWrite,
-              readOnly,
-              onReport: () => {
-                setSaved('');
-                restock.report(listed);
-              },
-              onFollowUp: () => {
-                setSaved('');
-                void restock.followUp(listed);
-              },
-            })
-          }
-        />
+      {/* D-195: two columns from lg, both from the same top edge; one column on a phone, in
+          the order stock, Material costs, Top items, Recent activity. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
+        <div className="flex min-w-0 flex-col gap-6 lg:gap-5">
+          <OverviewCard companyId={companyId} counts={{ active, low, out }} announce={announce} />
+          {isManager && timeZone !== null && currency !== undefined ? (
+            <CostCards
+              companyId={companyId}
+              currency={currency}
+              timeZone={timeZone}
+              nowMs={nowMs}
+            />
+          ) : null}
+        </div>
         <RecentActivity
           companyId={companyId}
           state={recent.state}
@@ -201,45 +128,6 @@ export function DashboardView() {
           timeZone={timeZone}
         />
       </div>
-
-      {restock.sheet}
-
-      <UpdateStockDialog
-        companyId={companyId}
-        item={
-          updating === null
-            ? null
-            : {
-                id: updating.id,
-                name: updating.item.name,
-                unit: updating.item.unit,
-                precision: updating.item.precision,
-                quantity: updating.item.quantity,
-                orderId:
-                  updating.item.procurement.state === 'ordered'
-                    ? updating.item.procurement.requestId
-                    : undefined,
-                // Not known yet (D-138): neither the question nor the note.
-                canReceive: switchesKnown(role, header.switches)
-                  ? canDo(role, 'receive_items', header.switches)
-                  : null,
-              }
-        }
-        onCancel={() => {
-          setUpdating(null);
-        }}
-        onDone={({ result, delivery }) => {
-          const item = updating?.item;
-          setUpdating(null);
-          if (item !== undefined) {
-            setSaved(delivery?.text ?? resultNotice(result, item.precision, item.unit));
-          }
-          // What changed: the list, the counts and recent activity are read again.
-          for (const part of [lowList, recent, active, low, out]) part.reload();
-        }}
-        onRefresh={() => dashboardApi.itemQuantity(companyId, updating?.id ?? '')}
-        onEntitlementChange={refresh}
-      />
     </main>
   );
 }

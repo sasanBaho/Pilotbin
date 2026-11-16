@@ -1,7 +1,5 @@
 import {
-  CONFIRM_REQUEST_MAX_OPEN,
   ITEM_COUNT_KINDS,
-  LOW_LIST_SIZE,
   OUT_EXCLUDED,
   RECENT_MOVEMENTS_SIZE,
   itemCountWhere,
@@ -31,7 +29,7 @@ vi.mock('../../auth/auth-provider', () => ({
 }));
 // The time zone comes from the shell's own listener on the company document (shared, no read).
 vi.mock('../../company/queries/use-company-name', () => ({
-  useCompanyHeader: () => ({ name: 'Harbour Lights', timeZone: 'UTC' }),
+  useCompanyHeader: () => ({ name: 'Harbour Lights', timeZone: 'UTC', currency: 'CAD' }),
 }));
 vi.mock('firebase/firestore', () => {
   interface Q {
@@ -109,7 +107,7 @@ import {
   readListParams,
   toRequest,
 } from '../../items/list-params';
-import { DASHBOARD_QUERIES, dashboardApi } from './dashboard-queries';
+import { DASHBOARD_QUERIES } from './dashboard-queries';
 
 const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const settle = () =>
@@ -140,11 +138,12 @@ describe('the dashboard read budget (D-116)', () => {
       expect(fs.reads).toHaveLength(DASHBOARD_QUERIES[role]);
       for (const read of fs.reads) {
         expect(read.path.startsWith(`companies/${C}/`)).toBe(true);
-        // No listener and no document read; a list always has a limit, at most the open cap.
+        // No listener and no document read (here the lists are empty, so no item names are
+        // read); a list always has a small limit.
         expect(['count', 'sum', 'list']).toContain(read.kind);
         if (read.kind === 'list') {
           expect(read.limit).not.toBeNull();
-          expect(read.limit ?? Infinity).toBeLessThanOrEqual(CONFIRM_REQUEST_MAX_OPEN);
+          expect(read.limit ?? Infinity).toBeLessThanOrEqual(11);
         }
       }
       const keys = fs.reads.map((r) => JSON.stringify([r.kind, r.path, r.where]));
@@ -159,12 +158,26 @@ describe('the dashboard read budget (D-116)', () => {
       ITEM_COUNT_KINDS.map((kind) => itemCountWhere(kind).map((w) => [w.field, w.op, w.value])),
     );
     expect(counts.every((r) => r.path === `companies/${C}/items`)).toBe(true);
-    // To confirm: the banner's two sums, one per audience key, never a list.
-    const sums = fs.reads.filter((r) => r.kind === 'sum');
-    expect(sums.map((r) => r.where.find(([f]) => f === 'audienceKeys')?.[2])).toEqual([
-      'everyone',
-      'bobUid',
+    // D-195: no To confirm sums on Home any more (the bell reads them), and nothing of costs.
+    expect(fs.reads.filter((r) => r.kind === 'sum')).toEqual([]);
+    expect(fs.reads.some((r) => r.path.endsWith('/usageMonths'))).toBe(false);
+  });
+
+  it('a manager adds the cost cards: 12 monthly sums, two counts and the top items (D-195)', async () => {
+    await load('manager');
+    const costs = fs.reads.filter((r) => r.path === `companies/${C}/usageMonths`);
+    const sums = costs.filter((r) => r.kind === 'sum');
+    expect(sums).toHaveLength(12);
+    expect(sums.every((r) => r.where.length === 1 && r.where[0]?.[0] === 'month')).toBe(true);
+    expect(costs.filter((r) => r.kind === 'count')).toHaveLength(2);
+    expect(costs.filter((r) => r.kind === 'list')).toEqual([
+      expect.objectContaining({
+        limit: 11,
+        order: [['usedCostMinor', 'desc']],
+      }),
     ]);
+    // Nothing of the open requests or restock: the bell reads its own.
+    expect(fs.reads.some((r) => r.path.endsWith('/confirmRequests'))).toBe(false);
   });
 
   it('no restock counts on the dashboard (D-126): the bell reads its own', async () => {
@@ -172,41 +185,12 @@ describe('the dashboard read budget (D-116)', () => {
     expect(fs.reads.filter((r) => r.path.endsWith('/purchaseRequests'))).toEqual([]);
   });
 
-  it('a manager adds one list of the open requests, bounded by the open cap', async () => {
-    await load('manager');
-    const lists = fs.reads.filter((r) => r.kind === 'list' && r.path.endsWith('/confirmRequests'));
-    expect(lists).toEqual([
-      {
-        kind: 'list',
-        path: `companies/${C}/confirmRequests`,
-        where: [['status', '==', 'open']],
-        limit: CONFIRM_REQUEST_MAX_OPEN,
-        order: [['createdAt', 'desc']],
-      },
-    ]);
-  });
-
   it.each(['employee', 'manager'] as const)(
-    'as %s: the low-stock list and recent activity, 10 each at most, in order',
+    'as %s: recent activity, 10 at most, newest first (no low-stock list since D-195)',
     async (role) => {
       await load(role);
-      const lists = fs.reads.filter(
-        (r) => r.kind === 'list' && !r.path.endsWith('/confirmRequests'),
-      );
+      const lists = fs.reads.filter((r) => r.kind === 'list' && !r.path.endsWith('/usageMonths'));
       expect(lists).toEqual([
-        {
-          kind: 'list',
-          path: `companies/${C}/items`,
-          where: [
-            ['status', '==', 'active'],
-            ['lowStock', '==', true],
-          ],
-          limit: LOW_LIST_SIZE,
-          order: [
-            ['quantity', 'asc'],
-            ['__name__', 'asc'],
-          ],
-        },
         {
           kind: 'list',
           path: `companies/${C}/stockMovements`,
@@ -218,7 +202,6 @@ describe('the dashboard read budget (D-116)', () => {
           ],
         },
       ]);
-      expect(LOW_LIST_SIZE).toBe(10);
       expect(RECENT_MOVEMENTS_SIZE).toBe(10);
       // Names come from the movements: the member list is never read.
       expect(fs.reads.some((r) => r.path.includes('/members'))).toBe(false);
@@ -245,40 +228,5 @@ describe('each count is the filter of the list its card opens (D-116, D-121)', (
         ? [...(itemQuerySpecs(request)[0]?.where ?? []), OUT_EXCLUDED]
         : itemQuerySpecs(request)[0]?.where,
     );
-  });
-});
-
-describe('the open requests card (D-116)', () => {
-  const ts = (ms: number) => ({
-    toMillis: () => ms,
-    seconds: Math.floor(ms / 1000),
-    nanoseconds: 0,
-  });
-  const open = (dueMs: number) => ({
-    message: 'Please confirm quantity. Thanks!',
-    scope: { kind: 'items' },
-    itemCount: 1,
-    remaining: 1,
-    status: 'open',
-    dueAt: ts(dueMs),
-    createdBy: 'alice',
-    createdByName: 'Alice Manager',
-    createdAt: ts(1_000),
-    updatedAt: ts(1_000),
-  });
-
-  it('counts every open request, and takes the soonest due date of those that parse', async () => {
-    fs.listed = [open(5_000_000), open(2_000_000), { status: 'open' }, open(9_000_000)];
-    await expect(dashboardApi.openRequests(C as never)).resolves.toEqual({
-      count: 4,
-      soonestDueMs: 2_000_000,
-    });
-  });
-
-  it('none open: 0 and no date', async () => {
-    await expect(dashboardApi.openRequests(C as never)).resolves.toEqual({
-      count: 0,
-      soonestDueMs: null,
-    });
   });
 });

@@ -266,13 +266,12 @@ describe('the bell (D-118)', () => {
     expect(statusText()).toBe('');
   });
 
-  it('on Home the open requests come from the page: the shell counts none itself', async () => {
+  it('on Home too, the bell counts the open requests itself (D-195)', async () => {
     state.pathname = '/c/dashboard/';
     state.toConfirm.mockResolvedValue(2);
     renderShell('manager');
     await settle();
-    expect(state.open).not.toHaveBeenCalled();
-    expect(bell()?.getAttribute('aria-label')).toBe('Notifications, 2 items to confirm');
+    expect(state.open).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -29,8 +29,8 @@ import { serveStaticSite } from './support/static-site';
 
 /**
  * E2E journey 20: Restock's report screens (D-125, D-126), at 390 px (touch) and 1280 px, light
- * and dark. An employee reports low stock from the item page, an item row's "⋯" and the dashboard's
- * low-stock list; a second report is refused and points to the first; a follow-up is too soon,
+ * and dark. An employee reports low stock from the item page and from two item rows' "⋯" (Home's
+ * low-stock list left in D-195); a second report is refused and points to the first; a follow-up is too soon,
  * then allowed; the reporter withdraws. The manager's bell counts the reports, the employee's has
  * no restock line. Ordered and overdue show their date (their actions are journey 21's). Read-only
  * and deactivated companies turn
@@ -186,14 +186,14 @@ describe.each(Object.entries(DEVICES))('journey 20 (restock, D-126) at %s', (nam
   const card = (page: Page) => page.getByRole('region', { name: 'Restock' });
   const sheet = (page: Page) => page.getByRole('dialog', { name: /^Report low stock: / });
   const bell = (page: Page) => page.getByRole('banner').locator('[aria-label^="Notifications"]');
-  /** A low-stock row's chips on the dashboard ("Low", then its restock state). */
-  const lowChips = (page: Page, item: string) =>
+  /** An Items row by its item's name, as shown at this width. */
+  const itemRow = (page: Page, item: string) =>
     page
-      .getByRole('list', { name: 'Low-stock items' })
+      .getByRole('list', { name: 'Items' })
       .getByRole('listitem')
       .filter({ hasText: item })
-      // The Low/Out and restock chips (D-127 marks them; the row's quantity bar is rounded too).
-      .locator('[data-chip]');
+      .locator('visible=true')
+      .first();
 
   it('report from three places, a second refused with a pointer, follow up, withdraw, the bell, read-only', async () => {
     const manager = await newPage();
@@ -251,25 +251,21 @@ describe.each(Object.entries(DEVICES))('journey 20 (restock, D-126) at %s', (nam
     await employee.getByText('Reported “Black toner”. The managers can see it now.').waitFor();
     await checkAndShoot(employee, 'items-badges');
 
-    // 3. The dashboard's low-stock list: "⋯" beside Update, Report low stock for the paper.
-    await employee.goto(at('dashboard'));
-    const low = employee.getByRole('list', { name: 'Low-stock items' });
-    await tap(low.getByRole('button', { name: 'More actions for A4 paper' }));
-    await employee.getByRole('menu').waitFor();
-    await checkAndShoot(employee, 'dashboard-menu');
+    // 3. Another row's "⋯" on Items (Home's low-stock list left in D-195): the paper.
+    await tap(items.getByRole('button', { name: 'More actions for A4 paper' }));
     await tap(employee.getByRole('menuitem', { name: 'Report low stock' }));
     await tap(sheet(employee).getByRole('button', { name: 'Report' }));
     await employee.getByText('Reported “A4 paper”. The managers can see it now.').waitFor();
-    // No Restock section (owner); each low row shows its state beside "Low", the same size.
+    // Each row shows its restock state; Home has neither a Restock section nor a low list.
+    await itemRow(employee, 'A4 paper')
+      .getByText('Reported')
+      .locator('visible=true')
+      .first()
+      .waitFor();
+    await employee.goto(at('dashboard'));
+    await employee.getByRole('region', { name: 'Stock', exact: true }).waitFor();
     expect(await employee.getByRole('region', { name: 'Restock' }).count()).toBe(0);
-    await lowChips(employee, 'A4 paper').filter({ hasText: 'Reported' }).waitFor();
-    expect(await lowChips(employee, 'A4 paper').allInnerTexts()).toEqual(['Low', 'Reported']);
-    expect(await lowChips(employee, 'Glue sticks').allInnerTexts()).toEqual(['Low', 'On order']);
-    const [lowBox, stateBox] = await Promise.all(
-      [0, 1].map((i) => lowChips(employee, 'A4 paper').nth(i).boundingBox()),
-    );
-    expect(Math.abs((lowBox?.height ?? 0) - (stateBox?.height ?? -9))).toBeLessThanOrEqual(1);
-    await checkAndShoot(employee, 'dashboard');
+    expect(await employee.getByRole('list', { name: 'Low-stock items' }).count()).toBe(0);
     // The employee's bell has no restock line (and nothing else to do): no bell.
     expect(await bell(employee).count()).toBe(0);
 
@@ -333,10 +329,13 @@ describe.each(Object.entries(DEVICES))('journey 20 (restock, D-126) at %s', (nam
       .getByText(/^Overdue · was due /)
       .waitFor();
     await checkAndShoot(employee, 'card-overdue');
-    await employee.goto(at('dashboard'));
-    await lowChips(employee, 'Glue sticks').filter({ hasText: 'Overdue' }).waitFor();
-    expect(await lowChips(employee, 'Glue sticks').allInnerTexts()).toEqual(['Low', 'Overdue']);
-    await checkAndShoot(employee, 'dashboard-overdue');
+    await employee.goto(at('items'));
+    await itemRow(employee, 'Glue sticks')
+      .getByText(/^Overdue/)
+      .locator('visible=true')
+      .first()
+      .waitFor();
+    await checkAndShoot(employee, 'items-overdue');
     await manager.goto(at('catalog'));
     await bell(manager).waitFor();
     expect(await bell(manager).getAttribute('aria-label')).toBe(
