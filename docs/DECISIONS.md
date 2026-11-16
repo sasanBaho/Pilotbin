@@ -2755,7 +2755,7 @@ The app had no terms, and the site's pages covered only the site. The owner aske
 **Workflow and docs only; no app code, no release script.** GitHub Actions averaged about $1.30 a day (about 162 billed Linux minutes at $0.008), nearly all `ci.yml`: about 3.75 runs a day of about 43 minutes, most of it the emulator suite and E2E (estimated from the steps; the repo's run history wasn't readable from here).
 - **Pushes to `main` run only the fast checks** (format, typecheck, lint, unit tests, build). `SLOW_ON_PUSH_TO_MAIN: 'false'` in `ci.yml` is the switch; `'true'` brings the slow job back on every push that changes a path in `SLOW_PATHS`.
 - **The slow job** (`emulators-e2e`, unchanged inside) runs:
-  - **nightly** (07:00 UTC), only if `main` gained anything outside `docs/` since the last passing nightly run (the `nightly` job asks `gh` for that run's commit; none found, or a failed night, means it runs);
+  - **nightly** (06:37 UTC since 2026-11-16, off the hour so GitHub queues it less; was 07:00), only if `main` gained anything outside `docs/` since the last passing nightly run (the `nightly` job asks `gh` for that run's commit; none found, or a failed night, means it runs);
   - **on demand** (Actions → CI → Run workflow), always, after the fast checks;
   - **on pull requests**, after the fast checks, when a path in `SLOW_PATHS` changed. `SLOW_PATHS` is the code and everything the suites read: `apps/web`, `apps/site` (E2E builds it; journey 25), `functions`, `packages/shared`, `tests`, `firebase/`, `scripts/` (the suites' runners; `build-web.mjs` has an integration test), the workflows, the dependency and Firebase config files, `.nvmrc`, and README.md with the two docs whose ports tables a test reads (D-123). A new branch, a force push or a failed fetch runs it.
 - **The slow job waits for the fast checks** (`needs: checks`, amends D-123's "not gated"): a push or pull request that fails them spends no slow minutes. `format:check` moves first, being the quickest.
@@ -3166,6 +3166,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-16 — D-172 amended:** the nightly CI run at 06:37 UTC instead of 07:00 (runs on the hour started 2–3 hours late).
 - **2026-11-16 — D-195 amended:** the `sum()` index (58); the first-cost rule; periods (Last 30 days, This month, This year, Last year, Custom) with daily bars and rounded totals.
 - **2026-11-15 — D-196 amended:** the webhook also handles the five `subscription_schedule.*` events (a change to an existing schedule sends only those); "Subscriptions: Read" already covers schedules.
 - **2026-11-14 — D-196 added:** the Billing page says when a plan change scheduled in the Stripe portal takes effect (`scheduledChange`, read from the subscription schedule).

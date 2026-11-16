@@ -20,7 +20,9 @@ on:
   # D-172: the emulator suite and E2E for what the pushes skipped, and a full run on demand
   # (Actions → CI → Run workflow).
   schedule:
-    - cron: '0 7 * * *' # 07:00 UTC, 02:00 or 03:00 in Toronto
+    # 06:37 UTC (01:37 or 02:37 in Toronto): not on the hour, when GitHub's scheduled runs queue
+    # longest (runs set for 07:00 started 2-3 hours late).
+    - cron: '37 6 * * *'
   workflow_dispatch:
 
 permissions:
