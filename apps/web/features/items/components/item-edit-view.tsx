@@ -1,6 +1,7 @@
 'use client';
 
 import { formatQuantity } from '@pilotbin/shared';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
 
@@ -22,6 +23,7 @@ import {
 } from '../../company/employee-access';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { itemSaveMessage } from '../item-errors';
+import { DEFAULT_PARAMS, listParamsQuery } from '../list-params';
 import {
   checkDraft,
   draftFromItem,
@@ -43,6 +45,8 @@ export const EDIT_MESSAGES = {
   readOnly: readOnlyText('trial', 'editing'),
   missing: "This item doesn't exist, or you can't see it.",
   archived: 'This item is archived. Restore it before editing.',
+  /** Managers: the Items list filtered to Archived, where it can be restored. */
+  showArchived: 'Show archived items',
   loadFailed: "We couldn't load the item. Check your connection and reload the page.",
 } as const;
 
@@ -124,7 +128,22 @@ export function ItemEditView() {
   }
   const item = data.item;
   if (item.status === 'archived')
-    return <Main notice={<FormAlert tone="info">{EDIT_MESSAGES.archived}</FormAlert>} />;
+    return (
+      <Main notice={<FormAlert tone="info">{EDIT_MESSAGES.archived}</FormAlert>}>
+        {isManager ? (
+          <Link
+            href={companyHref(
+              companyId,
+              'items',
+              listParamsQuery({ ...DEFAULT_PARAMS, show: 'archived' }),
+            )}
+            className="inline-flex min-h-11 w-fit items-center rounded-full border border-border-strong bg-surface px-4 font-bold text-fg hover:bg-surface-sunken"
+          >
+            {EDIT_MESSAGES.showArchived}
+          </Link>
+        ) : null}
+      </Main>
+    );
   const current = draft ?? stored;
   const options = { fields: data.fields, canSetLevels, canSetCost, previous: stored };
 

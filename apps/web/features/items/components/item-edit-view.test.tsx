@@ -165,6 +165,17 @@ describe('who may edit', () => {
   });
 });
 
+describe('an archived item (2026-11-16)', () => {
+  it('a manager gets "Show archived items", to Items filtered to Archived', () => {
+    state.data = ready({ status: 'archived' });
+    renderView();
+    const link = screen.getByRole('link', { name: EDIT_MESSAGES.showArchived });
+    expect(link.getAttribute('href')?.replace('/?', '?')).toBe(
+      `/c/items?show=archived&company=${C}`,
+    );
+  });
+});
+
 describe('"New supplier…" and "New location…" on Edit (D-152)', () => {
   const optionsOf = (label: string) =>
     [...screen.getByLabelText<HTMLSelectElement>(label).options].map((o) => o.textContent);
