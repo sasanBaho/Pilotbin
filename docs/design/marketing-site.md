@@ -418,3 +418,7 @@ For the owner to accept or change:
       test covers both cases. Public text says "Ontario, Canada" where it said Toronto.
       **Since D-186:** no PO box and no separate mailing address; one `operatorAddress` value
       (`OPERATOR_ADDRESS`, "Ontario, Canada") on the privacy, terms and contact pages.
+13. **The home video (owner, 2026-11-16, D-197):** a YouTube video right under the hero's
+    headline. The page draws the cover (logo, "See how Pilotbin works", play button); a click
+    loads the privacy-enhanced player in its place, so YouTube gets no request before then. A
+    "Watch on YouTube" link sits under it. `frame-src` allows `https://www.youtube-nocookie.com`.

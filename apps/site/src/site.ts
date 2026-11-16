@@ -220,6 +220,33 @@ function copyButtons() {
   }
 }
 
+/** YouTube video ids are 11 characters of letters, digits, `-` and `_`. */
+const VIDEO_ID = /^[\w-]{11}$/u;
+
+/**
+ * The home page video: a thumbnail and a play button until clicked, then YouTube's privacy-enhanced
+ * player (youtube-nocookie.com), so nothing from YouTube loads or sets cookies before the visitor
+ * asks for it. The CSP allows that frame and the thumbnail (firebase.site*.json).
+ */
+export function videos(scope: ParentNode = document) {
+  for (const box of scope.querySelectorAll<HTMLElement>('.hero-video[data-video-id]')) {
+    const id = box.dataset['videoId'] ?? '';
+    const button = box.querySelector<HTMLButtonElement>('.video-facade');
+    if (!VIDEO_ID.test(id) || button === null) continue;
+    button.addEventListener('click', () => {
+      const frame = document.createElement('iframe');
+      frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1`;
+      frame.title = 'Pilotbin video';
+      frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+      frame.allowFullscreen = true;
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.className = 'video-frame';
+      button.replaceWith(frame);
+      frame.focus();
+    });
+  }
+}
+
 /**
  * The views with a path of their own, `/privacy` and `/terms`, so they can be typed and shared
  * (Hosting rewrites both to this page, firebase.site.json). Every other view is a hash.
@@ -257,6 +284,7 @@ export function start() {
   billing();
   currencyToggle();
   copyButtons();
+  videos();
   document.addEventListener('submit', (event) => {
     if (!(event.target instanceof HTMLFormElement) || !event.target.matches('form[data-form]')) {
       return;

@@ -3117,6 +3117,13 @@ Builds what the billing design §10 planned ("Changes to Starter on 1 Feb"), aft
 - **Schedule events (found on staging, 2026-11-15):** the first downgrade attaches a schedule (a `customer.subscription.updated`), but changing it again, or undoing it, changes only the schedule, so Stripe sends only `subscription_schedule.*` events. The webhook now also handles `subscription_schedule.created`, `.updated`, `.released`, `.canceled` and `.completed`: each names its subscription (a released one in `released_subscription`), which is re-read like any other event.
 - **Owner step:** add those five events to the webhook destination in Stripe (sandbox now; live at billing slice 4), CLOUD_DEV_RUNBOOK §70 step 12.
 
+### D-197 — A YouTube video on the home page, under the headline (owner, 2026-11-16)
+- **Where:** the home hero, right under the headline, above the badge and Read more (the owner's screenshot). The video is `9cISZqmeRNk` on YouTube (`data-video-id` on `.hero-video` in `apps/site/src/index.html`; change the id in the three places there to swap videos).
+- **Click to play:** the page draws the cover itself (the logo, "See how Pilotbin works", a play button), so nothing loads from YouTube and no YouTube cookie is set until the visitor presses play. The click swaps the cover for the privacy-enhanced player (`www.youtube-nocookie.com/embed/…?autoplay=1&rel=0&playsinline=1`, `videos()` in `site.ts`). A "Watch on YouTube" link sits under it (a plain link, no request).
+- **Why not YouTube's thumbnail:** it would load from `i.ytimg.com` on every visit, which the site's rule "no request off the site before the visitor acts" (journey 25) refuses. A designed cover image can replace the drawn one later as a file in `apps/site/public` (`img-src 'self'` already allows it).
+- **CSP:** `frame-src` adds `https://www.youtube-nocookie.com` in `firebase.site.json` and `firebase.site.dev.json`; nothing else changes. A page test checks both.
+- **Privacy page:** unchanged for now. YouTube receives the visitor's request only after they press play; the owner may want a line about it (open).
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -3166,6 +3173,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-16 — D-197 added:** a YouTube video under the home page headline, click to play (privacy-enhanced player; `frame-src` allows `www.youtube-nocookie.com`).
 - **2026-11-16 — D-172 amended:** the nightly CI run at 06:37 UTC instead of 07:00 (runs on the hour started 2–3 hours late).
 - **2026-11-16 — D-195 amended:** the `sum()` index (58); the first-cost rule; periods (Last 30 days, This month, This year, Last year, Custom) with daily bars and rounded totals.
 - **2026-11-15 — D-196 amended:** the webhook also handles the five `subscription_schedule.*` events (a change to an existing schedule sends only those); "Subscriptions: Read" already covers schedules.

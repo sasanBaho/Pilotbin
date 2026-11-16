@@ -41,7 +41,8 @@ vi.stubGlobal('__SITE_CONFIG__', {
 // The forms' network module: each test says how the send ends.
 const sent = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('../src/send', () => sent);
-const { defaultCurrency, formPayload, planLinks, route, submit } = await import('../src/site');
+const { defaultCurrency, formPayload, planLinks, route, submit, videos } =
+  await import('../src/site');
 
 /** The marketing site's page (docs/design/marketing-site.md §2, §5, §6). */
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -295,7 +296,7 @@ describe('owner’s changes (2026-11-06)', () => {
 
   it('the hero’s headline says what the product is; the old headline is behind Read more (D-176)', () => {
     const copy = document.querySelector('[data-view="home"] .hero-copy') as Element;
-    expect([...copy.children].map((el) => el.tagName)).toEqual(['H1', 'SPAN', 'DETAILS']);
+    expect([...copy.children].map((el) => el.tagName)).toEqual(['H1', 'DIV', 'SPAN', 'DETAILS']);
     expect(document.querySelectorAll('[data-view="home"] h1').length).toBe(1);
     expect(text(copy.querySelector('h1') as Element)).toBe(
       'Inventory management software for small and medium-sized businesses.',
@@ -346,6 +347,48 @@ describe('owner’s changes (2026-11-06)', () => {
   });
 });
 
+describe('the home video (owner, 2026-11-16)', () => {
+  const box = () => document.querySelector<HTMLElement>('[data-view="home"] .hero-video');
+
+  it('sits right under the headline, drawn by the page: nothing loads from YouTube yet', () => {
+    const video = box();
+    expect(video?.previousElementSibling?.tagName).toBe('H1');
+    expect(video?.querySelector('img, iframe')).toBeNull();
+    expect(video?.querySelector('.video-facade')?.getAttribute('aria-label')).toBe(
+      'Play the Pilotbin video',
+    );
+    expect(video?.querySelector('a.video-link')?.getAttribute('href')).toBe(
+      `https://www.youtube.com/watch?v=${video?.dataset['videoId'] ?? ''}`,
+    );
+  });
+
+  it('a click swaps the cover for the privacy-enhanced player, which the CSP allows', () => {
+    const scope = document.createElement('div');
+    scope.innerHTML = box()?.outerHTML ?? '';
+    videos(scope);
+    scope.querySelector<HTMLButtonElement>('.video-facade')?.click();
+    const frame = scope.querySelector('iframe');
+    expect(frame?.getAttribute('src')).toBe(
+      'https://www.youtube-nocookie.com/embed/9cISZqmeRNk?autoplay=1&rel=0&playsinline=1',
+    );
+    expect(frame?.title).toBe('Pilotbin video');
+    expect(scope.querySelector('.video-facade')).toBeNull();
+    for (const file of ['firebase.site.json', 'firebase.site.dev.json']) {
+      const config = read(`../../../${file}`);
+      expect(config).toContain('https://www.youtube-nocookie.com;');
+      expect(config).toContain("img-src 'self';");
+    }
+  });
+
+  it('ignores a malformed video id', () => {
+    const scope = document.createElement('div');
+    scope.innerHTML = box()?.outerHTML.replace('9cISZqmeRNk', 'x"><script') ?? '';
+    videos(scope);
+    scope.querySelector<HTMLButtonElement>('.video-facade')?.click();
+    expect(scope.querySelector('iframe')).toBeNull();
+  });
+});
+
 describe('the logo (owner, 2026-11-06)', () => {
   const shapes = (svg: Element) =>
     [...svg.querySelectorAll('rect, path')].map((shape) => shape.tagName.toLowerCase());
@@ -358,7 +401,7 @@ describe('the logo (owner, 2026-11-06)', () => {
 
   it('every logo on the page, and the favicon, is the same five-block mark', () => {
     const logos = [...document.querySelectorAll('svg.logo')];
-    expect(logos).toHaveLength(3);
+    expect(logos).toHaveLength(4); // header, home video cover, dashboard mock, footer
     for (const svg of [...logos, favicon]) {
       // Three squares down the left; the grey and the orange block, each with one large curve.
       expect(shapes(svg)).toEqual(['rect', 'rect', 'rect', 'path', 'path']);
