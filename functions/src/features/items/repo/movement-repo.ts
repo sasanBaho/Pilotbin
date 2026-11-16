@@ -3,7 +3,13 @@ import {
   type MovementUsage,
   type StockMovementDoc,
 } from '@pilotbin/shared';
-import { FieldPath, Timestamp, type Transaction } from 'firebase-admin/firestore';
+import {
+  FieldPath,
+  Timestamp,
+  type DocumentReference,
+  type QueryDocumentSnapshot,
+  type Transaction,
+} from 'firebase-admin/firestore';
 
 import type { CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
@@ -105,4 +111,16 @@ export async function* readPeriodMovements(
     if (last === undefined) return;
     query = query.startAfter(last);
   }
+}
+
+/**
+ * Every movement of one item, read-only, for re-planning its usage analytics (D-195): the
+ * backfill command (a company it found itself) and updateItem (the caller's company).
+ * `company` is the company document.
+ */
+export async function itemMovementDocs(
+  company: DocumentReference,
+  itemId: string,
+): Promise<QueryDocumentSnapshot[]> {
+  return (await company.collection('stockMovements').where('itemId', '==', itemId).get()).docs;
 }

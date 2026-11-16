@@ -24,6 +24,7 @@ import { deriveRequestDocId } from '../../../core/derived-id';
 import { AppError } from '../../../core/errors';
 import { guardId } from '../../../core/uniqueness';
 import { createItem, setItemStatus, updateItem } from './items';
+import { adjustStock } from './stock';
 
 const CID = '0123456789abcdef0123456789abcdef';
 const NOW = new Date('2026-10-22T12:00:00Z');
@@ -840,6 +841,30 @@ describe('createItem under contention (D-090)', () => {
 });
 
 describe('unit costs (D-136 §3)', () => {
+  it('the first-cost rule (D-195): adding a cost prices the changes made without one', async () => {
+    const { id } = await create();
+    const used = await adjustStock(
+      alice,
+      {
+        companyId: CID,
+        itemId: id,
+        requestId: '00000000-0000-4000-8000-0000000000b1',
+        mode: 'delta',
+        delta: -1.25,
+      },
+      { clock: fixedClock(NOW) },
+    );
+    const month = () => store.docs.get(`${base}/usageMonths/${id}_2026-10`);
+    expect(month()).toMatchObject({ used: 1.25, usedCostMinor: 0, usedUnpriced: 1.25 });
+
+    expect(await update(id, { unitCost: 1000 })).toEqual({ version: 2, changed: true });
+    expect(store.docs.get(`${base}/movementCosts/${used.movementId}`)).toMatchObject({
+      unitCostMinor: 1000,
+      usedCostMinor: 1250,
+    });
+    expect(month()).toMatchObject({ used: 1.25, usedCostMinor: 1250, usedUnpriced: 0 });
+  });
+
   const COST = (id: string) => `${base}/itemCosts/${id}`;
   const history = (id: string) =>
     [...store.docs.entries()]

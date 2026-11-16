@@ -49,6 +49,7 @@ import { companyRef, itemRef } from '../repo/item-repo';
 import { createMovement, readItemMovements } from '../repo/movement-repo';
 import { assertNotOnOrder, closeForArchive, readOpenRestock } from '../../restock/service/restock';
 import { CLEAR_CONFIRM_FIELDS, readItemRequest, writeArchived } from './confirm-requests';
+import { replanAfterCostAdded } from './cost-added';
 import { assertMayWriteCost, costChange, readCostState, writeCost } from './item-costs';
 
 type CreateInput = z.output<typeof createItemInputSchema>;
@@ -401,7 +402,10 @@ export async function updateItem(
   deps: ItemDeps = defaultDeps,
 ): Promise<UpdateItemResult> {
   const { id, changes } = input;
-  return db().runTransaction(async (tx) => {
+  // Set by the attempt that commits: a cost added to an item that had none (D-195).
+  const after = { costAdded: false };
+  const result = await db().runTransaction(async (tx) => {
+    after.costAdded = false;
     const switches = await reverify(tx, context, deps);
     assertMayWriteCost(context, changes.unitCost);
     const current = await readItem(tx, context, id);
@@ -448,6 +452,7 @@ export async function updateItem(
     if (changed.length === 0 && change === null) {
       return { version: current.version, changed: false };
     }
+    after.costAdded = change === 'added';
     assertMayChange(context, switches, changed);
     if (current.version !== input.expectedVersion) throw new AppError('STALE_VERSION');
 
@@ -558,6 +563,11 @@ export async function updateItem(
     });
     return { version: doc.version, changed: true };
   });
+  // The first-cost rule (D-195, 2026-11-16): the item's changes made without a cost are priced
+  // at this one now. After the save, never undoing it; a failure is logged and the backfill
+  // puts it right.
+  if (after.costAdded) await replanAfterCostAdded(context, id);
+  return result;
 }
 
 // Archive and restore ---------------------------------------------------------------------------

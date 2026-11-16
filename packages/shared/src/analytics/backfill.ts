@@ -17,8 +17,10 @@ import {
  *
  * - **Order:** the movements in the order they were written (`createdAt`), as the live path
  *   wrote them, so a month's currency is its first write's.
- * - **Pricing:** a manual change or a delivery at the cost in force at its usage time (the last
- *   history entry at or before it); before the first entry, or with the cost removed, unpriced.
+ * - **Pricing (the first-cost rule, owner 2026-11-16):** a manual change or a delivery at the cost
+ *   in force at its usage time (the last history entry at or before it). One made while the item
+ *   had no cost (before its first entry, or while the cost was removed) is priced at the next cost
+ *   the item got; unpriced only while no later cost exists.
  * - **A correction:** at the unit cost its original was priced at, in its original's month; an
  *   original that isn't in the plan (it predates usage) leaves the correction unpriced.
  * - **Quantities at 3 decimals:** every item's amounts fit, whatever its precision was then, and
@@ -63,7 +65,7 @@ export interface ItemAnalyticsPlan {
 const PRECISION = 3;
 const add = (a: number, b: number) => addQuantities(a, b, PRECISION);
 
-/** The cost in force at `atMs`: the last entry at or before it; null before the first. */
+/** The entry in force at `atMs`: the last at or before it; null before the first. */
 export function costInForce(
   history: readonly BackfillCostEntry[],
   atMs: number,
@@ -73,6 +75,25 @@ export function costInForce(
     if (entry.atMs <= atMs && (found === null || entry.atMs >= found.atMs)) found = entry;
   }
   return found;
+}
+
+/**
+ * The cost a change at `atMs` is priced at: the one in force then, or, when the item had none
+ * then, the next cost it got (the first-cost rule). Null while no such cost exists.
+ */
+export function costFor(
+  history: readonly BackfillCostEntry[],
+  atMs: number,
+): BackfillCostEntry | null {
+  const inForce = costInForce(history, atMs);
+  if (inForce !== null && inForce.unitCostMinor !== null) return inForce;
+  let next: BackfillCostEntry | null = null;
+  for (const entry of history) {
+    if (entry.atMs > atMs && entry.unitCostMinor !== null) {
+      if (next === null || entry.atMs < next.atMs) next = entry;
+    }
+  }
+  return next;
 }
 
 export function planItemAnalytics(
@@ -121,7 +142,7 @@ export function planItemAnalytics(
         currency = original.currency;
       }
     } else {
-      const entry = costInForce(history, usage.atMs);
+      const entry = costFor(history, usage.atMs);
       if (entry !== null && entry.unitCostMinor !== null) {
         currency = entry.currency;
         cost = usageCost(usage, PRECISION, entry.unitCostMinor);

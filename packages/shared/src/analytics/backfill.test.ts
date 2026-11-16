@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { costInForce, planItemAnalytics, type BackfillMovement } from './backfill';
+import { costFor, costInForce, planItemAnalytics, type BackfillMovement } from './backfill';
 
 const TZ = 'America/Toronto';
 const ITEM = 'itemAAAAAAAAAAAAAAA1';
@@ -34,6 +34,8 @@ describe('the analytics backfill plan (D-195 commit 3)', () => {
     expect(costInForce(history, 10)?.unitCostMinor).toBe(100);
     expect(costInForce(history, 19)?.unitCostMinor).toBe(100);
     expect(costInForce(history, 25)?.unitCostMinor).toBe(200);
+    // costFor: before the first, the first.
+    expect(costFor(history, 5)?.unitCostMinor).toBe(100);
   });
 
   it('prices each change at the cost then, in its month and day in the company’s zone', () => {
@@ -69,21 +71,35 @@ describe('the analytics backfill plan (D-195 commit 3)', () => {
     expect([plan.priced, plan.unpriced]).toEqual([2, 0]);
   });
 
-  it('before the first cost, or with the cost removed: unpriced', () => {
+  it('the first-cost rule: a change made with no cost is priced at the next cost the item got', () => {
     const plan = planItemAnalytics(
       ITEM,
-      [move('m1', OCT_22, { used: 5 }), move('m2', NOV_05, { used: 2 })],
+      [
+        move('m1', OCT_22, { used: 5 }),
+        move('m2', NOV_05, { used: 2 }),
+        move('m3', NOV_05 + 60_000, { used: 1 }),
+      ],
       [
         { unitCostMinor: 100, currency: 'USD', atMs: OCT_22 + 1000 },
         { unitCostMinor: null, currency: 'USD', atMs: NOV_05 - 1000 },
+        { unitCostMinor: 300, currency: 'USD', atMs: NOV_05 + 30_000 },
       ],
       TZ,
       'USD',
     );
+    // Before the first cost: at that first cost (1.00).
+    expect(plan.costs.get('m1')).toMatchObject({ unitCostMinor: 100, usedCostMinor: 500 });
+    // While the cost was removed: at the next one (3.00); after it, at it.
+    expect(plan.costs.get('m2')).toMatchObject({ unitCostMinor: 300, usedCostMinor: 600 });
+    expect(plan.costs.get('m3')).toMatchObject({ unitCostMinor: 300, usedCostMinor: 300 });
+    expect([plan.priced, plan.unpriced]).toEqual([3, 0]);
+  });
+
+  it('no cost at all, ever: unpriced', () => {
+    const plan = planItemAnalytics(ITEM, [move('m1', OCT_22, { used: 5 })], [], TZ, 'USD');
     expect(plan.costs.get('m1')).toMatchObject({ unitCostMinor: null, currency: null });
     expect(plan.months.get(`${ITEM}_2026-10`)).toMatchObject({ usedUnpriced: 5, usedCostMinor: 0 });
-    expect(plan.months.get(`${ITEM}_2026-11`)).toMatchObject({ usedUnpriced: 2 });
-    expect([plan.priced, plan.unpriced]).toEqual([0, 2]);
+    expect([plan.priced, plan.unpriced]).toEqual([0, 1]);
   });
 
   it('a correction: in its original’s month, at the cost its original was priced at', () => {
