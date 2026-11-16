@@ -3614,3 +3614,64 @@ until steps 9–10.
 in use, CASL) and toll-free verification. Then steps 7–12 with `--project pilotbin-prod`.
 **Turning texts off** at any time: `featureFlags.smsAlerts` → `false` (nothing texts; numbers and
 consent stay).
+
+## 73. Material costs on Home, on `pilotbin-dev` (D-195)
+
+What it adds: two collections the stock changes write (`movementCosts`, `usageMonths`, managers
+only), two composite indexes (55 → 57), the backfill command, and the new Home. No new function
+(still 68), no new secret, no new dependency. Run every block from `~/Documents/Pilotbin-release`
+at the commit being released; `[P]` is a step for you (the owner).
+
+**Order: rules and indexes, then functions, then the backfill, then the web app.** The functions
+write the new documents only once the rules exist; Home reads them only once the indexes are
+**Enabled**.
+
+1. **[P] Rules and indexes:**
+   ```bash
+   pnpm exec firebase deploy --only firestore:rules,firestore:indexes --project pilotbin-dev
+   gcloud firestore indexes composite list --project pilotbin-dev --format='value(state)' | sort | uniq -c
+   ```
+   **Proof:** `released rules`, then the indexes deploy completes; the count reaches `57 READY`
+   (a few minutes; wait for it). **Stop:** a prompt to delete indexes or field overrides: answer
+   **N**.
+2. **[P] Functions, all of them** (answer **N** to any delete prompt):
+   ```bash
+   pnpm exec firebase deploy --only functions --project pilotbin-dev
+   pnpm exec firebase functions:list --project pilotbin-dev | grep -c northamerica-northeast2
+   ```
+   **Proof:** `check-operator-final: functions/lib is fine for pilotbin-dev`, `Deploy complete!`,
+   then `68`.
+3. **[P] The backfill: a dry run, the write, a dry run again.**
+   ```bash
+   pnpm backfill-analytics --project pilotbin-dev
+   pnpm backfill-analytics --project pilotbin-dev --apply
+   pnpm backfill-analytics --project pilotbin-dev
+   ```
+   **Proof:** `Running as` your address; per company, counts only (items, changes priced and
+   unpriced, writes, deletes, unchanged; never an amount or a name). The last dry run says
+   `would write 0, would delete 0` for cost documents and months, `unreadable 0`, `changed
+   meanwhile 0`. **Stop:** `unreadable` above 0 (send me the line), or a refusal. `changed
+   meanwhile` above 0 only means a stock change happened during the run: run `--apply` again.
+4. **[P] The web app:** RELEASE_RUNBOOK §1 (the build checks, deploy, and checks after).
+
+**The check on staging** (a manager of a company with unit costs and stock changes)
+
+5. Home, at 1280 px: the stock box and, under it, **Material costs** and **Top items by cost**;
+   **Recent activity** on the right, level with the stock box. The month picker shows last month.
+   **Proof:** the bars grow on load; the selected month is tangerine and this month dashed with
+   "*… is still in progress. Amounts are in …".
+6. **Chart ↔ Table:** the same totals; back to Chart, the bars grow again. Pick another month: its
+   total, its change and its top items.
+7. **Partial:** with an item used without a unit cost, the amber note and **Add unit costs**, which
+   lists it and opens its edit page. Add a cost there; it counts from the next stock change (the
+   past stays as it was priced, unless the backfill runs again).
+8. **A stock change** (Update on an item with a cost), then Home again: this month's total grows by
+   its cost.
+9. **On a phone** (390 px): one column in the order stock, Material costs, Top items, Recent
+   activity; only the selected month's total above the bars; Top items shows 5, then **Show all
+   10**. With reduced motion on (iOS: Settings → Accessibility → Motion), nothing animates.
+10. **As an employee:** the stock box and Recent activity only, no cost cards. (The rules refuse
+    employees `movementCosts` and `usageMonths`; the rules tests cover it.)
+
+**Production:** the same steps with `--project pilotbin-prod` in RELEASE_RUNBOOK's order (rules
+and indexes, functions, backfill with prod's typed confirmation, web app last).
