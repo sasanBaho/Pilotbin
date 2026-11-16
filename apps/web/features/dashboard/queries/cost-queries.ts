@@ -133,5 +133,50 @@ async function unpricedItems(companyId: CompanyId, month: string, size = 20): Pr
   return withNames(companyId, snapshot.docs);
 }
 
+/**
+ * Every item's month document for these months (a range of at most 3 months, or a long range's
+ * two partial edge months): one list per 30 months (`in`'s limit), on the automatic index.
+ * About one read per item used in each month.
+ */
+async function monthDocs(companyId: CompanyId, keys: readonly string[]): Promise<UsageMonthDoc[]> {
+  const out: UsageMonthDoc[] = [];
+  for (let i = 0; i < keys.length; i += 30) {
+    const snapshot = await getDocs(
+      query(months(companyId), where('month', 'in', keys.slice(i, i + 30))),
+    );
+    for (const d of snapshot.docs) {
+      const parsed = usageMonthDocSchema.safeParse(d.data());
+      if (parsed.success) out.push(parsed.data);
+    }
+  }
+  return out;
+}
+
+/** Items' names now, one read each; one that can't be read (deleted since) maps to null. */
+async function itemNames(
+  companyId: CompanyId,
+  ids: readonly string[],
+): Promise<Map<string, string | null>> {
+  const pairs = await Promise.all(
+    ids.map(async (id): Promise<[string, string | null]> => {
+      try {
+        const item = await getDoc(doc(getDb(), 'companies', companyId, 'items', id));
+        const parsed = itemDocSchema.safeParse(item.data());
+        return [id, parsed.success ? parsed.data.name : null];
+      } catch {
+        return [id, null];
+      }
+    }),
+  );
+  return new Map(pairs);
+}
+
 /** The cost cards' reads (component tests replace this module). */
-export const costApi = { monthTotals, monthCoverage, itemsByCost, unpricedItems };
+export const costApi = {
+  monthTotals,
+  monthCoverage,
+  itemsByCost,
+  unpricedItems,
+  monthDocs,
+  itemNames,
+};

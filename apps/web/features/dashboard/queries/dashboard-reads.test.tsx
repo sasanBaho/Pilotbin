@@ -6,7 +6,7 @@ import {
   itemQuerySpecs,
 } from '@pilotbin/shared';
 import { act, render } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * The dashboard's read budget (D-116, DATABASE_SCHEMA §7): Firestore is replaced by a recorder
@@ -128,6 +128,12 @@ const load = async (role: 'manager' | 'employee') => {
 beforeEach(() => {
   fs.reads = [];
   fs.listed = [];
+  // 16 November 2026 (UTC): This month is 1–16 November, the 16 days before all in October.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.UTC(2026, 10, 16, 12));
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('the dashboard read budget (D-116)', () => {
@@ -141,7 +147,8 @@ describe('the dashboard read budget (D-116)', () => {
         // No listener and no document read (here the lists are empty, so no item names are
         // read); a list always has a small limit.
         expect(['count', 'sum', 'list']).toContain(read.kind);
-        if (read.kind === 'list') {
+        // A period's month documents are bounded by the items used in it (D-195), not a limit.
+        if (read.kind === 'list' && !read.path.endsWith('/usageMonths')) {
           expect(read.limit).not.toBeNull();
           expect(read.limit ?? Infinity).toBeLessThanOrEqual(11);
         }
@@ -163,18 +170,12 @@ describe('the dashboard read budget (D-116)', () => {
     expect(fs.reads.some((r) => r.path.endsWith('/usageMonths'))).toBe(false);
   });
 
-  it('a manager adds the cost cards: 12 monthly sums, two counts and the top items (D-195)', async () => {
+  it('a manager adds This month’s cost card: its month documents, and the 16 days before (D-195)', async () => {
     await load('manager');
     const costs = fs.reads.filter((r) => r.path === `companies/${C}/usageMonths`);
-    const sums = costs.filter((r) => r.kind === 'sum');
-    expect(sums).toHaveLength(12);
-    expect(sums.every((r) => r.where.length === 1 && r.where[0]?.[0] === 'month')).toBe(true);
-    expect(costs.filter((r) => r.kind === 'count')).toHaveLength(2);
-    expect(costs.filter((r) => r.kind === 'list')).toEqual([
-      expect.objectContaining({
-        limit: 11,
-        order: [['usedCostMinor', 'desc']],
-      }),
+    expect(costs).toEqual([
+      expect.objectContaining({ kind: 'list', where: [['month', 'in', ['2026-11']]] }),
+      expect.objectContaining({ kind: 'list', where: [['month', 'in', ['2026-10']]] }),
     ]);
     // Nothing of the open requests or restock: the bell reads its own.
     expect(fs.reads.some((r) => r.path.endsWith('/confirmRequests'))).toBe(false);

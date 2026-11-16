@@ -3063,7 +3063,8 @@ Amends D-136 Part B (design/unit-cost-and-analytics.md §10–§17) to a smaller
   - the month document is **written whole from the one the transaction already reads** (`nextUsageMonth`), not with `FieldValue.increment`, so the backfill and the live path share one function;
   - it stores the item's **unit**, with `mixedUnits` when the unit changed within the month (costs still add; units don't);
   - a correction's cost is the difference of two rounded costs, so a month ends exact.
-- **Indexes:** 2 composite, 55 → 57: `usageMonths (month ↑, usedCostMinor ↓)` for the total and the top 10, and `(month ↑, usedUnpriced ↑)` for the partial note. The item chart's index waits for v2.
+- **Indexes:** 3 composite, 55 → 58: `usageMonths (month ↑, usedCostMinor ↓)` for the top 10, `(month ↑, usedCostMinor ↑)` for a month's `sum()`, and `(month ↑, usedUnpriced ↑)` for the partial note. The item chart's index waits for v2.
+  - **Amended 2026-11-16:** the `sum()` index was missing. The cloud refused each monthly sum with `failed-precondition` on staging (the emulator doesn't check indexes); an aggregation over `usedCostMinor` with `month ==` needs the ascending index, which the descending one doesn't stand in for.
 - **No change** to the Privacy policy, the Terms or `TERMS_VERSION`: unit costs and stock changes are already disclosed as company data, and analytics add no personal data.
 - **Commits:**
   1. shared schemas and maths;
@@ -3077,7 +3078,7 @@ Amends D-136 Part B (design/unit-cost-and-analytics.md §10–§17) to a smaller
   - `movementCostDocSchema` and `usageMonthDocSchema`.
 - **Commit 2 (built):**
   - **Registry, rules, purge:** `movementCosts/{movementId}` and `usageMonths/{monthId}`, read by active managers only ("See item costs" opens neither), no client writes, no collection-group reads; two purge phases after `itemCosts`, and two deletion-table rows (nothing personal).
-  - **Indexes:** the two above (57), and `usageMonths.days` exempt from single-field indexing (a map, never queried).
+  - **Indexes:** the three above (58, the third added 2026-11-16), and `usageMonths.days` exempt from single-field indexing (a map, never queried).
   - **The writers:** `adjustStock`, `receiveItem` and `correctMovement` call `prepareUsageCosts` among their reads (before any write; in `receiveItem` before its rate-limit counter) and write both documents whole with the change.
     - A manual change or a delivery is priced at the item's unit cost now; a correction at the cost its original remembered, in the original's month.
     - Reads per change: the item's cost (or the original's cost document) and the month: +2. `receiveItem` also reads the company document now (zone and currency): +3.
@@ -3097,6 +3098,12 @@ Amends D-136 Part B (design/unit-cost-and-analytics.md §10–§17) to a smaller
   - **Removed:** To do and Running low (with its Update, Report low stock and Follow up, and the restock badges). Each stays reachable: Items rows and the item page (Update, the badges, the restock menu), the stock box's links (out and low), the bell (items to confirm, open requests), Restock. The bell now counts the open requests on Home too.
   - **Reads per visit:** an employee 4 queries (3 counts, recent activity); a manager 19 (adds 12 monthly `sum()`s, 2 `count()`s, the top-items list), plus one item read per top item for its name (at most 10).
 - **Commit 5 (built):** E2E journey 33 (two months of stock changes priced at the cost then, a correction counted in its original's month, an item without a cost, a live change this month; the default month, the change, the chart's totals, the table, another month, Add unit costs, top items, reduced motion; 390 and 1280 px, light and dark), and CLOUD_DEV_RUNBOOK §73 (rules and indexes, functions, the backfill, the web app, and the checks by hand). v1 is complete; the item page's "Usage over time" and pins wait for v2.
+- **After staging (owner, 2026-11-16):**
+  - **The first-cost rule:** a change made while the item had no cost (before its first, or while it was removed) is priced at the next cost the item got (`costFor`). When a manager adds a cost to an item that had none, `updateItem` re-plans that item after the save (`replanAfterCostAdded`, the backfill's own per-item step), so it leaves the "no unit cost" list and its earlier use counts. A failure there is logged (`usageCosts`, outcome and item ID only) and never undoes the save. Imports that add costs are left to the backfill.
+  - **Periods instead of months:** Last 30 days, This month (the default), This year, Last year, Custom (two dates, at most two years, not after today), remembered per person and company on the device (`localStorage`, a convenience). Up to 62 days the bars are days; beyond, months. The pill compares with the same number of days just before.
+  - **Rounded totals above the bars** ("$250", "$1.2K"), the exact amount on hover (`title`), in the chart's accessible name and in the table; "*Amounts above the bars are rounded…" under the chart. With many bars the totals stand on end; zero days have none.
+  - **Reads:** a period of up to 3 months reads its months' documents (about one read per item used per month; the days before it the same), so its days, top items and coverage are exact. A longer one reads one `sum()` per whole month and only its two partial edge months' documents; its top items and coverage are its latest month's, and the card says so.
+  - **Index:** the missing `sum()` index (58 in all), above.
 
 ### D-196 — The Billing page says when a scheduled plan change takes effect (owner, 2026-11-14)
 Builds what the billing design §10 planned ("Changes to Starter on 1 Feb"), after the owner saw on staging that a portal downgrade is scheduled in Stripe but the app showed nothing.
@@ -3159,6 +3166,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-16 — D-195 amended:** the `sum()` index (58); the first-cost rule; periods (Last 30 days, This month, This year, Last year, Custom) with daily bars and rounded totals.
 - **2026-11-15 — D-196 amended:** the webhook also handles the five `subscription_schedule.*` events (a change to an existing schedule sends only those); "Subscriptions: Read" already covers schedules.
 - **2026-11-14 — D-196 added:** the Billing page says when a plan change scheduled in the Stripe portal takes effect (`scheduledChange`, read from the subscription schedule).
 - **2026-11-14 — D-195 added; D-136 Part B amended:** analytics v1 (the managers' Material costs dashboard; no pins, no item chart, no filters yet); commit 1, the shared schemas and cost maths.

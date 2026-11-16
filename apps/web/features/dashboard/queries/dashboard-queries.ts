@@ -36,10 +36,11 @@ export const dashboardApi = { countItems, recentActivity };
 
 /**
  * Queries one load of the dashboard issues (D-116, D-195; DATABASE_SCHEMA §7.1): the three item
- * counts (aggregations) and recent activity (10 at most), for every member. A manager adds the cost
- * cards: 12 monthly `sum()`s, two `count()`s for the selected month, and one list of the top items'
- * month documents (at most 10, plus one to know if there are more); each top item then costs one
- * document read for its name, not counted here. The same again each time the page comes back into
- * view. A test holds the page to these numbers.
+ * counts (aggregations) and recent activity (10 at most), for every member. A manager adds the
+ * cost cards; for This month (the default) that is two lists of month documents (this month's,
+ * and the month of the days before, about one read per item used in each), then one item read per
+ * top item for its name (at most 10, not counted here). Longer periods read `sum()`s instead (one
+ * per whole month). The same again each time the page comes back into view. A test holds the
+ * page to these numbers.
  */
-export const DASHBOARD_QUERIES = { employee: 4, manager: 19 } as const;
+export const DASHBOARD_QUERIES = { employee: 4, manager: 6 } as const;

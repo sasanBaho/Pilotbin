@@ -1,31 +1,47 @@
 'use client';
 
-import type { CompanyId, Currency } from '@pilotbin/shared';
+import { zonedDayKey, type CompanyId, type Currency } from '@pilotbin/shared';
 import type { DocumentSnapshot } from 'firebase/firestore';
 import Link from 'next/link';
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 
 import { companyHref } from '../../../lib/routes/company-href';
+import { useAuth } from '../../auth/auth-provider';
 import {
-  chartLabel,
-  chartMonths,
+  customProblem,
+  DEFAULT_RANGE,
+  RANGE_KINDS,
+  resolveRange,
+  type DayRange,
+  type Granularity,
+  type ItemRange,
+  type RangeChoice,
+  type RangeKind,
+} from '../cost-range';
+import {
+  barName,
   changeText,
+  chartLabel,
+  compactMoney,
   COST_MESSAGES as M,
   coverageText,
-  defaultMonth,
-  inProgressText,
+  dayName,
+  footnote,
   money,
   monthName,
   partialText,
+  RANGE_LABELS,
+  rangeText,
   usedText,
-  wholeMoney,
 } from '../cost-text';
-import { costApi, type CostRow, type MonthCoverage } from '../queries/cost-queries';
-import { useCardValue, type CardState } from '../queries/use-card-value';
+import { loadCosts, type CostView } from '../queries/cost-load';
+import { costApi, type CostRow } from '../queries/cost-queries';
+import { useCardValue } from '../queries/use-card-value';
 import { CARD_MESSAGES, RetryButton } from './dashboard-card';
 
-/** Bars start this far apart (ms), so they grow one after another. */
+/** Bars start this far apart (ms), so they grow one after another; capped for long ranges. */
 export const STAGGER_MS = 30;
+const STAGGER_TOTAL_MS = 600;
 /** The chart's bar area, in px: the tallest bar fills it. */
 const BAR_AREA_PX = 160;
 const TOP_SIZE = 10;
@@ -35,9 +51,40 @@ const PHONE_ROWS = 5;
 
 const CARD = 'flex min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-4 sm:p-5';
 
+/** Where this person's last choice is kept, on this device (a convenience, never shared). */
+export const rangeStorageKey = (uid: string | null, companyId: string) =>
+  `pilotbin.costRange.${uid ?? 'anon'}.${companyId}`;
+
+function readChoice(key: string, today: string): RangeChoice {
+  try {
+    const raw = globalThis.localStorage.getItem(key);
+    if (raw === null) return { kind: DEFAULT_RANGE };
+    const parsed = JSON.parse(raw) as { kind?: unknown; from?: unknown; to?: unknown };
+    const kind = RANGE_KINDS.find((k) => k === parsed.kind);
+    if (kind === undefined) return { kind: DEFAULT_RANGE };
+    if (kind !== 'custom') return { kind };
+    const custom = { from: String(parsed.from), to: String(parsed.to) };
+    return customProblem(custom, today) === null ? { kind, custom } : { kind: DEFAULT_RANGE };
+  } catch {
+    return { kind: DEFAULT_RANGE };
+  }
+}
+
+function saveChoice(key: string, choice: RangeChoice) {
+  try {
+    globalThis.localStorage.setItem(
+      key,
+      JSON.stringify({ kind: choice.kind, ...(choice.custom ?? {}) }),
+    );
+  } catch {
+    // Private windows and blocked storage: the choice just isn't remembered.
+  }
+}
+
 /**
- * Material costs and Top items by cost (D-195 v1), managers only: the page renders neither for an
- * employee, and the rules refuse them `usageMonths` anyway. One month picker drives both.
+ * Material costs and Top items by cost (D-195), managers only: the page renders neither for an
+ * employee, and the rules refuse them `usageMonths` anyway. One period drives both: Last 30 days,
+ * This month (the default), This year, Last year or Custom, remembered on this device.
  */
 export function CostCards({
   companyId,
@@ -50,35 +97,41 @@ export function CostCards({
   timeZone: string;
   nowMs: number;
 }) {
-  const { months, current } = chartMonths(nowMs, timeZone);
-  const [selected, setSelected] = useState(() => defaultMonth(months));
-  const key = months.join(',');
-  const totals = useCardValue(
-    useCallback(() => costApi.monthTotals(companyId, key.split(',')), [companyId, key]),
+  const auth = useAuth();
+  const uid = auth.status === 'signed_in' ? auth.user.uid : null;
+  const today = zonedDayKey(nowMs, timeZone);
+  const key = rangeStorageKey(uid, companyId);
+  const [choice, setChoice] = useState<RangeChoice>(() => readChoice(key, today));
+  const choose = (next: RangeChoice) => {
+    setChoice(next);
+    saveChoice(key, next);
+  };
+  const range = resolveRange(choice, today);
+  const view = useCardValue(
+    useCallback(
+      () => loadCosts(companyId, { from: range.from, to: range.to }),
+      [companyId, range.from, range.to],
+    ),
     true,
   );
-  const coverage = useCardValue(
-    useCallback(() => costApi.monthCoverage(companyId, selected), [companyId, selected]),
-    true,
-  );
+  const ready = view.state.status === 'ready' ? view.state.value : null;
   return (
     <>
       <MaterialCosts
         companyId={companyId}
         currency={currency}
-        months={months}
-        current={current}
-        selected={selected}
-        onSelect={setSelected}
-        totals={totals}
-        coverage={coverage.state}
+        today={today}
+        choice={choice}
+        onChoose={choose}
+        view={view}
       />
       <TopItems
-        key={selected}
+        key={`${range.from}_${range.to}`}
         companyId={companyId}
         currency={currency}
-        month={selected}
-        coverage={coverage.state}
+        view={ready}
+        failed={view.state.status === 'error'}
+        onRetry={view.retry}
       />
     </>
   );
@@ -93,41 +146,133 @@ function Failed({ label, onRetry }: { label: string; onRetry: () => void }) {
   );
 }
 
+function PeriodPicker({
+  today,
+  choice,
+  onChoose,
+}: {
+  today: string;
+  choice: RangeChoice;
+  onChoose: (choice: RangeChoice) => void;
+}) {
+  const pickerId = useId();
+  const fromId = useId();
+  const toId = useId();
+  const [editing, setEditing] = useState(false);
+  const shown = resolveRange(choice, today);
+  const [draft, setDraft] = useState<DayRange>(shown);
+  const [problem, setProblem] = useState<string | null>(null);
+  const custom = editing || choice.kind === 'custom';
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={pickerId} className="sr-only">
+        {M.range}
+      </label>
+      <select
+        id={pickerId}
+        value={editing ? 'custom' : choice.kind}
+        onChange={(event) => {
+          const kind = event.target.value as RangeKind;
+          setProblem(null);
+          if (kind === 'custom') {
+            setDraft(shown);
+            setEditing(true);
+          } else {
+            setEditing(false);
+            onChoose({ kind });
+          }
+        }}
+        className="min-h-11 rounded-control border border-control-border bg-surface px-3 font-semibold text-fg"
+      >
+        {RANGE_KINDS.map((k) => (
+          <option key={k} value={k}>
+            {RANGE_LABELS[k]}
+          </option>
+        ))}
+      </select>
+      {custom ? (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const why = customProblem(draft, today);
+            setProblem(why);
+            if (why === null) {
+              setEditing(false);
+              onChoose({ kind: 'custom', custom: draft });
+            }
+          }}
+        >
+          <div className="flex flex-col gap-1">
+            <label htmlFor={fromId} className="text-sm font-semibold text-fg">
+              {M.from}
+            </label>
+            <input
+              id={fromId}
+              type="date"
+              value={draft.from}
+              max={today}
+              onChange={(event) => {
+                setDraft({ ...draft, from: event.target.value });
+              }}
+              className="min-h-11 rounded-control border border-control-border bg-surface px-3 text-fg"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={toId} className="text-sm font-semibold text-fg">
+              {M.to}
+            </label>
+            <input
+              id={toId}
+              type="date"
+              value={draft.to}
+              max={today}
+              onChange={(event) => {
+                setDraft({ ...draft, to: event.target.value });
+              }}
+              className="min-h-11 rounded-control border border-control-border bg-surface px-3 text-fg"
+            />
+          </div>
+          <button
+            type="submit"
+            className="min-h-11 rounded-full bg-primary px-4 font-bold text-on-primary hover:bg-primary-hover"
+          >
+            {M.apply}
+          </button>
+          {problem === null ? null : (
+            <p role="alert" className="w-full text-sm font-semibold text-danger-fg">
+              {problem}
+            </p>
+          )}
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
 function MaterialCosts({
   companyId,
   currency,
-  months,
-  current,
-  selected,
-  onSelect,
-  totals,
-  coverage,
+  today,
+  choice,
+  onChoose,
+  view,
 }: {
   companyId: CompanyId;
   currency: Currency;
-  months: string[];
-  current: string;
-  selected: string;
-  onSelect: (month: string) => void;
-  totals: ReturnType<typeof useCardValue<number[]>>;
-  coverage: CardState<MonthCoverage>;
+  today: string;
+  choice: RangeChoice;
+  onChoose: (choice: RangeChoice) => void;
+  view: ReturnType<typeof useCardValue<CostView>>;
 }) {
-  const pickerId = useId();
-  const [view, setView] = useState<'chart' | 'table'>('chart');
+  const [shape, setShape] = useState<'chart' | 'table'>('chart');
   // Back to the chart replays its growth, as a fresh load does.
   const [run, setRun] = useState(0);
   const [listOpen, setListOpen] = useState(false);
-
-  const state = totals.state;
-  const values = state.status === 'ready' ? state.value : null;
-  const index = months.indexOf(selected);
-  const total = values?.[index] ?? 0;
-  const previous = values?.[index - 1] ?? null;
-  const previousMonth = months[index - 1];
-  const allZero = values !== null && values.every((v) => v === 0);
-  const partial =
-    coverage.status === 'ready' && coverage.value.unpriced > 0 ? coverage.value : null;
-
+  const state = view.state;
+  const v = state.status === 'ready' ? state.value : null;
+  const allZero = v !== null && v.bars.every((b) => b.totalMinor === 0);
+  const partial = v !== null && v.coverage.unpriced > 0 ? v.coverage : null;
   const toggle =
     partial === null ? null : (
       <button
@@ -141,6 +286,16 @@ function MaterialCosts({
         {listOpen ? M.hideCosts : M.addCosts}
       </button>
     );
+  const inProgress =
+    v === null
+      ? null
+      : v.granularity === 'day'
+        ? v.range.to === today
+          ? today
+          : null
+        : v.range.to.slice(0, 7) === today.slice(0, 7)
+          ? today.slice(0, 7)
+          : null;
 
   return (
     <section aria-labelledby="dashboard-costs" className={CARD}>
@@ -149,59 +304,47 @@ function MaterialCosts({
           <h2 id="dashboard-costs" className="text-sm font-semibold text-fg-muted">
             {M.title}
           </h2>
-          {values === null ? null : (
+          {v === null ? null : (
             <>
               <p className="text-3xl font-extrabold tracking-tight text-fg tabular-nums">
-                {money(total, currency)}
-                <span className="sr-only"> in {monthName(selected, 'year')}</span>
+                {money(v.total, currency)}
+                <span className="sr-only"> for {rangeText(v.range)}</span>
               </p>
-              {previous === null || previousMonth === undefined ? null : (
-                <p className="w-fit rounded-full bg-tint px-3 py-1 text-sm font-semibold text-tint-fg">
-                  {changeText(total, previous, previousMonth, currency)}
-                </p>
-              )}
+              <p className="text-sm text-fg-muted">{rangeText(v.range)}</p>
+              <p className="w-fit rounded-full bg-tint px-3 py-1 text-sm font-semibold text-tint-fg">
+                {changeText(v.total, v.previous.range, v.previous.total, currency)}
+              </p>
             </>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label htmlFor={pickerId} className="sr-only">
-            {M.month}
-          </label>
-          <select
-            id={pickerId}
-            value={selected}
-            onChange={(event) => {
+        <div className="flex flex-wrap items-start gap-2">
+          <PeriodPicker
+            today={today}
+            choice={choice}
+            onChoose={(next) => {
               setListOpen(false);
-              onSelect(event.target.value);
+              onChoose(next);
             }}
-            className="min-h-11 rounded-control border border-control-border bg-surface px-3 font-semibold text-fg"
-          >
-            {[...months].reverse().map((m) => (
-              <option key={m} value={m}>
-                {monthName(m, 'year')}
-                {m === current ? ' *' : ''}
-              </option>
-            ))}
-          </select>
+          />
           <div
             role="group"
             aria-label="Show as"
             className="inline-flex rounded-full border border-border-strong p-0.5"
           >
-            {(['chart', 'table'] as const).map((v) => (
+            {(['chart', 'table'] as const).map((s) => (
               <button
-                key={v}
+                key={s}
                 type="button"
-                aria-pressed={view === v}
+                aria-pressed={shape === s}
                 onClick={() => {
-                  if (v === 'chart' && view !== 'chart') setRun((n) => n + 1);
-                  setView(v);
+                  if (s === 'chart' && shape !== 'chart') setRun((n) => n + 1);
+                  setShape(s);
                 }}
                 className={`min-h-10 min-w-11 rounded-full px-3 text-sm font-bold ${
-                  view === v ? 'bg-primary text-on-primary' : 'text-fg hover:bg-surface-sunken'
+                  shape === s ? 'bg-primary text-on-primary' : 'text-fg hover:bg-surface-sunken'
                 }`}
               >
-                {v === 'chart' ? M.chart : M.table}
+                {s === 'chart' ? M.chart : M.table}
               </button>
             ))}
           </div>
@@ -211,7 +354,7 @@ function MaterialCosts({
       {state.status === 'loading' ? (
         <div aria-hidden="true" className="h-56 animate-pulse rounded-control bg-surface-sunken" />
       ) : state.status === 'error' ? (
-        <Failed label={M.title} onRetry={totals.retry} />
+        <Failed label={M.title} onRetry={view.retry} />
       ) : allZero ? (
         <div className="flex flex-wrap items-center gap-2 rounded-control bg-surface-sunken p-4">
           <p className="text-fg">{M.empty}</p>
@@ -224,64 +367,64 @@ function MaterialCosts({
             </Link>
           )}
         </div>
-      ) : view === 'chart' ? (
-        <Chart
-          key={run}
-          months={months}
-          totals={state.value}
-          current={current}
-          selected={selected}
-          currency={currency}
-        />
+      ) : shape === 'chart' ? (
+        <Chart key={run} view={state.value} inProgress={inProgress} currency={currency} />
       ) : (
-        <MonthTable
-          months={months}
-          totals={state.value}
-          current={current}
-          selected={selected}
-          currency={currency}
-        />
+        <BarTable view={state.value} inProgress={inProgress} currency={currency} />
       )}
 
-      {values === null || allZero ? null : (
-        <p className="text-xs text-fg-muted">{inProgressText(current, currency)}</p>
+      {v === null || allZero ? null : (
+        <p className="text-xs text-fg-muted">{footnote(inProgress, v.granularity, currency)}</p>
       )}
 
-      {partial === null || allZero ? null : (
-        <div className="flex flex-col gap-1 rounded-control bg-low-bg p-3 text-sm text-low-fg">
+      {partial === null || v === null || allZero ? null : (
+        <div className="rounded-control bg-low-bg p-3 text-sm text-low-fg">
           <p>
-            {partialText(partial.unpriced, partial.changed, selected)} {toggle}
+            {partialText(
+              partial.unpriced,
+              partial.changed,
+              v.items === null ? v.latestMonth : null,
+            )}{' '}
+            {toggle}
           </p>
         </div>
       )}
-      {listOpen ? <UnpricedList companyId={companyId} month={selected} /> : null}
+      {listOpen && v !== null ? <UnpricedList companyId={companyId} view={v} /> : null}
     </section>
   );
 }
 
-/** The bar chart: 12 months, the selected one tangerine, this month's a dashed outline. */
+/** Under a bar: the day of the month (some of them on a long run), or the month. */
+function axisLabel(key: string, index: number, count: number, granularity: Granularity): string {
+  if (granularity === 'month') {
+    const short = monthName(key, 'short');
+    return index === 0 || key.endsWith('-01') ? `${short} ’${key.slice(2, 4)}` : short;
+  }
+  const day = Number(key.slice(8, 10));
+  if (count <= 16 || index === 0 || day === 1 || day % 5 === 0) return String(day);
+  return '';
+}
+
+/** The bars: tangerine, the one still in progress a dashed outline; rounded totals above. */
 function Chart({
-  months,
-  totals,
-  current,
-  selected,
+  view,
+  inProgress,
   currency,
 }: {
-  months: string[];
-  totals: number[];
-  current: string;
-  selected: string;
+  view: CostView;
+  inProgress: string | null;
   currency: Currency;
 }) {
-  const max = Math.max(1, ...totals);
+  const { bars, granularity } = view;
+  const max = Math.max(1, ...bars.map((b) => b.totalMinor));
+  const count = bars.length;
+  const step = Math.min(STAGGER_MS, STAGGER_TOTAL_MS / Math.max(1, count));
+  // Many bars: the totals stand on end; a phone has them on end from 7 bars.
+  const upright = count > 12 ? 'upright' : count > 6 ? 'phone' : 'never';
+  const columns = { gridTemplateColumns: `repeat(${String(count)}, minmax(0, 1fr))` };
   return (
     <figure className="flex flex-col gap-1">
-      <div
-        role="img"
-        aria-label={chartLabel(months, totals, current, currency)}
-        className="relative"
-      >
-        {/* Light gridlines across the bar area. */}
+      <div role="img" aria-label={chartLabel(bars, granularity, currency)} className="relative">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col justify-between"
@@ -291,33 +434,35 @@ function Chart({
             <div key={line} className="border-t border-border" />
           ))}
         </div>
-        <ol aria-hidden="true" className="relative grid grid-cols-12 items-end gap-1 sm:gap-2">
-          {months.map((m, i) => {
-            const value = totals[i] ?? 0;
+        <ol className="relative grid items-end gap-px sm:gap-1" style={columns}>
+          {bars.map((bar, i) => {
+            const value = bar.totalMinor;
             const height = value <= 0 ? 0 : Math.max(2, Math.round((BAR_AREA_PX * value) / max));
-            const isSelected = m === selected;
-            const inProgress = m === current;
-            const delay = { animationDelay: `${String(i * STAGGER_MS)}ms` };
+            const live = bar.key === inProgress;
+            const exact = money(value, currency);
             return (
-              <li key={m} className="flex min-w-0 flex-col items-center justify-end gap-1">
-                <span
-                  className={`chart-fade-in text-[11px] whitespace-nowrap tabular-nums ${
-                    isSelected ? 'block font-bold text-fg' : 'hidden text-fg-muted sm:block'
-                  }`}
-                  style={{ animationDelay: `${String(i * STAGGER_MS + 350)}ms` }}
-                >
-                  {wholeMoney(value, currency)}
-                </span>
+              <li key={bar.key} className="flex min-w-0 flex-col items-center justify-end gap-1">
+                {value === 0 ? null : (
+                  <span
+                    title={`${barName(bar.key, granularity)}: ${exact}`}
+                    className={`chart-fade-in text-[10px] leading-none whitespace-nowrap text-fg-muted tabular-nums sm:text-[11px] ${
+                      upright === 'upright'
+                        ? '[writing-mode:vertical-rl] rotate-180'
+                        : upright === 'phone'
+                          ? '[writing-mode:vertical-rl] rotate-180 sm:[writing-mode:horizontal-tb] sm:rotate-0'
+                          : ''
+                    }`}
+                    style={{ animationDelay: `${String(Math.round(i * step + 350))}ms` }}
+                  >
+                    {compactMoney(value, currency)}
+                  </span>
+                )}
                 <div
-                  data-month={m}
-                  className={`chart-grow-y w-full max-w-10 rounded-t-[4px] ${
-                    isSelected
-                      ? 'bg-attention'
-                      : inProgress
-                        ? 'border-2 border-b-0 border-dashed border-control-border'
-                        : 'bg-control-border'
+                  data-bar={bar.key}
+                  className={`chart-grow-y w-full max-w-10 rounded-t-[3px] ${
+                    live ? 'border-2 border-b-0 border-dashed border-attention' : 'bg-attention'
                   }`}
-                  style={{ height, ...delay }}
+                  style={{ height, animationDelay: `${String(Math.round(i * step))}ms` }}
                 />
               </li>
             );
@@ -326,15 +471,16 @@ function Chart({
       </div>
       <ol
         aria-hidden="true"
-        className="grid grid-cols-12 gap-1 border-t border-border-strong pt-1 sm:gap-2"
+        className="grid gap-px border-t border-border-strong pt-1 sm:gap-1"
+        style={columns}
       >
-        {months.map((m) => (
+        {bars.map((bar, i) => (
           <li
-            key={m}
-            className={`text-center text-[11px] ${m === selected ? 'font-bold text-fg' : 'text-fg-muted'}`}
+            key={bar.key}
+            className="text-center text-[10px] whitespace-nowrap text-fg-muted sm:text-[11px]"
           >
-            {monthName(m, 'short')}
-            {m === current ? '*' : ''}
+            {axisLabel(bar.key, i, count, granularity)}
+            {bar.key === inProgress ? '*' : ''}
           </li>
         ))}
       </ol>
@@ -342,26 +488,24 @@ function Chart({
   );
 }
 
-function MonthTable({
-  months,
-  totals,
-  current,
-  selected,
+function BarTable({
+  view,
+  inProgress,
   currency,
 }: {
-  months: string[];
-  totals: number[];
-  current: string;
-  selected: string;
+  view: CostView;
+  inProgress: string | null;
   currency: Currency;
 }) {
   return (
     <table className="w-full text-sm">
-      <caption className="sr-only">{M.title} by month</caption>
+      <caption className="sr-only">
+        {M.title}, {rangeText(view.range)}
+      </caption>
       <thead>
         <tr className="border-b border-border-strong text-left text-fg-muted">
           <th scope="col" className="py-2 font-semibold">
-            {M.month}
+            {view.granularity === 'day' ? M.day : M.month}
           </th>
           <th scope="col" className="py-2 text-right font-semibold">
             {M.total}
@@ -369,36 +513,39 @@ function MonthTable({
         </tr>
       </thead>
       <tbody>
-        {[...months].reverse().map((m) => {
-          const i = months.indexOf(m);
-          return (
-            <tr
-              key={m}
-              className={`border-b border-border ${m === selected ? 'font-bold text-fg' : 'text-fg'}`}
-            >
-              <th scope="row" className="py-2 text-left font-[inherit]">
-                {monthName(m, 'year')}
-                {m === current ? '*' : ''}
-              </th>
-              <td className="py-2 text-right tabular-nums">{money(totals[i] ?? 0, currency)}</td>
-            </tr>
-          );
-        })}
+        {[...view.bars].reverse().map((bar) => (
+          <tr key={bar.key} className="border-b border-border text-fg">
+            <th scope="row" className="py-2 text-left font-normal">
+              {view.granularity === 'day' ? dayName(bar.key, true) : monthName(bar.key, 'year')}
+              {bar.key === inProgress ? '*' : ''}
+            </th>
+            <td className="py-2 text-right tabular-nums">{money(bar.totalMinor, currency)}</td>
+          </tr>
+        ))}
       </tbody>
     </table>
   );
 }
 
-/** "Add unit costs": the month's items used without a cost, each to its edit page. */
-function UnpricedList({ companyId, month }: { companyId: CompanyId; month: string }) {
+/** "Add unit costs": the period's items used without a cost, each to its edit page. */
+function UnpricedList({ companyId, view }: { companyId: CompanyId; view: CostView }) {
+  const ids = view.unpricedIds;
   const list = useCardValue(
-    useCallback(() => costApi.unpricedItems(companyId, month), [companyId, month]),
+    useCallback(async (): Promise<Array<{ itemId: string; name: string | null }>> => {
+      if (ids === null) {
+        const rows = await costApi.unpricedItems(companyId, view.latestMonth);
+        return rows.map((r) => ({ itemId: r.itemId, name: r.name }));
+      }
+      const shown = ids.slice(0, 20);
+      const names = await costApi.itemNames(companyId, shown);
+      return shown.map((itemId) => ({ itemId, name: names.get(itemId) ?? null }));
+    }, [companyId, ids, view.latestMonth]),
     true,
   );
   const state = list.state;
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-sm font-bold text-fg">{M.unpricedHeading(monthName(month))}</h3>
+      <h3 className="text-sm font-bold text-fg">{M.unpricedHeading}</h3>
       {state.status === 'loading' ? (
         <p className="text-fg-muted">Loading…</p>
       ) : state.status === 'error' ? (
@@ -422,31 +569,115 @@ function UnpricedList({ companyId, month }: { companyId: CompanyId; month: strin
   );
 }
 
+interface TopRow {
+  itemId: string;
+  name: string | null;
+  usedCostMinor: number;
+  used: number;
+  unit: string;
+  mixedUnits: boolean;
+}
+
+const fromRange = (item: ItemRange, name: string | null): TopRow => ({
+  itemId: item.itemId,
+  name,
+  usedCostMinor: item.usedCostMinor,
+  used: item.used,
+  unit: item.unit,
+  mixedUnits: item.mixedUnits,
+});
+const fromMonth = (row: CostRow): TopRow => ({
+  itemId: row.itemId,
+  name: row.name,
+  usedCostMinor: row.month.usedCostMinor,
+  used: row.month.used,
+  unit: row.month.unit,
+  mixedUnits: row.month.mixedUnits,
+});
+
 function TopItems({
   companyId,
   currency,
-  month,
-  coverage,
+  view,
+  failed,
+  onRetry,
 }: {
   companyId: CompanyId;
   currency: Currency;
-  month: string;
-  coverage: CardState<MonthCoverage>;
+  view: CostView | null;
+  failed: boolean;
+  onRetry: () => void;
 }) {
-  const first = useCardValue(
-    useCallback(() => costApi.itemsByCost(companyId, month, TOP_SIZE), [companyId, month]),
-    true,
-  );
-  const [more, setMore] = useState<{ rows: CostRow[]; next: DocumentSnapshot | null } | null>(null);
+  const [shown, setShown] = useState(TOP_SIZE);
+  const [names, setNames] = useState<Map<string, string | null>>(new Map());
+  const [monthPage, setMonthPage] = useState<{
+    rows: TopRow[];
+    next: DocumentSnapshot | null;
+  } | null>(null);
   const [moreState, setMoreState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [showAll, setShowAll] = useState(false);
-  const state = first.state;
+  const long = view !== null && view.items === null;
 
-  const loadMore = (after: DocumentSnapshot | null) => {
-    setMoreState('loading');
-    costApi.itemsByCost(companyId, month, MORE_SIZE, after).then(
+  // A short range: the items are known; their names are read as they come into view.
+  const visible = useMemo(() => (view?.items ?? []).slice(0, shown), [view, shown]);
+  useEffect(() => {
+    const missing = visible.map((i) => i.itemId).filter((id) => !names.has(id));
+    if (missing.length === 0) return;
+    let live = true;
+    costApi.itemNames(companyId, missing).then(
+      (found) => {
+        if (live) setNames((was) => new Map([...was, ...found]));
+      },
+      () => {
+        if (live)
+          setNames((was) => new Map([...was, ...missing.map((id): [string, null] => [id, null])]));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [companyId, visible, names]);
+
+  // A long range: its latest month's top items, paged from the month documents.
+  useEffect(() => {
+    if (!long) return;
+    let live = true;
+    costApi.itemsByCost(companyId, view.latestMonth, TOP_SIZE).then(
       (page) => {
-        setMore((was) => ({ rows: [...(was?.rows ?? []), ...page.rows], next: page.next }));
+        if (live) setMonthPage({ rows: page.rows.map(fromMonth), next: page.next });
+      },
+      () => {
+        if (live) setMoreState('error');
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [companyId, long, view?.latestMonth]);
+
+  const rows: TopRow[] = long
+    ? (monthPage?.rows ?? [])
+    : visible.map((item) => fromRange(item, names.get(item.itemId) ?? null));
+  const namesReady = long || visible.every((item) => names.has(item.itemId));
+  const hasMore = long ? monthPage?.next != null : (view?.items?.length ?? 0) > shown;
+  const top = rows[0]?.usedCostMinor ?? 1;
+  const title =
+    view === null ? null : long ? monthName(view.latestMonth, 'year') : rangeText(view.range);
+
+  const more = () => {
+    setShowAll(true);
+    if (!long) {
+      setShown((n) => n + MORE_SIZE);
+      return;
+    }
+    if (monthPage?.next == null) return;
+    setMoreState('loading');
+    costApi.itemsByCost(companyId, view.latestMonth, MORE_SIZE, monthPage.next).then(
+      (page) => {
+        setMonthPage((was) => ({
+          rows: [...(was?.rows ?? []), ...page.rows.map(fromMonth)],
+          next: page.next,
+        }));
         setMoreState('idle');
       },
       () => {
@@ -455,28 +686,31 @@ function TopItems({
     );
   };
 
-  const rows = state.status === 'ready' ? [...state.value.rows, ...(more?.rows ?? [])] : [];
-  const top = rows[0]?.month.usedCostMinor ?? 1;
-  const next = more === null ? (state.status === 'ready' ? state.value.next : null) : more.next;
-
   return (
     <section aria-labelledby="dashboard-top" className={CARD}>
       <div className="flex flex-col gap-0.5">
         <h2 id="dashboard-top" className="text-lg font-extrabold tracking-tight text-fg">
           {M.topTitle}
         </h2>
-        {coverage.status === 'ready' ? (
+        {view === null || title === null ? null : (
           <p className="text-sm text-fg-muted">
-            {coverageText(month, coverage.value.unpriced, coverage.value.changed)}
+            {coverageText(title, view.coverage.unpriced, view.coverage.changed)}
+          </p>
+        )}
+        {long ? (
+          <p className="text-sm text-fg-muted">
+            A period this long shows its latest month’s top items.
           </p>
         ) : null}
       </div>
-      {state.status === 'loading' ? (
+      {failed ? (
+        <Failed label={M.topTitle} onRetry={onRetry} />
+      ) : view === null || !namesReady || (long && monthPage === null && moreState !== 'error') ? (
         <div aria-hidden="true" className="h-40 animate-pulse rounded-control bg-surface-sunken" />
-      ) : state.status === 'error' ? (
-        <Failed label={M.topTitle} onRetry={first.retry} />
       ) : rows.length === 0 ? (
-        <p className="text-fg-muted">{M.noneThisMonth}</p>
+        <p className="text-fg-muted">
+          {moreState === 'error' ? CARD_MESSAGES.failed : M.noneThisPeriod}
+        </p>
       ) : (
         <>
           <ol className="flex flex-col gap-3">
@@ -493,17 +727,17 @@ function TopItems({
                     {row.name ?? M.noName}
                   </Link>
                   <span className="text-sm text-fg-muted">
-                    {usedText(row.month.used, row.month.unit, row.month.mixedUnits)}
+                    {usedText(row.used, row.unit, row.mixedUnits)}
                   </span>
                 </div>
                 <span className="font-bold text-fg tabular-nums">
-                  {money(row.month.usedCostMinor, currency)}
+                  {money(row.usedCostMinor, currency)}
                 </span>
                 <div aria-hidden="true" className="col-span-2 h-2 rounded-full bg-surface-sunken">
                   <div
                     className="chart-grow-x h-2 rounded-full bg-attention"
                     style={{
-                      width: `${String(Math.max(2, Math.round((100 * row.month.usedCostMinor) / top)))}%`,
+                      width: `${String(Math.max(2, Math.round((100 * row.usedCostMinor) / top)))}%`,
                       animationDelay: `${String(Math.min(i, TOP_SIZE) * STAGGER_MS)}ms`,
                     }}
                   />
@@ -523,20 +757,17 @@ function TopItems({
                 {M.showAll}
               </button>
             ) : null}
-            {next === null ? null : (
+            {hasMore ? (
               <button
                 type="button"
                 disabled={moreState === 'loading'}
-                onClick={() => {
-                  setShowAll(true);
-                  loadMore(next);
-                }}
+                onClick={more}
                 className="inline-flex min-h-11 items-center rounded-full px-2 font-bold text-link hover:bg-surface-sunken"
               >
-                {more === null ? M.seeEvery(monthName(month)) : M.showMore}
+                {rows.length <= TOP_SIZE ? M.seeEvery : M.showMore}
               </button>
-            )}
-            {moreState === 'error' ? (
+            ) : null}
+            {moreState === 'error' && rows.length > 0 ? (
               <p className="text-sm text-fg-muted">{CARD_MESSAGES.failed}</p>
             ) : null}
           </div>

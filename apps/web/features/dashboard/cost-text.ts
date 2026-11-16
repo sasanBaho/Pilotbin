@@ -1,47 +1,43 @@
-import {
-  formatMoney,
-  lastMonths,
-  MONEY_LOCALE,
-  usageMonthKey,
-  type Currency,
-} from '@pilotbin/shared';
+import { formatMoney, MONEY_LOCALE, type Currency } from '@pilotbin/shared';
 
-/**
- * The cost cards' words and numbers (D-195 v1). Months are "YYYY-MM" keys in the company's zone.
- */
+import { daysIn, type DayRange, type Granularity, type RangeKind } from './cost-range';
+
+/** The cost cards' words and numbers (D-195; ranges since 2026-11-16). */
 
 export const COST_MESSAGES = {
   title: 'Material costs',
   topTitle: 'Top items by cost',
   chart: 'Chart',
   table: 'Table',
+  range: 'Period',
+  from: 'From',
+  to: 'To',
+  apply: 'Show',
+  day: 'Day',
   month: 'Month',
   total: 'Total',
   addCosts: 'Add unit costs',
   hideCosts: 'Hide the list',
   empty:
-    'No material costs yet. They show here once stock is used from items that have a unit cost.',
-  noneThisMonth: 'Nothing with a unit cost was used this month.',
+    'No material costs in this period. They show here once stock is used from items that have a unit cost.',
+  noneThisPeriod: 'Nothing with a unit cost was used in this period.',
   mixedUnits: 'mixed units',
   showAll: 'Show all 10',
   noName: 'An item that was deleted',
-  unpricedHeading: (month: string) => `Items used in ${month} without a unit cost`,
-  seeEvery: (month: string) => `See every item for ${month}`,
+  unpricedHeading: 'Items used in this period without a unit cost',
+  seeEvery: 'See every item',
   showMore: 'Show 20 more',
 } as const;
 
-/** The 12 months the chart shows (this one last), and the month the page opens on: the last full one. */
-export function chartMonths(
-  nowMs: number,
-  timeZone: string,
-): { months: string[]; current: string } {
-  const current = usageMonthKey(nowMs, timeZone);
-  return { months: lastMonths(current, 12), current };
-}
-export const defaultMonth = (months: readonly string[]): string =>
-  months[months.length - 2] ?? months[0] ?? '';
+export const RANGE_LABELS: Record<RangeKind, string> = {
+  last30: 'Last 30 days',
+  thisMonth: 'This month',
+  thisYear: 'This year',
+  lastYear: 'Last year',
+  custom: 'Custom…',
+};
 
-const date = (month: string) => new Date(`${month}-15T12:00:00Z`);
+const dayDate = (key: string) => new Date(`${key.length === 7 ? `${key}-15` : key}T12:00:00Z`);
 
 /** "October", "Oct", "October 2026". */
 export function monthName(month: string, style: 'long' | 'short' | 'year' = 'long'): string {
@@ -49,69 +45,94 @@ export function monthName(month: string, style: 'long' | 'short' | 'year' = 'lon
     month: style === 'short' ? 'short' : 'long',
     ...(style === 'year' ? { year: 'numeric' } : {}),
     timeZone: 'UTC',
-  }).format(date(month));
+  }).format(dayDate(month));
+}
+
+/** "Mon 16 Nov" / "16 Nov 2026". */
+export function dayName(day: string, withYear = false): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    ...(withYear ? { year: 'numeric' } : { weekday: 'short' }),
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(dayDate(day));
+}
+
+/** "1 Nov – 16 Nov 2026" (one date when it is one day). */
+export function rangeText(range: DayRange): string {
+  return range.from === range.to
+    ? dayName(range.from, true)
+    : `${dayName(range.from, true)} – ${dayName(range.to, true)}`;
 }
 
 /** Money with cents, in the company's currency ("CA$4,210.50"). */
 export const money = (minor: number, currency: Currency) => formatMoney(minor, currency);
 
-/** Whole units above a bar ("CA$4,211"): rounded half away from zero, never "-0". */
-export function wholeMoney(minor: number, currency: Currency): string {
+/**
+ * Above a bar, rounded: whole units under 1,000 ("$250"), then one decimal with K or M
+ * ("$1.2K", "$3.4M"). Never "-0". The exact amount is in its tooltip, the chart's label and the
+ * table.
+ */
+export function compactMoney(minor: number, currency: Currency): string {
   const units = Math.sign(minor) * Math.round(Math.abs(minor) / 100);
-  // The same locale as every other amount in the app, so CAD reads "CA$" here too.
   return new Intl.NumberFormat(MONEY_LOCALE, {
     style: 'currency',
     currency,
-    maximumFractionDigits: 0,
-    minimumFractionDigits: 0,
+    ...(Math.abs(units) < 1000
+      ? { maximumFractionDigits: 0, minimumFractionDigits: 0 }
+      : { notation: 'compact', maximumFractionDigits: 1 }),
   }).format(units === 0 ? 0 : units);
 }
 
-/** The pill: "+12% vs September (CA$3,700.00)"; no percentage from a zero month. */
-export function changeText(
-  current: number,
-  previous: number,
-  previousMonth: string,
-  currency: Currency,
-): string {
-  const was = `vs ${monthName(previousMonth)} (${money(previous, currency)})`;
-  if (previous === 0) return current === 0 ? `Same as ${monthName(previousMonth)}` : `New ${was}`;
-  const percent = Math.round(((current - previous) / previous) * 100);
+/** The pill: "+12% vs the 16 days before (CA$3,700.00)"; no percentage from zero. */
+export function changeText(current: number, previous: DayRange, total: number, currency: Currency) {
+  const n = daysIn(previous);
+  const was = `vs the ${String(n)} ${n === 1 ? 'day' : 'days'} before (${money(total, currency)})`;
+  if (total === 0) return current === 0 ? `No change ${was}` : `New ${was}`;
+  const percent = Math.round(((current - total) / total) * 100);
   if (percent === 0) return `Same ${was}`;
   return `${percent > 0 ? '+' : '−'}${String(Math.abs(percent))}% ${was}`;
 }
 
-/** "3 of 41 items used in October have no unit cost, so these totals are partial." */
-export function partialText(unpriced: number, changed: number, month: string): string {
-  return `${String(unpriced)} of ${String(changed)} items used in ${monthName(month)} ${
+/** "3 of 41 items used in this period have no unit cost, so these totals are partial." */
+export function partialText(unpriced: number, changed: number, latestMonth: string | null): string {
+  const where = latestMonth === null ? 'in this period' : `in ${monthName(latestMonth, 'year')}`;
+  return `${String(unpriced)} of ${String(changed)} items used ${where} ${
     unpriced === 1 ? 'has' : 'have'
   } no unit cost, so these totals are partial.`;
 }
 
-/** "October 2026 · 38 of 41 priced items". */
-export function coverageText(month: string, unpriced: number, changed: number): string {
-  return `${monthName(month, 'year')} · ${String(changed - unpriced)} of ${String(changed)} priced items`;
+/** "1 Nov – 16 Nov 2026 · 38 of 41 priced items", or the latest month's for a long range. */
+export function coverageText(title: string, unpriced: number, changed: number): string {
+  return `${title} · ${String(changed - unpriced)} of ${String(changed)} priced items`;
 }
 
-/** "*November is still in progress. Amounts are in CAD." */
-export const inProgressText = (current: string, currency: Currency) =>
-  `*${monthName(current)} is still in progress. Amounts are in ${currency}.`;
+/** A bar's name: "Mon 16 Nov" or "November 2026". */
+export const barName = (key: string, granularity: Granularity) =>
+  granularity === 'day' ? dayName(key) : monthName(key, 'year');
 
-/** The chart's accessible name: every month's total, in order. */
+/** Under the chart: the rounding, the bar still in progress, the currency. */
+export function footnote(inProgress: string | null, granularity: Granularity, currency: Currency) {
+  const today =
+    inProgress === null
+      ? ''
+      : granularity === 'day'
+        ? ' Today is still in progress.'
+        : ` ${monthName(inProgress)} is still in progress.`;
+  return `*Amounts above the bars are rounded; hover over one for the exact amount.${today} Amounts are in ${currency}.`;
+}
+
+/** The chart's accessible name: every bar's exact total. */
 export function chartLabel(
-  months: readonly string[],
-  totals: readonly number[],
-  current: string,
+  bars: ReadonlyArray<{ key: string; totalMinor: number }>,
+  granularity: Granularity,
   currency: Currency,
 ): string {
-  const parts = months.map(
-    (m, i) =>
-      `${monthName(m, 'year')}${m === current ? ' (in progress)' : ''}: ${money(totals[i] ?? 0, currency)}`,
-  );
-  return `Material costs by month. ${parts.join('; ')}.`;
+  const parts = bars.map((b) => `${barName(b.key, granularity)}: ${money(b.totalMinor, currency)}`);
+  return `Material costs by ${granularity}. ${parts.join('; ')}.`;
 }
 
-/** A row's quantity: "18 box", or "mixed units" when the unit changed within the month. */
+/** A row's quantity: "18 box", or "mixed units". */
 export function usedText(used: number, unit: string, mixedUnits: boolean): string {
   if (mixedUnits) return COST_MESSAGES.mixedUnits;
   return `${new Intl.NumberFormat('en-CA', { maximumFractionDigits: 3 }).format(used)} ${unit}`;

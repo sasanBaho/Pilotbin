@@ -198,7 +198,7 @@ describe.each(Object.entries(DEVICES))(
       await manager.getByText('No stock changes yet.').waitFor();
       await manager
         .getByRole('region', { name: 'Material costs' })
-        .getByText(/^No material costs yet\./)
+        .getByText(/^No material costs in this period\./)
         .waitFor();
       // No To do and no Running low (D-195). The overview card has no "N things need you" or
       // "All caught up" line (D-148): only its heading and the three counts.

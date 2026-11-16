@@ -1,9 +1,11 @@
 import { mkdirSync } from 'node:fs';
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import {
+  addDays,
   currencySchema,
   formatMoney,
   lastMonths,
+  MONEY_LOCALE,
   planItemAnalytics,
   stockMovementDocSchema,
   usageMonthKey,
@@ -37,13 +39,14 @@ import {
 import { serveStaticSite } from './support/static-site';
 
 /**
- * E2E journey 33: Material costs and Top items by cost on Home (D-195 v1), at 390 px (touch) and
- * 1280 px, light and dark. Stock changes over the two months before this one (one corrected a
+ * E2E journey 33: Material costs and Top items by cost on Home (D-195; periods 2026-11-16), at
+ * 390 px (touch) and 1280 px, light and dark. Stock changes over the two months before this one (one corrected a
  * month later, which counts in its original's month), priced at the cost then; one item without a
  * unit cost. Their cost and month documents are built by the backfill's own plan, then a live
- * change on an item page adds this month's. Checked: the default month and its total, the change
- * from the month before, the chart's accessible totals, the table, another month, the partial note
- * with Add unit costs, the top items, reduced motion, no sideways scroll and no axe violation.
+ * change on an item page adds this month's. Checked: This month (the default) empty, then a Custom
+ * period over those two months: its total, the change, daily bars with rounded totals (exact on
+ * hover and in the chart's name), the table, the partial note with Add unit costs, top items,
+ * reduced motion, the period remembered after a reload, no sideways scroll and no axe violation.
  */
 const DEVICES = {
   phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
@@ -86,16 +89,31 @@ afterAll(async () => {
   await env.cleanup();
 });
 
-/** "October", "October 2026": as the page writes them. */
-const monthName = (month: string, year = false) =>
-  new Intl.DateTimeFormat('en-CA', {
-    month: 'long',
-    ...(year ? { year: 'numeric' } : {}),
-    timeZone: 'UTC',
-  }).format(new Date(`${month}-15T12:00:00Z`));
 /** Noon on a day of a month, in UTC: the same day in every zone a test company uses. */
 const dayOf = (month: string, day: number) =>
   Date.parse(`${month}-${String(day).padStart(2, '0')}T16:00:00Z`);
+/** "Thu, Sep 10" / "Sep 10, 2026": as the page writes a day. */
+const dayName = (day: string, withYear = false) =>
+  new Intl.DateTimeFormat('en-CA', {
+    ...(withYear ? { year: 'numeric' } : { weekday: 'short' }),
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T12:00:00Z`));
+/** The rounded amount above a bar, as the page writes it. */
+const compact = (minor: number, currency: Currency) => {
+  const units = Math.round(minor / 100);
+  return new Intl.NumberFormat(MONEY_LOCALE, {
+    style: 'currency',
+    currency,
+    ...(units < 1000
+      ? { maximumFractionDigits: 0, minimumFractionDigits: 0 }
+      : { notation: 'compact', maximumFractionDigits: 1 }),
+  }).format(units);
+};
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
 
 /**
  * The two months before this one: used, received and one correction, written as movements; then
@@ -268,7 +286,7 @@ describe.each(Object.entries(DEVICES))(
       await page.emulateMedia({ colorScheme: 'light' });
     }
 
-    it('the month, its change, the chart and table, the partial note, top items, a live change', async () => {
+    it('a period: its total, change, daily bars, table, partial note, top items; remembered; a live change', async () => {
       const context = await browser.newContext(device);
       blocked.push(await guardNetwork(context));
       contexts.push(context);
@@ -285,40 +303,56 @@ describe.each(Object.entries(DEVICES))(
       const currency = await seed(companyId, uid, earlier, last);
       const money = (minor: number) => formatMoney(minor, currency);
       const dashboard = `${site.url}/c/dashboard/?company=${companyId}`;
+      const from = `${earlier}-01`;
+      const to = addDays(`${current}-01`, -1);
 
       await manager.goto(dashboard);
       const costs = manager.getByRole('region', { name: 'Material costs' });
-      // Last month: ink 2 × 12.50, paper 4 × 5.00, tape 9 × 2.00 = 63.00; glue has no cost.
-      // The total, with its month for screen readers ("$63.00 in October 2026").
-      await costs.getByText(`${money(6300)} in ${monthName(last, true)}`).waitFor();
-      expect(await costs.getByRole('combobox', { name: 'Month' }).inputValue()).toBe(last);
-      // The earlier month: ink (4 + 5 − 2) × 12.50 + paper 10 × 5.00 = 137.50. −54.2% → −54%.
-      await costs.getByText(`−54% vs ${monthName(earlier)} (${money(13_750)})`).waitFor();
-      const label = (await costs.getByRole('img').getAttribute('aria-label')) ?? '';
-      expect(label).toContain(`${monthName(last, true)}: ${money(6300)}`);
-      expect(label).toContain(`${monthName(earlier, true)}: ${money(13_750)}`);
-      expect(label).toContain(`${monthName(current, true)} (in progress): ${money(0)}`);
+      const period = costs.getByRole('combobox', { name: 'Period' });
+      // This month (the default) has nothing yet.
+      await costs.getByText(/^No material costs in this period\./).waitFor();
+      expect(await period.inputValue()).toBe('thisMonth');
+
+      // Custom: the two months before this one (at most 62 days: daily bars).
+      await period.selectOption('custom');
+      await costs.getByLabel('From').fill(from);
+      await costs.getByLabel('To').fill(to);
+      await tap(costs.getByRole('button', { name: 'Show', exact: true }));
+      // Ink (4 + 5 − 2 + 2) × 12.50 + paper (10 + 4) × 5.00 + tape 9 × 2.00 = 200.50.
+      const span = `${dayName(from, true)} – ${dayName(to, true)}`;
+      await costs.getByText(`${money(20_050)} for ${span}`).waitFor();
+      await costs
+        .getByText(new RegExp(`^New vs the \\d+ days before \\(${escape(money(0))}\\)$`))
+        .waitFor();
+      // Day 10 of the earlier month: ink 4 × 12.50 + paper 10 × 5.00 = 100.00, "$100" above its
+      // bar and exact on hover; the chart's name has it exactly too.
+      const day10 = `${earlier}-10`;
+      const label = costs.getByRole('img').getByText(compact(10_000, currency), { exact: true });
+      expect(await label.first().getAttribute('title')).toBe(`${dayName(day10)}: ${money(10_000)}`);
+      expect(await costs.getByRole('img').getAttribute('aria-label')).toContain(
+        `${dayName(day10)}: ${money(10_000)}`,
+      );
+      await costs.getByText(/^\*Amounts above the bars are rounded; hover over one/).waitFor();
       await costs
         .getByText(
-          `1 of 4 items used in ${monthName(last)} has no unit cost, so these totals are partial.`,
-          { exact: false },
+          /^1 of 4 items used in this period has no unit cost, so these totals are partial\./,
         )
         .waitFor();
 
       const top = manager.getByRole('region', { name: 'Top items by cost' });
-      await top.getByText(`${monthName(last, true)} · 3 of 4 priced items`).waitFor();
+      await top.getByText(`${span} · 3 of 4 priced items`).waitFor();
       expect(
         (await top.getByRole('listitem').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim()),
       ).toEqual([
-        `Cyan ink 2 each ${money(2500)}`,
-        `A4 paper 4 each ${money(2000)}`,
+        `Cyan ink 9 each ${money(11_250)}`,
+        `A4 paper 14 each ${money(7000)}`,
         `Packing tape 9 each ${money(1800)}`,
       ]);
-      await checkAndShoot(manager, 'last-month');
+      await checkAndShoot(manager, 'custom');
 
       // Reduced motion: the bars don't animate at all.
       await manager.emulateMedia({ reducedMotion: 'reduce' });
-      const animation = await costs.locator(`[data-month="${last}"]`).evaluate((el): string => {
+      const animation = await costs.locator(`[data-bar="${day10}"]`).evaluate((el): string => {
         const scope = globalThis as unknown as {
           getComputedStyle: (e: unknown) => { animationName: string };
         };
@@ -327,28 +361,28 @@ describe.each(Object.entries(DEVICES))(
       expect(animation).toBe('none');
       await manager.emulateMedia({ reducedMotion: 'no-preference' });
 
-      // Add unit costs: last month's item without a cost, to its edit page.
+      // Add unit costs: the item used without a cost, to its edit page.
       await tap(costs.getByRole('button', { name: 'Add unit costs' }));
       const glue = costs.getByRole('link', { name: /Glue sticks/ });
       await glue.waitFor();
       expect(await glue.getAttribute('href')).toContain(`/c/items/edit/?item=${GLUE}&`);
-      await checkAndShoot(manager, 'add-unit-costs');
 
-      // The table, then the earlier month: its total and its top items (the correction's month).
+      // The table: every day of the period, exact.
       await tap(costs.getByRole('button', { name: 'Table' }));
       const table = costs.getByRole('table');
-      await table.getByRole('row', { name: new RegExp(`^${monthName(last, true)}`) }).waitFor();
-      expect(await table.getByRole('row').count()).toBe(13);
+      await table
+        .getByRole('row', { name: new RegExp(`^${escape(dayName(day10, true))}`) })
+        .waitFor();
+      expect(await table.getByRole('row').count()).toBe(daysBetween(from, to) + 1);
       await checkAndShoot(manager, 'table');
       await tap(costs.getByRole('button', { name: 'Chart' }));
-      await costs.getByRole('combobox', { name: 'Month' }).selectOption(earlier);
-      await costs.getByText(`${money(13_750)} in ${monthName(earlier, true)}`).waitFor();
-      await top.getByText(`${monthName(earlier, true)} · 2 of 2 priced items`).waitFor();
-      expect(
-        (await top.getByRole('listitem').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim()),
-      ).toEqual([`Cyan ink 7 each ${money(8750)}`, `A4 paper 10 each ${money(5000)}`]);
 
-      // A live change this month, on the paper's page: 1 used at 5.00 counts in this month.
+      // Remembered on this device: the same period after a reload.
+      await manager.reload();
+      await costs.getByText(`${money(20_050)} for ${span}`).waitFor();
+      expect(await period.inputValue()).toBe('custom');
+
+      // A live change this month, on the paper's page: 1 used at 5.00 counts in This month.
       await manager.goto(`${site.url}/c/items/item/?item=${PAPER}&company=${companyId}`);
       await tap(manager.getByRole('button', { name: 'Update', exact: true }));
       const dialog = manager.getByRole('dialog', { name: 'Update stock' });
@@ -356,10 +390,8 @@ describe.each(Object.entries(DEVICES))(
       await tap(dialog.getByRole('button', { name: 'Save' }));
       await manager.getByRole('status').filter({ hasText: 'Now 99 each' }).waitFor();
       await manager.goto(dashboard);
-      await costs.getByRole('img').waitFor();
-      expect(await costs.getByRole('img').getAttribute('aria-label')).toContain(
-        `${monthName(current, true)} (in progress): ${money(500)}`,
-      );
+      await period.selectOption('thisMonth');
+      await costs.getByText(new RegExp(`^${escape(money(500))} for `)).waitFor();
 
       for (const list of blocked) expect(list).toEqual([]);
     }, 300_000);
