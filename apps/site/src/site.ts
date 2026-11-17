@@ -153,50 +153,29 @@ export function defaultCurrency(languages: readonly string[]): 'usd' | 'cad' {
   return languages.some((l) => /^(en|fr)-CA$/i.test(l)) ? 'cad' : 'usd';
 }
 
+/** This browser's currency (`defaultCurrency`); USD when its languages can't be read. */
+function browserCurrency(): 'usd' | 'cad' {
+  try {
+    const nav = globalThis.navigator;
+    return defaultCurrency(nav.languages.length > 0 ? nav.languages : [nav.language]);
+  } catch {
+    return 'usd';
+  }
+}
+
 /**
- * The pricing page's plan buttons go to sign-up with the plan, period and currency shown, which
- * the app keeps for its billing page and Stripe Checkout (D-178).
+ * The plan buttons go to sign-up with the plan and period shown, and the browser's currency
+ * (no USD / CAD switch on the page since 2026-11-17), which the app keeps for its billing page and
+ * Stripe Checkout (D-178).
  */
-export function planLinks(scope: ParentNode = document) {
+export function planLinks(scope: ParentNode = document, currency = browserCurrency()) {
   const yearly = scope.querySelector('.billing')?.classList.contains('is-yearly') ?? false;
-  const currency =
-    scope.querySelector<HTMLElement>('.currency button[aria-pressed="true"]')?.dataset[
-      'currency'
-    ] ?? 'usd';
   for (const link of scope.querySelectorAll<HTMLAnchorElement>('a[data-plan]')) {
     const url = new URL(link.href);
     url.searchParams.set('plan', link.dataset['plan'] ?? '');
     url.searchParams.set('billing', yearly ? 'yearly' : 'monthly');
     url.searchParams.set('currency', currency);
     link.href = url.toString();
-  }
-}
-
-/** The pricing page's USD / CAD toggle: the note and the plan buttons follow it. */
-function currencyToggle() {
-  const choose = (group: Element, value: string) => {
-    for (const b of group.querySelectorAll<HTMLButtonElement>('button')) {
-      b.setAttribute('aria-pressed', b.dataset['currency'] === value ? 'true' : 'false');
-    }
-    const scope = group.closest('.view') ?? document;
-    for (const el of scope.querySelectorAll('[data-currency-name]')) {
-      el.textContent = value.toUpperCase();
-    }
-    planLinks(scope);
-  };
-  let languages: readonly string[] = [];
-  try {
-    languages = navigator.languages.length > 0 ? navigator.languages : [navigator.language];
-  } catch {
-    // No languages: USD.
-  }
-  for (const group of document.querySelectorAll('.currency')) {
-    choose(group, defaultCurrency(languages));
-    for (const button of group.querySelectorAll<HTMLButtonElement>('button')) {
-      button.addEventListener('click', () => {
-        choose(group, button.dataset['currency'] ?? 'usd');
-      });
-    }
   }
 }
 
@@ -282,7 +261,7 @@ export function route() {
 export function start() {
   menu();
   billing();
-  currencyToggle();
+  planLinks();
   copyButtons();
   videos();
   document.addEventListener('submit', (event) => {

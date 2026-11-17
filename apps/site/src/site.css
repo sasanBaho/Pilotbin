@@ -940,11 +940,14 @@ body::before {
 }
 
 /* pricing */
+/* The period toggle with the yearly saving to its right (owner, 2026-11-17); it wraps under the
+   toggle on a narrow phone. */
 .billing-wrap {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 12px;
+  gap: 12px 16px;
   margin: 0 auto 40px;
 }
 .billing {
@@ -992,40 +995,14 @@ body::before {
 .billing button:focus-visible {
   outline-offset: 4px;
 }
-/* D-178: USD / CAD, smaller than the period toggle beside it. */
-.currency {
-  display: inline-flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 999px;
-  /* --ink, not --graphite: in dark mode --graphite is near-black, so the unselected button's text
-     was invisible (contrast 1.05, journey 25's axe check). --ink is the text colour in both. */
-  border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
-}
-.currency button {
-  font: inherit;
-  font-weight: 700;
-  min-height: 44px;
-  min-width: 64px;
-  padding: 8px 16px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
-}
-.currency button[aria-pressed='true'] {
-  background: var(--graphite);
-  color: var(--on-graphite);
-}
 .save {
-  font-size: 0.9rem;
+  font-size: calc(0.9rem - 2px);
   font-weight: 700;
-  color: var(--sun-ink);
-  background: var(--sun-soft);
-  padding: 6px 14px;
+  color: var(--ok);
+  background: transparent;
+  padding: 5px 12px;
   border-radius: 999px;
-  border: 1px dashed color-mix(in srgb, var(--sun-ink) 35%, transparent);
+  border: 1px dashed var(--ok);
 }
 .plans {
   display: grid;

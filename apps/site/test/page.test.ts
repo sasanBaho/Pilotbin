@@ -251,7 +251,7 @@ describe('owner’s changes (2026-11-04)', () => {
     const trial = SEED['plans/trial']?.limits;
     const live = `The free trial includes up to ${String(trial?.maxItems)} items and ${String(trial?.maxMembers)} team members.`;
     const notes = [...document.querySelectorAll('.trial-limits')].map(text);
-    expect(notes.length).toBe(5);
+    expect(notes.length).toBe(4);
     for (const note of notes) expect(note).toBe(live);
   });
 
@@ -770,15 +770,22 @@ describe('prices in USD or CAD (D-178)', () => {
     }
   });
 
+  it('the pricing page has no USD / CAD switch and no note over the plans (owner, 2026-11-17)', () => {
+    const view = document.querySelector('[data-view="pricing"]');
+    expect(view).not.toBeNull();
+    expect(view?.querySelector('.currency')).toBeNull();
+    expect(view?.querySelector('.plans-note')).toBeNull();
+    expect(HTML).not.toContain('data-currency');
+    // The saving sits beside the period toggle, in the same row.
+    expect(view?.querySelector('.billing-wrap > .billing + .save')).not.toBeNull();
+  });
+
   it('the pricing page’s plan buttons carry the plan, period and currency to sign-up', () => {
     const view = document.querySelector('[data-view="pricing"]') ?? document;
     const links = [...view.querySelectorAll<HTMLAnchorElement>('a[data-plan]')];
     expect(links.map((a) => a.dataset['plan'])).toEqual(['starter', 'ultra', 'premium']);
     view.querySelector('.billing')?.classList.add('is-yearly');
-    for (const b of view.querySelectorAll<HTMLButtonElement>('.currency button')) {
-      b.setAttribute('aria-pressed', b.dataset['currency'] === 'cad' ? 'true' : 'false');
-    }
-    planLinks(view);
+    planLinks(view, 'cad');
     for (const link of links) {
       const url = new URL(link.href);
       expect(`${url.origin}${url.pathname}`).toBe('https://app.pilotbin.com/signup/');
