@@ -24,6 +24,7 @@ import {
   managerWithCompany,
   pageWidths,
   reviewShot,
+  openSettingsTab,
 } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
@@ -185,6 +186,7 @@ describe.each(Object.entries(DEVICES))(
 
       // 2. Settings: the section, all on but editing; the manager turns editing on.
       await manager.goto(at('settings'));
+      await openSettingsTab(manager, 'Employees');
       await section(manager).waitFor();
       expect(await toggle(manager, 'Edit item details').isChecked()).toBe(false);
       expect(await toggle(manager, 'Add items').isChecked()).toBe(true);
@@ -216,6 +218,7 @@ describe.each(Object.entries(DEVICES))(
         .getByText(/^Arrives /)
         .waitFor();
       await manager.goto(at('settings'));
+      await openSettingsTab(manager, 'Employees');
       await section(manager).waitFor();
       await saveSwitches(manager, { 'Add items': false, 'Receive deliveries': false });
 
@@ -259,6 +262,7 @@ describe.each(Object.entries(DEVICES))(
       await employee.getByRole('heading', { level: 1, name: 'Edit item' }).waitFor();
       await employee.getByLabel('Description').fill('Shelf 3');
       await manager.goto(at('settings'));
+      await openSettingsTab(manager, 'Employees');
       await section(manager).waitFor();
       await saveSwitches(manager, { 'Edit item details': false });
       await tap(employee.getByRole('button', { name: 'Save changes' }));
@@ -272,6 +276,7 @@ describe.each(Object.entries(DEVICES))(
         });
       });
       await manager.goto(at('settings'));
+      await openSettingsTab(manager, 'Employees');
       await section(manager).waitFor();
       // The page knows it is read-only once its notice shows.
       await manager

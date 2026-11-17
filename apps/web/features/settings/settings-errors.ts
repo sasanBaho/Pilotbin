@@ -3,6 +3,10 @@ import { MEMBER_MESSAGES } from '../members/member-errors';
 import { readOnlyText } from '../company/read-only-text';
 
 export const SETTINGS_MESSAGES = {
+  /** Leaving Settings with unsaved edits (owner, 2026-11-16). */
+  leaveUnsaved: 'You have unsaved changes in Settings. Leave without saving them?',
+  /** For screen readers, after a section's name in the menu. */
+  unsavedTab: 'unsaved changes',
   /** D-200: beside Save in the Company card, for a Premium company with a free place. */
   createCompany: 'Create a company',
   managersOnly: 'Only managers can change company settings.',

@@ -23,6 +23,7 @@ import {
   pageWidths,
   signIn,
   openSection,
+  openSettingsTab,
 } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
@@ -157,6 +158,8 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     // Whole days only: 0 is refused in the browser, and going straight from the field to Save
     // still lands the click (the error appears from Save itself).
     const settingsCalls = countCalls(a, 'updateCompanySettings');
+    // One section at a time (2026-11-16): the menu opens Stock and follow-ups.
+    await openSettingsTab(a, 'Stock and follow-ups');
     const followUp = a.getByRole('region', { name: 'Stock and follow-ups' });
     const between = followUp.getByLabel('Days between follow-ups');
     await between.fill('0');
@@ -187,6 +190,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     await openSettings(b);
 
     // Conflict: both edit the name; B saves first.
+    await openSettingsTab(a, 'Company');
     await a.getByLabel('Company name').fill('Maple Hardware East');
     await b.getByLabel('Company name').fill('Maple Hardware West');
     const bProfile = b.getByRole('region', { name: 'Company', exact: true });
@@ -204,6 +208,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     expect((await adminRead(companyPath))?.['name']).toBe('Maple Hardware East');
 
     // Silent rebase: A edits follow-up timing, B saves the profile, A's save still goes through.
+    await openSettingsTab(a, 'Stock and follow-ups');
     const aFollowUp = a.getByRole('region', { name: 'Stock and follow-ups' });
     await aFollowUp.getByLabel('Days between follow-ups').fill('3');
     await b.getByLabel('Company name').waitFor();
@@ -266,10 +271,19 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     for (const field of await manager.locator('main').getByRole('textbox').all()) {
       expect(await field.isDisabled()).toBe(true);
     }
-    // Every switch is off: Stock's and the six in What employees can do (D-135, D-136).
-    const switches = await manager.getByRole('switch').all();
-    expect(switches).toHaveLength(7);
-    for (const toggle of switches) expect(await toggle.isDisabled()).toBe(true);
+    expect(await axeViolations(manager)).toEqual([]);
+    // Every switch is off: Stock's and the six in What employees can do (D-135, D-136), each in
+    // its own section (one at a time since 2026-11-16).
+    for (const [tab, count] of [
+      ['Stock and follow-ups', 1],
+      ['Employees', 6],
+    ] as const) {
+      await openSettingsTab(manager, tab);
+      const switches = await manager.getByRole('switch').all();
+      expect(switches).toHaveLength(count);
+      for (const toggle of switches) expect(await toggle.isDisabled()).toBe(true);
+      expect(await manager.getByRole('button', { name: 'Save' }).count()).toBe(0);
+    }
     expect(await axeViolations(manager)).toEqual([]);
 
     // Hold the entitlement read: the page renders first, and while the read is pending writes

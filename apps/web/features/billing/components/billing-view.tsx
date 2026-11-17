@@ -60,6 +60,34 @@ export function BillingView() {
   );
 }
 
+/**
+ * Settings → Billing and plan (owner, 2026-11-16): the same as /c/billing/, as a card on the
+ * Settings page. /c/billing/ stays for Stripe's return addresses and the banners' links.
+ */
+export function BillingSection({
+  companyId,
+  title,
+}: {
+  companyId: Parameters<typeof getBillingPlans>[0];
+  title: string;
+}) {
+  const auth = useAuth();
+  return (
+    <section
+      id="settings-billing"
+      aria-labelledby="settings-billing-heading"
+      className="flex scroll-mt-6 flex-col gap-5 rounded-card border border-border bg-surface px-4.5 py-5 sm:px-6 sm:py-6"
+    >
+      <h2 id="settings-billing-heading" className="text-xl font-extrabold text-fg">
+        {title}
+      </h2>
+      {auth.status !== 'signed_in' ? null : (
+        <ManagerBilling companyId={companyId} user={auth.user} />
+      )}
+    </section>
+  );
+}
+
 function ManagerBilling({
   companyId,
   user,

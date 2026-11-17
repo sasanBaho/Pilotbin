@@ -22,6 +22,7 @@ import {
   managerWithCompany,
   pageWidths,
   openSection,
+  openSettingsTab,
 } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
@@ -109,6 +110,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (activity) on %s', (name, vi
     await profile.getByLabel('Company name').fill('Harbour Supply Co');
     await profile.getByRole('button', { name: 'Save' }).click();
     await profile.getByText('Saved.').waitFor();
+    await openSettingsTab(manager, 'Stock and follow-ups');
     const stock = manager.getByRole('region', { name: 'Stock and follow-ups' });
     await stock.getByText('Allow stock to go below zero').click();
     await stock.getByRole('button', { name: 'Save' }).click();

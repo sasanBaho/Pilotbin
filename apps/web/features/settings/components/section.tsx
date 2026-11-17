@@ -2,7 +2,15 @@
 
 import type { UpdateCompanyResult } from '@pilotbin/shared';
 import { Check } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
@@ -148,6 +156,14 @@ export interface CardPart {
 }
 
 /**
+ * Which cards hold unsaved edits (owner, 2026-11-16): each card reports itself, so the Settings
+ * tabs can mark one with edits and Settings can ask before it's left. Null outside Settings.
+ */
+export const UnsavedContext = createContext<((cardId: string, dirty: boolean) => void) | null>(
+  null,
+);
+
+/**
  * A settings card (D-158): heading, description, its fields, and one bar at the bottom with
  * "Unsaved changes", Undo and Save, or "All saved". A card may hold several parts, each saved by
  * its own callable with its own version (D-068 §5): Save saves every part with edits, and each
@@ -176,6 +192,16 @@ export function CardFrame({
 }) {
   const busy = parts.some((part) => part.controller.busy);
   const dirty = parts.some((part) => part.controller.dirty);
+  const report = useContext(UnsavedContext);
+  useEffect(() => {
+    report?.(id, dirty);
+  }, [report, id, dirty]);
+  useEffect(
+    () => () => {
+      report?.(id, false);
+    },
+    [report, id],
+  );
   const conflict = parts.some((part) => part.controller.conflict !== null);
   // The parts the latest Save sent: the line speaks for them only, never for an earlier save of
   // another part (whose "Saved." would otherwise show while this one runs or waits for a choice).

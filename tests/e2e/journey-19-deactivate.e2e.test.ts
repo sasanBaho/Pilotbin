@@ -24,6 +24,7 @@ import {
   openSection,
   pageWidths,
   reviewShot,
+  openSettingsTab,
 } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
@@ -138,6 +139,7 @@ describe.each(Object.entries(DEVICES))('journey 19 (deactivate, D-120) at %s', (
     // Deactivate from Settings: a plain confirm dialog naming the company.
     await manager.goto(at('dashboard'));
     await openSection(manager, 'Settings');
+    await openSettingsTab(manager, 'Company status');
     await tap(manager.getByRole('button', { name: 'Deactivate company' }));
     const dialog = manager.getByRole('dialog', { name: 'Deactivate Harbour Lights?' });
     await dialog.getByText(/Nothing is deleted\./).waitFor();
@@ -206,6 +208,7 @@ describe.each(Object.entries(DEVICES))('journey 19 (deactivate, D-120) at %s', (
 
     // A trial that ends while deactivated: "deactivated" first, "trial ended" after reactivating.
     await manager.goto(at('settings'));
+    await openSettingsTab(manager, 'Company status');
     await tap(manager.getByRole('button', { name: 'Deactivate company' }));
     await tap(
       manager.getByRole('dialog', { name: 'Deactivate Harbour Lights?' }).getByRole('button', {

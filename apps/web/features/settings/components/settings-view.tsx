@@ -7,16 +7,23 @@ import {
   type CompanyId,
   type Currency,
 } from '@pilotbin/shared';
-import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type ReactNode,
+} from 'react';
 
 import { FormAlert } from '../../../components/ui/form-alert';
 import { SelectField } from '../../../components/ui/select-field';
 import { Switch } from '../../../components/ui/switch';
 import { TextField } from '../../../components/ui/text-field';
 import { ROUTES } from '../../../lib/routes/app-routes';
-import { companyHref } from '../../../lib/routes/company-href';
 import { premiumPlacesLeft } from '../../billing/billing-text';
+import { BillingSection } from '../../billing/components/billing-view';
 import { useSubscription } from '../../billing/queries/use-subscription';
 import { useActiveCompany } from '../../company/company-context';
 import {
@@ -56,7 +63,7 @@ import { timeZoneLabel, timeZoneOptions } from '../time-zones';
 import { EmployeesSection } from './employees-section';
 import { LifecycleSection } from './lifecycle-section';
 import { MyNotificationsSection } from './my-notifications-section';
-import { CardFrame, Part, useSection } from './section';
+import { CardFrame, Part, UnsavedContext, useSection } from './section';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { useReadOnlyText } from '../../company/entitlement-context';
 
@@ -69,7 +76,7 @@ import { useReadOnlyText } from '../../company/entitlement-context';
  * deactivated, Reactivate; D-120). The callables decide everything;
  * an employee who reaches this page gets a notice and no form.
  */
-/** Settings → Billing (D-178), managers. */
+/** Settings → Billing and plan (D-178; a card in Settings since 2026-11-16), managers. */
 export const BILLING_LINK = 'Billing and plan';
 
 export function SettingsView() {
@@ -83,14 +90,6 @@ export function SettingsView() {
         </h1>
         <p className="text-fg-muted">{settingsIntro(name)}</p>
       </div>
-      {role === 'manager' ? (
-        <Link
-          href={companyHref(companyId, 'billing')}
-          className="inline-flex min-h-11 items-center self-start rounded-full border border-control-border bg-surface px-4 font-bold text-fg hover:bg-surface-sunken"
-        >
-          {BILLING_LINK}
-        </Link>
-      ) : null}
       {role === 'manager' ? (
         <Settings companyId={companyId} />
       ) : (
@@ -112,27 +111,113 @@ const CARDS = [
   { id: 'stock', label: 'Stock and follow-ups' },
   { id: 'employees', label: 'Employees' },
   { id: 'notifications', label: 'My notifications' },
+  // Billing inside Settings (owner, 2026-11-16), under My notifications.
+  { id: 'billing', label: BILLING_LINK },
   { id: 'status', label: 'Company status' },
 ] as const;
 
+type CardId = (typeof CARDS)[number]['id'];
+
+const isCardId = (value: string): value is CardId => CARDS.some((card) => card.id === value);
+
+/** The section in the address (`#billing`); the old jump links' `#settings-billing` too. */
+function cardFromHash(hash: string): CardId {
+  const id = hash.replace(/^#/, '').replace(/^settings-/, '');
+  return isCardId(id) ? id : 'company';
+}
+
 /**
- * Jump links to the cards (D-158): a scrolling row of pills on a phone, a column beside the cards
- * from 1024 px that stays in view.
+ * One section at a time (owner, 2026-11-16): the menu's choice is in the address, so a section
+ * can be linked to and Back returns to the previous one.
  */
-function SettingsNav() {
+function useActiveCard(): CardId {
+  const [active, setActive] = useState<CardId>(() =>
+    typeof window === 'undefined' ? 'company' : cardFromHash(window.location.hash),
+  );
+  useEffect(() => {
+    const follow = () => {
+      setActive(cardFromHash(window.location.hash));
+    };
+    follow();
+    window.addEventListener('hashchange', follow);
+    return () => {
+      window.removeEventListener('hashchange', follow);
+    };
+  }, []);
+  return active;
+}
+
+/**
+ * Unsaved edits in Settings (owner, 2026-11-16): leaving the page asks first. Closing or reloading
+ * the tab gets the browser's own question; a link inside the app gets ours. Moving between the
+ * sections keeps the edits, so it never asks.
+ */
+function useLeaveGuard(unsaved: boolean) {
+  useEffect(() => {
+    if (!unsaved) return undefined;
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    const click = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      if (!(link instanceof HTMLAnchorElement) || link.target === '_blank') return;
+      const to = new URL(link.href, window.location.href);
+      const here = new URL(window.location.href);
+      // Another section of Settings: the edits stay.
+      if (to.origin === here.origin && to.pathname === here.pathname && to.search === here.search) {
+        return;
+      }
+      if (window.confirm(SETTINGS_MESSAGES.leaveUnsaved)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    document.addEventListener('click', click, true);
+    return () => {
+      window.removeEventListener('beforeunload', beforeUnload);
+      document.removeEventListener('click', click, true);
+    };
+  }, [unsaved]);
+}
+
+/**
+ * The sections (D-158; one at a time since 2026-11-16): a scrolling row of pills on a phone, a
+ * column beside the section from 1024 px that stays in view. The open one is underlined in orange
+ * and marked for screen readers; one with unsaved edits has an orange dot.
+ */
+function SettingsNav({ active, unsaved }: { active: CardId; unsaved: Record<string, boolean> }) {
   return (
     <nav aria-label="Settings sections" className="lg:sticky lg:top-6 lg:self-start">
       <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-0">
-        {CARDS.map((card) => (
-          <li key={card.id} className="flex-none">
-            <a
-              href={`#settings-${card.id}`}
-              className="inline-flex min-h-11 items-center rounded-full border border-control-border bg-surface px-4 text-sm font-bold whitespace-nowrap text-fg hover:bg-surface-sunken lg:flex lg:border-transparent lg:bg-transparent lg:text-base lg:font-semibold lg:text-fg-muted lg:hover:bg-surface lg:hover:text-fg"
-            >
-              {card.label}
-            </a>
-          </li>
-        ))}
+        {CARDS.map((card) => {
+          const current = card.id === active;
+          return (
+            <li key={card.id} className="flex-none">
+              <a
+                href={`#${card.id}`}
+                aria-current={current ? 'page' : undefined}
+                className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-bold whitespace-nowrap hover:bg-surface-sunken lg:flex lg:border-transparent lg:bg-transparent lg:text-base lg:hover:bg-surface lg:hover:text-fg ${
+                  current
+                    ? 'border-attention bg-surface text-fg underline decoration-attention decoration-[3px] underline-offset-[6px] lg:font-extrabold'
+                    : 'border-control-border bg-surface text-fg lg:font-semibold lg:text-fg-muted'
+                }`}
+              >
+                {card.label}
+                {unsaved[card.id] === true ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="size-2 flex-none rounded-full bg-attention"
+                    />
+                    <span className="sr-only">{`, ${SETTINGS_MESSAGES.unsavedTab}`}</span>
+                  </>
+                ) : null}
+              </a>
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );
@@ -143,6 +228,24 @@ function Settings({ companyId }: { companyId: CompanyId }) {
   const company = useCompanySettings(companyId);
   const { entitlement, refresh } = useCompanyEntitlement();
   const canWrite = writesAllowed(entitlement);
+  const active = useActiveCard();
+  const [unsaved, setUnsaved] = useState<Record<string, boolean>>({});
+  const report = useCallback((cardId: string, dirty: boolean) => {
+    setUnsaved((current) =>
+      (current[cardId] ?? false) === dirty ? current : { ...current, [cardId]: dirty },
+    );
+  }, []);
+  useLeaveGuard(Object.values(unsaved).some(Boolean));
+  // Billing and plan loads the plans from Stripe: only once it's first opened, then kept.
+  const [billingOpened, setBillingOpened] = useState(false);
+  useEffect(() => {
+    if (active === 'billing') setBillingOpened(true);
+  }, [active]);
+  const panel = (id: CardId, card: ReactNode) => (
+    <div key={id} hidden={active !== id}>
+      {card}
+    </div>
+  );
 
   if (company.state === 'loading') {
     return (
@@ -170,40 +273,58 @@ function Settings({ companyId }: { companyId: CompanyId }) {
 
   return (
     <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-7">
-      <SettingsNav />
+      <SettingsNav active={active} unsaved={unsaved} />
       <div className="flex min-w-0 flex-col gap-5">
         {!canWrite ? <FormAlert tone="warning">{readOnly('settings')}</FormAlert> : null}
-        <CompanyCard
-          {...common}
-          live={live('profile')}
-          readServer={readServer('profile')}
-          liveCurrency={live('currency')}
-          readCurrency={readServer('currency')}
-        />
-        <StockCard
-          {...common}
-          live={live('stock')}
-          readServer={readServer('stock')}
-          liveFollowUp={live('followUp')}
-          readFollowUp={readServer('followUp')}
-        />
-        <EmployeesSection
-          {...common}
-          live={live('employees')}
-          readServer={readServer('employees')}
-        />
-        <MyNotificationsSection companyId={companyId} />
-        <LifecycleSection
-          companyId={companyId}
-          name={values.profile.name}
-          deactivated={readOnlyReasonOf(entitlement) === 'deactivated'}
-          paid={
-            entitlement.state === 'ready' &&
-            (entitlement.value.subscriptionStatus === 'active' ||
-              entitlement.value.subscriptionStatus === 'past_due')
-          }
-          onChanged={refresh}
-        />
+        <UnsavedContext value={report}>
+          {panel(
+            'company',
+            <CompanyCard
+              {...common}
+              live={live('profile')}
+              readServer={readServer('profile')}
+              liveCurrency={live('currency')}
+              readCurrency={readServer('currency')}
+            />,
+          )}
+          {panel(
+            'stock',
+            <StockCard
+              {...common}
+              live={live('stock')}
+              readServer={readServer('stock')}
+              liveFollowUp={live('followUp')}
+              readFollowUp={readServer('followUp')}
+            />,
+          )}
+          {panel(
+            'employees',
+            <EmployeesSection
+              {...common}
+              live={live('employees')}
+              readServer={readServer('employees')}
+            />,
+          )}
+        </UnsavedContext>
+        {panel('notifications', <MyNotificationsSection companyId={companyId} />)}
+        {panel(
+          'billing',
+          billingOpened ? <BillingSection companyId={companyId} title={BILLING_LINK} /> : null,
+        )}
+        {panel(
+          'status',
+          <LifecycleSection
+            companyId={companyId}
+            name={values.profile.name}
+            deactivated={readOnlyReasonOf(entitlement) === 'deactivated'}
+            paid={
+              entitlement.state === 'ready' &&
+              (entitlement.value.subscriptionStatus === 'active' ||
+                entitlement.value.subscriptionStatus === 'past_due')
+            }
+            onChanged={refresh}
+          />,
+        )}
       </div>
     </div>
   );

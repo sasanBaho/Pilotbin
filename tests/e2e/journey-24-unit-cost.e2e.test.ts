@@ -24,6 +24,7 @@ import {
   managerWithCompany,
   pageWidths,
   reviewShot,
+  openSettingsTab,
 } from './support/journey';
 import { serveStaticSite } from './support/static-site';
 
@@ -129,6 +130,7 @@ describe.each(Object.entries(DEVICES))('journey 24 (unit cost, D-136) at %s', (n
       .locator('dd');
   const employees = (page: Page) => region(page, 'What employees can do');
   async function setSeeCosts(page: Page, on: boolean) {
+    await openSettingsTab(page, 'Employees');
     const toggle = employees(page).getByRole('switch', { name: 'See item costs' });
     if ((await toggle.isChecked()) !== on) {
       // The switch's input is visually hidden: tap its label, as a person would (journey 2).
@@ -162,6 +164,7 @@ describe.each(Object.entries(DEVICES))('journey 24 (unit cost, D-136) at %s', (n
     await currency
       .getByText("Costs already entered keep their numbers; they aren't converted.")
       .waitFor();
+    await openSettingsTab(manager, 'Employees');
     expect(
       await employees(manager).getByRole('switch', { name: 'See item costs' }).isChecked(),
     ).toBe(false);

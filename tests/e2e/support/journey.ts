@@ -254,6 +254,21 @@ export async function openSection(page: Page, name: string): Promise<void> {
 }
 
 /**
+ * Opens a Settings section from its own menu (one section at a time since 2026-11-16): a pill
+ * row on a phone, a column on desktop. The link's name may end in ", unsaved changes".
+ */
+export async function openSettingsTab(page: Page, label: string): Promise<void> {
+  const name = new RegExp(`^${label}(, unsaved changes)?$`);
+  const link = page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('link', { name });
+  await link.click();
+  await page
+    .locator('nav[aria-label="Settings sections"] a[aria-current="page"]', { hasText: name })
+    .waitFor();
+}
+
+/**
  * Opens a company page from the navigation: its link, or below 1024 px from More when the phone
  * bar keeps it there (Catalog, Members, Settings; D-179 §9 moved Catalog into More).
  */

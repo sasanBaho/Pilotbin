@@ -71,6 +71,19 @@ vi.mock('../../billing/queries/use-subscription', () => ({
   },
 }));
 
+// Billing and plan's own content has its tests (billing-view.test.tsx); here it never loads.
+const billingPlans = vi.hoisted(() => vi.fn(() => new Promise(() => undefined)));
+vi.mock('../../billing/api/billing-client', () => ({
+  getBillingPlans: billingPlans,
+  createCheckoutSession: vi.fn(),
+  createPortalSession: vi.fn(),
+  goToStripe: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock('../../auth/auth-provider', () => ({
+  useAuth: () => ({ status: 'signed_in', user: { uid: 'alice' }, emailVerified: true }),
+}));
+
 import { SettingsView } from './settings-view';
 
 const ready = (doc: CompanyDoc) => ({
@@ -110,7 +123,24 @@ function renderView(role: 'manager' | 'employee' = 'manager', ent = entitlement(
   };
 }
 
-const section = (name: string) => screen.getByRole('region', { name });
+/** Opens a Settings section as its menu link does (one at a time since 2026-11-16). */
+function openCard(id: string) {
+  act(() => {
+    window.history.replaceState(null, '', `#${id}`);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+}
+/** The below-zero switch, its section opened. */
+const stockSwitch = () => {
+  openCard('stock');
+  return screen.getByRole('switch', { name: 'Allow stock to go below zero' });
+};
+/** A card by its name, opening its section first if it's hidden. */
+const section = (name: string) => {
+  const region = screen.getByRole('region', { name, hidden: true });
+  if (region.closest('[hidden]') !== null) openCard(region.id.replace(/^settings-/, ''));
+  return screen.getByRole('region', { name });
+};
 const saveIn = (name: string) => within(section(name)).getByRole('button', { name: 'Save' });
 const valueOf = (element: HTMLElement) => (element as HTMLInputElement).value;
 /** Disabled itself or through a disabled fieldset. */
@@ -127,6 +157,7 @@ const consoleSpies = ['log', 'info', 'warn', 'error', 'debug'].map((method) =>
 );
 
 beforeEach(() => {
+  window.history.replaceState(null, '', window.location.pathname);
   state.company = ready(company(3));
   state.hookCalls = 0;
   state.refresh.mockReset();
@@ -146,32 +177,41 @@ describe('who sees the settings', () => {
     expect(state.hookCalls).toBe(0);
   });
 
-  it('a manager sees the five cards with the live values (D-070, D-158, D-180)', async () => {
+  it('a manager sees one section at a time, Company first, with the live values (D-158, 2026-11-16)', async () => {
     const { container } = renderView();
+    // One section at a time: Company first.
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby'))).toEqual([
-      // The profile and the currency (D-136).
       'company-heading',
-      // The below-zero switch and the follow-up limits.
+    ]);
+    // The menu: each section by its address; the open one marked (and underlined in orange).
+    const nav = within(screen.getByRole('navigation', { name: 'Settings sections' }));
+    expect(
+      nav.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['Company', '#company'],
+      ['Stock and follow-ups', '#stock'],
+      ['Employees', '#employees'],
+      ['My notifications', '#notifications'],
+      ['Billing and plan', '#billing'],
+      ['Company status', '#status'],
+    ]);
+    expect(nav.getByRole('link', { current: 'page' }).textContent).toBe('Company');
+    // Every section is there, in order, the others hidden.
+    expect(
+      screen.getAllByRole('region', { hidden: true }).map((r) => r.getAttribute('aria-labelledby')),
+    ).toEqual([
+      'company-heading',
       'stock-heading',
-      // What employees can do (D-135).
       'employees-heading',
-      // The manager's own low-stock emails (D-180).
       'notifications-heading',
-      // Deactivate the company (D-120), last.
       'settings-lifecycle',
     ]);
-    // Jump links to each card (D-158).
-    expect(
-      within(screen.getByRole('navigation', { name: 'Settings sections' }))
-        .getAllByRole('link')
-        .map((link) => [link.textContent, link.getAttribute('href')]),
-    ).toEqual([
-      ['Company', '#settings-company'],
-      ['Stock and follow-ups', '#settings-stock'],
-      ['Employees', '#settings-employees'],
-      ['My notifications', '#settings-notifications'],
-      ['Company status', '#settings-status'],
+    openCard('stock');
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby'))).toEqual([
+      'stock-heading',
     ]);
+    expect(nav.getByRole('link', { current: 'page' }).textContent).toBe('Stock and follow-ups');
+    openCard('company');
     expect(valueOf(screen.getByLabelText('Company name'))).toBe('Acme Signs');
     expect(valueOf(screen.getByLabelText('Time zone'))).toBe('America/Toronto');
     // Nothing stored: US dollar.
@@ -181,9 +221,7 @@ describe('who sees the settings', () => {
     expect(screen.queryByLabelText(/Unit|Phone|Address|City|Country/)).toBeNull();
     expect(valueOf(screen.getByLabelText('Wait before the first follow-up'))).toBe('1');
     expect(valueOf(screen.getByLabelText('Days between follow-ups'))).toBe('1');
-    expect(isChecked(screen.getByRole('switch', { name: 'Allow stock to go below zero' }))).toBe(
-      false,
-    );
+    expect(isChecked(stockSwitch())).toBe(false);
     expect(valueOf(screen.getByLabelText('Follow-ups per report, at most'))).toBe('5');
     await expectNoAxeViolations(container);
   });
@@ -410,7 +448,7 @@ describe('saving and versions', () => {
     expect(within(section('Stock and follow-ups')).getByRole('status').textContent).toBe(
       'All saved',
     );
-    const toggle = screen.getByRole('switch', { name: 'Allow stock to go below zero' });
+    const toggle = stockSwitch();
     fireEvent.click(toggle);
     expect(within(section('Stock and follow-ups')).getByRole('status').textContent).toBe(
       'Unsaved changes',
@@ -431,7 +469,7 @@ describe('saving and versions', () => {
   const saveStockFirst = async () => {
     state.api.updateCompanySettings.mockResolvedValueOnce({ version: 4, changed: true });
     const result = renderView();
-    fireEvent.click(screen.getByRole('switch', { name: 'Allow stock to go below zero' }));
+    fireEvent.click(stockSwitch());
     fireEvent.click(saveIn('Stock and follow-ups'));
     await waitFor(() => {
       expect(status()).toBe('Saved.');
@@ -528,7 +566,7 @@ describe('stock and follow-up timing', () => {
   it('the switch sends allowNegativeStock', async () => {
     state.api.updateCompanySettings.mockResolvedValue({ version: 4, changed: true });
     renderView();
-    const toggle = screen.getByRole('switch', { name: 'Allow stock to go below zero' });
+    const toggle = stockSwitch();
     fireEvent.click(toggle);
     expect(isChecked(toggle)).toBe(true);
     fireEvent.click(saveIn('Stock and follow-ups'));
@@ -612,8 +650,8 @@ describe('deactivating the company (D-120)', () => {
 
   it('a plain confirm dialog naming the company; confirmed: the callable, then a re-read', async () => {
     const { container } = renderView();
-    const section = screen.getByRole('region', { name: 'Company status' });
-    fireEvent.click(within(section).getByRole('button', { name: 'Deactivate company' }));
+    const card = section('Company status');
+    fireEvent.click(within(card).getByRole('button', { name: 'Deactivate company' }));
     const dialog = screen.getByRole('dialog', { name: 'Deactivate Acme Signs?' });
     expect(dialog.textContent).toContain(
       'Everyone loses the ability to make changes, and it leaves the company list. Nothing is deleted. Any manager can reactivate it from “Show deactivated companies”.',
@@ -638,7 +676,7 @@ describe('deactivating the company (D-120)', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       'This company is deactivated, so changes are turned off. You can still view the settings.',
     );
-    expect(screen.getByRole('region', { name: 'Company status' })).toBeTruthy();
+    expect(section('Company status')).toBeTruthy();
     // Reactivated after its trial ended: read-only for the trial now.
     rerender(tree('manager', entitlement('read_only')));
     expect(screen.getByRole('alert').textContent).toBe(
@@ -648,6 +686,7 @@ describe('deactivating the company (D-120)', () => {
 
   it('deactivated: Reactivate; a suspension is said in words', async () => {
     render(tree('manager', deactivated));
+    openCard('status');
     lifecycle.reactivate.mockRejectedValueOnce(new Error('ENTITLEMENT_BLOCKED [400]'));
     fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
     await screen.findByText(
@@ -738,9 +777,77 @@ describe('Premium: create a company from Settings (D-200)', () => {
     }
   });
 
-  it('other plans: no button, and the subscription isn’t read', () => {
+  it('other plans: no button', () => {
     renderView('manager', premiumEntitlement('ultra'));
-    expect(premiumSub.enabled).toBe(false);
     expect(link()).toBeNull();
+  });
+});
+
+describe('one section at a time, and unsaved edits (owner, 2026-11-16)', () => {
+  beforeEach(() => {
+    state.company = ready(company(3));
+    billingPlans.mockClear();
+  });
+
+  const nav = () => within(screen.getByRole('navigation', { name: 'Settings sections' }));
+
+  it('an edit is kept across sections, and its section is marked until it is saved or undone', () => {
+    renderView();
+    fireEvent.change(screen.getByLabelText('Company name'), { target: { value: 'Maple' } });
+    expect(nav().getByRole('link', { name: 'Company, unsaved changes' })).toBeTruthy();
+    openCard('stock');
+    openCard('company');
+    expect(valueOf(screen.getByLabelText('Company name'))).toBe('Maple');
+    fireEvent.click(within(section('Company')).getByRole('button', { name: 'Undo' }));
+    expect(nav().getByRole('link', { name: 'Company' })).toBeTruthy();
+  });
+
+  it('leaving Settings with unsaved edits asks first; moving between sections never does', () => {
+    renderView();
+    const away = document.createElement('a');
+    away.href = '/c/items/';
+    away.textContent = 'Items';
+    document.body.append(away);
+    const confirm = vi.spyOn(window, 'confirm');
+    const click = (link: HTMLElement) => !fireEvent.click(link);
+
+    // Nothing unsaved: no question.
+    confirm.mockReturnValue(false);
+    expect(click(away)).toBe(false);
+    expect(confirm).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Company name'), { target: { value: 'Maple' } });
+    // Another section: no question.
+    expect(click(nav().getByRole('link', { name: 'Stock and follow-ups' }))).toBe(false);
+    expect(confirm).not.toHaveBeenCalled();
+    // Another page: asked; "Cancel" stays.
+    expect(click(away)).toBe(true);
+    expect(confirm).toHaveBeenCalledWith(
+      'You have unsaved changes in Settings. Leave without saving them?',
+    );
+    // "OK" leaves.
+    confirm.mockReturnValue(true);
+    expect(click(away)).toBe(false);
+    confirm.mockRestore();
+    away.remove();
+  });
+
+  it('Billing and plan loads only once it is opened', () => {
+    renderView();
+    expect(billingPlans).not.toHaveBeenCalled();
+    openCard('billing');
+    expect(billingPlans).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('region', { name: 'Billing and plan' })).toBeTruthy();
+    openCard('company');
+    openCard('billing');
+    expect(billingPlans).toHaveBeenCalledTimes(1);
+  });
+
+  it('an old jump link (#settings-stock) still opens its section', () => {
+    window.history.replaceState(null, '', '#settings-stock');
+    renderView();
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby'))).toEqual([
+      'stock-heading',
+    ]);
   });
 });
