@@ -21,10 +21,7 @@ import { FormAlert } from '../../../components/ui/form-alert';
 import { SelectField } from '../../../components/ui/select-field';
 import { Switch } from '../../../components/ui/switch';
 import { TextField } from '../../../components/ui/text-field';
-import { ROUTES } from '../../../lib/routes/app-routes';
-import { premiumPlacesLeft } from '../../billing/billing-text';
 import { BillingSection } from '../../billing/components/billing-view';
-import { useSubscription } from '../../billing/queries/use-subscription';
 import { useActiveCompany } from '../../company/company-context';
 import {
   readOnlyReasonOf,
@@ -64,7 +61,6 @@ import { EmployeesSection } from './employees-section';
 import { LifecycleSection } from './lifecycle-section';
 import { MyNotificationsSection } from './my-notifications-section';
 import { CardFrame, Part, UnsavedContext, useSection } from './section';
-import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { useReadOnlyText } from '../../company/entitlement-context';
 
 /**
@@ -79,31 +75,27 @@ import { useReadOnlyText } from '../../company/entitlement-context';
 /** Settings → Billing and plan (D-178; a card in Settings since 2026-11-16), managers. */
 export const BILLING_LINK = 'Billing and plan';
 
+const TITLE = (
+  <h1 className="text-3xl leading-tight font-extrabold tracking-tight text-fg sm:text-4xl">
+    Settings
+  </h1>
+);
+
 export function SettingsView() {
   const { companyId, role } = useActiveCompany();
-  const { name } = useCompanyHeader(companyId);
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-5">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="text-3xl leading-tight font-extrabold tracking-tight text-fg sm:text-4xl">
-          Settings
-        </h1>
-        <p className="text-fg-muted">{settingsIntro(name)}</p>
-      </div>
       {role === 'manager' ? (
         <Settings companyId={companyId} />
       ) : (
-        <FormAlert tone="info">{SETTINGS_MESSAGES.managersOnly}</FormAlert>
+        <>
+          {TITLE}
+          <FormAlert tone="info">{SETTINGS_MESSAGES.managersOnly}</FormAlert>
+        </>
       )}
     </main>
   );
 }
-
-/** "How North York Print Co. runs in Pilotbin", or without the name while it loads. */
-export const settingsIntro = (name: string | null) =>
-  name === null || name === ''
-    ? 'How your company runs in Pilotbin'
-    : `How ${name} runs in Pilotbin`;
 
 /** The cards, for the jump links (D-158). */
 const CARDS = [
@@ -189,7 +181,7 @@ function useLeaveGuard(unsaved: boolean) {
  */
 function SettingsNav({ active, unsaved }: { active: CardId; unsaved: Record<string, boolean> }) {
   return (
-    <nav aria-label="Settings sections" className="lg:sticky lg:top-6 lg:self-start">
+    <nav aria-label="Settings sections">
       <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-0">
         {CARDS.map((card) => {
           const current = card.id === active;
@@ -249,13 +241,21 @@ function Settings({ companyId }: { companyId: CompanyId }) {
 
   if (company.state === 'loading') {
     return (
-      <p role="status" className="text-fg-muted">
-        Loading settings…
-      </p>
+      <>
+        {TITLE}
+        <p role="status" className="text-fg-muted">
+          Loading settings…
+        </p>
+      </>
     );
   }
   if (company.state === 'error') {
-    return <FormAlert tone="error">{SETTINGS_MESSAGES.loadFailed}</FormAlert>;
+    return (
+      <>
+        {TITLE}
+        <FormAlert tone="error">{SETTINGS_MESSAGES.loadFailed}</FormAlert>
+      </>
+    );
   }
 
   const { version, values } = company.company;
@@ -273,7 +273,11 @@ function Settings({ companyId }: { companyId: CompanyId }) {
 
   return (
     <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-7">
-      <SettingsNav active={active} unsaved={unsaved} />
+      {/* The title over the menu, so the sections start level with it (owner, 2026-11-16). */}
+      <div className="flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start lg:gap-6">
+        {TITLE}
+        <SettingsNav active={active} unsaved={unsaved} />
+      </div>
       <div className="flex min-w-0 flex-col gap-5">
         {!canWrite ? <FormAlert tone="warning">{readOnly('settings')}</FormAlert> : null}
         <UnsavedContext value={report}>
@@ -427,7 +431,6 @@ function CompanyCard({
         onDiscard={() => {
           setErrors({});
         }}
-        action={<CreateCompanyLink companyId={companyId} />}
         parts={[
           {
             controller: section,
@@ -507,28 +510,6 @@ function CompanyCard({
         </Part>
       </CardFrame>
     </div>
-  );
-}
-
-/**
- * D-200: beside Save in the Company card, while this company's own Premium is paid and can still
- * include another company: opens "Create another company" on the company list. The subscription
- * is read only for a Premium company (one listener; managers may read it).
- */
-function CreateCompanyLink({ companyId }: { companyId: CompanyId }) {
-  const { entitlement } = useCompanyEntitlement();
-  const premium = entitlement.state === 'ready' && entitlement.value.plan?.planId === 'premium';
-  const sub = useSubscription(companyId, premium);
-  if (!premium || sub.state !== 'ready' || premiumPlacesLeft(sub.subscription, Date.now()) === 0) {
-    return null;
-  }
-  return (
-    <a
-      href={`${ROUTES.companies}?create=1`}
-      className="inline-flex min-h-11 items-center rounded-full border border-border-strong bg-surface px-5 text-sm font-bold text-fg hover:bg-surface-sunken"
-    >
-      {SETTINGS_MESSAGES.createCompany}
-    </a>
   );
 }
 

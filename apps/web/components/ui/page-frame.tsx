@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { LegalFooter } from '../legal-links';
 import { Icon } from './icons';
 import { LogoMark } from './logo';
+import { MenuButton, type MenuAction } from './menu-button';
 
 /**
  * The logo on the chrome (D-127): the logo with no tile behind it (D-156), the name, and the company. With
@@ -13,9 +14,15 @@ import { LogoMark } from './logo';
 export function BrandMark({
   company,
   switchHref,
+  menu,
 }: {
   company?: string | null;
   switchHref?: string | undefined;
+  /**
+   * A menu under the company name instead (owner, 2026-11-16: a Premium company's managers): the
+   * other companies, and "Create a company" while there's room. Wins over `switchHref`.
+   */
+  menu?: readonly MenuAction[] | undefined;
 }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-3">
@@ -24,7 +31,21 @@ export function BrandMark({
         <span className="text-lg leading-tight font-extrabold tracking-tight text-on-chrome">
           Pilotbin
         </span>
-        {company && switchHref !== undefined ? (
+        {company && menu !== undefined && menu.length > 0 ? (
+          <MenuButton
+            label={`${company}, companies`}
+            actions={menu}
+            align="start"
+            className="relative -my-2 self-start"
+            face={
+              <>
+                <span className="truncate">{company}</span>
+                <Icon icon={ChevronDown} className="size-4 flex-none" />
+              </>
+            }
+            faceClassName="inline-flex min-h-11 min-w-0 items-center gap-1 text-sm text-on-chrome-muted hover:text-on-chrome"
+          />
+        ) : company && switchHref !== undefined ? (
           <a
             href={switchHref}
             aria-label={`${company}, switch company`}

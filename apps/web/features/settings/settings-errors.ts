@@ -7,8 +7,6 @@ export const SETTINGS_MESSAGES = {
   leaveUnsaved: 'You have unsaved changes in Settings. Leave without saving them?',
   /** For screen readers, after a section's name in the menu. */
   unsavedTab: 'unsaved changes',
-  /** D-200: beside Save in the Company card, for a Premium company with a free place. */
-  createCompany: 'Create a company',
   managersOnly: 'Only managers can change company settings.',
   readOnly: readOnlyText('trial', 'settings'),
   unchanged: 'No changes to save.',

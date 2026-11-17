@@ -7,10 +7,11 @@ import { useState, type ReactNode } from 'react';
 import { LegalFooter } from '../../../components/legal-links';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { Icon, SECTIONS, SectionTile, type Section } from '../../../components/ui/icons';
-import { MenuButton } from '../../../components/ui/menu-button';
+import { MenuButton, type MenuAction } from '../../../components/ui/menu-button';
 import { BrandMark } from '../../../components/ui/page-frame';
 import { ROUTES } from '../../../lib/routes/app-routes';
 import {
+  COMPANY_HOME,
   companyHref,
   isCompanyPage,
   isWithinCompanyPage,
@@ -24,9 +25,13 @@ import { itemTools, TOOLS_GROUP } from '../../items/item-tools';
 import { NotificationBell } from '../../notifications/components/notification-bell';
 import { NotificationsProvider } from '../../notifications/notifications-context';
 import { useActiveCompany } from '../company-context';
-import { EntitlementContext, useEntitlementLoader } from '../entitlement-context';
+import {
+  EntitlementContext,
+  useEntitlementLoader,
+  type EntitlementState,
+} from '../entitlement-context';
 import { useCompanyHeader } from '../queries/use-company-name';
-import { useMemberships } from '../queries/use-memberships';
+import { useMemberships, type CompanyChoice } from '../queries/use-memberships';
 import { AccountMenu } from './account-menu';
 import { BlockedScreen } from './blocked-screen';
 import { DeactivatedBanner } from './deactivated-banner';
@@ -62,6 +67,39 @@ const isCurrent = (pathname: string | null, page: CompanyPage) =>
   page === 'items'
     ? isWithinCompanyPage(pathname, page) && !onToolPage(pathname)
     : isCompanyPage(pathname, page);
+/** Premium includes up to 3 companies (D-200). */
+const PREMIUM_COMPANIES = 3;
+
+/**
+ * The company name's menu for a manager of a Premium company (owner, 2026-11-16): the companies,
+ * when there's more than one (the open one marked), then "Create a company" while they have fewer
+ * than 3. Undefined for everyone else, who keep the plain name or the link to the list (D-105).
+ * The server decides again when a company is created.
+ */
+export function premiumCompanyMenu(
+  companies: readonly CompanyChoice[] | null,
+  companyId: string,
+  role: string,
+  entitlement: EntitlementState,
+): MenuAction[] | undefined {
+  if (companies === null || role !== 'manager' || entitlement.state !== 'ready') return undefined;
+  if (entitlement.value.plan?.planId !== 'premium') return undefined;
+  const active = companies.filter((company) => !company.deactivated);
+  const menu: MenuAction[] =
+    active.length > 1
+      ? active.map((company) => ({
+          label: company.companyName,
+          href: companyHref(company.companyId, COMPANY_HOME),
+          current: company.companyId === companyId,
+          fullLoad: true,
+        }))
+      : [];
+  if (active.length < PREMIUM_COMPANIES) {
+    menu.push({ label: 'Create a company', href: `${ROUTES.companies}?create=1`, fullLoad: true });
+  }
+  return menu;
+}
+
 /**
  * Every /c page (inside CompanyGate): the company name (the switcher with two or more companies,
  * D-105) and the account menu, the company navigation,
@@ -132,6 +170,7 @@ export function CompanyShell({ children }: { children: ReactNode }) {
             <BrandMark
               company={header.name}
               switchHref={companies !== null && companies.length > 1 ? ROUTES.companies : undefined}
+              menu={premiumCompanyMenu(companies, companyId, role, entitlement.entitlement)}
             />
             {user === null ? null : (
               <div className="flex items-center gap-1">

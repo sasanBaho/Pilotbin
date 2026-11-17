@@ -1,5 +1,5 @@
 import type { CompanyDoc, GetEntitlementResult } from '@pilotbin/shared';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../../test-support/axe';
@@ -696,90 +696,6 @@ describe('deactivating the company (D-120)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
     await screen.findByText('Acme Signs is active again.');
     expect(state.refresh).toHaveBeenCalled();
-  });
-});
-
-describe('Premium: create a company from Settings (D-200)', () => {
-  const DAY = 86_400_000;
-  const stamp = (ms: number) => ({ toMillis: () => ms, seconds: ms / 1000, nanoseconds: 0 });
-  const premiumEntitlement = (planId: string): EntitlementState => ({
-    state: 'ready',
-    value: {
-      ...(entitlement('full') as { value: GetEntitlementResult }).value,
-      subscriptionStatus: 'active',
-      plan: {
-        planId,
-        limits: {
-          maxItems: 2000,
-          maxMembers: 15,
-          maxImportRows: 1,
-          maxImportFileMb: 1,
-          maxStorageMb: 1,
-          maxCustomFields: 1,
-        },
-        usage: { activeMembers: 1, pendingInvites: 0 },
-      },
-    },
-  });
-  const sub = (over: Record<string, unknown> = {}) => ({
-    state: 'ready',
-    subscription: {
-      status: 'active',
-      trialStartedAt: stamp(0),
-      trialEndsAt: stamp(0),
-      planId: 'premium',
-      planInterval: 'year',
-      currentPeriodEnd: stamp(Date.now() + 100 * DAY),
-      cancelAtPeriodEnd: false,
-      provider: 'stripe',
-      updatedAt: stamp(0),
-      version: 1,
-      ...over,
-    },
-  });
-  const link = () => within(section('Company')).queryByRole('link', { name: 'Create a company' });
-
-  beforeEach(() => {
-    state.company = ready(company(3));
-    premiumSub.value = sub();
-    premiumSub.enabled = false;
-  });
-
-  it('beside Save while Premium has a free place; it opens the create form', () => {
-    renderView('manager', premiumEntitlement('premium'));
-    expect(premiumSub.enabled).toBe(true);
-    expect(link()?.getAttribute('href')).toBe('/companies/?create=1');
-    expect(saveIn('Company')).toBeTruthy();
-    premiumSub.value = sub({
-      covers: [{ companyId: 'b'.repeat(32), companyName: 'Harbor North' }],
-    });
-    cleanup();
-    renderView('manager', premiumEntitlement('premium'));
-    expect(link()).not.toBeNull();
-  });
-
-  it('not when Premium is full, ended, or this company is itself included', () => {
-    for (const over of [
-      {
-        covers: [
-          { companyId: 'b'.repeat(32), companyName: 'Harbor North' },
-          { companyId: 'c'.repeat(32), companyName: 'Harbor West' },
-        ],
-      },
-      { status: 'canceled' },
-      { status: 'past_due', graceEndsAt: stamp(Date.now() - 1000) },
-      { provider: 'none', coveredBy: { companyId: 'f'.repeat(32), companyName: 'Harbor Print' } },
-    ]) {
-      premiumSub.value = sub(over);
-      renderView('manager', premiumEntitlement('premium'));
-      expect(link(), JSON.stringify(over)).toBeNull();
-      cleanup();
-    }
-  });
-
-  it('other plans: no button', () => {
-    renderView('manager', premiumEntitlement('ultra'));
-    expect(link()).toBeNull();
   });
 });
 

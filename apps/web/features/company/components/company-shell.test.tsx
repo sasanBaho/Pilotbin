@@ -1,5 +1,5 @@
 import type { GetEntitlementResult } from '@pilotbin/shared';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../../test-support/axe';
@@ -712,5 +712,82 @@ describe('past-due banner (D-178 slice 6)', () => {
       'A payment failed and the grace period is over. You can still view your data, but changes are turned off. Update your card',
     );
     expect(trialStatuses()).toHaveLength(1);
+  });
+});
+
+describe('a Premium company’s menu under its name (owner, 2026-11-16)', () => {
+  const header = () => screen.getByRole('banner');
+  const premium = () =>
+    state.entitlement.mockResolvedValue(
+      result({
+        subscriptionStatus: 'active',
+        plan: {
+          planId: 'premium',
+          limits: {
+            maxItems: 2000,
+            maxMembers: 15,
+            maxImportRows: 1,
+            maxImportFileMb: 1,
+            maxStorageMb: 1,
+            maxCustomFields: 1,
+          },
+          usage: { activeMembers: 1, pendingInvites: 0 },
+        },
+      }),
+    );
+  const THIRD = { ...OTHER, companyId: 'c'.repeat(32), companyName: 'Lake Signs' };
+  const openMenu = async () => {
+    const button = await within(header()).findByRole('button', {
+      name: 'Acme Signs, companies',
+    });
+    fireEvent.click(button);
+    return within(screen.getByRole('menu', { name: 'Acme Signs, companies' }))
+      .getAllByRole('menuitem')
+      .map((item) => [
+        item.textContent,
+        item.getAttribute('href'),
+        item.getAttribute('aria-current'),
+      ]);
+  };
+
+  it('one company: the arrow opens Create a company', async () => {
+    premium();
+    const { container } = renderShell();
+    expect(await openMenu()).toEqual([['Create a company', '/companies/?create=1', null]]);
+    await expectNoAxeViolations(container);
+  });
+
+  it('two: both companies (the open one marked), then Create a company', async () => {
+    premium();
+    state.memberships = { state: 'ready', companies: [ACME, OTHER] };
+    renderShell();
+    expect(await openMenu()).toEqual([
+      ['Acme Signs', `/c/dashboard/?company=${C}`, 'page'],
+      ['Harbour Signs', `/c/dashboard/?company=${'b'.repeat(32)}`, null],
+      ['Create a company', '/companies/?create=1', null],
+    ]);
+  });
+
+  it('three: the companies only', async () => {
+    premium();
+    state.memberships = { state: 'ready', companies: [ACME, OTHER, THIRD] };
+    renderShell();
+    expect((await openMenu()).map(([label]) => label)).toEqual([
+      'Acme Signs',
+      'Harbour Signs',
+      'Lake Signs',
+    ]);
+  });
+
+  it('not Premium, or an employee: as before (plain name, or the link to the list)', async () => {
+    renderShell();
+    await screen.findByText('entitlement: ready');
+    expect(within(header()).getByLabelText('Company: Acme Signs')).toBeTruthy();
+    expect(within(header()).queryByRole('button', { name: 'Acme Signs, companies' })).toBeNull();
+    cleanup();
+    premium();
+    renderShell('employee');
+    await screen.findByText('entitlement: ready');
+    expect(within(header()).queryByRole('button', { name: 'Acme Signs, companies' })).toBeNull();
   });
 });
