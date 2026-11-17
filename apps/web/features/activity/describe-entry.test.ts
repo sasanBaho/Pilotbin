@@ -44,6 +44,20 @@ describe('one sentence per action, from allowlisted fields only', () => {
       entry('company.created', { trialDays: 0, trial: 'repeat', planId: 'trial' }),
       'Alice Manager | created the company',
     ],
+    // D-200: a company included in another company's Premium, and that company's line.
+    [
+      entry('company.created', {
+        trialDays: 0,
+        trial: 'included',
+        planId: 'premium',
+        includedIn: 'Harbor Print',
+      }),
+      'Alice Manager | created the company, included in the Premium plan of Harbor Print',
+    ],
+    [
+      entry('billing.company_included', { companyName: 'Harbor North', byName: 'Alice Manager' }),
+      'Alice Manager created Harbor North, included in this company’s Premium plan',
+    ],
     [
       entry('company.updated', {
         changedFields: 'name,timezone,phone,address',
@@ -569,6 +583,7 @@ describe('never shown', () => {
     'member.removed',
     'member.left',
     'billing.trial_expired',
+    'billing.company_included',
     'operator.trial_extended',
     'some.future_action',
   ])('%s: no request ID, uid, target ID, invite ID or unlisted metadata', (action) => {

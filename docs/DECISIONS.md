@@ -3124,6 +3124,31 @@ Builds what the billing design §10 planned ("Changes to Starter on 1 Feb"), aft
 - **CSP:** `frame-src` adds `https://www.youtube-nocookie.com` in `firebase.site.json` and `firebase.site.dev.json`; nothing else changes. A page test checks both.
 - **Privacy page:** unchanged for now. YouTube receives the visitor's request only after they press play; the owner may want a line about it (open).
 
+### D-198 — The webhook: an ending never fails on its price, and an old subscription's ending leaves the current one (owner, 2026-11-16)
+Amends D-178 (§8.4, §8.6 of `docs/design/stripe-billing.md`). Found on staging: two `customer.subscription.deleted` deliveries failed with `stripe_unknown_price` (subscriptions on prices whose lookup keys were removed in the plan restructure), so Stripe retried them for days and the subscriptions could never end in Firestore.
+- **An ended subscription** (canceled, unpaid, paused) on a price that isn't ours, or in a currency we don't sell, ends **on the plan we stored** (`planId`, `planInterval`, `currency`); `providerPriceId` records Stripe's price. With no paid plan stored, the event is recorded as `ignored` (nothing to end). A subscription that is still billing on a foreign price stays an error, as before, so Stripe retries.
+- **An older subscription's ending:** when `providerSubscriptionId` is set to another subscription, and the event's subscription is no longer billing (not active, trialing, past due or incomplete), the event is recorded as the new outcome **`old_subscription`** and nothing else is written. Before, such an ending overwrote the company's current subscription with "canceled" and made it read-only (the duplicate guard only looked at live subscriptions).
+- **No rules, index or web change.** Functions deploy only (`stripeWebhook`).
+
+### D-199 — Live billing in production (billing slice 4) (owner, 2026-11-16)
+Amends D-178 ("test mode first"). The owner chose to take real payments before opening sign-ups.
+- **Keys by project:** `pilotbin-prod` accepts live Stripe keys only and refuses a test key (anyone could "pay" with a test card); every other project, `pilotbin-dev` (staging) and the emulator, accepts test keys only and refuses a live one. One rule, `stripeKeyProblem` (`functions/src/features/billing/stripe-version.ts`), for the functions (`validateStripeKey`, reading `GCLOUD_PROJECT`) and the operator tools (`stripeRest(project, key)`). The project's name must match exactly.
+- **Tax (owner):** registered for GST/HST; Stripe Tax on in production (`featureFlags.stripeTax: true`), prices tax-exclusive, so tax is added at Checkout. Staging keeps it off.
+- **Refunds (owner):** none. Cancel any time in Manage billing; the plan runs to the end of the paid period and doesn't renew. No refund for part of a period, except where the law requires one. Refunds made by hand in Stripe stay possible as a courtesy.
+- **The launch offer (owner):** the site's "first 10 companies get 50% off any plan for 12 months" is one public promotion code (`LAUNCH50`): a coupon of 50%, duration repeating 12 months, and a promotion code limited to 10 redemptions, made in Stripe's live Dashboard. Checkout already shows the code box (`allow_promotion_codes`). No code change.
+- **Legal:** the Terms gain a "Paid plans" section and the Privacy policy's "Payments" paragraph says what Stripe receives; `TERMS_VERSION` moves, so everyone agrees again (D-171). The site loses "Pricing is confirmed before launch" (RELEASE_RUNBOOK §16).
+- **Order:** RELEASE_RUNBOOK §16. Live Stripe set up; the functions; the webhook; the legal release; one real payment by the owner, refunded; then `billingCheckout: true`. Sign-ups open last (§9.4).
+
+### D-200 — Premium covers up to 3 companies (owner, 2026-11-16)
+Design: [design/premium-companies.md](design/premium-companies.md) (approved and built the same day). Amends D-034 and D-057's per-person cap.
+- **One company per person** (`maxCompaniesPerUser` 1, seed and both projects by hand) unless the person is an **active manager of a Premium company** that is paid (active, or past due inside its grace), active, not suspended and not itself included elsewhere. That company's subscription then **includes up to 2 more** companies its managers create: 3 in all. The slots belong to the subscription, not to a person.
+- **An included company** has no trial and uses no trial claim. Its subscription is a server-kept **copy** of the Premium company's billing fields (`coveredBy`; the Premium one lists them in `covers`), so every access check, plan limit and rule works unchanged: full access and Premium's limits while Premium is paid.
+- **When Premium ends** (cancelled, unpaid, or changed to Ultra or Starter), the webhook makes the copies `canceled`: the included companies are read-only, data kept, export working. Premium again restores them. An included company may subscribe on its own once its copy has ended; it then leaves the list (its place is free). Checkout refuses one whose copy is still live (`ALREADY_SUBSCRIBED`).
+- **Deletion tools:** deleting an included company frees its place; deleting a Premium company makes the companies it included read-only.
+- **Words:** the plan cards and the site say "Up to 3 companies" for Premium and "1 company" otherwise; the Terms' "Paid plans" has "More than one company"; the Billing page says "Included in the Premium plan of …" or "Premium also includes …" (and when they'd become read-only); the past-due banner names the company whose payment failed; Activity has both sides.
+- **Not in this version:** moving an existing company under Premium, or between Premium companies.
+- **Rollout:** functions before the web app (the web parses the subscription strictly, and the new fields appear only once the functions write them). No rules or index change. Then `maxCompaniesPerUser: 1` in each project (RELEASE_RUNBOOK §16.4).
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -3173,6 +3198,9 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+- **2026-11-16 — D-200 added:** Premium covers up to 3 companies; one company per person otherwise (`maxCompaniesPerUser` 1).
+- **2026-11-16 — D-199 added; D-178 amended:** live billing in production: live keys in `pilotbin-prod` only, test keys elsewhere; Stripe Tax on; no refunds; the launch code; the order in RELEASE_RUNBOOK §16.
+- **2026-11-16 — D-198 added; D-178 amended:** an ended subscription on a price without our lookup key ends on the stored plan instead of failing; an older subscription's ending is recorded as `old_subscription` and leaves the current one alone.
 - **2026-11-16 — D-197 added:** a YouTube video under the home page headline, click to play (privacy-enhanced player; `frame-src` allows `www.youtube-nocookie.com`).
 - **2026-11-16 — D-172 amended:** the nightly CI run at 06:37 UTC instead of 07:00 (runs on the hour started 2–3 hours late).
 - **2026-11-16 — D-195 amended:** the `sum()` index (58); the first-cost rule; periods (Last 30 days, This month, This year, Last year, Custom) with daily bars and rounded totals.

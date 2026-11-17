@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
   billingErrorText,
   BILLING_MESSAGES as M,
+  coveredLine,
+  coveredLive,
+  coversLine,
   formatPrice,
   isPaying,
   daysLeftText,
@@ -209,5 +212,66 @@ describe('the scheduled plan change (D-196)', () => {
     expect(scheduledChangeLine(premium({ cancelAtPeriodEnd: true }), tz, NOW)).toBeNull();
     expect(scheduledChangeLine(premium({ status: 'canceled' }), tz, NOW)).toBeNull();
     expect(scheduledChangeLine(premium({ provider: 'none' }), tz, NOW)).toBeNull();
+  });
+});
+
+describe('Premium covers up to 3 companies (D-200)', () => {
+  const premium = (over: Partial<SubscriptionDoc> = {}) =>
+    sub({
+      status: 'active',
+      planId: 'premium',
+      planInterval: 'year',
+      provider: 'stripe',
+      currentPeriodEnd: ts(NOW + 100 * DAY),
+      ...over,
+    });
+  const coveredBy = { companyId: 'f'.repeat(32), companyName: 'Harbor Print Co.' };
+  const covers = [
+    { companyId: 'a'.repeat(32), companyName: 'Harbor North' },
+    { companyId: 'b'.repeat(32), companyName: 'Harbor West' },
+  ];
+
+  it('a covered company: included while Premium is paid; read-only words once it ended', () => {
+    const live = premium({ provider: 'none', coveredBy });
+    expect(coveredLive(live)).toBe(true);
+    expect(coveredLive(premium({ provider: 'none', coveredBy, status: 'past_due' }))).toBe(true);
+    expect(coveredLine(live)).toBe(
+      'Included in the Premium plan of Harbor Print Co., whose managers handle billing on its Billing page.',
+    );
+    const ended = premium({ provider: 'none', coveredBy, status: 'canceled' });
+    expect(coveredLive(ended)).toBe(false);
+    expect(coveredLine(ended)).toContain('has ended, so this company is read-only');
+    expect(coveredLine(premium())).toBeNull();
+    expect(coveredLive(premium())).toBe(false);
+  });
+
+  it('a Premium company names what it includes, and when they would become read-only', () => {
+    expect(coversLine(premium(), 'UTC', NOW)).toBeNull();
+    expect(coversLine(premium({ covers }), 'UTC', NOW)).toBe(
+      'Premium also includes “Harbor North” and “Harbor West”.',
+    );
+    expect(coversLine(premium({ covers, cancelAtPeriodEnd: true }), 'UTC', NOW)).toMatch(
+      /^Premium also includes “Harbor North” and “Harbor West”\. They become read-only on .+, when Premium ends\.$/,
+    );
+    expect(
+      coversLine(
+        premium({
+          covers: covers.slice(0, 1),
+          scheduledChange: { planId: 'ultra', planInterval: 'year', at: ts(NOW + 100 * DAY) },
+        }),
+        'UTC',
+        NOW,
+      ),
+    ).toMatch(/It becomes read-only on .+, when the change to Ultra takes effect\.$/);
+    expect(coversLine(premium({ covers, status: 'canceled' }), 'UTC', NOW)).toBe(
+      '“Harbor North” and “Harbor West” are read-only until this company has Premium again.',
+    );
+  });
+
+  it('the plan cards say how many companies each plan includes', () => {
+    expect(planFeatures({ planId: 'premium', maxItems: 2000, maxMembers: 15 })).toContain(
+      'Up to 3 companies, each with these limits',
+    );
+    expect(planFeatures({ planId: 'ultra', maxItems: 500, maxMembers: 7 })).toContain('1 company');
   });
 });

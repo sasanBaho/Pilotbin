@@ -118,7 +118,9 @@ describe.each(Object.entries(VIEWPORTS))('journey 1 on %s', (name, viewport) => 
   beforeEach(async () => {
     await env.clearFirestore();
     await clearAuth();
-    await seedConfig(env);
+    // A second company per person is part of this journey; the cap (1 since D-200, Premium
+    // includes more) is tested in premium-companies.test.ts.
+    await seedConfig(env, { config: { maxCompaniesPerUser: 5 } });
     context = await browser.newContext({ viewport });
     blocked = await guardNetwork(context);
     page = await context.newPage();

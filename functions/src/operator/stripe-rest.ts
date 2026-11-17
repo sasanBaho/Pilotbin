@@ -1,16 +1,12 @@
 import { applicationDefault } from 'firebase-admin/app';
 
-import {
-  LIVE_MODE_KEY,
-  STRIPE_API_VERSION,
-  TEST_MODE_KEY,
-} from '../features/billing/stripe-version';
+import { STRIPE_API_VERSION, stripeKeyProblem } from '../features/billing/stripe-version';
 import { Refusal, type Target } from './guards';
 
 /**
  * What delete-company does in Stripe (D-178 slice 5): Stripe's REST API over `fetch` (no SDK in
  * the operator bundle), with the project's own key read from Secret Manager by the operator's
- * credentials, never a file. Test-mode keys only until billing slice 4.
+ * credentials, never a file. Live keys in pilotbin-prod only, test keys elsewhere (D-199).
  */
 export interface OperatorStripe {
   /** Ends the subscription now, no proration, no refund. Already ended or gone is fine. */
@@ -34,6 +30,7 @@ const API = 'https://api.stripe.com/v1';
 const ID = /^(sub|cus)_[A-Za-z0-9_]{1,250}$/;
 
 export function stripeRest(
+  project: string,
   key: string,
   fetchImpl: typeof fetch = fetch,
 ): OperatorStripe & {
@@ -44,11 +41,14 @@ export function stripeRest(
     form?: Record<string, string>,
   ) => Promise<{ status: number; body: Record<string, unknown> }>;
 } {
-  if (!TEST_MODE_KEY.test(key)) {
+  const problem = stripeKeyProblem(project, key);
+  if (problem !== null) {
     throw new Refusal(
-      LIVE_MODE_KEY.test(key)
-        ? 'Refusing: a live Stripe key. Live mode waits for billing slice 4.'
-        : 'Refusing: STRIPE_SECRET_KEY is not a Stripe test key.',
+      problem === 'stripe_live_key_refused'
+        ? `Refusing: a live Stripe key in ${project}. Live keys are for pilotbin-prod only.`
+        : problem === 'stripe_test_key_refused'
+          ? `Refusing: a test Stripe key in ${project}, which takes live keys only.`
+          : `Refusing: STRIPE_SECRET_KEY in ${project} is not a Stripe key for this project.`,
     );
   }
   const call = async (method: string, path: string, form?: Record<string, string>) => {
@@ -133,5 +133,5 @@ export async function operatorStripeFor(target: Target): Promise<OperatorStripe>
   if (target.mode !== 'cloud') {
     throw new Refusal('This company has Stripe IDs, and the emulator has no Stripe.');
   }
-  return stripeRest(await stripeKeyFromSecretManager(target.project));
+  return stripeRest(target.project, await stripeKeyFromSecretManager(target.project));
 }

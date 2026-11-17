@@ -175,6 +175,55 @@ describe('mapStripeSubscription (D-178 §8.6)', () => {
     });
   });
 
+  it('an ended subscription on a price that isn’t ours still ends, on the stored plan (2026-11-16)', () => {
+    const paid: StoredBilling = {
+      status: 'active',
+      graceEndsAtMs: null,
+      lastPaymentFailureAtMs: null,
+      plan: { planId: 'premium', interval: 'year', currency: 'cad' },
+    };
+    const ended = (over: Partial<StripeSubscriptionView>) =>
+      view({ status: 'canceled', canceledAtMs: NOW - DAY, endedAtMs: NOW - 1000, ...over });
+    const oldPrice = [
+      {
+        priceId: 'price_old',
+        lookupKey: null,
+        currentPeriodStartMs: START,
+        currentPeriodEndMs: END,
+      },
+    ];
+    expect(mapStripeSubscription(paid, ended({ items: oldPrice }), NOW, 7)).toMatchObject({
+      kind: 'apply',
+      unexpected: false,
+      fields: {
+        status: 'canceled',
+        planId: 'premium',
+        planInterval: 'year',
+        currency: 'cad',
+        providerPriceId: 'price_old',
+        currentPeriodEndMs: NOW - 1000,
+      },
+    });
+    // A currency we don't sell in, ended: the stored currency.
+    expect(
+      mapStripeSubscription(paid, ended({ items: oldPrice, currency: 'eur' }), NOW, 7),
+    ).toMatchObject({ kind: 'apply', fields: { status: 'canceled', currency: 'cad' } });
+    // Unpaid is ended too.
+    expect(
+      mapStripeSubscription(paid, ended({ items: oldPrice, status: 'unpaid' }), NOW, 7),
+    ).toMatchObject({ kind: 'apply', unexpected: true, fields: { status: 'canceled' } });
+    // No paid plan stored: nothing to end.
+    expect(mapStripeSubscription(trialing, ended({ items: oldPrice }), NOW, 7)).toEqual({
+      kind: 'ignore',
+      reason: 'ended_unknown_price',
+    });
+    // Still billing on a price that isn't ours: still an error, whatever is stored.
+    expect(mapStripeSubscription(paid, view({ items: oldPrice }), NOW, 7)).toEqual({
+      kind: 'error',
+      reason: 'unknown_price',
+    });
+  });
+
   it('USD in upper case still reads as usd; the yearly price as a year', () => {
     const result = mapStripeSubscription(
       trialing,

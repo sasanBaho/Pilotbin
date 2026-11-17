@@ -290,6 +290,55 @@ describe('processStripeEvent (D-178 §8.4)', () => {
     expect(sub()['providerSubscriptionId']).toBe('sub_first');
   });
 
+  it('an older subscription ending leaves the current one alone (2026-11-16)', async () => {
+    seed({
+      status: 'active',
+      provider: 'stripe',
+      providerSubscriptionId: 'sub_current',
+      planId: 'ultra',
+      planInterval: 'month',
+      currency: 'cad',
+      currentPeriodEnd: ts(NOW.getTime() + 30 * DAY),
+    });
+    const before = JSON.stringify(sub());
+    current = stripeSub({ status: 'canceled', endedAtMs: NOW.getTime() - 1000 });
+    const result = await processStripeEvent(
+      event({ type: 'customer.subscription.deleted', subscriptionId: 'sub_old' }),
+      deps(),
+    );
+    expect(result).toEqual({ outcome: 'old_subscription', companyId: CID });
+    expect(JSON.stringify(sub())).toBe(before);
+    expect(store.docs.get('billingEvents/evt_1')).toMatchObject({ outcome: 'old_subscription' });
+    expect(store.docs.get(`companies/${CID}`)).toMatchObject({ accessMode: 'full' });
+  });
+
+  it('our subscription ends on a price that lost its lookup key: canceled, not an error', async () => {
+    seed({
+      status: 'active',
+      provider: 'stripe',
+      providerSubscriptionId: 'sub_1',
+      planId: 'premium',
+      planInterval: 'year',
+      currency: 'cad',
+      currentPeriodEnd: ts(NOW.getTime() + 30 * DAY),
+    });
+    current = stripeSub({
+      status: 'canceled',
+      canceledAtMs: NOW.getTime() - 1000,
+      endedAtMs: NOW.getTime() - 1000,
+      items: [
+        { priceId: 'price_old', lookupKey: null, currentPeriodStartMs: 0, currentPeriodEndMs: 1 },
+      ],
+    });
+    const result = await processStripeEvent(
+      event({ type: 'customer.subscription.deleted' }),
+      deps(),
+    );
+    expect(result.outcome).toBe('applied');
+    expect(sub()).toMatchObject({ status: 'canceled', planId: 'premium', planInterval: 'year' });
+    expect(store.docs.get(`companies/${CID}`)).toMatchObject({ accessMode: 'read_only' });
+  });
+
   it('resubscribing after a cancellation replaces the old subscription', async () => {
     seed({ status: 'canceled', provider: 'stripe', providerSubscriptionId: 'sub_old' });
     current = stripeSub({ id: 'sub_new' });
@@ -439,5 +488,173 @@ describe('the scheduled plan change (D-196)', () => {
     });
     await processStripeEvent(event({ type: 'customer.subscription.deleted' }), deps());
     expect(sub()).not.toHaveProperty('scheduledChange');
+  });
+});
+
+describe('Premium covers up to 3 companies (D-200)', () => {
+  const B = 'b'.repeat(32);
+  const C = 'c'.repeat(32);
+  const COVERED = (id: string) => `companies/${id}/billing/subscription`;
+  const premiumNow = (over: Partial<StripeSubscriptionView> = {}) =>
+    stripeSub({
+      items: [
+        {
+          priceId: 'price_p',
+          lookupKey: 'premium_yearly',
+          currentPeriodStartMs: NOW.getTime(),
+          currentPeriodEndMs: NOW.getTime() + 365 * DAY,
+        },
+      ],
+      ...over,
+    });
+  const coveredCompany = (id: string, name: string) => {
+    store.docs.set(`companies/${id}`, {
+      ...(store.docs.get(`companies/${CID}`) as Record<string, unknown>),
+      name,
+      planId: 'premium',
+      accessMode: 'full',
+    });
+    store.docs.set(COVERED(id), {
+      status: 'active',
+      trialStartedAt: ts(NOW.getTime() - DAY),
+      trialEndsAt: ts(NOW.getTime() - DAY),
+      planId: 'premium',
+      planInterval: 'year',
+      currency: 'cad',
+      currentPeriodEnd: ts(NOW.getTime() + 200 * DAY),
+      cancelAtPeriodEnd: false,
+      provider: 'none',
+      coveredBy: { companyId: CID, companyName: 'Harbor Print Co.' },
+      updatedAt: ts(NOW.getTime() - DAY),
+      version: 1,
+    });
+  };
+  const seedSponsor = () => {
+    seed({
+      status: 'active',
+      provider: 'stripe',
+      providerSubscriptionId: 'sub_1',
+      planId: 'premium',
+      planInterval: 'year',
+      currency: 'cad',
+      currentPeriodEnd: ts(NOW.getTime() + 200 * DAY),
+      covers: [
+        { companyId: B, companyName: 'Old name' },
+        { companyId: C, companyName: 'Harbor West' },
+      ],
+    });
+    coveredCompany(B, 'Harbor North');
+    coveredCompany(C, 'Harbor West');
+  };
+  const covered = (id: string) => store.docs.get(COVERED(id)) as Record<string, unknown>;
+  const access = (id: string) =>
+    (store.docs.get(`companies/${id}`) as Record<string, unknown>)['accessMode'];
+
+  it('a renewal: each covered company copies the new period; the names are refreshed', async () => {
+    seedSponsor();
+    current = premiumNow();
+    expect((await processStripeEvent(event(), deps())).outcome).toBe('applied');
+    for (const id of [B, C]) {
+      expect(covered(id)).toMatchObject({
+        status: 'active',
+        planId: 'premium',
+        currentPeriodEnd: ts(NOW.getTime() + 365 * DAY),
+        coveredBy: { companyId: CID, companyName: 'Harbor Print Co.' },
+      });
+      expect(subscriptionDocSchema.safeParse(covered(id)).success).toBe(true);
+      expect(access(id)).toBe('full');
+    }
+    expect(sub()['covers']).toEqual([
+      { companyId: B, companyName: 'Harbor North' },
+      { companyId: C, companyName: 'Harbor West' },
+    ]);
+  });
+
+  it('a failed payment: the grace period is copied, and the companies keep working', async () => {
+    seedSponsor();
+    current = premiumNow({ status: 'past_due' });
+    await processStripeEvent(event(), deps());
+    expect(covered(B)).toMatchObject({
+      status: 'past_due',
+      graceEndsAt: ts(NOW.getTime() + 7 * DAY),
+    });
+    expect(access(B)).toBe('full');
+  });
+
+  it.each([
+    [
+      'cancelled',
+      { status: 'canceled', canceledAtMs: NOW.getTime() - 1000, endedAtMs: NOW.getTime() - 1000 },
+    ],
+    ['unpaid', { status: 'unpaid' }],
+  ] as const)(
+    'Premium %s: the covered companies are read-only, their data kept',
+    async (_l, over) => {
+      seedSponsor();
+      current = premiumNow(over);
+      await processStripeEvent(event({ type: 'customer.subscription.deleted' }), deps());
+      for (const id of [B, C]) {
+        expect(covered(id)['status']).toBe('canceled');
+        expect(access(id)).toBe('read_only');
+        expect(store.docs.has(`companies/${id}`)).toBe(true);
+      }
+      // Still listed, so Premium coming back restores them.
+      expect((sub()['covers'] as unknown[]).length).toBe(2);
+      expect(audits().some((p) => p.startsWith(`companies/${B}/auditLog/`))).toBe(true);
+    },
+  );
+
+  it('a change to Ultra: covered companies read-only; Premium again: full access again', async () => {
+    seedSponsor();
+    current = stripeSub();
+    await processStripeEvent(event(), deps());
+    expect(covered(B)['status']).toBe('canceled');
+    expect(access(B)).toBe('read_only');
+    current = premiumNow();
+    await processStripeEvent(event({ id: 'evt_2' }), {
+      ...deps(),
+      clock: fixedClock(new Date(NOW.getTime() + 1000)),
+    });
+    expect(covered(B)['status']).toBe('active');
+    expect(access(B)).toBe('full');
+  });
+
+  it('a covered company deleted since drops from the list; nothing is written to it', async () => {
+    seedSponsor();
+    store.docs.delete(`companies/${C}`);
+    current = premiumNow();
+    await processStripeEvent(event(), deps());
+    expect(sub()['covers']).toEqual([{ companyId: B, companyName: 'Harbor North' }]);
+    expect(store.docs.get(COVERED(C))).toMatchObject({
+      currentPeriodEnd: ts(NOW.getTime() + 200 * DAY),
+    });
+  });
+
+  it('an operator suspension of a covered company wins: the copy waits in suspendedFromStatus', async () => {
+    seedSponsor();
+    store.docs.set(COVERED(B), {
+      ...covered(B),
+      status: 'suspended',
+      suspendedFromStatus: 'active',
+      suspendedAt: ts(0),
+    });
+    current = premiumNow({ status: 'canceled', endedAtMs: NOW.getTime() - 1000 });
+    await processStripeEvent(event({ type: 'customer.subscription.deleted' }), deps());
+    expect(covered(B)).toMatchObject({ status: 'suspended', suspendedFromStatus: 'canceled' });
+  });
+
+  it('a covered company that subscribes itself leaves its sponsor; the place is free again', async () => {
+    seedSponsor();
+    store.docs.set('stripeCustomers/cus_b', { companyId: B, createdAt: ts(0) });
+    current = stripeSub({ id: 'sub_b', customerId: 'cus_b' });
+    const result = await processStripeEvent(
+      event({ id: 'evt_b', subscriptionId: 'sub_b' }),
+      deps(),
+    );
+    expect(result).toEqual({ outcome: 'applied', companyId: B });
+    expect(covered(B)).toMatchObject({ status: 'active', planId: 'ultra', provider: 'stripe' });
+    expect(covered(B)).not.toHaveProperty('coveredBy');
+    expect(subscriptionDocSchema.safeParse(covered(B)).success).toBe(true);
+    expect(sub()['covers']).toEqual([{ companyId: C, companyName: 'Harbor West' }]);
   });
 });

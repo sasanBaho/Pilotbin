@@ -3295,8 +3295,9 @@ made in production point at `https://app.pilotbin.com`, so print a fresh sheet i
 
 Slices 1–3: functions (`stripeWebhook`, `createCheckoutSession`, `createPortalSession`,
 `getBillingPlans`), rules, the `billingEvents` TTL, plans and config, the web app and the site's
-pricing page. **Test mode only:** the code refuses a live key. Every Stripe step is in a Stripe
-**sandbox**, never live mode.
+pricing page. **Test mode only on `pilotbin-dev`:** the code refuses a live key here (live keys
+are for `pilotbin-prod` only, D-199; production's steps are RELEASE_RUNBOOK §16). Every Stripe
+step is in a Stripe **sandbox**, never live mode.
 
 **In Stripe (sandbox)**
 

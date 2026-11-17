@@ -312,6 +312,19 @@ describe('createCheckoutSession (D-178 §7.1)', () => {
     expect(checkouts).toEqual([]);
   });
 
+  it('included in another company’s Premium (D-200): refused while it’s live, allowed once it ended', async () => {
+    const coveredBy = { companyId: 'f'.repeat(32), companyName: 'Harbor Print Co.' };
+    for (const status of ['active', 'past_due'] as const) {
+      seed({ status, planId: 'premium', coveredBy, currentPeriodEnd: ts(NOW + 1000) });
+      expect(await code(createCheckoutSession(alice, freshAuth, input(), deps))).toBe(
+        'ALREADY_SUBSCRIBED',
+      );
+    }
+    expect(customers).toEqual([]);
+    seed({ status: 'canceled', planId: 'premium', coveredBy, currentPeriodEnd: ts(NOW - 1000) });
+    expect(await code(createCheckoutSession(alice, freshAuth, input(), deps))).toBe('resolved');
+  });
+
   it('the caller’s own pending Checkout, or an expired one, doesn’t block', async () => {
     seed({ checkoutPending: { sessionId: 'cs_mine', by: 'alice', expiresAt: ts(NOW + 60_000) } });
     expect(await code(createCheckoutSession(alice, freshAuth, input(), deps))).toBe('resolved');

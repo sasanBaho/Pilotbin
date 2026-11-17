@@ -102,7 +102,7 @@ async function main(): Promise<number> {
     customers: [],
   };
   // D-178 slice 5: the sandbox's own test key, from Secret Manager with your credentials.
-  const stripe = stripeRest(await stripeKeyFromSecretManager(PROJECT));
+  const stripe = stripeRest(PROJECT, await stripeKeyFromSecretManager(PROJECT));
   const results: Array<[string, boolean]> = [];
   const check = (label: string, pass: boolean) => {
     results.push([label, pass]);

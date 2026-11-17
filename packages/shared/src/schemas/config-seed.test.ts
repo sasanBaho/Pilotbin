@@ -67,7 +67,8 @@ describe('config seed fixture (D-031)', () => {
   it('platformConfig/global satisfies the server schema (fails closed otherwise)', () => {
     expect(platformConfigDocSchema.parse(written(seed['platformConfig/global']))).toMatchObject({
       trialDays: 30,
-      maxCompaniesPerUser: 5,
+      // D-200: one company per person; Premium includes 2 more.
+      maxCompaniesPerUser: 1,
     });
   });
 

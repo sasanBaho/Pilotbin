@@ -2,7 +2,7 @@
   "platformConfig/global": {
     "trialDays": 30,
     "repeatTrialDays": 0,
-    "maxCompaniesPerUser": 5,
+    "maxCompaniesPerUser": 1,
     "defaultUnits": [
       {
         "label": "each",

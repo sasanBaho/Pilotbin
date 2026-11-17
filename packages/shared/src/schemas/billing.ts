@@ -22,6 +22,8 @@ export const BILLING_EVENT_OUTCOMES = [
   'company_gone',
   'unknown_customer',
   'duplicate_subscription',
+  /** An older subscription of the company's ended; the stored one is untouched (2026-11-16). */
+  'old_subscription',
 ] as const;
 export type BillingEventOutcome = (typeof BILLING_EVENT_OUTCOMES)[number];
 

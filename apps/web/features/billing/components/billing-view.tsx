@@ -18,7 +18,13 @@ import {
   getBillingPlans,
   goToStripe,
 } from '../api/billing-client';
-import { BILLING_MESSAGES as M, billingErrorText, isPaying, priceText } from '../billing-text';
+import {
+  BILLING_MESSAGES as M,
+  billingErrorText,
+  coveredLive,
+  isPaying,
+  priceText,
+} from '../billing-text';
 import { readPlanChoice } from '../plan-choice';
 import { useSubscription } from '../queries/use-subscription';
 import { PlanPicker } from './plan-picker';
@@ -151,6 +157,8 @@ function ManagerBilling({
   }
   const subscription = sub.subscription;
   const { checkoutEnabled, lockedCurrency, currency } = plans.value;
+  // D-200: included in another company's Premium: nothing to buy or manage here.
+  const covered = coveredLive(subscription);
   // The plan's own price, in the company's currency, for the plan card.
   const interval = subscription.planInterval;
   const amount =
@@ -186,18 +194,20 @@ function ManagerBilling({
       <UsageCard
         companyId={companyId}
         upgrade={
-          paying
-            ? {
-                onClick: () => {
-                  void open('change_plan');
-                },
-              }
-            : checkoutEnabled
-              ? { href: '#billing-plans' }
-              : null
+          covered
+            ? null
+            : paying
+              ? {
+                  onClick: () => {
+                    void open('change_plan');
+                  },
+                }
+              : checkoutEnabled
+                ? { href: '#billing-plans' }
+                : null
         }
       />
-      {paying ? (
+      {covered ? null : paying ? (
         <div className="flex flex-col gap-2">
           <div className="flex flex-col gap-3 sm:flex-row">
             <Button busy={busy === 'portal'} onClick={() => void open('portal')}>

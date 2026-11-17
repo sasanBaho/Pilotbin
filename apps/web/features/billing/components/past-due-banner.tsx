@@ -37,6 +37,21 @@ export function PastDueBanner({
   // failed).
   if (!show || sub.state === 'loading') return null;
   const graceEndsAt = sub.state === 'ready' ? sub.subscription.graceEndsAt?.toMillis() : undefined;
+  // D-200: included in another company's Premium: its managers update the card, not ours.
+  const sponsor = sub.state === 'ready' ? sub.subscription.coveredBy?.companyName : undefined;
+  if (sponsor !== undefined) {
+    return (
+      <div role="status" className="border-b border-border bg-warning-bg px-4 py-3 text-warning-fg">
+        <p className="mx-auto max-w-3xl">
+          <strong className="font-semibold">{M.coveredTitle(sponsor)}</strong>{' '}
+          {M.coveredBody(
+            sponsor,
+            graceEndsAt === undefined ? null : formatShortDate(graceEndsAt, timeZone),
+          )}
+        </p>
+      </div>
+    );
+  }
   return (
     <div role="status" className="border-b border-border bg-warning-bg px-4 py-3 text-warning-fg">
       <p className="mx-auto max-w-3xl">

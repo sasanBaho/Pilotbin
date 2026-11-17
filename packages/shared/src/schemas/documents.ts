@@ -203,6 +203,21 @@ export const subscriptionDocSchema = z.strictObject({
       at: timestampSchema,
     })
     .optional(),
+  /**
+   * D-200: on a Premium company, the companies its subscription includes (at most 2). The names
+   * are as they were when last written, for its Billing page.
+   */
+  covers: z
+    .array(z.strictObject({ companyId: companyIdSchema, companyName: companyNameSchema }))
+    .max(2)
+    .optional(),
+  /**
+   * D-200: this company is included in another company's Premium; the billing fields above are a
+   * copy of that company's, kept by the server. The name is for this company's Billing page.
+   */
+  coveredBy: z
+    .strictObject({ companyId: companyIdSchema, companyName: companyNameSchema })
+    .optional(),
   /** When the webhook fetched what it last wrote: the ordering guard (D-178 §8.4). */
   providerSyncedAt: timestampSchema.optional(),
   /** A manager's Checkout in progress (D-178 §7.1). */

@@ -703,7 +703,13 @@ They can't create another company. Companies they already made, and their member
 
 ### 9.4 Opening sign-ups to everyone
 
-Set `featureFlags.companyCreation` to `true` in the production console. The allowlist then has no effect; leave it, or clear it with §9.3.
+Only after live billing is open and its real payment passed (§16.4; U-002: the public launch waits for billing).
+
+1. **Turn it on:** in the production console, `platformConfig/global` → `featureFlags`, set `companyCreation` to **`true`**. Edit only that field, and leave it a boolean.
+
+   The allowlist then has no effect: leave it, or clear it with §9.3.
+2. **Proof:** on a phone, in a fresh private tab, open `https://app.pilotbin.com/signup/` with an email that isn't on the allowlist. Sign up, verify, then **Create company**. The company opens with a 30-day trial and the trial banner.
+3. **Rolling back:** set the field back to `false`. It takes effect immediately and needs no deploy. Companies already created keep working.
 
 ## 10. The Terms and Privacy Policy, and agreeing to them (D-171)
 
@@ -954,3 +960,154 @@ A backup restore brings back whatever was deleted after the backup was made. The
 1. **Before restoring:** list every deletion since the backup's time from the privacy-request log. If the live database is still readable, also list `deletedCompanies` and the `operatorAuditLog` `operator.user_deleted` entries with `createdAt` after it.
 2. **After restoring,** run §15.2 steps 3–4 again for each company ID and each account. An account's sign-in was deleted in Auth, which a Firestore restore doesn't bring back, so its re-run removes the restored profile and memberships.
 3. **The first restore drill** (in a scratch project, never `pilotbin-dev`; D7 in design/legal-update-plan.md) checks this step works before it's ever needed.
+
+## 16. Live billing in production (D-199, billing slice 4)
+
+Real payments in `pilotbin-prod`. Since D-199 the code takes **live keys in `pilotbin-prod` only** and test keys everywhere else, so staging can never charge a card and production can never take a test card. Staging stays on the sandbox (CLOUD_DEV_RUNBOOK §70). Run every step yourself. Secrets are set only at the CLI prompt, never in chat, a file or the command line.
+
+**The order matters:**
+1. Live Stripe is set up (§16.1).
+2. The live key goes in before the functions that check it (§16.2). The placeholder `not-configured` stays harmless only while the old functions run.
+3. The legal release goes out in §10.2's order: site, then functions, then the web app (§16.3).
+4. Billing opens with one real payment (§16.4).
+5. Sign-ups open last (§9.4).
+
+### 16.1 Stripe, live mode (Dashboard; the toggle at the top says **Live**, not a sandbox)
+
+1. **Activate the account:**
+   - business: 1000750296 Ontario Incorporated, operating as Pilotbin;
+   - the bank account for payouts;
+   - statement descriptor `PILOTBIN`;
+   - support email support@pilotbin.com;
+   - website https://www.pilotbin.com;
+   - two-step authentication on.
+   
+   **Public details:** what you enter there is printed on invoices and receipts. Never a home address: if Stripe needs a street address for tax, check under Settings → Business → Public details which address is shown to customers.
+2. **Settings → Payments:** Adaptive Pricing **off**. **Managed Payments off** (Checkout also sends `managed_payments[enabled]=false`).
+3. **Tax (owner: registered for GST/HST):**
+   - Settings → Tax: the origin address;
+   - **Add registration** → Canada → GST/HST, with your number (and any provincial registration you hold);
+   - the default tax behaviour **exclusive**;
+   - the default product tax code **Software as a service (SaaS) - business use**.
+4. **The catalogue, one product per plan** (as the sandbox now is):
+   - products **Pilotbin Starter**, **Pilotbin Ultra**, **Pilotbin Premium**;
+   - two **recurring** prices each, USD first, then **+ Add a price by currency** → CAD with the same amount;
+   - **tax behaviour exclusive** on both currencies;
+   - the **lookup key** exactly as below.
+
+   | Product | Lookup key | Interval | USD and CAD |
+   |---|---|---|---|
+   | Pilotbin Starter | `starter_monthly` | monthly | 29.00 |
+   | Pilotbin Starter | `starter_yearly` | yearly | 288.00 |
+   | Pilotbin Ultra | `ultra_monthly` | monthly | 49.00 |
+   | Pilotbin Ultra | `ultra_yearly` | yearly | 492.00 |
+   | Pilotbin Premium | `premium_monthly` | monthly | 79.00 |
+   | Pilotbin Premium | `premium_yearly` | yearly | 792.00 |
+
+5. **Customer portal:** as CLOUD_DEV_RUNBOOK §70 step 4, but **all three products** with their six prices.
+   - Upgrades: prorated and **invoiced immediately**.
+   - Downgrades and shorter intervals: **at the end of the billing period** (the Terms promise this).
+   - Cancel: **at the end of the billing period**, with reasons.
+   - The terms and privacy links.
+6. **Failed payments and emails:** as §70 step 5.
+   - Smart Retries for **2 weeks**, then **cancel the subscription** (the Terms promise this).
+   - Turn on the successful-payment, failed-payment and expiring-card emails.
+7. **The launch offer:**
+   - Product catalogue → **Coupons → New**: 50% off, duration **Repeating, 12 months**, name "Founding offer".
+   - On that coupon, **Add promotion code**:
+     - code `LAUNCH50`;
+     - **Limit the number of times this code can be redeemed: 10**;
+     - **Eligible for first-time order only** on.
+8. **A restricted key:** Developers → API keys → **Create restricted key** `pilotbin-prod functions`.
+   - Permissions as §70 step 6: **Write** on Customers, Checkout Sessions and Customer portal; **Read** on Subscriptions and Prices; nothing else.
+   - Keep the page open for §16.2.
+
+### 16.2 The key, before the functions (`pilotbin-prod`)
+
+From **[P]** `~/Documents/Pilotbin`:
+```bash
+pnpm exec firebase functions:secrets:set STRIPE_SECRET_KEY --project pilotbin-prod
+```
+Paste the `rk_live_…` key at the prompt (it isn't shown). **Proof:** `✔  Created a new secret version`. The functions running now refuse it (`stripe_live_key_refused`): Billing in the app can't load plans until §16.3 step 2, but checkout is off in production, so nobody is blocked. `STRIPE_WEBHOOK_SECRET` keeps its placeholder until §16.3 step 3.
+
+### 16.3 The release (§10.2's order; the commit with D-198 and D-199)
+
+1. **The site** (§7.4–§7.5).
+
+   **Proof:**
+   - `/terms` and `/privacy` show `Last updated 2026-11-16` (`TERMS_VERSION`; if you release on another day, change it in that commit and check the same date here);
+   - the Terms have "Paid plans" with Renewal, Refunds and Failed payments;
+   - no page says "Pricing is confirmed before launch";
+   - the offer says "enter LAUNCH50 at checkout".
+2. **Functions, all of them** (§8.0–§8.6). §8.0 needs the commit on `origin/main`.
+
+   **Proof:**
+   - §8.5's `✔  Deploy complete!` and §8.6's lines;
+   - `stripewebhook` is not `PRIVATE:`;
+   - as a manager in production, Settings → **Billing and plan** shows the three plans with their prices (CAD for a Canadian time zone) and **no Subscribe button** yet.
+3. **The live webhook:**
+   ```bash
+   gcloud run services describe stripewebhook --project pilotbin-prod --region northamerica-northeast2 --format='value(status.url)'
+   ```
+   1. In Stripe (Live), go to Developers → Webhooks → **Add destination**:
+      - that URL;
+      - API version **`2026-09-30.endive`**;
+      - exactly the 11 events of CLOUD_DEV_RUNBOOK §70 step 12 (six `checkout`/`customer.subscription`/`invoice` events and five `subscription_schedule.*` events).
+   2. Reveal its signing secret, then:
+      ```bash
+      pnpm exec firebase functions:secrets:set STRIPE_WEBHOOK_SECRET --project pilotbin-prod
+      ```
+      Paste the `whsec_…` value at the prompt.
+   3. Redeploy the webhook so it reads the new secret:
+      ```bash
+      pnpm exec firebase deploy --only functions:stripeWebhook --project pilotbin-prod
+      ```
+
+   **Proof:** `✔  Deploy complete!`.
+4. **The web app** (§2), never before step 2.
+5. **Phone check** (§10.2 step 4).
+
+   **Proof:**
+   - an account that agreed before sees "Before you continue";
+   - **I agree** opens the app;
+   - a reload doesn't ask again.
+
+### 16.4 Open billing, with one real payment
+
+1. **Turn it on** in the production console: `platformConfig/global` → `featureFlags`:
+   - add `stripeTax` (boolean) `true`;
+   - add `billingCheckout` (boolean) `true`.
+
+   Keep every other flag as it is. Never `--set featureFlags` (§8.2).
+
+   Then, in the same document, **`maxCompaniesPerUser`** (a number) → **`1`** (D-200: one company per person; Premium includes 2 more). Do the same in `pilotbin-dev`. People who already have more keep them.
+2. **The real payment:**
+   1. With your own account, create a second company, "Payment check", with time zone America/Toronto. A second company gets no trial (`repeatTrialDays` 0), so Checkout charges at once.
+   2. Go to Billing and plan → Starter, Monthly → **Subscribe**.
+   3. On Stripe's page, type `LAUNCH50` and check it shows 50% off. Then **remove it** (it is limited to 10).
+   4. Pay with your own card, with an Ontario billing address.
+
+   **Proof:**
+   - Stripe shows CA$29.00 + HST CA$3.77 = **CA$32.77**, paid;
+   - the billing page turns to **Starter · Monthly**;
+   - the `stripewebhook` log says `applied`;
+   - the receipt email arrives.
+3. **Undo it:**
+   1. Stripe → the payment → **Refund** (full).
+   2. The subscription → **Cancel immediately**.
+
+   **Proof:** the company is read-only, and the webhook log says `applied` for `customer.subscription.deleted`, not an error.
+
+   Then delete the company (§15.2). Its customer and refunded invoice stay in Stripe as records.
+4. **Premium's companies (D-200), on staging first** (the same steps on `staging.pilotbin.com` with a test card):
+   1. Subscribe a test company to **Premium**.
+   2. As its manager, create a second and a third company. **Proof:** each opens with full access and no trial banner, and its Billing page says "Included in the Premium plan of …". The Premium company's Billing page says "Premium also includes …".
+   3. A fourth is refused with "Your plan includes one company. With Premium…".
+   4. Cancel the Premium subscription immediately in Stripe. **Proof:** both included companies become read-only, with their data.
+5. **The bug D-198 fixed:** in Stripe → Developers → Webhooks → the live destination, every delivery is 2xx.
+
+### 16.5 Rolling back
+
+- **Stop new subscriptions at once:** set `featureFlags.billingCheckout` to `false` (one field, no deploy). Existing subscriptions keep billing and syncing.
+- **Not the functions:** the functions before D-199 refuse the live key. Rolling them back would break Billing and make every webhook delivery fail (Stripe retries for 3 days). Fix forward instead, or turn checkout off.
+- **The Terms:** the new text stays. A site rollback would put back "nobody can subscribe" while subscriptions exist.

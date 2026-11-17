@@ -129,7 +129,8 @@ export function CreateCompanyForm({ user, hasCompanies }: { user: User; hasCompa
     return (
       <div className="flex flex-col gap-4">
         <FormAlert tone="warning" title={LIMIT_TITLE}>
-          You can still open the companies you belong to.
+          Your plan includes one company. With Premium, a manager can create up to 3 companies on
+          one subscription. You can still open the companies you belong to.
         </FormAlert>
         {hasCompanies ? (
           <a

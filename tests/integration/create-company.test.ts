@@ -227,6 +227,8 @@ describe('createCompany — happy path', () => {
   });
 
   it('bumps the counter on an existing profile without touching user-editable fields', async () => {
+    // Past the seed's cap of 1 (D-200): a higher cap, since the counter is the point here.
+    await seedConfig(env, { config: { maxCompaniesPerUser: 5 } });
     const ada = await verifiedUser();
     await call('ensureProfile', {}, ada.idToken);
     await asAdmin(env, async (db) => {

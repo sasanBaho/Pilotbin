@@ -62,6 +62,12 @@ export const PAST_DUE_MESSAGES = {
   updateCardBy: 'Update your card by',
   toKeepChanges: 'to keep making changes.',
   link: 'Manage billing',
+  /** D-200: the company is included in another company's Premium. */
+  coveredTitle: (sponsor: string) => `A payment for the Premium plan of ${sponsor} failed.`,
+  coveredBody: (sponsor: string, by: string | null) =>
+    by === null
+      ? `Its managers need to update the card in ${sponsor} to keep making changes here.`
+      : `Its managers need to update the card in ${sponsor} by ${by} to keep making changes here.`,
 } as const;
 
 /** The billing page's usage against the plan's limits (D-178 slice 6). */
@@ -301,10 +307,16 @@ export function yearlySaving(prices: { month: number; year: number } | undefined
 }
 
 /** The plan cards' short checklist: the plan's own limits, then what every plan includes. */
-export function planFeatures(plan: { maxItems: number; maxMembers: number }): string[] {
+export function planFeatures(plan: {
+  planId?: string;
+  maxItems: number;
+  maxMembers: number;
+}): string[] {
   return [
     BILLING_MESSAGES.items(plan.maxItems),
     BILLING_MESSAGES.members(plan.maxMembers),
+    // D-200: Premium includes up to 3 companies; the others, one.
+    plan.planId === 'premium' ? 'Up to 3 companies, each with these limits' : '1 company',
     'Low-stock email alerts',
     'Orders, follow-ups and history',
     'Import and Excel export',
@@ -345,4 +357,61 @@ export function billingErrorText(error: unknown, timeZone: string | null): strin
     default:
       return BILLING_MESSAGES.failed;
   }
+}
+
+const ownStatus = (sub: SubscriptionDoc) =>
+  sub.status === 'suspended' ? sub.suspendedFromStatus : sub.status;
+
+/** "A", "A and B". */
+const joinNames = (names: readonly string[]) =>
+  names.length <= 1
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
+
+/**
+ * D-200: this company is included in another company's Premium, which is still paid for: no
+ * plan cards and no Subscribe here; billing is handled on that company's page.
+ */
+export function coveredLive(sub: SubscriptionDoc): boolean {
+  const status = ownStatus(sub);
+  return sub.coveredBy !== undefined && (status === 'active' || status === 'past_due');
+}
+
+/** D-200: the covered company's sentence, or null when it isn't covered. */
+export function coveredLine(sub: SubscriptionDoc): string | null {
+  if (sub.coveredBy === undefined) return null;
+  const name = sub.coveredBy.companyName;
+  return coveredLive(sub)
+    ? `Included in the Premium plan of ${name}, whose managers handle billing on its Billing page.`
+    : `The Premium plan of ${name} has ended, so this company is read-only. Choose a plan below, or ask a manager of ${name} to renew Premium.`;
+}
+
+/**
+ * D-200: on a Premium company, the companies it includes, and when they would become read-only
+ * (a scheduled change away from Premium, or a cancellation at the period's end). Null when it
+ * includes none.
+ */
+export function coversLine(
+  sub: SubscriptionDoc,
+  timeZone: string | null,
+  nowMs: number,
+): string | null {
+  // In quotes: a name may end in a period ("Harbor Co.") and the sentence goes on after it.
+  const names = (sub.covers ?? []).map((c) => `“${c.companyName}”`);
+  if (names.length === 0) return null;
+  const list = joinNames(names);
+  const they = names.length === 1 ? 'It becomes' : 'They become';
+  const status = ownStatus(sub);
+  if (sub.planId !== 'premium' || (status !== 'active' && status !== 'past_due')) {
+    return `${list} ${names.length === 1 ? 'is' : 'are'} read-only until this company has Premium again.`;
+  }
+  const end = sub.currentPeriodEnd?.toMillis();
+  if (sub.cancelAtPeriodEnd && end !== undefined) {
+    return `Premium also includes ${list}. ${they} read-only on ${formatShortDate(end, timeZone)}, when Premium ends.`;
+  }
+  const change = sub.scheduledChange;
+  if (change !== undefined && change.planId !== 'premium' && change.at.toMillis() > nowMs) {
+    return `Premium also includes ${list}. ${they} read-only on ${formatShortDate(change.at.toMillis(), timeZone)}, when the change to ${planName(change.planId)} takes effect.`;
+  }
+  return `Premium also includes ${list}.`;
 }

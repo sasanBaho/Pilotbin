@@ -4,6 +4,8 @@ import { trialDaysLeft, type SubscriptionDoc } from '@pilotbin/shared';
 
 import {
   BILLING_MESSAGES as M,
+  coveredLine,
+  coversLine,
   daysLeftText,
   planName,
   scheduledChangeLine,
@@ -44,6 +46,8 @@ export function PlanSummary({
   const badge = statusBadge(subscription);
   const trialEnd = trialEndMs(subscription, nowMs);
   const changeLine = scheduledChangeLine(subscription, timeZone, nowMs);
+  // D-200: included in another company's Premium, or including others.
+  const premiumLine = coveredLine(subscription) ?? coversLine(subscription, timeZone, nowMs);
   const interval = subscription.planInterval;
   return (
     <section
@@ -77,6 +81,11 @@ export function PlanSummary({
       {changeLine === null ? null : (
         <p className="rounded-md bg-info-bg px-3 py-2 text-sm font-semibold text-info-fg">
           {changeLine}
+        </p>
+      )}
+      {premiumLine === null ? null : (
+        <p className="rounded-md bg-info-bg px-3 py-2 text-sm font-semibold text-info-fg">
+          {premiumLine}
         </p>
       )}
       {trialEnd === null ? null : (

@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto';
 import {
   BILLING_EVENT_RETENTION_DAYS,
   companyDocSchema,
+  coveredCopy,
   isCompanyId,
+  isPaidPlanId,
   mapStripeSubscription,
   paymentFailedEventId,
   resolveCompanyAccess,
@@ -11,7 +13,9 @@ import {
   subscriptionDocSchema,
   type BillingEventOutcome,
   type Clock,
+  type CompanyDoc,
   type CompanyId,
+  type PremiumBillingState,
   type StripeBillingFields,
   type SubscriptionDoc,
 } from '@pilotbin/shared';
@@ -30,6 +34,7 @@ import {
   subscriptionRefFor,
 } from '../repo/billing-refs';
 import type { BillingGateway, WebhookEventView } from '../stripe-gateway';
+import { accessInputOf, coveredCopyUpdate } from './covered-copy';
 
 /** The events the endpoint subscribes to (D-178 §8.3); anything else is answered and ignored. */
 export const HANDLED_EVENT_TYPES = [
@@ -67,6 +72,8 @@ export interface StripeEventResult {
 }
 
 const LIVE = new Set(['active', 'past_due']);
+/** Stripe statuses of a subscription that is billing, or may yet start to. */
+const STILL_BILLING = new Set(['active', 'trialing', 'past_due', 'incomplete']);
 
 function eventRecord(
   event: WebhookEventView,
@@ -145,6 +152,60 @@ function subscriptionWrite(
     updatedAt: Timestamp.fromMillis(nowMs),
     version: stored.version + 1,
   };
+}
+
+/** The sponsor's new billing state, as the companies it covers copy it (D-200). */
+function premiumStateOf(fields: StripeBillingFields): PremiumBillingState {
+  return {
+    status: fields.status,
+    planId: fields.planId,
+    planInterval: fields.planInterval,
+    currency: fields.currency,
+    currentPeriodStartMs: fields.currentPeriodStartMs,
+    currentPeriodEndMs: fields.currentPeriodEndMs,
+    cancelAtPeriodEnd: fields.cancelAtPeriodEnd,
+    canceledAtMs: fields.canceledAtMs,
+    graceEndsAtMs: fields.graceEndsAtMs,
+    lastPaymentFailureAtMs: fields.lastPaymentFailureAtMs,
+  };
+}
+
+interface CoveredRead {
+  companyId: CompanyId;
+  company: CompanyDoc;
+  subscription: SubscriptionDoc;
+}
+
+/**
+ * The companies a sponsor covers (D-200), read in the webhook's transaction before any write. A
+ * company deleted since (no document, a tombstone or a deletion in progress), or one no longer
+ * covered by this sponsor, is left out, and so drops from the sponsor's list.
+ */
+async function readCovered(
+  tx: Transaction,
+  sponsorId: CompanyId,
+  covers: SubscriptionDoc['covers'],
+): Promise<CoveredRead[]> {
+  const ids = (covers ?? []).map((c) => c.companyId).filter(isCompanyId);
+  if (ids.length === 0) return [];
+  const snaps = await tx.getAll(
+    ...ids.flatMap((id) => [companyRefFor(id), subscriptionRefFor(id), deletedCompanyRef(id)]),
+  );
+  const out: CoveredRead[] = [];
+  ids.forEach((companyId, i) => {
+    const company = companyDocSchema.safeParse(snaps[i * 3]?.data());
+    const subscription = subscriptionDocSchema.safeParse(snaps[i * 3 + 1]?.data());
+    if (
+      company.success &&
+      subscription.success &&
+      snaps[i * 3 + 2]?.exists !== true &&
+      company.data.status !== 'deletion_pending' &&
+      subscription.data.coveredBy?.companyId === sponsorId
+    ) {
+      out.push({ companyId, company: company.data, subscription: subscription.data });
+    }
+  });
+  return out;
 }
 
 /** The stored subscription as it will read after the write, for the access hint. */
@@ -238,6 +299,16 @@ export async function processStripeEvent(
       record('duplicate_subscription');
       return { outcome: 'duplicate_subscription', companyId, alert: 'duplicate_subscription' };
     }
+    // An older subscription ending (or one never ours, ended) says nothing about the one we
+    // store: before 2026-11-16 its deletion overwrote the current subscription with "canceled".
+    if (
+      stored.providerSubscriptionId !== undefined &&
+      stored.providerSubscriptionId !== view.id &&
+      !STILL_BILLING.has(view.status)
+    ) {
+      record('old_subscription');
+      return { outcome: 'old_subscription', companyId };
+    }
     // The ordering guard: a later fetch has already been written.
     if (stored.providerSyncedAt !== undefined && stored.providerSyncedAt.toMillis() > syncedAtMs) {
       record('stale');
@@ -250,6 +321,12 @@ export async function processStripeEvent(
         status: stored.status,
         graceEndsAtMs: stored.graceEndsAt?.toMillis() ?? null,
         lastPaymentFailureAtMs: stored.lastPaymentFailureAt?.toMillis() ?? null,
+        plan:
+          isPaidPlanId(stored.planId) &&
+          stored.planInterval !== undefined &&
+          stored.currency !== undefined
+            ? { planId: stored.planId, interval: stored.planInterval, currency: stored.currency }
+            : null,
       },
       view,
       nowMs,
@@ -262,10 +339,79 @@ export async function processStripeEvent(
     if (result.kind === 'error') throw new AppError('INTERNAL', `stripe_${result.reason}`);
     const { fields } = result;
 
-    tx.update(
-      subscriptionRefFor(companyId),
-      subscriptionWrite(fields, stored, event, nowMs, syncedAtMs),
-    );
+    // D-200: the companies this one's Premium covers follow it; and a covered company that now
+    // has its own subscription leaves its sponsor (its place is free again). Reads first.
+    const covered = await readCovered(tx, companyId, stored.covers);
+    const formerSponsor =
+      stored.coveredBy !== undefined && isCompanyId(stored.coveredBy.companyId)
+        ? subscriptionDocSchema.safeParse(
+            (await tx.get(subscriptionRefFor(stored.coveredBy.companyId))).data(),
+          )
+        : null;
+
+    tx.update(subscriptionRefFor(companyId), {
+      ...subscriptionWrite(fields, stored, event, nowMs, syncedAtMs),
+      ...(stored.covers === undefined
+        ? {}
+        : {
+            covers: covered.map((c) => ({ companyId: c.companyId, companyName: c.company.name })),
+          }),
+      ...(stored.coveredBy === undefined ? {} : { coveredBy: FieldValue.delete() }),
+    });
+    if (stored.coveredBy !== undefined && formerSponsor?.success === true) {
+      tx.update(subscriptionRefFor(stored.coveredBy.companyId), {
+        covers: (formerSponsor.data.covers ?? []).filter((c) => c.companyId !== companyId),
+        updatedAt: Timestamp.fromMillis(nowMs),
+        version: formerSponsor.data.version + 1,
+      });
+    }
+    const sponsorState = premiumStateOf(fields);
+    for (const c of covered) {
+      const copy = coveredCopy(sponsorState, nowMs);
+      tx.update(
+        subscriptionRefFor(c.companyId),
+        coveredCopyUpdate(
+          copy,
+          c.subscription,
+          { companyId, companyName: company.data.name },
+          nowMs,
+        ),
+      );
+      const coveredAccess = resolveCompanyAccess(
+        c.company.status,
+        accessInputOf(copy, {
+          status: c.subscription.status,
+          trialEndsAtMs: c.subscription.trialEndsAt.toMillis(),
+        }),
+        nowMs,
+        config.webhookToleranceHours,
+      );
+      if (c.company.accessMode !== coveredAccess.mode) {
+        tx.update(companyRefFor(c.companyId), {
+          accessMode: coveredAccess.mode,
+          accessModeUpdatedAt: Timestamp.fromMillis(nowMs),
+        });
+      }
+      const was =
+        c.subscription.status === 'suspended'
+          ? c.subscription.suspendedFromStatus
+          : c.subscription.status;
+      if (was !== copy.status) {
+        writeJobAudit(tx, c.companyId, 'system', {
+          action: 'billing.subscription_changed',
+          summary: 'The subscription changed',
+          targetType: 'company',
+          targetId: c.companyId,
+          metadata: {
+            from: was ?? 'none',
+            to: copy.status,
+            planId: copy.planId,
+            includedIn: company.data.name,
+          },
+          requestId: randomUUID(),
+        });
+      }
+    }
     const access = resolveCompanyAccess(
       company.data.status,
       afterWrite(stored, fields),

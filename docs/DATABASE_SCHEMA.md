@@ -161,6 +161,8 @@ Access: **R(active manager: all; another active member: their own only)** (D-096
 | `providerCustomerId?`, `providerSubscriptionId?` | string | opaque IDs; no card data ever |
 | `lastProviderEventId?`, `lastProviderEventAt?` | | debugging/ordering |
 | `limitOverrides?` | map | per-company exceptions (operator script only) |
+| `covers?` | `{ companyId, companyName }[]`, at most 2 | D-200: on a Premium company, the companies its subscription includes; written by `createCompany`, the webhook and the deletion tool |
+| `coveredBy?` | `{ companyId, companyName }` | D-200: this company is included in that company's Premium; the billing fields above are a copy of its, kept by the server (`provider: 'none'`). Removed when the company subscribes on its own |
 | `updatedAt`, `version` | | |
 
 Access: **R(manager)**; **W server only** — no rule or callable allows clients to change these fields.

@@ -186,7 +186,7 @@ So the catalogue is:
    as history.
 2. **`billingEvents/{eventId}`** (global, already planned in D-017):
    - `{ type, outcome, companyId?, subscriptionId?, receivedAt, expiresAt }`;
-   - `outcome` ∈ `applied | stale | ignored | company_gone | unknown_customer | duplicate_subscription`;
+   - `outcome` ∈ `applied | stale | ignored | company_gone | unknown_customer | duplicate_subscription | old_subscription` (the last since D-198);
    - a TTL policy on `expiresAt` (90 days), declared in `firestore.indexes.json` like
      `rateLimits`;
    - no personal data;
@@ -353,6 +353,10 @@ docs say not to order by event time. So `lastProviderEventId/At` stay for debugg
   different subscription that is still live. The event is recorded as `duplicate_subscription`
   and logged at ERROR, and the stored subscription is kept. The runbook says: refund and cancel the
   newer one in the Dashboard.
+- **An older subscription ending** (D-198): `providerSubscriptionId` is another subscription and
+  this one is no longer billing. Recorded as `old_subscription`; nothing else is written.
+- **An ending on a price that isn't ours** (D-198): it ends on the stored plan rather than failing;
+  with no paid plan stored, `ignored`.
 - **Subscription without our metadata** (one made in the Dashboard): the customer mapping decides,
   and the metadata is ignored.
 - **`checkout.session.completed` before `customer.subscription.created`:** harmless, because both
@@ -759,7 +763,7 @@ Nothing in §8 is cut: the webhook's checks are what make billing correct.
     flags (I give the exact command).
 13. Run the dev checks (§19) on staging.pilotbin.com.
 
-**C. Live (`pilotbin-prod`)**
+**C. Live (`pilotbin-prod`)** — as built: RELEASE_RUNBOOK §16 (D-199), with one product per plan.
 
 14. **Activate the live account:**
     - legal name and address (the operator);
@@ -858,7 +862,9 @@ subscription items, and Stripe Tax's per-transaction price for API integrations.
   `pilotbin-prod` → app), not an `APP_ORIGIN` parameter.
 - **Switches:** Checkout is `featureFlags.billingCheckout` (missing means off), tax
   `featureFlags.stripeTax`.
-- **Test mode only** until slice 4: a live key (`sk_live_`, `rk_live_`) is refused.
+- **Keys by project (D-199, slice 4):** `pilotbin-prod` takes live keys only (`sk_live_`,
+  `rk_live_`), every other project test keys only (`stripeKeyProblem` in `stripe-version.ts`,
+  used by the functions and the operator tools alike). Before D-199 every live key was refused.
 - **Slice 5 (built):** delete-company cancels at once and keeps the customer, over Stripe's REST
   API with the key from Secret Manager (no SDK in the operator bundle). No tombstone checkpoint:
   both calls are safe to repeat and run before any delete, so a failure stops with nothing deleted.

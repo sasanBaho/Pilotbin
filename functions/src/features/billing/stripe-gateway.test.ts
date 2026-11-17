@@ -129,13 +129,52 @@ describe('the Stripe adapter (D-178)', () => {
     expect(view.items[0]?.lookupKey).toBe('starter_monthly');
   });
 
-  it('test mode only: a live key is refused, and so is anything not a Stripe key', () => {
-    expect(validateStripeKey('rk_test_abcdefghijklmnop')).toBe('rk_test_abcdefghijklmnop');
-    expect(validateStripeKey('sk_test_abcdefghijklmnop')).toBe('sk_test_abcdefghijklmnop');
-    expect(() => validateStripeKey('sk_live_abcdefghijklmnop')).toThrow();
-    expect(() => validateStripeKey('rk_live_abcdefghijklmnop')).toThrow();
-    expect(() => validateStripeKey(undefined)).toThrow();
-    expect(() => validateStripeKey('pk_test_abcdefghijklmnop')).toThrow();
+  const refusal = (call: () => unknown) => {
+    try {
+      call();
+    } catch (error) {
+      return (error as { reason?: string }).reason;
+    }
+    return null;
+  };
+
+  it('outside production, test keys only: a live key is refused, and so is anything else', () => {
+    for (const project of ['pilotbin-dev', 'demo-pilotbin', undefined]) {
+      expect(validateStripeKey('rk_test_abcdefghijklmnop', project)).toBe(
+        'rk_test_abcdefghijklmnop',
+      );
+      expect(validateStripeKey('sk_test_abcdefghijklmnop', project)).toBe(
+        'sk_test_abcdefghijklmnop',
+      );
+      expect(refusal(() => validateStripeKey('sk_live_abcdefghijklmnop', project))).toBe(
+        'stripe_live_key_refused',
+      );
+      expect(refusal(() => validateStripeKey('rk_live_abcdefghijklmnop', project))).toBe(
+        'stripe_live_key_refused',
+      );
+      expect(refusal(() => validateStripeKey(undefined, project))).toBe('stripe_key_missing');
+      expect(() => validateStripeKey('pk_test_abcdefghijklmnop', project)).toThrow();
+    }
+  });
+
+  it('in production, live keys only: a test key is refused (D-199)', () => {
+    expect(validateStripeKey('rk_live_abcdefghijklmnop', 'pilotbin-prod')).toBe(
+      'rk_live_abcdefghijklmnop',
+    );
+    expect(validateStripeKey('sk_live_abcdefghijklmnop', 'pilotbin-prod')).toBe(
+      'sk_live_abcdefghijklmnop',
+    );
+    expect(refusal(() => validateStripeKey('rk_test_abcdefghijklmnop', 'pilotbin-prod'))).toBe(
+      'stripe_test_key_refused',
+    );
+    expect(refusal(() => validateStripeKey('pk_live_abcdefghijklmnop', 'pilotbin-prod'))).toBe(
+      'stripe_key_missing',
+    );
+    expect(refusal(() => validateStripeKey(undefined, 'pilotbin-prod'))).toBe('stripe_key_missing');
+    // The project's name must match exactly.
+    expect(refusal(() => validateStripeKey('rk_live_abcdefghijklmnop', 'pilotbin-prod-2'))).toBe(
+      'stripe_live_key_refused',
+    );
   });
 
   it('the placeholder signing secret counts as unset', () => {

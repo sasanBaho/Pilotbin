@@ -12,6 +12,7 @@ export * from './schemas/notifications';
 export * from './schemas/sms';
 export * from './billing/catalog';
 export * from './billing/currency';
+export * from './billing/premium-cover';
 export * from './billing/stripe-subscription';
 export * from './schemas/billing';
 export * from './entitlement/banner';

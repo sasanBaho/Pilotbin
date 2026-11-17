@@ -1,5 +1,9 @@
 import {
+  companyDocSchema,
+  isCompanyId,
   membershipMirrorDocSchema,
+  subscriptionDocSchema,
+  type CompanyId,
   planDocSchema,
   parsePlatformConfigData,
   TRIAL_CLAIM_ID_PATTERN,
@@ -20,6 +24,7 @@ import type { CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
 import { companyCollection, companyDoc } from '../../../core/repo';
 import { INITIAL_USAGE, usageRef } from '../../../core/usage';
+import { companyRefFor, subscriptionRefFor } from '../../billing/repo/billing-refs';
 import { userRef } from '../../profile/repo/users-repo';
 import type { TrialClaimIds } from '../service/trial-claims';
 
@@ -46,6 +51,48 @@ export async function readActiveMembershipRoles(tx: Transaction, uid: string): P
     const parsed = membershipMirrorDocSchema.safeParse(doc.data());
     return parsed.success ? parsed.data.role : undefined;
   });
+}
+
+/** At most this many of the caller's managed companies are looked at for a sponsor (D-200). */
+export const SPONSOR_SCAN_LIMIT = 20;
+
+export interface ManagedCompany {
+  companyId: CompanyId;
+  company: CompanyDoc;
+  subscription: SubscriptionDoc;
+}
+
+/**
+ * The companies the caller is an active manager of (from their mirrors, at most 20), each with its
+ * company document and subscription, read in the creation transaction so a sponsor's free place
+ * is locked with the creation (D-200 §3). A company or subscription that is missing or doesn't
+ * parse is left out: it can't sponsor anything.
+ */
+export async function readManagedCompanies(
+  tx: Transaction,
+  uid: string,
+): Promise<ManagedCompany[]> {
+  const mirrors = await tx.get(
+    db()
+      .collection(`users/${uid}/memberships`)
+      .where('status', '==', 'active')
+      .where('role', '==', 'manager')
+      .limit(SPONSOR_SCAN_LIMIT),
+  );
+  const ids = mirrors.docs.map((doc) => doc.id).filter(isCompanyId);
+  if (ids.length === 0) return [];
+  const snaps = await tx.getAll(
+    ...ids.flatMap((id) => [companyRefFor(id), subscriptionRefFor(id)]),
+  );
+  const out: ManagedCompany[] = [];
+  ids.forEach((companyId, index) => {
+    const company = companyDocSchema.safeParse(snaps[index * 2]?.data());
+    const subscription = subscriptionDocSchema.safeParse(snaps[index * 2 + 1]?.data());
+    if (company.success && subscription.success) {
+      out.push({ companyId, company: company.data, subscription: subscription.data });
+    }
+  });
+  return out;
 }
 
 function mirrorRef(uid: string, companyId: string): DocumentReference {

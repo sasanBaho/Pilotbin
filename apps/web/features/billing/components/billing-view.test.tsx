@@ -454,3 +454,47 @@ describe('the redesigned billing page (D-178 follow-up)', () => {
     expect(state.portal).toHaveBeenCalledWith(C, 'change_plan');
   });
 });
+
+describe('Premium covers up to 3 companies (D-200)', () => {
+  const coveredBy = { companyId: 'f'.repeat(32), companyName: 'Harbor Print Co.' };
+
+  it('included in another company’s Premium: says so; no plan cards, no Manage billing', async () => {
+    state.sub = trialing({
+      status: 'active',
+      planId: 'premium',
+      planInterval: 'year',
+      coveredBy,
+      currentPeriodEnd: ts(Date.now() + 300 * DAY),
+    });
+    await renderView();
+    expect(screen.getByText(/Included in the Premium plan of Harbor Print Co\./)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Subscribe/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: M.manage })).toBeNull();
+  });
+
+  it('its Premium ended: read-only words, and the plan cards to subscribe on its own', async () => {
+    state.sub = trialing({
+      status: 'canceled',
+      planId: 'premium',
+      coveredBy,
+      currentPeriodEnd: ts(Date.now() - DAY),
+    });
+    await renderView();
+    expect(screen.getByText(/has ended, so this company is read-only/)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /Subscribe/ })).toHaveLength(3);
+  });
+
+  it('the Premium company lists the companies it includes', async () => {
+    state.sub = trialing({
+      status: 'active',
+      provider: 'stripe',
+      planId: 'premium',
+      planInterval: 'year',
+      currentPeriodEnd: ts(Date.now() + 300 * DAY),
+      covers: [{ companyId: 'b'.repeat(32), companyName: 'Harbor North' }],
+    });
+    await renderView();
+    expect(screen.getByText('Premium also includes “Harbor North”.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: M.manage })).toBeTruthy();
+  });
+});

@@ -63,7 +63,9 @@ afterAll(async () => {
 beforeEach(async () => {
   await env.clearFirestore();
   await clearAuth();
-  await seedConfig(env);
+  // These tests make several companies per person; the per-person cap (1 since D-200) isn't
+  // what they're about.
+  await seedConfig(env, { config: { maxCompaniesPerUser: 5 } });
 });
 
 async function verifiedUser(email: string): Promise<TestUser> {
@@ -177,7 +179,7 @@ describe('trial claims (D-057)', () => {
   });
 
   it('repeatTrialDays above 0 gives a shorter trial', async () => {
-    await seedConfig(env, { config: { repeatTrialDays: 7 } });
+    await seedConfig(env, { config: { repeatTrialDays: 7, maxCompaniesPerUser: 5 } });
     const sam = await verifiedUser('sam@example.com');
     companyIdOf(await create(sam));
     const trial = await trialOf(companyIdOf(await create(sam)));

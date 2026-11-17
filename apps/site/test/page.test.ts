@@ -845,7 +845,11 @@ describe('the legal release (D-174)', () => {
   it('the privacy page covers email, SMS (planned), payments (not open), backups, logs, imports and deletion', () => {
     const privacy = page('privacy');
     for (const words of [
-      "paid plans aren't open yet, and no payment information is collected",
+      // D-199: paid plans are open; what Stripe receives, and what we keep.
+      'paid plans are handled by Stripe',
+      "the subscribing manager's email address and our ID for the company",
+      'we never receive the card number',
+      'a record of each billing event for 90 days',
       'low-stock emails are sent through Resend, from its servers in the United States',
       'Text messages (SMS) are planned, not available.',
       'through Twilio in the United States',
@@ -883,7 +887,7 @@ describe('the legal update, phase 2 (D-186, D-187)', () => {
       'may process it outside Canada',
       'Our server logs are kept by Google Cloud, which may store them outside Canada.',
       'sent through Resend, from its servers in the United States',
-      'payments will be handled by Stripe, which stores and processes payment information in the United States and other countries',
+      'paid plans are handled by Stripe, which stores and processes payment information in the United States and other countries',
       'through Twilio in the United States',
       // Our mailbox (owner, 2026-11-13); where its servers are isn't verified, so "may".
       'are kept by our email provider, Namecheap (Private Email), which may store them outside Canada.',
@@ -1014,14 +1018,7 @@ describe('the legal update, phase 2 (D-186, D-187)', () => {
       expect(privacy, gone).not.toContain(gone);
     }
     const terms = page('terms');
-    for (const gone of [
-      'private beta',
-      'renews automatically',
-      'Stripe',
-      'GST/HST',
-      'seller:',
-      'at least 30 days before a new price',
-    ]) {
+    for (const gone of ['private beta', 'seller:']) {
       expect(terms, gone).not.toContain(gone);
     }
   });
@@ -1030,8 +1027,17 @@ describe('the legal update, phase 2 (D-186, D-187)', () => {
     const terms = page('terms');
     for (const words of [
       'You must be at least 18, and use Pilotbin for a business',
-      "Paid plans aren't open yet",
-      'and ask you to agree to them',
+      // D-199: the billing terms (owner, 2026-11-16).
+      'A plan renews automatically at the end of each monthly or yearly',
+      "Prices don't include tax: GST/HST",
+      'Payments are processed by Stripe',
+      'The plan stays active until the end of the period already paid for',
+      "Payments aren't refundable, including for part of a period",
+      'retried for up to two weeks. The company keeps working normally for 7 days',
+      'at least 30 days before a new price applies',
+      // D-200: Premium covers up to 3 companies.
+      'Premium covers the company that subscribes and up to 2 more companies its managers create',
+      'the companies it covered become read-only, with their data kept',
       '"Company data" is what a company and its members put into Pilotbin',
       'only as needed to run, secure and support Pilotbin for you, and as the law requires',
       'We may suspend an account or a company',

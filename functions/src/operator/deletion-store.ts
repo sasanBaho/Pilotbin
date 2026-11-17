@@ -6,7 +6,15 @@ import {
   COMPANY_PURGE_EXTRA_PHASES,
   COMPANY_PURGE_PHASES,
   deletedCompanyDocSchema,
+  COMPANY_STATUSES,
+  coveredCopy,
+  isCompanyId,
+  PREMIUM_PLAN_ID,
+  resolveCompanyAccess,
+  subscriptionDocSchema,
   type CompanyId,
+  type CompanyStatus,
+  type SubscriptionDoc,
 } from '@pilotbin/shared';
 import { Timestamp, FieldValue, type BulkWriter, type Query } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
@@ -20,6 +28,7 @@ import {
   jobCompanyIds,
   type CompanySubcollection,
 } from '../core/repo';
+import { accessInputOf, coveredCopyUpdate } from '../features/billing/service/covered-copy';
 import { betaAllowlistDocId } from '../features/company/service/beta-allowlist-id';
 import { waitlistDocId } from '../features/site-forms/service/waitlist-id';
 import { planFence, UNENDED_IMPORT_STATUSES } from './company-purge';
@@ -32,6 +41,10 @@ const BATCH = 100;
 const SUBCOLLECTIONS: readonly string[] = COMPANY_PURGE_PHASES.filter(
   (phase) => !(COMPANY_PURGE_EXTRA_PHASES as readonly string[]).includes(phase),
 );
+
+/** A stored company status, or `active` when it isn't one we know (D-200's read-only copy). */
+const companyStatusOf = (value: unknown): CompanyStatus =>
+  COMPANY_STATUSES.find((status) => status === value) ?? 'active';
 
 /** The tombstone's path. Server and operator only (deny-all rule, D-177). */
 const tombstonePath = (companyId: CompanyId) => `deletedCompanies/${companyId}`;
@@ -127,7 +140,30 @@ export function adminDeletionStore(bucketName: string, maxWrites: number): Delet
       const companyRef = jobCompanyDoc(cid);
       const tombRef = db().doc(tombstonePath(cid));
       return db().runTransaction(async (tx) => {
-        const [company, tomb] = await tx.getAll(companyRef, tombRef);
+        const [company, tomb, subscription] = await tx.getAll(
+          companyRef,
+          tombRef,
+          jobCompanyCollection(cid, 'billing').doc('subscription'),
+        );
+        // D-200: the Premium links, read before any write. A covered company leaves its sponsor
+        // (its place is free); a sponsor's covered companies become read-only, data kept.
+        const sub = subscriptionDocSchema.safeParse(subscription?.data());
+        const ownSub: SubscriptionDoc | undefined = sub.success ? sub.data : undefined;
+        const sponsorId = ownSub?.coveredBy?.companyId;
+        const sponsorSnap =
+          sponsorId !== undefined && isCompanyId(sponsorId)
+            ? await tx.get(jobCompanyCollection(sponsorId, 'billing').doc('subscription'))
+            : undefined;
+        const coveredIds = (ownSub?.covers ?? []).map((c) => c.companyId).filter(isCompanyId);
+        const coveredSnaps =
+          coveredIds.length === 0
+            ? []
+            : await tx.getAll(
+                ...coveredIds.flatMap((id) => [
+                  jobCompanyDoc(id),
+                  jobCompanyCollection(id, 'billing').doc('subscription'),
+                ]),
+              );
         const jobs = await tx.get(
           jobCompanyCollection(cid, 'importJobs').where('status', 'in', [
             ...UNENDED_IMPORT_STATUSES,
@@ -190,6 +226,50 @@ export function adminDeletionStore(bucketName: string, maxWrites: number): Delet
         if (plan.creatorCount !== undefined && creator !== undefined) {
           tx.update(creator.ref, { companiesCreatedCount: plan.creatorCount });
         }
+        const sponsorSub = subscriptionDocSchema.safeParse(sponsorSnap?.data());
+        if (sponsorSnap !== undefined && sponsorSub.success) {
+          tx.update(sponsorSnap.ref, {
+            covers: (sponsorSub.data.covers ?? []).filter((c) => c.companyId !== cid),
+            updatedAt: now,
+            version: sponsorSub.data.version + 1,
+          });
+        }
+        coveredIds.forEach((id, i) => {
+          const coveredCompany = coveredSnaps[i * 2];
+          const coveredSubSnap = coveredSnaps[i * 2 + 1];
+          const coveredSub = subscriptionDocSchema.safeParse(coveredSubSnap?.data());
+          if (coveredCompany?.exists !== true || coveredSubSnap === undefined) return;
+          if (!coveredSub.success) return;
+          if (coveredSub.data.coveredBy?.companyId !== cid) return;
+          const copy = coveredCopy(
+            {
+              status: 'canceled',
+              planId: PREMIUM_PLAN_ID,
+              planInterval: null,
+              currency: null,
+              currentPeriodStartMs: null,
+              currentPeriodEndMs: input.nowMs,
+              cancelAtPeriodEnd: false,
+              canceledAtMs: input.nowMs,
+              graceEndsAtMs: null,
+              lastPaymentFailureAtMs: null,
+            },
+            input.nowMs,
+          );
+          tx.update(
+            coveredSubSnap.ref,
+            coveredCopyUpdate(copy, coveredSub.data, coveredSub.data.coveredBy, input.nowMs),
+          );
+          const access = resolveCompanyAccess(
+            companyStatusOf(coveredCompany.get('status')),
+            accessInputOf(copy, {
+              status: coveredSub.data.status,
+              trialEndsAtMs: coveredSub.data.trialEndsAt.toMillis(),
+            }),
+            input.nowMs,
+          );
+          tx.update(coveredCompany.ref, { accessMode: access.mode, accessModeUpdatedAt: now });
+        });
         tx.create(
           tombRef,
           deletedCompanyDocSchema.parse({

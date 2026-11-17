@@ -44,6 +44,11 @@ export interface StoredBilling {
   status: SubscriptionStatus;
   graceEndsAtMs: number | null;
   lastPaymentFailureAtMs: number | null;
+  /**
+   * The paid plan stored for this subscription, if any. An ended subscription whose price is no
+   * longer one of ours (a lookup key removed later) still ends, on this plan (2026-11-16).
+   */
+  plan?: { planId: PaidPlanId; interval: BillingInterval; currency: BillingCurrency } | null;
 }
 
 /** What the webhook writes; `null` removes the field. */
@@ -67,14 +72,20 @@ export interface StripeBillingFields {
 }
 
 export type StripeSync =
-  /** The first payment hasn't succeeded (incomplete, incomplete_expired): change nothing. */
-  | { kind: 'ignore'; reason: 'incomplete' }
+  /**
+   * `incomplete`: the first payment hasn't succeeded (incomplete, incomplete_expired).
+   * `ended_unknown_price`: an ended subscription on a price that isn't ours, with no paid plan
+   * stored to end. Either way, change nothing.
+   */
+  | { kind: 'ignore'; reason: 'incomplete' | 'ended_unknown_price' }
   /** A price that isn't one of ours, or a currency we don't sell in: refuse, so Stripe retries. */
   | { kind: 'error'; reason: 'unknown_price' | 'unknown_currency' | 'no_period' }
   /** `unexpected`: unpaid or paused, which our Stripe settings should never produce (logged). */
   | { kind: 'apply'; fields: StripeBillingFields; unexpected: boolean };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Stripe statuses that still bill; every other (canceled, unpaid, paused) ends ours. */
+const LIVE_STRIPE_STATUSES: ReadonlySet<string> = new Set(['active', 'trialing', 'past_due']);
 
 /**
  * The plan a scheduled change moves to (D-196), from the schedule's next phase. Null when nothing
@@ -115,12 +126,23 @@ export function mapStripeSubscription(
   if (view.status === 'incomplete' || view.status === 'incomplete_expired') {
     return { kind: 'ignore', reason: 'incomplete' };
   }
-  const item =
+  const ended = !LIVE_STRIPE_STATUSES.has(view.status);
+  const known =
     view.items.find((candidate) => parsePriceLookupKey(candidate.lookupKey) !== null) ?? null;
-  const plan = parsePriceLookupKey(item?.lookupKey);
+  const knownPlan = parsePriceLookupKey(known?.lookupKey);
+  const viewCurrency = view.currency.toLowerCase();
+  let item = known;
+  let plan = knownPlan;
+  let currency: BillingCurrency | null = isBillingCurrency(viewCurrency) ? viewCurrency : null;
+  if (ended && (item === null || plan === null || currency === null)) {
+    // Ending needs no price: it ends on the plan we stored. Nothing stored: nothing to end.
+    if (!stored.plan) return { kind: 'ignore', reason: 'ended_unknown_price' };
+    item = item ?? view.items[0] ?? null;
+    plan = plan ?? { planId: stored.plan.planId, interval: stored.plan.interval };
+    currency = currency ?? stored.plan.currency;
+  }
   if (item === null || plan === null) return { kind: 'error', reason: 'unknown_price' };
-  const currency = view.currency.toLowerCase();
-  if (!isBillingCurrency(currency)) return { kind: 'error', reason: 'unknown_currency' };
+  if (currency === null) return { kind: 'error', reason: 'unknown_currency' };
 
   const scheduledChange = scheduledChangeOf(view, plan);
   const base = {

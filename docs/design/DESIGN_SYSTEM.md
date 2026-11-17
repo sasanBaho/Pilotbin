@@ -156,8 +156,9 @@ sign in ──► /onboarding/  (RequireAuth: signed out → /login/, unverified
 3. **Verified, has companies:** the list comes from `users/{uid}/memberships` (self-readable,
    D-050), showing only `status: 'active'`. With exactly one, go straight in. With two or more,
    show the picker. The `/c` gate re-checks membership on arrival either way.
-4. **At the cap:** "You've reached the limit for new companies. You can still open the companies
-   you belong to." No numbers about other users, no internals.
+4. **At the cap:** "You've reached the limit for new companies. Your plan includes one company.
+   With Premium, a manager can create up to 3 companies on one subscription. You can still open
+   the companies you belong to." (D-200.) No numbers about other users, no internals.
 5. **Errors:** one plain message per situation, never the raw code. Draft mapping:
 
    | Code from `createCompany` | What the user sees |

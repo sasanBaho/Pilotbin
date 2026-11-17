@@ -575,12 +575,27 @@ export function describeEntry(entry: AuditEntryDoc, context: DescribeContext): D
     }
     case 'company.created': {
       const days = num(m['trialDays']);
+      const includedIn = str(m['includedIn']);
       return {
         actor,
         text:
-          days !== undefined && days > 0
-            ? `created the company (${String(days)}-day free trial)`
-            : 'created the company',
+          includedIn !== undefined
+            ? `created the company, included in the Premium plan of ${includedIn}`
+            : days !== undefined && days > 0
+              ? `created the company (${String(days)}-day free trial)`
+              : 'created the company',
+      };
+    }
+    // D-200: written by the server in the Premium company when one of its managers creates a
+    // company it includes.
+    case 'billing.company_included': {
+      const name = str(m['companyName']) ?? 'a company';
+      const by = str(m['byName']);
+      return {
+        text:
+          by === undefined
+            ? `${name} is now included in this company’s Premium plan`
+            : `${by} created ${name}, included in this company’s Premium plan`,
       };
     }
     case 'company.updated': {

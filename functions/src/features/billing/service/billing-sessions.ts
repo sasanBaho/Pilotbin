@@ -106,6 +106,13 @@ async function checkoutPreconditions(
         sub.data.suspendedFromStatus !== undefined &&
         STRIPE_LIVE.has(sub.data.suspendedFromStatus)));
   if (live) throw new AppError('ALREADY_SUBSCRIBED');
+  // D-200: a company included in another company's Premium pays nothing while that Premium is
+  // live; once it has ended (the copy says so), it may subscribe on its own.
+  const ownStatus =
+    sub.data.status === 'suspended' ? sub.data.suspendedFromStatus : sub.data.status;
+  if (sub.data.coveredBy !== undefined && (ownStatus === 'active' || ownStatus === 'past_due')) {
+    throw new AppError('ALREADY_SUBSCRIBED', 'covered_by_premium');
+  }
   const pending = sub.data.checkoutPending;
   if (pending !== undefined && pending.by !== context.uid && pending.expiresAt.toMillis() > nowMs) {
     throw new AppError('CHECKOUT_IN_PROGRESS', 'other_manager', {

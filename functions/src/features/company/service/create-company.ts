@@ -1,5 +1,9 @@
 import {
+  chooseSponsor,
   companyDocSchema,
+  coveredCopy,
+  PREMIUM_PLAN_ID,
+  resolveCompanyAccess,
   COMPANY_CREATION_FLAG,
   DEFAULT_COMPANY_SETTINGS,
   featureFlagOn,
@@ -21,15 +25,23 @@ import type { z } from 'zod';
 
 import { accountExists } from '../../../core/accounts';
 import { db } from '../../../core/admin';
-import { writeAudit } from '../../../core/audit';
+import { writeAudit, writeJobAudit } from '../../../core/audit';
 import type { AuthContext } from '../../../core/callable';
 import { contextForNewCompany } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
 import { consumeCounter, rateLimited, readCounter } from '../../../core/rate-limit';
 import { trialClaimKey } from '../../../core/secrets';
+import { subscriptionRefFor } from '../../billing/repo/billing-refs';
+import {
+  accessInputOf,
+  billingStateOf,
+  coveredCopyFields,
+} from '../../billing/service/covered-copy';
 import {
   createCompanyDocs,
   readActiveMembershipRoles,
+  readManagedCompanies,
+  type ManagedCompany,
   readForCreation,
   recordCompanyCreated,
   recordTrialClaims,
@@ -120,12 +132,31 @@ export async function createCompany(
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) {
       throw new AppError('INTERNAL', 'invalid_company_counter');
     }
-    if (count >= snapshot.config.maxCompaniesPerUser) throw new AppError('COMPANY_LIMIT_REACHED');
+    const nowDate = deps.clock.now();
+    // D-200: past the per-person cap (1), a company can only be created inside a Premium
+    // subscription the caller manages, which includes up to 2 more. Its subscription and its
+    // free place are read here, so two creations at once can't both take the last place.
+    let sponsor: ManagedCompany | null = null;
+    if (count >= snapshot.config.maxCompaniesPerUser) {
+      const managed = await readManagedCompanies(tx, auth.uid);
+      const chosen = chooseSponsor(
+        managed.map((m) => ({
+          companyId: m.companyId,
+          companyStatus: m.company.status,
+          createdAtMs: m.company.createdAt.toMillis(),
+          billing: billingStateOf(m.subscription),
+          coversCount: m.subscription.covers?.length ?? 0,
+          covered: m.subscription.coveredBy !== undefined,
+        })),
+        nowDate.getTime(),
+      );
+      sponsor = managed.find((m) => m.companyId === chosen?.companyId) ?? null;
+      if (sponsor === null) throw new AppError('COMPANY_LIMIT_REACHED', 'no_premium_place');
+    }
 
     // D-066: companies actually created by this user this hour (a same-requestId retry returned
     // above and never counts). Read here, written with the company: one transaction, so a counter
     // failure fails closed.
-    const nowDate = deps.clock.now();
     const creations = await readCounter(
       tx,
       'companyCreationsPerHourPerUser',
@@ -143,17 +174,32 @@ export async function createCompany(
     // D-057: one trial per person. A trial counts as used if either keyed claim exists, or the
     // user created a company before claims were recorded (companiesCreatedCount > 0).
     const repeat = snapshot.claims.email.exists || snapshot.claims.uid.exists || count > 0;
-    const trialDays = repeat ? snapshot.config.repeatTrialDays : snapshot.config.trialDays;
+    // D-200: a company included in Premium has no trial of its own and uses no trial claim.
+    const trialDays =
+      sponsor !== null ? 0 : repeat ? snapshot.config.repeatTrialDays : snapshot.config.trialDays;
     // D-036: exactly trialDays × 24 h after creation, from config. 0 days = no trial.
     const trialEndsAt = Timestamp.fromMillis(now.toMillis() + trialDays * 24 * HOUR_MS);
     const trialActive = trialDays > 0;
+    const copy =
+      sponsor === null ? null : coveredCopy(billingStateOf(sponsor.subscription), now.toMillis());
+    const accessMode =
+      copy === null
+        ? trialActive
+          ? 'full'
+          : 'read_only'
+        : resolveCompanyAccess(
+            'active',
+            accessInputOf(copy, { status: copy.status, trialEndsAtMs: now.toMillis() }),
+            now.toMillis(),
+            snapshot.config.webhookToleranceHours,
+          ).mode;
 
     const company = companyDocSchema.parse({
       name: input.name,
       timezone: input.timezone,
       status: 'active',
-      planId: TRIAL_PLAN_ID,
-      accessMode: trialActive ? 'full' : 'read_only',
+      planId: copy === null ? TRIAL_PLAN_ID : PREMIUM_PLAN_ID,
+      accessMode,
       accessModeUpdatedAt: now,
       settings: { units: snapshot.config.defaultUnits, ...DEFAULT_COMPANY_SETTINGS },
       createdAt: now,
@@ -179,16 +225,28 @@ export async function createCompany(
         status: 'active',
         joinedAt: now,
       }),
-      subscription: subscriptionDocSchema.parse({
-        status: trialActive ? 'trialing' : 'trial_expired',
-        trialStartedAt: now,
-        trialEndsAt,
-        planId: TRIAL_PLAN_ID,
-        cancelAtPeriodEnd: false,
-        provider: 'none',
-        updatedAt: now,
-        version: 1,
-      }),
+      subscription: subscriptionDocSchema.parse(
+        sponsor === null || copy === null
+          ? {
+              status: trialActive ? 'trialing' : 'trial_expired',
+              trialStartedAt: now,
+              trialEndsAt,
+              planId: TRIAL_PLAN_ID,
+              cancelAtPeriodEnd: false,
+              provider: 'none',
+              updatedAt: now,
+              version: 1,
+            }
+          : {
+              ...coveredCopyFields(copy),
+              trialStartedAt: now,
+              trialEndsAt: now,
+              provider: 'none',
+              coveredBy: { companyId: sponsor.companyId, companyName: sponsor.company.name },
+              updatedAt: now,
+              version: 1,
+            },
+      ),
     };
 
     // D-177 slice 5: a deleted account's token stays valid for up to an hour. With no profile
@@ -220,14 +278,39 @@ export async function createCompany(
           .parse({ ...mirrors, companiesCreatedCount: count + 1, updatedAt: now }),
       });
     }
-    recordTrialClaims(tx, claimIds, snapshot.claims, now);
+    if (sponsor === null) {
+      recordTrialClaims(tx, claimIds, snapshot.claims, now);
+    } else {
+      // D-200: the sponsor's free place is taken in the same transaction.
+      tx.update(subscriptionRefFor(sponsor.companyId), {
+        covers: [...(sponsor.subscription.covers ?? []), { companyId, companyName: company.name }],
+        updatedAt: now,
+        version: sponsor.subscription.version + 1,
+      });
+      writeJobAudit(tx, sponsor.companyId, 'system', {
+        action: 'billing.company_included',
+        summary: 'A company was included in Premium',
+        targetType: 'company',
+        targetId: companyId,
+        metadata: { companyName: company.name, byName: displayName },
+        requestId: input.requestId,
+      });
+    }
     consumeCounter(tx, creations, maxCreations);
     deps.writeAudit(tx, context, {
       action: 'company.created',
       summary: 'Created the company',
       targetType: 'company',
       targetId: companyId,
-      metadata: { planId: TRIAL_PLAN_ID, trialDays, trial: repeat ? 'repeat' : 'first' },
+      metadata:
+        sponsor === null
+          ? { planId: TRIAL_PLAN_ID, trialDays, trial: repeat ? 'repeat' : 'first' }
+          : {
+              planId: PREMIUM_PLAN_ID,
+              trialDays: 0,
+              trial: 'included',
+              includedIn: sponsor.company.name,
+            },
       requestId: input.requestId,
     });
     return { companyId, created: true };

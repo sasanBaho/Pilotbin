@@ -734,15 +734,19 @@ describe('stripeRest (D-178 slice 5): test keys only, safe to repeat', () => {
   const reply = (status: number, body: unknown) =>
     Promise.resolve(new Response(JSON.stringify(body), { status }));
 
-  it('refuses a live key or anything that isn’t a test key, before any call', () => {
+  it('live keys in pilotbin-prod only, test keys elsewhere; refused before any call (D-199)', () => {
     let called = 0;
     const fetchImpl = (() => {
       called += 1;
       return reply(200, {});
     }) as unknown as typeof fetch;
-    expect(() => stripeRest('sk_live_abcdefghijklmnop', fetchImpl)).toThrow(/live Stripe key/);
-    expect(() => stripeRest('nope', fetchImpl)).toThrow(/not a Stripe test key/);
+    const LIVE = 'sk_live_abcdefghijklmnop';
+    expect(() => stripeRest('pilotbin-dev', LIVE, fetchImpl)).toThrow(/live Stripe key/);
+    expect(() => stripeRest('pilotbin-prod', KEY, fetchImpl)).toThrow(/test Stripe key/);
+    expect(() => stripeRest('pilotbin-dev', 'nope', fetchImpl)).toThrow(/not a Stripe key/);
+    expect(() => stripeRest('pilotbin-prod', 'nope', fetchImpl)).toThrow(/not a Stripe key/);
     expect(called).toBe(0);
+    expect(() => stripeRest('pilotbin-prod', LIVE, fetchImpl)).not.toThrow();
   });
 
   it('cancel: GET then DELETE, with the pinned version; ended or gone is fine', async () => {
@@ -754,7 +758,7 @@ describe('stripeRest (D-178 slice 5): test keys only, safe to repeat', () => {
       if (url.includes('sub_gone')) return reply(404, { error: {} });
       return reply(200, { status });
     }) as unknown as typeof fetch;
-    const stripe = stripeRest(KEY, fetchImpl);
+    const stripe = stripeRest('pilotbin-dev', KEY, fetchImpl);
     expect(await stripe.cancelSubscriptionNow('sub_1')).toBe('canceled');
     expect(seen).toEqual(['GET /subscriptions/sub_1', 'DELETE /subscriptions/sub_1']);
     status = 'canceled';
@@ -769,7 +773,7 @@ describe('stripeRest (D-178 slice 5): test keys only, safe to repeat', () => {
       bodies.push(init.body as string);
       return reply(bodies.length === 1 ? 200 : 500, {});
     }) as unknown as typeof fetch;
-    const stripe = stripeRest(KEY, fetchImpl);
+    const stripe = stripeRest('pilotbin-dev', KEY, fetchImpl);
     expect(await stripe.detachCustomer('cus_1')).toBe('detached');
     expect(bodies[0]).toBe('metadata%5BcompanyId%5D=');
     await expect(stripe.detachCustomer('cus_1')).rejects.toBeInstanceOf(StripeOperatorError);
