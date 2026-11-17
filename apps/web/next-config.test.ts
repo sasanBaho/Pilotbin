@@ -9,6 +9,9 @@ const BASE = {
   trailingSlash: true,
   transpilePackages: ['@pilotbin/shared'],
   reactStrictMode: true,
+  experimental: {
+    agentUpgrade: 'security',
+  },
 };
 
 afterEach(() => {

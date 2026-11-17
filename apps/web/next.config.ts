@@ -11,6 +11,9 @@ const baseConfig: NextConfig = {
   // packages/shared ships TypeScript source; Next compiles it.
   transpilePackages: ['@pilotbin/shared'],
   reactStrictMode: true,
+  experimental: {
+    agentUpgrade: 'security',
+  },
 };
 
 /** `DEV_ALLOWED_ORIGINS` ("host-a, host-b"): trimmed, empty entries dropped. */
