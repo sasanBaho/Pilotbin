@@ -160,8 +160,11 @@ export function CardFrame({
   canWrite,
   parts,
   onDiscard,
+  action,
   children,
 }: {
+  /** Another action in the bar, before Undo and Save (D-200: the Company card's "Create a company"). */
+  action?: ReactNode;
   id: string;
   title: string;
   description?: ReactNode;
@@ -230,7 +233,8 @@ export function CardFrame({
                 </span>
               )}
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {action}
               {dirty && !busy && !conflict ? (
                 <button
                   type="button"

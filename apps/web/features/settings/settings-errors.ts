@@ -3,6 +3,8 @@ import { MEMBER_MESSAGES } from '../members/member-errors';
 import { readOnlyText } from '../company/read-only-text';
 
 export const SETTINGS_MESSAGES = {
+  /** D-200: beside Save in the Company card, for a Premium company with a free place. */
+  createCompany: 'Create a company',
   managersOnly: 'Only managers can change company settings.',
   readOnly: readOnlyText('trial', 'settings'),
   unchanged: 'No changes to save.',

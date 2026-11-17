@@ -14,7 +14,10 @@ import { FormAlert } from '../../../components/ui/form-alert';
 import { SelectField } from '../../../components/ui/select-field';
 import { Switch } from '../../../components/ui/switch';
 import { TextField } from '../../../components/ui/text-field';
+import { ROUTES } from '../../../lib/routes/app-routes';
 import { companyHref } from '../../../lib/routes/company-href';
+import { premiumPlacesLeft } from '../../billing/billing-text';
+import { useSubscription } from '../../billing/queries/use-subscription';
 import { useActiveCompany } from '../../company/company-context';
 import {
   readOnlyReasonOf,
@@ -303,6 +306,7 @@ function CompanyCard({
         onDiscard={() => {
           setErrors({});
         }}
+        action={<CreateCompanyLink companyId={companyId} />}
         parts={[
           {
             controller: section,
@@ -382,6 +386,28 @@ function CompanyCard({
         </Part>
       </CardFrame>
     </div>
+  );
+}
+
+/**
+ * D-200: beside Save in the Company card, while this company's own Premium is paid and can still
+ * include another company: opens "Create another company" on the company list. The subscription
+ * is read only for a Premium company (one listener; managers may read it).
+ */
+function CreateCompanyLink({ companyId }: { companyId: CompanyId }) {
+  const { entitlement } = useCompanyEntitlement();
+  const premium = entitlement.state === 'ready' && entitlement.value.plan?.planId === 'premium';
+  const sub = useSubscription(companyId, premium);
+  if (!premium || sub.state !== 'ready' || premiumPlacesLeft(sub.subscription, Date.now()) === 0) {
+    return null;
+  }
+  return (
+    <a
+      href={`${ROUTES.companies}?create=1`}
+      className="inline-flex min-h-11 items-center rounded-full border border-border-strong bg-surface px-5 text-sm font-bold text-fg hover:bg-surface-sunken"
+    >
+      {SETTINGS_MESSAGES.createCompany}
+    </a>
   );
 }
 

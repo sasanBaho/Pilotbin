@@ -1,4 +1,10 @@
-import type { BillingCurrency, BillingInterval, SubscriptionDoc } from '@pilotbin/shared';
+import {
+  MAX_COVERED_COMPANIES,
+  premiumIsLive,
+  type BillingCurrency,
+  type BillingInterval,
+  type SubscriptionDoc,
+} from '@pilotbin/shared';
 
 import { callableErrorCode, rateLimitedMessage } from '../../lib/errors/callable-error';
 import { formatShortDate } from '../../lib/format/dates';
@@ -414,4 +420,29 @@ export function coversLine(
     return `Premium also includes ${list}. ${they} read-only on ${formatShortDate(change.at.toMillis(), timeZone)}, when the change to ${planName(change.planId)} takes effect.`;
   }
   return `Premium also includes ${list}.`;
+}
+
+/**
+ * D-200: how many more companies this company's Premium can include (0–2). Zero when it isn't
+ * Premium, isn't paid (past due beyond its grace counts as not), is suspended, or is itself
+ * included in another company's Premium. The server decides again when the company is created.
+ */
+export function premiumPlacesLeft(sub: SubscriptionDoc, nowMs: number): number {
+  if (sub.coveredBy !== undefined) return 0;
+  const live = premiumIsLive(
+    {
+      status: sub.status,
+      planId: sub.planId,
+      planInterval: sub.planInterval ?? null,
+      currency: sub.currency ?? null,
+      currentPeriodStartMs: sub.currentPeriodStart?.toMillis() ?? null,
+      currentPeriodEndMs: sub.currentPeriodEnd?.toMillis() ?? null,
+      cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
+      canceledAtMs: sub.canceledAt?.toMillis() ?? null,
+      graceEndsAtMs: sub.graceEndsAt?.toMillis() ?? null,
+      lastPaymentFailureAtMs: sub.lastPaymentFailureAt?.toMillis() ?? null,
+    },
+    nowMs,
+  );
+  return live ? Math.max(0, MAX_COVERED_COMPANIES - (sub.covers?.length ?? 0)) : 0;
 }
