@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { getDb } from '../../../lib/firebase/client';
+import { watchedRead } from '../../../lib/firebase/connection';
+
 export type CardState<T> =
   { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error' };
 
@@ -27,7 +30,8 @@ export function useCardValue<T>(
   const read = useCallback(() => {
     if (!enabled) return;
     const id = ++latest.current;
-    load().then(
+    // A read with no answer gets a fresh connection, then fails into the card's error (2026-11-17).
+    watchedRead(load(), getDb).then(
       (value) => {
         if (latest.current === id) setState({ status: 'ready', value });
       },

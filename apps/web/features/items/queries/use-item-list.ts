@@ -4,6 +4,7 @@ import type { CompanyId, ItemListRequest } from '@pilotbin/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getDb } from '../../../lib/firebase/client';
+import { watchedRead } from '../../../lib/firebase/connection';
 import { fetchItemPage, FIRST_PAGE, type ItemPagingState, type ListedItem } from './item-pages';
 
 export type ItemListState =
@@ -33,7 +34,7 @@ export function useItemList(companyId: CompanyId, request: ItemListRequest) {
   const first = useCallback(() => {
     const mine = ++generation.current;
     setState({ status: 'loading' });
-    fetchItemPage(getDb(), companyId, request, FIRST_PAGE).then(
+    watchedRead(fetchItemPage(getDb(), companyId, request, FIRST_PAGE), getDb).then(
       (page) => {
         if (mine !== generation.current) return;
         paging.current = page.state;
@@ -59,7 +60,7 @@ export function useItemList(companyId: CompanyId, request: ItemListRequest) {
     if (state.status !== 'ready' || !state.more || state.loadingMore) return;
     const mine = generation.current;
     setState({ ...state, loadingMore: true, moreFailed: false });
-    fetchItemPage(getDb(), companyId, request, paging.current).then(
+    watchedRead(fetchItemPage(getDb(), companyId, request, paging.current), getDb).then(
       (page) => {
         if (mine !== generation.current) return;
         paging.current = page.state;

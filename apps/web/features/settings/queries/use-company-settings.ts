@@ -5,6 +5,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 
 import { getDb } from '../../../lib/firebase/client';
+import { GIVE_UP_MS, NUDGE_MS, restartConnection } from '../../../lib/firebase/connection';
 import { sectionValues, type SectionValues, type Versioned } from '../settings-model';
 
 export type CompanySettingsState =
@@ -19,10 +20,23 @@ export function useCompanySettings(companyId: CompanyId): CompanySettingsState {
   useEffect(() => {
     setState({ state: 'loading' });
     let unsubscribe: (() => void) | undefined;
+    // No first snapshot after NUDGE_MS: a fresh connection (the listener re-attaches by itself);
+    // none after GIVE_UP_MS: the error, instead of "Loading settings…" forever (2026-11-17).
+    const nudge = setTimeout(() => {
+      void restartConnection(getDb());
+    }, NUDGE_MS);
+    const giveUp = setTimeout(() => {
+      setState({ state: 'error' });
+    }, GIVE_UP_MS);
+    const answered = () => {
+      clearTimeout(nudge);
+      clearTimeout(giveUp);
+    };
     try {
       unsubscribe = onSnapshot(
         doc(getDb(), 'companies', companyId),
         (snapshot) => {
+          answered();
           const parsed = companyDocSchema.safeParse(snapshot.data());
           setState(
             parsed.success
@@ -34,13 +48,18 @@ export function useCompanySettings(companyId: CompanyId): CompanySettingsState {
           );
         },
         () => {
+          answered();
           setState({ state: 'error' });
         },
       );
     } catch {
+      answered();
       setState({ state: 'error' });
     }
-    return () => unsubscribe?.();
+    return () => {
+      answered();
+      unsubscribe?.();
+    };
   }, [companyId]);
   return state;
 }

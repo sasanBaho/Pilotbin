@@ -41,16 +41,20 @@ export interface CostView {
 }
 
 export async function loadCosts(companyId: CompanyId, range: DayRange): Promise<CostView> {
-  const cache = new Map<string, UsageMonthDoc[]>();
+  // Each month's read, shared: the range and the previous period load at once (2026-11-17), and a
+  // month both need is read once.
+  const cache = new Map<string, Promise<UsageMonthDoc[]>>();
   const docsFor = async (months: readonly string[]): Promise<UsageMonthDoc[]> => {
     const missing = months.filter((m) => !cache.has(m));
     if (missing.length > 0) {
-      for (const m of missing) cache.set(m, []);
-      for (const doc of await costApi.monthDocs(companyId, missing)) {
-        cache.get(doc.month)?.push(doc);
-      }
+      const read = costApi.monthDocs(companyId, missing);
+      for (const m of missing)
+        cache.set(
+          m,
+          read.then((docs) => docs.filter((d) => d.month === m)),
+        );
     }
-    return months.flatMap((m) => cache.get(m) ?? []);
+    return (await Promise.all(months.map((m) => cache.get(m) ?? Promise.resolve([])))).flat();
   };
 
   const series = async (
@@ -80,9 +84,8 @@ export async function loadCosts(companyId: CompanyId, range: DayRange): Promise<
     return { bars, total: bars.reduce((sum, b) => sum + b.totalMinor, 0), items };
   };
 
-  const now = await series(range);
   const before = previousRange(range);
-  const previous = await series(before);
+  const [now, previous] = await Promise.all([series(range), series(before)]);
   const latestMonth = range.to.slice(0, 7);
   const coverage: MonthCoverage =
     now.items === null

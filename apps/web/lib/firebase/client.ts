@@ -6,6 +6,7 @@ import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase
 import { connectStorageEmulator, getStorage, type FirebaseStorage } from 'firebase/storage';
 
 import { readPublicEnv } from '../env';
+import { watchConnection } from './connection';
 import { devAppCheckDebugToken, resolveFirebaseSetup, type FirebaseSetup } from './setup';
 
 interface FirebaseClients {
@@ -68,6 +69,7 @@ export function getDb(): Firestore {
       const { host, ports } = c.setup.emulators;
       connectFirestoreEmulator(c.firestore, host, ports.firestore);
     }
+    watchConnection(c.firestore);
   }
   return c.firestore;
 }

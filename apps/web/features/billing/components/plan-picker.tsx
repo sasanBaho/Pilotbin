@@ -90,7 +90,10 @@ export function PlanPicker({
           const prices = plan.prices[currency];
           const amount = prices?.[interval];
           const isPopular = plan.planId === MOST_POPULAR;
-          const yearSaving = interval === 'year' ? yearlySaving(prices) : null;
+          // Yearly as on the pricing site (owner, 2026-11-17): the month's share, big, and the
+          // year's amount under it ("$41 CAD/month", "$492 CAD billed yearly").
+          const yearly = interval === 'year' && amount !== undefined ? amount : null;
+          const shown = yearly === null ? amount : Math.round(yearly / 12);
           return (
             <li
               key={plan.planId}
@@ -111,14 +114,14 @@ export function PlanPicker({
               <div className="flex flex-col gap-1">
                 <h3 className="text-lg font-extrabold text-fg">{plan.name}</h3>
                 <p className="text-3xl font-extrabold text-fg">
-                  {amount === undefined ? '—' : formatPrice(amount, currency)}
+                  {shown === undefined ? '—' : formatPrice(shown, currency)}
                   <span className="text-base font-semibold text-fg-muted">
-                    {intervalWord(interval)}
+                    {intervalWord('month')}
                   </span>
                 </p>
-                {yearSaving === null ? null : (
+                {yearly === null ? null : (
                   <p className="text-sm font-semibold text-success-fg">
-                    {M.saveYearly(formatPrice(yearSaving, currency))}
+                    {M.billedYearly(formatPrice(yearly, currency))}
                   </p>
                 )}
               </div>

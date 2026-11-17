@@ -222,7 +222,9 @@ describe('the billing page (D-178 §15)', () => {
     expect(screen.getByRole('button', { name: 'Subscribe to Ultra' })).toBeTruthy();
     expect(screen.getByText(M.items(500))).toBeTruthy();
     expect(screen.getByText(M.members(15))).toBeTruthy();
-    expect(screen.getAllByText('$492 USD').length).toBeGreaterThan(0);
+    // Yearly: Ultra's month share big ($492 / 12), the year's amount under it.
+    expect(screen.getAllByText('$41 USD').length).toBeGreaterThan(0);
+    expect(screen.getByText('$492 USD billed yearly')).toBeTruthy();
   });
 
   it('Subscribe opens Stripe Checkout with the shown plan and period; the server picks the currency', async () => {
@@ -404,7 +406,12 @@ describe('the redesigned billing page (D-178 follow-up)', () => {
     expect(within(plans[0] as HTMLElement).queryByText(M.mostPopular)).toBeNull();
     // Yearly is the default here: Ultra saves 12 × $49 − $492 = $96 USD.
     expect(screen.getByRole('button', { name: /Yearly/ }).textContent).toContain('Save $96 USD');
-    expect(within(plans[0] as HTMLElement).getByText('Save $60 USD a year')).toBeTruthy();
+    // Yearly as on the pricing site: the month's share, then the year's amount under it.
+    expect(within(plans[0] as HTMLElement).getByText('$24 USD')).toBeTruthy();
+    expect(within(plans[0] as HTMLElement).getByText('$288 USD billed yearly')).toBeTruthy();
+    expect(within(plans[1] as HTMLElement).getByText('$41 USD')).toBeTruthy();
+    expect(within(plans[1] as HTMLElement).getByText('$492 USD billed yearly')).toBeTruthy();
+    expect(within(plans[1] as HTMLElement).queryByText('/year')).toBeNull();
     expect(within(plans[1] as HTMLElement).getByText('Low-stock email alerts')).toBeTruthy();
     // No currency choice (automatic).
     expect(screen.queryByRole('button', { name: 'CAD' })).toBeNull();

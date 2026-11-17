@@ -23,7 +23,7 @@ export const BILLING_MESSAGES = {
   changePlan: 'Change plan',
   mostPopular: 'Most popular',
   save: (amount: string) => `Save ${amount}`,
-  saveYearly: (amount: string) => `Save ${amount} a year`,
+  billedYearly: (amount: string) => `${amount} billed yearly`,
   manageHint: 'Update your card, cancel, or see invoices, on Stripe’s secure page.',
   opening: 'Opening Stripe…',
   checkoutDone: 'Payment received. Updating your plan…',
