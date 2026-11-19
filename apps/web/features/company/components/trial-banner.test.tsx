@@ -38,6 +38,11 @@ describe('the trial banner (owner, 2026-11-18)', () => {
     expect(text(END - 30 * DAY)).toBe('Free trial · Your trial ends Friday 18 Dec · 30 days left.');
   });
 
+  it('"Free trial" in the theme’s orange, as the Billing page’s Trial badge (owner, 2026-11-18)', () => {
+    text(END - 30 * DAY);
+    expect(screen.getByText('Free trial').className).toMatch(/\btext-attention-tint-fg\b/);
+  });
+
   it('part-way: days rounded up', () => {
     expect(text(END - 23.5 * DAY)).toBe(
       'Free trial · Your trial ends Friday 18 Dec · 24 days left.',

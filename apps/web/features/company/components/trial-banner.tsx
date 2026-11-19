@@ -98,8 +98,9 @@ export function TrialBanner({
     <div role="status" className="border-b border-border bg-info-bg px-4 py-3 text-info-fg">
       <p className="mx-auto max-w-3xl">
         {/* Owner, 2026-11-18: "Free trial · Your trial ends Friday 18 Dec · 24 days left". */}
-        <strong className="font-semibold">Free trial</strong> · Your trial ends{' '}
-        {formatDayDate(trialEndsAt, timeZone)} · {daysLeft(trialEndsAt, nowMs)}.{choose}
+        {/* The theme's orange, as the Billing page's Trial badge (readable on info-bg). */}
+        <strong className="font-semibold text-attention-tint-fg">Free trial</strong> · Your trial
+        ends {formatDayDate(trialEndsAt, timeZone)} · {daysLeft(trialEndsAt, nowMs)}.{choose}
         {contact}
       </p>
     </div>
