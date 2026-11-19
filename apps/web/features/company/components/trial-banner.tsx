@@ -31,8 +31,8 @@ function daysLeft(trialEndsAt: number, nowMs: number): string {
 /**
  * Under the /c header (D-065, D-068 §6). From getEntitlement only, never the company's
  * accessMode hint. Read-only: an amber notice, always. Trial ending: a neutral notice from
- * trialBannerDays before the end. Managers also see "Contact us to extend" when
- * NEXT_PUBLIC_SUPPORT_EMAIL is set. Nothing while loading, after a read error, or when blocked.
+ * trialBannerDays before the end. On the read-only notice, managers also see "Contact us
+ * to extend" when NEXT_PUBLIC_SUPPORT_EMAIL is set (not while the trial runs, 2026-11-18). Nothing while loading, after a read error, or when blocked.
  */
 export function TrialBanner({
   entitlement,
@@ -101,7 +101,7 @@ export function TrialBanner({
         {/* The theme's orange, as the Billing page's Trial badge (readable on info-bg). */}
         <strong className="font-semibold text-attention-tint-fg">Free trial</strong> · Your trial
         ends {formatDayDate(trialEndsAt, timeZone)} · {daysLeft(trialEndsAt, nowMs)}.{choose}
-        {contact}
+        {/* No "Contact us to extend" while the trial runs (owner, 2026-11-18); after it, yes. */}
       </p>
     </div>
   );

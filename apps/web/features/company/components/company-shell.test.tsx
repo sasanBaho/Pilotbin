@@ -511,9 +511,25 @@ describe('trial banner (D-065, D-068 §6, decision 4)', () => {
     );
   });
 
-  it('"Contact us to extend" only for managers, and only when the support address is set', async () => {
+  it('no "Contact us to extend" while the trial runs, even for a manager (owner, 2026-11-18)', async () => {
+    state.supportEmail = 'help@pilotbin.example';
     state.entitlement.mockResolvedValue(
       result({ showTrialBanner: true, trialEndsAt: Date.now() + 2 * DAY }),
+    );
+    const manager = renderShell();
+    expect((await findTrial(manager.container)).textContent).not.toMatch(/Contact us/);
+    expect(
+      within(manager.container).queryByRole('link', { name: 'help@pilotbin.example' }),
+    ).toBeNull();
+  });
+
+  it('after the trial, "Contact us to extend" only for managers, and only when the support address is set', async () => {
+    state.entitlement.mockResolvedValue(
+      result({
+        accessMode: 'read_only',
+        subscriptionStatus: 'trial_expired',
+        showTrialBanner: true,
+      }),
     );
     renderShell();
     expect((await findTrial()).textContent).not.toMatch(/Contact us/);
