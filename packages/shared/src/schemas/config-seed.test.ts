@@ -43,7 +43,8 @@ describe('config seed fixture (D-031)', () => {
       },
       inviteExpiryDays: 7,
       recentSignInMinutes: 5,
-      trialBannerDays: 7,
+      // The whole trial (owner, 2026-11-18; was 7).
+      trialBannerDays: 30,
     });
   });
 

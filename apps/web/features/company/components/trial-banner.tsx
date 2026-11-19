@@ -3,7 +3,7 @@
 import type { MemberRole } from '@pilotbin/shared';
 
 import { readPublicEnv } from '../../../lib/env';
-import { formatShortDate } from '../../../lib/format/dates';
+import { formatDayDate } from '../../../lib/format/dates';
 import type { EntitlementState } from '../entitlement-context';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -22,10 +22,10 @@ function supportEmail(): string | undefined {
   }
 }
 
+/** "24 days left"; never below 1 while the trial runs (its last hours are "1 day left"). */
 function daysLeft(trialEndsAt: number, nowMs: number): string {
-  const days = Math.ceil((trialEndsAt - nowMs) / DAY_MS);
-  if (days <= 0) return 'today';
-  return days === 1 ? 'in 1 day' : `in ${String(days)} days`;
+  const days = Math.max(1, Math.ceil((trialEndsAt - nowMs) / DAY_MS));
+  return days === 1 ? '1 day left' : `${String(days)} days left`;
 }
 
 /**
@@ -97,9 +97,9 @@ export function TrialBanner({
   return (
     <div role="status" className="border-b border-border bg-info-bg px-4 py-3 text-info-fg">
       <p className="mx-auto max-w-3xl">
-        Your free trial ends on{' '}
-        <strong className="font-semibold">{formatShortDate(trialEndsAt, timeZone)}</strong> (
-        {daysLeft(trialEndsAt, nowMs)}).{choose}
+        {/* Owner, 2026-11-18: "Free trial · Your trial ends Friday 18 Dec · 24 days left". */}
+        <strong className="font-semibold">Free trial</strong> · Your trial ends{' '}
+        {formatDayDate(trialEndsAt, timeZone)} · {daysLeft(trialEndsAt, nowMs)}.{choose}
         {contact}
       </p>
     </div>

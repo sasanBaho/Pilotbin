@@ -76,7 +76,7 @@
     },
     "inviteExpiryDays": 7,
     "recentSignInMinutes": 5,
-    "trialBannerDays": 7
+    "trialBannerDays": 30
   },
   "plans/trial": {
     "name": "Trial",

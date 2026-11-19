@@ -327,10 +327,15 @@ describe('getEntitlement (D-065, D-067)', () => {
   });
 
   it('the banner shows only within trialBannerDays of the end', async () => {
+    const days = (SEED['platformConfig/global'] as { trialBannerDays: number }).trialBannerDays;
     await seedSubscription(env, COMPANY_A, {
-      trialEndsAt: Timestamp.fromMillis(Date.now() + 20 * 24 * 3600_000),
+      trialEndsAt: Timestamp.fromMillis(Date.now() + (days + 2) * 24 * 3600_000),
     });
     expect((await get()).body.result).toMatchObject({ showTrialBanner: false });
+    await seedSubscription(env, COMPANY_A, {
+      trialEndsAt: Timestamp.fromMillis(Date.now() + (days - 1) * 24 * 3600_000),
+    });
+    expect((await get()).body.result).toMatchObject({ showTrialBanner: true });
   });
 
   it('a missing trialBannerDays in the config fails closed', async () => {

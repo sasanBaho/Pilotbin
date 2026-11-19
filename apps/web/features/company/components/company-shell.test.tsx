@@ -486,7 +486,7 @@ describe('trial banner (D-065, D-068 §6, decision 4)', () => {
     const banner = await findTrial();
     // Managers also get the billing page's link (D-178).
     expect(banner.textContent).toMatch(
-      /^Your free trial ends on Tue 29 Oct \(in \d+ days\)\. Choose a plan$/,
+      /^Free trial · Your trial ends Tuesday 29 Oct · \d+ days left\. Choose a plan$/,
     );
     await expectNoAxeViolations(container);
   });
