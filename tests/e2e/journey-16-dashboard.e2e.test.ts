@@ -373,7 +373,15 @@ describe.each(Object.entries(DEVICES))(
         .getByText('Morgan Manager used 1 each of “Cyan ink”')
         .waitFor();
       expect(await employee.getByRole('link', { name: 'See all in Activity' }).count()).toBe(0);
-      expect(await employee.getByRole('status').filter({ hasText: /\S/ }).count()).toBe(0);
+      // No other message; the trial banner shows for the whole trial (owner, 2026-11-18).
+      expect(await employee.getByRole('status').filter({ hasText: 'Free trial' }).count()).toBe(1);
+      expect(
+        await employee
+          .getByRole('status')
+          .filter({ hasText: /\S/ })
+          .filter({ hasNotText: 'Free trial' })
+          .count(),
+      ).toBe(0);
       await checkAndShoot(employee, 'employee');
 
       // The navigation (D-117): Home first and current. On phones a manager's bar holds Home,

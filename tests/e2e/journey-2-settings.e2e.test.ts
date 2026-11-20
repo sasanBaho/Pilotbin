@@ -251,15 +251,16 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     await manager.getByRole('button', { name: 'Copy link' }).click();
     await manager.getByRole('button', { name: 'Done' }).click();
 
-    // Trial ending in 3 days: the neutral banner on every /c page.
+    // Trial ending in 3 days: the neutral banner on every /c page (wording: owner, 2026-11-18).
     await setSubscription(companyId, {
       trialEndsAt: Timestamp.fromMillis(Date.now() + 3 * DAY_MS),
     });
     await manager.reload();
     await openSettings(manager);
-    const banner = manager.getByRole('status').filter({ hasText: 'Your free trial ends on' });
+    const banner = manager.getByRole('status').filter({ hasText: 'Free trial · Your trial ends' });
     await banner.waitFor();
-    expect(await banner.innerText()).toMatch(/\(in 3 days\)/);
+    expect(await banner.innerText()).toMatch(/· 3 days left\./);
+    expect(await banner.innerText()).not.toMatch(/Contact us/);
     expect(await axeViolations(manager)).toEqual([]);
 
     // Trial over: read-only.
