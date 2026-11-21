@@ -18,6 +18,7 @@ import { readPlatformConfigInTransaction } from '../../../core/platform-config';
 import { assertRecentSignIn } from '../../../core/recent-sign-in';
 import { readUsageInTransaction, writeUsage } from '../../../core/usage';
 import { memberRef } from '../repo/members-repo';
+import { leaderboardRef } from '../../leaderboard/repo/leaderboard-repo';
 import { assertNotLastManager, readTargetMember, writeRemoval } from './membership';
 
 export interface MembershipDeps {
@@ -52,6 +53,8 @@ export async function updateMemberRole(
 
     tx.update(memberRef(context, input.uid), { role: input.role });
     if (target.mirror.exists) tx.update(target.mirror.ref, { role: input.role });
+    // Managers aren't ranked (D-201): a promotion takes the person off the leaderboard.
+    if (input.role === 'manager') tx.delete(leaderboardRef(context, input.uid));
     deps.writeAudit(tx, context, {
       action: 'member.role_changed',
       summary: input.role === 'manager' ? 'Made a member a manager' : 'Made a manager an employee',

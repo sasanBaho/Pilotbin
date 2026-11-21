@@ -64,6 +64,7 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'RECENT_SIGN_IN_REQUIRED':
     case 'NAME_TAKEN':
     case 'NAME_TAKEN_ARCHIVED':
+    case 'NOT_MONTHLY_LEADER':
     case 'SKU_TAKEN':
     case 'SKU_TAKEN_ARCHIVED':
     case 'ENTRY_NOT_FOUND':

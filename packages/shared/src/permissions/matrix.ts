@@ -23,6 +23,8 @@ export const PERMISSION_MATRIX = {
   correct_movements: ['manager'],
   /** Send and cancel "please confirm quantity" requests (D-093); every member answers. */
   request_confirmations: ['manager'],
+  /** D-201: thank last month's leader. */
+  thank_leader: ['manager'],
   report_low_stock: ['employee', 'manager'],
   view_procurement_status: ['employee', 'manager'],
   /** Any active member, on a pending report; the service checks the shared throttle (D-125). */
@@ -97,6 +99,7 @@ export function switchFor(capability: SwitchableCapability): EmployeeSwitchKey {
 export const NEVER_SWITCHABLE: readonly FixedCapability[] = Object.freeze([
   'correct_movements',
   'request_confirmations',
+  'thank_leader',
   'manage_catalog',
   'manage_item_costs',
   'manage_purchasing',

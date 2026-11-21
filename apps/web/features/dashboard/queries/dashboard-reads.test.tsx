@@ -145,8 +145,13 @@ describe('the dashboard read budget (D-116)', () => {
       for (const read of fs.reads) {
         expect(read.path.startsWith(`companies/${C}/`)).toBe(true);
         // No listener and no document read (here the lists are empty, so no item names are
-        // read); a list always has a small limit.
-        expect(['count', 'sum', 'list']).toContain(read.kind);
+        // read) but an employee's own thank-you (D-201); a list always has a small limit.
+        if (read.kind === 'doc') {
+          expect(role).toBe('employee');
+          expect(read.path).toBe(`companies/${C}/thanks/bobUid`);
+        } else {
+          expect(['count', 'sum', 'list']).toContain(read.kind);
+        }
         // A period's month documents are bounded by the items used in it (D-195), not a limit.
         if (read.kind === 'list' && !read.path.endsWith('/usageMonths')) {
           expect(read.limit).not.toBeNull();
@@ -190,7 +195,13 @@ describe('the dashboard read budget (D-116)', () => {
     'as %s: recent activity, 10 at most, newest first (no low-stock list since D-195)',
     async (role) => {
       await load(role);
-      const lists = fs.reads.filter((r) => r.kind === 'list' && !r.path.endsWith('/usageMonths'));
+      const lists = fs.reads.filter(
+        (r) =>
+          r.kind === 'list' &&
+          !r.path.endsWith('/usageMonths') &&
+          !r.path.endsWith('/leaderboard') &&
+          !r.path.endsWith('/thanks'),
+      );
       expect(lists).toEqual([
         {
           kind: 'list',
@@ -206,6 +217,61 @@ describe('the dashboard read budget (D-116)', () => {
       expect(RECENT_MOVEMENTS_SIZE).toBe(10);
       // Names come from the movements: the member list is never read.
       expect(fs.reads.some((r) => r.path.includes('/members'))).toBe(false);
+    },
+  );
+
+  it.each(['employee', 'manager'] as const)(
+    "as %s: the leaderboard's reads (D-201), in the company's month",
+    async (role) => {
+      await load(role);
+      const board = fs.reads.filter((r) => r.path === `companies/${C}/leaderboard`);
+      const top = { kind: 'list', path: `companies/${C}/leaderboard` };
+      expect(board).toEqual([
+        {
+          ...top,
+          where: [['month', '==', '2026-11']],
+          limit: 10,
+          order: [
+            ['points', 'desc'],
+            ['lastPointAt', 'asc'],
+          ],
+        },
+        {
+          ...top,
+          where: [['month', '==', '2026-10']],
+          limit: 1,
+          order: [
+            ['points', 'desc'],
+            ['lastPointAt', 'asc'],
+          ],
+        },
+        {
+          ...top,
+          where: [['prevMonth', '==', '2026-10']],
+          limit: 1,
+          order: [
+            ['prevPoints', 'desc'],
+            ['prevLastPointAt', 'asc'],
+          ],
+        },
+        ...(role === 'employee'
+          ? [{ ...top, where: [['uid', '==', 'bobUid']], limit: 1, order: [] }]
+          : []),
+      ]);
+      const thanks = fs.reads.filter((r) => r.path.startsWith(`companies/${C}/thanks`));
+      expect(thanks).toEqual(
+        role === 'manager'
+          ? [
+              {
+                kind: 'list',
+                path: `companies/${C}/thanks`,
+                where: [['month', '==', '2026-10']],
+                limit: 1,
+                order: [],
+              },
+            ]
+          : [{ kind: 'doc', path: `companies/${C}/thanks/bobUid`, where: [], limit: null }],
+      );
     },
   );
 

@@ -42,5 +42,9 @@ export const dashboardApi = { countItems, recentActivity };
  * top item for its name (at most 10, not counted here). Longer periods read `sum()`s instead (one
  * per whole month). The same again each time the page comes back into view. A test holds the
  * page to these numbers.
+ *
+ * The leaderboard (D-201) adds, for every member, the board (10 at most) and last month's leader
+ * (two lists of one); an employee their own points (a list of one) and their own thank-you (the
+ * page's only document read); a manager whether last month's leader was thanked (a list of one).
  */
-export const DASHBOARD_QUERIES = { employee: 4, manager: 6 } as const;
+export const DASHBOARD_QUERIES = { employee: 9, manager: 10 } as const;

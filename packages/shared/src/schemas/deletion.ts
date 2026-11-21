@@ -28,6 +28,8 @@ export const COMPANY_PURGE_PHASES = [
   'mirrors',
   'invites',
   'members',
+  'thanks',
+  'leaderboard',
   'confirmRequests',
   'purchaseRequests',
   'purchaseOrders',

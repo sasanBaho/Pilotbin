@@ -33,6 +33,8 @@ describe('repository base helpers', () => {
       | 'itemCosts'
       | 'movementCosts'
       | 'usageMonths'
+      | 'leaderboard'
+      | 'thanks'
       | 'uniq'
       | 'uploadIntents'
       | 'confirmRequests'

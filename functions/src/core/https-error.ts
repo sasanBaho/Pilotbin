@@ -21,6 +21,7 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   INVITE_EMAIL_MISMATCH: 'failed-precondition',
   MEMBER_EXISTS: 'already-exists',
   NAME_TAKEN: 'already-exists',
+  NOT_MONTHLY_LEADER: 'failed-precondition',
   NAME_TAKEN_ARCHIVED: 'already-exists',
   SKU_TAKEN: 'already-exists',
   SKU_TAKEN_ARCHIVED: 'already-exists',

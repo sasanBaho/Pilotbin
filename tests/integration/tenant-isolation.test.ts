@@ -362,6 +362,25 @@ const REFERENCE_OPERATIONS: Operation[] = [
     }),
     ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
   },
+  // D-201: managers thank last month's leader (nobody led: NOT_MONTHLY_LEADER); any member
+  // closes their own thank-you (none here: a no-op).
+  {
+    name: 'sendThanks',
+    managerOnly: true,
+    payload: (companyId) => ({
+      companyId,
+      requestId: crypto.randomUUID(),
+      toUid: NOBODY,
+      message: 'Thank you!',
+    }),
+    ok: () => failure(400, 'FAILED_PRECONDITION', 'NOT_MONTHLY_LEADER'),
+  },
+  {
+    name: 'dismissThanks',
+    managerOnly: false,
+    payload: (companyId) => ({ companyId }),
+    ok: () => result({ changed: false }),
+  },
   // D-125: every member reports low stock, follows up and withdraws (the service checks who);
   // managers decide not to order. Here on a missing item or report.
   {

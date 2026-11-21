@@ -29,6 +29,8 @@ export { adjustStock } from './features/items/handlers/adjust-stock';
 export { correctMovement } from './features/items/handlers/correct-movement';
 export { sendConfirmRequest } from './features/items/handlers/send-confirm-request';
 export { cancelConfirmRequest } from './features/items/handlers/cancel-confirm-request';
+export { sendThanks } from './features/leaderboard/handlers/send-thanks';
+export { dismissThanks } from './features/leaderboard/handlers/dismiss-thanks';
 export { reportLowStock } from './features/restock/handlers/report-low-stock';
 export { sendFollowUp } from './features/restock/handlers/send-follow-up';
 export { cancelPurchaseRequest } from './features/restock/handlers/cancel-purchase-request';

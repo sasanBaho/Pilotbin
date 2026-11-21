@@ -29,6 +29,15 @@ const api = vi.hoisted(() => ({
   recentActivity: vi.fn<(c: string) => Promise<RecentMovement[]>>(() => Promise.resolve([])),
 }));
 vi.mock('../queries/dashboard-queries', () => ({ dashboardApi: api }));
+// The leaderboard (D-201) has its own tests; here it reads an empty board.
+vi.mock('../../leaderboard/queries/leaderboard-queries', () => ({
+  leaderboardApi: {
+    loadBoard: (_c: string, month: string) =>
+      Promise.resolve({ month, entries: [], lastLeader: null, mine: null }),
+    monthThanked: () => Promise.resolve(false),
+    ownThanks: () => Promise.resolve(null),
+  },
+}));
 vi.mock('../../company/queries/use-company-name', () => ({
   useCompanyHeader: () => ({ name: 'Harbour Lights', timeZone: 'UTC', currency: 'CAD' }),
 }));
@@ -259,13 +268,14 @@ describe('who sees costs (D-195)', () => {
     for (const fn of Object.values(cost)) expect(fn).not.toHaveBeenCalled();
   });
 
-  it('a manager: in the order stock, Material costs, Top items, Recent activity', async () => {
+  it('a manager: in the order stock, Material costs, Top items, Leaderboard, Recent activity', async () => {
     page('manager');
     await settle();
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'Stock',
       M.title,
       M.topTitle,
+      'Leaderboard · November',
       'Recent activity',
     ]);
   });

@@ -202,6 +202,18 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'request_confirmations' },
   },
+  /** The monthly leaderboard (D-201): a manager thanks last month's leader, once a month. */
+  sendThanks: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'thank_leader' },
+  },
+  /** The person thanked closes the card; only their own thank-you. */
+  dismissThanks: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'view_own_notifications' },
+  },
   /**
    * Restock, slice 1 (Phase 6, D-125): every member reports low stock and follows up on any
    * pending report (the shared throttle); the reporter or a manager withdraws one; managers decide

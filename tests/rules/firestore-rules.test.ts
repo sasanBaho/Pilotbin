@@ -215,6 +215,11 @@ beforeEach(async () => {
       // Usage analytics (D-195): managers only, whatever "See item costs" says.
       await setDoc(doc(db, `companies/${cid}/movementCosts/mv1`), { usedCostMinor: 1250 });
       await setDoc(doc(db, `companies/${cid}/usageMonths/item1_2026-11`), { month: '2026-11' });
+      // The monthly leaderboard (D-201): an employee's points and their thank-you.
+      for (const uid of ['bob', 'carol']) {
+        await setDoc(doc(db, `companies/${cid}/leaderboard/${uid}`), { month: '2026-11' });
+        await setDoc(doc(db, `companies/${cid}/thanks/${uid}`), { month: '2026-10' });
+      }
       // Import (D-143): a job, two of its row documents, a template; managers read.
       await setDoc(doc(db, `companies/${cid}/importJobs/job1`), {
         status: 'needs_mapping',
@@ -422,6 +427,16 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
   'companies/{cid}/usageMonths/{monthId}': [
     { cid: COMPANY_A, monthId: 'item1_2026-11' },
     { cid: COMPANY_B, monthId: 'item1_2026-11' },
+  ],
+  // D-201: the board for every member; a thank-you for managers and the person thanked.
+  'companies/{cid}/leaderboard/{uid}': [
+    { cid: COMPANY_A, uid: 'bob' },
+    { cid: COMPANY_B, uid: 'carol' },
+  ],
+  'companies/{cid}/thanks/{uid}': [
+    { cid: COMPANY_A, uid: 'bob' },
+    { cid: COMPANY_A, uid: 'carol' },
+    { cid: COMPANY_B, uid: 'carol' },
   ],
   // D-143: imports, managers only.
   'companies/{cid}/importJobs/{jobId}': [
@@ -1170,6 +1185,74 @@ describe('default deny for paths without rules', () => {
 });
 
 // --- Rules coverage (must stay last: it reads what every test above evaluated) ---------------
+
+describe('the monthly leaderboard and thank-you (D-201)', () => {
+  const BOARD = `companies/${COMPANY_A}/leaderboard`;
+  const THANKS = `companies/${COMPANY_A}/thanks`;
+  const dbOf = (name: string) => (ACTORS[name] as Actor).context().firestore();
+
+  it("every member reads the board, as the dashboard's query", async () => {
+    for (const name of ['alice', 'bob']) {
+      await assertSucceeds(
+        getDocs(
+          query(
+            collection(dbOf(name), BOARD),
+            where('month', '==', '2026-11'),
+            orderBy('points', 'desc'),
+            orderBy('lastPointAt', 'asc'),
+            limit(10),
+          ),
+        ),
+      );
+    }
+  });
+
+  it("an employee reads their own thank-you, never someone else's or the list", async () => {
+    await assertSucceeds(getDoc(doc(dbOf('bob'), `${THANKS}/bob`)));
+    await assertFails(getDoc(doc(dbOf('bob'), `${THANKS}/carol`)));
+    await assertFails(
+      getDocs(query(collection(dbOf('bob'), THANKS), where('month', '==', '2026-10'))),
+    );
+  });
+
+  it("an employee's own thank-you that doesn't exist yet is a readable miss", async () => {
+    await asAdmin(env, async (db) => {
+      await deleteDoc(doc(db, `${THANKS}/bob`));
+    });
+    await assertSucceeds(getDoc(doc(dbOf('bob'), `${THANKS}/bob`)));
+  });
+
+  it("a manager lists the month's thank-yous", async () => {
+    await assertSucceeds(
+      getDocs(query(collection(dbOf('alice'), THANKS), where('month', '==', '2026-10'), limit(1))),
+    );
+  });
+
+  it('a removed member, someone with no membership, and the other company are refused', async () => {
+    for (const name of ['eve', 'dave', 'carol']) {
+      await assertFails(getDoc(doc(dbOf(name), `${BOARD}/bob`)));
+      await assertFails(getDoc(doc(dbOf(name), `${THANKS}/bob`)));
+    }
+  });
+
+  it('every client write is refused, managers and the person thanked included', async () => {
+    for (const name of ['alice', 'bob']) {
+      const db = dbOf(name);
+      await assertFails(setDoc(doc(db, `${BOARD}/bob`), { points: 999 }));
+      await assertFails(updateDoc(doc(db, `${BOARD}/bob`), { points: 999 }));
+      await assertFails(deleteDoc(doc(db, `${BOARD}/bob`)));
+      await assertFails(updateDoc(doc(db, `${THANKS}/bob`), { dismissedAt: Timestamp.now() }));
+      await assertFails(setDoc(doc(db, `${THANKS}/alice`), { message: 'x' }));
+    }
+  });
+
+  it('collection-group reads are refused', async () => {
+    for (const name of ['alice', 'bob']) {
+      await assertFails(getDocs(collectionGroup(dbOf(name), 'leaderboard')));
+      await assertFails(getDocs(collectionGroup(dbOf(name), 'thanks')));
+    }
+  });
+});
 
 describe('usage analytics (D-195): managers only, never opened by "See item costs"', () => {
   const COST = `companies/${COMPANY_A}/movementCosts/mv1`;

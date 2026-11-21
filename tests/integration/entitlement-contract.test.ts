@@ -155,6 +155,14 @@ const INPUTS: Record<string, () => unknown> = {
     requestId: crypto.randomUUID(),
     confirmRequestId: 'contractEntry0000001',
   }),
+  // D-201: nobody led last month here, so a pass is NOT_MONTHLY_LEADER after the entitlement step.
+  sendThanks: () => ({
+    companyId: COMPANY_A,
+    requestId: crypto.randomUUID(),
+    toUid: 'contractNobody0001',
+    message: 'Thank you!',
+  }),
+  dismissThanks: () => ({ companyId: COMPANY_A }),
   reportLowStock: () => ({
     companyId: COMPANY_A,
     itemId: 'contractEntry0000001',

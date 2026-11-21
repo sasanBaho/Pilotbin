@@ -1,10 +1,16 @@
-import type { GetEntitlementResult, ItemCountKind, StockMovementDoc } from '@pilotbin/shared';
+import {
+  usageMonthKey,
+  type GetEntitlementResult,
+  type ItemCountKind,
+  type StockMovementDoc,
+} from '@pilotbin/shared';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../../test-support/axe';
 import { CompanyContext } from '../../company/company-context';
 import { EntitlementContext, type EntitlementState } from '../../company/entitlement-context';
+import { LEADERBOARD_MESSAGES } from '../../leaderboard/leaderboard-messages';
 import type { RecentMovement } from '../queries/dashboard-queries';
 
 /**
@@ -16,6 +22,15 @@ const api = vi.hoisted(() => ({
   recentActivity: vi.fn<(companyId: string) => Promise<RecentMovement[]>>(),
 }));
 vi.mock('../queries/dashboard-queries', () => ({ dashboardApi: api }));
+// The leaderboard (D-201) has its own tests; here it reads an empty board.
+vi.mock('../../leaderboard/queries/leaderboard-queries', () => ({
+  leaderboardApi: {
+    loadBoard: (_c: string, month: string) =>
+      Promise.resolve({ month, entries: [], lastLeader: null, mine: null }),
+    monthThanked: () => Promise.resolve(false),
+    ownThanks: () => Promise.resolve(null),
+  },
+}));
 vi.mock('../../auth/auth-provider', () => ({
   useAuth: () => ({ status: 'signed_in', user: { uid: 'bobUid' }, emailVerified: true }),
 }));
@@ -167,6 +182,7 @@ describe('headings', () => {
     await settle();
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'Stock',
+      LEADERBOARD_MESSAGES.title(usageMonthKey(Date.now(), 'UTC')),
       'Recent activity',
     ]);
   });

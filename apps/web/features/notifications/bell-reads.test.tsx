@@ -203,8 +203,13 @@ describe('the bell read budget (D-118)', () => {
     'as %s on Home: the dashboard reads its own, and the bell reads what it reads everywhere (D-195)',
     async (role) => {
       await load(role, '/c/dashboard/', <DashboardView />);
+      // The page's own: the counts, recent activity and the leaderboard (D-201).
       const page = fs.reads.filter(
-        (r) => r.path.endsWith('/items') || r.path.endsWith('/stockMovements'),
+        (r) =>
+          r.path.endsWith('/items') ||
+          r.path.endsWith('/stockMovements') ||
+          r.path.endsWith('/leaderboard') ||
+          /\/thanks(\/|$)/.test(r.path),
       );
       expect(fs.reads.length - page.length).toBe(BELL_QUERIES[role]);
       expect(summed()).toHaveLength(2);

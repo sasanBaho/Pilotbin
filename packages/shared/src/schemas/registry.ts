@@ -32,6 +32,7 @@ import {
 } from './inventory';
 import { itemCostDocSchema, itemCostHistoryDocSchema } from './item-costs';
 import { movementCostDocSchema, usageMonthDocSchema } from './analytics';
+import { leaderboardDocSchema, thanksDocSchema } from './leaderboard';
 import { importJobDocSchema, importJobRowsDocSchema, importTemplateDocSchema } from './imports';
 import { eventDocSchema, operatorAuditEntryDocSchema } from './jobs';
 import { uploadIntentDocSchema } from './photos';
@@ -327,6 +328,22 @@ export const COLLECTION_REGISTRY = [
     path: 'companies/{cid}/usageMonths/{monthId}',
     schema: usageMonthDocSchema,
     read: 'manager',
+    clientWrite: 'none',
+    phase: 11,
+  },
+  // D-201: the monthly leaderboard (members read) and the leader's thank-you (managers, and the
+  // person thanked); server-written in the stock transactions and by sendThanks.
+  {
+    path: 'companies/{cid}/leaderboard/{uid}',
+    schema: leaderboardDocSchema,
+    read: 'member',
+    clientWrite: 'none',
+    phase: 11,
+  },
+  {
+    path: 'companies/{cid}/thanks/{uid}',
+    schema: thanksDocSchema,
+    read: 'managerOrSelf',
     clientWrite: 'none',
     phase: 11,
   },

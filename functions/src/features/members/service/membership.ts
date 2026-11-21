@@ -3,6 +3,7 @@ import type { DocumentSnapshot, Timestamp, Transaction } from 'firebase-admin/fi
 
 import type { CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
+import { leaderboardRef, thanksRef } from '../../leaderboard/repo/leaderboard-repo';
 import { activeManagers, memberRef, mirrorRef } from '../repo/members-repo';
 
 /** A member document read in the transaction, with its mirror (which may be missing). */
@@ -42,7 +43,10 @@ export async function assertNotLastManager(
   if (managers.size < 2) throw new AppError('LAST_MANAGER');
 }
 
-/** Marks a member removed, in the member document and its mirror (if the mirror exists). */
+/**
+ * Marks a member removed, in the member document and its mirror (if the mirror exists), and takes
+ * them off the monthly leaderboard with their thank-you (D-201).
+ */
 export function writeRemoval(
   tx: Transaction,
   context: CompanyContext,
@@ -56,4 +60,6 @@ export function writeRemoval(
     removedBy,
   });
   if (target.mirror.exists) tx.update(target.mirror.ref, { status: 'removed' });
+  tx.delete(leaderboardRef(context, target.data.uid));
+  tx.delete(thanksRef(context, target.data.uid));
 }

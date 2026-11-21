@@ -21,6 +21,7 @@ import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/
 import { deriveRequestDocId } from '../../../core/derived-id';
 import { AppError } from '../../../core/errors';
 import { CONTENDED_MAX_ATTEMPTS } from '../../../core/transactions';
+import { prepareLeaderboardPoint } from '../../leaderboard/repo/leaderboard-repo';
 import { createEvent } from '../repo/event-repo';
 import { CLEAR_CONFIRM_FIELDS, readItemRequest, writeAnswer } from './confirm-requests';
 import { itemRef } from '../repo/item-repo';
@@ -68,6 +69,7 @@ export function lowStockDedupeKey(itemId: string, movementId: string): string {
  *   the item's two request fields are removed, and the request item and request are updated.
  * - **Usage analytics (D-195):** what the change cost, at the item's unit cost now, and its
  *   item's month, in this transaction (`prepareUsageCosts`).
+ * - **Leaderboard (D-201):** an employee's change is one point this month; a retry scores nothing.
  */
 export async function adjustStock(
   context: CompanyContext,
@@ -142,6 +144,11 @@ export async function adjustStock(
         company,
         now,
       });
+      // An employee's point on the monthly leaderboard (D-201): every saved change scores one.
+      const writePoint = await prepareLeaderboardPoint(tx, context, {
+        timeZone: company.timezone,
+        now,
+      });
       const lowStock = isLowStock(outcome.newQuantity, item.minQuantity);
       tx.update(itemRef(context, input.itemId), {
         quantity: outcome.newQuantity,
@@ -171,6 +178,7 @@ export async function adjustStock(
         createdAt: now,
       });
       writeUsageCosts?.(tx);
+      writePoint?.(tx);
       if (request !== null) {
         writeAnswer(tx, context, request, {
           itemId: input.itemId,

@@ -197,6 +197,17 @@ service cloud.firestore {
         allow read: if activeManager(cid);
       }
 
+      // The monthly leaderboard (D-201): every active member reads the board. A thank-you is
+      // read by managers and by the person it thanks. Only the server writes either.
+      match /leaderboard/{memberUid} {
+        allow read: if activeMember(cid);
+      }
+
+      match /thanks/{memberUid} {
+        allow read: if activeMember(cid)
+          && (memberUid == request.auth.uid || get(memberPath(cid)).data.role == 'manager');
+      }
+
       // uniq/{guardId}: uniqueness guards (D-072); server-only, never readable or writable.
       match /uniq/{guardId} {
         allow read, write: if false;

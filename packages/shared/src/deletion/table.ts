@@ -163,6 +163,14 @@ export const DELETION_TABLE: Readonly<Record<RegisteredPath, DeletionRule>> = {
   'companies/{cid}/usageMonths/{monthId}': PURGED_NOTHING_PERSONAL(
     'usage and cost per item and month (D-195)',
   ),
+  'companies/{cid}/leaderboard/{uid}': PURGED_KEPT_FOR_USER(
+    'both',
+    'name snapshot (Q1); removing the member deletes it (D-201)',
+  ),
+  'companies/{cid}/thanks/{uid}': PURGED_KEPT_FOR_USER(
+    'both',
+    'names and the message (Q1); removing the member deletes it (D-201)',
+  ),
   'companies/{cid}/purchaseOrders/{orderId}': PURGED_KEPT_FOR_USER('both', 'orderedByName (Q1)'),
   'companies/{cid}/importJobs/{jobId}': PURGED_KEPT_FOR_USER('both', 'names (Q1)'),
   'companies/{cid}/importJobs/{jobId}/rows/{docId}': PURGED_KEPT_FOR_USER(

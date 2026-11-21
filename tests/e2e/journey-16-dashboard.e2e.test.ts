@@ -240,18 +240,24 @@ describe.each(Object.entries(DEVICES))(
       const first = boxes[0] ?? { y: 0 };
       expect(first.y - (pill.y + pill.height)).toBeLessThanOrEqual(48);
       // D-195: the sections in order, one column on a phone; two from the same top on desktop.
-      expect(await manager.getByRole('heading', { level: 2 }).allInnerTexts()).toEqual([
+      // D-201: the leaderboard heads the second column (its month is the company's, here the
+      // device's zone, so the name is matched rather than computed).
+      const headings = await manager.getByRole('heading', { level: 2 }).allInnerTexts();
+      expect(headings).toEqual([
         'Stock',
         'Material costs',
         'Top items by cost',
+        expect.stringMatching(/^Leaderboard · [A-Z][a-z]+$/) as unknown as string,
         'Recent activity',
       ]);
+      const board = headings[3] ?? '';
       const top = async (region: string) =>
         Math.round(
           (await manager.getByRole('region', { name: region, exact: true }).boundingBox())?.y ?? 0,
         );
-      if (name === 'desktop') expect(await top('Recent activity')).toBe(await top('Stock'));
-      else expect(await top('Recent activity')).toBeGreaterThan(await top('Top items by cost'));
+      if (name === 'desktop') expect(await top(board)).toBe(await top('Stock'));
+      else expect(await top(board)).toBeGreaterThan(await top('Top items by cost'));
+      expect(await top('Recent activity')).toBeGreaterThan(await top(board));
       await manager.getByRole('link', { name: 'See all in Activity' }).waitFor();
       await checkAndShoot(manager, 'manager');
       // At 320 px, the narrowest phone: nothing spills out of a count, nothing scrolls sideways.

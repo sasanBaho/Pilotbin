@@ -7,12 +7,17 @@ import { Plus } from 'lucide-react';
 import Link from 'next/link';
 
 import { Icon } from '../../../components/ui/icons';
+import { useAuth } from '../../auth/auth-provider';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
 import { canDo, EMPLOYEE_SWITCH_MESSAGES, switchesKnown } from '../../company/employee-access';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { AddItemButton } from '../../items/components/add-item-button';
+import { LeaderThanksCard } from '../../leaderboard/components/leader-thanks-card';
+import { LeaderboardCard } from '../../leaderboard/components/leaderboard-card';
+import { ThanksReceivedCard } from '../../leaderboard/components/thanks-received-card';
+import { useLeaderboard } from '../../leaderboard/queries/use-leaderboard';
 import { dashboardApi } from '../queries/dashboard-queries';
 import { useCardValue } from '../queries/use-card-value';
 import { CostCards } from './cost-cards';
@@ -30,7 +35,8 @@ export const ANNOUNCE_GATHER_MS = 400;
  * and, for managers, Material costs and Top items by cost (D-195); Recent activity beside them.
  * Each part loads, fails and retries on its own; all read again when the page comes back into
  * view. D-195 took out To do and Running low: what they offered stays on Items, Restock and the
- * bell.
+ * bell. D-201 added the monthly leaderboard (every member), last month's leader for a manager to
+ * thank, and the leader's thank-you on their own Home.
  */
 export function DashboardView() {
   const { companyId, role } = useActiveCompany();
@@ -70,6 +76,18 @@ export function DashboardView() {
   );
   const empty = active.state.status === 'ready' && active.state.value === 0 && canWrite;
   const { timeZone, currency } = header;
+  const auth = useAuth();
+  const leaderboard = useLeaderboard({
+    companyId,
+    timeZone,
+    uid: auth.status === 'signed_in' ? auth.user.uid : null,
+    isManager,
+    nowMs,
+  });
+  const board = leaderboard.board.state;
+  const lastLeader = board.status === 'ready' ? board.value.lastLeader : null;
+  const thanked = leaderboard.thanked.state;
+  const ownThanks = leaderboard.ownThanks.state;
 
   return (
     // pb-24: room on phones for the round Add item button (as on Items).
@@ -106,6 +124,19 @@ export function DashboardView() {
         </div>
       ) : null}
 
+      {/* D-201: last month's leader for a manager to thank, from the 1st until thanked. */}
+      {isManager &&
+      canWrite &&
+      lastLeader !== null &&
+      leaderboard.lastMonth !== null &&
+      thanked.status === 'ready' &&
+      !thanked.value ? (
+        <LeaderThanksCard companyId={companyId} month={leaderboard.lastMonth} leader={lastLeader} />
+      ) : null}
+      {!isManager && ownThanks.status === 'ready' && ownThanks.value !== null ? (
+        <ThanksReceivedCard companyId={companyId} thanks={ownThanks.value} />
+      ) : null}
+
       {/* D-195: two columns from lg, both from the same top edge; one column on a phone, in
           the order stock, Material costs, Top items, Recent activity. */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
@@ -120,13 +151,23 @@ export function DashboardView() {
             />
           ) : null}
         </div>
-        <RecentActivity
-          companyId={companyId}
-          state={recent.state}
-          onRetry={recent.retry}
-          isManager={isManager}
-          timeZone={timeZone}
-        />
+        <div className="flex min-w-0 flex-col gap-6 lg:gap-5">
+          {leaderboard.month === null ? null : (
+            <LeaderboardCard
+              month={leaderboard.month}
+              state={board}
+              onRetry={leaderboard.board.retry}
+              myUid={isManager || auth.status !== 'signed_in' ? null : auth.user.uid}
+            />
+          )}
+          <RecentActivity
+            companyId={companyId}
+            state={recent.state}
+            onRetry={recent.retry}
+            isManager={isManager}
+            timeZone={timeZone}
+          />
+        </div>
       </div>
     </main>
   );

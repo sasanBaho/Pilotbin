@@ -41,6 +41,8 @@ Pilotbin has **exactly two product user types: Manager and Employee** (D-024). A
 | Adjust stock quantities (increase, decrease, set a counted value) | ✅ | ✅ |
 | Correct a recorded stock change (a compensating movement, with a required note; D-091) | ❌ | ✅ |
 | Ask the team to confirm quantities, and cancel the request (D-093, D-109) | ❌ | ✅ |
+| See the monthly leaderboard on Home (D-201); only employees are ranked | ✅ | ✅ |
+| Thank last month's leader, with a message and an optional reward (D-201) | ❌ | ✅ |
 | Answer a confirm request by saving an Update on the item (D-093) | ✅ | ✅ |
 | See confirm requests: managers all; anyone else only those sent to everyone or to them (D-111) | ✅ (only theirs) | ✅ |
 | Report low stock on an item | ✅ | ✅ |
@@ -192,6 +194,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 | FR-DASH-01 | Show counts: active items, low-stock items, out-of-stock items, pending low-stock reports, items currently Ordered/overdue. **Built (D-116):** active, low-stock (the stored flag, still in stock: an out-of-stock item counts only as out, D-121) and out-of-stock (0 or below) items, each a card linking to that Items list; and Inventory checks: items to confirm (every member) and open requests with the soonest due date (managers). **Pending reports and Ordered/overdue wait for Phase 6**, which brings that data (a deviation from the Phase 5 plan, D-116). | M |
 | FR-DASH-02 | Low-stock list (top N) with quick-adjust and quick-request actions. **Built (D-117):** the 10 lowest active low items with "+ / − Update" (the Update dialog, any member) and "See all" (no number since D-121), out-of-stock ones included and marked Out; quick-request ("Report low stock") comes with Phase 6. | M |
 | FR-DASH-03 | Recent activity (latest movements). **Built (D-117):** the latest 10 stock movements in History's words, each opening the item; "See all in Activity" for managers. | M |
+| FR-DASH-06 | Monthly leaderboard (D-201). **Built:** every stock change an employee saves (Update, count, Confirm, a delivery) is 1 point in the company's month; the top 10 on Home for every member, last month's leader crowned; from the 1st, a manager thanks last month's leader with a message and an optional reward, shown on the leader's Home until closed. The thank-you email is slice 2. | S |
 | FR-DASH-04 | Dashboard numbers must be cheap to compute (`count()` aggregation queries and bounded lists, not counters on hot documents; see DATABASE_SCHEMA §7 and §9). | M |
 | FR-DASH-05 | The dashboard is easy to read at a glance. **Built (D-118):** each box its own accent (tint, 2 px border, icon), the three stock cards small squares in one row, accent icons on the section headings, coloured status chips; "Inventory check requests" as the heading; contrast checked by a test. | S |
 | FR-NOT-00 | A bell in the header when there is something to act on, with a count badge (at most 99+), going straight to the page for one kind or offering a menu for two. **Built (D-118):** items to confirm (every member) and open requests (managers); Phase 6 purchase requests and Phase 9 notifications (FR-NOT-01) join it later. | S |

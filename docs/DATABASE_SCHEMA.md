@@ -51,6 +51,8 @@ companies/{companyId}
   stockMovements/{movementId}             # immutable
   movementCosts/{movementId}              # what a stock change cost; managers only (D-195)
   usageMonths/{itemId}_{YYYY-MM}          # an item's usage and cost per month; managers only (D-195)
+  leaderboard/{uid}                       # an employee's points this month and last; members read (D-201)
+  thanks/{uid}                            # the thank-you to a month's leader; managers and the person (D-201)
   purchaseRequests/{requestId}            # low-stock report -> ordered -> received
     history/{historyId}
   purchaseOrders/{orderId}                # groups requests marked Ordered together
@@ -216,6 +218,12 @@ No currency: a cost is shown in the company's current `settings.currency`.
 **`costHistory/{entryId}`** (`itemCostHistoryDocSchema`), append-only: `{ unitCostMinor | null, currency, at, by }`, one per change (`null` is a clear), IDs `0001`…`0500`. The 501st change is refused (`COST_HISTORY_FULL`); the history is never trimmed. Named `costHistory`, not `history`, because collection names are unique (D-109).
 
 Access: **R** managers; members only while `settings.employees.seeItemCosts` is exactly `true`; `costHistory` managers only (§8). **W server**: only `createItem` and `updateItem`, in the item's transaction, from a manager (`manage_item_costs`, never switchable), with an `item.cost_changed` audit entry that says `added`, `changed` or `removed` and never the amount.
+
+### 3.10b `leaderboard/{uid}` and `thanks/{uid}` (D-201)
+
+**`leaderboard/{uid}`** (`leaderboardDocSchema`), one per employee who has scored: `{ uid, name (snapshot), month ("YYYY-MM", company zone), points, lastPointAt, prevMonth (null or the month just before), prevPoints (0 when none), prevLastPointAt, updatedAt }`. Written whole by `adjustStock` and `receiveItem` (a delivery that adds stock) in their own transactions, one point per saved change by an employee; the first point of a month moves the month before to `prev…` and drops anything older. Deleted when the member is removed, or made a manager. **R** members; **W server**.
+
+**`thanks/{uid}`** (`thanksDocSchema`), at the leader's uid: `{ toUid, toName, month, points, fromUid, fromName, message (1–300, plain text), reward (1–60 or null), sentAt, dismissedAt }`. One per company and month (`sendThanks` refuses a second); a later month's replaces the person's earlier one; deleted when the member is removed. **R** managers and the person thanked; **W server** (`sendThanks`, `dismissThanks`).
 
 ### 3.11 `stockMovements/{movementId}` (immutable)
 | Field | Type | Notes |
@@ -397,6 +405,7 @@ Defined in `firebase/firestore.indexes.json`. All collection-scoped unless noted
 | `auditLog` | `targetType ↑, targetId ↑, createdAt ↓` | an item's History for managers (D-083) |
 | `importJobs` / `exportJobs` | `createdAt ↓` | history |
 | `confirmRequests` | `status ↑, createdAt ↓` | open, overdue and done requests, newest first (D-093, D-109) |
+| `leaderboard` | `month ↑, points ↓, lastPointAt ↑`; `prevMonth ↑, prevPoints ↓, prevLastPointAt ↑` | the month's board and last month's leader (D-201) |
 | `confirmRequests` | `audienceKeys CONTAINS, status ↑, createdAt ↓` | a member's open requests, newest first: one query per key, `'everyone'` and their uid (D-111) |
 | `confirmRequests` | `audienceKeys CONTAINS, status ↑, remaining ↑` | the banner: `sum('remaining')` over a member's open requests, per key (D-111) |
 | **Collection group** `billing` | `status ↑, trialEndsAt ↑` | `sweepTrials`: expired trials (server only; in `firestore.indexes.json` since D-069) |
@@ -435,6 +444,7 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 | My companies | `users/{uid}/memberships` where `status=='active'` | 1 query |
 | Excel export (D-173) | server only, outside transactions: every `items`, `itemCosts`, `customFields`, `categories`, `suppliers` and `locations` document, by `__name__` in pages of 1,000; with history, first `stockMovements` where `createdAt >= start` and `< now` **`count()`**, then the same range order by `createdAt ↑, __name__`, pages of 1,000 | items + costs + references, plus 1 read per 1,000 counted; at most 70,000 movements; the automatic `createdAt` single-field index, no composite |
 | Terms agreement (D-171) | listener on `users/{uid}` (one document), while a verified user has the app open | 1 read, then 1 per change; no index |
+| Leaderboard (D-201) | `leaderboard` where `month ==` this month order by `points ↓`, `lastPointAt ↑`, limit 10; last month's leader: the same with last month, limit 1, and `prevMonth ==` last month order by `prevPoints ↓`, `prevLastPointAt ↑`, limit 1; an employee's own: where `uid ==`, limit 1 | at most 13 reads; two composite indexes |
 | Item list (D-076) | `items` where `status == active|archived` [and one facet `==`] [and `lowStock == true`] order by `nameLower ↑` / `quantity ↑` / `updatedAt ↓`, `__name__`; limit 25 + `startAfter` | ≤ 25 reads a page, ≤ 8 pages (200 reads) a screen; one-time gets, no listener |
 | Out of stock list (D-116) | `items` where `status == active` [and one facet `==`] and `quantity <= 0` order by `quantity ↑`, `__name__`; limit 25 + `startAfter`; never with a search | as the item list; the "Lowest stock first" indexes (no new index) |
 | Name search | `items` where `status=='active'` and `nameLower >= q` and `nameLower <= q+''` order by `nameLower` | prefix only (D-013) |
@@ -498,8 +508,13 @@ One load of `/c/dashboard/` (D-116, D-117). The page reads again, at the same co
 | Open requests | managers | one list, `confirmRequests` `status=='open'` order by `createdAt desc`, limit 100 | one per open request, at least 1; at most 100 |
 | Low-stock list | every member | one list, `items` `status=='active'`, `lowStock==true` order by `quantity`, limit 10 | one per item listed, at least 1; at most 10 |
 | Recent activity | every member | one list, `stockMovements` order by `createdAt desc`, limit 10 | one per movement listed, at least 1; at most 10 |
+| Leaderboard (D-201) | every member | the board (limit 10) and last month's leader (two lists, limit 1) | 1 to 12 |
+| Your points and thank-you (D-201) | employee | a list of one (`uid ==`), and `get` of `thanks/{uid}` (the page's only document read) | 2 |
+| Was the leader thanked (D-201) | managers | one list, `thanks` `month ==` last month, limit 1 | 1 |
 | **The page** | employee | 7 queries | **7 to 25** for a company under 1,000 items |
 | | manager | 8 queries | **8 to 125** under 1,000 items (the open requests up to 100) |
+
+**Since D-201** `DASHBOARD_QUERIES` is 9 (employee) and 10 (manager): D-195's 4 and 6 (the counts, recent activity and a manager's cost lists) plus the leaderboard's rows above; the test allows the one document read, an employee's own `thanks/{uid}`.
 
 After a save from the low-stock list's ± Update, the list, the three counts and recent activity are read again (5 queries); a conflict in the dialog reads the item once. After a report or a follow-up from the list's "⋯" (D-126), the list is read again (1 query). The rows' restock chips come from the item documents (no read); the dashboard has no restock counts (owner, D-126).
 
@@ -562,6 +577,8 @@ Legend: M = active member, Mgr = active manager, S = self, ✖ = denied. Every a
 | `…/itemCosts/{itemId}/costHistory` | Mgr | ✖ (append-only) |
 | `…/movementCosts/{movementId}`, `…/usageMonths/{monthId}` | Mgr only, whatever "See item costs" says (D-195; no collection-group query) | ✖ |
 | `…/importJobs` (+`rows`), `importTemplates` | Mgr (D-143; `get` and list, no collection-group query) | ✖ |
+| `…/leaderboard/{uid}` | M (D-201) | ✖ |
+| `…/thanks/{uid}` | Mgr (and list); M only their own (`get`) (D-201) | ✖ |
 | `…/exportJobs` | Mgr | ✖ |
 | `…/events`, `notificationDeliveries`, `uniq`, `uploadIntents`, `meta/counters`, `meta/importLock` | ✖ | ✖ |
 | `…/notifications` | S (+M) | S: `isRead`,`readAt` only |

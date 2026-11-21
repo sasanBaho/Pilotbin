@@ -12,6 +12,15 @@ const api = vi.hoisted(() => ({
   recentActivity: vi.fn<(companyId: string) => Promise<RecentMovement[]>>(),
 }));
 vi.mock('../queries/dashboard-queries', () => ({ dashboardApi: api }));
+// The leaderboard (D-201) has its own tests; here it reads an empty board.
+vi.mock('../../leaderboard/queries/leaderboard-queries', () => ({
+  leaderboardApi: {
+    loadBoard: (_c: string, month: string) =>
+      Promise.resolve({ month, entries: [], lastLeader: null, mine: null }),
+    monthThanked: () => Promise.resolve(false),
+    ownThanks: () => Promise.resolve(null),
+  },
+}));
 vi.mock('../../auth/auth-provider', () => ({
   useAuth: () => ({ status: 'signed_in', user: { uid: 'bobUid' }, emailVerified: true }),
 }));

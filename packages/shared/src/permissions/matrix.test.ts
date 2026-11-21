@@ -48,6 +48,7 @@ const SPEC: Record<Capability, { employee: boolean | keyof EmployeeSwitches; man
   view_members: { employee: false, manager: true },
   manage_members: { employee: false, manager: true },
   request_confirmations: { employee: false, manager: true },
+  thank_leader: { employee: false, manager: true },
   leave_company: { employee: false, manager: true },
   manage_settings: { employee: false, manager: true },
   deactivate_company: { employee: false, manager: true },

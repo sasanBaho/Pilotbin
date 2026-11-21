@@ -37,6 +37,8 @@ export const ERROR_CODES = [
   'STALE_VERSION',
   /** A category, supplier or location name is already used by an active entry (D-072). */
   'NAME_TAKEN',
+  /** sendThanks (D-201): the person is not (or no longer) last month's leader. */
+  'NOT_MONTHLY_LEADER',
   /** ...by an archived entry, which still reserves it (D-072). */
   'NAME_TAKEN_ARCHIVED',
   /** An item SKU is already used by an active item (FR-INV-04, D-072). */

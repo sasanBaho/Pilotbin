@@ -77,6 +77,9 @@ describe('collection registry', () => {
       'companies/{cid}/itemCosts/{itemId}/costHistory/{entryId}': 'manager',
       'companies/{cid}/movementCosts/{movementId}': 'manager',
       'companies/{cid}/usageMonths/{monthId}': 'manager',
+      // D-201: the board for every member; a thank-you for managers and the person thanked.
+      'companies/{cid}/leaderboard/{uid}': 'member',
+      'companies/{cid}/thanks/{uid}': 'managerOrSelf',
       // D-143: imports are managers only (import_data).
       'companies/{cid}/importJobs/{jobId}': 'manager',
       'companies/{cid}/importJobs/{jobId}/rows/{docId}': 'manager',

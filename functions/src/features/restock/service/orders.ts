@@ -45,6 +45,7 @@ import { referenceEntryRef } from '../../catalog/repo/reference-repo';
 import { createEvent } from '../../items/repo/event-repo';
 import { companyRef, itemRef } from '../../items/repo/item-repo';
 import { createMovement, readMovement } from '../../items/repo/movement-repo';
+import { prepareLeaderboardPoint } from '../../leaderboard/repo/leaderboard-repo';
 import { lowStockDedupeKey, movementIdFor } from '../../items/service/stock';
 import { prepareUsageCosts, readCompanyInTransaction } from '../../items/service/usage-costs';
 import { historyEntryRef, purchaseOrderRef, purchaseRequestRef } from '../repo/restock-repo';
@@ -549,8 +550,9 @@ export async function receiveItem(
           : usageOf({ delta: outcome.delta, source: { type: 'delivery' } }, now);
       // Usage analytics (D-195), read before the counter below writes: the item's cost now, its
       // month, and the company's zone and currency.
+      const company = usage === null ? null : await readCompanyInTransaction(tx, context);
       const writeUsageCosts =
-        usage === null
+        usage === null || company === null
           ? null
           : await prepareUsageCosts(tx, context, {
               movementId,
@@ -559,9 +561,14 @@ export async function receiveItem(
               precision,
               usage,
               pricing: { kind: 'current' },
-              company: await readCompanyInTransaction(tx, context),
+              company,
               now,
             });
+      // A delivery that adds stock is an employee's point (D-201); closing without stock isn't.
+      const writePoint =
+        company === null
+          ? null
+          : await prepareLeaderboardPoint(tx, context, { timeZone: company.timezone, now });
       await countCall(tx, context, 'receiveItemPerHourPerUser', nowDate.getTime());
 
       const newQuantity = outcome === null ? item.quantity : outcome.newQuantity;
@@ -590,6 +597,7 @@ export async function receiveItem(
           createdAt: now,
         });
         writeUsageCosts?.(tx);
+        writePoint?.(tx);
         tx.update(itemRef(context, request.itemId), {
           quantity: newQuantity,
           lowStock,

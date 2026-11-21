@@ -53,6 +53,7 @@ describe('firestore.indexes.json matches the query shapes exactly (D-076)', () =
       'usageMonths',
       "the dashboard's Material costs: a month's total and top 10, and the partial note (D-195)",
     ],
+    ['leaderboard', "the month's board and last month's leader (D-201)"],
   ]);
 
   const needed = new Map<string, string>();

@@ -56,6 +56,8 @@ export * from './inventory/history-filters';
 export * from './inventory/usage';
 export * from './analytics/index';
 export * from './schemas/analytics';
+export * from './leaderboard/score';
+export * from './schemas/leaderboard';
 export * from './inventory/item-status';
 export * from './inventory/stock';
 export * from './inventory/restock';
