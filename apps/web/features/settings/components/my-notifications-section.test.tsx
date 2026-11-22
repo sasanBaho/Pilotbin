@@ -29,6 +29,16 @@ vi.mock('../api/notifications-client', () => ({
       optedOut: false,
       stockAlerts: 'off',
     }),
+  // The company's texts (D-202), off too: company-sms-alerts.test.tsx covers them.
+  getSmsAlertSettings: () =>
+    Promise.resolve({
+      available: false,
+      onPlan: false,
+      enabled: false,
+      mode: 'managers',
+      recipients: [],
+      team: [],
+    }),
 }));
 
 import { MY_NOTIFICATIONS_MESSAGES as M, MyNotificationsSection } from './my-notifications-section';

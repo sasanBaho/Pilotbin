@@ -9,7 +9,7 @@ vi.mock('../api/notifications-client', () => ({
   updateSmsAlertSettings: api.update,
 }));
 
-import { COMPANY_SMS_MESSAGES as M, CompanySmsAlertsSection } from './company-sms-alerts';
+import { COMPANY_SMS_MESSAGES as M, CompanySmsAlerts } from './company-sms-alerts';
 
 /** Settings → Notifications → the company's texts (D-202); every call is a mock. */
 const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -34,7 +34,7 @@ const flush = () =>
     for (let i = 0; i < 4; i += 1) await Promise.resolve();
   });
 async function show() {
-  const view = render(<CompanySmsAlertsSection companyId={C} />);
+  const view = render(<CompanySmsAlerts companyId={C} />);
   await flush();
   return view;
 }
@@ -54,12 +54,16 @@ describe('the company’s low-stock texts (D-202)', () => {
     expect(container.textContent).toBe('');
   });
 
-  it('a plan without texts: the sentence and See plans, no form', async () => {
+  it('a plan without texts: nothing here (the manager’s own texts above say so)', async () => {
     api.get.mockResolvedValue(settings({ onPlan: false }));
+    const { container } = await show();
+    expect(container.textContent).toBe('');
+  });
+
+  it('inside My notifications: a form named for the company, no heading of its own', async () => {
     await show();
-    expect(screen.getByText(M.notOnPlan, { exact: false })).toBeTruthy();
-    expect(screen.getByRole('link', { name: M.seePlans })).toBeTruthy();
-    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.getByRole('form', { name: M.formLabel })).toBeTruthy();
+    expect(screen.queryByRole('heading')).toBeNull();
   });
 
   it('turning on for all managers: each manager’s status, saved as a whole', async () => {

@@ -7,6 +7,7 @@ import { FormAlert } from '../../../components/ui/form-alert';
 import { useAuth } from '../../auth/auth-provider';
 import { updateNotificationSettings } from '../api/notifications-client';
 import { useMyNotifications } from '../queries/use-my-notifications';
+import { CompanySmsAlerts } from './company-sms-alerts';
 import { SmsAlerts } from './sms-alerts';
 
 export const MY_NOTIFICATIONS_MESSAGES = {
@@ -101,6 +102,8 @@ export function MyNotificationsSection({ companyId }: { companyId: CompanyId }) 
             <FormAlert tone="info">{M.complained}</FormAlert>
           ) : null}
           <SmsAlerts companyId={companyId} />
+          {/* D-202: the company's texts, under the manager's own (owner, 2026-11-22). */}
+          <CompanySmsAlerts companyId={companyId} />
         </>
       )}
       <div aria-live="polite">

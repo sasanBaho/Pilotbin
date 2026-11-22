@@ -28,7 +28,7 @@ import { serveStaticSite } from './support/static-site';
 
 /**
  * E2E journey 35: the company's low-stock texts (D-202), at 390 px (touch) and 1280 px, light and
- * dark. On Ultra, a manager turns texts on for one chosen employee in Settings → Notifications;
+ * dark. On Ultra, a manager turns texts on for one chosen employee in Settings → My notifications;
  * the employee is asked on Home, has Text alerts in the account menu, opens it from Add my number
  * and asks for a code (the emulator never has Twilio's credentials, so it stops at "Texts aren't
  * available right now": nothing is ever texted); then No thanks, remembered after a reload; the
@@ -158,7 +158,7 @@ describe.each(Object.entries(DEVICES))(
       const settings = `${site.url}/c/settings/?company=${companyId}`;
       await manager.goto(settings);
       await openSettingsTab(manager, 'Notifications');
-      const card = manager.getByRole('region', { name: 'Low-stock texts' });
+      const card = manager.getByRole('form', { name: 'Low-stock texts for this company' });
       await card.getByRole('radio', { name: 'On' }).check();
       await card.getByRole('radio', { name: /^Chosen people/ }).check();
       const sam = card.getByRole('checkbox', { name: /Sam Staff/ });
@@ -207,7 +207,7 @@ describe.each(Object.entries(DEVICES))(
       await manager.reload();
       await openSettingsTab(manager, 'Notifications');
       await manager
-        .getByRole('region', { name: 'Low-stock texts' })
+        .getByRole('form', { name: 'Low-stock texts for this company' })
         .getByText('Employee · Turned texts off')
         .waitFor();
       // Nothing left the machine (the emulators and the local site only).

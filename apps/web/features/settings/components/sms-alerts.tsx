@@ -27,7 +27,7 @@ import {
 export const SMS_MESSAGES = {
   legend: 'Low-stock texts',
   intro:
-    'A text to your phone when an item runs low or someone reports it low, with the item’s name and what’s left.',
+    'A text to your phone when an item runs low or someone reports it low, with the item’s name and what’s left. At most one text per item a day.',
   notOnPlan: 'Low-stock texts come with the Ultra and Premium plans.',
   notChosen:
     'Your company hasn’t chosen you to get low-stock texts. A manager can choose you in Settings.',

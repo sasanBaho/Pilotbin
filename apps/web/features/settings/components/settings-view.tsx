@@ -57,7 +57,6 @@ import {
   type Versioned,
 } from '../settings-model';
 import { timeZoneLabel, timeZoneOptions } from '../time-zones';
-import { CompanySmsAlertsSection } from './company-sms-alerts';
 import { EmployeesSection } from './employees-section';
 import { LifecycleSection } from './lifecycle-section';
 import { MyNotificationsSection } from './my-notifications-section';
@@ -311,13 +310,7 @@ function Settings({ companyId }: { companyId: CompanyId }) {
             />,
           )}
         </UnsavedContext>
-        {panel(
-          'notifications',
-          <div className="flex flex-col gap-5">
-            <CompanySmsAlertsSection companyId={companyId} />
-            <MyNotificationsSection companyId={companyId} />
-          </div>,
-        )}
+        {panel('notifications', <MyNotificationsSection companyId={companyId} />)}
         {panel(
           'billing',
           billingOpened ? <BillingSection companyId={companyId} title={BILLING_LINK} /> : null,

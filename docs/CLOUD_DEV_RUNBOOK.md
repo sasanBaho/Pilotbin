@@ -3524,8 +3524,8 @@ S1–S3: four callables (`getSmsStatus`, `startSmsVerification`, `confirmSmsVeri
 public HTTP function, `twilioInbound`. **Nothing texts until all of these are true:** email alerts
 are on (§71), `featureFlags.smsAlerts` is `true`, `platformConfig.sms.fromNumber` is set, the five
 `rateLimits.sms…` keys exist, the company is on a plan with `features.smsAlerts` (Ultra or
-Premium, D-202), a manager has turned the company's texts on (Settings → Notifications →
-Low-stock texts) and Twilio's two credentials exist in Secret Manager **and** the functions'
+Premium, D-202), a manager has turned the company's texts on (Settings → Notifications → My
+notifications, "Texts for this company") and Twilio's two credentials exist in Secret Manager **and** the functions'
 service account can read them. Until then Settings shows nothing about texts and `twilioInbound`
 answers 503. D-202 adds two manager callables, `getSmsAlertSettings` and
 `updateSmsAlertSettings` (both must not show as `PRIVATE:`).
