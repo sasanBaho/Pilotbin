@@ -48,6 +48,8 @@ Pilotbin has **exactly two product user types: Manager and Employee** (D-024). A
 | Send a **Follow-up** on their own still-pending low-stock report | ✅ | ✅ |
 | Record items **received** (adds to quantity, completes the order) | ✅ switch "Receive deliveries", on by default (D-135) | ✅ |
 | View in-app notifications relevant to them | ✅ | ✅ |
+| Get low-stock texts: add their own number, turn them on or off, remove the number (D-202) | ✅ only while the company chose them (Off and removing the number always) | ✅ |
+| Turn the company's low-stock texts on or off and choose who gets them: all managers, or 1–2 people of any role (D-202) | ❌ | ✅ |
 | Create items, with an optional order link (D-077, D-097) | ✅ switch "Add items", on by default (D-135) | ✅ |
 | Set a new item's low-stock minimum (D-131) | ✅ switch "Set the minimum", on by default (D-135, D-136) | ✅ |
 | Create categories from the item form (D-077) | ✅ | ✅ |
@@ -282,6 +284,7 @@ Priority: **M** = MVP, **P** = post-MVP (designed now, built later).
 | FR-NOT-03 | Event identifiers + dedupe keys prevent duplicate alerts. | M |
 | FR-NOT-04 | Per-user/company preference model (channel × alert type) exists in the schema in MVP even though only `in_app` is delivered. | M |
 | FR-NOT-05 | Email, native push (Capacitor), SMS delivery with attempts/retries. | P |
+| FR-NOT-06 | **Low-stock texts (D-202, built behind a switch, off):** Ultra and Premium. The company's switch (off by default) and who gets them: all managers, or one or two chosen people of any role. Each person adds and confirms their own number (a code and consent); a chosen person is asked on Home and has Text alerts in the account menu. A text names the item and what's left, with no link ("Pilotbin: Red tape is low at Bakery Co. (2 rolls left). Reply STOP to stop."), at most one per item per person per company day; STOP stops them. | S |
 
 ### 5.11 Settings & audit
 | ID | Requirement | Pri |

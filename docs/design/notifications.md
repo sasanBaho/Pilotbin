@@ -1,6 +1,6 @@
 # Email and SMS notifications (D-180)
 
-Status: **Approved with the §17 defaults (owner, 2026-11-10, D-180). E1–E4 built; E5 and S1–S4 not built.** What changed while building is in §22.
+Status: **Approved with the §17 defaults (owner, 2026-11-10, D-180). E1–E4 built; E5 and S1–S4 not built.** What changed while building is in §22. Texts as built: §23; the company's switch, chosen people and the item's name (D-202): §24.
 **Nothing here is legal advice:** every CASL and privacy point is marked **(lawyer)** for the
 owner.
 Related: ARCHITECTURE §8 (the planned pipeline) · DATABASE_SCHEMA §3.19–§3.23 · SECURITY §7, §10 ·
@@ -694,3 +694,55 @@ STOP and HELP, the §12 caps. Every test fakes Twilio; no key is used or needed 
 callables, `twilioInbound`), two collections (both server-only), `channel: 'sms'` deliveries.
 **Not built:** texts for employees; a dev allowlist for numbers (only numbers verified by code on
 dev can get texts); the site's "texts are live" wording (it stays "planned" until production).
+
+## 24. The company's texts, chosen people, the item's name (D-202, 2026-11-22)
+
+Built behind the same `featureFlags.smsAlerts` (off). **Replaces §12's link-only text** and the
+"managers only" of §23.
+
+**The text** (`alertSmsText`, packages/shared `notifications/alerts.ts`): the item's name and what's
+left, no link.
+- `Pilotbin: Red tape is low at Bakery Co. (2 rolls left). Reply STOP to stop.`
+- `Pilotbin: Red tape is out of stock at Bakery Co. Reply STOP to stop.`
+- `Pilotbin: Red tape was reported low at Bakery Co. (2 rolls left). Reply STOP to stop.` (never
+  who reported it; "(none left)" at 0 or below)
+- Names as typed (NFC), whitespace to one space, control and direction characters removed; the
+  item's cut at 40 characters, the company's at 30, the unit's at 20, with "...". A name that
+  looks like a link (a scheme, "www.", or a word, a dot and 2–24 letters) is "An item" ("your
+  company"): no member can put a link in a text. A plain name is one GSM-7 segment; accents or
+  another alphabet make it UCS-2, 2–3 segments (a few cents).
+- The item is read when the text is sent (its name, quantity and unit now); archived or deleted:
+  `item_gone`, failed, not texted.
+
+**How often:** one text per item per person per day in the company's time zone
+(`smsDeliveryId`: `sms_<uid>_item_<itemId>_<YYYY-MM-DD>`). Emails keep the 12-hour window.
+
+**The company's choice** (`companies/{cid}.settings.smsAlerts`, server-written; missing = off):
+`{ enabled, mode: 'managers' | 'chosen', recipients: uid[] (≤ 2), updatedAt, updatedBy }`.
+- **All managers:** the active managers who turned texts on themselves (as in §23).
+- **Chosen people:** only the 1–2 chosen active members (any role) who turned texts on; other
+  managers get emails, not texts. The fan-out reads the chosen members besides the managers.
+- `planSmsRecipients` and `smsRecipientRefusal` decide; the send re-checks (`sms_company_off`,
+  `not_recipient`).
+- **Callables:** `getSmsAlertSettings` (the switch, the plan, the choice, every active member with a
+  status: `on`, `no_phone` "hasn't set up texts yet", `off` "turned texts off" (STOP, No thanks,
+  Off, number removed); never a number) and `updateSmsAlertSettings` (the whole choice; chosen uids
+  re-read as active members of the company, MEMBER_NOT_FOUND otherwise; an expansion needs `write`,
+  the switch and the plan; turning off and taking someone off never do). Class `account`,
+  `manage_settings`. Audited `notifications.sms_company_updated` (the chosen names in the summary).
+- **Removal:** `writeRemoval` takes a removed member off `recipients`.
+
+**The chosen person:** consent stays theirs (they add and confirm their own number).
+- Home: "Get low-stock texts?" with **Add my number** (to `/c/text-alerts/`) and **No thanks**
+  (stores `sms.stockAlerts: 'off'`, so it never asks again). Shown only while chosen and with no
+  `sms` choice stored: one self-read document, read only when chosen.
+- The account menu: **Text alerts** while chosen.
+- The personal callables are `view_own_notifications` (any member). An employee: a code or
+  turning texts on only while chosen (`SMS_NOT_CHOSEN`); status, Off and removing the number
+  always. The email choice stays managers' (`PERMISSION_DENIED`).
+
+**Plans:** Ultra and Premium (`features.smsAlerts`); the trial and Starter have none.
+
+**Owner's step (each project):** `plans/ultra` gets `features.smsAlerts: true` with the seed
+command; CLOUD_DEV_RUNBOOK §72 for the rest. The toll-free verification's sample message should be
+the first text above.

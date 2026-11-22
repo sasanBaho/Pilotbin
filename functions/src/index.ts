@@ -66,5 +66,9 @@ export {
   removeSmsPhone,
   startSmsVerification,
 } from './features/notifications/handlers/sms-settings';
+export {
+  getSmsAlertSettings,
+  updateSmsAlertSettings,
+} from './features/notifications/handlers/sms-company';
 export { resendWebhook } from './features/notifications/handlers/resend-webhook';
 export { twilioInbound } from './features/notifications/handlers/twilio-inbound';

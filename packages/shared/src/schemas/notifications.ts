@@ -54,6 +54,13 @@ export const DELIVERY_ERROR_CODES = [
   'cap_sms_global',
   /** Twilio may or may not have taken it (a timeout): never retried, to never text twice. */
   'provider_unknown',
+  // The company's texts (D-202).
+  /** The company turned texts off after the delivery was made. */
+  'sms_company_off',
+  /** No longer someone the company's texts go to (not chosen any more, or not a manager). */
+  'not_recipient',
+  /** The item was archived or deleted: its name and quantity can't be texted. */
+  'item_gone',
 ] as const;
 export type DeliveryErrorCode = (typeof DELIVERY_ERROR_CODES)[number];
 

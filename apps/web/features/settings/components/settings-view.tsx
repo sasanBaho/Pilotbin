@@ -57,6 +57,7 @@ import {
   type Versioned,
 } from '../settings-model';
 import { timeZoneLabel, timeZoneOptions } from '../time-zones';
+import { CompanySmsAlertsSection } from './company-sms-alerts';
 import { EmployeesSection } from './employees-section';
 import { LifecycleSection } from './lifecycle-section';
 import { MyNotificationsSection } from './my-notifications-section';
@@ -102,7 +103,7 @@ const CARDS = [
   { id: 'company', label: 'Company' },
   { id: 'stock', label: 'Stock and follow-ups' },
   { id: 'employees', label: 'Employees' },
-  { id: 'notifications', label: 'My notifications' },
+  { id: 'notifications', label: 'Notifications' },
   // Billing inside Settings (owner, 2026-11-16), under My notifications.
   { id: 'billing', label: BILLING_LINK },
   { id: 'status', label: 'Company status' },
@@ -310,7 +311,13 @@ function Settings({ companyId }: { companyId: CompanyId }) {
             />,
           )}
         </UnsavedContext>
-        {panel('notifications', <MyNotificationsSection companyId={companyId} />)}
+        {panel(
+          'notifications',
+          <div className="flex flex-col gap-5">
+            <CompanySmsAlertsSection companyId={companyId} />
+            <MyNotificationsSection companyId={companyId} />
+          </div>,
+        )}
         {panel(
           'billing',
           billingOpened ? <BillingSection companyId={companyId} title={BILLING_LINK} /> : null,

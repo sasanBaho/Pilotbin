@@ -9,6 +9,7 @@ import {
   notificationSettingsDocSchema,
   planAlertRecipients,
   planSmsRecipients,
+  smsDeliveryId,
   subscriptionDocSchema,
   type CompanyId,
 } from '@pilotbin/shared';
@@ -20,6 +21,7 @@ import {
   companyRef,
   deliveryRef,
   eventRef,
+  memberRef,
   settingsRef,
   subscriptionRef,
 } from '../repo/notification-refs';
@@ -34,9 +36,10 @@ export type FanOutResult = 'fanned_out' | 'skipped' | 'not_pending';
 
 /**
  * One event in one transaction (D-180 §5 step 1): re-read it (stop unless still pending and
- * recent), read the company, its subscription and active managers with their settings, create the
- * deliveries that don't exist yet (an existing one is the 12-hour de-duplication), and mark the
- * event done. A type that doesn't notify, or a company that isn't active, is just marked done.
+ * recent), read the company, its subscription and active managers with their settings (and, for
+ * texts with "Chosen people", the chosen members, D-202), create the deliveries that don't exist
+ * yet (an existing one is the de-duplication: 12 hours for an email, the company's day for a
+ * text), and mark the event done. A type that doesn't notify, or a company that isn't active, is just marked done.
  */
 export async function fanOutEvent(
   pending: PendingEvent,
@@ -69,41 +72,61 @@ export async function fanOutEvent(
       const m = memberDocSchema.safeParse(d.data());
       return m.success ? [m.data] : [];
     });
+    // D-202: the company's texts, and with "Chosen people" the chosen members (any role) who
+    // aren't already among the managers.
+    const smsAlerts = company.success ? company.data.settings.smsAlerts : undefined;
+    const chosenUids =
+      options.sms && smsAlerts?.enabled === true && smsAlerts.mode === 'chosen'
+        ? smsAlerts.recipients.filter((uid) => !managers.some((m) => m.uid === uid))
+        : [];
+    const chosenSnaps =
+      chosenUids.length === 0
+        ? []
+        : await tx.getAll(...chosenUids.map((uid) => memberRef(pending.companyId, uid)));
+    const chosen = chosenSnaps.flatMap((snap) => {
+      const m = memberDocSchema.safeParse(snap.data());
+      return m.success ? [m.data] : [];
+    });
+    const people = [...managers, ...chosen];
     const settingsSnaps =
-      managers.length === 0
+      people.length === 0
         ? []
-        : await tx.getAll(...managers.map((m) => settingsRef(m.uid, pending.companyId)));
-    const plan = {
-      type: event.data.type,
-      payload: event.data.payload,
-      companyActive,
-      managers: managers.map((m, i) => {
-        const settings = notificationSettingsDocSchema.safeParse(settingsSnaps[i]?.data());
-        return {
-          uid: m.uid,
-          role: m.role,
-          status: m.status,
-          stockAlerts: settings.success ? settings.data.email.stockAlerts : null,
-          smsAlerts: settings.success ? (settings.data.sms?.stockAlerts ?? null) : null,
-        };
-      }),
-    };
+        : await tx.getAll(...people.map((m) => settingsRef(m.uid, pending.companyId)));
+    const recipients = people.map((m, i) => {
+      const settings = notificationSettingsDocSchema.safeParse(settingsSnaps[i]?.data());
+      return {
+        uid: m.uid,
+        role: m.role,
+        status: m.status,
+        stockAlerts: settings.success ? settings.data.email.stockAlerts : null,
+        smsAlerts: settings.success ? (settings.data.sms?.stockAlerts ?? null) : null,
+      };
+    });
+    const base = { type: event.data.type, payload: event.data.payload, companyActive };
     const fresh = nowMs - createdAtMs <= ALERT_EVENT_MAX_AGE_MS;
-    const wanted = fresh
-      ? [
-          ...planAlertRecipients(plan).map((uid) => ({ uid, channel: 'email' as const })),
-          ...(options.sms
-            ? planSmsRecipients(plan).map((uid) => ({ uid, channel: 'sms' as const }))
-            : []),
-        ]
-      : [];
     const itemId = alertItemId(event.data.payload);
-    const deliveryRefs =
-      itemId === null
-        ? []
-        : wanted.map(({ uid, channel }) =>
-            deliveryRef(pending.companyId, alertDeliveryId(uid, itemId, createdAtMs, channel)),
-          );
+    const emails = planAlertRecipients({ ...base, managers: recipients.slice(0, managers.length) });
+    const texts =
+      options.sms && company.success
+        ? planSmsRecipients({ ...base, smsAlerts, people: recipients })
+        : [];
+    const wanted =
+      fresh && itemId !== null
+        ? [
+            ...emails.map((uid) => ({
+              uid,
+              channel: 'email' as const,
+              id: alertDeliveryId(uid, itemId, createdAtMs),
+            })),
+            ...texts.map((uid) => ({
+              uid,
+              channel: 'sms' as const,
+              // One a day per item (D-202), in the company's zone.
+              id: smsDeliveryId(uid, itemId, createdAtMs, company.data?.timezone ?? 'UTC'),
+            })),
+          ]
+        : [];
+    const deliveryRefs = wanted.map(({ id }) => deliveryRef(pending.companyId, id));
     const existing = deliveryRefs.length === 0 ? [] : await tx.getAll(...deliveryRefs);
 
     let created = 0;

@@ -806,7 +806,7 @@ describe('email alerts on the site (D-180 §16)', () => {
     expect(
       flat.split('Managers get an email when an item runs low or someone reports it.').length - 1,
     ).toBe(3);
-    expect(flat).toContain('SMS alerts are planned for Premium.');
+    expect(flat).toContain('SMS alerts are planned for Ultra and Premium.');
     expect(flat).toContain('Each manager can turn these emails off.');
   });
 });

@@ -3517,15 +3517,18 @@ is live in production** (it says managers get emails).
     `whsec_…` value goes only at its hidden prompt, never on the command line (it would land in
     the shell history).
 
-## 72. Low-stock texts (SMS) on `pilotbin-dev` (D-180 §12)
+## 72. Low-stock texts (SMS) on `pilotbin-dev` (D-180 §12, D-202)
 
 S1–S3: four callables (`getSmsStatus`, `startSmsVerification`, `confirmSmsVerification`,
 `removeSmsPhone`), texts in `updateNotificationSettings` and in `dispatchNotifications`, and one
 public HTTP function, `twilioInbound`. **Nothing texts until all of these are true:** email alerts
 are on (§71), `featureFlags.smsAlerts` is `true`, `platformConfig.sms.fromNumber` is set, the five
-`rateLimits.sms…` keys exist, the company is on a plan with `features.smsAlerts` (Premium), and
-Twilio's two credentials exist in Secret Manager **and** the functions' service account can read
-them. Until then Settings shows nothing about texts and `twilioInbound` answers 503.
+`rateLimits.sms…` keys exist, the company is on a plan with `features.smsAlerts` (Ultra or
+Premium, D-202), a manager has turned the company's texts on (Settings → Notifications →
+Low-stock texts) and Twilio's two credentials exist in Secret Manager **and** the functions'
+service account can read them. Until then Settings shows nothing about texts and `twilioInbound`
+answers 503. D-202 adds two manager callables, `getSmsAlertSettings` and
+`updateSmsAlertSettings` (both must not show as `PRIVATE:`).
 
 Twilio's credentials are **not bound** to any function (no `defineSecret`): the functions read them
 from Secret Manager when a text is due. So deploys never ask for them, and texts simply stay off
@@ -3548,8 +3551,8 @@ until steps 9–10.
    **account notifications**, "low-stock alerts to business users who opt in". Opt-in: **web
    form**; paste the consent words (`SMS_CONSENT_TEXTS` in `packages/shared/src/schemas/sms.ts`)
    and attach a screenshot of Settings → My notifications showing them (from step 13).
-   Sample message: `Pilotbin: an item at Bakery Co is low on stock. Open:
-   https://app.pilotbin.com/i/?id=… Reply STOP to stop.` Volume: under 1,000 a month. Until it is
+   Sample message (D-202: the item's name, no link): `Pilotbin: Red tape is low at Bakery Co.
+   (2 rolls left). Reply STOP to stop.` Volume: under 1,000 a month. Until it is
    approved, texts to Canada and the US fail (error 30032).
 5. **[P] Spending:** turn **auto-recharge off** and keep a small balance (that is Twilio's only hard
    limit); add a usage trigger (Usage → Triggers) on SMS spend at US$10 that emails you.
@@ -3563,12 +3566,13 @@ until steps 9–10.
    ```bash
    node scripts/seed-config.mjs --project pilotbin-dev --set rateLimits
    node scripts/seed-config.mjs --project pilotbin-dev --doc plans/premium --set features
+   node scripts/seed-config.mjs --project pilotbin-dev --doc plans/ultra --set features
    ```
    `--set rateLimits` replaces the whole `rateLimits` with the seed's values: if you've tuned any
    on dev, add the five `sms…` keys by hand instead (`smsAlertsPerDayPerUser` 10,
    `smsAlertsPer30DaysPerCompany` 300, `smsAlertsPerDayGlobal` 1000,
    `smsVerificationsPerHourPerUser` 3, `smsVerificationsPerDayPerPhone` 10).
-   **Proof:** `plans/premium.features.smsAlerts` is `true`.
+   **Proof:** `plans/premium.features.smsAlerts` and `plans/ultra.features.smsAlerts` are `true`.
 8. **[R]** Deploy functions (and the web app) as usual. **Proof:** §4's check in RELEASE_RUNBOOK
    still shows the same `PRIVATE:` lines; `twilioinbound` is **public by design** (like
    `resendwebhook`) and must not appear as `PRIVATE:`.

@@ -118,7 +118,7 @@
       "maxStorageMb": 1024,
       "maxCustomFields": 25
     },
-    "features": {}
+    "features": { "smsAlerts": true }
   },
   "plans/premium": {
     "name": "Premium",

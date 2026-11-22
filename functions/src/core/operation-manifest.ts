@@ -360,31 +360,50 @@ export const OPERATION_MANIFEST = {
    * Settings → My notifications (D-180 §4): a manager's own email choice, on the managers' Settings
    * page (employees get no alert emails yet); every access mode.
    */
+  /**
+   * A person's own alert choices (D-180 §4). Any member since D-202 (a chosen employee turns their
+   * texts on or off); the service keeps the email choice to managers.
+   */
   updateNotificationSettings: {
     operationClass: 'account',
     auth: 'required',
-    company: { capability: 'manage_settings' },
+    company: { capability: 'view_own_notifications' },
   },
   /**
-   * Texts (D-180 §12, slice S1): a manager's own number, code and consent, from the same
-   * Settings section; every access mode, like the email choice.
+   * Texts (D-180 §12, slice S1): a person's own number, code and consent; every access mode, like
+   * the email choice. Any member since D-202: an employee may add a number only while chosen
+   * (the service checks, SMS_NOT_CHOSEN); seeing the status and removing the number, always.
    */
   getSmsStatus: {
     operationClass: 'account',
     auth: 'required',
-    company: { capability: 'manage_settings' },
+    company: { capability: 'view_own_notifications' },
   },
   startSmsVerification: {
     operationClass: 'account',
     auth: 'required',
-    company: { capability: 'manage_settings' },
+    company: { capability: 'view_own_notifications' },
   },
   confirmSmsVerification: {
     operationClass: 'account',
     auth: 'required',
-    company: { capability: 'manage_settings' },
+    company: { capability: 'view_own_notifications' },
   },
   removeSmsPhone: {
+    operationClass: 'account',
+    auth: 'required',
+    company: { capability: 'view_own_notifications' },
+  },
+  /**
+   * The company's texts (D-202): on or off and who gets them. Managers; `account`, so turning
+   * them off or taking someone off works read-only. An expansion re-checks `write` in the service.
+   */
+  getSmsAlertSettings: {
+    operationClass: 'account',
+    auth: 'required',
+    company: { capability: 'manage_settings' },
+  },
+  updateSmsAlertSettings: {
     operationClass: 'account',
     auth: 'required',
     company: { capability: 'manage_settings' },

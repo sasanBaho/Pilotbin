@@ -18,8 +18,8 @@ import {
 } from '../service/sms-settings';
 
 /**
- * Settings → My notifications → texts (D-180 §12, slice S1). Manifest: class `account`,
- * company-scoped with `manage_settings` (managers). Twilio's credentials are read from Secret
+ * Settings → My notifications → texts (D-180 §12, slice S1), and an employee's Text alerts (D-202).
+ * Manifest: class `account`, company-scoped with `view_own_notifications` (any member). Twilio's credentials are read from Secret
  * Manager only when a code is sent, never bound here (core/runtime-secrets.ts).
  */
 const secrets = secretManagerReader();

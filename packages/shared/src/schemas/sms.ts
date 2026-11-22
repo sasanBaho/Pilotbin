@@ -1,12 +1,13 @@
 import { z } from 'zod';
 
-import { timestampSchema } from './common';
+import { timestampSchema, uidSchema } from './common';
 import { companyIdSchema } from './ids';
 
 /**
- * Low-stock text messages (D-180 §12, slices S1–S4): Premium only, behind
- * `featureFlags.smsAlerts` (off), through Twilio with a verified toll-free number. Texts carry a
- * link only, never an item's name. Server-written: no client reads or writes any of it.
+ * Low-stock text messages (D-180 §12, slices S1–S4; D-202): Ultra and Premium, behind
+ * `featureFlags.smsAlerts` (off), through Twilio with a verified toll-free number. Since D-202 a
+ * text names the item and its quantity, with no link. Each person's number is server-written:
+ * no client reads or writes it. The company's choice of who gets texts is on the company document.
  */
 
 /**
@@ -138,9 +139,75 @@ export function smsAvailable(config: {
   return config.featureFlags?.['smsAlerts'] === true && config.sms !== undefined;
 }
 
-/** Premium only (D-016: plan features are data): `plans/{planId}.features.smsAlerts`. */
+/**
+ * Ultra and Premium (D-202; D-016: plan features are data): `plans/{planId}.features.smsAlerts`.
+ * The trial has none.
+ */
 export function planHasSms(plan: { features: Record<string, boolean> }): boolean {
   return plan.features['smsAlerts'] === true;
+}
+
+// The company's texts (D-202) ------------------------------------------------------------------
+
+/** Who gets the company's texts: every manager with a number, or the people a manager chose. */
+export const SMS_ALERT_MODES = ['managers', 'chosen'] as const;
+export type SmsAlertMode = (typeof SMS_ALERT_MODES)[number];
+/** At most this many chosen people. */
+export const SMS_RECIPIENTS_MAX = 2;
+
+const recipientsSchema = z
+  .array(uidSchema)
+  .max(SMS_RECIPIENTS_MAX)
+  .refine((uids) => new Set(uids).size === uids.length, { error: 'Someone is chosen twice.' });
+
+/**
+ * companies/{cid}.settings.smsAlerts: on or off for the company, and who gets them. Missing means
+ * off. Written only by `updateSmsAlertSettings`. Uids only, never a name or a number: every member
+ * reads the company document (it's how a chosen person's Home knows).
+ */
+export const companySmsAlertsSchema = z
+  .strictObject({
+    enabled: z.boolean(),
+    mode: z.enum(SMS_ALERT_MODES),
+    /**
+     * The chosen people (mode `chosen`); empty for `managers`. Removing a chosen member from the
+     * company takes them off, so `chosen` may be left with nobody (then nobody is texted).
+     */
+    recipients: recipientsSchema,
+    updatedAt: timestampSchema,
+    updatedBy: uidSchema,
+  })
+  .refine((s) => s.mode === 'chosen' || s.recipients.length === 0, {
+    error: 'Chosen people only with "Chosen people".',
+  });
+export type CompanySmsAlerts = z.infer<typeof companySmsAlertsSchema>;
+
+/** Whether the company has chosen this person to get its texts (D-202). */
+export function isChosenForTexts(settings: CompanySmsAlerts | undefined, uid: string): boolean {
+  return (
+    settings !== undefined &&
+    settings.enabled &&
+    settings.mode === 'chosen' &&
+    settings.recipients.includes(uid)
+  );
+}
+
+/**
+ * What the manager sees about each person (never the number): getting texts, no number yet, or
+ * turned them off (STOP, "No thanks", Off, or the number removed).
+ */
+export const SMS_PERSON_STATUSES = ['on', 'no_phone', 'off'] as const;
+export type SmsPersonStatus = (typeof SMS_PERSON_STATUSES)[number];
+
+/** The person's status from their own records: their number, STOP, and their choice here. */
+export function smsPersonStatus(input: {
+  hasPhone: boolean;
+  optedOut: boolean;
+  choice: SmsStockAlertChoice | null;
+}): SmsPersonStatus {
+  if (input.optedOut || input.choice === 'off') return 'off';
+  if (!input.hasPhone) return 'no_phone';
+  return input.choice === 'on' ? 'on' : 'no_phone';
 }
 
 // Callables (S1) -------------------------------------------------------------------------------
@@ -183,3 +250,40 @@ export const confirmSmsVerificationResultSchema = z.strictObject({
 export const removeSmsPhoneInputSchema = z.strictObject({ companyId: companyIdSchema });
 export type RemoveSmsPhoneInput = z.input<typeof removeSmsPhoneInputSchema>;
 export const removeSmsPhoneResultSchema = z.strictObject({ removed: z.boolean() });
+
+// The company's texts (D-202): two callables for Settings → Notifications ----------------------
+
+export const getSmsAlertSettingsInputSchema = z.strictObject({ companyId: companyIdSchema });
+export type GetSmsAlertSettingsInput = z.input<typeof getSmsAlertSettingsInputSchema>;
+/** One active member as the manager's card shows them: a name, a role, a status, no number. */
+export const smsTeamMemberSchema = z.strictObject({
+  uid: uidSchema,
+  name: z.string().max(80),
+  role: z.enum(['manager', 'employee']),
+  status: z.enum(SMS_PERSON_STATUSES),
+});
+export type SmsTeamMember = z.infer<typeof smsTeamMemberSchema>;
+export const getSmsAlertSettingsResultSchema = z.strictObject({
+  available: z.boolean(),
+  onPlan: z.boolean(),
+  enabled: z.boolean(),
+  mode: z.enum(SMS_ALERT_MODES),
+  recipients: z.array(uidSchema).max(SMS_RECIPIENTS_MAX),
+  /** The company's active members (at most 100), managers first, then by name. */
+  team: z.array(smsTeamMemberSchema).max(100),
+});
+export type GetSmsAlertSettingsResult = z.infer<typeof getSmsAlertSettingsResultSchema>;
+
+/** The whole choice at once: on or off, the mode, and (for "Chosen people") one or two people. */
+export const updateSmsAlertSettingsInputSchema = z
+  .strictObject({
+    companyId: companyIdSchema,
+    enabled: z.boolean(),
+    mode: z.enum(SMS_ALERT_MODES),
+    recipients: recipientsSchema,
+  })
+  .refine((s) => (s.mode === 'chosen' ? s.recipients.length >= 1 : s.recipients.length === 0), {
+    error: 'Choose one or two people.',
+  });
+export type UpdateSmsAlertSettingsInput = z.input<typeof updateSmsAlertSettingsInputSchema>;
+export const updateSmsAlertSettingsResultSchema = z.strictObject({ changed: z.boolean() });

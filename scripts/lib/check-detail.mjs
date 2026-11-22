@@ -86,6 +86,7 @@ export const ERROR_CODES = Object.freeze([
   'SMS_CODE_INVALID',
   'SMS_NO_PHONE',
   'SMS_SEND_FAILED',
+  'SMS_NOT_CHOSEN',
   'INTERNAL',
 ]);
 

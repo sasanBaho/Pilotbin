@@ -191,7 +191,7 @@ describe('who sees the settings', () => {
       ['Company', '#company'],
       ['Stock and follow-ups', '#stock'],
       ['Employees', '#employees'],
-      ['My notifications', '#notifications'],
+      ['Notifications', '#notifications'],
       ['Billing and plan', '#billing'],
       ['Company status', '#status'],
     ]);

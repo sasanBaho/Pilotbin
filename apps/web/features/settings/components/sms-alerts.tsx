@@ -25,8 +25,11 @@ import {
 
 export const SMS_MESSAGES = {
   legend: 'Low-stock texts',
-  intro: 'A text to your phone with a link to the item, never its name. Premium only.',
-  notOnPlan: 'Low-stock texts come with the Premium plan.',
+  intro:
+    'A text to your phone when an item runs low or someone reports it low, with the item’s name and what’s left.',
+  notOnPlan: 'Low-stock texts come with the Ultra and Premium plans.',
+  notChosen:
+    'Your company hasn’t chosen you to get low-stock texts. A manager can choose you in Settings.',
   seePlans: 'See plans',
   phoneLabel: 'Mobile number (Canada)',
   phoneHint: 'For example 416 555 0123.',
@@ -68,6 +71,8 @@ export function smsErrorText(error: unknown): string {
       return M.notOnPlan;
     case 'SMS_UNAVAILABLE':
       return M.unavailable;
+    case 'SMS_NOT_CHOSEN':
+      return M.notChosen;
     case 'RATE_LIMITED':
       return rateLimitedMessage(error);
     default:
@@ -79,11 +84,25 @@ type Load =
   { state: 'loading' } | { state: 'error' } | { state: 'ready'; value: GetSmsStatusResult };
 
 /**
- * Settings → My notifications → texts (D-180 §12, slice S1), a manager's own. Shows nothing while
- * texts are switched off. Adding a number: a code, then the consent in its exact words, which the
- * server records with its version. Then On/Off for this company, or remove the number.
+ * A person's own texts (D-180 §12, slice S1; D-202): Settings → My notifications for a manager,
+ * Text alerts for a chosen employee. Shows nothing while texts are switched off. Adding a number:
+ * a code, then the consent in its exact words, which the server records with its version. Then
+ * On/Off for this company, or remove the number. `canAdd` false (an employee not chosen): no new
+ * number, but a number on file can still be turned off or removed.
  */
-export function SmsAlerts({ companyId }: { companyId: CompanyId }) {
+export function SmsAlerts({
+  companyId,
+  canAdd = true,
+  showPlansLink = true,
+  showUnavailable = false,
+}: {
+  companyId: CompanyId;
+  canAdd?: boolean;
+  /** Say so when texts are switched off for Pilotbin (the Text alerts page), not just hide. */
+  showUnavailable?: boolean;
+  /** The Billing page is managers': employees get the sentence without the link. */
+  showPlansLink?: boolean;
+}) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
@@ -106,7 +125,9 @@ export function SmsAlerts({ companyId }: { companyId: CompanyId }) {
   if (load.state === 'loading') return null;
   if (load.state === 'error') return <FormAlert tone="error">{M.loadFailed}</FormAlert>;
   const status = load.value;
-  if (!status.available) return null;
+  if (!status.available) {
+    return showUnavailable ? <p className="text-fg">{M.unavailable}</p> : null;
+  }
 
   async function act(run: () => Promise<Partial<GetSmsStatusResult>>, success?: string) {
     setBusy(true);
@@ -132,13 +153,18 @@ export function SmsAlerts({ companyId }: { companyId: CompanyId }) {
       <p className="text-sm text-fg-muted">{M.intro}</p>
       {!status.onPlan ? (
         <p className="text-fg">
-          {M.notOnPlan}{' '}
-          <a
-            className="font-semibold underline underline-offset-2"
-            href={companyHref(companyId, 'billing')}
-          >
-            {M.seePlans}
-          </a>
+          {M.notOnPlan}
+          {showPlansLink ? (
+            <>
+              {' '}
+              <a
+                className="font-semibold underline underline-offset-2"
+                href={companyHref(companyId, 'billing')}
+              >
+                {M.seePlans}
+              </a>
+            </>
+          ) : null}
         </p>
       ) : status.phone !== null ? (
         <PhoneOnFile
@@ -156,6 +182,8 @@ export function SmsAlerts({ companyId }: { companyId: CompanyId }) {
             }, M.removed)
           }
         />
+      ) : !canAdd ? (
+        <p className="text-fg">{M.notChosen}</p>
       ) : (
         <AddPhone
           pendingPhone={status.pendingPhone}

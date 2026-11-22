@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { BILLING_CURRENCIES, BILLING_INTERVALS, PAID_PLAN_IDS } from '../billing/catalog';
 import { checkoutPendingSchema } from './billing';
 import { notificationsConfigSchema } from './notifications';
-import { smsConfigSchema } from './sms';
+import { companySmsAlertsSchema, smsConfigSchema } from './sms';
 import { MEMBER_ROLES, MEMBER_STATUSES } from '../constants/members';
 import {
   boundedMetadataSchema,
@@ -123,6 +123,8 @@ const companySettingsSchema = z.strictObject({
   employees: employeeSwitchesSchema.optional(),
   /** The company's currency (D-136): missing means USD. Nothing writes it before slice A3. */
   currency: currencySchema.optional(),
+  /** Low-stock texts for the company (D-202): missing means off. */
+  smsAlerts: companySmsAlertsSchema.optional(),
 });
 
 /** companies/{cid} — §3.3. `accessMode` is a UI hint only (D-006). */

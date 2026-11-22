@@ -176,7 +176,6 @@ export async function dispatchNotifications(deps: DispatchDeps): Promise<Dispatc
     const smsDeps = {
       sender: smsOn ? await deps.smsSender() : null,
       from: platform.sms?.fromNumber ?? '',
-      appOrigin: deps.appOrigin(),
       caps: { user: smsCaps.user ?? 0, company: smsCaps.company ?? 0, global: smsCaps.global ?? 0 },
     };
     for (const delivery of texts) {

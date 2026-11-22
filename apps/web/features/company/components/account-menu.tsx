@@ -18,11 +18,19 @@ export function initialsOf(name: string | null, email: string | null): string {
 
 /**
  * The account menu on the chrome (D-105): the person's initials (and, from 640 px, their
- * name) open a small menu with **Sign out** only (D-121, owner: "My companies" and "Create
+ * name) open a small menu with **Text alerts** when the company chose them for its low-stock
+ * texts (D-202) and **Sign out** (D-121, owner: "My companies" and "Create
  * another company" are gone; the company list stays reachable from the company name when the
  * person has two or more companies, and creating another company from that list).
  */
-export function AccountMenu({ user }: { user: Pick<User, 'displayName' | 'email'> }) {
+export function AccountMenu({
+  user,
+  textAlertsHref,
+}: {
+  user: Pick<User, 'displayName' | 'email'>;
+  /** Text alerts (D-202), when the company chose this person to get its low-stock texts. */
+  textAlertsHref?: string | undefined;
+}) {
   const router = useRouter();
   const name = user.displayName?.trim() || user.email || 'your account';
 
@@ -36,6 +44,7 @@ export function AccountMenu({ user }: { user: Pick<User, 'displayName' | 'email'
     <MenuButton
       label={`Account: ${name}`}
       actions={[
+        ...(textAlertsHref === undefined ? [] : [{ label: 'Text alerts', href: textAlertsHref }]),
         {
           label: 'Sign out',
           onSelect: () => {

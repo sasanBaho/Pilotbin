@@ -1,5 +1,7 @@
 'use client';
 
+import { isChosenForTexts } from '@pilotbin/shared';
+
 import { MoreHorizontal } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
@@ -175,7 +177,14 @@ export function CompanyShell({ children }: { children: ReactNode }) {
             {user === null ? null : (
               <div className="flex items-center gap-1">
                 <NotificationBell companyId={companyId} />
-                <AccountMenu user={user} />
+                <AccountMenu
+                  user={user}
+                  textAlertsHref={
+                    isChosenForTexts(header.smsAlerts ?? undefined, user.uid)
+                      ? companyHref(companyId, 'textAlerts')
+                      : undefined
+                  }
+                />
               </div>
             )}
           </header>

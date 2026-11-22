@@ -4,6 +4,7 @@ import {
   companyDocSchema,
   DELIVERY_MAX_AGE_MS,
   eventDocSchema,
+  itemDocSchema,
   memberDocSchema,
   nextRetryAt,
   notificationDeliveryDocSchema,
@@ -12,6 +13,7 @@ import {
   planHasSms,
   smsOptOutDocSchema,
   smsPhoneDocSchema,
+  smsRecipientRefusal,
   subscriptionDocSchema,
   type DeliveryErrorCode,
 } from '@pilotbin/shared';
@@ -24,6 +26,7 @@ import {
   companyRef,
   deliveryRef,
   eventRef,
+  itemRef,
   memberRef,
   planRef,
   settingsRef,
@@ -39,7 +42,6 @@ export interface SmsSendDeps {
   /** Null when texts are switched off or Twilio's credentials don't exist. */
   sender: SmsSender | null;
   from: string;
-  appOrigin: string;
   caps: { user: number; company: number; global: number };
 }
 
@@ -51,9 +53,11 @@ type Prepared =
   | { kind: 'send'; attempts: number; to: string; body: string };
 
 /**
- * Everything a text needs, decided in one transaction: still due? still a manager with texts on,
- * on a plan with texts, with a verified number that hasn't replied STOP, inside the caps? If it
- * goes, it is claimed (attempts + 1, hidden for CLAIM_MS) and counted.
+ * Everything a text needs, decided in one transaction: still due? the company's texts still on and
+ * this person still one they go to (D-202), with texts on themselves, on a plan with texts, with a
+ * verified number that hasn't replied STOP, the item still there, inside the caps? If it goes, it
+ * is claimed (attempts + 1, hidden for CLAIM_MS) and counted. The text names the item and what's
+ * left now (D-202): the item is read here, not taken from the event.
  */
 async function prepare(due: DueDelivery, nowMs: number, deps: SmsSendDeps): Promise<Prepared> {
   return db().runTransaction(async (tx: Transaction): Promise<Prepared> => {
@@ -98,9 +102,11 @@ async function prepare(due: DueDelivery, nowMs: number, deps: SmsSendDeps): Prom
     const plan = planDocSchema.safeParse(planSnap?.data());
     if (!plan.success || !planHasSms(plan.data)) return finish('suppressed', 'not_on_plan');
     const member = memberDocSchema.safeParse(memberSnap?.data());
-    if (!member.success || member.data.role !== 'manager' || member.data.status !== 'active') {
-      return finish('suppressed', 'not_manager');
-    }
+    const refusal = smsRecipientRefusal(
+      company.data.settings.smsAlerts,
+      member.success ? member.data : null,
+    );
+    if (refusal !== null) return finish('suppressed', refusal);
     const settings = notificationSettingsDocSchema.safeParse(settingsSnap?.data());
     if (!settings.success || settings.data.sms?.stockAlerts !== 'on') {
       return finish('suppressed', 'sms_off');
@@ -110,6 +116,10 @@ async function prepare(due: DueDelivery, nowMs: number, deps: SmsSendDeps): Prom
     if (optOut.success && optOut.data.status === 'opted_out') {
       return finish('suppressed', 'sms_opted_out');
     }
+    // The item's name and quantity now (D-202); archived or deleted: nothing to say.
+    const [itemSnap] = await tx.getAll(itemRef(due.companyId, itemId));
+    const item = itemDocSchema.safeParse(itemSnap?.data());
+    if (!item.success || item.data.status !== 'active') return finish('failed', 'item_gone');
 
     const perUser = await readCounter(tx, 'smsAlertsPerDayPerUser', uid, nowMs);
     const perCompany = await readCounter(tx, 'smsAlertsPer30DaysPerCompany', due.companyId, nowMs);
@@ -131,7 +141,13 @@ async function prepare(due: DueDelivery, nowMs: number, deps: SmsSendDeps): Prom
       kind: 'send',
       attempts,
       to: phone,
-      body: alertSmsText(company.data.name, `${deps.appOrigin}/i/?id=${itemId}`),
+      body: alertSmsText({
+        kind: event.data.type === 'request.created' ? 'reported' : 'low_stock',
+        companyName: company.data.name,
+        itemName: item.data.name,
+        quantity: item.data.quantity,
+        unit: item.data.unit,
+      }),
     };
   });
 }

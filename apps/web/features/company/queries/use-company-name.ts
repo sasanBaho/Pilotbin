@@ -2,6 +2,7 @@
 
 import {
   companyNameSchema,
+  companySmsAlertsSchema,
   currencyOf,
   currencySchema,
   employeeSwitches,
@@ -9,6 +10,7 @@ import {
   followUpSettingsSchema,
   isValidTimeZone,
   type CompanyId,
+  type CompanySmsAlerts,
   type Currency,
   type EmployeeSwitches,
   type FollowUpSettings,
@@ -33,6 +35,8 @@ export interface CompanyHeader {
   switches?: EmployeeSwitches;
   /** The company's currency (D-136), live; missing while loading. Nothing stored is USD. */
   currency?: Currency;
+  /** The company's low-stock texts (D-202), live: who it chose. Null when off or unreadable. */
+  smsAlerts?: CompanySmsAlerts | null;
 }
 
 /** The company document's `deactivation`, if it is deactivated and well formed. */
@@ -56,6 +60,11 @@ function switchesOf(value: unknown): EmployeeSwitches {
 function currencyOrUndefined(value: unknown): Currency | undefined {
   const parsed = currencySchema.safeParse(value);
   return parsed.success ? parsed.data : undefined;
+}
+
+function smsAlertsOf(value: unknown): CompanySmsAlerts | null {
+  const parsed = companySmsAlertsSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 function followUpOf(value: unknown): FollowUpSettings | null {
@@ -89,6 +98,7 @@ export function useCompanyHeader(companyId: CompanyId): CompanyHeader {
             currency: currencyOf({
               currency: currencyOrUndefined(snapshot.get('settings.currency')),
             }),
+            smsAlerts: smsAlertsOf(snapshot.get('settings.smsAlerts')),
           });
         },
         () => {

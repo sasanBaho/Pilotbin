@@ -1,14 +1,22 @@
-import { memberDocSchema, type MemberDoc } from '@pilotbin/shared';
+import {
+  companyDocSchema,
+  memberDocSchema,
+  type CompanySmsAlerts,
+  type MemberDoc,
+} from '@pilotbin/shared';
 import type { DocumentSnapshot, Timestamp, Transaction } from 'firebase-admin/firestore';
 
 import type { CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
+import { companyDoc } from '../../../core/repo';
 import { activeManagers, memberRef, mirrorRef } from '../repo/members-repo';
 
 /** A member document read in the transaction, with its mirror (which may be missing). */
 export interface TargetMember {
   data: MemberDoc;
   mirror: DocumentSnapshot;
+  /** The company's texts (D-202), read with the member: removing a chosen person unchooses them. */
+  smsAlerts: CompanySmsAlerts | undefined;
 }
 
 /**
@@ -20,13 +28,22 @@ export async function readTargetMember(
   context: CompanyContext,
   uid: string,
 ): Promise<TargetMember> {
-  const [member, mirror] = await tx.getAll(memberRef(context, uid), mirrorRef(context, uid));
+  const [member, mirror, company] = await tx.getAll(
+    memberRef(context, uid),
+    mirrorRef(context, uid),
+    companyDoc(context),
+  );
   if (member?.exists !== true || mirror === undefined) {
     throw new AppError('MEMBER_NOT_FOUND');
   }
   const parsed = memberDocSchema.safeParse(member.data());
   if (!parsed.success) throw new AppError('INTERNAL', 'member_unreadable');
-  return { data: parsed.data, mirror };
+  const companyData = companyDocSchema.safeParse(company?.data());
+  return {
+    data: parsed.data,
+    mirror,
+    smsAlerts: companyData.success ? companyData.data.settings.smsAlerts : undefined,
+  };
 }
 
 /**
@@ -42,7 +59,11 @@ export async function assertNotLastManager(
   if (managers.size < 2) throw new AppError('LAST_MANAGER');
 }
 
-/** Marks a member removed, in the member document and its mirror (if the mirror exists). */
+/**
+ * Marks a member removed, in the member document and its mirror (if the mirror exists). A member
+ * the company chose for its texts is taken off that list (D-202); their number is theirs and
+ * stays with their account.
+ */
 export function writeRemoval(
   tx: Transaction,
   context: CompanyContext,
@@ -56,4 +77,11 @@ export function writeRemoval(
     removedBy,
   });
   if (target.mirror.exists) tx.update(target.mirror.ref, { status: 'removed' });
+  const sms = target.smsAlerts;
+  if (sms?.recipients.includes(target.data.uid) === true) {
+    tx.update(companyDoc(context), {
+      'settings.smsAlerts.recipients': sms.recipients.filter((uid) => uid !== target.data.uid),
+      'settings.smsAlerts.updatedAt': now,
+    });
+  }
 }

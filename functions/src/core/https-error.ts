@@ -83,6 +83,7 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   SMS_CODE_INVALID: 'invalid-argument',
   SMS_NO_PHONE: 'failed-precondition',
   SMS_SEND_FAILED: 'unavailable',
+  SMS_NOT_CHOSEN: 'failed-precondition',
   INTERNAL: 'internal',
 };
 

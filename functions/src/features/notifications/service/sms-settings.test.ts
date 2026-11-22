@@ -175,9 +175,11 @@ describe('texts are off until switched on, and Premium only (S1)', () => {
     expect(sent).toEqual([]);
   });
 
-  it('the seed gives texts to Premium only', () => {
-    expect(SEED['plans/premium']?.['features']).toEqual({ smsAlerts: true });
-    for (const plan of ['trial', 'starter', 'ultra']) {
+  it('the seed gives texts to Ultra and Premium only (D-202), never the trial', () => {
+    for (const plan of ['ultra', 'premium']) {
+      expect(SEED[`plans/${plan}`]?.['features'], plan).toEqual({ smsAlerts: true });
+    }
+    for (const plan of ['trial', 'starter']) {
       expect(SEED[`plans/${plan}`]?.['features'], plan).not.toHaveProperty('smsAlerts');
     }
   });
@@ -369,5 +371,85 @@ describe('on, off, and removing the number (S1)', () => {
     expect(settings()).toMatchObject({ sms: { stockAlerts: 'off' } });
     expect(audits().at(-1)).toMatchObject({ action: 'notifications.sms_removed' });
     expect(await removeSmsPhone(alice, { requestId: REQ }, deps())).toEqual({ removed: false });
+  });
+});
+
+describe('an employee’s own texts (D-202): only while the company has chosen them', () => {
+  const bob = {
+    companyId: CID,
+    uid: 'bob',
+    role: 'employee',
+    capability: 'view_own_notifications',
+    displayName: 'Bob',
+  } as unknown as CompanyContext;
+  const bobSettings = () => store.docs.get(`users/bob/notificationSettings/${CID}`);
+  function chooseBob(chosen: boolean) {
+    store.docs.set(`companies/${CID}/members/bob`, {
+      uid: 'bob',
+      role: 'employee',
+      status: 'active',
+      displayName: 'Bob',
+    });
+    const company = store.docs.get(`companies/${CID}`) as Record<string, unknown>;
+    company['settings'] = {
+      ...(company['settings'] as object),
+      smsAlerts: {
+        enabled: true,
+        mode: 'chosen',
+        recipients: chosen ? ['bob'] : ['alice'],
+        updatedAt: ts(0),
+        updatedBy: 'alice',
+      },
+    };
+  }
+
+  it('not chosen: no code and no turning on (SMS_NOT_CHOSEN); the status and Off still work', async () => {
+    chooseBob(false);
+    await expect(startSmsVerification(bob, { phone: PHONE }, deps())).rejects.toThrow(
+      'SMS_NOT_CHOSEN',
+    );
+    expect(sent).toEqual([]);
+    expect(store.docs.get('users/bob/private/sms')).toBeUndefined();
+    await expect(
+      updateNotificationSettings(bob, { smsStockAlerts: 'on', requestId: REQ }, deps()),
+    ).rejects.toThrow('SMS_NOT_CHOSEN');
+    expect(await getSmsStatus(bob, deps())).toMatchObject({ phone: null, stockAlerts: 'off' });
+    expect(await removeSmsPhone(bob, { requestId: REQ }, deps())).toEqual({ removed: false });
+  });
+
+  it('chosen: the code, the consent, texts on for this company', async () => {
+    chooseBob(true);
+    await startSmsVerification(bob, { phone: PHONE }, deps());
+    expect(sent.map((t) => t.to)).toEqual([PHONE]);
+    expect(
+      await confirmSmsVerification(
+        bob,
+        { code: lastCode(), consentVersion: 'sms-2026-11-10', requestId: REQ },
+        deps(),
+      ),
+    ).toEqual({ phone: PHONE, stockAlerts: 'on' });
+    expect(bobSettings()).toMatchObject({ sms: { stockAlerts: 'on' } });
+  });
+
+  it('"No thanks" with nothing set yet is stored as Off (so the Home card goes) and audited', async () => {
+    chooseBob(true);
+    expect(
+      await updateNotificationSettings(bob, { smsStockAlerts: 'off', requestId: REQ }, deps()),
+    ).toEqual({ stockAlerts: 'immediate', smsStockAlerts: 'off' });
+    expect(bobSettings()).toMatchObject({ sms: { stockAlerts: 'off' }, version: 1 });
+    expect(audits().map((a) => a['summary'])).toEqual([
+      'Turned off low-stock texts for themselves',
+    ]);
+    // A second time changes nothing.
+    await updateNotificationSettings(bob, { smsStockAlerts: 'off', requestId: REQ }, deps());
+    expect(bobSettings()).toMatchObject({ version: 1 });
+  });
+
+  it('the low-stock emails stay managers’: an employee can’t change them', async () => {
+    chooseBob(true);
+    await expect(
+      updateNotificationSettings(bob, { stockAlerts: 'off', requestId: REQ }, deps()),
+    ).rejects.toThrow('PERMISSION_DENIED');
+    expect(bobSettings()).toBeUndefined();
   });
 });

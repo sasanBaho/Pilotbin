@@ -18,7 +18,7 @@ vi.mock('../api/notifications-client', () => ({
   removeSmsPhone: api.remove,
 }));
 
-import { SMS_MESSAGES as M, SmsAlerts } from './sms-alerts';
+import { SMS_MESSAGES as M, SmsAlerts, smsErrorText } from './sms-alerts';
 
 /** Settings → My notifications → texts (D-180 §12, S1); every call is a mock. */
 const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -125,5 +125,51 @@ describe('texts in Settings (D-180 §12)', () => {
     api.status.mockResolvedValue(status({ phone: PHONE, optedOut: true }));
     await show();
     expect(screen.getByText(M.optedOut)).toBeTruthy();
+  });
+});
+
+describe('an employee’s Text alerts (D-202)', () => {
+  it('not chosen: no new number, the reason in words, and no Billing link', async () => {
+    api.status.mockResolvedValue(status({ onPlan: true }));
+    render(<SmsAlerts companyId={C} canAdd={false} showPlansLink={false} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByText(M.notChosen)).toBeTruthy();
+    expect(screen.queryByLabelText(M.phoneLabel)).toBeNull();
+  });
+
+  it('not chosen but a number on file: it can still be turned off or removed', async () => {
+    api.status.mockResolvedValue(status({ phone: PHONE, stockAlerts: 'on' }));
+    render(<SmsAlerts companyId={C} canAdd={false} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('button', { name: M.remove })).toBeTruthy();
+    expect(screen.queryByText(M.notChosen)).toBeNull();
+  });
+
+  it('a plan without texts: the sentence names Ultra and Premium; employees get no link', async () => {
+    api.status.mockResolvedValue(status({ onPlan: false }));
+    render(<SmsAlerts companyId={C} showPlansLink={false} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByText(M.notOnPlan)).toBeTruthy();
+    expect(M.notOnPlan).toBe('Low-stock texts come with the Ultra and Premium plans.');
+    expect(screen.queryByRole('link', { name: M.seePlans })).toBeNull();
+  });
+
+  it('switched off for Pilotbin, on the Text alerts page: says so', async () => {
+    api.status.mockResolvedValue(status({ available: false }));
+    render(<SmsAlerts companyId={C} showUnavailable />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByText(M.unavailable)).toBeTruthy();
+  });
+
+  it('SMS_NOT_CHOSEN from the server is said in words', () => {
+    expect(smsErrorText(coded('SMS_NOT_CHOSEN'))).toBe(M.notChosen);
   });
 });

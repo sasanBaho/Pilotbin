@@ -1,6 +1,8 @@
 import {
   confirmSmsVerificationInputSchema,
   confirmSmsVerificationResultSchema,
+  getSmsAlertSettingsInputSchema,
+  getSmsAlertSettingsResultSchema,
   getSmsStatusInputSchema,
   getSmsStatusResultSchema,
   removeSmsPhoneInputSchema,
@@ -10,7 +12,10 @@ import {
   startSmsVerificationResultSchema,
   updateNotificationSettingsInputSchema,
   updateNotificationSettingsResultSchema,
+  updateSmsAlertSettingsInputSchema,
+  updateSmsAlertSettingsResultSchema,
   type CompanyId,
+  type SmsAlertMode,
   type SmsStockAlertChoice,
   type StockAlertChoice,
 } from '@pilotbin/shared';
@@ -26,7 +31,7 @@ export const updateNotificationSettings = (companyId: CompanyId, stockAlerts: St
     { companyId, stockAlerts },
   );
 
-// Texts (D-180 §12, slice S1): the manager's own number, code and consent.
+// Texts (D-180 §12, slice S1; D-202): the person's own number, code and consent.
 export const getSmsStatus = (companyId: CompanyId) =>
   invoke('getSmsStatus', getSmsStatusInputSchema, getSmsStatusResultSchema, { companyId });
 
@@ -56,3 +61,20 @@ export const setSmsAlerts = (companyId: CompanyId, smsStockAlerts: SmsStockAlert
 
 export const removeSmsPhone = (companyId: CompanyId) =>
   invoke('removeSmsPhone', removeSmsPhoneInputSchema, removeSmsPhoneResultSchema, { companyId });
+
+// The company's texts (D-202): managers, Settings → Notifications.
+export const getSmsAlertSettings = (companyId: CompanyId) =>
+  invoke('getSmsAlertSettings', getSmsAlertSettingsInputSchema, getSmsAlertSettingsResultSchema, {
+    companyId,
+  });
+
+export const updateSmsAlertSettings = (
+  companyId: CompanyId,
+  choice: { enabled: boolean; mode: SmsAlertMode; recipients: string[] },
+) =>
+  invoke(
+    'updateSmsAlertSettings',
+    updateSmsAlertSettingsInputSchema,
+    updateSmsAlertSettingsResultSchema,
+    { companyId, ...choice },
+  );

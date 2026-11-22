@@ -463,11 +463,72 @@ describe('dispatchNotifications (D-180 §5)', () => {
   });
 });
 
-describe('texts in the same pipeline (D-180 §12, slice S2)', () => {
+describe('texts in the same pipeline (D-180 §12, slice S2; D-202)', () => {
   const PHONE = '+14165550123';
+  const BOB_PHONE = '+14165550124';
   const FROM = '+18885550100';
-  /** Texts on: the flag, a sending number, Premium, and Alice with a number and texts on. */
-  function textsOn(rateLimits: Record<string, number> = {}) {
+  const TODAY = '2026-11-10';
+  const textDeliveries = () => deliveries().filter(([p]) => p.includes('/sms_'));
+
+  /** A valid item, read when the text is sent (D-202): its name and what's left now. */
+  function stockItem(
+    id = ITEM,
+    name = 'Tiramisu',
+    quantity = 3,
+    over: Record<string, unknown> = {},
+  ) {
+    store.docs.set(`companies/${CID}/items/${id}`, {
+      name,
+      nameLower: name.toLowerCase(),
+      categoryId: null,
+      supplierId: null,
+      locationId: null,
+      custom: {},
+      unit: 'box',
+      precision: 0,
+      quantity,
+      minQuantity: 5,
+      lowStock: quantity <= 5,
+      status: 'active',
+      procurement: { state: 'none' },
+      createdAt: ts(0),
+      createdBy: 'alice',
+      createdByName: 'Alice',
+      updatedAt: ts(0),
+      updatedBy: 'alice',
+      version: 1,
+      ...over,
+    });
+  }
+  function personTexts(uid: string, phone: string, choice: 'on' | 'off' = 'on') {
+    store.docs.set(`users/${uid}/notificationSettings/${CID}`, {
+      email: { stockAlerts: 'off' },
+      sms: { stockAlerts: choice },
+      updatedAt: ts(0),
+      version: 1,
+    });
+    store.docs.set(`users/${uid}/private/sms`, {
+      phone,
+      verifiedAt: ts(0),
+      consent: { version: 'sms-2026-11-10', text: 'Text me…', at: ts(0) },
+      updatedAt: ts(0),
+    });
+  }
+  /** The company's own switch (D-202). */
+  function companyTexts(
+    smsAlerts: { enabled: boolean; mode: 'managers' | 'chosen'; recipients: string[] } | null,
+  ) {
+    const company = store.docs.get(`companies/${CID}`) as Record<string, unknown>;
+    const settings = { ...(company['settings'] as Record<string, unknown>) };
+    if (smsAlerts === null) Reflect.deleteProperty(settings, 'smsAlerts');
+    else settings['smsAlerts'] = { ...smsAlerts, updatedAt: ts(0), updatedBy: 'alice' };
+    company['settings'] = settings;
+  }
+  /**
+   * Texts on: the flag, a sending number, Premium, the company's texts on for all managers, and
+   * Alice with a number and texts on (emails off), and the item.
+   */
+  function textsOn(rateLimits: Record<string, number> = {}, planId = 'premium') {
     const config = store.docs.get('platformConfig/global') as Record<string, unknown>;
     store.docs.set('platformConfig/global', {
       ...config,
@@ -475,34 +536,47 @@ describe('texts in the same pipeline (D-180 §12, slice S2)', () => {
       sms: { fromNumber: FROM },
       rateLimits: { ...(config['rateLimits'] as object), ...rateLimits },
     });
-    store.docs.set('plans/premium', { ...SEED['plans/premium'], updatedAt: ts(0), updatedBy: 's' });
+    for (const plan of ['trial', 'ultra', 'premium']) {
+      store.docs.set(`plans/${plan}`, {
+        ...SEED[`plans/${plan}`],
+        updatedAt: ts(0),
+        updatedBy: 's',
+      });
+    }
     store.docs.set(`companies/${CID}/billing/subscription`, {
       status: 'active',
       trialStartedAt: ts(0),
       trialEndsAt: ts(0),
-      planId: 'premium',
+      planId,
       currentPeriodEnd: ts(nowMs + 20 * 24 * HOUR),
       cancelAtPeriodEnd: false,
       provider: 'stripe',
       updatedAt: ts(0),
       version: 1,
     });
-    store.docs.set(`users/alice/notificationSettings/${CID}`, {
-      email: { stockAlerts: 'off' },
-      sms: { stockAlerts: 'on' },
-      updatedAt: ts(0),
-      version: 1,
-    });
-    store.docs.set('users/alice/private/sms', {
-      phone: PHONE,
-      verifiedAt: ts(0),
-      consent: { version: 'sms-2026-11-10', text: 'Text me…', at: ts(0) },
-      updatedAt: ts(0),
+    companyTexts({ enabled: true, mode: 'managers', recipients: [] });
+    personTexts('alice', PHONE);
+    stockItem();
+  }
+  /** A text already made (fan-out done), so the send-time checks can be seen on their own. */
+  function madeText(uid: string) {
+    lowStock();
+    (store.docs.get(`companies/${CID}/events/lowstock_1`) as Record<string, unknown>)[
+      'processing'
+    ] = 'done';
+    store.docs.set(`companies/${CID}/notificationDeliveries/sms_${uid}_item_${ITEM}_${TODAY}`, {
+      eventId: 'lowstock_1',
+      recipientUid: uid,
+      channel: 'sms',
+      status: 'pending',
+      attempts: 0,
+      nextAttemptAt: ts(nowMs),
+      createdAt: ts(nowMs),
+      expiresAt: ts(nowMs + 30 * 24 * HOUR),
     });
   }
-  const textDeliveries = () => deliveries().filter(([p]) => p.includes('/sms_'));
 
-  it('switched off (the seed): emails only, no text delivery is even made', async () => {
+  it('switched off for the project (the seed): emails only, no text delivery is even made', async () => {
     lowStock();
     store.docs.set(`users/alice/notificationSettings/${CID}`, {
       email: { stockAlerts: 'immediate' },
@@ -515,7 +589,19 @@ describe('texts in the same pipeline (D-180 §12, slice S2)', () => {
     expect(texts).toEqual([]);
   });
 
-  it('on: Alice gets a text (and no email, she turned emails off); a link, never the item’s name', async () => {
+  it('the company’s texts off, or never turned on: no text, whatever Alice chose', async () => {
+    for (const setting of [null, { enabled: false, mode: 'managers' as const, recipients: [] }]) {
+      seed();
+      textsOn();
+      companyTexts(setting);
+      lowStock();
+      expect(await dispatchNotifications(deps())).toMatchObject({ sms: true, sent: 1 });
+      expect(textDeliveries()).toEqual([]);
+      expect(texts).toEqual([]);
+    }
+  });
+
+  it('All managers: Alice gets a text naming the item and what’s left, no link', async () => {
     textsOn();
     lowStock();
     expect(await dispatchNotifications(deps())).toMatchObject({ sms: true, sent: 2 });
@@ -524,26 +610,137 @@ describe('texts in the same pipeline (D-180 §12, slice S2)', () => {
       {
         to: PHONE,
         from: FROM,
-        body: `Pilotbin: an item at Bakery Co is low on stock. Open: https://staging.pilotbin.com/i/?id=${ITEM} Reply STOP to stop.`,
+        body: 'Pilotbin: Tiramisu is low at Bakery Co (3 box left). Reply STOP to stop.',
       },
     ]);
-    expect(texts[0]?.body).not.toContain('Tiramisu');
+    expect(texts[0]?.body).not.toMatch(/https?:/);
     const [[path, delivery]] = textDeliveries() as [[string, Record<string, unknown>]];
-    expect(path).toMatch(/\/sms_alice_item_itemAAAAAAAAAAAAAAA1_\d+$/);
+    expect(path).toMatch(new RegExp(`/sms_alice_item_${ITEM}_${TODAY}$`));
     expect(delivery).toMatchObject({ channel: 'sms', status: 'sent' });
     expect(JSON.stringify(delivery)).not.toContain('555');
+    expect(JSON.stringify(delivery)).not.toContain('Tiramisu');
   });
 
-  it('the same item again within 12 hours: one text', async () => {
+  it('what’s left when the text is sent, out of stock said so, a report never names who', async () => {
+    textsOn();
+    lowStock('lowstock_1', 3);
+    stockItem(ITEM, 'Tiramisu', 0);
+    await dispatchNotifications(deps());
+    expect(texts[0]?.body).toBe(
+      'Pilotbin: Tiramisu is out of stock at Bakery Co. Reply STOP to stop.',
+    );
+
+    seed();
+    textsOn();
+    event('created_1', 'request.created', {
+      itemId: ITEM,
+      itemName: 'Tiramisu',
+      requestedBy: 'bob',
+    });
+    await dispatchNotifications(deps());
+    expect(texts[0]?.body).toBe(
+      'Pilotbin: Tiramisu was reported low at Bakery Co (3 box left). Reply STOP to stop.',
+    );
+    expect(texts[0]?.body).not.toContain('Bob');
+  });
+
+  it('Chosen people: only them, an employee too; other managers get emails, never texts', async () => {
+    textsOn();
+    member('bob', 'employee', 'active', 'Bob');
+    personTexts('bob', BOB_PHONE);
+    companyTexts({ enabled: true, mode: 'chosen', recipients: ['bob'] });
+    lowStock();
+    await dispatchNotifications(deps());
+    expect(texts.map((t) => t.to)).toEqual([BOB_PHONE]);
+    expect(sent.map((s) => s.email.to)).toEqual(['carol@example.com']);
+    expect(textDeliveries().map(([p]) => p.split('/').pop())).toEqual([
+      `sms_bob_item_${ITEM}_${TODAY}`,
+    ]);
+  });
+
+  it('Chosen people who turned texts off or never set them up: nobody is texted', async () => {
+    textsOn();
+    personTexts('bob', BOB_PHONE, 'off');
+    companyTexts({ enabled: true, mode: 'chosen', recipients: ['bob', 'carol'] });
+    lowStock();
+    await dispatchNotifications(deps());
+    expect(textDeliveries()).toEqual([]);
+    expect(texts).toEqual([]);
+  });
+
+  it('Ultra has texts too; the trial has none', async () => {
+    textsOn({}, 'ultra');
+    lowStock();
+    await dispatchNotifications(deps());
+    expect(texts).toHaveLength(1);
+
+    seed();
+    textsOn({}, 'trial');
+    lowStock();
+    await dispatchNotifications(deps());
+    expect(textDeliveries()[0]?.[1]).toMatchObject({
+      status: 'suppressed',
+      errorCode: 'not_on_plan',
+    });
+    expect(texts).toEqual([]);
+  });
+
+  it('one text per item per day in the company’s zone: later the same day, none; the next day, one', async () => {
     textsOn();
     lowStock('lowstock_1');
     await dispatchNotifications(deps());
+    // 13 hours later is still 10 November in Toronto (23:00): an email again, no text.
+    nowMs += 13 * HOUR;
     lowStock('lowstock_2', 2);
     await dispatchNotifications(deps());
     expect(texts).toHaveLength(1);
+    expect(sent).toHaveLength(2);
+    // Two hours later it's 11 November there.
+    nowMs += 2 * HOUR;
+    lowStock('lowstock_3', 1);
+    stockItem(ITEM, 'Tiramisu', 1);
+    await dispatchNotifications(deps());
+    expect(texts).toHaveLength(2);
+    expect(texts[1]?.body).toContain('(1 box left)');
   });
 
-  it('each reason not to text, as a suppressed delivery: STOP, not Premium, number removed', async () => {
+  it('checked again at send: the company turned texts off, someone not chosen any more, the item archived', async () => {
+    textsOn();
+    madeText('alice');
+    companyTexts({ enabled: false, mode: 'managers', recipients: [] });
+    await dispatchNotifications(deps());
+    expect(textDeliveries()[0]?.[1]).toMatchObject({
+      status: 'suppressed',
+      errorCode: 'sms_company_off',
+    });
+
+    seed();
+    textsOn();
+    madeText('alice');
+    companyTexts({ enabled: true, mode: 'chosen', recipients: ['carol'] });
+    await dispatchNotifications(deps());
+    expect(textDeliveries()[0]?.[1]).toMatchObject({
+      status: 'suppressed',
+      errorCode: 'not_recipient',
+    });
+
+    seed();
+    textsOn();
+    madeText('alice');
+    stockItem(ITEM, 'Tiramisu', 3, { status: 'archived' });
+    await dispatchNotifications(deps());
+    expect(textDeliveries()[0]?.[1]).toMatchObject({ status: 'failed', errorCode: 'item_gone' });
+
+    seed();
+    textsOn();
+    madeText('alice');
+    store.docs.delete(`companies/${CID}/items/${ITEM}`);
+    await dispatchNotifications(deps());
+    expect(textDeliveries()[0]?.[1]).toMatchObject({ status: 'failed', errorCode: 'item_gone' });
+    expect(texts).toEqual([]);
+  });
+
+  it('each reason not to text, as a suppressed delivery: STOP, number removed', async () => {
     textsOn();
     store.docs.set(`smsOptOuts/${PHONE}`, {
       status: 'opted_out',
@@ -555,17 +752,6 @@ describe('texts in the same pipeline (D-180 §12, slice S2)', () => {
     expect(textDeliveries()[0]?.[1]).toMatchObject({
       status: 'suppressed',
       errorCode: 'sms_opted_out',
-    });
-
-    seed();
-    textsOn();
-    (store.docs.get(`companies/${CID}/billing/subscription`) as Record<string, unknown>)['planId'] =
-      'trial';
-    lowStock('lowstock_1');
-    await dispatchNotifications(deps());
-    expect(textDeliveries()[0]?.[1]).toMatchObject({
-      status: 'suppressed',
-      errorCode: 'not_on_plan',
     });
 
     seed();
@@ -608,6 +794,7 @@ describe('texts in the same pipeline (D-180 §12, slice S2)', () => {
 
   it('the caps: 1 a day for Alice, so a second item’s text is suppressed', async () => {
     textsOn({ smsAlertsPerDayPerUser: 1 });
+    stockItem('itemBBBBBBBBBBBBBBB2', 'Gelato', 1);
     lowStock('lowstock_1');
     event('lowstock_2', 'item.low_stock', {
       itemId: 'itemBBBBBBBBBBBBBBB2',

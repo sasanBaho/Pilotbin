@@ -121,6 +121,7 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'SMS_CODE_INVALID':
     case 'SMS_NO_PHONE':
     case 'SMS_SEND_FAILED':
+    case 'SMS_NOT_CHOSEN':
     case 'INTERNAL':
     case null:
       return { kind: 'message', text: CREATE_COMPANY_MESSAGES.retry };

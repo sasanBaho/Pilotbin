@@ -51,6 +51,15 @@ describe('AccountMenu (D-105, D-121)', () => {
     ]);
   });
 
+  it('Text alerts first when the company chose the person for its texts (D-202)', () => {
+    render(<AccountMenu user={PAT} textAlertsHref="/c/text-alerts/?company=x" />);
+    expect(open().map((item) => [item.textContent, item.getAttribute('href')])).toEqual([
+      // next/link may drop the trailing slash in tests.
+      ['Text alerts', expect.stringMatching(/^\/c\/text-alerts\/?\?company=x$/)],
+      ['Sign out', null],
+    ]);
+  });
+
   it('Sign out signs out, forgets the cached catalog names (D-079), and goes to sign-in', async () => {
     render(<AccountMenu user={PAT} />);
     const [signOut] = open();

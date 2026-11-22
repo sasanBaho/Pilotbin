@@ -9,15 +9,17 @@ import { Timestamp, type Transaction } from 'firebase-admin/firestore';
 import { db } from '../../../core/admin';
 import { writeAudit } from '../../../core/audit';
 import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
+import { AppError } from '../../../core/errors';
 import { settingsRef } from '../repo/notification-refs';
 import { assertSmsCanTurnOn } from './sms-settings';
 
 /**
  * Settings → My notifications (D-180 §4): a manager's own low-stock emails for this company, on
  * (immediately) or off, and since S1 their texts (§12), on or off. Class `account`, so it works in
- * every access mode; managers only at launch (`manage_settings`: employees get no alerts yet).
- * Turning texts on needs the switch, the plan, a verified number with consent, and no STOP.
- * Audited without any address or number.
+ * every access mode. Any member (`view_own_notifications`, D-202) for texts; the emails stay
+ * managers' (employees get none). Turning texts on needs the switch, the plan, a manager or a
+ * chosen employee, a verified number with consent, and no STOP. An explicit Off is stored even
+ * when nothing was set, so "No thanks" is remembered. Audited without any address or number.
  */
 export async function updateNotificationSettings(
   context: CompanyContext,
@@ -33,6 +35,9 @@ export async function updateNotificationSettings(
     await reverifyAccessInTransaction(tx, context, 'account');
     const ref = settingsRef(context.uid, context.companyId);
     const current = notificationSettingsDocSchema.safeParse((await tx.get(ref)).data());
+    if (input.stockAlerts !== undefined && context.role !== 'manager') {
+      throw new AppError('PERMISSION_DENIED', 'emails_are_managers');
+    }
     if (input.smsStockAlerts === 'on') await assertSmsCanTurnOn(tx, context);
     const before = current.success ? current.data.email.stockAlerts : 'immediate';
     const smsBefore = current.success ? (current.data.sms?.stockAlerts ?? 'off') : 'off';
@@ -42,14 +47,18 @@ export async function updateNotificationSettings(
       stockAlerts: email,
       ...(input.smsStockAlerts === undefined ? {} : { smsStockAlerts: sms }),
     };
-    if (current.success && email === before && sms === smsBefore) return result;
+    const smsStored = current.success ? current.data.sms?.stockAlerts : undefined;
+    const smsUnchanged = input.smsStockAlerts === undefined || smsStored === sms;
+    if (current.success && email === before && smsUnchanged) return result;
     tx.set(ref, {
       email: { stockAlerts: email },
-      ...(sms === 'on' || current.data?.sms !== undefined ? { sms: { stockAlerts: sms } } : {}),
+      ...(sms === 'on' || smsStored !== undefined || input.smsStockAlerts !== undefined
+        ? { sms: { stockAlerts: sms } }
+        : {}),
       updatedAt: Timestamp.fromMillis(nowMs),
       version: current.success ? current.data.version + 1 : 1,
     });
-    if (email !== before || !current.success) {
+    if (input.stockAlerts !== undefined && (email !== before || !current.success)) {
       writeAudit(tx, context, {
         action: 'notifications.settings_updated',
         summary:
@@ -62,7 +71,7 @@ export async function updateNotificationSettings(
         requestId: input.requestId,
       });
     }
-    if (sms !== smsBefore) {
+    if (sms !== smsBefore || (input.smsStockAlerts === 'off' && smsStored === undefined)) {
       writeAudit(tx, context, {
         action: 'notifications.settings_updated',
         summary:

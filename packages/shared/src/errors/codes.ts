@@ -145,6 +145,8 @@ export const ERROR_CODES = [
   'SMS_NO_PHONE',
   /** The verification text couldn't be sent (a refused number, or Twilio unavailable). */
   'SMS_SEND_FAILED',
+  /** D-202: an employee may set up texts only while the company has chosen them to get them. */
+  'SMS_NOT_CHOSEN',
   'INTERNAL',
 ] as const;
 

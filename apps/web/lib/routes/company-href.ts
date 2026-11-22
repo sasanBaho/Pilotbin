@@ -31,6 +31,8 @@ const COMPANY_PAGES = {
   catalog: '/c/catalog/',
   settings: '/c/settings/',
   activity: '/c/activity/',
+  /** A person's own low-stock texts (D-202): every member; employees add a number when chosen. */
+  textAlerts: '/c/text-alerts/',
 } as const;
 
 export type CompanyPage = keyof typeof COMPANY_PAGES;

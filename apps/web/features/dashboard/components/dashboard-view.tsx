@@ -8,11 +8,13 @@ import Link from 'next/link';
 
 import { Icon } from '../../../components/ui/icons';
 import { companyHref } from '../../../lib/routes/company-href';
+import { useAuth } from '../../auth/auth-provider';
 import { useActiveCompany } from '../../company/company-context';
 import { useCompanyEntitlement, writesAllowed } from '../../company/entitlement-context';
 import { canDo, EMPLOYEE_SWITCH_MESSAGES, switchesKnown } from '../../company/employee-access';
 import { useCompanyHeader } from '../../company/queries/use-company-name';
 import { AddItemButton } from '../../items/components/add-item-button';
+import { TextsInviteCard } from '../../notifications/components/texts-invite-card';
 import { dashboardApi } from '../queries/dashboard-queries';
 import { useCardValue } from '../queries/use-card-value';
 import { CostCards } from './cost-cards';
@@ -38,6 +40,8 @@ export function DashboardView() {
   const { entitlement } = useCompanyEntitlement();
   const canWrite = writesAllowed(entitlement);
   const header = useCompanyHeader(companyId);
+  const auth = useAuth();
+  const uid = auth.status === 'signed_in' ? auth.user.uid : null;
   // "Add items" (D-135), live: managers always; employees while it is on.
   const allowedToAdd = canDo(role, 'create_items', header.switches);
   // One "now" for the page: the chart's months and the default month don't move under it.
@@ -105,6 +109,14 @@ export function DashboardView() {
           ) : null}
         </div>
       ) : null}
+
+      {/* D-202: until someone the company chose for its texts says yes or no. */}
+      <TextsInviteCard
+        companyId={companyId}
+        uid={uid}
+        companyName={header.name}
+        smsAlerts={header.smsAlerts}
+      />
 
       {/* D-195: two columns from lg, both from the same top edge; one column on a phone, in
           the order stock, Material costs, Top items, Recent activity. */}

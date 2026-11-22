@@ -592,14 +592,15 @@ const REFERENCE_OPERATIONS: Operation[] = [
   // D-180: a manager's own email choice for the company.
   {
     name: 'updateNotificationSettings',
-    managerOnly: true,
-    payload: (companyId) => ({ companyId, stockAlerts: 'off' }),
-    ok: () => result({ stockAlerts: 'off' }),
+    // D-202: any member (their own texts); the email choice stays managers' (the service).
+    managerOnly: false,
+    payload: (companyId) => ({ companyId, smsStockAlerts: 'off' }),
+    ok: () => result({ stockAlerts: 'immediate', smsStockAlerts: 'off' }),
   },
-  // D-180 §12: a manager's own texts; switched off in the seed, so nothing is ever texted.
+  // D-180 §12, D-202: a person's own texts; switched off in the seed, so nothing is ever texted.
   {
     name: 'getSmsStatus',
-    managerOnly: true,
+    managerOnly: false,
     payload: (companyId) => ({ companyId }),
     ok: () =>
       result({
@@ -613,21 +614,43 @@ const REFERENCE_OPERATIONS: Operation[] = [
   },
   {
     name: 'startSmsVerification',
-    managerOnly: true,
+    managerOnly: false,
     payload: (companyId) => ({ companyId, phone: '416 555 0123' }),
     ok: () => failure(400, 'FAILED_PRECONDITION', 'SMS_UNAVAILABLE'),
   },
   {
     name: 'confirmSmsVerification',
-    managerOnly: true,
+    managerOnly: false,
     payload: (companyId) => ({ companyId, code: '123456', consentVersion: 'sms-2026-11-10' }),
     ok: () => failure(400, 'FAILED_PRECONDITION', 'SMS_UNAVAILABLE'),
   },
   {
     name: 'removeSmsPhone',
-    managerOnly: true,
+    managerOnly: false,
     payload: (companyId) => ({ companyId }),
     ok: () => result({ removed: false }),
+  },
+  // D-202: the company's texts, managers only; off in the seed (and not on the trial plan).
+  {
+    name: 'getSmsAlertSettings',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId }),
+    ok: () =>
+      result(
+        expect.objectContaining({
+          available: false,
+          onPlan: false,
+          enabled: false,
+          mode: 'managers',
+          recipients: [],
+        }) as unknown,
+      ),
+  },
+  {
+    name: 'updateSmsAlertSettings',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, enabled: false, mode: 'managers', recipients: [] }),
+    ok: () => result({ changed: expect.any(Boolean) as unknown }),
   },
   // D-153: the commit and its resume, managers only; on a missing job here.
   {

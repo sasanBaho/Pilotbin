@@ -1,6 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
 
 import {
+  companyDocSchema,
+  isChosenForTexts,
   normalizeCanadianPhone,
   notificationSettingsDocSchema,
   planDocSchema,
@@ -24,6 +26,7 @@ import { writeAudit } from '../../../core/audit';
 import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
 import { AppError } from '../../../core/errors';
 import { readPlatformConfigInTransaction } from '../../../core/platform-config';
+import { companyDoc } from '../../../core/repo';
 import { consumeCounter, readCounter } from '../../../core/rate-limit';
 import { newSmsCode, phoneCounterKey, smsCodeHash, verificationText } from '../sms-config';
 import type { SmsSender } from '../sms-sender';
@@ -36,10 +39,12 @@ import {
 } from '../repo/notification-refs';
 
 /**
- * A manager's own texts (D-180 §12, slice S1): add a number with a 6-digit code, consent in the
- * exact versioned words, turn texts on or off per company, remove the number. Everything is
+ * A person's own texts (D-180 §12, slice S1; D-202): add a number with a 6-digit code, consent in
+ * the exact versioned words, turn texts on or off per company, remove the number. Everything is
  * refused while `featureFlags.smsAlerts` is off (SMS_UNAVAILABLE) and outside a plan with
- * `features.smsAlerts` (Premium). Audited without the number.
+ * `features.smsAlerts` (Ultra, Premium). A manager may always set up their own; an employee only
+ * while the company has chosen them (SMS_NOT_CHOSEN, D-202). Seeing the status, turning texts off
+ * and removing the number are never refused for that. Audited without the number.
  */
 export interface SmsSettingsDeps {
   clock: Clock;
@@ -49,14 +54,14 @@ export interface SmsSettingsDeps {
   linkKey: () => string;
 }
 
-interface Gate {
+export interface Gate {
   config: PlatformConfigDoc;
   available: boolean;
   onPlan: boolean;
 }
 
 /** The switch, the sending number and the company's plan, read in the caller's transaction. */
-async function readGate(tx: Transaction, context: CompanyContext): Promise<Gate> {
+export async function readGate(tx: Transaction, context: CompanyContext): Promise<Gate> {
   const config = await readPlatformConfigInTransaction(tx);
   const sub = subscriptionDocSchema.safeParse(
     (await tx.get(subscriptionRef(context.companyId))).data(),
@@ -69,12 +74,24 @@ async function readGate(tx: Transaction, context: CompanyContext): Promise<Gate>
   return { config, available: smsAvailable(config), onPlan };
 }
 
-function assertGate(gate: Gate): void {
+export function assertGate(gate: Gate): void {
   if (!gate.available) throw new AppError('SMS_UNAVAILABLE');
   if (!gate.onPlan) throw new AppError('SMS_NOT_ON_PLAN');
 }
 
-const isOptedOut = (data: unknown) => {
+/**
+ * D-202: an employee may add a number or turn texts on only while the company has chosen them
+ * (the company document, read in the caller's transaction). Managers always may.
+ */
+async function assertMaySetUp(tx: Transaction, context: CompanyContext): Promise<void> {
+  if (context.role === 'manager') return;
+  const company = companyDocSchema.safeParse((await tx.get(companyDoc(context))).data());
+  if (!company.success || !isChosenForTexts(company.data.settings.smsAlerts, context.uid)) {
+    throw new AppError('SMS_NOT_CHOSEN');
+  }
+}
+
+export const isOptedOut = (data: unknown) => {
   const parsed = smsOptOutDocSchema.safeParse(data);
   return parsed.success && parsed.data.status === 'opted_out';
 };
@@ -142,6 +159,7 @@ export async function startSmsVerification(
       nowMs,
     );
     assertGate(gate);
+    await assertMaySetUp(tx, context);
     if (isOptedOut(optSnap?.data())) throw new AppError('SMS_OPTED_OUT');
     const limits = gate.config.rateLimits;
     if (
@@ -219,6 +237,7 @@ export async function confirmSmsVerification(
       settingsRef(context.uid, context.companyId),
     );
     assertGate(gate);
+    await assertMaySetUp(tx, context);
     const doc = smsPhoneDocSchema.safeParse(phoneSnap?.data());
     const pending = doc.success ? doc.data.pending : undefined;
     if (pending === undefined) return { kind: 'invalid' };
@@ -314,8 +333,9 @@ export async function removeSmsPhone(
 }
 
 /**
- * Whether texts may be turned on for this company now: switched on, on the plan, a verified
- * number with consent that hasn't replied STOP. Throws the reason. For updateNotificationSettings.
+ * Whether texts may be turned on for this company now: switched on, on the plan, a manager or a
+ * chosen employee (D-202), a verified number with consent that hasn't replied STOP. Throws the
+ * reason. For updateNotificationSettings.
  */
 export async function assertSmsCanTurnOn(tx: Transaction, context: CompanyContext): Promise<void> {
   const gate = await readGate(tx, context);
@@ -324,6 +344,7 @@ export async function assertSmsCanTurnOn(tx: Transaction, context: CompanyContex
   const optedOut =
     phone === undefined ? false : isOptedOut((await tx.get(smsOptOutRef(phone))).data());
   assertGate(gate);
+  await assertMaySetUp(tx, context);
   if (phone === undefined) throw new AppError('SMS_NO_PHONE');
   if (optedOut) throw new AppError('SMS_OPTED_OUT');
 }

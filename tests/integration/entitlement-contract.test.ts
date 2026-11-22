@@ -262,6 +262,14 @@ const INPUTS: Record<string, () => unknown> = {
     consentVersion: 'sms-2026-11-10',
   }),
   removeSmsPhone: () => ({ companyId: COMPANY_A }),
+  // D-202: the company's texts; class account (turning them off works in every mode).
+  getSmsAlertSettings: () => ({ companyId: COMPANY_A }),
+  updateSmsAlertSettings: () => ({
+    companyId: COMPANY_A,
+    enabled: false,
+    mode: 'managers',
+    recipients: [],
+  }),
   saveImportTemplate: () => ({
     companyId: COMPANY_A,
     requestId: crypto.randomUUID(),
