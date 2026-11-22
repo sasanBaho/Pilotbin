@@ -3549,7 +3549,7 @@ until steps 9–10.
    Pilotbin, the business address Twilio asks for (it needs a full one: there's none yet, D-186,
    so verification waits for it), www.pilotbin.com, support@pilotbin.com. Use case:
    **account notifications**, "low-stock alerts to business users who opt in". Opt-in: **web
-   form**; paste the consent words (`SMS_CONSENT_TEXTS` in `packages/shared/src/schemas/sms.ts`)
+   form**; paste the consent words (`SMS_CONSENT_TEXTS['sms-2026-11-22']` in `packages/shared/src/schemas/sms.ts`: an unticked checkbox, with Terms and Privacy links)
    and attach a screenshot of Settings → My notifications showing them (from step 13).
    Sample message (D-202: the item's name, no link): `Pilotbin: Red tape is low at Bakery Co.
    (2 rolls left). Reply STOP to stop.` Volume: under 1,000 a month. Until it is

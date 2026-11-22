@@ -31,7 +31,12 @@ describe('texts (D-180 §12)', () => {
 
   it('the consent words carry the number as shown', () => {
     expect(formatPhone('+14165550123')).toBe('+1 416 555 0123');
-    expect(smsConsentText(SMS_CONSENT_VERSION, '+14165550123')).toMatch(
+    // D-202: the version shown now; the older one stays readable for the records made with it.
+    expect(SMS_CONSENT_VERSION).toBe('sms-2026-11-22');
+    expect(smsConsentText(SMS_CONSENT_VERSION, '+14165550123')).toBe(
+      'Text me Pilotbin low-stock alerts (item name and quantity left) at +1 416 555 0123. Up to 10 texts a day. Message and data rates may apply. Reply HELP for help, STOP to stop. Consent is not required to use Pilotbin.',
+    );
+    expect(smsConsentText('sms-2026-11-10', '+14165550123')).toMatch(
       /^Text me Pilotbin low-stock alerts at \+1 416 555 0123\. .*Reply STOP to stop, HELP for help\.$/,
     );
   });

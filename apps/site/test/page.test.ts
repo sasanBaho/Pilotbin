@@ -858,8 +858,9 @@ describe('the legal release (D-174)', () => {
       'we never receive the card number',
       'a record of each billing event for 90 days',
       'low-stock emails are sent through Resend, from its servers in the United States',
-      'Text messages (SMS) are planned, not available.',
+      'Low-stock text messages (SMS) are planned, not available yet.',
       'through Twilio in the United States',
+      'We never sell mobile numbers or text consent, or share them with anyone for marketing.',
       'may be accessible to its courts, law enforcement and national security authorities',
       // Prod's schedules (owner, 2026-11-14, D-194): daily 14 days, weekly 28, point-in-time 7.
       "Backups: the database is backed up every day, and each daily backup is kept for 14 days. It's also backed up every week, and each weekly backup is kept for 28 days. It can be restored to any moment in the last 7 days. Data deleted from the app stays in these backups until they expire, at most 28 days later. We use backups only to recover from a failure.",

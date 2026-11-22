@@ -56,6 +56,9 @@ export function formatPhone(e164: string): string {
 export const SMS_CONSENT_TEXTS = {
   'sms-2026-11-10':
     'Text me Pilotbin low-stock alerts at {phone}. Up to 10 texts a day. Message and data rates may apply. Reply STOP to stop, HELP for help.',
+  /** D-202 (owner, 2026-11-22): for toll-free verification; agreed with an unticked checkbox. */
+  'sms-2026-11-22':
+    'Text me Pilotbin low-stock alerts (item name and quantity left) at {phone}. Up to 10 texts a day. Message and data rates may apply. Reply HELP for help, STOP to stop. Consent is not required to use Pilotbin.',
 } as const;
 export type SmsConsentVersion = keyof typeof SMS_CONSENT_TEXTS;
 export const SMS_CONSENT_VERSIONS = Object.keys(SMS_CONSENT_TEXTS) as [
@@ -63,7 +66,7 @@ export const SMS_CONSENT_VERSIONS = Object.keys(SMS_CONSENT_TEXTS) as [
   ...SmsConsentVersion[],
 ];
 /** The wording the app shows now. */
-export const SMS_CONSENT_VERSION: SmsConsentVersion = 'sms-2026-11-10';
+export const SMS_CONSENT_VERSION: SmsConsentVersion = 'sms-2026-11-22';
 
 export function smsConsentText(version: SmsConsentVersion, phone: string): string {
   return SMS_CONSENT_TEXTS[version].replace('{phone}', formatPhone(phone));

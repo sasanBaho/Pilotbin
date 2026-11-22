@@ -10,6 +10,7 @@ import {
 } from '@pilotbin/shared';
 import { useEffect, useState } from 'react';
 
+import { PrivacyLink, TermsLink } from '../../../components/legal-links';
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { TextField } from '../../../components/ui/text-field';
@@ -37,6 +38,7 @@ export const SMS_MESSAGES = {
   codeSentTo: (phone: string) => `We texted a 6-digit code to ${formatPhone(phone)}.`,
   codeLabel: 'Code',
   agree: 'Agree and turn on texts',
+  consentCheck: 'I agree to get these texts.',
   otherNumber: 'Use a different number',
   goesTo: (phone: string) => `Texts go to ${formatPhone(phone)}.`,
   on: 'On',
@@ -266,6 +268,8 @@ function AddPhone({
 }) {
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
+  // D-202: consent is a checkbox the person ticks themselves, never pre-ticked.
+  const [agreed, setAgreed] = useState(false);
   if (pendingPhone === null) {
     return (
       <form
@@ -311,11 +315,25 @@ function AddPhone({
           setCode(event.target.value.replace(/[^0-9]/g, ''));
         }}
       />
-      <p className="rounded-control border border-border bg-surface-sunken px-4 py-3 text-sm text-fg">
-        {smsConsentText(SMS_CONSENT_VERSION, pendingPhone)}
-      </p>
+      <div className="flex flex-col gap-3 rounded-control border border-border bg-surface-sunken px-4 py-3 text-sm text-fg">
+        <label className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-5 flex-none"
+            checked={agreed}
+            onChange={(event) => {
+              setAgreed(event.target.checked);
+            }}
+          />
+          <span>{smsConsentText(SMS_CONSENT_VERSION, pendingPhone)}</span>
+        </label>
+        <p className="flex flex-wrap gap-x-4">
+          <TermsLink>Terms of Service</TermsLink>
+          <PrivacyLink />
+        </p>
+      </div>
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Button type="submit" disabled={code.length !== 6}>
+        <Button type="submit" disabled={code.length !== 6 || !agreed}>
           {M.agree}
         </Button>
         <Button variant="link" onClick={() => void onRestart()}>

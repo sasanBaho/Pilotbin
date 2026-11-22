@@ -79,16 +79,21 @@ describe('texts in Settings (D-180 §12)', () => {
     await click(M.sendCode);
     expect(api.start).toHaveBeenCalledWith(C, '416 555 0123');
     expect(screen.getByText(M.codeSentTo(PHONE))).toBeTruthy();
-    expect(
-      screen.getByText(
-        'Text me Pilotbin low-stock alerts at +1 416 555 0123. Up to 10 texts a day. Message and data rates may apply. Reply STOP to stop, HELP for help.',
-      ),
-    ).toBeTruthy();
+    // D-202: the consent is an unticked checkbox, with the Terms and Privacy Policy beside it.
+    const consent = screen.getByRole('checkbox', {
+      name: 'Text me Pilotbin low-stock alerts (item name and quantity left) at +1 416 555 0123. Up to 10 texts a day. Message and data rates may apply. Reply HELP for help, STOP to stop. Consent is not required to use Pilotbin.',
+    });
+    expect(consent).toHaveProperty('checked', false);
+    expect(screen.getByRole('link', { name: /Terms of Service/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Privacy Policy/ })).toBeTruthy();
     const agree = screen.getByRole('button', { name: M.agree });
     expect(agree).toHaveProperty('disabled', true);
     fireEvent.change(screen.getByLabelText(M.codeLabel, { exact: false }), {
       target: { value: '12a3456' },
     });
+    // A full code alone isn't enough: the box must be ticked.
+    expect(agree).toHaveProperty('disabled', true);
+    fireEvent.click(consent);
     await click(M.agree);
     expect(api.confirm).toHaveBeenCalledWith(C, '123456');
     expect(screen.getByText(M.saved('on'))).toBeTruthy();
