@@ -79,12 +79,18 @@ describe('operation manifest (D-032)', () => {
 });
 
 describe('public callables (marketing-site.md §4)', () => {
-  it('are exactly ping, the two site forms and the email unsubscribe link (D-180)', () => {
+  it('are exactly ping, the three site forms (D-203) and the email unsubscribe link (D-180)', () => {
     const open = Object.entries(OPERATION_MANIFEST)
       .filter(([, spec]) => spec.auth === 'public')
       .map(([name]) => name)
       .sort();
-    expect(open).toEqual(['joinWaitlist', 'ping', 'sendContactMessage', 'unsubscribeEmail']);
+    expect(open).toEqual([
+      'joinWaitlist',
+      'ping',
+      'requestBooking',
+      'sendContactMessage',
+      'unsubscribeEmail',
+    ]);
   });
 });
 

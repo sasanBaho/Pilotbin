@@ -271,6 +271,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // siteBookingRequests/{requestId}: the Book page's requests (D-203). Server-only: requestBooking
+    // writes them; no client reads or writes.
+    match /siteBookingRequests/{requestId} {
+      allow read, write: if false;
+    }
+
     // betaAllowlist/{entryId}: the closed beta's list (D-169). Server-only: createCompany reads it,
     // the beta-access operator command writes it; no client reads or writes.
     match /betaAllowlist/{entryId} {

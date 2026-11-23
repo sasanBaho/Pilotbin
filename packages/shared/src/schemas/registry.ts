@@ -36,7 +36,11 @@ import { importJobDocSchema, importJobRowsDocSchema, importTemplateDocSchema } f
 import { eventDocSchema, operatorAuditEntryDocSchema } from './jobs';
 import { uploadIntentDocSchema } from './photos';
 import { betaAllowlistDocSchema } from './beta-allowlist';
-import { siteContactMessageDocSchema, siteWaitlistDocSchema } from './site-forms';
+import {
+  siteBookingRequestDocSchema,
+  siteContactMessageDocSchema,
+  siteWaitlistDocSchema,
+} from './site-forms';
 import { deletedCompanyDocSchema } from './deletion';
 import { billingEventDocSchema, stripeCustomerDocSchema } from './billing';
 import {
@@ -372,6 +376,14 @@ export const COLLECTION_REGISTRY = [
   {
     path: 'siteContactMessages/{messageId}',
     schema: siteContactMessageDocSchema,
+    read: 'none',
+    clientWrite: 'none',
+    phase: 7,
+  },
+  // D-203: the Book page's requests, server-only like the contact messages.
+  {
+    path: 'siteBookingRequests/{requestId}',
+    schema: siteBookingRequestDocSchema,
     read: 'none',
     clientWrite: 'none',
     phase: 7,

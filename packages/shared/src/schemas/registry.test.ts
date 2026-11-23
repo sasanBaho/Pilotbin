@@ -84,6 +84,7 @@ describe('collection registry', () => {
       // The marketing site's forms: server-only.
       'siteWaitlist/{entryId}': 'none',
       'siteContactMessages/{messageId}': 'none',
+      'siteBookingRequests/{requestId}': 'none',
       'betaAllowlist/{entryId}': 'none',
       // D-177: the deleted company's tombstone, server-only.
       'deletedCompanies/{companyId}': 'none',

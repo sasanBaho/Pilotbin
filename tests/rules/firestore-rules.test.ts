@@ -272,6 +272,7 @@ beforeEach(async () => {
     await setDoc(doc(db, 'operatorAuditLog/op1'), { action: 'operator.suspended' });
     await setDoc(doc(db, `siteWaitlist/${'cd'.repeat(32)}`), { email: 'sam@example.com' });
     await setDoc(doc(db, 'siteContactMessages/msg1'), { email: 'sam@example.com' });
+    await setDoc(doc(db, 'siteBookingRequests/book1'), { email: 'sam@example.com' });
     await setDoc(doc(db, `betaAllowlist/${'ef'.repeat(32)}`), { email: 'sam@example.com' });
   });
 });
@@ -332,6 +333,7 @@ const INSTANCES: Record<RegisteredPath, Array<Record<string, string>>> = {
   // The marketing site's forms: server-only, for every actor (marketing-site.md §4).
   'siteWaitlist/{entryId}': [{ entryId: 'cd'.repeat(32) }],
   'siteContactMessages/{messageId}': [{ messageId: 'msg1' }],
+  'siteBookingRequests/{requestId}': [{ requestId: 'book1' }],
   // The closed beta's allowlist (D-169): server-only, for every actor.
   'betaAllowlist/{entryId}': [{ entryId: 'ef'.repeat(32) }],
   // A deleted company's tombstone (D-177): server-only, for every actor.

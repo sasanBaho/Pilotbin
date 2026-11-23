@@ -52,6 +52,7 @@ export { saveImportTemplate } from './features/imports/handlers/save-import-temp
 export { deleteImportTemplate } from './features/imports/handlers/delete-import-template';
 export { joinWaitlist } from './features/site-forms/handlers/join-waitlist';
 export { sendContactMessage } from './features/site-forms/handlers/send-contact-message';
+export { requestBooking } from './features/site-forms/handlers/request-booking';
 export { exportData } from './features/exports/handlers/export-data';
 export { createCheckoutSession } from './features/billing/handlers/create-checkout-session';
 export { createPortalSession } from './features/billing/handlers/create-portal-session';

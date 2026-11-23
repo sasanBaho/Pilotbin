@@ -9,9 +9,9 @@ import { SITE_CONFIG } from './config';
  * request until someone sends a form (marketing-site.md §2). App Check tokens are limited-use:
  * the functions accept each one once (§4).
  */
-export type SiteFormName = 'joinWaitlist' | 'sendContactMessage';
+export type SiteFormName = 'joinWaitlist' | 'sendContactMessage' | 'requestBooking';
 
-let call: ((name: SiteFormName, data: Record<string, string>) => Promise<unknown>) | undefined;
+let call: ((name: SiteFormName, data: Record<string, unknown>) => Promise<unknown>) | undefined;
 
 function setUp() {
   const app = initializeApp({
@@ -30,11 +30,11 @@ function setUp() {
     const [host = '127.0.0.1', port = '5001'] = SITE_CONFIG.functionsEmulator.split(':');
     connectFunctionsEmulator(functions, host, Number(port));
   }
-  return async (name: SiteFormName, data: Record<string, string>) =>
+  return async (name: SiteFormName, data: Record<string, unknown>) =>
     (await httpsCallable(functions, name, { limitedUseAppCheckTokens: true })(data)).data;
 }
 
-export function send(name: SiteFormName, data: Record<string, string>): Promise<unknown> {
+export function send(name: SiteFormName, data: Record<string, unknown>): Promise<unknown> {
   call ??= setUp();
   return call(name, data);
 }

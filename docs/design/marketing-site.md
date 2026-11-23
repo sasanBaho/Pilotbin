@@ -12,7 +12,7 @@ D-160**. Separate from the app and the import work.
 - **Hosting:** a second Firebase Hosting site, `pilotbin-prod-marketing` in `pilotbin-prod`, for
   `www.pilotbin.com`, configured and deployed on its own (§3). `pilotbin.com`, `pilotbin.ca` and
   `www.pilotbin.ca` redirect to it.
-- **Two functions** for the forms: `joinWaitlist` and `sendContactMessage`.
+- **Two functions** for the forms: `joinWaitlist` and `sendContactMessage` (a third, `requestBooking`, since D-203, §10 item 14).
 - **An operator script** to export and delete entries.
 - **A consent line** under both forms.
 - **Wording:** anything not built says "early access", "on the roadmap", "(planned)" or "before
@@ -422,3 +422,22 @@ For the owner to accept or change:
     headline. The page draws the cover (logo, "See how Pilotbin works", play button); a click
     loads the privacy-enhanced player in its place, so YouTube gets no request before then. A
     "Watch on YouTube" link sits under it. `frame-src` allows `https://www.youtube-nocookie.com`.
+14. **The Book page (owner, 2026-11-22, D-203):** a third form, `#book`, asking for a free Zoom
+    call (30 minutes) or an in-person visit in the GTA (about an hour), to learn about Pilotbin or
+    to get help importing the inventory. The person gives two or three preferred times (Monday to
+    Saturday, tomorrow to 30 days on, Toronto time, a part of the day each) and we confirm one by
+    email within a business day; no scheduler, nothing loaded before the send.
+    - **`requestBooking`:** §4's pipeline (App Check limited-use, strict input, honeypot, the
+      shared limits and switch), then `siteBookingRequests/{auto ID}` (server-only, TTL on
+      `deleteAt`, 12 months) and, after the transaction, one email to hello@pilotbin.com through
+      Resend with Reply-To the person (`emailStatus`: pending, sent or failed). A failed email still
+      answers success.
+    - **Fields:** topic; import method and item count (import help only); Zoom or in person; the
+      city (in person only, from `GTA_CITIES`); the times; name, email, business, phone (optional),
+      industry, locations, team size, note (optional). Every list is one shared constant; the page
+      test checks the page's options against it, and the page's day rule against the server's.
+    - **Consent line** `booking-2026-11-1`: "We use what you send only to arrange the meeting with
+      you, and keep it for 12 months. It's stored in Canada."
+    - **Links:** the home hero, Pricing, Contact and the footer.
+    - **Toronto:** the Book page names Toronto for its time zone, the GTA and the city list; the page
+      test still refuses "Toronto" elsewhere outside the privacy page.

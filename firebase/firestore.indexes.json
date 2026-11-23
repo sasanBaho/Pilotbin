@@ -1079,6 +1079,12 @@
       "indexes": []
     },
     {
+      "collectionGroup": "siteBookingRequests",
+      "fieldPath": "deleteAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "billingEvents",
       "fieldPath": "expiresAt",
       "ttl": true,

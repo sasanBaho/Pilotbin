@@ -243,6 +243,10 @@
                   </p>
                 </form>
                 <p class="hero-note">Free trial, no credit card.</p>
+                <p class="hero-book">
+                  <a class="btn btn-ghost" href="#book">Book a free call</a>
+                  <span class="muted">Zoom, or in person in the GTA.</span>
+                </p>
               </div>
             </div>
             <div class="wrap dash-wrap">
@@ -2763,6 +2767,10 @@
                 Prices in USD per company, or the same amounts in CAD for Canadian customers. Taxes
                 are added at checkout.
               </p>
+              <p class="muted fs-sm ta-c">
+                Not sure which plan fits? <a href="#book">Book a free call</a>, on Zoom or in person
+                in the GTA.
+              </p>
             </div>
           </section>
           <section class="section">
@@ -3727,8 +3735,318 @@
                   <p class="muted">{{operatorAddress}}</p>
                 </div>
                 <div class="stack">
+                  <h3>Rather talk it through?</h3>
+                  <p class="muted">
+                    <a href="#book">Book a free call</a>: 30 minutes on Zoom, or a visit in the GTA.
+                  </p>
+                </div>
+                <div class="stack">
                   <h3>Looking for answers?</h3>
                   <p class="muted">Most questions are covered in the <a href="#faq">FAQ</a>.</p>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div
+        class="view"
+        data-view="book"
+        data-title="Book a call · Pilotbin"
+        data-nav="#book"
+        hidden
+      >
+        <main>
+          <section class="page-head">
+            <div class="wrap">
+              <nav class="crumbs" aria-label="Breadcrumb">
+                <a href="#home">Home</a> / Book a call
+              </nav>
+              <span class="tag">Book a call</span>
+              <h1>Book a free call or visit.</h1>
+              <p class="lede">
+                A 30-minute Zoom call, or a visit to your business in the Greater Toronto Area, to
+                see how Pilotbin fits or to get help importing your inventory. It's free. Tell us a
+                few times that suit you, and we'll confirm one within 1 business day.
+              </p>
+            </div>
+          </section>
+          <section class="section pt-0">
+            <div class="wrap contact-grid">
+              <form
+                class="form card book-form"
+                data-form="booking"
+                data-consent="booking-2026-11-1"
+                novalidate
+              >
+                <fieldset>
+                  <legend>What would you like help with?</legend>
+                  <div class="choices">
+                    <label class="choice" for="b-learn"
+                      ><input
+                        id="b-learn"
+                        type="radio"
+                        name="topic"
+                        value="learn_more"
+                        checked
+                      /><span
+                        >Learn more about Pilotbin<small
+                          >A walkthrough, and your questions.</small
+                        ></span
+                      ></label
+                    >
+                    <label class="choice" for="b-import"
+                      ><input id="b-import" type="radio" name="topic" value="import_help" /><span
+                        >Help importing my inventory<small
+                          >We set up your items with you.</small
+                        ></span
+                      ></label
+                    >
+                  </div>
+                </fieldset>
+                <div class="stack" data-when="import_help" hidden>
+                  <fieldset>
+                    <legend>How is your inventory kept today?</legend>
+                    <div class="choices">
+                      <label class="choice" for="b-manual"
+                        ><input
+                          id="b-manual"
+                          type="radio"
+                          name="importMethod"
+                          value="manual"
+                          checked
+                        /><span
+                          >Manually<small>On paper, or not written down yet.</small></span
+                        ></label
+                      >
+                      <label class="choice" for="b-sheet"
+                        ><input
+                          id="b-sheet"
+                          type="radio"
+                          name="importMethod"
+                          value="spreadsheet"
+                        /><span
+                          >From a spreadsheet<small
+                            >Excel, Google Sheets or a CSV file.</small
+                          ></span
+                        ></label
+                      >
+                    </div>
+                  </fieldset>
+                  <label for="b-items"
+                    >About how many items?<select id="b-items" name="itemCount">
+                      <option value="under_100">Under 100</option>
+                      <option value="from_100_to_500">100–500</option>
+                      <option value="from_500_to_2000">500–2,000</option>
+                      <option value="over_2000">Over 2,000</option>
+                    </select></label
+                  >
+                  <p class="hint" data-when="spreadsheet" hidden>
+                    Don't attach your spreadsheet here. We'll ask for it by email.
+                  </p>
+                </div>
+                <fieldset>
+                  <legend>How would you like to meet?</legend>
+                  <div class="choices">
+                    <label class="choice" for="b-zoom"
+                      ><input id="b-zoom" type="radio" name="meeting" value="zoom" checked /><span
+                        >Zoom call<small>30 minutes. We email you the link.</small></span
+                      ></label
+                    >
+                    <label class="choice" for="b-visit"
+                      ><input id="b-visit" type="radio" name="meeting" value="in_person" /><span
+                        >In person<small>At your business, GTA only. About 1 hour.</small></span
+                      ></label
+                    >
+                  </div>
+                </fieldset>
+                <div class="stack" data-when="in_person" hidden>
+                  <label for="b-city"
+                    >Your city<select id="b-city" name="city">
+                      <option value="">Choose your city</option>
+                      <option>Toronto</option>
+                      <option>Mississauga</option>
+                      <option>Brampton</option>
+                      <option>Vaughan</option>
+                      <option>Markham</option>
+                      <option>Richmond Hill</option>
+                      <option>Oakville</option>
+                      <option>Burlington</option>
+                      <option>Milton</option>
+                      <option>Pickering</option>
+                      <option>Ajax</option>
+                      <option>Whitby</option>
+                      <option>Oshawa</option>
+                      <option>Newmarket</option>
+                      <option>Aurora</option>
+                      <option>Caledon</option>
+                      <option>Halton Hills</option>
+                      <option>Georgina</option>
+                    </select></label
+                  >
+                  <p class="hint">We'll ask for your business address by email when we confirm.</p>
+                </div>
+                <fieldset>
+                  <legend>When suits you?</legend>
+                  <p class="hint">
+                    Choose two or three times, Monday to Saturday, Toronto time. We'll confirm one.
+                  </p>
+                  <div class="book-time">
+                    <label for="b-date1"
+                      >First choice: day<input id="b-date1" name="date1" type="date" required
+                    /></label>
+                    <label for="b-period1"
+                      >Time of day<select id="b-period1" name="period1">
+                        <option value="morning">Morning (9 am–12 pm)</option>
+                        <option value="afternoon">Afternoon (12–3 pm)</option>
+                        <option value="late_afternoon">Late afternoon (3–6 pm)</option>
+                      </select></label
+                    >
+                  </div>
+                  <div class="book-time">
+                    <label for="b-date2"
+                      >Second choice: day<input id="b-date2" name="date2" type="date" required
+                    /></label>
+                    <label for="b-period2"
+                      >Time of day<select id="b-period2" name="period2">
+                        <option value="morning">Morning (9 am–12 pm)</option>
+                        <option value="afternoon">Afternoon (12–3 pm)</option>
+                        <option value="late_afternoon">Late afternoon (3–6 pm)</option>
+                      </select></label
+                    >
+                  </div>
+                  <div class="book-time">
+                    <label for="b-date3"
+                      >Third choice: day <span class="opt">(optional)</span
+                      ><input id="b-date3" name="date3" type="date"
+                    /></label>
+                    <label for="b-period3"
+                      >Time of day<select id="b-period3" name="period3">
+                        <option value="morning">Morning (9 am–12 pm)</option>
+                        <option value="afternoon">Afternoon (12–3 pm)</option>
+                        <option value="late_afternoon">Late afternoon (3–6 pm)</option>
+                      </select></label
+                    >
+                  </div>
+                </fieldset>
+                <fieldset>
+                  <legend>About you and your business</legend>
+                  <div class="row">
+                    <label for="b-name"
+                      >Your name<input
+                        id="b-name"
+                        name="name"
+                        autocomplete="name"
+                        maxlength="100"
+                        required
+                    /></label>
+                    <label for="b-email"
+                      >Email<input
+                        id="b-email"
+                        name="email"
+                        type="email"
+                        autocomplete="email"
+                        maxlength="254"
+                        required
+                    /></label>
+                  </div>
+                  <div class="row">
+                    <label for="b-business"
+                      >Business name<input
+                        id="b-business"
+                        name="business"
+                        autocomplete="organization"
+                        maxlength="120"
+                        required
+                    /></label>
+                    <label for="b-phone"
+                      >Phone <span class="opt">(optional)</span
+                      ><input
+                        id="b-phone"
+                        name="phone"
+                        type="tel"
+                        autocomplete="tel"
+                        maxlength="25"
+                    /></label>
+                  </div>
+                  <label for="b-industry"
+                    >Industry<select id="b-industry" name="industry" required>
+                      <option value="">Choose one</option>
+                      <option value="signs_printing">Signs and printing</option>
+                      <option value="dental_medical">Dental or medical clinic</option>
+                      <option value="restaurant_food">Restaurant or food</option>
+                      <option value="retail">Retail store</option>
+                      <option value="manufacturing">Manufacturing or fabrication</option>
+                      <option value="construction_trades">Construction or trades</option>
+                      <option value="auto_repair">Auto repair</option>
+                      <option value="salon_spa">Salon or spa</option>
+                      <option value="other">Something else</option>
+                    </select></label
+                  >
+                  <div class="row">
+                    <label for="b-locations"
+                      >Number of locations<select id="b-locations" name="locations" required>
+                        <option value="">Choose one</option>
+                        <option value="one">1</option>
+                        <option value="two_to_three">2–3</option>
+                        <option value="four_to_ten">4–10</option>
+                        <option value="over_ten">More than 10</option>
+                      </select></label
+                    >
+                    <label for="b-team"
+                      >People who'll use the app (an estimate)<select
+                        id="b-team"
+                        name="teamSize"
+                        required
+                      >
+                        <option value="">Choose one</option>
+                        <option value="one_to_five">1–5</option>
+                        <option value="six_to_fifteen">6–15</option>
+                        <option value="sixteen_to_fifty">16–50</option>
+                        <option value="over_fifty">More than 50</option>
+                      </select></label
+                    >
+                  </div>
+                  <label for="b-note"
+                    >Anything we should know? <span class="opt">(optional)</span
+                    ><textarea
+                      id="b-note"
+                      name="note"
+                      rows="4"
+                      maxlength="1000"
+                      placeholder="What you track today, and what's hardest to keep on top of."
+                    ></textarea>
+                  </label>
+                </fieldset>
+                <div class="hp" aria-hidden="true">
+                  <input tabindex="-1" autocomplete="off" name="company_website" id="b-hp" />
+                </div>
+                <p class="consent">
+                  We use what you send only to arrange the meeting with you, and keep it for 12
+                  months. It’s stored in Canada. <a href="#privacy">Privacy policy</a>
+                </p>
+                <div><button class="btn" type="submit">Send request</button></div>
+                <p class="form-msg" role="status" aria-live="polite"></p>
+              </form>
+              <div class="stack-lg">
+                <div class="stack">
+                  <h3>What to expect</h3>
+                  <ul class="checks">
+                    <li>Free, with no obligation to subscribe.</li>
+                    <li>A Zoom call takes 30 minutes; we email you the link.</li>
+                    <li>An in-person visit takes about an hour, anywhere in the GTA.</li>
+                    <li>
+                      For an import, we set up your items with you, by hand or from your
+                      spreadsheet.
+                    </li>
+                    <li>Times are Monday to Saturday, 9 am to 6 pm, Toronto time.</li>
+                  </ul>
+                </div>
+                <div class="stack">
+                  <h3>Prefer email?</h3>
+                  <p class="muted">
+                    Write to hello@pilotbin.com, or use the <a href="#contact">contact form</a>.
+                  </p>
                 </div>
               </div>
             </div>
@@ -4156,11 +4474,11 @@
           <section class="section pt-0">
             <div class="wrap prose">
               <p>
-                This policy covers this website, with its two forms (the waitlist and the contact
-                form), and the Pilotbin app at app.pilotbin.com. Pilotbin is operated by
-                {{operatorName}}, {{operatorAddress}} ("Pilotbin", "we"). We handle personal
-                information in line with Canada's privacy laws, including the Personal Information
-                Protection and Electronic Documents Act (PIPEDA).
+                This policy covers this website, with its three forms (the waitlist, the contact
+                form and the Book a call form), and the Pilotbin app at app.pilotbin.com. Pilotbin
+                is operated by {{operatorName}}, {{operatorAddress}} ("Pilotbin", "we"). We handle
+                personal information in line with Canada's privacy laws, including the Personal
+                Information Protection and Electronic Documents Act (PIPEDA).
               </p>
               <p>
                 Our Privacy Officer is Pilotbin's founder, who is responsible for this policy and
@@ -4183,7 +4501,14 @@
                   your message.
                 </li>
                 <li>
-                  With either form: which page you sent it from, when, and the consent wording shown
+                  Book a call: what you'd like help with (for help with an import, also how your
+                  inventory is kept today and about how many items it has), Zoom or in person (in
+                  person, also your city), the days and times that suit you, your name, email,
+                  business name, phone number (optional), industry, number of locations, about how
+                  many people will use the app, and anything else you tell us (optional).
+                </li>
+                <li>
+                  With any form: which page you sent it from, when, and the consent wording shown
                   under the form, so we have a record of what you agreed to.
                 </li>
                 <li>
@@ -4215,13 +4540,15 @@
               </p>
               <h3>How we use it</h3>
               <p>
-                To reply to you, send the early-access and launch emails you asked for, and improve
-                Pilotbin. We do not sell your personal information.
+                To reply to you, arrange the call or visit you ask for, send the early-access and
+                launch emails you asked for, and improve Pilotbin. We do not sell your personal
+                information.
               </p>
               <h3>Email from Pilotbin</h3>
               <p>
                 If you join the waitlist, we may email you about early access and the launch. If you
-                write to us through the contact form, we reply to your message. That's all we send.
+                write to us through the contact form, we reply to your message. If you book a call
+                or visit, we email you to arrange it. That's all we send.
               </p>
               <p>
                 Every waitlist email will name Pilotbin and its operator, give our address and how
@@ -4234,10 +4561,13 @@
               </address>
               <h3>Where it's stored</h3>
               <p>
-                Waitlist entries and contact messages are stored in our database on Google Cloud in
-                Toronto, Ontario, Canada. When we reply to a message, the conversation is also kept
-                by our email provider, Namecheap (Private Email), which may store it outside Canada.
-                If we add any service provider that handles this data, we'll update this page.
+                Waitlist entries, contact messages and booking requests are stored in our database
+                on Google Cloud in Toronto, Ontario, Canada. Each booking request is also emailed to
+                us at hello@pilotbin.com through Resend, from its servers in the United States,
+                which keeps that email for 30 days. When we reply to a message or a booking request,
+                the conversation is also kept by our email provider, Namecheap (Private Email),
+                which may store it outside Canada. If we add any service provider that handles this
+                data, we'll update this page.
               </p>
               <h3>How long we keep it</h3>
               <ul>
@@ -4246,6 +4576,7 @@
                   is kept with it, for as long as we may email you.
                 </li>
                 <li>Contact messages: 12 months, then deleted automatically.</li>
+                <li>Booking requests: 12 months, then deleted automatically.</li>
                 <li>Abuse-limiting counts: deleted automatically within a few days.</li>
               </ul>
               <h2>The Pilotbin app</h2>
@@ -4349,9 +4680,10 @@
                   Our server logs are kept by Google Cloud, which may store them outside Canada.
                 </li>
                 <li>
-                  Email: low-stock emails are sent through Resend, from its servers in the United
-                  States. Resend receives the recipient's email address and the email, and keeps the
-                  email's content, its delivery events and its logs for 30 days.
+                  Email: low-stock emails, and the email that tells us about a booking request, are
+                  sent through Resend, from its servers in the United States. Resend receives the
+                  recipient's email address and the email, and keeps the email's content, its
+                  delivery events and its logs for 30 days.
                 </li>
                 <li>
                   Email you send to our addresses (hello@, support@ and privacy@pilotbin.com), and
@@ -4789,6 +5121,7 @@
             <ul>
               <li><a href="#about">About</a></li>
               <li><a href="#contact">Contact</a></li>
+              <li><a href="#book">Book a call</a></li>
               <li><a href="#waitlist">Waitlist</a></li>
               <li><a href="#faq">FAQ</a></li>
             </ul>

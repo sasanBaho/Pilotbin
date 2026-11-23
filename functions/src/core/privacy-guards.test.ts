@@ -58,11 +58,20 @@ describe('privacy statements the code must keep true', () => {
     expect(matching(/\bconsole\.(log|info|warn|error|debug)\(/u, 'features/')).toEqual([]);
   });
 
-  it('no waitlist or launch email (D-186): one sender, used only by the alert dispatcher', () => {
+  it('no waitlist or launch email (D-186): one sender, used by the alerts and the Book page', () => {
     expect(matching(/api\.resend\.com|resendSender\(/u)).toEqual([
       'features/notifications/email-sender.ts',
       'features/notifications/handlers/dispatch-notifications.ts',
+      'features/site-forms/handlers/request-booking.ts',
     ]);
+    // D-203: the Book page's email goes only to our own inbox, and its code never reads the
+    // waitlist.
+    const booking = FILES.find((f) => f.path === 'features/site-forms/service/booking.ts');
+    expect(booking?.text.match(/\bto: [^,\n]+/gu)).toEqual(['to: BOOKING_NOTIFY_TO']);
+    expect(booking?.text).not.toMatch(/siteWaitlist/u);
+    expect(
+      FILES.find((f) => f.path === 'features/site-forms/service/booking-email.ts')?.text,
+    ).toContain("BOOKING_NOTIFY_TO = 'hello@pilotbin.com'");
     // The waitlist is read only by its form, the operator export/delete tools, deletion and
     // the cloud check; never by anything that sends.
     const readers = matching(/siteWaitlist/u);

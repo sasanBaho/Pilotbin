@@ -87,7 +87,7 @@ Collect into one file for them; leave out other people's personal information.
    uid, and `stockMovements` where `performedBy` == uid. Give a summary (counts by kind, the date
    range) and the entries themselves if they ask; agree it with the company's managers first (§2).
 5. **Website forms:** Firestore → `siteWaitlist` where `email` == their address, and
-   `siteContactMessages` where `email` == their address.
+   `siteContactMessages` and `siteBookingRequests` (D-203) where `email` == their address.
 6. **Trial records:** say that keyed hashes of their email and account ID exist, kept 3 years after
    their last trial, and can't be read back into either.
 7. **Email:** our messages with them in the privacy@, support@ and hello@ mailboxes.

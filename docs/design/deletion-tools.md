@@ -88,6 +88,7 @@ Auth, logs and backups.
 | G2 | `rateLimits/{limit}:u:<uid>:…`, `…:c:<cid>:…` | P / T (pseudonymous) | removed by a TTL policy within a day of the window's end |
 | G3 | `siteWaitlist/{sha256(email)}` | P | email, the business answer |
 | G4 | `siteContactMessages` | P | name, email, message; TTL after 12 months |
+| G4b | `siteBookingRequests` (D-203) | P | name, email, business, phone, note; TTL after 12 months |
 | G5 | `betaAllowlist/{sha256(email)}` | P | email |
 | G6 | `operatorAuditLog` | T (+ the operator's own email) | companyId, operator email, reason |
 | G7 | `plans`, `platformConfig` | — | not tenant data, not personal data |
@@ -141,7 +142,7 @@ The coverage test in §7.4 makes them join the tables when they are built.
 | Pending `invites` *to* their email | **Revoke and replace the email** | **Q14** (finding them across companies). |
 | Name snapshots in each company's history (C8, C10–C13, C19 `actorName`, `targetName`, `audienceNames`, `deactivation.byName`) | **Keep by default; anonymise on request** | **Q1, needs legal input.** D-020 designed these snapshots so history survives user deletion. They are the company's record of who did what. Anonymising rewrites immutable records (an S-4 update exception). |
 | Free text that may name them (notes, messages, sheet cells, descriptions) | **Keep** | The company's content. It can't be found reliably, and is deleted with the company. |
-| `siteWaitlist`, `siteContactMessages`, `betaAllowlist` by their email | **Delete** | Same person; `site-forms --delete` already does the first two. **Q9.** |
+| `siteWaitlist`, `siteContactMessages`, `siteBookingRequests`, `betaAllowlist` by their email | **Delete** | Same person; `site-forms --delete` already does the first three. **Q9.** |
 | `trialClaims` | **Keep** (keyed hashes, 3 years) | D-057's protection against repeat trials. **Q2.** |
 | `rateLimits` `u:<uid>` | **Leave to TTL** | Within a day. |
 | Companies where they are the last active manager | **Refuse** unless they are the only active member and the operator also deletes that company | §4.3. **Q7.** |

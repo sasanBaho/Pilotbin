@@ -43,7 +43,7 @@ export interface SiteFormMeta {
 type WaitlistInput = z.output<typeof joinWaitlistInputSchema>;
 type ContactInput = z.output<typeof sendContactMessageInputSchema>;
 
-const OK: SiteFormResult = { ok: true };
+export const OK: SiteFormResult = { ok: true };
 
 /** HMAC-SHA256 of the address under the secret salt: the only form of it a counter keeps. */
 export function hashClientIp(ip: string, salt: string): string {
@@ -51,7 +51,7 @@ export function hashClientIp(ip: string, salt: string): string {
 }
 
 /** True when it was a bot: answered as a success, with nothing written or counted. */
-function caughtByHoneypot(operation: string, honeypot: string, meta: SiteFormMeta): boolean {
+export function caughtByHoneypot(operation: string, honeypot: string, meta: SiteFormMeta): boolean {
   if (honeypot === '') return false;
   logInfo('site form honeypot', {
     requestId: meta.requestId,
@@ -66,7 +66,7 @@ function caughtByHoneypot(operation: string, honeypot: string, meta: SiteFormMet
  * Runs `write` after the switch and both limits, in one transaction (reads before writes: the
  * config, both counters, then whatever `read` needs). A refusal writes nothing.
  */
-async function submit<Read>(
+export async function submit<Read>(
   meta: SiteFormMeta,
   deps: SiteFormDeps,
   read: (tx: Transaction) => Promise<Read>,

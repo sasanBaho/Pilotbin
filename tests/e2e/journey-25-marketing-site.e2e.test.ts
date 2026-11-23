@@ -14,7 +14,8 @@ import { serveStaticSite, SITE_DIST } from './support/static-site';
  * served with the headers of firebase.site.json (its CSP, the Functions emulator added to
  * connect-src). Every view at 390 and 1280 px, light and dark: axe, no sideways scroll, no CSP
  * violation, no request off this machine (the fonts are self-hosted). Then both forms against the
- * emulators: success, a refused address, the honeypot, and the switch off.
+ * emulators: success, a refused address, the honeypot, and the switch off. And the Book page
+ * (D-203): an in-person visit with import help, stored, on a phone.
  */
 const VIEWS = [
   'home',
@@ -23,6 +24,7 @@ const VIEWS = [
   'use-cases',
   'faq',
   'contact',
+  'book',
   'about',
   'waitlist',
   'compare-spreadsheets',
@@ -337,6 +339,64 @@ describe('journey 25: the forms against the emulators', () => {
       await form.getByRole('button', { name: 'Send message' }).click();
       await expect.poll(() => form.locator('.form-msg').textContent(), ANSWER).toBe(thanks);
       expect(await stored('siteContactMessages')).toHaveLength(1);
+      expect(blocked).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('the Book page asks for an in-person visit with import help; it is stored', async () => {
+    // The next two days a booking may name (tomorrow on, never a Sunday), in Toronto.
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto' }).format(
+      new Date(),
+    );
+    const days: string[] = [];
+    for (let i = 1; days.length < 2; i += 1) {
+      const d = new Date(Date.parse(`${day}T12:00:00Z`) + i * 86_400_000);
+      if (d.getUTCDay() !== 0) days.push(d.toISOString().slice(0, 10));
+    }
+    const { page, context, blocked } = await open('phone', 'light');
+    try {
+      await show(page, 'book');
+      const form = page.locator('form[data-form="booking"]');
+      // The import questions and the city appear only with their answers.
+      expect(await form.getByLabel('Your city').isVisible()).toBe(false);
+      await form.locator('label[for="b-import"]').click();
+      await form.locator('label[for="b-sheet"]').click();
+      await form.getByLabel('About how many items?').selectOption('from_100_to_500');
+      expect(await form.getByText("Don't attach your spreadsheet here.").isVisible()).toBe(true);
+      await form.locator('label[for="b-visit"]').click();
+      await form.getByLabel('Your city').selectOption('Ajax');
+      await form.getByLabel('First choice: day').fill(days[0] ?? '');
+      await form.getByLabel('Second choice: day').fill(days[1] ?? '');
+      await form.locator('#b-period2').selectOption('late_afternoon');
+      await form.getByLabel('Your name').fill('Sam Lee');
+      await form.getByLabel('Email', { exact: true }).fill('sam@example.com');
+      await form.getByLabel('Business name').fill('Northside Print');
+      await form.getByLabel('Industry').selectOption('signs_printing');
+      await form.getByLabel('Number of locations').selectOption('two_to_three');
+      await form
+        .getByLabel("People who'll use the app (an estimate)")
+        .selectOption('six_to_fifteen');
+      await reviewShot(page, 'book-filled-390-light');
+      await form.getByRole('button', { name: 'Send request' }).click();
+      await expect
+        .poll(() => form.locator('.form-msg').textContent(), ANSWER)
+        .toBe('Thanks. We’ll email you within 1 business day to confirm a time.');
+      expect(await stored('siteBookingRequests')).toEqual([
+        expect.objectContaining({
+          topic: 'import_help',
+          importMethod: 'spreadsheet',
+          meeting: 'in_person',
+          city: 'Ajax',
+          times: [
+            { date: days[0], period: 'morning' },
+            { date: days[1], period: 'late_afternoon' },
+          ],
+          status: 'new',
+          page: 'book',
+        }),
+      ]);
       expect(blocked).toEqual([]);
     } finally {
       await context.close();

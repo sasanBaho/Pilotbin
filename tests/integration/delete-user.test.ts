@@ -142,6 +142,8 @@ describe('delete-user --apply on the emulator (D-177 slice 4)', () => {
       .set({ email: bob.email });
     await db().collection('siteContactMessages').doc('m1').set({ email: bob.email });
     await db().collection('siteContactMessages').doc('m2').set({ email: 'someone@example.com' });
+    await db().collection('siteBookingRequests').doc('b1').set({ email: bob.email });
+    await db().collection('siteBookingRequests').doc('b2').set({ email: 'someone@example.com' });
     const before = await allDocs();
 
     expect(await runDeleteUser(apply(bob.uid), io())).toBe(0);
@@ -179,6 +181,7 @@ describe('delete-user --apply on the emulator (D-177 slice 4)', () => {
       ).exists,
     ).toBe(false);
     expect((await db().doc('siteContactMessages/m1').get()).exists).toBe(false);
+    expect((await db().doc('siteBookingRequests/b1').get()).exists).toBe(false);
     // A's audit log says who was removed, by uid and role only.
     const audits = await db()
       .collection(`companies/${COMPANY_A}/auditLog`)
@@ -197,9 +200,9 @@ describe('delete-user --apply on the emulator (D-177 slice 4)', () => {
     expect(operatorAuditEntryDocSchema.parse(entry)).toMatchObject({
       action: 'operator.user_deleted',
       companies: [COMPANY_A],
-      // siteEntries is waitlist + contact messages (deletion-tools.md §5.6): Bob's waitlist entry
-      // and m1 above; the allowlist is counted on its own.
-      counts: { memberships: 1, siteEntries: 2, allowlist: 1 },
+      // siteEntries is waitlist + contact messages + booking requests (deletion-tools.md §5.6,
+      // D-203): Bob's waitlist entry, m1 and b1 above; the allowlist is counted on its own.
+      counts: { memberships: 1, siteEntries: 3, allowlist: 1 },
     });
     expect(JSON.stringify(entry)).not.toContain(bob.uid);
     expect(JSON.stringify(entry)).not.toContain(bob.email);
@@ -209,6 +212,7 @@ describe('delete-user --apply on the emulator (D-177 slice 4)', () => {
       path.startsWith(`siteWaitlist/`) ||
       path.startsWith('betaAllowlist/') ||
       path === 'siteContactMessages/m1' ||
+      path === 'siteBookingRequests/b1' ||
       path === `companies/${COMPANY_A}/invites/inv1` ||
       path === `companies/${COMPANY_A}/meta/usage` ||
       path.startsWith(`companies/${COMPANY_A}/auditLog/`) ||

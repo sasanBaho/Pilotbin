@@ -359,7 +359,7 @@ Mutation checks:
 
 **Pre-launch checklist** (each item verified, not assumed):
 - [ ] Real per-uid/per-company rate limits live in the callable wrapper — the Phase 1 stub is gone (D-037, D-066). Limit values reviewed against real traffic.
-- [ ] Firestore TTL policies on `rateLimits.expiresAt` and `siteContactMessages.deleteAt` are **ACTIVE** in every cloud project (D-066, D-164; RELEASE_RUNBOOK §7.0 step 4). `firestore.indexes.json` declares both, so a `firestore:indexes` deploy turns them on; check them after every indexes deploy.
+- [ ] Firestore TTL policies on `rateLimits.expiresAt`, `siteContactMessages.deleteAt` and `siteBookingRequests.deleteAt` (D-203) are **ACTIVE** in every cloud project (D-066, D-164; RELEASE_RUNBOOK §7.0 step 4). `firestore.indexes.json` declares both, so a `firestore:indexes` deploy turns them on; check them after every indexes deploy.
 - [ ] The member and invite composite indexes (`members (status, role)`, `invites (email, status)`, `invites (status, expiresAt)`) are built in every cloud project, and parallel demotions were checked there (D-067, runbook §9).
 - [ ] The UI handles `RECENT_SIGN_IN_REQUIRED` by re-authenticating and force-refreshing the ID token before retrying (D-067 amendment e).
 - [ ] **The closed beta (D-169):** `featureFlags.companyCreation` is `false` (a boolean) in `pilotbin-prod` and `true` in `pilotbin-dev`, set by hand before the functions that read it are deployed (RELEASE_RUNBOOK §9.1). Each beta customer is added with `pnpm beta-access` (§9.2). Set it to `true` only for the public launch, after billing (Phase 11).

@@ -77,6 +77,33 @@ function seed() {
       deleteAt: ts('2027-11-04T15:00:00Z'),
     });
   }
+  for (const [id, email] of [
+    ['b1', 'sam@example.com'],
+    ['b2', 'lee@example.com'],
+  ] as const) {
+    store.docs.set(`siteBookingRequests/${id}`, {
+      topic: 'learn_more',
+      meeting: 'zoom',
+      times: [
+        { date: '2026-11-24', period: 'morning' },
+        { date: '2026-11-25', period: 'afternoon' },
+      ],
+      name: 'Sam Lee',
+      email,
+      business: 'Northside Print',
+      industry: 'signs_printing',
+      locations: 'one',
+      teamSize: 'one_to_five',
+      note: '=cmd|"/c calc"!A1',
+      consentVersion: 'booking-2026-11-1',
+      consentText: 'We use what you send…',
+      page: 'book',
+      status: 'new',
+      emailStatus: 'sent',
+      createdAt: ts('2026-11-22T15:00:00Z'),
+      deleteAt: ts('2027-11-22T15:00:00Z'),
+    });
+  }
 }
 
 beforeEach(() => {
@@ -112,6 +139,16 @@ describe('--export', () => {
     expect(lines.join('\n')).toContain('3 contact messages');
   });
 
+  it('writes the booking requests (D-203), formulas neutralised', async () => {
+    const out = join(dir, 'booking.csv');
+    expect(await run(['--export', 'booking', '--out', out])).toBe(0);
+    const csv = readFileSync(out, 'utf8');
+    expect(csv).toContain('2026-11-24 morning; 2026-11-25 afternoon');
+    expect(csv).toContain(`"'=cmd|""/c calc""!A1"`);
+    expect(lines.join('\n')).toContain('2 booking requests');
+    expect(lines.join('\n')).not.toContain('@example.com');
+  });
+
   it('never overwrites a file that is already there', async () => {
     const out = join(dir, 'there.csv');
     writeFileSync(out, 'keep');
@@ -128,7 +165,7 @@ describe('--export', () => {
 describe('--delete', () => {
   it('shows what it would remove, and removes nothing without --apply', async () => {
     expect(await run(['--delete', 'Sam@Example.com'])).toBe(0);
-    expect(lines.join('\n')).toMatch(/1 waitlist entry and 2 contact messages/);
+    expect(lines.join('\n')).toMatch(/1 waitlist entry, 2 contact messages and 1 booking request/);
     expect(store.committed).toEqual([]);
   });
 
@@ -143,7 +180,11 @@ describe('--delete', () => {
     expect(store.docs.has('siteContactMessages/m2')).toBe(false);
     expect(store.docs.has(`siteWaitlist/${waitlistDocId('lee@example.com')}`)).toBe(true);
     expect(store.docs.has('siteContactMessages/m3')).toBe(true);
-    expect(lines.join('\n')).toMatch(/Removed 1 waitlist entry and 2 contact messages/);
+    expect(store.docs.has('siteBookingRequests/b1')).toBe(false);
+    expect(store.docs.has('siteBookingRequests/b2')).toBe(true);
+    expect(lines.join('\n')).toMatch(
+      /Removed 1 waitlist entry, 2 contact messages and 1 booking request/,
+    );
   });
 
   it('without the confirmation, or outside a terminal, removes nothing', async () => {

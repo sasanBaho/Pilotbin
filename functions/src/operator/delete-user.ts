@@ -43,6 +43,8 @@ export interface Membership {
 export interface SiteEntries {
   waitlist: number;
   contact: number;
+  /** The Book page's requests (D-203). */
+  booking: number;
   allowlist: number;
 }
 
@@ -280,9 +282,9 @@ function describeFound(found: Found, io: DeleteUserIo): void {
   io.print(
     `Invites to their email: ${String(found.invites.total)} (${String(found.invites.pending)} pending).`,
   );
-  const site = found.site ?? { waitlist: 0, contact: 0, allowlist: 0 };
+  const site = found.site ?? { waitlist: 0, contact: 0, booking: 0, allowlist: 0 };
   io.print(
-    `Site entries: ${plural(site.waitlist, 'waitlist entry', 'waitlist entries')}, ${plural(site.contact, 'contact message')}; beta allowlist: ${site.allowlist > 0 ? 'yes' : 'no'}.`,
+    `Site entries: ${plural(site.waitlist, 'waitlist entry', 'waitlist entries')}, ${plural(site.contact, 'contact message')}, ${plural(site.booking, 'booking request')}; beta allowlist: ${site.allowlist > 0 ? 'yes' : 'no'}.`,
   );
 }
 
@@ -292,7 +294,7 @@ const nothingStored = (found: Found) =>
   found.places.every((p) => p.membership.status === 'removed' && p.membership.scrubbed) &&
   found.invites.total === 0 &&
   (found.site === undefined ||
-    found.site.waitlist + found.site.contact + found.site.allowlist === 0);
+    found.site.waitlist + found.site.contact + found.site.booking + found.site.allowlist === 0);
 
 const NOT_DELETED = 'Nothing was deleted.';
 
@@ -395,7 +397,7 @@ async function apply(
   }
 
   // 3. Invites to their email, in every company; 4. site forms and the allowlist.
-  let siteDeleted: SiteEntries = { waitlist: 0, contact: 0, allowlist: 0 };
+  let siteDeleted: SiteEntries = { waitlist: 0, contact: 0, booking: 0, allowlist: 0 };
   if (found.email !== undefined) {
     let scrubbed = 0;
     for (const companyId of await store.companyIds()) {
@@ -404,7 +406,7 @@ async function apply(
     io.print(`  invites scrubbed: ${String(scrubbed)}`);
     siteDeleted = await store.deleteSiteEntries(found.email);
     io.print(
-      `  site entries deleted: ${String(siteDeleted.waitlist + siteDeleted.contact)}; allowlist: ${String(siteDeleted.allowlist)}`,
+      `  site entries deleted: ${String(siteDeleted.waitlist + siteDeleted.contact + siteDeleted.booking)}; allowlist: ${String(siteDeleted.allowlist)}`,
     );
   }
 
@@ -417,7 +419,7 @@ async function apply(
     soleCompaniesDeleted: soleDeleted,
     counts: {
       memberships: companies.length + soleDeleted.length,
-      siteEntries: siteDeleted.waitlist + siteDeleted.contact,
+      siteEntries: siteDeleted.waitlist + siteDeleted.contact + siteDeleted.booking,
       allowlist: siteDeleted.allowlist,
     },
     nowMs: io.now(),
@@ -468,7 +470,7 @@ async function verify(args: UserArgs, store: UserDeletionStore, io: DeleteUserIo
     }
     if (invites > 0) problems.push(`${plural(invites, 'invite')} still to that email`);
     const site = await store.siteEntries(args.email);
-    if (site.waitlist + site.contact > 0) problems.push('site-form entries left');
+    if (site.waitlist + site.contact + site.booking > 0) problems.push('site-form entries left');
     if (site.allowlist > 0) problems.push('the beta allowlist entry is left');
   } else {
     io.print('No --email: invites and site entries not checked.');

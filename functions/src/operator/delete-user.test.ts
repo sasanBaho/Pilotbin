@@ -89,6 +89,7 @@ function fakeUserStore(w: World, fail?: { company: string; times: number }): Use
   const siteCount = (email: string) => ({
     waitlist: w.site.has(`waitlist:${email}`) ? 1 : 0,
     contact: [...w.site].filter((k) => k.startsWith(`contact:${email}:`)).length,
+    booking: [...w.site].filter((k) => k.startsWith(`booking:${email}:`)).length,
     allowlist: w.site.has(`allowlist:${email}`) ? 1 : 0,
   });
   const invites = (cid: string, email: string) =>
@@ -330,7 +331,7 @@ describe('the dry run: counts and company IDs only', () => {
       expect(out()).toContain(`company ${B}: active manager`);
       expect(out()).toContain('Invites to their email: 2 (1 pending).');
       expect(out()).toContain(
-        'Site entries: 1 waitlist entry, 1 contact message; beta allowlist: yes.',
+        'Site entries: 1 waitlist entry, 1 contact message, 0 booking requests; beta allowlist: yes.',
       );
       expect(out()).toContain('Dry run: nothing was deleted.');
       for (const secret of SECRETS) expect(out(), secret).not.toContain(secret);

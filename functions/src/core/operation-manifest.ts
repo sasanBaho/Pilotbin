@@ -411,6 +411,8 @@ export const OPERATION_MANIFEST = {
   /** The alert email's unsubscribe link (D-180 §8): public, the HMAC token is the proof. */
   unsubscribeEmail: { operationClass: 'account', auth: 'public' },
   sendContactMessage: { operationClass: 'account', auth: 'public' },
+  /** The marketing site's Book page (D-203): public, like the other two site forms. */
+  requestBooking: { operationClass: 'account', auth: 'public' },
 } as const satisfies OperationManifest;
 
 export type OperationName = keyof typeof OPERATION_MANIFEST;

@@ -182,6 +182,12 @@ export const DELETION_TABLE: Readonly<Record<RegisteredPath, DeletionRule>> = {
     user: 'delete_by_email',
     why: 'same person, same request (Q9)',
   },
+  'siteBookingRequests/{requestId}': {
+    kind: 'personal',
+    company: 'none',
+    user: 'delete_by_email',
+    why: 'same person, same request (Q9); D-203',
+  },
   'betaAllowlist/{entryId}': {
     kind: 'personal',
     company: 'none',

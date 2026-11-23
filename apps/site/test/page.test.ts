@@ -2,7 +2,23 @@
 import { readFileSync } from 'node:fs';
 
 import {
+  BOOKING_DAYS_AHEAD,
+  BOOKING_TIME_ZONE,
+  bookingDateAllowed,
+  CURRENT_BOOKING_CONSENT,
+  GTA_CITIES,
   joinWaitlistInputSchema,
+  requestBookingInputSchema,
+  SITE_BOOKING_MEETINGS,
+  SITE_BOOKING_PERIODS,
+  SITE_BOOKING_TOPICS,
+  SITE_IMPORT_METHODS,
+  SITE_INDUSTRIES,
+  SITE_ITEM_COUNTS,
+  SITE_LOCATION_COUNTS,
+  SITE_TEAM_SIZES,
+  zonedDayKey,
+  addDays,
   OPERATOR,
   OPERATOR_ADDRESS,
   OPERATOR_LEGAL_NAME,
@@ -41,8 +57,18 @@ vi.stubGlobal('__SITE_CONFIG__', {
 // The forms' network module: each test says how the send ends.
 const sent = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('../src/send', () => sent);
-const { defaultCurrency, formPayload, planLinks, route, submit, videos } =
-  await import('../src/site');
+const {
+  bookingDateOk,
+  bookingForms,
+  bookingParts,
+  defaultCurrency,
+  formPayload,
+  planLinks,
+  route,
+  submit,
+  torontoToday,
+  videos,
+} = await import('../src/site');
 
 /** The marketing site's page (docs/design/marketing-site.md §2, §5, §6). */
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -85,6 +111,7 @@ describe('the page', () => {
       'use-cases',
       'faq',
       'contact',
+      'book',
       'about',
       'waitlist',
       'compare-spreadsheets',
@@ -115,6 +142,7 @@ describe('the page', () => {
   it('the consent line sits under every form, with the text the server stores for its version', () => {
     const forms = [...document.querySelectorAll<HTMLFormElement>('form[data-form]')];
     expect(forms.map((f) => f.dataset['form']).sort()).toEqual([
+      'booking',
       'contact',
       ...Array<string>(9).fill('waitlist'),
     ]);
@@ -606,7 +634,10 @@ describe('owner’s changes (2026-11-08)', () => {
   it('the privacy page is about the forms, with the statements the code bears out', () => {
     const privacy = text(document.querySelector('[data-view="privacy"]') as Element);
     for (const words of [
-      'This policy covers this website, with its two forms',
+      'This policy covers this website, with its three forms',
+      // D-203: the Book page's request, kept 12 months and emailed to us through Resend.
+      'Booking requests: 12 months, then deleted automatically.',
+      'Each booking request is also emailed to us at hello@pilotbin.com through Resend',
       'and the Pilotbin app at app.pilotbin.com',
       "when you first joined, when you last sent the form, how many times you've sent it",
       "We don't store internet addresses in our database",
@@ -710,11 +741,16 @@ describe('owner’s changes (2026-11-08)', () => {
   // Amended 2026-11-13 (D-187): the privacy page names Toronto where it says where data is
   // stored (northamerica-northeast2); nowhere else.
   it('Toronto only where the privacy page says where data is stored; elsewhere Ontario, Canada', () => {
+    // The Book page (D-203) names Toronto for its time zone, the Greater Toronto Area and the city
+    // list; nowhere does it say where Pilotbin or its data is.
     const withoutPrivacy = HTML.replace(
       /<div\s+class="view"\s+data-view="privacy"[\s\S]*?<\/main>/u,
       '',
-    );
+    ).replace(/<div\s+class="view"\s+data-view="book"[\s\S]*?<\/main>/u, '');
     expect(withoutPrivacy).not.toMatch(/Toronto/u);
+    const book = text(document.querySelector('[data-view="book"]') as Element);
+    expect(book).toContain('Toronto time');
+    expect(book).not.toMatch(/(based|stored|located) in Toronto/u);
     const privacy = text(document.querySelector('[data-view="privacy"]') as Element);
     expect(privacy.match(/Toronto/gu)).toHaveLength(2);
     expect(privacy).toContain(
@@ -853,7 +889,7 @@ describe('the legal release (D-174)', () => {
       "the subscribing manager's email address and our ID for the company",
       'we never receive the card number',
       'a record of each billing event for 90 days',
-      'low-stock emails are sent through Resend, from its servers in the United States',
+      'low-stock emails, and the email that tells us about a booking request, are sent through Resend, from its servers in the United States',
       'Low-stock text messages (SMS) are sent through Twilio',
       'through Twilio in the United States',
       'We never sell mobile numbers or text consent, or share them with anyone for marketing.',
@@ -1080,5 +1116,203 @@ describe('the trial length (D-178 follow-up)', () => {
     expect(days.length).toBeGreaterThan(0);
     for (const n of days) expect(n).toBe(TRIAL_DAYS);
     expect(flat).not.toMatch(/(7|14)-day (free )?trial|trial (lasts|of) (a|one) week/i);
+  });
+});
+
+describe('the Book page (D-203)', () => {
+  // Monday 2026-11-23, 10 am in Toronto.
+  const NOW = Date.UTC(2026, 10, 23, 15);
+  const form = () => {
+    const found = document.querySelector<HTMLFormElement>('form[data-form="booking"]');
+    if (!found) throw new Error('no booking form');
+    return found;
+  };
+  const set = (name: string, value: string) => {
+    const el = form().elements.namedItem(name);
+    if (el instanceof RadioNodeList) {
+      for (const radio of el) radio.checked = radio.value === value;
+    } else (el as HTMLInputElement).value = value;
+    form().dispatchEvent(new Event('change'));
+  };
+  const options = (name: string) =>
+    [...(form().elements.namedItem(name) as HTMLSelectElement).options]
+      .filter((o) => o.value !== '')
+      .map((o) => [o.value, o.textContent.trim()]);
+  const radios = (name: string) =>
+    [...form().querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)].map((r) => r.value);
+  const fill = () => {
+    set('topic', 'learn_more');
+    set('meeting', 'zoom');
+    set('date1', '2026-11-24');
+    set('date2', '2026-11-28');
+    set('date3', '');
+    set('name', 'Sam Lee');
+    set('email', 'sam@example.com');
+    set('business', 'Northside Print');
+    set('phone', '');
+    set('industry', 'signs_printing');
+    set('locations', 'one');
+    set('teamSize', 'one_to_five');
+    set('note', '');
+  };
+
+  beforeAll(() => {
+    location.hash = '#book';
+    route();
+    bookingForms(document, NOW);
+  });
+
+  it('has its view, its title and the consent version the server knows', () => {
+    const view = document.querySelector<HTMLElement>('[data-view="book"]');
+    expect(view?.dataset['title']).toBe('Book a call · Pilotbin');
+    expect(form().dataset['consent']).toBe(CURRENT_BOOKING_CONSENT);
+  });
+
+  it('is linked from the home hero, Pricing, Contact and the footer', () => {
+    for (const where of ['home', 'pricing', 'contact']) {
+      expect(
+        document.querySelector(`[data-view="${where}"] a[href="#book"]`),
+        where,
+      ).not.toBeNull();
+    }
+    expect(document.querySelector('footer.site-foot a[href="#book"]')).not.toBeNull();
+  });
+
+  it('offers exactly the answers the server accepts', () => {
+    expect(radios('topic')).toEqual(Object.keys(SITE_BOOKING_TOPICS));
+    expect(radios('meeting')).toEqual(Object.keys(SITE_BOOKING_MEETINGS));
+    expect(radios('importMethod')).toEqual(Object.keys(SITE_IMPORT_METHODS));
+    expect(options('itemCount')).toEqual(Object.entries(SITE_ITEM_COUNTS));
+    expect(options('industry')).toEqual(Object.entries(SITE_INDUSTRIES));
+    expect(options('locations')).toEqual(Object.entries(SITE_LOCATION_COUNTS));
+    expect(options('teamSize')).toEqual(Object.entries(SITE_TEAM_SIZES));
+    for (const n of ['1', '2', '3']) {
+      expect(options(`period${n}`)).toEqual(Object.entries(SITE_BOOKING_PERIODS));
+    }
+    expect(options('city').map(([value]) => value)).toEqual([...GTA_CITIES]);
+  });
+
+  it('shows the import questions, the city and the spreadsheet note only when they apply', () => {
+    const part = (when: string) =>
+      form().querySelector<HTMLElement>(`[data-when="${when}"]`) as HTMLElement;
+    fill();
+    expect(part('import_help').hidden).toBe(true);
+    expect(part('in_person').hidden).toBe(true);
+    set('topic', 'import_help');
+    set('meeting', 'in_person');
+    expect(part('import_help').hidden).toBe(false);
+    expect(part('in_person').hidden).toBe(false);
+    expect(part('spreadsheet').hidden).toBe(true);
+    set('importMethod', 'spreadsheet');
+    expect(part('spreadsheet').hidden).toBe(false);
+    set('importMethod', 'manual');
+    bookingParts(form());
+  });
+
+  it('the days offered are tomorrow to 30 days on, in Toronto', () => {
+    const date = form().elements.namedItem('date1') as HTMLInputElement;
+    expect(date.min).toBe('2026-11-24');
+    expect(date.max).toBe('2026-12-23');
+  });
+
+  it('the page’s day rule is the server’s, for every day around today, all year', () => {
+    for (let d = 0; d < 366; d += 1) {
+      const nowMs = Date.UTC(2026, 0, 1, 12) + d * 86_400_000;
+      const today = torontoToday(nowMs);
+      expect(today).toBe(zonedDayKey(nowMs, BOOKING_TIME_ZONE));
+      for (let i = -2; i <= BOOKING_DAYS_AHEAD + 2; i += 1) {
+        const key = addDays(today, i);
+        expect(bookingDateOk(key, today), `${today} → ${key}`).toBe(bookingDateAllowed(key, today));
+      }
+    }
+    expect(bookingDateOk('2026-02-30', '2026-02-20')).toBe(false);
+  });
+
+  it('a Zoom call to learn more sends exactly what requestBooking accepts', () => {
+    fill();
+    const payload = formPayload(form(), NOW);
+    if (!('data' in payload)) throw new Error(`expected a payload: ${JSON.stringify(payload)}`);
+    expect(payload.data).toEqual({
+      topic: 'learn_more',
+      meeting: 'zoom',
+      times: [
+        { date: '2026-11-24', period: 'morning' },
+        { date: '2026-11-28', period: 'morning' },
+      ],
+      name: 'Sam Lee',
+      email: 'sam@example.com',
+      business: 'Northside Print',
+      industry: 'signs_printing',
+      locations: 'one',
+      teamSize: 'one_to_five',
+      consentVersion: 'booking-2026-11-1',
+      companyWebsite: '',
+      page: 'book',
+    });
+    expect(requestBookingInputSchema.safeParse(payload.data).success).toBe(true);
+  });
+
+  it('in person with import help sends the city and the import answers', () => {
+    fill();
+    set('topic', 'import_help');
+    set('importMethod', 'spreadsheet');
+    set('itemCount', 'from_500_to_2000');
+    set('meeting', 'in_person');
+    expect(formPayload(form(), NOW)).toEqual({ problem: 'incomplete', focus: 'city' });
+    set('city', 'Vaughan');
+    set('date3', '2026-11-30');
+    set('period3', 'late_afternoon');
+    set('phone', '416 555 0123');
+    set('note', 'Two shops.');
+    const payload = formPayload(form(), NOW);
+    if (!('data' in payload)) throw new Error('expected a payload');
+    expect(payload.data).toMatchObject({
+      importMethod: 'spreadsheet',
+      itemCount: 'from_500_to_2000',
+      city: 'Vaughan',
+      phone: '416 555 0123',
+      note: 'Two shops.',
+    });
+    expect(requestBookingInputSchema.safeParse(payload.data).success).toBe(true);
+    set('city', '');
+  });
+
+  it.each([
+    ['no second day', 'date2', '', 'bookingDates'],
+    ['today', 'date1', '2026-11-23', 'bookingDates'],
+    ['a Sunday', 'date2', '2026-11-29', 'bookingDates'],
+    ['the same time twice', 'date2', '2026-11-24', 'bookingDates'],
+    ['no business', 'business', '', 'incomplete'],
+    ['no industry', 'industry', '', 'incomplete'],
+    ['a short phone', 'phone', '555', 'phone'],
+    ['an incomplete email', 'email', 'sam@example', 'email'],
+  ])('refuses %s before sending anything', (_label, name, value, problem) => {
+    fill();
+    set(name, value);
+    expect(formPayload(form(), NOW)).toMatchObject({ problem, focus: name });
+  });
+
+  it('sent: requestBooking, the thank-you, and the form back to its first answers', async () => {
+    fill();
+    // The real clock: two allowed days from today, whatever today is.
+    const today = torontoToday(Date.now());
+    const days = Array.from({ length: 5 }, (_, i) => addDays(today, i + 1)).filter((k) =>
+      bookingDateAllowed(k, today),
+    );
+    set('date1', days[0] ?? '');
+    set('date2', days[1] ?? '');
+    set('meeting', 'in_person');
+    set('city', 'Ajax');
+    sent.send.mockResolvedValueOnce({ ok: true });
+    await submit(form());
+    expect(sent.send).toHaveBeenCalledWith(
+      'requestBooking',
+      expect.objectContaining({ meeting: 'in_person', city: 'Ajax', page: 'book' }),
+    );
+    expect(form().querySelector('.form-msg')?.textContent).toBe(
+      'Thanks. We’ll email you within 1 business day to confirm a time.',
+    );
+    expect(form().querySelector<HTMLElement>('[data-when="in_person"]')?.hidden).toBe(true);
+    (form().querySelector('button[type="submit"]') as HTMLButtonElement).disabled = false;
   });
 });

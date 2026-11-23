@@ -417,7 +417,7 @@ export function adminUserDeletionStore(bucketName: string): UserDeletionStore {
       };
     },
     async siteEntries(email) {
-      const [waitlist, allowlist, contact] = await Promise.all([
+      const [waitlist, allowlist, contact, booking] = await Promise.all([
         db()
           .doc(`siteWaitlist/${waitlistDocId(email)}`)
           .get(),
@@ -425,10 +425,12 @@ export function adminUserDeletionStore(bucketName: string): UserDeletionStore {
           .doc(`betaAllowlist/${betaAllowlistDocId(email)}`)
           .get(),
         db().collection('siteContactMessages').where('email', '==', email).count().get(),
+        db().collection('siteBookingRequests').where('email', '==', email).count().get(),
       ]);
       return {
         waitlist: waitlist.exists ? 1 : 0,
         contact: contact.data().count,
+        booking: booking.data().count,
         allowlist: allowlist.exists ? 1 : 0,
       };
     },
@@ -509,15 +511,18 @@ export function adminUserDeletionStore(bucketName: string): UserDeletionStore {
       const waitlistRef = db().doc(`siteWaitlist/${waitlistDocId(email)}`);
       const allowlistRef = db().doc(`betaAllowlist/${betaAllowlistDocId(email)}`);
       const messages = db().collection('siteContactMessages').where('email', '==', email);
+      const bookings = db().collection('siteBookingRequests').where('email', '==', email);
       return db().runTransaction(async (tx) => {
         const [waitlist, allowlist] = await tx.getAll(waitlistRef, allowlistRef);
         const contact = await tx.get(messages);
+        const booking = await tx.get(bookings);
         if (waitlist?.exists === true) tx.delete(waitlistRef);
         if (allowlist?.exists === true) tx.delete(allowlistRef);
-        for (const doc of contact.docs) tx.delete(doc.ref);
+        for (const doc of [...contact.docs, ...booking.docs]) tx.delete(doc.ref);
         return {
           waitlist: waitlist?.exists === true ? 1 : 0,
           contact: contact.size,
+          booking: booking.size,
           allowlist: allowlist?.exists === true ? 1 : 0,
         };
       });
