@@ -146,7 +146,12 @@ describe.each(Object.entries(VIEWPORTS))('journey 11 (header, D-105) at %s', (na
     expect(await account.getAttribute('aria-expanded')).toBe('true');
     // D-204: headed by the name and email; Settings and Members (and Catalog on phones, where
     // the bar has no room), then Sign out. No My companies, no Create another company (D-121).
-    expect(await menu.getByText('Morgan Manager', { exact: true }).isVisible()).toBe(true);
+    // The name is beside the initials from 640 px, so there the menu says "Signed in as" and
+    // the email; on phones it shows the name too (owner, 2026-11-23).
+    expect(await menu.getByText('Morgan Manager', { exact: true }).isVisible()).toBe(
+      name === 'phone',
+    );
+    expect(await menu.getByText('Signed in as').isVisible()).toBe(name !== 'phone');
     expect(await menu.getByText(`header-${name}@example.com`).isVisible()).toBe(true);
     expect(await menu.getByRole('menuitem').allInnerTexts()).toEqual(
       name === 'phone'

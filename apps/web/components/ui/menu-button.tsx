@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, MoreHorizontal } from 'lucide-react';
+import { ChevronDown, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import {
   useEffect,
@@ -33,6 +33,12 @@ export type MenuAction =
     group?: string;
     /** A line above the item, setting it apart (the account menu's Sign out). */
     divider?: boolean;
+    /**
+     * An icon in a small tile before the label (the account and Tools menus, owner 2026-11-23):
+     * tangerine on hover, focus and the current page; `iconTone: 'danger'` reddens it on hover.
+     */
+    icon?: LucideIcon;
+    iconTone?: 'danger';
   };
 
 /**
@@ -169,10 +175,36 @@ export function MenuButton({
     } else if (event.key === 'Tab') close(false);
   }
 
-  const itemClass = (danger: boolean, divider = false) =>
-    `flex min-h-11 w-full items-center rounded-control px-3 text-left font-medium hover:bg-surface-sunken focus:bg-surface-sunken ${
-      danger ? 'text-danger' : 'text-fg'
-    }${divider ? ' mt-1 border-t border-border rounded-t-none' : ''}`;
+  const itemClass = (danger: boolean, divider = false, icon = false) =>
+    `group flex min-h-11 w-full items-center rounded-control px-3 text-left font-medium ${
+      icon
+        ? 'gap-3 pl-1.5 hover:bg-accent-tint focus:bg-accent-tint'
+        : 'hover:bg-surface-sunken focus:bg-surface-sunken'
+    } ${danger ? 'text-danger' : 'text-fg'}${divider ? ' mt-1 border-t border-border rounded-t-none' : ''}`;
+
+  /** The item's label, after its icon tile when it has one. */
+  const content = (action: MenuAction, current = false) =>
+    action.icon === undefined ? (
+      action.label
+    ) : (
+      <>
+        <span
+          aria-hidden="true"
+          className={`grid size-8 flex-none place-items-center rounded-tile transition-colors motion-reduce:transition-none ${
+            current
+              ? 'bg-tile-strong text-on-tile-strong'
+              : action.iconTone === 'danger'
+                ? 'bg-tile text-tile-fg group-hover:bg-danger-bg group-hover:text-danger group-focus:bg-danger-bg group-focus:text-danger'
+                : 'bg-tile text-tile-fg group-hover:bg-tile-strong group-hover:text-on-tile-strong group-focus:bg-tile-strong group-focus:text-on-tile-strong'
+          }`}
+        >
+          <Icon icon={action.icon} className="size-[18px]" />
+        </span>
+        {action.label}
+      </>
+    );
+  const currentClass = (action: MenuAction) =>
+    action.icon === undefined ? 'bg-tint font-bold text-tint-fg' : 'bg-accent-tint font-bold';
 
   const renderItem = (action: MenuAction, index: number) =>
     'disabledReason' in action ? (
@@ -210,9 +242,9 @@ export function MenuButton({
           onClick={() => {
             setOpen(false);
           }}
-          className={`${itemClass(false, action.divider)} ${action.current === true ? 'bg-tint font-bold text-tint-fg' : ''}`}
+          className={`${itemClass(false, action.divider, action.icon !== undefined)} ${action.current === true ? currentClass(action) : ''}`}
         >
-          {action.label}
+          {content(action, action.current === true)}
         </a>
       ) : (
         <Link
@@ -227,9 +259,9 @@ export function MenuButton({
           onClick={() => {
             setOpen(false);
           }}
-          className={`${itemClass(false, action.divider)} ${action.current === true ? 'bg-tint font-bold text-tint-fg' : ''}`}
+          className={`${itemClass(false, action.divider, action.icon !== undefined)} ${action.current === true ? currentClass(action) : ''}`}
         >
-          {action.label}
+          {content(action, action.current === true)}
         </Link>
       )
     ) : (
@@ -245,9 +277,9 @@ export function MenuButton({
           close(true);
           action.onSelect();
         }}
-        className={itemClass(action.tone === 'danger', action.divider)}
+        className={itemClass(action.tone === 'danger', action.divider, action.icon !== undefined)}
       >
-        {action.label}
+        {content(action)}
       </button>
     );
 
@@ -305,7 +337,7 @@ export function MenuButton({
           className={`absolute ${placement === 'above' ? 'bottom-full mb-1' : 'top-full mt-1'} ${align === 'end' ? 'right-0' : 'left-0'} z-20 flex w-max max-w-[calc(100vw-2rem)] min-w-44 flex-col rounded-control border border-border bg-surface p-1 shadow-lg`}
         >
           {header !== undefined ? (
-            <div className="mb-1 border-b border-border px-3 pt-2 pb-2.5">{header}</div>
+            <div className="mb-1 rounded-control bg-accent-tint px-3 py-2.5">{header}</div>
           ) : null}
           {segments(actions).map((segment) =>
             segment.group === undefined ? (

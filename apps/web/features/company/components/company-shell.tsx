@@ -137,11 +137,12 @@ export function CompanyShell({ children }: { children: ReactNode }) {
             ['settings', 'Settings'],
             ['members', 'Members'],
             ...(wide ? [] : [['catalog', 'Catalog']]),
-          ] as Array<[CompanyPage, string]>
+          ] as Array<[CompanyPage & Section, string]>
         ).map(([page, label]) => ({
           label,
           href: companyHref(companyId, page),
           current: isCurrent(pathname, page),
+          icon: SECTIONS[page].icon,
         }))
       : [];
   // The item tools (D-184, D-191): the sidebar's last entry, "Tools", which opens to show them;
@@ -273,6 +274,7 @@ export function CompanyShell({ children }: { children: ReactNode }) {
                       actions={tools.map((tool) =>
                         tool.page !== undefined
                           ? {
+                              icon: tool.icon,
                               label: tool.label,
                               href: companyHref(companyId, tool.page),
                               current: isToolCurrent(pathname, tool),
@@ -280,6 +282,7 @@ export function CompanyShell({ children }: { children: ReactNode }) {
                               fullLoad: true,
                             }
                           : {
+                              icon: tool.icon,
                               label: tool.label,
                               onSelect: () => {
                                 setExporting(true);

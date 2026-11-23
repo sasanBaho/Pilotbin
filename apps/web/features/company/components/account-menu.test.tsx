@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { Users } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
@@ -88,6 +89,30 @@ describe('AccountMenu (D-105, D-121)', () => {
     expect(within(menu).getByRole('menuitem', { name: 'Sign out' }).className).toContain(
       'border-t',
     );
+  });
+
+  it('the name only on phones (it is beside the initials from 640 px); icons in tiles (2026-11-23)', () => {
+    render(
+      <AccountMenu
+        user={PAT}
+        links={[{ label: 'Members', href: '/c/members/?company=x', current: false, icon: Users }]}
+      />,
+    );
+    open();
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getByText('Pat Q. Jones').className).toContain('sm:hidden');
+    expect(within(menu).getByText('Signed in as').className).toMatch(/^hidden .*\bsm:block\b/);
+    for (const name of ['Members', 'Sign out']) {
+      const item = within(menu).getByRole('menuitem', { name });
+      expect(item.querySelector('span[aria-hidden="true"] svg'), name).not.toBeNull();
+    }
+    // Sign out's tile reddens on hover, the others turn tangerine.
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Sign out' }).querySelector('span')?.className,
+    ).toContain('group-hover:bg-danger-bg');
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Members' }).querySelector('span')?.className,
+    ).toContain('group-hover:bg-tile-strong');
   });
 
   it('without a name, the email heads it once', () => {

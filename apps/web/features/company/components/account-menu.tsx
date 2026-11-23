@@ -1,6 +1,7 @@
 'use client';
 
 import type { User } from 'firebase/auth';
+import { LogOut, MessageSquareText, type LucideIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 import { MenuButton } from '../../../components/ui/menu-button';
@@ -21,6 +22,7 @@ export interface AccountLink {
   label: string;
   href: string;
   current: boolean;
+  icon?: LucideIcon;
 }
 
 /**
@@ -56,18 +58,37 @@ export function AccountMenu({
       label={`Account: ${name}`}
       openOnHover
       header={
+        // From 640 px the name is beside the initials already: the menu says whose account it is
+        // by the email (owner, 2026-11-23); on phones, where only the initials show, the name too.
         <>
-          <p className="max-w-64 truncate font-bold text-fg">{name}</p>
-          {displayName !== '' && user.email ? (
-            <p className="max-w-64 truncate text-sm text-fg-muted">{user.email}</p>
+          {displayName !== '' ? (
+            <p className="max-w-64 truncate font-bold text-fg sm:hidden">{displayName}</p>
+          ) : null}
+          {user.email ? (
+            <>
+              <p className="hidden text-xs font-semibold tracking-wide text-accent-tint-fg uppercase sm:block">
+                Signed in as
+              </p>
+              <p
+                className={`max-w-64 truncate text-sm ${displayName === '' ? 'font-bold text-fg' : 'text-fg-muted sm:font-semibold sm:text-fg'}`}
+              >
+                {user.email}
+              </p>
+            </>
+          ) : displayName === '' ? (
+            <p className="font-bold text-fg">{name}</p>
           ) : null}
         </>
       }
       actions={[
         ...links.map((link) => ({ ...link, fullLoad: true })),
-        ...(textAlertsHref === undefined ? [] : [{ label: 'Text alerts', href: textAlertsHref }]),
+        ...(textAlertsHref === undefined
+          ? []
+          : [{ label: 'Text alerts', href: textAlertsHref, icon: MessageSquareText }]),
         {
           label: 'Sign out',
+          icon: LogOut,
+          iconTone: 'danger' as const,
           divider: links.length > 0 || textAlertsHref !== undefined,
           onSelect: () => {
             void signOut();
