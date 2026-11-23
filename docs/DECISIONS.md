@@ -3555,6 +3555,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ## 5. Change log
 
 - **2026-11-22 — D-203 added:** the site's Book page asks for a free Zoom call or a GTA visit (learn more, or help importing), with two or three preferred times; `requestBooking` stores it 12 months and emails hello@.
+- **2026-11-23 — D-203 amended (home):** under the home video, help choosing a plan and Book a call; the Book page's radio rings are darker and thicker.
 - **2026-11-23 — D-114 exception:** no focus ring on the Items search field; a white fill and a darker edge instead.
 - **2026-11-23 — D-204 added:** Settings and Members move to the account menu (name and email on top; opens on hover); phones get Tools instead of More, and Catalog moves to the account menu there.
 - **2026-11-23 — D-203 amended (cancelling):** cancelling is by email; `site-forms --cancel <request ID>` marks a booking request `cancelled`.

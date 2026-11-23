@@ -323,7 +323,14 @@ describe('owner’s changes (2026-11-06)', () => {
 
   it('the hero’s headline says what the product is; the old headline is behind Read more (D-176)', () => {
     const copy = document.querySelector('[data-view="home"] .hero-copy') as Element;
-    expect([...copy.children].map((el) => el.tagName)).toEqual(['H1', 'DIV', 'SPAN', 'DETAILS']);
+    // The headline, the video, then (owner, 2026-11-23) help choosing a plan, then Read more.
+    expect([...copy.children].map((el) => `${el.tagName}.${el.className}`)).toEqual([
+      'H1.',
+      'DIV.hero-video',
+      'DIV.hero-call',
+      'SPAN.tag',
+      'DETAILS.more hero-more',
+    ]);
     expect(document.querySelectorAll('[data-view="home"] h1').length).toBe(1);
     expect(text(copy.querySelector('h1') as Element)).toBe(
       'Inventory management software for small and medium-sized businesses.',
@@ -1185,6 +1192,16 @@ describe('the Book page (D-203)', () => {
       ).not.toBeNull();
     }
     expect(document.querySelector('footer.site-foot a[href="#book"]')).not.toBeNull();
+  });
+
+  it('home: right after the video, help choosing a plan and Book a call (owner, 2026-11-23)', () => {
+    const video = document.querySelector('[data-view="home"] .hero-video');
+    const call = video?.nextElementSibling;
+    expect(call?.className).toBe('hero-call');
+    expect(call?.textContent.replace(/\s+/gu, ' ').trim()).toBe(
+      "Not sure which plan is right for your business? Book a free 30-minute call and we'll help you choose the monthly plan that fits. Book a call",
+    );
+    expect(call?.querySelector('a.btn')?.getAttribute('href')).toBe('#book');
   });
 
   it('offers exactly the answers the server accepts', () => {

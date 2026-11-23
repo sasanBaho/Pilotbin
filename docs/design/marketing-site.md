@@ -446,6 +446,10 @@ For the owner to accept or change:
       under the form. The thank-you says "Need to change or cancel? Reply to our email, or write
       to hello@pilotbin.com."; there's no cancel link. The owner marks a cancelled request with
       `site-forms --cancel <request ID>`.
+    - **Home, under the video (owner, 2026-11-23):** "Not sure which plan is right for your
+      business? Book a free 30-minute call and we'll help you choose the monthly plan that fits."
+      with a Book a call button (`.hero-call`). The answer cards' radio rings are darker and
+      thicker, so they read as choices.
     - **Consent line** `booking-2026-11-1`: "We use what you send only to arrange the meeting with
       you, and keep it for 12 months. It's stored in Canada."
     - **Links:** the home hero, Pricing, Contact and the footer.

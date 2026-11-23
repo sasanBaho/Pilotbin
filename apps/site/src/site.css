@@ -1501,13 +1501,18 @@ td.y {
 .book-form label.choice::after {
   content: '';
   position: absolute;
-  top: 16px;
-  right: 16px;
-  width: 22px;
-  height: 22px;
+  top: 14px;
+  right: 14px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  border: 1.5px solid var(--line);
+  /* Clearly a radio button (owner, 2026-11-23): a darker, thicker ring than the card's edge. */
+  border: 2px solid var(--ink-3);
   background: var(--surface);
+  transition: border-color 0.15s ease;
+}
+.book-form label.choice:hover::after {
+  border-color: var(--tangerine);
 }
 .book-form label.choice:has(input:checked) {
   border-color: var(--tangerine);
@@ -1812,6 +1817,31 @@ td.y {
 .book-expect li > span:last-child {
   font-size: var(--step--1);
   color: var(--ink-2);
+}
+/* Home, under the video (owner, 2026-11-23): help choosing a plan, and Book a call. */
+.hero-call {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin: 16px 0 4px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--tangerine);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.hero-call p {
+  flex: 1 1 260px;
+  margin: 0;
+  color: var(--ink-2);
+}
+.hero-call b {
+  display: block;
+  color: var(--ink);
+}
+.hero-call .btn {
+  flex: none;
 }
 .hero-book {
   display: flex;
