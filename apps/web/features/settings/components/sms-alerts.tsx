@@ -32,8 +32,8 @@ export const SMS_MESSAGES = {
   notChosen:
     'Your company hasn’t chosen you to get low-stock texts. A manager can choose you in Settings.',
   seePlans: 'See plans',
-  phoneLabel: 'Mobile number (Canada)',
-  phoneHint: 'For example 416 555 0123.',
+  phoneLabel: 'Mobile number',
+  phoneHint: 'A Canadian mobile number, like 416 555 0123.',
   sendCode: 'Text me a code',
   codeSentTo: (phone: string) => `We texted a 6-digit code to ${formatPhone(phone)}.`,
   codeLabel: 'Code',
@@ -41,6 +41,7 @@ export const SMS_MESSAGES = {
   consentCheck: 'I agree to get these texts.',
   otherNumber: 'Use a different number',
   goesTo: (phone: string) => `Texts go to ${formatPhone(phone)}.`,
+  ownChoice: 'Texts to your number',
   on: 'On',
   off: 'Off',
   remove: 'Remove this number',
@@ -97,8 +98,13 @@ export function SmsAlerts({
   canAdd = true,
   showPlansLink = true,
   showUnavailable = false,
+  legend = M.legend,
+  showIntro = true,
 }: {
   companyId: CompanyId;
+  /** The part's title: "Low-stock texts", or "Your mobile number" under the company's choice. */
+  legend?: string;
+  showIntro?: boolean;
   canAdd?: boolean;
   /** Say so when texts are switched off for Pilotbin (the Text alerts page), not just hide. */
   showUnavailable?: boolean;
@@ -151,8 +157,8 @@ export function SmsAlerts({
 
   return (
     <fieldset className="flex flex-col gap-3" disabled={busy}>
-      <legend className="mb-1 font-bold text-fg">{M.legend}</legend>
-      <p className="text-sm text-fg-muted">{M.intro}</p>
+      <legend className="mb-1 font-bold text-fg">{legend}</legend>
+      {showIntro ? <p className="text-sm text-fg-muted">{M.intro}</p> : null}
       {!status.onPlan ? (
         <p className="text-fg">
           {M.notOnPlan}
@@ -225,7 +231,7 @@ function PhoneOnFile({
       {status.optedOut ? (
         <FormAlert tone="info">{M.optedOut}</FormAlert>
       ) : (
-        <div className="flex flex-col gap-2" role="radiogroup" aria-label={M.legend}>
+        <div className="flex flex-col gap-2" role="radiogroup" aria-label={M.ownChoice}>
           {(['on', 'off'] as const).map((choice) => (
             <label
               key={choice}

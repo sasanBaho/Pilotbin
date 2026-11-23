@@ -158,8 +158,10 @@ describe.each(Object.entries(DEVICES))(
       const settings = `${site.url}/c/settings/?company=${companyId}`;
       await manager.goto(settings);
       await openSettingsTab(manager, 'Notifications');
-      const card = manager.getByRole('form', { name: 'Low-stock texts for this company' });
-      await card.getByRole('radio', { name: 'On' }).check();
+      // The switch's input is visually hidden: tap its label, as a person would (journey 2).
+      await manager.getByText('Low-stock texts', { exact: true }).click();
+      expect(await manager.getByRole('switch', { name: 'Low-stock texts' }).isChecked()).toBe(true);
+      const card = manager.getByRole('form', { name: 'Who gets low-stock texts' });
       await card.getByRole('radio', { name: /^Chosen people/ }).check();
       const sam = card.getByRole('checkbox', { name: /Sam Staff/ });
       await sam.check();
@@ -185,7 +187,7 @@ describe.each(Object.entries(DEVICES))(
       await invite.getByRole('link', { name: 'Add my number' }).click();
       await employee.waitForURL((url) => url.pathname.startsWith('/c/text-alerts'));
       await employee.getByRole('heading', { name: 'Text alerts' }).waitFor();
-      await employee.getByLabel('Mobile number (Canada)').fill('416 555 0123');
+      await employee.getByLabel('Mobile number').fill('416 555 0123');
       await employee.getByRole('button', { name: 'Text me a code' }).click();
       await employee.getByText('Texts aren’t available right now.').waitFor();
       await checkAndShoot(employee, 'text-alerts');
@@ -207,7 +209,7 @@ describe.each(Object.entries(DEVICES))(
       await manager.reload();
       await openSettingsTab(manager, 'Notifications');
       await manager
-        .getByRole('form', { name: 'Low-stock texts for this company' })
+        .getByRole('form', { name: 'Who gets low-stock texts' })
         .getByText('Employee · Turned texts off')
         .waitFor();
       // Nothing left the machine (the emulators and the local site only).

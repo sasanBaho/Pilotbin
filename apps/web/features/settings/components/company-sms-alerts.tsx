@@ -11,22 +11,26 @@ import { useEffect, useState } from 'react';
 
 import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
+import { Switch } from '../../../components/ui/switch';
 import { callableErrorCode } from '../../../lib/errors/callable-error';
+import { companyHref } from '../../../lib/routes/company-href';
 import { getSmsAlertSettings, updateSmsAlertSettings } from '../api/notifications-client';
+import { SmsAlerts } from './sms-alerts';
 
 export const COMPANY_SMS_MESSAGES = {
-  formLabel: 'Low-stock texts for this company',
+  legend: 'Low-stock texts',
+  intro:
+    'A text when an item runs low or someone reports it low, with the item’s name and what’s left. At most one text per item for each person a day.',
+  formLabel: 'Who gets low-stock texts',
   notOnPlan: 'Low-stock texts come with the Ultra and Premium plans.',
-  switchLegend: 'Texts for this company',
-  switchHint: 'Who in the company gets low-stock texts. Each person adds their own number.',
-  on: 'On',
-  off: 'Off',
+  seePlans: 'See plans',
   whoLegend: 'Who gets them',
   managers: 'All managers',
-  managersHint: 'Each manager who adds their number under My notifications.',
+  managersHint: 'Each manager who adds their mobile number.',
   chosen: 'Chosen people',
   chosenHint: `Up to ${String(SMS_RECIPIENTS_MAX)} people from your team, managers or employees. Each adds their own number from their Home.`,
   pickLegend: `Choose up to ${String(SMS_RECIPIENTS_MAX)} people`,
+  yourNumber: 'Your mobile number',
   status: {
     on: 'Getting texts',
     no_phone: 'Hasn’t set up texts yet',
@@ -43,7 +47,7 @@ export const COMPANY_SMS_MESSAGES = {
   readOnly: 'While the company is read-only, texts can be turned off but not on.',
   notFound: 'Someone you chose is no longer on the team. Choose again.',
   unavailable: 'Texts aren’t available right now.',
-  loadFailed: "We couldn't load the company's texts. Check your connection and try again.",
+  loadFailed: "We couldn't load the low-stock texts. Check your connection and try again.",
   saveFailed: "We couldn't save that. Check your connection and try again.",
 } as const;
 const M = COMPANY_SMS_MESSAGES;
@@ -81,13 +85,13 @@ const radioRow =
   'flex min-h-12 items-center gap-3 rounded-control border border-control-border px-4 py-2';
 
 /**
- * The company's low-stock texts (D-202), managers: on or off, and "All managers" or one or two
- * chosen people, with each person's status (never a number). Inside Settings → My notifications,
- * under the manager's own Low-stock texts (owner, 2026-11-22). Nothing while texts are switched off
- * for Pilotbin, or on a plan without texts while they're off here (the part above says so). Saved
- * with one Save, as a whole.
+ * Settings → My notifications → Low-stock texts (D-202; owner, 2026-11-22), managers. First the
+ * company's switch; Off is saved at once (like the email choice), On shows the rest: the manager's
+ * own mobile number, then who gets them (All managers, or one or two chosen people, each with a
+ * status, never a number) saved with Save. Nothing while texts are switched off for Pilotbin;
+ * on a plan without texts (and texts off here), the plan sentence.
  */
-export function CompanySmsAlerts({ companyId }: { companyId: CompanyId }) {
+export function LowStockTexts({ companyId }: { companyId: CompanyId }) {
   const [load, setLoad] = useState<GetSmsAlertSettingsResult | 'loading' | 'error'>('loading');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
@@ -112,16 +116,14 @@ export function CompanySmsAlerts({ companyId }: { companyId: CompanyId }) {
 
   if (load === 'loading') return null;
   if (load === 'error' || draft === null) return <FormAlert tone="error">{M.loadFailed}</FormAlert>;
-  // Off for Pilotbin; or no texts on the plan and nothing to turn off.
-  if (!load.available || (!load.onPlan && !load.enabled)) return null;
+  if (!load.available) return null;
 
   async function save(next: Draft) {
     setBusy(true);
     setNotice(null);
     try {
       await updateSmsAlertSettings(companyId, next);
-      const fresh = await getSmsAlertSettings(companyId);
-      setLoad(fresh);
+      setLoad(await getSmsAlertSettings(companyId));
       setNotice({ tone: 'success', text: M.saved(next.enabled) });
     } catch (error) {
       setNotice({ tone: 'error', text: companySmsErrorText(error) });
@@ -130,45 +132,70 @@ export function CompanySmsAlerts({ companyId }: { companyId: CompanyId }) {
     }
   }
 
+  function choose(enabled: boolean) {
+    if (draft === null || load === 'loading' || load === 'error') return;
+    const next = { ...draft, enabled };
+    setDraft(next);
+    setNotice(null);
+    // Off is saved at once when texts are on; On waits for who gets them and Save.
+    if (!enabled && load.enabled) void save(next);
+  }
+
   const needsSomeone = draft.enabled && draft.mode === 'chosen' && draft.recipients.length === 0;
+  const noticeArea = (
+    <div aria-live="polite">
+      {notice === null ? null : <FormAlert tone={notice.tone}>{notice.text}</FormAlert>}
+    </div>
+  );
   return (
-    <form
-      aria-label={M.formLabel}
-      className="flex flex-col gap-4 border-t border-border pt-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!needsSomeone) void save(draft);
-      }}
-    >
-      <fieldset className="flex flex-col gap-2" disabled={busy}>
-        <legend className="mb-1 font-bold text-fg">{M.switchLegend}</legend>
-        <p className="mb-1 text-sm text-fg-muted">{M.switchHint}</p>
-        {([true, false] as const).map((enabled) => (
-          <label key={String(enabled)} className={radioRow}>
-            <input
-              type="radio"
-              name="company-texts"
-              className="size-5 flex-none"
-              checked={draft.enabled === enabled}
-              onChange={() => {
-                setDraft({ ...draft, enabled });
-              }}
-            />
-            <span className="text-fg">{enabled ? M.on : M.off}</span>
-          </label>
-        ))}
-      </fieldset>
+    <div className="flex flex-col gap-4">
+      {!load.onPlan && !load.enabled ? (
+        <div className="flex flex-col gap-1">
+          <p className="font-bold text-fg">{M.legend}</p>
+          <p className="text-sm text-fg-muted">{M.intro}</p>
+          <p className="text-fg">
+            {M.notOnPlan}{' '}
+            <a
+              className="font-semibold underline underline-offset-2"
+              href={companyHref(companyId, 'billing')}
+            >
+              {M.seePlans}
+            </a>
+          </p>
+        </div>
+      ) : (
+        <Switch
+          label={M.legend}
+          description={M.intro}
+          checked={draft.enabled}
+          disabled={busy}
+          placement="end"
+          onChange={choose}
+        />
+      )}
       {draft.enabled ? (
-        <WhoGetsThem draft={draft} team={load.team} disabled={busy} onChange={setDraft} />
-      ) : null}
-      {needsSomeone ? <p className="text-sm text-danger-fg">{M.pickSomeone}</p> : null}
-      <Button type="submit" busy={busy} disabled={needsSomeone} className="sm:self-start">
-        {M.save}
-      </Button>
-      <div aria-live="polite">
-        {notice === null ? null : <FormAlert tone={notice.tone}>{notice.text}</FormAlert>}
-      </div>
-    </form>
+        <>
+          <SmsAlerts companyId={companyId} legend={M.yourNumber} showIntro={false} />
+          <form
+            aria-label={M.formLabel}
+            className="flex flex-col gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!needsSomeone) void save(draft);
+            }}
+          >
+            <WhoGetsThem draft={draft} team={load.team} disabled={busy} onChange={setDraft} />
+            {needsSomeone ? <p className="text-sm text-danger-fg">{M.pickSomeone}</p> : null}
+            <Button type="submit" busy={busy} disabled={needsSomeone} className="sm:self-start">
+              {M.save}
+            </Button>
+            {noticeArea}
+          </form>
+        </>
+      ) : (
+        noticeArea
+      )}
+    </div>
   );
 }
 
