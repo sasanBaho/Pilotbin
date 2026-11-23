@@ -384,10 +384,11 @@ describe.each(Object.entries(DEVICES))(
       ).toBe(0);
       await checkAndShoot(employee, 'employee');
 
-      // The navigation (D-117): Home first and current. On phones a manager's bar holds Home,
-      // Items, Catalog, Activity and More; More opens Members and Settings, and shows when one
-      // of them is open. Desktop: all six inline.
+      // The navigation (D-117, D-204): Home first and current. On phones a manager's bar holds
+      // Home, Items, Scan, Activity and Tools; Tools opens the four tools. Settings, Members and
+      // (phones) Catalog are in the account menu. Desktop: Catalog in the sidebar, Tools last.
       const bar = manager.getByRole('navigation', { name: 'Company' });
+      const account = manager.getByRole('banner').getByRole('button', { name: /^Account: / });
       await manager.goto(dashboard);
       expect(await bar.getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBe(
         'page',
@@ -399,16 +400,13 @@ describe.each(Object.entries(DEVICES))(
           'Scan',
           'Activity',
         ]);
-        const more = bar.getByRole('button', { name: 'More' });
-        expect(await height(more)).toBeGreaterThanOrEqual(44);
+        expect(await bar.getByRole('button', { name: /^More/ }).count()).toBe(0);
+        const tools = bar.getByRole('button', { name: 'Tools', exact: true });
+        expect(await height(tools)).toBeGreaterThanOrEqual(44);
         await checkAndShoot(manager, 'bar-closed');
-        await tap(more);
-        const menu = manager.getByRole('menu', { name: 'More' });
+        await tap(tools);
+        const menu = manager.getByRole('menu', { name: 'Tools' });
         expect(await menu.getByRole('menuitem').allInnerTexts()).toEqual([
-          'Catalog',
-          'Members',
-          'Settings',
-          // Tools (D-184), under its heading.
           'Restock',
           'Import',
           'Export',
@@ -417,12 +415,23 @@ describe.each(Object.entries(DEVICES))(
         for (const item of await menu.getByRole('menuitem').all()) {
           expect(await height(item)).toBeGreaterThanOrEqual(44);
         }
-        await checkAndShoot(manager, 'bar-more-open');
-        await tap(menu.getByRole('menuitem', { name: 'Settings' }));
+        await checkAndShoot(manager, 'bar-tools-open');
+        await manager.keyboard.press('Escape');
+        await tap(account);
+        const accountMenu = manager.getByRole('menu', { name: /^Account: / });
+        expect(await accountMenu.getByRole('menuitem').allInnerTexts()).toEqual([
+          'Settings',
+          'Members',
+          'Catalog',
+          'Sign out',
+        ]);
+        for (const item of await accountMenu.getByRole('menuitem').all()) {
+          expect(await height(item)).toBeGreaterThanOrEqual(44);
+        }
+        await checkAndShoot(manager, 'account-open');
+        await tap(accountMenu.getByRole('menuitem', { name: 'Settings' }));
         await manager.getByRole('heading', { level: 1, name: 'Settings' }).waitFor();
-        const current = bar.getByRole('button', { name: 'More, Settings open' });
-        await current.waitFor();
-        await tap(current);
+        await tap(account);
         expect(
           await manager.getByRole('menuitem', { name: 'Settings' }).getAttribute('aria-current'),
         ).toBe('page');
@@ -436,10 +445,8 @@ describe.each(Object.entries(DEVICES))(
           'Scan',
           'Catalog',
           'Activity',
-          'Members',
-          'Settings',
         ]);
-        expect(await bar.getByRole('button', { name: /^More/ }).isVisible()).toBe(false);
+        expect(await bar.getByRole('button', { name: /^More/ }).count()).toBe(0);
         const tools = bar.getByRole('button', { name: 'Tools', exact: true });
         expect(await tools.getAttribute('aria-expanded')).toBe('false');
         // By keyboard: a native button, so Enter opens it and Space closes it again.
@@ -452,8 +459,6 @@ describe.each(Object.entries(DEVICES))(
           'Scan',
           'Catalog',
           'Activity',
-          'Members',
-          'Settings',
           'Restock',
           'Import',
           'Print labels',
@@ -465,6 +470,18 @@ describe.each(Object.entries(DEVICES))(
         await tools.focus();
         await manager.keyboard.press('Space');
         expect(await tools.getAttribute('aria-expanded')).toBe('false');
+        // The account menu opens when the mouse rests on it (D-204): Settings and Members.
+        await account.hover();
+        const accountMenu = manager.getByRole('menu', { name: /^Account: / });
+        await accountMenu.waitFor();
+        expect(await accountMenu.getByRole('menuitem').allInnerTexts()).toEqual([
+          'Settings',
+          'Members',
+          'Sign out',
+        ]);
+        await checkAndShoot(manager, 'account-hover');
+        await manager.mouse.move(10, 400);
+        await accountMenu.waitFor({ state: 'detached' });
       }
 
       // A change, read again when the page comes back into view, is said politely.

@@ -193,11 +193,11 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (items 6a) on %s', (name, vi
     const page = await newPage();
     await login(page, email);
     await page.getByRole('heading', { level: 1, name: 'Items' }).waitFor();
-    // Home first (D-117); on phones Members and Settings are in More.
+    // Home first (D-117); Members and Settings are in the account menu (D-204).
     expect(await nav(page).getByRole('link').allInnerTexts()).toEqual(
       name === 'phone'
         ? ['Home', 'Items', 'Scan', 'Activity']
-        : ['Home', 'Items', 'Scan', 'Catalog', 'Activity', 'Members', 'Settings'],
+        : ['Home', 'Items', 'Scan', 'Catalog', 'Activity'],
     );
     await list(page).waitFor();
     expect(await list(page).getByRole('link').count()).toBe(25);

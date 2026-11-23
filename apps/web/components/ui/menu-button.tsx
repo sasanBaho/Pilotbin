@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -30,6 +31,8 @@ export type MenuAction =
      * the same group are one `role="group"` named by it, its name shown above them.
      */
     group?: string;
+    /** A line above the item, setting it apart (the account menu's Sign out). */
+    divider?: boolean;
   };
 
 /**
@@ -44,6 +47,10 @@ export type MenuAction =
  * the button's start or end edge. With `face`, the button shows that instead (the account menu's
  * initials, D-105), styled by `faceClassName`. `placement="above"` opens the menu over the button
  * (the phone bar's More, D-117); a link item that is `current` carries `aria-current="page"`.
+ * `header` is shown at the top of the menu, not an item (the account menu's name and email,
+ * owner 2026-11-23). With `openOnHover`, a mouse resting on the button opens the menu without
+ * moving focus, and leaving the button and the menu closes it again; a click keeps it open. Touch
+ * and keyboard work as before.
  */
 export function MenuButton({
   label,
@@ -58,6 +65,8 @@ export function MenuButton({
   faceClassName,
   buttonClassName,
   placement = 'below',
+  header,
+  openOnHover = false,
 }: {
   label: string;
   actions: readonly MenuAction[];
@@ -73,9 +82,14 @@ export function MenuButton({
   /** Restyles the button itself (the "⋯" or text button), e.g. on the dark item card (D-129). */
   buttonClassName?: string;
   placement?: 'below' | 'above';
+  header?: ReactNode;
+  openOnHover?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [first, setFirst] = useState<'first' | 'last'>('first');
+  // Where focus goes on opening; `none` when a mouse's hover opened it.
+  const [first, setFirst] = useState<'first' | 'last' | 'none'>('first');
+  const [byHover, setByHover] = useState(false);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const own = useRef<HTMLButtonElement>(null);
   const button = buttonRef ?? own;
   const menu = useRef<HTMLDivElement>(null);
@@ -84,7 +98,9 @@ export function MenuButton({
 
   useEffect(() => {
     if (!open) return undefined;
-    (first === 'first' ? items.current[0] : items.current[actions.length - 1])?.focus();
+    if (first !== 'none') {
+      (first === 'first' ? items.current[0] : items.current[actions.length - 1])?.focus();
+    }
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!menu.current?.contains(target) && !button.current?.contains(target)) setOpen(false);
@@ -95,13 +111,38 @@ export function MenuButton({
     };
   }, [open, first, actions.length]);
 
+  useEffect(
+    () => () => {
+      clearTimeout(leaveTimer.current);
+    },
+    [],
+  );
+
   const openAt = (at: 'first' | 'last') => {
     setFirst(at);
+    setByHover(false);
     setOpen(true);
   };
   const close = (refocus: boolean) => {
     setOpen(false);
+    setByHover(false);
     if (refocus) button.current?.focus();
+  };
+  const hoverIn = (event: ReactPointerEvent) => {
+    if (!openOnHover || event.pointerType !== 'mouse' || disabled) return;
+    clearTimeout(leaveTimer.current);
+    if (open) return;
+    setFirst('none');
+    setByHover(true);
+    setOpen(true);
+  };
+  const hoverOut = (event: ReactPointerEvent) => {
+    if (!openOnHover || event.pointerType !== 'mouse' || !byHover) return;
+    // A short wait: crossing the gap between the button and the menu doesn't close it.
+    leaveTimer.current = setTimeout(() => {
+      setOpen(false);
+      setByHover(false);
+    }, 200);
   };
 
   function onButtonKey(event: KeyboardEvent) {
@@ -128,10 +169,10 @@ export function MenuButton({
     } else if (event.key === 'Tab') close(false);
   }
 
-  const itemClass = (danger: boolean) =>
+  const itemClass = (danger: boolean, divider = false) =>
     `flex min-h-11 w-full items-center rounded-control px-3 text-left font-medium hover:bg-surface-sunken focus:bg-surface-sunken ${
       danger ? 'text-danger' : 'text-fg'
-    }`;
+    }${divider ? ' mt-1 border-t border-border rounded-t-none' : ''}`;
 
   const renderItem = (action: MenuAction, index: number) =>
     'disabledReason' in action ? (
@@ -169,7 +210,7 @@ export function MenuButton({
           onClick={() => {
             setOpen(false);
           }}
-          className={`${itemClass(false)} ${action.current === true ? 'bg-tint font-bold text-tint-fg' : ''}`}
+          className={`${itemClass(false, action.divider)} ${action.current === true ? 'bg-tint font-bold text-tint-fg' : ''}`}
         >
           {action.label}
         </a>
@@ -186,7 +227,7 @@ export function MenuButton({
           onClick={() => {
             setOpen(false);
           }}
-          className={`${itemClass(false)} ${action.current === true ? 'bg-tint font-bold text-tint-fg' : ''}`}
+          className={`${itemClass(false, action.divider)} ${action.current === true ? 'bg-tint font-bold text-tint-fg' : ''}`}
         >
           {action.label}
         </Link>
@@ -204,7 +245,7 @@ export function MenuButton({
           close(true);
           action.onSelect();
         }}
-        className={itemClass(action.tone === 'danger')}
+        className={itemClass(action.tone === 'danger', action.divider)}
       >
         {action.label}
       </button>
@@ -213,7 +254,11 @@ export function MenuButton({
   return (
     // Open, it rises above the rows after it (a positioned, transformed wrapper is its own
     // stacking context, so the menu's own z-index alone wouldn't).
-    <div className={`${open ? 'z-30' : ''} ${className}`}>
+    <div
+      className={`${open ? 'z-30' : ''} ${className}`}
+      onPointerEnter={hoverIn}
+      onPointerLeave={hoverOut}
+    >
       <button
         ref={button}
         type="button"
@@ -223,7 +268,9 @@ export function MenuButton({
         aria-controls={open ? menuId : undefined}
         disabled={disabled}
         onClick={() => {
-          if (open) close(false);
+          // Opened by hovering: a click keeps it open (and Escape or a click outside closes it).
+          if (open && byHover) setByHover(false);
+          else if (open) close(false);
           else openAt('first');
         }}
         onKeyDown={onButtonKey}
@@ -257,6 +304,9 @@ export function MenuButton({
           onKeyDown={onMenuKey}
           className={`absolute ${placement === 'above' ? 'bottom-full mb-1' : 'top-full mt-1'} ${align === 'end' ? 'right-0' : 'left-0'} z-20 flex w-max max-w-[calc(100vw-2rem)] min-w-44 flex-col rounded-control border border-border bg-surface p-1 shadow-lg`}
         >
+          {header !== undefined ? (
+            <div className="mb-1 border-b border-border px-3 pt-2 pb-2.5">{header}</div>
+          ) : null}
           {segments(actions).map((segment) =>
             segment.group === undefined ? (
               segment.items.map(({ action, index }) => renderItem(action, index))

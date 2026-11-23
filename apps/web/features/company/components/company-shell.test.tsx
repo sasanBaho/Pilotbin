@@ -163,29 +163,31 @@ describe('the header (D-105)', () => {
     ['loading', { state: 'loading' as const }],
     ['unreadable', { state: 'error' as const }],
     ['empty (a removed membership still loading out)', { state: 'ready' as const, companies: [] }],
-  ])(
-    'the list %s: the plain name, no switcher, and only Sign out in the menu',
-    (_, memberships) => {
-      state.memberships = memberships;
-      renderShell();
-      expect(within(header()).getByLabelText('Company: Acme Signs')).toBeTruthy();
-      expect(within(header()).queryByRole('link')).toBeNull();
-      fireEvent.click(within(header()).getByRole('button', { name: 'Account: Alice Manager' }));
-      expect(
-        within(screen.getByRole('menu'))
-          .getAllByRole('menuitem')
-          .map((item) => item.textContent),
-      ).toEqual(['Sign out']);
-    },
-  );
+  ])('the list %s: the plain name, no switcher, and the usual account menu', (_, memberships) => {
+    state.memberships = memberships;
+    renderShell();
+    expect(within(header()).getByLabelText('Company: Acme Signs')).toBeTruthy();
+    expect(within(header()).queryByRole('link')).toBeNull();
+    fireEvent.click(within(header()).getByRole('button', { name: 'Account: Alice Manager' }));
+    expect(
+      within(screen.getByRole('menu'))
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Settings', 'Members', 'Catalog', 'Sign out']);
+  });
 
-  it('the menu: Sign out only (D-121), by keyboard', () => {
+  it('the menu by keyboard: the company pages and Sign out (D-121, D-204)', () => {
     renderShell();
     const account = within(header()).getByRole('button', { name: 'Account: Alice Manager' });
     fireEvent.keyDown(account, { key: 'ArrowDown' });
     const menu = screen.getByRole('menu', { name: 'Account: Alice Manager' });
     const items = within(menu).getAllByRole('menuitem');
-    expect(items.map((item) => item.textContent)).toEqual(['Sign out']);
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Settings',
+      'Members',
+      'Catalog',
+      'Sign out',
+    ]);
     expect(document.activeElement).toBe(items[0]);
     fireEvent.keyDown(menu, { key: 'Escape' });
     expect(screen.queryByRole('menu')).toBeNull();
@@ -193,12 +195,36 @@ describe('the header (D-105)', () => {
   });
 });
 
-describe('company navigation (D-068 decision 11, D-117)', () => {
+describe('company navigation (D-068 decision 11, D-117, D-204)', () => {
   const nav = () => screen.getByRole('navigation', { name: 'Company' });
   const linkTexts = () =>
     within(nav())
       .getAllByRole('link')
       .map((link) => link.textContent);
+  /** Two "Tools": the sidebar's toggle (from 1024 px) and the phone bar's menu (D-204). */
+  const toolsButton = (where: 'sidebar' | 'phone') => {
+    const found = within(nav())
+      .getAllByRole('button', { name: /^Tools/ })
+      .find((button) =>
+        (button.closest('li')?.className ?? '').includes(
+          where === 'sidebar' ? 'hidden lg:block' : 'lg:hidden',
+        ),
+      );
+    if (found === undefined) throw new Error(`no ${where} Tools`);
+    return found;
+  };
+  const account = () =>
+    within(screen.getByRole('banner')).getByRole('button', { name: 'Account: Alice Manager' });
+  const accountItems = () => {
+    fireEvent.click(account());
+    return within(screen.getByRole('menu', { name: 'Account: Alice Manager' }))
+      .getAllByRole('menuitem')
+      .map((item) => [
+        item.textContent,
+        item.getAttribute('href'),
+        item.getAttribute('aria-current'),
+      ]);
+  };
 
   it('Home first, the dashboard, current on it; Items next (D-117, superseding D-079)', async () => {
     const { container } = renderShell();
@@ -209,119 +235,124 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
       `/c/items/?company=${C}`,
     );
     expect(linkTexts()[0]).toBe('Home');
-    // Nothing in More is open: it says just "More".
-    expect(within(nav()).getByRole('button', { name: 'More' })).toBeTruthy();
+    // No More any more (D-204): the phone bar ends with Tools.
+    expect(within(nav()).queryByRole('button', { name: /^More/ })).toBeNull();
+    expect(toolsButton('phone').getAttribute('aria-label')).toBe('Tools');
     await screen.findByText('entitlement: ready');
     await expectNoAxeViolations(container);
   });
 
-  it('managers: everything inline from 1024 px, Tools last (D-191); on phones Catalog, Members, Settings and Tools are in More', async () => {
+  it('managers: Home, Items, Scan, Catalog (sidebar only) and Activity; no Members or Settings (D-204)', async () => {
     renderShell('manager');
-    // Tools is closed: its links aren't shown until it opens.
-    expect(linkTexts()).toEqual([
-      'Home',
-      'Items',
-      'Scan',
-      'Catalog',
-      'Activity',
-      'Members',
-      'Settings',
-    ]);
-    // The sidebar's own entries in order: Tools last (More is the phones' last).
+    expect(linkTexts()).toEqual(['Home', 'Items', 'Scan', 'Catalog', 'Activity']);
     const entries = [...(nav().querySelector('ul')?.children ?? [])].map(
       (li) => li.querySelector('a, button')?.textContent,
     );
-    expect(entries).toEqual([
-      'Home',
-      'Items',
-      'Scan',
-      'Catalog',
-      'Activity',
-      'Members',
-      'Settings',
-      'Tools',
-      'More',
-    ]);
-    // No section heading any more (D-184's "TOOLS" label): Tools is an entry.
-    expect(within(nav()).queryByText('Tools', { selector: 'span' })).toBeNull();
-    for (const name of ['Catalog', 'Members', 'Settings']) {
-      expect(within(nav()).getByRole('link', { name }).closest('li')?.className).toBe(
-        'hidden lg:block',
-      );
-    }
+    // Tools twice: the sidebar's toggle, then the phone bar's menu.
+    expect(entries).toEqual(['Home', 'Items', 'Scan', 'Catalog', 'Activity', 'Tools', 'Tools']);
+    expect(within(nav()).getByRole('link', { name: 'Catalog' }).closest('li')?.className).toBe(
+      'hidden lg:block',
+    );
     for (const name of ['Home', 'Items', 'Scan', 'Activity']) {
       expect(within(nav()).getByRole('link', { name }).closest('li')?.className).not.toMatch(
         /hidden/,
       );
     }
-    const more = within(nav()).getByRole('button', { name: 'More' });
-    expect(more.closest('li')?.className).toMatch(/lg:hidden/);
-    expect(more.className).toMatch(/min-h-14/);
-    fireEvent.click(more);
-    const menu = screen.getByRole('menu', { name: 'More' });
+    await screen.findByText('entitlement: ready');
+  });
+
+  it('phones: Tools opens the four tools; Export opens its dialog (D-204)', async () => {
+    const { container } = renderShell('manager');
+    const tools = toolsButton('phone');
+    expect(tools.className).toMatch(/min-h-14/);
+    expect(tools.textContent).toBe('Tools');
+    fireEvent.click(tools);
+    const menu = screen.getByRole('menu', { name: 'Tools' });
     expect(
       within(menu)
         .getAllByRole('menuitem')
         // Plain links that load the page, like the inline entries (Next's Link would drop the slash).
         .map((item) => [item.textContent, item.getAttribute('href')]),
     ).toEqual([
-      ['Catalog', `/c/catalog/?company=${C}`],
-      ['Members', `/c/members/?company=${C}`],
-      ['Settings', `/c/settings/?company=${C}`],
       ['Restock', `/c/items/restock/?company=${C}`],
       ['Import', `/c/items/import/?company=${C}`],
-      // Export opens its dialog: a button, no address.
       ['Export', null],
       ['Print labels', `/c/items/labels/?company=${C}`],
     ]);
-    // The tools sit under their own heading (D-184).
-    expect(
-      within(within(menu).getByRole('group', { name: 'Tools' }))
-        .getAllByRole('menuitem')
-        .map((item) => item.textContent),
-    ).toEqual(['Restock', 'Import', 'Export', 'Print labels']);
-    await screen.findByText('entitlement: ready');
-  });
-
-  it.each([
-    ['/c/catalog/', 'Catalog'],
-    ['/c/members/', 'Members'],
-    ['/c/settings/', 'Settings'],
-  ])('on %s, More shows it is open, and the menu marks the page', async (path, label) => {
-    state.pathname = path;
-    const { container } = renderShell('manager');
-    const more = within(nav()).getByRole('button', { name: `More, ${label} open` });
-    // Not by colour alone (D-127): bold, an edge bar, and its pill filled in tangerine.
-    expect(more.className).toMatch(/font-extrabold/);
-    expect(more.querySelector('[data-edge-bar]')?.className).toContain('bg-tile-strong');
-    expect(more.querySelector('span:not([data-edge-bar])')?.className).toContain(
-      'bg-tile-strong text-on-tile-strong',
-    );
-    expect(within(nav()).getByRole('link', { name: label }).getAttribute('aria-current')).toBe(
-      'page',
-    );
-    fireEvent.click(more);
-    const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
-    expect(items.map((item) => item.getAttribute('aria-current'))).toEqual(
-      ['Catalog', 'Members', 'Settings', 'Restock', 'Import', 'Export', 'Print labels'].map(
-        (entry) => (entry === label ? 'page' : null),
-      ),
-    );
-    await screen.findByText('entitlement: ready');
     await expectNoAxeViolations(container);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Export' }));
+    expect(screen.getByRole('dialog', { name: 'Export to Excel' })).toBeTruthy();
+    await screen.findByText('entitlement: ready');
   });
 
-  it('More by keyboard: as the menu button (arrows, Escape back to it)', async () => {
+  it('phones: Tools by keyboard, as the menu button (arrows, Escape back to it)', async () => {
     renderShell('manager');
-    const more = within(nav()).getByRole('button', { name: 'More' });
-    fireEvent.keyDown(more, { key: 'ArrowDown' });
+    const tools = toolsButton('phone');
+    fireEvent.keyDown(tools, { key: 'ArrowDown' });
     const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
     expect(document.activeElement).toBe(items[0]);
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'ArrowDown' });
     expect(document.activeElement).toBe(items[1]);
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     expect(screen.queryByRole('menu')).toBeNull();
-    expect(document.activeElement).toBe(more);
+    expect(document.activeElement).toBe(tools);
+    await screen.findByText('entitlement: ready');
+  });
+
+  it('the account menu: name and email, then Settings, Members and (phones) Catalog, then Sign out (D-204)', async () => {
+    const { container } = renderShell('manager');
+    expect(accountItems()).toEqual([
+      ['Settings', `/c/settings/?company=${C}`, null],
+      ['Members', `/c/members/?company=${C}`, null],
+      // No matchMedia here: a phone, so Catalog is in the menu.
+      ['Catalog', `/c/catalog/?company=${C}`, null],
+      ['Sign out', null, null],
+    ]);
+    const menu = screen.getByRole('menu', { name: 'Account: Alice Manager' });
+    expect(within(menu).getByText('Alice Manager')).toBeTruthy();
+    expect(within(menu).getByText('alice@example.com')).toBeTruthy();
+    expect(within(menu).getByRole('menuitem', { name: 'Sign out' }).className).toContain(
+      'border-t',
+    );
+    await screen.findByText('entitlement: ready');
+    await expectNoAxeViolations(container);
+  });
+
+  it('from 1024 px the account menu leaves Catalog to the sidebar', async () => {
+    const matchMedia = vi.fn((query: string) => ({
+      matches: query === '(min-width: 1024px)',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    vi.stubGlobal('matchMedia', matchMedia);
+    try {
+      renderShell('manager');
+      expect(accountItems().map(([label]) => label)).toEqual(['Settings', 'Members', 'Sign out']);
+      await screen.findByText('entitlement: ready');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    ['/c/catalog/', 'Catalog'],
+    ['/c/members/', 'Members'],
+    ['/c/settings/', 'Settings'],
+  ])('on %s, the account menu marks the page', async (path, label) => {
+    state.pathname = path;
+    renderShell('manager');
+    expect(
+      accountItems()
+        .filter(([, , current]) => current === 'page')
+        .map(([text]) => text),
+    ).toEqual([label]);
+    await screen.findByText('entitlement: ready');
+  });
+
+  it('employees: no company pages in the account menu, only Sign out', async () => {
+    state.memberships = { state: 'ready', companies: [{ ...ACME, role: 'employee' }] };
+    renderShell('employee');
+    expect(accountItems().map(([label]) => label)).toEqual(['Sign out']);
     await screen.findByText('entitlement: ready');
   });
 
@@ -370,11 +401,10 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
 
   it('Tools from 1024 px (D-191): a button, closed by default, that opens the four tools; Export opens its dialog', async () => {
     const { container } = renderShell('manager');
-    const toggle = within(nav()).getByRole('button', { name: 'Tools' });
+    const toggle = toolsButton('sidebar');
     // A native button: Enter and Space toggle it; it says whether it's open and what it opens.
     expect(toggle.tagName).toBe('BUTTON');
     expect(toggle.getAttribute('type')).toBe('button');
-    expect(toggle.closest('li')?.className).toContain('hidden lg:block');
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     const list = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
     expect(list?.hidden).toBe(true);
@@ -420,7 +450,7 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
     state.pathname = path;
     renderShell('manager');
     // Open on a tool's page, and marked like a current entry (D-191).
-    const toggle = within(nav()).getByRole('button', { name: 'Tools' });
+    const toggle = toolsButton('sidebar');
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(toggle.className).toMatch(/\bfont-extrabold\b/);
     expect(toggle.querySelector('span')?.className).toContain('bg-tile-strong');
@@ -429,27 +459,26 @@ describe('company navigation (D-068 decision 11, D-117)', () => {
       .filter((link) => link.getAttribute('aria-current') === 'page')
       .map((link) => link.textContent);
     expect(current).toEqual([label]);
-    expect(within(nav()).getByRole('button', { name: `More, ${label} open` })).toBeTruthy();
+    // The phone bar's Tools says which tool is open, and is marked like a current entry.
+    const phone = toolsButton('phone');
+    expect(phone.getAttribute('aria-label')).toBe(`Tools, ${label} open`);
+    expect(phone.className).toMatch(/font-extrabold/);
+    expect(phone.querySelector('[data-edge-bar]')?.className).toContain('bg-tile-strong');
     await screen.findByText('entitlement: ready');
   });
 
-  it('employees: Home, Items and Scan (every member scans, D-179 §9); Tools has only Restock, in More on phones', async () => {
+  it('employees: Home, Items and Scan (every member scans, D-179 §9); Tools has only Restock', async () => {
     renderShell('employee');
     expect(linkTexts()).toEqual(['Home', 'Items', 'Scan']);
     expect(within(nav()).getByRole('link', { name: 'Scan' }).getAttribute('href')).toBe(
       `/c/scan/?company=${C}`,
     );
-    const toggle = within(nav()).getByRole('button', { name: 'Tools' });
+    const toggle = toolsButton('sidebar');
     fireEvent.click(toggle);
     expect(linkTexts()).toEqual(['Home', 'Items', 'Scan', 'Restock']);
+    fireEvent.click(toolsButton('phone'));
     expect(
-      within(document.getElementById(toggle.getAttribute('aria-controls') ?? '') as HTMLElement)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual(['Restock']);
-    fireEvent.click(within(nav()).getByRole('button', { name: 'More' }));
-    expect(
-      within(screen.getByRole('menu', { name: 'More' }))
+      within(screen.getByRole('menu', { name: 'Tools' }))
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
     ).toEqual(['Restock']);

@@ -2,7 +2,7 @@
 
 import { isChosenForTexts } from '@pilotbin/shared';
 
-import { MoreHorizontal } from 'lucide-react';
+import { Wrench } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 
@@ -12,6 +12,7 @@ import { Icon, SECTIONS, SectionTile, type Section } from '../../../components/u
 import { MenuButton, type MenuAction } from '../../../components/ui/menu-button';
 import { BrandMark } from '../../../components/ui/page-frame';
 import { ROUTES } from '../../../lib/routes/app-routes';
+import { useMinWidth } from '../../../lib/use-min-width';
 import {
   COMPANY_HOME,
   companyHref,
@@ -34,7 +35,7 @@ import {
 } from '../entitlement-context';
 import { useCompanyHeader } from '../queries/use-company-name';
 import { useMemberships, type CompanyChoice } from '../queries/use-memberships';
-import { AccountMenu } from './account-menu';
+import { AccountMenu, type AccountLink } from './account-menu';
 import { BlockedScreen } from './blocked-screen';
 import { DeactivatedBanner } from './deactivated-banner';
 import { EdgeBar, entryClass } from './nav-parts';
@@ -43,26 +44,27 @@ import { TrialBanner } from './trial-banner';
 
 /**
  * Home (the dashboard) first and the landing page for every role (D-117, superseding D-079's Items
- * first), then Items and Scan (every member, D-179 §9); Catalog, Activity, Members and Settings
- * for managers only (D-068 decision 11, D-069 decision 10, D-073, D-096); the pages and the server
- * check again. On phones the bar holds at most five: a manager's Catalog, Members and Settings
- * move into More (`inMore`); from 1024 px every entry is in the sidebar.
+ * first), then Items and Scan (every member, D-179 §9); Catalog and Activity for managers only
+ * (D-068 decision 11, D-069 decision 10, D-073, D-096); the pages and the server check again.
+ * D-204 (owner, 2026-11-23): Settings and Members live in the account menu, not here; on phones
+ * the bar ends with Tools, and a manager's Catalog moves into the account menu (`desktopOnly`).
  */
 const NAV: Array<{
   page: CompanyPage;
   label: string;
   section: Section;
   managersOnly?: true;
-  inMore?: true;
+  desktopOnly?: true;
 }> = [
   { page: 'dashboard', label: 'Home', section: 'home' },
   { page: 'items', label: 'Items', section: 'items' },
   { page: 'scan', label: 'Scan', section: 'scan' },
-  { page: 'catalog', label: 'Catalog', section: 'catalog', managersOnly: true, inMore: true },
+  { page: 'catalog', label: 'Catalog', section: 'catalog', managersOnly: true, desktopOnly: true },
   { page: 'activity', label: 'Activity', section: 'activity', managersOnly: true },
-  { page: 'members', label: 'Members', section: 'members', managersOnly: true, inMore: true },
-  { page: 'settings', label: 'Settings', section: 'settings', managersOnly: true, inMore: true },
 ];
+
+/** The sidebar's width: from here the navigation is a sidebar, below it a bottom bar (D-078). */
+const SIDEBAR_FROM = 1024;
 
 /** Items is current on the list and on every item page (not on a tool's page). */
 const isCurrent = (pathname: string | null, page: CompanyPage) =>
@@ -125,23 +127,34 @@ export function CompanyShell({ children }: { children: ReactNode }) {
   const onMembers = role === 'manager' && isCompanyPage(pathname, 'members');
 
   const items = NAV.filter((item) => role === 'manager' || item.managersOnly !== true);
-  const more = items.filter((item) => item.inMore === true);
-  // The item tools (D-184, D-191): the sidebar's last entry, "Tools", which opens to show them,
-  // and in More on phones. The same list, and rules, as the Items page's.
+  // The account menu's company pages (D-204): a manager's Settings and Members, and Catalog on
+  // phones, where the bar has no room for it.
+  const wide = useMinWidth(SIDEBAR_FROM);
+  const accountLinks: AccountLink[] =
+    role === 'manager'
+      ? (
+          [
+            ['settings', 'Settings'],
+            ['members', 'Members'],
+            ...(wide ? [] : [['catalog', 'Catalog']]),
+          ] as Array<[CompanyPage, string]>
+        ).map(([page, label]) => ({
+          label,
+          href: companyHref(companyId, page),
+          current: isCurrent(pathname, page),
+        }))
+      : [];
+  // The item tools (D-184, D-191): the sidebar's last entry, "Tools", which opens to show them;
+  // on phones the bar's last entry, a menu (D-204). The same list, and rules, as the Items page's.
   const tools = itemTools(role);
   const toolCurrent = tools.find((tool) => isToolCurrent(pathname, tool));
-  const moreCurrent =
-    more.find((item) => isCurrent(pathname, item.page)) ??
-    (toolCurrent === undefined
-      ? undefined
-      : { label: toolCurrent.label, section: 'items' as const });
   const [exporting, setExporting] = useState(false);
   const [exported, setExported] = useState<string | null>(null);
-  const entry = ({ page, label, section, inMore }: (typeof NAV)[number]) => {
+  const entry = ({ page, label, section, desktopOnly }: (typeof NAV)[number]) => {
     const current = isCurrent(pathname, page);
     return (
-      // In More on phones; inline from 1024 px.
-      <li key={page} className={inMore ? 'hidden lg:block' : 'min-w-0 flex-1 lg:flex-none'}>
+      // Catalog: in the sidebar only (on phones it's in the account menu, D-204).
+      <li key={page} className={desktopOnly ? 'hidden lg:block' : 'min-w-0 flex-1 lg:flex-none'}>
         <a
           href={companyHref(companyId, page)}
           aria-current={current ? 'page' : undefined}
@@ -179,6 +192,7 @@ export function CompanyShell({ children }: { children: ReactNode }) {
                 <NotificationBell companyId={companyId} />
                 <AccountMenu
                   user={user}
+                  links={accountLinks}
                   textAlertsHref={
                     isChosenForTexts(header.smsAlerts ?? undefined, user.uid)
                       ? companyHref(companyId, 'textAlerts')
@@ -209,10 +223,11 @@ export function CompanyShell({ children }: { children: ReactNode }) {
             onReactivated={entitlement.refresh}
           />
           <div className="flex flex-1">
-            {/* One navigation: a bottom bar on phones, a sidebar from 1024 px (D-078). */}
+            {/* One navigation: a bottom bar on phones, a sidebar from 1024 px (D-078). Above the
+                Items page's + button (z-20), so the Tools menu opens over it (D-204). */}
             <nav
               aria-label="Company"
-              className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-chrome px-1.5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:static lg:w-60 lg:flex-none lg:border-t-0 lg:border-r lg:px-3.5 lg:py-5"
+              className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-chrome px-1.5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:static lg:w-60 lg:flex-none lg:border-t-0 lg:border-r lg:px-3.5 lg:py-5"
             >
               <ul className="flex justify-around lg:flex-col lg:justify-start lg:gap-1">
                 {items.map(entry)}
@@ -227,58 +242,50 @@ export function CompanyShell({ children }: { children: ReactNode }) {
                     setExporting(true);
                   }}
                 />
-                {more.length > 0 || tools.length > 0 ? (
+                {/* Phones: Tools, the bar's last entry, opens the item tools (D-204). */}
+                {tools.length > 0 ? (
                   <li className="min-w-0 flex-1 lg:hidden">
                     <MenuButton
-                      label={moreCurrent === undefined ? 'More' : `More, ${moreCurrent.label} open`}
+                      label={
+                        toolCurrent === undefined
+                          ? TOOLS_GROUP
+                          : `${TOOLS_GROUP}, ${toolCurrent.label} open`
+                      }
                       placement="above"
                       className="relative flex"
-                      faceClassName={`w-full ${entryClass(moreCurrent !== undefined)}`}
+                      faceClassName={`w-full ${entryClass(toolCurrent !== undefined)}`}
                       face={
                         <>
-                          {/* Marked like any current entry when the page it holds is open (D-127). */}
-                          {moreCurrent !== undefined ? (
-                            <EdgeBar section={moreCurrent.section} />
-                          ) : null}
+                          {/* Marked like any current entry on a tool's page (D-127). */}
+                          {toolCurrent !== undefined ? <EdgeBar section="items" /> : null}
                           <span
                             className={`grid h-8 w-13 place-items-center rounded-full ${
-                              moreCurrent !== undefined
-                                ? SECTIONS[moreCurrent.section].strong
+                              toolCurrent !== undefined
+                                ? SECTIONS.items.strong
                                 : 'text-on-chrome-muted'
                             }`}
                           >
-                            <Icon icon={MoreHorizontal} className="size-5" />
+                            <Icon icon={Wrench} className="size-5" />
                           </span>
-                          More
+                          {TOOLS_GROUP}
                         </>
                       }
-                      actions={[
-                        ...more.map(({ page, label }) => ({
-                          label,
-                          href: companyHref(companyId, page),
-                          current: isCurrent(pathname, page),
-                          // Like the inline entries: the page loads (and reads the entitlement).
-                          fullLoad: true,
-                        })),
-                        // Tools (D-184): under its own heading in More.
-                        ...tools.map((tool) =>
-                          tool.page !== undefined
-                            ? {
-                                label: tool.label,
-                                href: companyHref(companyId, tool.page),
-                                current: isToolCurrent(pathname, tool),
-                                fullLoad: true,
-                                group: TOOLS_GROUP,
-                              }
-                            : {
-                                label: tool.label,
-                                group: TOOLS_GROUP,
-                                onSelect: () => {
-                                  setExporting(true);
-                                },
+                      actions={tools.map((tool) =>
+                        tool.page !== undefined
+                          ? {
+                              label: tool.label,
+                              href: companyHref(companyId, tool.page),
+                              current: isToolCurrent(pathname, tool),
+                              // Like the inline entries: the page loads (and reads the entitlement).
+                              fullLoad: true,
+                            }
+                          : {
+                              label: tool.label,
+                              onSelect: () => {
+                                setExporting(true);
                               },
-                        ),
-                      ]}
+                            },
+                      )}
                     />
                   </li>
                 ) : null}

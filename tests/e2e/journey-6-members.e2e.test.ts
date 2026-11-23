@@ -192,11 +192,11 @@ describe.each(Object.entries(VIEWPORTS))('journey 6 (members, D-096) on %s', (na
     const manager = await newPage();
     await login(manager, s.managerEmail);
     await nav(manager).getByRole('link', { name: 'Home' }).waitFor();
-    // Home first (D-117); on phones Members and Settings are in More.
+    // Home first (D-117); Members and Settings are in the account menu (D-204).
     expect(await nav(manager).getByRole('link').allInnerTexts()).toEqual(
       name === 'phone'
         ? ['Home', 'Items', 'Scan', 'Activity']
-        : ['Home', 'Items', 'Scan', 'Catalog', 'Activity', 'Members', 'Settings'],
+        : ['Home', 'Items', 'Scan', 'Catalog', 'Activity'],
     );
     await openSection(manager, 'Members');
     const team = manager.getByRole('region', { name: 'Team' });

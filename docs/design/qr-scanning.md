@@ -395,7 +395,8 @@ What differs from the design above, and why:
 
 The in-app scanner of §9, with these differences:
 - **Entries:** Scan in the navigation for every member (after Items), not only a button on Items;
-  on phones a manager's Catalog moves into More so the bar keeps five. Items has a Scan button too.
+  on phones a manager's Catalog moves into More so the bar keeps five (since D-204, into the
+  account menu). Items has a Scan button too.
 - **No camera:** the page still shows (Scan is in the navigation for everyone); it says there's no
   camera, or that the browser can't scan, and offers **Type the item name instead**.
 - **Lookup:** the current company only, not every company of the person (§4's walk is for the

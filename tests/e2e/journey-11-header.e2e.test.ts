@@ -144,15 +144,22 @@ describe.each(Object.entries(VIEWPORTS))('journey 11 (header, D-105) at %s', (na
     const menu = page.getByRole('menu', { name: 'Account: Morgan Manager' });
     await menu.waitFor();
     expect(await account.getAttribute('aria-expanded')).toBe('true');
-    // Sign out only (D-121): no My companies, no Create another company.
-    expect(await menu.getByRole('menuitem').allInnerTexts()).toEqual(['Sign out']);
+    // D-204: headed by the name and email; Settings and Members (and Catalog on phones, where
+    // the bar has no room), then Sign out. No My companies, no Create another company (D-121).
+    expect(await menu.getByText('Morgan Manager', { exact: true }).isVisible()).toBe(true);
+    expect(await menu.getByText(`header-${name}@example.com`).isVisible()).toBe(true);
+    expect(await menu.getByRole('menuitem').allInnerTexts()).toEqual(
+      name === 'phone'
+        ? ['Settings', 'Members', 'Catalog', 'Sign out']
+        : ['Settings', 'Members', 'Sign out'],
+    );
     const focusedText = () =>
       page.evaluate(
         () =>
           (globalThis as unknown as { document: { activeElement: { textContent: string } | null } })
             .document.activeElement?.textContent ?? '',
       );
-    expect(await focusedText()).toBe('Sign out');
+    expect(await focusedText()).toBe('Settings');
     await checkAndShoot(page, 'menu-open');
     await page.keyboard.press('Escape');
     expect(await menu.count()).toBe(0);
@@ -205,7 +212,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 11 (header, D-105) at %s', (na
     await employee.getByRole('link', { name: 'Open Maple Hardware' }).click();
     await employee.waitForURL(COMPANY_URL);
 
-    // The menu: Sign out only (D-121).
+    // The menu: Sign out only for an employee (D-121, D-204).
     const account = employee
       .getByRole('banner')
       .getByRole('button', { name: 'Account: Erin Employee' });

@@ -60,6 +60,73 @@ describe('AccountMenu (D-105, D-121)', () => {
     ]);
   });
 
+  it('headed by the name and email; a manager’s company pages, then Sign out apart (D-204)', () => {
+    render(
+      <AccountMenu
+        user={PAT}
+        links={[
+          { label: 'Settings', href: '/c/settings/?company=x', current: true },
+          { label: 'Members', href: '/c/members/?company=x', current: false },
+        ]}
+      />,
+    );
+    expect(
+      open().map((item) => [
+        item.textContent,
+        item.getAttribute('href'),
+        item.getAttribute('aria-current'),
+      ]),
+    ).toEqual([
+      // Plain links that load the page (the navigation's own kind), so the slash stays.
+      ['Settings', '/c/settings/?company=x', 'page'],
+      ['Members', '/c/members/?company=x', null],
+      ['Sign out', null, null],
+    ]);
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getByText('Pat Q. Jones')).toBeTruthy();
+    expect(within(menu).getByText('pat@example.com')).toBeTruthy();
+    expect(within(menu).getByRole('menuitem', { name: 'Sign out' }).className).toContain(
+      'border-t',
+    );
+  });
+
+  it('without a name, the email heads it once', () => {
+    render(<AccountMenu user={{ displayName: null, email: 'sam@example.com' }} />);
+    open();
+    expect(within(screen.getByRole('menu')).getAllByText('sam@example.com')).toHaveLength(1);
+  });
+
+  it('a mouse resting on it opens it without moving focus; leaving closes it; a click keeps it', () => {
+    vi.useFakeTimers();
+    try {
+      render(<AccountMenu user={PAT} />);
+      const button = screen.getByRole('button', { name: /^Account: / });
+      const wrapper = button.parentElement as HTMLElement;
+      fireEvent.pointerEnter(wrapper, { pointerType: 'mouse' });
+      expect(screen.getByRole('menu')).toBeTruthy();
+      expect(document.activeElement).not.toBe(screen.getByRole('menuitem', { name: 'Sign out' }));
+      fireEvent.pointerLeave(wrapper, { pointerType: 'mouse' });
+      act(() => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(screen.queryByRole('menu')).toBeNull();
+      // Back over it, then a click: it stays open after the mouse leaves.
+      fireEvent.pointerEnter(wrapper, { pointerType: 'mouse' });
+      fireEvent.click(button);
+      fireEvent.pointerLeave(wrapper, { pointerType: 'mouse' });
+      act(() => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(screen.getByRole('menu')).toBeTruthy();
+      // A touch never opens it by hovering.
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+      fireEvent.pointerEnter(wrapper, { pointerType: 'touch' });
+      expect(screen.queryByRole('menu')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('Sign out signs out, forgets the cached catalog names (D-079), and goes to sign-in', async () => {
     render(<AccountMenu user={PAT} />);
     const [signOut] = open();

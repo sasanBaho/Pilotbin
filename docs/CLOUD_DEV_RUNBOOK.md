@@ -1936,9 +1936,9 @@ Run §13.5. Still **twenty-six** lines; line 5 now also runs the low-stock list 
 **Done 2026-10-28.**
 
 1. **Sign in:** you land on **Home** (the dashboard), as a manager and as an employee. Pick a company from the company list, and accept an invite: both open Home too.
-2. **The phone bar, as a manager:** Home, Items, Catalog, Activity, More, on one line, nothing scrolling sideways. Tap **More**: Members and Settings open above the bar. Open Settings: More looks current (bold, filled) and, opened again, marks Settings. With VoiceOver or TalkBack: More reads "More, menu button" (or "More, Settings open"); swipe through the menu; Escape (or the back gesture) returns to More.
-3. **As an employee:** Home and Items only.
-4. **Desktop, as a manager:** Home, Items, Catalog, Activity, Members, Settings in the sidebar; no More.
+2. **The phone bar, as a manager (D-204):** Home, Items, Scan, Activity, Tools, on one line, nothing scrolling sideways. Tap **Tools**: Restock, Import, Export and Print labels open above the bar. Open Restock: Tools looks current (bold, filled) and reads "Tools, Restock open". Tap your initials at the top right: your name and email, then Settings, Members, Catalog and Sign out. Open Settings: opened again, the menu marks Settings.
+3. **As an employee:** Home, Items, Scan and Tools (Restock only); the account menu holds Sign out (and Text alerts when chosen).
+4. **Desktop, as a manager:** Home, Items, Scan, Catalog, Activity and Tools in the sidebar; no More, no Members or Settings there. Rest the mouse on your name at the top right: the menu opens (name, email, Settings, Members, Sign out) and closes when the mouse leaves; a click keeps it open.
 5. **Low stock:** the 10 lowest low items, lowest first, each with its minimum, "Out" at 0 or below. Tap a row: the item opens. **See all N**: Items with Low stock on, N matching the card. Tap **± Update** on a row: the Update dialog; save; the result is shown, the row and the counts change, and the change is at the top of Recent activity.
 6. **Read-only company** (if you have one): ± Update is greyed, with the reason above the list.
 7. **Recent activity:** the latest changes with who, what, the item, from → to and when; a correction and a confirm answer read as on the item's History. Tap a row: the item opens. A manager sees **See all in Activity**; an employee doesn't.

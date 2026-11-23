@@ -236,21 +236,35 @@ export async function reviewShot(page: Page, label: string): Promise<void> {
   await page.screenshot({ path: `${REPO_ROOT}coverage/e2e/shots/${label}.png`, fullPage: true });
 }
 
+/** The company pages in the account menu (D-204): Settings and Members, and Catalog on phones. */
+const ACCOUNT_PAGES = ['Settings', 'Members', 'Catalog'];
+
+/** Opens the account menu's company page (D-204): the avatar, then the item. */
+async function openFromAccount(page: Page, name: string): Promise<void> {
+  await page
+    .getByRole('banner')
+    .getByRole('button', { name: /^Account: / })
+    .click();
+  await page
+    .getByRole('menu', { name: /^Account: / })
+    .getByRole('menuitem', { name, exact: true })
+    .click();
+}
+
 /**
- * Opens a company section from the navigation (D-117): inline on desktop; on phones a manager's
- * Members and Settings sit in More, so it opens More first when the link isn't shown.
+ * Opens a company section (D-117, D-204): its navigation link when it's shown; Settings and
+ * Members, and Catalog on phones, from the account menu.
  */
 export async function openSection(page: Page, name: string): Promise<void> {
   const nav = page.getByRole('navigation', { name: 'Company' });
   // Home is shown at every width: once it is, the rest of the bar is too.
   await nav.getByRole('link', { name: 'Home', exact: true }).waitFor();
   const link = nav.getByRole('link', { name, exact: true });
-  if (await link.isVisible()) {
+  if (!ACCOUNT_PAGES.includes(name) || (await link.isVisible())) {
     await link.click();
     return;
   }
-  await nav.getByRole('button', { name: /^More/ }).click();
-  await page.getByRole('menuitem', { name, exact: true }).click();
+  await openFromAccount(page, name);
 }
 
 /**
@@ -268,27 +282,9 @@ export async function openSettingsTab(page: Page, label: string): Promise<void> 
     .waitFor();
 }
 
-/**
- * Opens a company page from the navigation: its link, or below 1024 px from More when the phone
- * bar keeps it there (Catalog, Members, Settings; D-179 §9 moved Catalog into More).
- */
+/** Opens a company page as a person would (D-204): the same as `openSection`. */
 export async function openFromNav(page: Page, label: string): Promise<void> {
-  const nav = page.getByRole('navigation', { name: 'Company' });
-  if ((page.viewportSize()?.width ?? 1280) >= 1024) {
-    await nav.getByRole('link', { name: label, exact: true }).click();
-    return;
-  }
-  const link = nav.getByRole('link', { name: label, exact: true });
-  await nav.getByRole('link', { name: 'Home', exact: true }).waitFor();
-  if (await link.isVisible()) {
-    await link.click();
-    return;
-  }
-  await nav.getByRole('button', { name: /^More/ }).click();
-  await page
-    .getByRole('menu', { name: /^More/ })
-    .getByRole('menuitem', { name: label, exact: true })
-    .click();
+  await openSection(page, label);
 }
 
 const wide = (page: Page) => (page.viewportSize()?.width ?? 1280) >= 1024;
