@@ -16,8 +16,10 @@ import {
   sendContactMessageInputSchema,
   SITE_CONSENT_TEXTS,
   siteConsentText,
+  siteBookingRequestDocSchema,
   siteEmailKey,
 } from './site-forms';
+import { ts, validDocs } from './test-fixtures';
 
 /** The marketing site's two forms (docs/design/marketing-site.md §4–§5). */
 const waitlist = {
@@ -202,6 +204,18 @@ describe('requestBooking input (D-203)', () => {
   it('every GTA city on the owner’s list, and its consent line says 12 months', () => {
     expect(GTA_CITIES).toHaveLength(18);
     expect(siteConsentText('booking-2026-11-1')).toMatch(/12 months/);
+  });
+});
+
+describe('a booking request’s status (owner, 2026-11-23)', () => {
+  const doc = validDocs['siteBookingRequests/{requestId}'];
+  it('is new, or cancelled with the time it was cancelled', () => {
+    expect(siteBookingRequestDocSchema.safeParse(doc).success).toBe(true);
+    expect(
+      siteBookingRequestDocSchema.safeParse({ ...doc, status: 'cancelled', cancelledAt: ts() })
+        .success,
+    ).toBe(true);
+    expect(siteBookingRequestDocSchema.safeParse({ ...doc, status: 'done' }).success).toBe(false);
   });
 });
 

@@ -1762,6 +1762,14 @@ td.y {
     gap: 4px;
   }
 }
+.book-done-change {
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--sunk);
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
 .book-done-cta {
   display: flex;
   flex-wrap: wrap;

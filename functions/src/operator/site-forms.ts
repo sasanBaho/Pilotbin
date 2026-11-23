@@ -7,7 +7,7 @@ import {
   siteEmailKey,
   siteWaitlistDocSchema,
 } from '@pilotbin/shared';
-import type { Transaction } from 'firebase-admin/firestore';
+import { Timestamp, type Transaction } from 'firebase-admin/firestore';
 
 import { db } from '../core/admin';
 import { waitlistDocId } from '../features/site-forms/service/waitlist-id';
@@ -18,12 +18,15 @@ import { checkTarget, Refusal, SITE_FORMS_PROJECTS, type Target } from './guards
  *
  *   node scripts/operator/dist/export-site-forms.mjs --project <id> --export waitlist|contact|booking --out <file.csv>
  *   node scripts/operator/dist/export-site-forms.mjs --project <id> --delete <email> [--apply]
+ *   node scripts/operator/dist/export-site-forms.mjs --project <id> --cancel <request ID> [--apply]
  *
  * `--export` writes a CSV with every cell neutralised against formulas (as the import report),
  * created only at the path given (never over an existing file), readable only by the owner, and
  * prints a count, never a row. `--delete` shows what that address has stored (the waitlist entry,
  * its contact messages and its booking requests, D-203) and removes it only with `--apply` and a typed confirmation, in one
- * transaction: for an unsubscribe or a deletion request. Both projects by name; never an alias.
+ * transaction: for an unsubscribe or a deletion request. `--cancel` marks one booking request
+ * `cancelled` (the person cancelled by email, owner 2026-11-23), by the request ID the email to
+ * hello@ ends with; the request is kept until its `deleteAt`. Both projects by name; never an alias.
  */
 export interface SiteFormsIo {
   env: NodeJS.ProcessEnv;
@@ -40,6 +43,7 @@ const USAGE = [
   'Usage:',
   '  export-site-forms.mjs --project <id> --export waitlist|contact|booking --out <file.csv>',
   '  export-site-forms.mjs --project <id> --delete <email> [--apply]',
+  '  export-site-forms.mjs --project <id> --cancel <request ID> [--apply]',
 ].join('\n');
 
 type List = 'waitlist' | 'contact' | 'booking';
@@ -47,7 +51,8 @@ const LISTS: readonly List[] = ['waitlist', 'contact', 'booking'];
 
 type Args =
   | { kind: 'export'; project: string | undefined; list: List; out: string }
-  | { kind: 'delete'; project: string | undefined; email: string; apply: boolean };
+  | { kind: 'delete'; project: string | undefined; email: string; apply: boolean }
+  | { kind: 'cancel'; project: string | undefined; requestId: string; apply: boolean };
 
 export function parseArgs(argv: readonly string[]): Args {
   const rest = argv[0] === '--' ? argv.slice(1) : [...argv];
@@ -60,14 +65,24 @@ export function parseArgs(argv: readonly string[]): Args {
       continue;
     }
     const value = rest.shift();
-    const known = ['--project', '--export', '--out', '--delete'].includes(flag);
+    const known = ['--project', '--export', '--out', '--delete', '--cancel'].includes(flag);
     if (!known || value === undefined || values[flag] !== undefined) throw new Refusal(USAGE);
     values[flag] = value;
   }
   const project = values['--project'];
   const list = values['--export'];
   const email = values['--delete'];
-  if ((list === undefined) === (email === undefined)) throw new Refusal(USAGE);
+  const requestId = values['--cancel'];
+  if ([list, email, requestId].filter((v) => v !== undefined).length !== 1)
+    throw new Refusal(USAGE);
+  if (requestId !== undefined) {
+    if (values['--out'] !== undefined) throw new Refusal(USAGE);
+    // Firestore auto IDs: 20 letters and digits.
+    if (!/^[A-Za-z0-9]{1,40}$/.test(requestId)) {
+      throw new Refusal('--cancel needs the request ID from the booking email.');
+    }
+    return { kind: 'cancel', project, requestId, apply };
+  }
   if (list !== undefined) {
     const known = LISTS.find((l) => l === list);
     if (known === undefined) throw new Refusal(USAGE);
@@ -171,6 +186,8 @@ async function bookingCsv(): Promise<{ text: string; count: number }> {
     'Note',
     'Consent version',
     'Email to hello@',
+    'Status',
+    'Cancelled',
     'Deleted after',
   ];
   const rows = requests.map((b) => [
@@ -191,6 +208,8 @@ async function bookingCsv(): Promise<{ text: string; count: number }> {
     b.note ?? '',
     b.consentVersion,
     b.emailStatus,
+    b.status,
+    b.cancelledAt === undefined ? '' : iso(b.cancelledAt),
     iso(b.deleteAt),
   ]);
   return { text: csv([header, ...rows]), count: rows.length };
@@ -277,12 +296,47 @@ async function remove(email: string, apply: boolean, io: SiteFormsIo): Promise<n
   return 0;
 }
 
+/** Marks one booking request cancelled: shown first, changed only with --apply and "cancel". */
+async function cancel(requestId: string, apply: boolean, io: SiteFormsIo): Promise<number> {
+  const ref = db().doc(`siteBookingRequests/${requestId}`);
+  const snap = await ref.get();
+  if (!snap.exists) {
+    io.print('No booking request with that ID.');
+    return 1;
+  }
+  const request = siteBookingRequestDocSchema.parse(snap.data());
+  io.print(
+    `Booking request ${requestId}: sent ${iso(request.createdAt).slice(0, 10)}, ${request.meeting === 'zoom' ? 'Zoom call' : 'in-person visit'}, ${request.status}.`,
+  );
+  if (request.status === 'cancelled') {
+    io.print('Already cancelled. Nothing changed.');
+    return 0;
+  }
+  if (!apply) {
+    io.print('Dry run: nothing changed. Add --apply to mark it cancelled.');
+    return 0;
+  }
+  const typed = (await io.prompt('Type "cancel" to mark it cancelled: ')).trim();
+  if (typed !== 'cancel') {
+    io.print('Not confirmed. Nothing changed.');
+    return 1;
+  }
+  await db().runTransaction(async (tx) => {
+    const now = await tx.get(ref);
+    if (!now.exists) throw new Refusal('That booking request is gone. Nothing changed.');
+    if (siteBookingRequestDocSchema.parse(now.data()).status === 'cancelled') return;
+    tx.update(ref, { status: 'cancelled', cancelledAt: Timestamp.now() });
+  });
+  io.print('Marked cancelled. It is deleted with the others, 12 months after it was sent.');
+  return 0;
+}
+
 /** Runs one command; returns the exit code. Prints no address, answer or message. */
 export async function runSiteForms(argv: readonly string[], io: SiteFormsIo): Promise<number> {
   try {
     const args = parseArgs(argv);
     const target = checkTarget(args.project, io.env, SITE_FORMS_PROJECTS);
-    if (args.kind === 'delete' && args.apply && !io.isTty) {
+    if (args.kind !== 'export' && args.apply && !io.isTty) {
       throw new Refusal('Refusing: --apply needs an interactive terminal to confirm.');
     }
     io.print(
@@ -291,6 +345,7 @@ export async function runSiteForms(argv: readonly string[], io: SiteFormsIo): Pr
     io.connect(target);
     if (target.mode === 'cloud') io.print(`Running as ${await io.identity(target)}`);
     if (args.kind === 'delete') return await remove(args.email, args.apply, io);
+    if (args.kind === 'cancel') return await cancel(args.requestId, args.apply, io);
     const { text, count } = await EXPORTS[args.list]();
     writeNew(args.out, text);
     io.print(`Wrote ${plural(count, ...LIST_WORDS[args.list])}.`);
@@ -303,7 +358,7 @@ export async function runSiteForms(argv: readonly string[], io: SiteFormsIo): Pr
     // Never the message: it could carry an address or a path. Only a code, if it has one.
     const code = (error as { code?: unknown } | null)?.code;
     io.print(
-      `Failed${typeof code === 'number' || (typeof code === 'string' && /^[\w/.-]{1,40}$/.test(code)) ? ` (${String(code)})` : ''}. Nothing was removed.`,
+      `Failed${typeof code === 'number' || (typeof code === 'string' && /^[\w/.-]{1,40}$/.test(code)) ? ` (${String(code)})` : ''}. Nothing was ${argv.includes('--cancel') ? 'changed' : 'removed'}.`,
     );
     return 1;
   }

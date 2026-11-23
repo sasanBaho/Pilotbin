@@ -201,6 +201,45 @@ describe('--delete', () => {
   });
 });
 
+describe('--cancel (owner, 2026-11-23)', () => {
+  it('shows the request, and changes nothing without --apply', async () => {
+    expect(await run(['--cancel', 'b1'])).toBe(0);
+    expect(lines.join('\n')).toContain('Booking request b1: sent 2026-11-22, Zoom call, new.');
+    expect(lines.join('\n')).not.toContain('@example.com');
+    expect(store.committed).toEqual([]);
+  });
+
+  it('with --apply and "cancel", marks that one request cancelled and keeps it', async () => {
+    expect(
+      await run(['--cancel', 'b1', '--apply'], { prompt: () => Promise.resolve('cancel') }),
+    ).toBe(0);
+    expect(store.docs.get('siteBookingRequests/b1')).toMatchObject({ status: 'cancelled' });
+    expect(store.docs.get('siteBookingRequests/b1')?.['cancelledAt']).toBeInstanceOf(Timestamp);
+    expect(store.docs.get('siteBookingRequests/b2')).toMatchObject({ status: 'new' });
+    expect(lines.join('\n')).toContain('Marked cancelled.');
+    // The export shows it.
+    const out = join(dir, 'booking.csv');
+    expect(await run(['--export', 'booking', '--out', out])).toBe(0);
+    expect(readFileSync(out, 'utf8')).toMatch(/,cancelled,\d{4}-\d{2}-\d{2}T/u);
+    // A second time changes nothing.
+    lines = [];
+    expect(await run(['--cancel', 'b1', '--apply'])).toBe(0);
+    expect(lines.join('\n')).toContain('Already cancelled. Nothing changed.');
+  });
+
+  it('without the confirmation, outside a terminal, or with an unknown ID, changes nothing', async () => {
+    expect(await run(['--cancel', 'b1', '--apply'], { prompt: () => Promise.resolve('y') })).toBe(
+      1,
+    );
+    expect(await run(['--cancel', 'b1', '--apply'], { isTty: false })).toBe(1);
+    expect(await run(['--cancel', 'nope'])).toBe(1);
+    expect(lines.join('\n')).toContain('No booking request with that ID.');
+    expect(await run(['--cancel', 'a/b'])).toBe(1);
+    expect(await run(['--cancel', 'b1', '--delete', 'a@b.co'])).toBe(1);
+    expect(store.docs.get('siteBookingRequests/b1')).toMatchObject({ status: 'new' });
+  });
+});
+
 describe('the target', () => {
   it.each([
     [['--project', 'prod', '--export', 'waitlist', '--out', 'x.csv'], {}],

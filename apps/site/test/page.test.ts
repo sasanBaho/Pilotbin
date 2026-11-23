@@ -1454,6 +1454,10 @@ describe('the Book page (D-203)', () => {
       'In-person visit, about 1 hour',
     );
     expect(done.querySelector('[data-done="city"]')?.textContent).toBe('Ajax');
+    // Cancelling is by email (owner, 2026-11-23).
+    expect(done.querySelector('[data-book-change]')?.textContent.replace(/\s+/gu, ' ').trim()).toBe(
+      'Need to change or cancel? Reply to our email, or write to hello@pilotbin.com.',
+    );
     expect(
       [...done.querySelectorAll('[data-done="times"] li')].map((li) => li.textContent),
     ).toEqual([

@@ -171,6 +171,9 @@ access.
   given and never logged.
 - **`--delete <email>`:** removes that person's waitlist entry and any contact messages from that
   address, then prints what it removed. It's for an unsubscribe or a deletion request.
+- **`--cancel <request ID>` (D-203, 2026-11-23):** marks one booking request `cancelled` (the
+  person cancelled by email), with `--apply` and a typed `cancel`; it's kept until its
+  `deleteAt`.
 - **Refusals:** it runs against `pilotbin-dev` or `pilotbin-prod` only, by name, and refuses any
   other project or an alias.
 
@@ -440,7 +443,9 @@ For the owner to accept or change:
       inventory, import help only; how to meet; the city for a visit, then the times; about you;
       the note and Send), a step count and bar, Next on only when the step is complete, a spinner
       while sending, then a thank-you panel repeating the meeting and times. "What to expect" sits
-      under the form.
+      under the form. The thank-you says "Need to change or cancel? Reply to our email, or write
+      to hello@pilotbin.com."; there's no cancel link. The owner marks a cancelled request with
+      `site-forms --cancel <request ID>`.
     - **Consent line** `booking-2026-11-1`: "We use what you send only to arrange the meeting with
       you, and keep it for 12 months. It's stored in Canada."
     - **Links:** the home hero, Pricing, Contact and the footer.

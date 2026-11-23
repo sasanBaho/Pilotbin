@@ -420,10 +420,14 @@ A record can be changed back, but resolvers keep the old value for up to its TTL
 ```bash
 pnpm site-forms --project pilotbin-prod --export waitlist --out ~/pilotbin-waitlist.csv
 pnpm site-forms --project pilotbin-prod --export contact --out ~/pilotbin-contact.csv
+pnpm site-forms --project pilotbin-prod --export booking --out ~/pilotbin-bookings.csv
 pnpm site-forms --project pilotbin-prod --delete <email> [--apply]
+pnpm site-forms --project pilotbin-prod --cancel <request ID> [--apply]
 ```
 
 The CSV is created only at the path given (never over an existing file), readable only by you, with every cell neutralised against formulas; the script prints counts, never a row. `--delete` removes that address's waitlist entry and every contact message from it, in one transaction, after you type `delete`.
+
+**A booking cancelled by email (D-203, owner 2026-11-23):** the email to hello@ ends with "Request <ID>". `--cancel <that ID>` shows the request (the day it was sent, Zoom or visit, its status); with `--apply` and `cancel` typed, it's marked `cancelled` with the time. It's kept, and shown in the booking export's Status and Cancelled columns, until it's deleted 12 months after it was sent. To remove it now (a deletion request), use `--delete <email>`.
 
 ---
 

@@ -343,7 +343,9 @@ export const siteBookingRequestDocSchema = z
     consentVersion: z.enum(BOOKING_CONSENT_VERSIONS),
     consentText: z.string().max(1_000),
     page: pageSchema,
-    status: z.literal('new'),
+    /** `cancelled` (owner, 2026-11-23): set by the operator tool when the person cancels by email. */
+    status: z.enum(['new', 'cancelled']),
+    cancelledAt: timestampSchema.optional(),
     emailStatus: z.enum(['pending', 'sent', 'failed']),
     createdAt: timestampSchema,
     deleteAt: timestampSchema,
