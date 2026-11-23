@@ -175,14 +175,15 @@ function useLeaveGuard(unsaved: boolean) {
 }
 
 /**
- * The sections (D-158; one at a time since 2026-11-16): a scrolling row of pills on a phone, a
+ * The sections (D-158; one at a time since 2026-11-16): pills that wrap onto more rows on a phone
+ * (owner, 2026-11-22: no sideways scrolling), a
  * column beside the section from 1024 px that stays in view. The open one is underlined in orange
  * and marked for screen readers; one with unsaved edits has an orange dot.
  */
 function SettingsNav({ active, unsaved }: { active: CardId; unsaved: Record<string, boolean> }) {
   return (
     <nav aria-label="Settings sections">
-      <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-0">
+      <ul className="flex flex-wrap gap-2 py-0.5 lg:flex-col lg:flex-nowrap lg:gap-1">
         {CARDS.map((card) => {
           const current = card.id === active;
           return (

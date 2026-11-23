@@ -19,8 +19,8 @@ import {
 } from '../billing-text';
 
 /**
- * Choosing a plan (D-178 follow-up): a Monthly / Yearly toggle with the yearly saving as a
- * number, then three plan cards, the middle one "Most popular", each with its price, a short
+ * Choosing a plan (D-178 follow-up): a Monthly / Yearly toggle ("Save about 2 months"; each card
+ * says its own yearly saving), then three plan cards, the middle one "Most popular", each with its price, a short
  * checklist and one button. The currency is the server's (automatic): no choice.
  */
 export function PlanPicker({
@@ -42,8 +42,8 @@ export function PlanPicker({
   onInterval: (interval: BillingInterval) => void;
   onSubscribe: (planId: PaidPlanId) => void;
 }) {
-  const popular = plans.find((p) => p.planId === MOST_POPULAR) ?? plans[1];
-  const saving = yearlySaving(popular?.prices[currency]);
+  // The toggle names no amount: each plan saves a different one, shown on its card (owner).
+  const anySaving = plans.some((p) => yearlySaving(p.prices[currency]) !== null);
   return (
     <section id="billing-plans" aria-labelledby="billing-choose" className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -70,7 +70,7 @@ export function PlanPicker({
               }}
             >
               {value === 'month' ? M.monthly : M.yearly}
-              {value === 'year' && saving !== null ? (
+              {value === 'year' && anySaving ? (
                 <span
                   className={`rounded-full px-2 py-0.5 text-xs font-extrabold ${
                     value === interval
@@ -78,7 +78,7 @@ export function PlanPicker({
                       : 'bg-success-bg text-success-fg'
                   }`}
                 >
-                  {M.save(formatPrice(saving, currency))}
+                  {M.saveMonths}
                 </span>
               ) : null}
             </button>
@@ -94,6 +94,7 @@ export function PlanPicker({
           // year's amount under it ("$41 CAD/month", "$492 CAD billed yearly").
           const yearly = interval === 'year' && amount !== undefined ? amount : null;
           const shown = yearly === null ? amount : Math.round(yearly / 12);
+          const saving = yearly === null ? null : yearlySaving(prices);
           return (
             <li
               key={plan.planId}
@@ -122,6 +123,11 @@ export function PlanPicker({
                 {yearly === null ? null : (
                   <p className="text-sm font-semibold text-success-fg">
                     {M.billedYearly(formatPrice(yearly, currency))}
+                  </p>
+                )}
+                {saving === null ? null : (
+                  <p className="text-sm text-success-fg">
+                    {M.savePerYear(formatPrice(saving, currency))}
                   </p>
                 )}
               </div>

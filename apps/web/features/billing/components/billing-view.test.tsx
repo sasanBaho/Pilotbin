@@ -393,7 +393,7 @@ describe('the redesigned billing page (D-178 follow-up)', () => {
     expect(screen.getByText(label)).toBeTruthy();
   });
 
-  it('choosing a plan: three cards, the middle "Most popular", the yearly saving as a number, a checklist', async () => {
+  it('choosing a plan: three cards, the middle "Most popular", each plan’s yearly saving, a checklist', async () => {
     await renderView();
     const cards = within(screen.getByRole('region', { name: M.choose })).getAllByRole('listitem');
     const plans = cards.filter((c) => c.querySelector('h3') !== null);
@@ -404,15 +404,26 @@ describe('the redesigned billing page (D-178 follow-up)', () => {
     ]);
     expect(within(plans[1] as HTMLElement).getByText(M.mostPopular)).toBeTruthy();
     expect(within(plans[0] as HTMLElement).queryByText(M.mostPopular)).toBeNull();
-    // Yearly is the default here: Ultra saves 12 × $49 − $492 = $96 USD.
-    expect(screen.getByRole('button', { name: /Yearly/ }).textContent).toContain('Save $96 USD');
+    // Yearly is the default here. The toggle names no amount (each plan saves a different one);
+    // each card says its own: 12 × $29 − $288 = $60, 12 × $49 − $492 = $96, 12 × $79 − $792 = $156.
+    expect(screen.getByRole('button', { name: /Yearly/ }).textContent).toContain(M.saveMonths);
+    expect(within(plans[0] as HTMLElement).getByText('Save $60 USD a year')).toBeTruthy();
+    expect(within(plans[1] as HTMLElement).getByText('Save $96 USD a year')).toBeTruthy();
+    expect(within(plans[2] as HTMLElement).getByText('Save $156 USD a year')).toBeTruthy();
     // Yearly as on the pricing site: the month's share, then the year's amount under it.
     expect(within(plans[0] as HTMLElement).getByText('$24 USD')).toBeTruthy();
     expect(within(plans[0] as HTMLElement).getByText('$288 USD billed yearly')).toBeTruthy();
     expect(within(plans[1] as HTMLElement).getByText('$41 USD')).toBeTruthy();
     expect(within(plans[1] as HTMLElement).getByText('$492 USD billed yearly')).toBeTruthy();
     expect(within(plans[1] as HTMLElement).queryByText('/year')).toBeNull();
-    expect(within(plans[1] as HTMLElement).getByText('Low-stock email alerts')).toBeTruthy();
+    // D-202: texts with Ultra and Premium, emails only with Starter.
+    expect(within(plans[0] as HTMLElement).getByText('Low-stock email notifications')).toBeTruthy();
+    expect(
+      within(plans[1] as HTMLElement).getByText('Low-stock email and SMS notifications'),
+    ).toBeTruthy();
+    expect(
+      within(plans[2] as HTMLElement).getByText('Low-stock email and SMS notifications'),
+    ).toBeTruthy();
     // No currency choice (automatic).
     expect(screen.queryByRole('button', { name: 'CAD' })).toBeNull();
   });

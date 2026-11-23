@@ -693,7 +693,7 @@ STOP and HELP, the §12 caps. Every test fakes Twilio; no key is used or needed 
 `SMS_CODE_INVALID`, `SMS_NO_PHONE`, `SMS_SEND_FAILED`), five rate-limit keys, five functions (four
 callables, `twilioInbound`), two collections (both server-only), `channel: 'sms'` deliveries.
 **Not built:** texts for employees; a dev allowlist for numbers (only numbers verified by code on
-dev can get texts); the site's "texts are live" wording (it stays "planned" until production).
+dev can get texts); the site's "texts are live" wording (since 2026-11-22 the site says "come with Ultra and Premium", no "planned").
 
 ## 24. The company's texts, chosen people, the item's name (D-202, 2026-11-22)
 

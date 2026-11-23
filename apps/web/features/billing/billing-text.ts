@@ -23,6 +23,9 @@ export const BILLING_MESSAGES = {
   changePlan: 'Change plan',
   mostPopular: 'Most popular',
   save: (amount: string) => `Save ${amount}`,
+  /** The toggle's badge: the same for every plan (each card says its own amount). */
+  saveMonths: 'Save about 2 months',
+  savePerYear: (amount: string) => `Save ${amount} a year`,
   billedYearly: (amount: string) => `${amount} billed yearly`,
   manageHint: 'Update your card, cancel, or see invoices, on Stripe’s secure page.',
   opening: 'Opening Stripe…',
@@ -317,7 +320,10 @@ export function planFeatures(plan: {
     BILLING_MESSAGES.members(plan.maxMembers),
     // D-200: Premium includes up to 3 companies; the others, one.
     plan.planId === 'premium' ? 'Up to 3 companies, each with these limits' : '1 company',
-    'Low-stock email alerts',
+    // D-202: texts come with Ultra and Premium (owner, 2026-11-22).
+    plan.planId === 'ultra' || plan.planId === 'premium'
+      ? 'Low-stock email and SMS notifications'
+      : 'Low-stock email notifications',
     'Orders, follow-ups and history',
     'Import and Excel export',
   ];

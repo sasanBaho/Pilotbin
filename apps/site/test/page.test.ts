@@ -165,18 +165,14 @@ describe('the page', () => {
     );
   });
 
-  // Excel export is built (D-173), so only SMS and notifications must still say so (D-174).
-  it('claims nothing that isn’t built: SMS and notifications always say so (§6)', () => {
-    const blocks = [...document.querySelectorAll('p, li, td, h1, h2, h3, h4, summary, small, b')]
-      .filter((el) => el.querySelector('p, li, td') === null)
-      .map(text);
-    const unqualified = blocks.filter(
-      (t) =>
-        /\bSMS\b|notification/i.test(t) &&
-        !t.endsWith('?') &&
-        !/on the roadmap|planned|before launch/i.test(t),
-    );
-    expect(unqualified).toEqual([]);
+  // Owner, 2026-11-22: nothing on the site says "planned" (replacing D-174 §6's rule that SMS and
+  // notifications always did).
+  // The same day: no feature is called unfinished ("on the roadmap", "(early access)", "in early
+  // access"). The waitlist's "Get early access" and the Terms' beta section are about joining,
+  // not a feature, and stay.
+  it('says "planned" nowhere, and calls no feature unfinished', () => {
+    expect(HTML).not.toMatch(/planned|on the roadmap|\(early\s+access\)|in early\s+access/i);
+    expect(HTML).not.toContain('class="roadmap"');
   });
 
   it('says hello@pilotbin.com; the app’s support address only for the app, on the legal pages', () => {
@@ -242,12 +238,12 @@ describe('owner’s changes (2026-11-04)', () => {
     expect(HTML).not.toContain('Up to 9');
   });
 
-  it('every plan’s item and member limit is marked planned; the trial is the live plan', () => {
+  it('every plan’s item and member limit is stated plainly; the trial is the live plan', () => {
     const lines = [...document.querySelectorAll('.feat.limits li, .plans-table td:first-child')]
       .map(text)
       .filter((t) => /unique items|team members/i.test(t));
     expect(lines.length).toBe(14);
-    for (const line of lines) expect(line, line).toMatch(/\(planned\)/);
+    for (const line of lines) expect(line, line).not.toMatch(/planned/i);
     const trial = SEED['plans/trial']?.limits;
     const live = `The free trial includes up to ${String(trial?.maxItems)} items and ${String(trial?.maxMembers)} team members.`;
     const notes = [...document.querySelectorAll('.trial-limits')].map(text);
@@ -797,7 +793,7 @@ describe('prices in USD or CAD (D-178)', () => {
 });
 
 describe('email alerts on the site (D-180 §16)', () => {
-  it('email alerts are stated as built; SMS stays planned; no "email … on the roadmap" left', () => {
+  it('email alerts are stated as built; SMS with Ultra and Premium; no "email … on the roadmap" left', () => {
     const flat = HTML.replace(/\s+/g, ' ');
     expect(flat).not.toMatch(
       /email alerts are on the roadmap|email notifications \(on the roadmap\)/i,
@@ -806,7 +802,7 @@ describe('email alerts on the site (D-180 §16)', () => {
     expect(
       flat.split('Managers get an email when an item runs low or someone reports it.').length - 1,
     ).toBe(3);
-    expect(flat).toContain('SMS alerts are planned for Ultra and Premium.');
+    expect(flat).toContain('SMS alerts come with Ultra and Premium.');
     expect(flat).toContain('Each manager can turn these emails off.');
   });
 });
@@ -849,7 +845,7 @@ describe('the legal release (D-174)', () => {
     expect(text(document.body)).toContain('Excel export');
   });
 
-  it('the privacy page covers email, SMS (planned), payments (not open), backups, logs, imports and deletion', () => {
+  it('the privacy page covers email, SMS, payments (not open), backups, logs, imports and deletion', () => {
     const privacy = page('privacy');
     for (const words of [
       // D-199: paid plans are open; what Stripe receives, and what we keep.
@@ -858,7 +854,7 @@ describe('the legal release (D-174)', () => {
       'we never receive the card number',
       'a record of each billing event for 90 days',
       'low-stock emails are sent through Resend, from its servers in the United States',
-      'Low-stock text messages (SMS) are planned, not available yet.',
+      'Low-stock text messages (SMS) are sent through Twilio',
       'through Twilio in the United States',
       'We never sell mobile numbers or text consent, or share them with anyone for marketing.',
       'may be accessible to its courts, law enforcement and national security authorities',
