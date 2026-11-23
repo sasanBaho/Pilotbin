@@ -60,7 +60,10 @@ vi.mock('../src/send', () => sent);
 const {
   bookingDateOk,
   bookingForms,
+  bookingGo,
+  bookingMove,
   bookingParts,
+  bookingStep,
   defaultCurrency,
   formPayload,
   planLinks,
@@ -1119,6 +1122,13 @@ describe('the trial length (D-178 follow-up)', () => {
   });
 });
 
+const DAY_TEXT = new Intl.DateTimeFormat('en-CA', {
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
 describe('the Book page (D-203)', () => {
   // Monday 2026-11-23, 10 am in Toronto.
   const NOW = Date.UTC(2026, 10, 23, 15);
@@ -1145,7 +1155,6 @@ describe('the Book page (D-203)', () => {
     set('meeting', 'zoom');
     set('date1', '2026-11-24');
     set('date2', '2026-11-28');
-    set('date3', '');
     set('name', 'Sam Lee');
     set('email', 'sam@example.com');
     set('business', 'Northside Print');
@@ -1186,27 +1195,144 @@ describe('the Book page (D-203)', () => {
     expect(options('industry')).toEqual(Object.entries(SITE_INDUSTRIES));
     expect(options('locations')).toEqual(Object.entries(SITE_LOCATION_COUNTS));
     expect(options('teamSize')).toEqual(Object.entries(SITE_TEAM_SIZES));
-    for (const n of ['1', '2', '3']) {
+    for (const n of ['1', '2']) {
       expect(options(`period${n}`)).toEqual(Object.entries(SITE_BOOKING_PERIODS));
     }
+    // Two times only (owner, 2026-11-23).
+    expect(form().elements.namedItem('date3')).toBeNull();
     expect(options('city').map(([value]) => value)).toEqual([...GTA_CITIES]);
   });
 
-  it('shows the import questions, the city and the spreadsheet note only when they apply', () => {
+  it('shows the city and the spreadsheet note only when they apply', () => {
     const part = (when: string) =>
       form().querySelector<HTMLElement>(`[data-when="${when}"]`) as HTMLElement;
     fill();
-    expect(part('import_help').hidden).toBe(true);
     expect(part('in_person').hidden).toBe(true);
     set('topic', 'import_help');
     set('meeting', 'in_person');
-    expect(part('import_help').hidden).toBe(false);
     expect(part('in_person').hidden).toBe(false);
     expect(part('spreadsheet').hidden).toBe(true);
     set('importMethod', 'spreadsheet');
     expect(part('spreadsheet').hidden).toBe(false);
     set('importMethod', 'manual');
     bookingParts(form());
+  });
+
+  describe('one question at a time (owner, 2026-11-23)', () => {
+    const button = (name: string) =>
+      form().querySelector<HTMLButtonElement>(`[data-${name}]`) as HTMLButtonElement;
+    const shown = () =>
+      [...form().querySelectorAll<HTMLElement>('[data-step]')]
+        .filter((s) => !s.hidden)
+        .map((s) => s.dataset['step']);
+    const count = () => form().querySelector('.book-count')?.textContent.replace(/\s+/gu, ' ');
+    const start = () => {
+      form().reset();
+      bookingGo(form(), 'topic', false, false);
+    };
+
+    it('starts at the first question, nothing chosen, Next off and no Back', () => {
+      start();
+      expect(shown()).toEqual(['topic']);
+      expect(radios('topic').every((v) => field(v) === false)).toBe(true);
+      expect(button('next').disabled).toBe(true);
+      expect(button('back').hidden).toBe(true);
+      expect(button('send').hidden).toBe(true);
+      expect(count()).toContain('Step 1 of 5');
+    });
+
+    it('learn more: topic, meeting, when, about you, note; Next on only when a step is complete', () => {
+      start();
+      set('topic', 'learn_more');
+      expect(button('next').disabled).toBe(false);
+      button('next').click();
+      expect(shown()).toEqual(['meeting']);
+      expect(button('next').disabled).toBe(true);
+      set('meeting', 'zoom');
+      button('next').click();
+      expect(shown()).toEqual(['when']);
+      expect(form().querySelector<HTMLElement>('[data-when="in_person"]')?.hidden).toBe(true);
+      set('date1', '2026-11-24');
+      expect(button('next').disabled).toBe(true);
+      set('date2', '2026-11-28');
+      expect(button('next').disabled).toBe(false);
+      button('next').click();
+      expect(shown()).toEqual(['about']);
+      for (const [name, value] of [
+        ['name', 'Sam Lee'],
+        ['email', 'sam@example.com'],
+        ['business', 'Northside Print'],
+        ['industry', 'signs_printing'],
+        ['locations', 'one'],
+      ]) {
+        expect(button('next').disabled, name).toBe(true);
+        set(name ?? '', value ?? '');
+      }
+      set('teamSize', 'one_to_five');
+      expect(button('next').disabled).toBe(false);
+      button('next').click();
+      expect(shown()).toEqual(['note']);
+      expect(count()).toContain('Step 5 of 5');
+      expect(button('next').hidden).toBe(true);
+      expect(button('send').hidden).toBe(false);
+      button('back').click();
+      expect(shown()).toEqual(['about']);
+    });
+
+    it('import help adds the inventory step; in person asks the city before the times', () => {
+      start();
+      set('topic', 'import_help');
+      expect(count()).toContain('of 6');
+      button('next').click();
+      expect(shown()).toEqual(['import']);
+      set('importMethod', 'spreadsheet');
+      expect(button('next').disabled).toBe(true);
+      set('itemCount', 'under_100');
+      button('next').click();
+      set('meeting', 'in_person');
+      button('next').click();
+      expect(shown()).toEqual(['when']);
+      expect(form().querySelector<HTMLElement>('[data-when="in_person"]')?.hidden).toBe(false);
+      set('date1', '2026-11-24');
+      set('date2', '2026-11-28');
+      expect(button('next').disabled).toBe(true);
+      set('city', 'Ajax');
+      expect(button('next').disabled).toBe(false);
+    });
+
+    it('says what’s wrong with a day or an email once it’s entered', () => {
+      start();
+      set('topic', 'learn_more');
+      bookingMove(form(), 1);
+      set('meeting', 'zoom');
+      bookingMove(form(), 1);
+      set('date1', '2026-11-29');
+      const msg = () => form().querySelector('[data-step="when"] [data-step-msg]')?.textContent;
+      expect(msg()).toBe(
+        'Choose two different times, Monday to Saturday, from tomorrow up to 30 days ahead.',
+      );
+      set('date1', '2026-11-24');
+      expect(msg()).toBe('');
+      set('date2', '2026-11-24');
+      expect(button('next').disabled).toBe(true);
+      // Next on an incomplete step stays put.
+      bookingMove(form(), 1);
+      expect(bookingStep(form())).toBe('when');
+    });
+
+    it('Enter before the last step means Next, never a send', async () => {
+      start();
+      set('topic', 'learn_more');
+      sent.send.mockClear();
+      await submit(form());
+      expect(shown()).toEqual(['meeting']);
+      expect(sent.send).not.toHaveBeenCalled();
+    });
+
+    // A radio's checked state, by value (`radios` gives the values).
+    function field(value: string) {
+      return form().querySelector<HTMLInputElement>(`input[value="${value}"]`)?.checked;
+    }
   });
 
   it('the days offered are tomorrow to 30 days on, in Toronto', () => {
@@ -1260,8 +1386,6 @@ describe('the Book page (D-203)', () => {
     set('meeting', 'in_person');
     expect(formPayload(form(), NOW)).toEqual({ problem: 'incomplete', focus: 'city' });
     set('city', 'Vaughan');
-    set('date3', '2026-11-30');
-    set('period3', 'late_afternoon');
     set('phone', '416 555 0123');
     set('note', 'Two shops.');
     const payload = formPayload(form(), NOW);
@@ -1286,13 +1410,14 @@ describe('the Book page (D-203)', () => {
     ['no industry', 'industry', '', 'incomplete'],
     ['a short phone', 'phone', '555', 'phone'],
     ['an incomplete email', 'email', 'sam@example', 'email'],
+    ['no topic', 'topic', '', 'incomplete'],
   ])('refuses %s before sending anything', (_label, name, value, problem) => {
     fill();
     set(name, value);
     expect(formPayload(form(), NOW)).toMatchObject({ problem, focus: name });
   });
 
-  it('sent: requestBooking, the thank-you, and the form back to its first answers', async () => {
+  it('sent: a spinner while sending, then the thank-you with what was asked', async () => {
     fill();
     // The real clock: two allowed days from today, whatever today is.
     const today = torontoToday(Date.now());
@@ -1303,16 +1428,55 @@ describe('the Book page (D-203)', () => {
     set('date2', days[1] ?? '');
     set('meeting', 'in_person');
     set('city', 'Ajax');
-    sent.send.mockResolvedValueOnce({ ok: true });
+    set('period2', 'late_afternoon');
+    bookingGo(form(), 'note', false, false);
+    const sendButton = form().querySelector('[data-send]') as HTMLButtonElement;
+    let answer: (value: unknown) => void = () => undefined;
+    sent.send.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const sending = submit(form());
+    await vi.waitFor(() => {
+      expect(sent.send).toHaveBeenCalledWith(
+        'requestBooking',
+        expect.objectContaining({ meeting: 'in_person', city: 'Ajax', page: 'book' }),
+      );
+    });
+    expect(sendButton.disabled).toBe(true);
+    expect(sendButton.classList.contains('is-busy')).toBe(true);
+    expect(sendButton.textContent.trim()).toBe('Sending…');
+    answer({ ok: true });
+    await sending;
+    const done = document.querySelector<HTMLElement>('[data-book-done]') as HTMLElement;
+    expect(form().hidden).toBe(true);
+    expect(done.hidden).toBe(false);
+    expect(document.activeElement).toBe(done.querySelector('h2'));
+    expect(done.querySelector('[data-done="email"]')?.textContent).toBe('sam@example.com');
+    expect(done.querySelector('[data-done="meeting"]')?.textContent).toBe(
+      'In-person visit, about 1 hour',
+    );
+    expect(done.querySelector('[data-done="city"]')?.textContent).toBe('Ajax');
+    expect(
+      [...done.querySelectorAll('[data-done="times"] li')].map((li) => li.textContent),
+    ).toEqual([
+      `${DAY_TEXT.format(new Date(`${days[0] ?? ''}T00:00:00Z`))} · Morning (9 am–12 pm)`,
+      `${DAY_TEXT.format(new Date(`${days[1] ?? ''}T00:00:00Z`))} · Late afternoon (3–6 pm)`,
+    ]);
+    expect(sendButton.classList.contains('is-busy')).toBe(false);
+    form().hidden = false;
+    done.hidden = true;
+  });
+
+  it('a failed send stops the spinner and lets the person try again', async () => {
+    fill();
+    bookingGo(form(), 'note', false, false);
+    sent.send.mockRejectedValueOnce(new Error('offline'));
     await submit(form());
-    expect(sent.send).toHaveBeenCalledWith(
-      'requestBooking',
-      expect.objectContaining({ meeting: 'in_person', city: 'Ajax', page: 'book' }),
-    );
+    const sendButton = form().querySelector('[data-send]') as HTMLButtonElement;
+    expect(sendButton.disabled).toBe(false);
+    expect(sendButton.classList.contains('is-busy')).toBe(false);
+    expect(sendButton.textContent.trim()).toBe('Send request');
     expect(form().querySelector('.form-msg')?.textContent).toBe(
-      'Thanks. We’ll email you within 1 business day to confirm a time.',
+      'We couldn’t send that. Try again later, or email hello@pilotbin.com.',
     );
-    expect(form().querySelector<HTMLElement>('[data-when="in_person"]')?.hidden).toBe(true);
-    (form().querySelector('button[type="submit"]') as HTMLButtonElement).disabled = false;
+    expect(form().hidden).toBe(false);
   });
 });

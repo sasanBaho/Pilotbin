@@ -424,7 +424,7 @@ For the owner to accept or change:
     "Watch on YouTube" link sits under it. `frame-src` allows `https://www.youtube-nocookie.com`.
 14. **The Book page (owner, 2026-11-22, D-203):** a third form, `#book`, asking for a free Zoom
     call (30 minutes) or an in-person visit in the GTA (about an hour), to learn about Pilotbin or
-    to get help importing the inventory. The person gives two or three preferred times (Monday to
+    to get help importing the inventory. The person gives two preferred times (Monday to
     Saturday, tomorrow to 30 days on, Toronto time, a part of the day each) and we confirm one by
     email within a business day; no scheduler, nothing loaded before the send.
     - **`requestBooking`:** §4's pipeline (App Check limited-use, strict input, honeypot, the
@@ -436,6 +436,11 @@ For the owner to accept or change:
       city (in person only, from `GTA_CITIES`); the times; name, email, business, phone (optional),
       industry, locations, team size, note (optional). Every list is one shared constant; the page
       test checks the page's options against it, and the page's day rule against the server's.
+    - **Steps (owner, 2026-11-23):** one question on screen at a time (what it's about; the
+      inventory, import help only; how to meet; the city for a visit, then the times; about you;
+      the note and Send), a step count and bar, Next on only when the step is complete, a spinner
+      while sending, then a thank-you panel repeating the meeting and times. "What to expect" sits
+      under the form.
     - **Consent line** `booking-2026-11-1`: "We use what you send only to arrange the meeting with
       you, and keep it for 12 months. It's stored in Canada."
     - **Links:** the home hero, Pricing, Contact and the footer.

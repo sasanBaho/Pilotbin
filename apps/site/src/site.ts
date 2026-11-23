@@ -9,9 +9,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/u;
 const MESSAGES = {
   waitlist: 'You’re on the list. We’ll email you when your early access is ready.',
   contact: 'Thanks. Your message is in, and we reply within one business day.',
-  booking: 'Thanks. We’ll email you within 1 business day to confirm a time.',
   bookingDates:
-    'Choose two or three different times, Monday to Saturday, from tomorrow up to 30 days ahead.',
+    'Choose two different times, Monday to Saturday, from tomorrow up to 30 days ahead.',
   phone: 'That phone number looks incomplete. Check it, or leave it empty.',
   incomplete: 'That doesn’t look complete. Check it and try again.',
   email: 'That email address looks incomplete. Check it and try again.',
@@ -71,17 +70,28 @@ export function bookingDateOk(key: string, today: string): boolean {
 
 const PHONE = /^\+?[\d\s().-]{7,25}$/u;
 
+/** Empty, or 7 to 15 digits written the usual ways. */
+function phoneOk(phone: string): boolean {
+  const digits = (phone.match(/\d/gu) ?? []).length;
+  return phone === '' || (PHONE.test(phone) && digits >= 7 && digits <= 15);
+}
+
 /** The Book page's request (requestBookingInputSchema), in the order the form asks. */
 function bookingPayload(form: HTMLFormElement, today: string): Payload {
   const topic = field(form, 'topic');
   const meeting = field(form, 'meeting');
   const importing = topic === 'import_help';
+  if (importing && field(form, 'importMethod') === '') {
+    return { problem: 'incomplete', focus: 'importMethod' };
+  }
+  if (importing && field(form, 'itemCount') === '') {
+    return { problem: 'incomplete', focus: 'itemCount' };
+  }
   const city = field(form, 'city');
   if (meeting === 'in_person' && city === '') return { problem: 'incomplete', focus: 'city' };
   const times: Array<{ date: string; period: string }> = [];
-  for (const n of ['1', '2', '3']) {
+  for (const n of ['1', '2']) {
     const date = field(form, `date${n}`);
-    if (date === '' && n === '3') continue;
     if (!bookingDateOk(date, today)) return { problem: 'bookingDates', focus: `date${n}` };
     const time = { date, period: field(form, `period${n}`) };
     if (times.some((t) => t.date === time.date && t.period === time.period)) {
@@ -96,11 +106,8 @@ function bookingPayload(form: HTMLFormElement, today: string): Payload {
   const business = field(form, 'business');
   if (business === '') return { problem: 'incomplete', focus: 'business' };
   const phone = field(form, 'phone');
-  const digits = (phone.match(/\d/gu) ?? []).length;
-  if (phone !== '' && (!PHONE.test(phone) || digits < 7 || digits > 15)) {
-    return { problem: 'phone', focus: 'phone' };
-  }
-  for (const name of ['industry', 'locations', 'teamSize']) {
+  if (!phoneOk(phone)) return { problem: 'phone', focus: 'phone' };
+  for (const name of ['topic', 'meeting', 'industry', 'locations', 'teamSize']) {
     if (field(form, name) === '') return { problem: 'incomplete', focus: name };
   }
   const note = field(form, 'note');
@@ -174,24 +181,38 @@ const CALLABLES = {
 export async function submit(form: HTMLFormElement): Promise<void> {
   const named = form.dataset['form'];
   const kind = named === 'contact' || named === 'booking' ? named : 'waitlist';
+  // The Book page asks one step at a time: Enter before the last step means Next.
+  if (kind === 'booking' && bookingStep(form) !== 'note') {
+    bookingMove(form, 1);
+    return;
+  }
   const payload = formPayload(form);
   if ('problem' in payload) {
-    show(form, MESSAGES[payload.problem], 'err');
     const el = form.elements.namedItem(payload.focus);
-    if (el instanceof HTMLElement) el.focus();
+    const target = el instanceof RadioNodeList ? el[0] : el;
+    const step = target instanceof HTMLElement ? target.closest<HTMLElement>('[data-step]') : null;
+    if (kind === 'booking' && step)
+      bookingGo(form, (step.dataset['step'] ?? 'topic') as BookingStep);
+    show(form, MESSAGES[payload.problem], 'err');
+    if (target instanceof HTMLElement) target.focus();
     return;
   }
   const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
   if (button) button.disabled = true;
+  if (kind === 'booking') bookingBusy(form, true);
   try {
     const { send } = await import('./send');
     await send(CALLABLES[kind], payload.data);
+    if (kind === 'booking') {
+      bookingDone(form, payload.data);
+      return;
+    }
     form.reset();
-    bookingParts(form);
     // Sent: the button stays off, so the same form isn't sent twice (owner, 2026-11-04).
     show(form, MESSAGES[kind], 'ok');
   } catch (error) {
     // Uniform answers (§4): a field the server refused, or anything else. Try again is allowed.
+    if (kind === 'booking') bookingBusy(form, false);
     show(
       form,
       errorCode(error) === 'functions/invalid-argument' ? MESSAGES.incomplete : MESSAGES.failed,
@@ -201,7 +222,7 @@ export async function submit(form: HTMLFormElement): Promise<void> {
   }
 }
 
-/** Shows the questions that belong to the answers chosen: import help, in person, a spreadsheet. */
+/** Shows the parts that belong to the answers chosen: in person or Zoom, a spreadsheet. */
 export function bookingParts(form: HTMLFormElement) {
   const chosen = new Set(['topic', 'meeting', 'importMethod'].map((name) => field(form, name)));
   for (const part of form.querySelectorAll<HTMLElement>('[data-when]')) {
@@ -209,18 +230,215 @@ export function bookingParts(form: HTMLFormElement) {
   }
 }
 
-/** The Book page's form: its parts follow the answers, and the days offered are the allowed ones. */
+/**
+ * The Book page asks one question at a time (owner, 2026-11-23): what it's about, the inventory
+ * (import help only), how to meet, the city (in person) and two times, about you, then a note and
+ * Send. Next turns on once the step's required answers are in.
+ */
+const BOOKING_STEPS = ['topic', 'import', 'meeting', 'when', 'about', 'note'] as const;
+export type BookingStep = (typeof BOOKING_STEPS)[number];
+
+/** The steps this person goes through: the inventory questions only for import help. */
+export function bookingSteps(form: HTMLFormElement): BookingStep[] {
+  return BOOKING_STEPS.filter((s) => s !== 'import' || field(form, 'topic') === 'import_help');
+}
+
+/** The step on screen. */
+export function bookingStep(form: HTMLFormElement): BookingStep {
+  const shown = form.querySelector<HTMLElement>('[data-step]:not([hidden])')?.dataset['step'];
+  return BOOKING_STEPS.find((s) => s === shown) ?? 'topic';
+}
+
+const todayOf = (form: HTMLFormElement) => form.dataset['today'] ?? torontoToday(Date.now());
+
+/** Whether a step's required answers are in; and what's wrong with an answer given but not valid. */
+export function bookingStepState(
+  form: HTMLFormElement,
+  step: BookingStep,
+  today = todayOf(form),
+): { ready: boolean; problem?: keyof typeof MESSAGES } {
+  const has = (...names: string[]) => names.every((name) => field(form, name) !== '');
+  switch (step) {
+    case 'topic':
+      return { ready: has('topic') };
+    case 'import':
+      return { ready: has('importMethod', 'itemCount') };
+    case 'meeting':
+      return { ready: has('meeting') };
+    case 'when': {
+      const times = ['1', '2'].map((n) => ({
+        date: field(form, `date${n}`),
+        period: field(form, `period${n}`),
+      }));
+      const [a, b] = times;
+      const same = a !== undefined && b !== undefined && a.date === b.date && a.period === b.period;
+      if (
+        times.some((t) => t.date !== '' && !bookingDateOk(t.date, today)) ||
+        (same && a.date !== '')
+      ) {
+        return { ready: false, problem: 'bookingDates' };
+      }
+      const place = field(form, 'meeting') !== 'in_person' || has('city');
+      return { ready: place && has('date1', 'date2') };
+    }
+    case 'about': {
+      const email = field(form, 'email');
+      if (email !== '' && !EMAIL.test(email)) return { ready: false, problem: 'email' };
+      if (!phoneOk(field(form, 'phone'))) return { ready: false, problem: 'phone' };
+      return { ready: has('name', 'email', 'business', 'industry', 'locations', 'teamSize') };
+    }
+    case 'note':
+      return { ready: true };
+  }
+}
+
+/**
+ * Draws the step on screen: the count, the step list and bar, Back / Next / Send, and Next on only
+ * when the step is complete. A problem is shown after a field is left (`change`), and cleared as
+ * soon as it's fixed.
+ */
+function bookingDraw(form: HTMLFormElement, showProblem = false) {
+  bookingParts(form);
+  const steps = bookingSteps(form);
+  const step = bookingStep(form);
+  const at = Math.max(0, steps.indexOf(step));
+  const last = at === steps.length - 1;
+  const text = (selector: string, value: string) => {
+    const el = form.querySelector(selector);
+    if (el) el.textContent = value;
+  };
+  text('[data-step-now]', String(at + 1));
+  text('[data-step-total]', String(steps.length));
+  for (const li of form.querySelectorAll<HTMLElement>('.book-steps li')) {
+    const i = steps.indexOf(li.dataset['for'] as BookingStep);
+    li.hidden = i < 0;
+    li.dataset['state'] = i < at ? 'done' : i === at ? 'current' : 'todo';
+    if (i === at) text('[data-step-name]', li.textContent);
+  }
+  const bar = form.querySelector<HTMLElement>('.book-bar span');
+  if (bar) bar.style.width = `${String(((at + 1) / steps.length) * 100)}%`;
+  const button = (name: string) => form.querySelector<HTMLButtonElement>(`[data-${name}]`);
+  const back = button('back');
+  const next = button('next');
+  const send = button('send');
+  if (back) back.hidden = at === 0;
+  if (next) next.hidden = last;
+  if (send) send.hidden = !last;
+  const state = bookingStepState(form, step);
+  if (next) next.disabled = !state.ready;
+  const msg = form.querySelector<HTMLElement>(`[data-step="${step}"] [data-step-msg]`);
+  if (msg && (showProblem || state.problem === undefined)) {
+    msg.textContent = state.problem === undefined ? '' : MESSAGES[state.problem];
+  }
+}
+
+/** Shows one step, from the right (Next) or the left (Back), and moves focus to its question. */
+export function bookingGo(form: HTMLFormElement, step: BookingStep, back = false, focus = true) {
+  for (const section of form.querySelectorAll<HTMLElement>('[data-step]')) {
+    const on = section.dataset['step'] === step;
+    section.hidden = !on;
+    section.classList.toggle('from-back', on && back);
+  }
+  show(form, '', 'ok');
+  bookingDraw(form);
+  if (!focus) return;
+  form.querySelector<HTMLElement>(`[data-step="${step}"] h2`)?.focus({ preventScroll: true });
+  if (form.getBoundingClientRect().top < 0) form.scrollIntoView({ block: 'start' });
+}
+
+/** Next (1) or Back (-1). Next only from a complete step. */
+export function bookingMove(form: HTMLFormElement, by: 1 | -1) {
+  const steps = bookingSteps(form);
+  const at = steps.indexOf(bookingStep(form));
+  if (by === 1 && !bookingStepState(form, steps[at] ?? 'topic').ready) {
+    bookingDraw(form, true);
+    return;
+  }
+  const to = steps[at + by];
+  if (to !== undefined) bookingGo(form, to, by === -1);
+}
+
+/** Sending: a spinner and "Sending…" on the button, and Back off until the answer comes. */
+function bookingBusy(form: HTMLFormElement, busy: boolean) {
+  const send = form.querySelector<HTMLButtonElement>('[data-send]');
+  send?.classList.toggle('is-busy', busy);
+  const label = send?.querySelector('[data-send-label]');
+  if (label) label.textContent = busy ? 'Sending…' : 'Send request';
+  form.setAttribute('aria-busy', busy ? 'true' : 'false');
+  const back = form.querySelector<HTMLButtonElement>('[data-back]');
+  if (back) back.disabled = busy;
+}
+
+const DAY_TEXT = new Intl.DateTimeFormat('en-CA', {
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** Sent: the form gives way to the thank-you, which repeats the meeting, the city and the times. */
+function bookingDone(form: HTMLFormElement, data: Record<string, unknown>) {
+  const done = form.parentElement?.querySelector<HTMLElement>('[data-book-done]');
+  const periods = new Map(
+    [...form.querySelectorAll<HTMLOptionElement>('select[name="period1"] option')].map((o) => [
+      o.value,
+      o.textContent.trim(),
+    ]),
+  );
+  const times = (data['times'] as Array<{ date: string; period: string }> | undefined) ?? [];
+  const city = typeof data['city'] === 'string' ? data['city'] : '';
+  form.reset();
+  bookingBusy(form, false);
+  bookingGo(form, 'topic', false, false);
+  if (!done) return;
+  const put = (name: string, value: string) => {
+    const el = done.querySelector(`[data-done="${name}"]`);
+    if (el) el.textContent = value;
+  };
+  put('email', typeof data['email'] === 'string' ? data['email'] : '');
+  put(
+    'meeting',
+    data['meeting'] === 'in_person' ? 'In-person visit, about 1 hour' : 'Zoom call, 30 minutes',
+  );
+  put('city', city);
+  const cityRow = done.querySelector<HTMLElement>('[data-done-row="city"]');
+  if (cityRow) cityRow.hidden = city === '';
+  const list = done.querySelector('[data-done="times"]');
+  list?.replaceChildren(
+    ...times.map((t) => {
+      const li = document.createElement('li');
+      li.textContent = `${DAY_TEXT.format(new Date(keyMs(t.date)))} · ${periods.get(t.period) ?? ''}`;
+      return li;
+    }),
+  );
+  form.hidden = true;
+  done.hidden = false;
+  done.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+  if (done.getBoundingClientRect().top < 0) done.scrollIntoView({ block: 'start' });
+}
+
+/** The Book page's form: one step at a time, and the days offered are the allowed ones. */
 export function bookingForms(scope: ParentNode = document, nowMs = Date.now()) {
   const today = torontoToday(nowMs);
   for (const form of scope.querySelectorAll<HTMLFormElement>('form[data-form="booking"]')) {
+    form.dataset['today'] = today;
     for (const input of form.querySelectorAll<HTMLInputElement>('input[type="date"]')) {
       input.min = keyOf(keyMs(today) + DAY_MS);
       input.max = keyOf(keyMs(today) + BOOKING_DAYS_AHEAD * DAY_MS);
     }
-    form.addEventListener('change', () => {
-      bookingParts(form);
+    form.addEventListener('input', () => {
+      bookingDraw(form);
     });
-    bookingParts(form);
+    form.addEventListener('change', () => {
+      bookingDraw(form, true);
+    });
+    form.querySelector('[data-next]')?.addEventListener('click', () => {
+      bookingMove(form, 1);
+    });
+    form.querySelector('[data-back]')?.addEventListener('click', () => {
+      bookingMove(form, -1);
+    });
+    bookingGo(form, 'topic', false, false);
   }
 }
 

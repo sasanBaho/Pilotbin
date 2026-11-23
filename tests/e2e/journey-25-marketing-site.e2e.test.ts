@@ -359,17 +359,27 @@ describe('journey 25: the forms against the emulators', () => {
     try {
       await show(page, 'book');
       const form = page.locator('form[data-form="booking"]');
-      // The import questions and the city appear only with their answers.
-      expect(await form.getByLabel('Your city').isVisible()).toBe(false);
+      const next = form.getByRole('button', { name: 'Next' });
+      // One question at a time (owner, 2026-11-23): Next turns on once the step is answered.
+      expect(await form.getByText('Step 1 of 5').isVisible()).toBe(true);
+      expect(await next.isDisabled()).toBe(true);
       await form.locator('label[for="b-import"]').click();
+      expect(await form.getByText('Step 1 of 6').isVisible()).toBe(true);
+      await next.click();
+      // Import help adds the inventory step.
       await form.locator('label[for="b-sheet"]').click();
-      await form.getByLabel('About how many items?').selectOption('from_100_to_500');
       expect(await form.getByText("Don't attach your spreadsheet here.").isVisible()).toBe(true);
+      expect(await next.isDisabled()).toBe(true);
+      await form.getByLabel('About how many items?').selectOption('from_100_to_500');
+      await next.click();
       await form.locator('label[for="b-visit"]').click();
+      await next.click();
+      // In person: the city, then the two times.
       await form.getByLabel('Your city').selectOption('Ajax');
       await form.getByLabel('First choice: day').fill(days[0] ?? '');
       await form.getByLabel('Second choice: day').fill(days[1] ?? '');
       await form.locator('#b-period2').selectOption('late_afternoon');
+      await next.click();
       await form.getByLabel('Your name').fill('Sam Lee');
       await form.getByLabel('Email', { exact: true }).fill('sam@example.com');
       await form.getByLabel('Business name').fill('Northside Print');
@@ -379,10 +389,16 @@ describe('journey 25: the forms against the emulators', () => {
         .getByLabel("People who'll use the app (an estimate)")
         .selectOption('six_to_fifteen');
       await reviewShot(page, 'book-filled-390-light');
+      await next.click();
+      expect(await form.getByText('Step 6 of 6').isVisible()).toBe(true);
       await form.getByRole('button', { name: 'Send request' }).click();
-      await expect
-        .poll(() => form.locator('.form-msg').textContent(), ANSWER)
-        .toBe('Thanks. We’ll email you within 1 business day to confirm a time.');
+      const done = page.locator('[data-book-done]');
+      await expect.poll(() => done.isVisible(), ANSWER).toBe(true);
+      expect(await done.getByText('Request sent. Thank you!').isVisible()).toBe(true);
+      expect(await done.locator('[data-done="email"]').textContent()).toBe('sam@example.com');
+      expect(await done.locator('[data-done="city"]').textContent()).toBe('Ajax');
+      expect(await form.isVisible()).toBe(false);
+      await reviewShot(page, 'book-sent-390-light');
       expect(await stored('siteBookingRequests')).toEqual([
         expect.objectContaining({
           topic: 'import_help',
