@@ -66,7 +66,7 @@ export function AccountMenu({
           ) : null}
           {user.email ? (
             <>
-              <p className="hidden text-xs font-semibold tracking-wide text-accent-tint-fg uppercase sm:block">
+              <p className="hidden text-xs font-semibold tracking-wide text-fg-muted uppercase sm:block">
                 Signed in as
               </p>
               <p

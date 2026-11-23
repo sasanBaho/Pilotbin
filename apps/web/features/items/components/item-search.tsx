@@ -10,7 +10,8 @@ export const SEARCH_DELAY_MS = 300;
 
 /**
  * The item search, first in the list's toolbar (D-132; in the shell's header before): one field.
- * It reports a search after typing pauses.
+ * It reports a search after typing pauses. No focus ring (owner, 2026-11-23, an exception to
+ * D-114's ring on every field): focused, the pill turns white with a darker edge instead.
  */
 export function ItemSearch({
   value,
@@ -34,7 +35,9 @@ export function ItemSearch({
   }, [text, value, onSearch]);
 
   const field = (
-    <label className="flex min-h-12 w-full items-center gap-2.5 rounded-full border border-control-border bg-surface px-4 lg:min-h-11 lg:border-transparent lg:bg-surface-sunken text-fg-muted focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-[var(--color-focus-outer)]">
+    // Focused (owner, 2026-11-23): no ring around the field or the box inside it; the field turns
+    // white with a thin darker edge, so focus still shows without the heavy outline.
+    <label className="flex min-h-12 w-full items-center gap-2.5 rounded-full border border-control-border bg-surface px-4 text-fg-muted transition-colors focus-within:border-fg-muted motion-reduce:transition-none lg:min-h-11 lg:border-transparent lg:bg-surface-sunken lg:focus-within:border-fg-muted lg:focus-within:bg-surface">
       <Icon icon={Search} />
       <span className="sr-only">Search items by name or SKU</span>
       <input
@@ -46,7 +49,7 @@ export function ItemSearch({
         onChange={(event) => {
           setText(event.target.value);
         }}
-        className="min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-fg-muted"
+        className="min-w-0 flex-1 bg-transparent text-base text-fg shadow-none! outline-none! placeholder:text-fg-muted"
       />
     </label>
   );

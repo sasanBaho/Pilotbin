@@ -178,7 +178,9 @@ export function MenuButton({
   const itemClass = (danger: boolean, divider = false, icon = false) =>
     `group flex min-h-11 w-full items-center rounded-control px-3 text-left font-medium ${
       icon
-        ? 'gap-3 pl-1.5 hover:bg-accent-tint focus:bg-accent-tint'
+        ? // No row colour (owner, 2026-11-23): the icon tile shows hover and focus; the keyboard's
+          // focus also gets an outline, so it never shows by colour alone.
+          'gap-3 pl-1.5 outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-tile-strong'
         : 'hover:bg-surface-sunken focus:bg-surface-sunken'
     } ${danger ? 'text-danger' : 'text-fg'}${divider ? ' mt-1 border-t border-border rounded-t-none' : ''}`;
 
@@ -204,7 +206,7 @@ export function MenuButton({
       </>
     );
   const currentClass = (action: MenuAction) =>
-    action.icon === undefined ? 'bg-tint font-bold text-tint-fg' : 'bg-accent-tint font-bold';
+    action.icon === undefined ? 'bg-tint font-bold text-tint-fg' : 'font-bold';
 
   const renderItem = (action: MenuAction, index: number) =>
     'disabledReason' in action ? (
@@ -337,7 +339,7 @@ export function MenuButton({
           className={`absolute ${placement === 'above' ? 'bottom-full mb-1' : 'top-full mt-1'} ${align === 'end' ? 'right-0' : 'left-0'} z-20 flex w-max max-w-[calc(100vw-2rem)] min-w-44 flex-col rounded-control border border-border bg-surface p-1 shadow-lg`}
         >
           {header !== undefined ? (
-            <div className="mb-1 rounded-control bg-accent-tint px-3 py-2.5">{header}</div>
+            <div className="mb-1 border-b border-border px-3 pt-2 pb-2.5">{header}</div>
           ) : null}
           {segments(actions).map((segment) =>
             segment.group === undefined ? (

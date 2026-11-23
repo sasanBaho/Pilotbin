@@ -106,6 +106,11 @@ describe('AccountMenu (D-105, D-121)', () => {
       const item = within(menu).getByRole('menuitem', { name });
       expect(item.querySelector('span[aria-hidden="true"] svg'), name).not.toBeNull();
     }
+    // No row or header colour: only the icon tile changes (owner, 2026-11-23).
+    for (const item of within(menu).getAllByRole('menuitem')) {
+      expect(item.className).not.toMatch(/bg-accent-tint|hover:bg-/);
+    }
+    expect(menu.innerHTML).not.toContain('bg-accent-tint');
     // Sign out's tile reddens on hover, the others turn tangerine.
     expect(
       within(menu).getByRole('menuitem', { name: 'Sign out' }).querySelector('span')?.className,

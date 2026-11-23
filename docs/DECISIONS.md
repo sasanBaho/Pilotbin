@@ -9,6 +9,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 ## 1. Decisions
 
 ### D-001 — pnpm monorepo: `apps/web`, `functions`, `packages/shared`
+
 - **Context:** Next.js app and Cloud Functions need shared Zod schemas, types, and pure business rules (entitlement, low-stock, quantity rounding).
 - **Decision:** One GitHub repo, pnpm workspaces (pnpm 10 is installed in the dev environment). Functions are **bundled** (tsup/esbuild) so the shared package is inlined at deploy.
 - **Alternatives:** Two repos with a published shared package (overhead); copy-pasted types (drift, security-relevant duplication).
@@ -21,50 +22,59 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - **Rejected during the spike:** pointing `source` at `functions/lib` with a generated `package.json`. The CLI only finds the SDK via `node_modules/.bin/firebase-functions` under the source dir or repo root, and linking `lib/node_modules → ../node_modules` to satisfy it let tsup's `clean` follow the link and delete files across the workspace. **Never place symlinks inside a build output directory.**
 
 ### D-002 — All business writes go through trusted callable Cloud Functions; clients read via Firestore SDK under Security Rules; direct client writes to business data are denied
+
 - **Context:** Entitlement, plan limits, audit, idempotency, movement creation, low-stock transitions, and notifications must be consistent and un-bypassable.
 - **Decision:** Callable (2nd gen, v2) functions are the single write path. Rules allow member reads (scoped by company) and deny writes, with narrow exceptions (e.g. a user marking their own notification read, own profile display fields).
 - **Alternatives:** (a) Client writes guarded by rules only — rules cannot cleanly do multi-document transactions, plan limits, or audit; (b) Next.js route handlers with Admin SDK — would put admin credentials on Vercel (see D-003).
 - **Trade-offs:** Added latency/cold starts for writes (mitigate with `minInstances` on hot functions later, Toronto region); realtime reads remain direct and cheap; more server code to test (accepted).
 
-### D-003 — No Firebase Admin credentials in Vercel; the Next.js app is a Firebase *client*
+### D-003 — No Firebase Admin credentials in Vercel; the Next.js app is a Firebase _client_
+
 - **Amended (D-141, 2026-11-01):** the UI is hosted on Firebase Hosting, not Vercel; the rule is unchanged: the web host serves static files and holds no privileged credential.
 - **Decision:** Vercel hosts the UI only. Anything privileged runs in Cloud Functions, whose runtime identity comes from Google Cloud (no downloaded service-account keys anywhere).
 - **Alternatives:** Next.js Server Actions/route handlers with Admin SDK.
 - **Trade-offs:** Fewer secrets to leak and a smaller trust boundary; loses server-side rendering of authenticated data (acceptable — see D-010).
 
 ### D-004 — Membership is a Firestore document checked in Security Rules (no admin claim)
+
 - **Context:** Users can belong to many companies; roles can change; removal must be immediate.
 - **Decision:** `companies/{cid}/members/{uid}` with `role` (`employee`|`manager`) and `status`. Rules do `get()` on that doc. There is **no platform-admin custom claim or role** (D-024).
 - **Alternatives:** Custom claims containing `{companyId: role}` (1000-byte claim limit, stale until token refresh, revocation lag — rejected for tenant roles).
 - **Trade-offs:** Rules `get()` adds a billed read per rule-evaluation (cached per request; to be measured — see risk R-06). Immediate revocation and unlimited memberships in exchange.
 
 ### D-005 — Tenant isolation by path: everything under `companies/{companyId}/…`
+
 - **Decision:** Tenant data lives in subcollections of the company document, never in top-level collections keyed by a `companyId` field.
 - **Alternatives:** Top-level collections with a `companyId` field + collection-group queries (a missed `where` or rule slip leaks across tenants).
 - **Trade-offs:** Cross-tenant platform analytics needs aggregation jobs (acceptable; operators shouldn't browse tenant data anyway). Rules become path-based and simple to review/test.
 
 ### D-006 — Entitlement is a pure function evaluated server-side on every operation
+
 - **Decision:** `resolveEntitlement(company, subscription, plan, now) → {accessMode, reason, limits}` in `packages/shared`, called by a function wrapper for every trusted operation. Operation classes are those of **ARCHITECTURE §7.3, which is canonical: `read`, `export`, `billing`, `write`, `account`** (revised 2026-10-18; see change log §5). Stored `accessMode` on the company doc is only a UI hint, refreshed by scheduler/webhooks. Timestamps decide, so a late scheduler can't extend access.
 - **Alternatives:** Rely only on a stored flag (stale-state risk); enforce in rules (possible via `get()` but clumsy, and writes are server-only anyway).
 - **Trade-offs:** One extra document read per write (company + subscription docs; can be cached in-memory per instance for seconds).
 
 ### D-007 — Stock model: quantity on the item document + immutable movement log, in one Firestore transaction
+
 - **Decision:** `adjustStock` runs a transaction: read item → validate → compute new quantity (rounded to item precision) → write item (`quantity`, `lowStock`, `version+1`) and create movement doc with a deterministic ID derived from `requestId` (idempotency). Low-stock transition emits at most one event.
 - **Alternatives:** Pure event sourcing (derive quantity from movements) — expensive reads, complex; sharded counters — unnecessary at SMB scale (single item rarely exceeds 1 write/sec).
 - **Trade-offs:** Transaction contention on a hot item causes retries (fine). Movement log can in theory drift from quantity if code is wrong → integrity checker job (Phase 4).
 - **Fractional quantities:** floats can accumulate error; arithmetic is done in integer "scaled units" using item `precision` (0–3) and stored as a number rounded to that precision. Formal rule in shared package, property-tested.
 
 ### D-008 — Corrections are compensating movements; no update/delete of movements or audit entries
+
 - **Decision:** Rules deny all client writes; no server operation updates/deletes movements/audit entries except a documented, owner-run legal/erasure procedure (U-005).
 - **Trade-offs:** More records; perfect traceability.
 
 ### D-009 — Import pipeline: staged parse → server preview → chunked, resumable, idempotent commit; no mandatory AI
+
 - **Decision:** Files go to private Storage; server parses with **exceljs** (xlsx) and **papaparse/csv parser** (csv); results staged in Firestore; commit processed in chunks (≈200 rows per transaction batch) by a Cloud Tasks–dispatched function with a checkpoint on the job. Per-row optimistic version check; conflicts are reported, not overwritten.
 - **Alternatives:** Client-side parsing (untrusted, can't enforce limits); SheetJS from npm (the registry copy is stale and has had security advisories — avoid unless sourced and reviewed); single giant transaction (500-write limit).
 - **Trade-offs:** Not all-or-nothing across a whole file; mitigated by preview, conflict detection, error report, and idempotency. Row cap (5,000 default) keeps jobs within function limits.
 
 ### D-010 — ⚠ Clarification: Capacitor compatibility constrains Next.js usage
-- **Context:** Capacitor wraps *static* web assets (or loads a remote URL). Next.js App Router with server rendering/Server Actions is **not** directly packageable. Apple review (guideline 4.2, minimum functionality) can also be hostile to thin remote-URL wrappers.
+
+- **Context:** Capacitor wraps _static_ web assets (or loads a remote URL). Next.js App Router with server rendering/Server Actions is **not** directly packageable. Apple review (guideline 4.2, minimum functionality) can also be hostile to thin remote-URL wrappers.
 - **Decision:** Treat the authenticated app (`/c/**`, `/onboarding`, `/login`) as **client-rendered and static-export compatible**: no Server Actions, no route handlers, no server-only data fetching, no middleware-dependent auth, no `next/image` optimizer dependence in those routes. Marketing/pricing pages may use SSG/SSR freely. Phase 0 spike proves `output: 'export'` for the app subtree (likely via a separate build profile).
 - **Alternatives:** (1) Capacitor `server.url` pointing at Vercel (works, but review risk and no offline shell); (2) separate React Native app (contradicts requirements).
 - **Trade-offs:** Gives up RSC benefits for the authenticated area; keeps the mobile path open and aligns with D-003. Final packaging choice is a post-MVP decision (U-003).
@@ -76,83 +86,100 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - **Not verified:** real Capacitor WebView behavior (Phase 13); Vercel itself (simulated only).
 
 ### D-011 — Firestore/Functions/Storage location: `northamerica-northeast2` (Toronto) — **confirmed by owner 2026-10-18; irreversible once created**
+
 - **Context:** Firestore location cannot be changed after creation. Owner and likely first customers are in the GTA; Canadian data residency is a sales advantage and a privacy consideration.
 - **Alternatives:** `northamerica-northeast1` (Montréal), `nam5` multi-region (US, higher availability, no Canadian residency).
 - **Trade-offs:** Single-region has lower availability than multi-region (accepted for MVP); some Google services/regions differ in feature availability — verify when creating the project.
 
 ### D-012 — Notifications: domain event → notification → delivery-attempt model with dedupe keys
-- **Decision:** Server code appends `events` (deterministic IDs, e.g. `lowstock:{itemId}:{movementId}`); a dispatcher fans out to recipients by preferences, creating per-recipient `notifications` (in-app) and `deliveries` (per channel attempts with status/retries). Browsers never send notifications and never see provider credentials. Import-originated events are *collapsed* into one summary event.
+
+- **Decision:** Server code appends `events` (deterministic IDs, e.g. `lowstock:{itemId}:{movementId}`); a dispatcher fans out to recipients by preferences, creating per-recipient `notifications` (in-app) and `deliveries` (per channel attempts with status/retries). Browsers never send notifications and never see provider credentials. Import-originated events are _collapsed_ into one summary event.
 - **Alternatives:** Send from the transaction path (couples latency/failure to stock writes).
 - **Trade-offs:** Slight delay between stock change and alert (seconds) for reliability and idempotency.
 
 ### D-013 — Search: prefix queries on normalized fields in MVP
+
 - **Decision:** `nameLower` / `skuLower` prefix range queries + facet filters with composite indexes; very small catalogs may filter client-side after a paginated load.
 - **Alternatives:** Algolia/Typesense/Meilisearch (cost + dependency), Firestore full-text (not available).
 - **Trade-offs:** No "contains" search in MVP (accepted, U-009 resolved). Revisit if user feedback demands it.
 
 ### D-014 — UI stack: Tailwind CSS + Radix UI primitives with shadcn-style copied components; React Hook Form + Zod; no global state library
+
 - **Decision:** Accessible primitives (dialogs, menus, comboboxes) from Radix; owned component source in `components/ui`. Firestore SDK snapshot listeners wrapped in small typed hooks. Add TanStack Query only if callable-mutation caching proves necessary.
 - **Trade-offs:** More hand-written glue than a full component framework; avoids heavy dependencies and licence/lock-in.
 
 ### D-015 — Zod schemas in `packages/shared` are the single source of truth for validation and types
+
 - **Decision:** Callable request/response shapes, document shapes, and import row rules derive from Zod schemas; the web app uses them for forms and the functions use them for server validation.
 
 ### D-016 — Plans, limits, and trial length are data
+
 - **Decision:** `plans/{planId}` documents (limits, features, Stripe price IDs later) and `platformConfig/global` (trial days, grace days, import limits defaults). Seeded by a script; changeable only by the operator through audited admin scripts. No limits hardcoded in feature code — code asks `getLimit(plan, 'maxItems')`.
 
 ### D-017 — Billing (future): one Stripe Customer per company; webhook function verifies signature; events stored for idempotency
+
 - **Decision:** `billing/subscription` doc is server-written only. Webhook handler stores `billingEvents/{stripeEventId}` first (idempotent), then updates subscription state. Checkout/Portal sessions created by trusted callables. Not implemented now.
 
 ### D-018 — No data deletion on expiry; deletion only via explicit flows
+
 - **Decision:** Trial/subscription lapse changes access mode only; data is **kept indefinitely** (owner-confirmed). The manager can delete all company data and the account through an explicit flow (re-auth, typed confirmation, final export offered, short cancellable grace — default 7 days); user deletion preserves history via snapshots.
 
 ### D-019 — Three Firebase projects: `dev`, `staging`, `prod` (+ local emulators)
+
 - **Decision:** Separate projects (and Vercel environments; since D-141, GitHub environments `staging` and `production` for the web build and its deploy) to isolate data and credentials. Production deploys via CI from `main` after checks, with GitHub OIDC → Google Workload Identity Federation (no long-lived keys).
 - **Trade-offs:** Slightly more setup; prevents test data/keys touching production.
 - **Amended (D-149):** there is no separate `pilotbin-staging` project today. Staging is `pilotbin-dev`'s Hosting site, `https://staging.pilotbin.com`, with dev's data; production stays its own project.
 
 ### D-020 — Time & identity conventions
+
 - **Decision:** All timestamps are Firestore server timestamps (UTC); display in company timezone. Records store `uid` plus a **display-name snapshot** so history survives user deletion. IDs are Firestore auto-IDs except where determinism is needed for idempotency.
 
 ### D-021 — (Superseded) Employee adjustment policy
+
 - Removed. Employees and managers have the same stock-adjustment abilities; employees must be able to increase quantity after receiving items (owner requirement). Every change is attributed and immutable (D-007/D-008). See D-027 for receiving.
 
-
 ### D-022 — Authenticated reads use Firestore directly; callable responses are minimal
+
 - **Decision:** Lists/detail screens subscribe or fetch through the Firestore SDK (rules-protected), keeping read cost low and UI realtime. Callables return IDs/status, not whole datasets.
 
 ### D-023 — Uploads are pre-authorized by server-created upload intents
+
 - **Decision:** A callable verifies role/entitlement/limits and writes an expiring `uploadIntents` doc; Storage Rules allow a single upload only to the intent's path/size/type. Server validates and re-encodes/parses afterwards.
 - **Alternatives:** Rules checking only membership (lets expired/over-limit companies fill storage); proxying uploads through Functions (size limits, cost).
 - **Trade-offs:** One extra callable round trip per upload; relies on cross-service rules reads (verify in Phase 3 with emulators).
 - **Amended (D-094):** for photos the browser re-encodes; the server checks the JPEG and strips its metadata, without decoding it.
 
-
 ### D-024 — Exactly two product roles (Manager, Employee); operator tasks are IAM-authenticated scripts, not a product role
+
 - **Context:** Owner: "App only has Manager and Employee user type." The original brief also listed a platform administrator.
 - **Decision:** No platform-admin role, custom claim, admin callables, admin UI, or support-grant mechanism in the product. Operator tasks needed for a private beta (extend trial, suspend/unsuspend, change plans/config, seed config) are scripts in `scripts/operator/` run by the owner with Google Cloud IAM credentials; they write `operatorAuditLog` and the company `auditLog`. Break-glass database access is by named owners only and logged.
 - **Alternatives:** Keep a claim-gated platform role with callables (larger attack surface, in-product privilege to defend).
 - **Trade-offs:** Smaller trust boundary and less code; operator actions need a trusted workstation/CI job and are less convenient. A future admin UI can be added deliberately if volume demands it.
 
 ### D-025 — No "reason" on stock movements (superseded by D-086, 2026-10-23)
+
 - **Decision:** `stockMovements` have no `reason` (or note) field. Each movement records company, item, previous quantity, new quantity, delta, user, server timestamp, and `source` (`manual`, `delivery`, `import`, `initial`, `correction`) with a source reference. This supersedes the original reason requirement in the brief (owner instruction).
 - **Trade-offs:** Faster entry on the shop floor; less context when auditing. Mitigated by source/reference (e.g. the delivery's request) and attributed immutable history.
 
 ### D-026 — Low-stock reports and purchase requests are one entity; item procurement status is visible to all
+
 - **Decision:** A user's "Report low stock" creates a `purchaseRequests` document (no separate shortage-report collection). Statuses: `pending` → `ordered` (manager supplies the **arrival estimate**) → `received`; or `rejected` / `cancelled`. One open request per item (server guard). The item carries a denormalized `procurement` field (`none`/`reported`/`ordered` + `expectedArrivalAt`) visible to **all members**; requests and their history are readable by all members. The original `approved` and `partially_received` statuses are dropped; partial receipt is tracked as `receivedQuantity` while the request stays `ordered`.
 - **Alternatives:** Separate shortage reports + approval step + orders (more states than the owner's flow needs).
 - **Trade-offs:** Simple, transparent flow; employees see others' requests (accepted — consistent with "visible to all users").
 
 ### D-027 — Any member can record received items; managers order
+
 - **Decision:** `receiveItem` is available to every member. It adds the received quantity through a stock movement (`source.type='delivery'`, `refId=requestId`), attributes it to the user, and asks whether the order is complete (complete ⇒ `received`, procurement cleared; partial ⇒ stays `ordered`). Normal adjustments still work; the UI offers "Mark order as received" when an Ordered item's quantity is increased.
 - **Trade-offs:** Matches the floor workflow; risk of mistaken/false receipts is handled by attribution, history, and compensating corrections (SECURITY T-24). A manager-confirmation setting can be added later (U-016).
 
 ### D-028 — Follow-up is an automatic, throttled message from the reporter to managers
+
 - **Decision:** While a request is `pending`, its reporter may send a Follow-up (`sendFollowUp`) generating a fixed-text in-app notification to all managers. Server-enforced limits: default ≥ 24 h after the report and ≥ 24 h between follow-ups, max 5 per request, company-configurable timings (`settings.followUp`). Recorded in request history; deterministic IDs prevent duplicates.
 - **Trade-offs:** Prevents spam; no free-text in MVP. Email/push/SMS channels for follow-ups arrive with notification phases.
 - **Amended by D-125 (owner, 2026-10-29):** any active member may follow up on any pending report, not only its reporter; the waiting periods and the maximum are shared by the report.
 
 ### D-029 — Phase 0 toolchain pins (install-tested 2026-10-18)
+
 - **Decision:** TypeScript **6.0.3** (not 7.x: `typescript-eslint` 8.71 requires `typescript <6.1.0`); pnpm **12.14.0** via `packageManager` (installed locally; supersedes the "pnpm 10" note); Node **22** in `.nvmrc`/CI and `engines` to match the `nodejs22` Functions runtime (local dev on Node 24 works; the emulator warns and uses the host Node). Exact versions pinned: Next 16.4.2, React 19.3.1, Zod 4.6.7, Vitest 5.0.5, ESLint 10.13.0, typescript-eslint 8.71.2, tsup 9.0.0, firebase-functions 7.4.0, firebase-admin 14.5.0, firebase-tools 15.34.0, firebase 13.0.0, `@firebase/rules-unit-testing` 6.0.0.
 - **Build scripts:** pnpm 12 fails installs with unreviewed lifecycle scripts. `allowBuilds` in `pnpm-workspace.yaml` permits `esbuild` only; `protobufjs`, `@firebase/util`, and `re2` are denied (not needed to build/test/emulate). New entries need a stated reason.
   - **`re2` (2026-10-18):** optional native dependency of `superstatic` (firebase-tools' Hosting server, unused here), whose `install` script downloads a prebuilt binary from GitHub or compiles with node-gyp. pnpm only installs it on Node `^22.22.2 || ^24.15.0`, so CI (Node 22.23.3) hit `ERR_PNPM_IGNORED_BUILDS` while local Node 24.13 skipped it. Denied: superstatic wraps `require('re2')` in try/catch and falls back to `RegExp` (`re2Available()` is `false`). Verified with a clean `pnpm install --frozen-lockfile` on Node 22.23.3 followed by typecheck, lint, format check, unit tests, build, and `test:emulators` (9/9). Revisit if we adopt Firebase Hosting rewrites with untrusted patterns, where RE2's linear-time matching matters.
@@ -162,47 +189,60 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Revisit:** TypeScript 7 once `typescript-eslint` supports it.
 
 ### D-030 — Phase 0 leftovers before Phase 1 (owner, 2026-10-18)
+
 - **Decision:** Do **Spike B** (static-export routing for `/c/[companyId]`) before any UI route exists. The `scripts/seed-config` skeleton is folded into D-031. **Spike C** (rules `get()` cost) is deferred: it does not block Phase 1, because D-004 already fixes the rule shape and the emulator cannot measure billed reads (Phase 1 task 9 covers R-06 on the emulator; billed cost waits for `pilotbin-dev`). **Task 8** (Vercel + security headers) happens with the first real deploy.
 
 ### D-031 — Minimal platform config is seeded from Phase 1 (owner, 2026-10-18)
+
 - **Decision:** `platformConfig/global` and `plans/trial` are pulled forward from Phase 2 as (1) an emulator fixture used by tests and `dev:emulators`, and (2) a seed script (`scripts/seed-config`). Code reads values such as `trialDays`, `maxCompaniesPerUser`, and default units from these documents; **no temporary constants** (D-016). Missing config is an error (fail closed), never a silent default.
 
 ### D-032 — Operation classes and the operation manifest from Phase 1; deploy-proof test probe (owner, 2026-10-18)
+
 - **Decision:** The callable wrapper requires every callable to declare an operation class (ARCHITECTURE §7.3) and to be registered in the operation manifest; a test fails if an exported callable is missing. The full `resolveEntitlement` arrives in Phase 2; until then the wrapper calls an explicit entitlement step whose behavior is documented and tested.
 - **Test probe:** a test-only callable that exercises `withCompanyContext` lives in a **separate entry point** that the production bundle never includes. A test inspects the built production bundle and fails if the probe (or its entry point) is present, so it cannot be deployed.
 
 ### D-033 — Profiles are created by an idempotent `ensureProfile` callable (owner, 2026-10-18)
+
 - **Decision:** `users/{uid}` is created/refreshed by `ensureProfile` (class `account`), called by the client after sign-in; it is idempotent and only writes server-owned fields from the verified ID token (`email`, `emailVerified`) plus defaults. `createCompany` also ensures the profile inside its own transaction.
 - **Rejected:** blocking functions (require the paid Identity Platform upgrade); Auth `onCreate` triggers (eventual consistency makes them hard to test and race the first screen).
 
 ### D-034 — `createCompany` uses a deterministic ID and a per-user cap (owner, 2026-10-18)
+
 - **Decision:** company ID = a hash of `uid|requestId` (same pattern as movement IDs; the raw `requestId` is never the ID). A retry with the same `requestId` finds the existing company and returns the original result. A cap of **5 companies per user** is a config value (`platformConfig/global.maxCompaniesPerUser`) enforced inside the `createCompany` transaction.
 - **Interpretation to confirm in task review:** the cap counts companies the user **created** (a server-owned counter on `users/{uid}`, incremented in the same transaction), not companies joined by invitation; company deletion (Phase 8) decrements it.
 
 ### D-035 — Minimal sign-up; default units are seeded (owner, 2026-10-18)
+
 - **Decision:** company creation asks only for the **company name**. Default units come from config (D-031) and managers edit them in settings (US-CO-04). The company timezone is taken from the browser (`Intl` resolved time zone), validated server-side as an IANA zone, and editable in settings. US-AUTH-02 updated to match.
 
 ### D-036 — Trial end is exactly `trialDays × 24 h` from creation (owner, 2026-10-18)
+
 - **Decision:** `trialEndsAt = trialStartedAt + trialDays × 24 h` (UTC instant), with `trialDays` read from `platformConfig/global`. The end date is **displayed** in the company's timezone. Manual extensions go only through the operator scripts.
 
 ### D-037 — Real rate limiting deferred to Phase 2; stub now (owner, 2026-10-18)
+
 - **Decision:** the wrapper calls a rate-limiter through a clear interface; Phase 1 ships an allow-all stub with a test of the interface/call site. Real limits land in Phase 2. Accepted for private beta because the per-user company cap (D-034) and trial tracking (D-057) cover the main abuse path: a person cannot get more than one full trial by creating, deleting or re-creating companies, or by signing up again with an alias of the same email. Real rate limits are a **pre-launch checklist** gate (IMPLEMENTATION_PLAN, Phase 10).
 - **Amended 2026-10-20 (D-057):** trial tracking added as the second abuse control.
 - **Superseded 2026-10-20 by D-066:** real rate limits replace the stub (Phase 2 slice 2a).
 
 ### D-038 — UI and test dependencies approved (owner, 2026-10-18)
+
 - **Decision:** approved: Tailwind CSS; React Hook Form with `@hookform/resolvers`; Radix primitives (**only those actually used**); React Testing Library with jsdom and axe. Playwright is approved but added only when the first real sign-up flow needs an E2E test. Each dependency is added when first used, pinned exactly, with any install-script (`allowBuilds`) decision noted here.
 
 ### D-039 — Emulator-first Phase 1; App Check behind a flag (owner, 2026-10-18)
+
 - **Decision:** Phase 1 is built and tested against the emulators. The owner creates `pilotbin-dev` in `northamerica-northeast2` once the auth flow works locally and before real Google sign-in. App Check is wired now behind a flag: **enforced in cloud, off in the emulator**, with a test of both settings; it is turned on for real once the project exists.
 
 ### D-040 — `platformConfig` is server-only (owner, 2026-10-18)
+
 - **Decision:** Firestore rules deny all client reads of `platformConfig/*`. The UI receives only the values it needs through callable responses. No feature flags are client-readable. (Supersedes "R(signed-in) for non-sensitive subset" in DATABASE_SCHEMA §3.26.)
 
 ### D-041 — Email verification uses Firebase's default action page (owner, 2026-10-18)
+
 - **Decision:** verification and password-reset links use Firebase's default hosted action handler. A custom `/verify-email` action route comes later together with the custom domain (tracked in IMPLEMENTATION_PLAN Phase 10).
 
 ### D-042 — Company routes carry the company ID in the query string; every build is a static export (owner, 2026-10-18)
+
 - **Context:** Spike B (D-010): path params under `output: 'export'` need a host rewrite that a Capacitor shell cannot provide.
 - **Decision:** company pages are fixed static files addressed as `/c/<page>/?company=<companyId>` (FR-AUTH-05 updated). `apps/web` always builds with `output: 'export'` and `trailingSlash: true`; there is a single build profile.
 - **One place for the URL shape:** `apps/web/lib/routes/company-href.ts` — `companyHref(companyId, page)` builds every company link and `readCompanyId()` parses the URL. An ESLint rule rejects `/c/…` string or template literals anywhere else in `apps/web` (tests exempt).
@@ -210,20 +250,23 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Consequences:** no middleware, route handlers, Server Actions, or image optimizer in the web app; `next.config` `headers()`/`redirects()` don't apply, so security headers go in host config (`vercel.json`; since D-141, `firebase.json` → `hosting.headers`) when Phase 0 task 8 runs; `next start` is not used. `NEXT_PUBLIC_*` values are referenced literally (typed in `apps/web/env.d.ts`) so Next inlines them, and are read lazily so the export builds without config.
 
 ### D-043 — App Check web provider: reCAPTCHA Enterprise (2026-10-18; revisit at project creation)
+
 - **Decision:** the web client uses Firebase's built-in `ReCaptchaEnterpriseProvider`, created only when not using the emulators (D-039). A cloud build without `NEXT_PUBLIC_APP_CHECK_SITE_KEY` fails closed (the client refuses to initialize). Server-side enforcement (`enforceAppCheck` on callables) is part of the Phase 1 task 4 wrapper.
 - **Alternatives:** Cloudflare Turnstile via a custom provider (extra code; no first-party Firebase support). Revisit when `pilotbin-dev` is created if reCAPTCHA Enterprise pricing or UX is a problem.
 - **Dependencies added with Phase 1 task 1 (D-038):** `firebase` 13.0.0, `zod` 4.6.7 (web); dev: `vitest` 5.0.5, `jsdom` 30.1.3, `@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2, `axe-core` 4.14.0. None has an install script; `firebase`'s `@firebase/util`/`protobufjs` scripts were already denied (D-029). axe runs in jsdom, which cannot compute colour contrast; jsdom axe checks disable that rule, and contrast is checked by injecting axe into a real browser (Phase 1 task 2 browser check).
 
 ### D-044 — The Functions emulator does not verify ID tokens; guard and cloud check (2026-10-19)
+
 - **Finding:** the Functions emulator runs with `FIREBASE_DEBUG_MODE=true` and the debug feature `skipTokenVerification`, under which `firebase-functions` 7.4.0 decodes ID tokens (and App Check tokens) **without verifying signatures**. A junk bearer token reached the handler as a "signed-in" caller with no uid. In production the SDK calls `verifyIdToken`.
 - **Decision:** (1) `assertSafeRuntime()` runs when every callable is defined and refuses to serve if emulator or debug mode is on anywhere except the emulator with a `demo-` project. (2) The wrapper treats an auth context without a non-empty uid as unauthenticated. (3) Emulator tests cannot prove forged-token rejection; it is a **cloud smoke check** on `pilotbin-dev` (IMPLEMENTATION_PLAN cloud setup checklist). TEST_STRATEGY §5 notes the limit.
 
 ### D-045 — Phase 1 task 2: sign-in, `ensureProfile`, and the non-company part of the wrapper (2026-10-19)
+
 - **Wrapper pulled forward from task 4** (owner asked for `ensureProfile` to use it): `defineCallable` = verified-token auth → strict Zod input → rate-limit stub (D-037) → entitlement step → handler → stable `HttpsError` codes; App Check enforced except in the emulator (D-039); structured logs without payloads. The operation manifest is the single source of a callable's class and auth mode; for `auth: 'required'` the handler's `auth` is typed non-null, so the wrapper is the only auth gate. Until `withCompanyContext` and the resolver exist, defining any non-`account` callable throws. `ping` now goes through the wrapper (`auth: 'public'`). Task 4 adds `withCompanyContext`, the audit writer, and the test probe.
 - **`ensureProfile`:** input must be exactly `{}`; identity comes only from the verified token; one transaction creates `users/{uid}` (display name from the token's `name`, else the email's local part; `companiesCreatedCount: 0`) or refreshes only the `email`/`emailVerified` mirrors; it never touches `displayName`, `locale`, `lastCompanyId`, or counters. No audit entry (no company context). Concurrent first calls create exactly one profile (tested).
 - **Sign-up race:** the client's token listener fires before the display name is set. While `signUpWithEmail` is in progress the AuthProvider does not call `ensureProfile`; sign-up sends the verification email first, then ensures the profile non-fatally (the provider retries on the next token event; `createCompany` ensures it too).
 - **Routes:** `/signup/`, `/login/`, `/reset-password/`, `/check-email/` (the "verify your email" waiting screen; `/verify-email` stays free for the future custom action route, D-041), and a guarded `/onboarding/` placeholder until task 8. `RequireAuth` (signed out → `/login/`, unverified → `/check-email/`) now wraps `/c` in front of `CompanyGate`. Deep links are not remembered across sign-in yet (no `next` parameter, to avoid an open redirect; revisit with task 8).
-- **No account enumeration in the UI:** every sign-in credential failure shows one message; reset always shows "If an account exists…"; sign-up never says "already registered" in so many words. **The network still differs** (Firebase returns e.g. `EMAIL_NOT_FOUND` vs success); real protection is Firebase's *email enumeration protection* project setting (SECURITY §2), which needs `pilotbin-dev` (cloud setup checklist).
+- **No account enumeration in the UI:** every sign-in credential failure shows one message; reset always shows "If an account exists…"; sign-up never says "already registered" in so many words. **The network still differs** (Firebase returns e.g. `EMAIL_NOT_FOUND` vs success); real protection is Firebase's _email enumeration protection_ project setting (SECURITY §2), which needs `pilotbin-dev` (cloud setup checklist).
 - **Google:** same interface (`signInWithGoogle`, popup). Tested only against the Auth emulator's fake identity provider; **real Google sign-in is untestable until `pilotbin-dev` exists**.
 - **Dependencies (D-038):** `react-hook-form` 7.90.0, `@hookform/resolvers` 5.9.1; dev `tailwindcss` 4.3.3, `@tailwindcss/postcss` 4.3.3, `postcss` 8.5.29 (web); dev `vitest` 5.0.5, `zod` 4.6.7 (functions; zod is bundled, so the deploy package keeps only `firebase-functions`/`firebase-admin`). None has an install script. **Release-age rule:** pnpm 12 refuses releases younger than its minimum age and, on `add`, silently writes a `minimumReleaseAgeExclude` entry to opt out. We never keep such entries; new direct dependencies are pinned to releases at least 7 days old (hence `@hookform/resolvers` 5.9.1 instead of the 2-day-old 5.9.2, and `postcss` 8.5.29 instead of 8.5.31). Radix is not used yet.
 - **Dependency added 2026-10-20 (owner-approved):** `playwright-core` **1.64.0**, pinned exactly, a dev dependency of `tests` only, for the E2E journeys.
@@ -235,10 +278,10 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - **Release-age exclusion:** none written to `pnpm-workspace.yaml`.
   - **Browser:** the system Chrome (channel `chrome`, or `CHROME_PATH`).
 
-
 ---
 
 ### D-046 — Phase 1 task 3: permission matrix, document schemas, collection registry (2026-10-19)
+
 - **Permission matrix** (`packages/shared/src/permissions/matrix.ts`): the 19 capabilities of PRODUCT_SPEC §2 as `snake_case` names mapped to roles. Role-level only: ownership ("own pending report"), recent login, and typed confirmation are checked by the service using the capability. `hasCapability(role: unknown, …)` grants nothing to any value that is not exactly `employee` or `manager` (no trimming or case folding), because roles are read from Firestore. The test transcribes the spec table independently of the implementation.
 - **Document schemas** (`schemas/documents.ts`) for every Phase 1 collection, all **strict** (unknown keys rejected). Firestore Timestamps are checked structurally (`seconds`, `nanoseconds`, `toMillis()`), since shared code must not import Firebase. New concrete constraints (mirrored in DATABASE_SCHEMA): company name 2–80 characters after NFKC + whitespace normalization; unit labels ≤ 40 characters, 1–50 per list, unique ignoring case (**amended 2026-10-19 by D-049:** units are `{ label, precision }` objects and a list holds 1–100); uids match `[A-Za-z0-9_-]{1,128}` (they are document IDs); `requestId` is a UUID; time zones must be accepted by the runtime's `Intl` and match a strict pattern; `members.invitedBy` is `null` for the founding manager; audit `action` is `area.verb`, and audit `metadata` is flat (≤ 20 keys, primitive values, strings ≤ 500 characters); `platformConfig/global` and `plans` carry `updatedAt`/`updatedBy`. `platformConfig` requires the Phase 1 fields (`trialDays`, `maxCompaniesPerUser`, `defaultUnits`, `defaultTimezone`) so missing config fails closed (D-031); later fields are optional until the phase that reads them.
 - **`createCompanyInputSchema`** = `{ name, timezone, requestId }`, strict (D-034, D-035). Defined now; used by task 5.
@@ -246,7 +289,8 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Verified against real data:** the `ensureProfile` emulator tests parse the stored `users/{uid}` document with `userDocSchema`. Write-side validation (server validates a document before writing it) starts with `createCompany` in task 5.
 
 ### D-047 — Phase 1 task 4: `withCompanyContext`, audit writer, repository helpers, test probe (2026-10-19)
-- **Company scope is declared in the operation manifest:** an entry may carry `company: { capability }` (a permission-matrix capability, D-046). For those, `defineCallable` requires `auth: 'required'` and an input object with a `companyId` key (checked when the callable is defined), and the pipeline becomes auth → strict input → rate limit (keyed by uid and the *claimed* company) → `withCompanyContext` → entitlement → handler → stable errors (SECURITY §3.1).
+
+- **Company scope is declared in the operation manifest:** an entry may carry `company: { capability }` (a permission-matrix capability, D-046). For those, `defineCallable` requires `auth: 'required'` and an input object with a `companyId` key (checked when the callable is defined), and the pipeline becomes auth → strict input → rate limit (keyed by uid and the _claimed_ company) → `withCompanyContext` → entitlement → handler → stable errors (SECURITY §3.1).
 - **`withCompanyContext(auth, companyId, capability)`** (`functions/src/core/company-context.ts`):
   - The company ID is untrusted input. A malformed value (anything but 32 lowercase hex, D-034) is `INVALID_INPUT` before any read. That outcome depends only on the format, the same for every caller, so it reveals nothing.
   - The caller's uid must match `uidSchema`, so it cannot change the document path.
@@ -281,6 +325,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Revisit:** when the first product operation is company-scoped (Phase 2), add it to the isolation suite's operation list and its own standard battery; once the resolver lands, give the probe the real entitlement step.
 
 ### D-048 — Phase 1 task 5: `createCompany` and the config seed (2026-10-19)
+
 - **`createCompany`** (class `account`, auth required, not company-scoped): input exactly `{ name, timezone, requestId }` (strict, D-046). Anything else, including server-owned fields (`role`, `planId`, `status`, `trialEndsAt`, `companyId`, `uid`, `createdBy`, `companiesCreatedCount`, `accessMode`, `settings`), is `INVALID_INPUT`.
 - **Verified email (FR-AUTH-02, SECURITY §2):**
   - It is taken from the ID token's `email_verified`, never from the profile mirror.
@@ -300,6 +345,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - the `company.created` audit entry, carrying the client's `requestId`
 
   Every document is parsed with its D-046 schema before it is queued (write-side validation).
+
 - **Cap:** `companiesCreatedCount` is compared with `platformConfig.maxCompaniesPerUser` inside the transaction. At the cap the call returns `COMPANY_LIMIT_REACHED` (`failed-precondition`); a retry of an already-created company still succeeds.
 - **Fail closed (D-031):** `INTERNAL` with a logged reason, and nothing written, if:
   - `platformConfig/global` or `plans/trial` is missing or fails its schema
@@ -317,6 +363,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Trial plan limits (confirmed as placeholders by the owner, 2026-10-22, D-071):** they stay placeholders for now (`maxItems` 500, `maxMembers` 10, `maxImportFileMb` 10, `maxStorageMb` 1024); `maxImportRows` 5000 and `maxCustomFields` 25 follow the docs. The default unit list was replaced by the owner's 52-unit list with per-unit precision (D-049). `defaultTimezone` is seeded but unused (the browser supplies the timezone, D-035).
 
 ### D-049 — Units carry a default precision; list cap 100; "Other" units in the item form (owner, 2026-10-19)
+
 - **Shape (owner chose option A):**
   - `platformConfig.defaultUnits` and `companies.settings.units` are lists of `{ label, precision }` (`unitSchema`, strict).
   - `label` is NFKC- and whitespace-normalized, 1–40 characters.
@@ -336,6 +383,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - Weight: g, kg, oz, lb, tonne
 
   Precision is 0 for all count, packaging, rolls, containers and shapes units, and for mm, ml and g. The rest: cm 1, m 2, in 2, ft 2, yd 2; all three area units 2; L 2, fl oz 1, gal 2, cu ft 2, cu m 3; kg 3, oz 1, lb 2, tonne 3.
+
 - **"Other" units (Phase 3 item form; recorded in PRODUCT_SPEC FR-INV-03a and IMPLEMENTATION_PLAN Phase 3):**
   - "Other" is the last option of the unit dropdown and is never stored. Choosing it shows a text box for the label and asks for a precision (default 0).
   - The label is validated: trimmed, ≤ 40 characters, no control characters, unique ignoring case.
@@ -345,6 +393,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Control characters:** done. The shared `unitLabelSchema` rejects control and format characters, and labels that start like a spreadsheet formula (D-067), so seeded and custom labels follow one rule.
 
 ### D-050 — Phase 1 task 6: Firestore rules v1; plans server-only; verified email for every client read (owner, 2026-10-19)
+
 - **Plans are not client-readable** (owner instruction for task 6). This supersedes "R(any signed-in user)" in DATABASE_SCHEMA §3.26 and §8: like `platformConfig` (D-040), `plans/*` has no client access, and the UI gets plan details (names, limits) from callables. The registry entry is `read: 'none'`, and the unused `'signed_in'` read level is removed.
 - **Every allowed client access requires a verified email** (`request.auth.token.email_verified == true`), including reading your own profile. Unverified users have nothing to read anyway: they cannot create or join a company (FR-AUTH-02), and the web app's only Firestore read (`CompanyGate`'s member document) sits behind `RequireAuth`, which already sends unverified users to `/check-email/`.
 - **Rules** (`firebase/firestore.rules`): one `match` block per registry path, granting exactly its read intent.
@@ -366,6 +415,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Task 7 overlap:** the actor fixtures and the registry coverage test that IMPLEMENTATION_PLAN puts in task 7 now exist. What remains for task 7 is the CI artifact (the rules coverage report, TEST_STRATEGY §4).
 
 ### D-051 — Separate dev and test emulators (owner, 2026-10-19)
+
 - **Problem:** `pnpm dev:emulators` and `pnpm test:emulators` used the same ports and the same project, so the owner could not run the app while tests ran.
 - **Dev unchanged:** `firebase.json` and `demo-pilotbin` keep the same ports. The CLI defaults dev already used (hub 4400, logging 4500, Firestore websocket 9150, Eventarc 9299, Cloud Tasks 9499) are now written explicitly, so the isolation check sees every port; the values are the same, so behaviour is identical. `apps/web/.env.local` and `pnpm seed:emulator` keep working.
 - **Tests:** `firebase.test.json` uses dev + 1000 for every port, and the emulator UI is off. Dev UI + 1000 = 5000, which macOS's AirPlay receiver normally holds, and tests don't need the UI. The project is `demo-pilotbin-test`, defined once as the `.firebaserc` alias `emulator-tests`; `test:emulators` passes `--project emulator-tests`.
@@ -391,6 +441,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Known side effects:** `test:emulators` rebuilds `functions/lib`, which the dev Functions emulator serves from, so dev reloads once (same code). Both sets write the same `*-debug.log` files in the repo root.
 
 ### D-052 — Phase 1 task 7: rules-coverage artifact and gate; Storage stays deny-all (2026-10-19)
+
 - **Artifact:** the last test in `tests/rules/firestore-rules.test.ts` fetches the test Firestore emulator's coverage (`/emulator/v1/projects/<test project>:ruleCoverage` and `.html`; address and project from `firebase.test.json` and `.firebaserc`, D-051). It writes `coverage/rules/firestore-rules-coverage.json`, `firestore-rules-coverage.html` and `summary.json` (gitignored).
 - **CI:** the emulators job uploads `coverage/rules/` as `firestore-rules-coverage`. It uses `actions/upload-artifact` v7.0.2, pinned to commit `cf430e030ddbb5b0abf93d22962f4752f3646cd9` (released 2026-10-07, at least 7 days old), with `if: always()`, `if-no-files-found: error` and 30-day retention. A failing run is still inspectable; a run that produced no report fails.
 - **Gate (beyond archiving):** the coverage test fails unless every boolean rules expression was evaluated both true and false, and every `allow` with a non-constant condition was evaluated. Constant `if false` rules never appear in the emulator's report and deny by definition. A new rule or clause therefore needs tests for both outcomes. Achieving it took two more cases: the `is string` checks on `lastCompanyId` and `locale` had only ever been true. The gate logic has its own tests on synthetic reports (`tests/rules/rules-coverage-gate.test.ts`). Current numbers: 126 expressions evaluated; all 52 boolean ones seen both ways.
@@ -403,6 +454,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   No Storage coverage is archived: I found no rules-coverage endpoint for the Storage emulator (not proven absent), and its only rule is a constant deny, which would not appear in a coverage report anyway.
 
 ### D-053 — Preparing the first cloud deploy: cloud-dev web mode, one functions region (owner, 2026-10-19)
+
 - **Project:** `pilotbin-dev` exists in `northamerica-northeast2`, with Firestore, Storage, Email/Password, Google and email enumeration protection. `.firebaserc` already mapped `dev` → `pilotbin-dev` (since Phase 0); `default` → `demo-pilotbin` and `emulator-tests` → `demo-pilotbin-test` are unchanged.
 - **Cloud-dev web mode:** `pnpm dev:web:cloud` runs `apps/web/scripts/with-cloud-env.ts next dev`.
   - The launcher reads the public web config only from `apps/web/.env.cloud.local` (gitignored by `.env.*`; template in `.env.example` §3).
@@ -425,6 +477,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Deploy commands, the region checks, and the five cloud-only checks:** `docs/CLOUD_DEV_RUNBOOK.md`. Nothing was deployed. No `--dry-run` was run either: it needs the owner's login and may enable APIs on the project.
 
 ### D-054 — Unexpected-error logging: allowlisted, scrubbed error fields (owner, 2026-10-19)
+
 - **Why:** `ensureProfile` returned 500 on `pilotbin-dev` and Cloud Logging showed only "Unexpected callable error" with no cause, because `logUnexpected` logged the error type alone.
 - **What `logUnexpected` logs now** (`functions/src/core/logger.ts`), and nothing else:
   - `operation` and `requestId`.
@@ -440,6 +493,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Limit:** a secret with no recognisable shape (e.g. a plain-word password in a message) would still be logged. Error messages must not contain secrets in the first place (SECURITY §13).
 
 ### D-055 — Admin SDK: initialize the default app by name (fix, 2026-10-20)
+
 - **Symptom:** on `pilotbin-dev`, sign-in created the Auth user but no `users/{uid}`; every `ensureProfile` call returned 500. With D-054 logging, the cause showed as `app/no-app` ("The default Firebase app does not exist").
 - **Cause:**
   - In the cloud, firebase-functions verifies the callable's ID token and App Check token with its own named app, `__FIREBASE_FUNCTIONS_SDK__`, before the handler runs.
@@ -449,6 +503,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Existing Auth users** without a profile get one on their next sign-in after the fixed functions are deployed: `ensureProfile` is idempotent and the web app calls it on every token event.
 
 ### D-056 — Phase 1 task 8: onboarding, company switcher, design system (owner, 2026-10-20)
+
 - **Design system:** `docs/design/DESIGN_SYSTEM.md`, option A (mostly blue, purple accents).
   - The tokens are Tailwind v4 `@theme` variables in `apps/web/app/globals.css`, with dark values under `prefers-color-scheme`. Components use token utilities, never raw hex.
   - The focus ring is two-tone (white inside and near-black outside in light mode; near-black inside and amber outside in dark mode), never brand-coloured.
@@ -469,15 +524,16 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - The result is parsed with `createCompanyResultSchema` before use.
 - **Failure codes:**
 
-  | Code | What happens |
-  |---|---|
-  | `COMPANY_LIMIT_REACHED` | The form is replaced by a friendly limit message. The cap value is never shown, and `ensureProfile` is unchanged (owner's decision 1). |
-  | `EMAIL_NOT_VERIFIED` | Token refresh, then `/check-email/`, or the retry message if the refreshed token is verified. |
-  | `UNAUTHENTICATED` | Sign out, then `/login/`. |
-  | `INVALID_INPUT`, `EMAIL_REQUIRED`, `RATE_LIMITED` | Each has its own plain message. |
-  | `PERMISSION_DENIED`, `INTERNAL`, network, timeout, App Check, anything unknown | One retry message: "Trying again won't create it twice." |
+  | Code                                                                           | What happens                                                                                                                           |
+  | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+  | `COMPANY_LIMIT_REACHED`                                                        | The form is replaced by a friendly limit message. The cap value is never shown, and `ensureProfile` is unchanged (owner's decision 1). |
+  | `EMAIL_NOT_VERIFIED`                                                           | Token refresh, then `/check-email/`, or the retry message if the refreshed token is verified.                                          |
+  | `UNAUTHENTICATED`                                                              | Sign out, then `/login/`.                                                                                                              |
+  | `INVALID_INPUT`, `EMAIL_REQUIRED`, `RATE_LIMITED`                              | Each has its own plain message.                                                                                                        |
+  | `PERMISSION_DENIED`, `INTERNAL`, network, timeout, App Check, anything unknown | One retry message: "Trying again won't create it twice."                                                                               |
 
   Messages never contain a code or the server's wording.
+
 - **Error format:** the Firebase client (firebase 13) delivers the code with the HTTP status appended (`COMPANY_LIMIT_REACHED [400]`). The parser accepts exactly `CODE` or `CODE [NNN]`, and nothing embedded in other text. The browser check against the emulators found this; the unit fixtures had assumed the bare code.
 - **Lost response on `/onboarding/`:** if the server created the company but the response was lost, the live membership list shows the new company, and `/onboarding/` opens it. No retry is needed.
 - **Restyled:** `/login/`, `/signup/`, `/reset-password/`, `/check-email/` and the access screens. Only classes changed (and the `FormAlert` element). Their existing tests pass unchanged.
@@ -485,6 +541,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Not covered:** the trial length is not shown on the create screen, because `trialDays` is server-only config (D-040). Since D-057 the copy is neutral: "New companies include a free trial for first-time users."
 
 ### D-057 — One trial per person; a deleted company returns its slot but not its trial (owner, 2026-10-20)
+
 - **Trial claims.**
   - A new server-only collection, `trialClaims/{claimId}`. Rules deny every client read and write; it is in the collection registry and the rules matrix.
   - Two claims are recorded per company creation:
@@ -498,6 +555,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - for `gmail.com` and `googlemail.com`, dots in the local part are removed and the domain becomes `gmail.com`.
 
   Accepted risk: two different people at a domain that treats `+` literally could share a claim. The second would get the repeat trial, and the owner can extend it by hand.
+
 - **Key:** `TRIAL_CLAIM_HMAC_KEY` in Secret Manager.
   - Bound only to `createCompany` (and the test probe).
   - At least 32 characters, or the call fails closed.
@@ -529,6 +587,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Config rollout:** `repeatTrialDays` is required, so a deployed project without it refuses company creation (fail closed, D-031). The seed script gained `--add-missing` and `--set <key>` to add it without `--overwrite`.
 
 ### D-058 — Managers edit the company profile with `updateCompany` (owner, 2026-10-20)
+
 - **Amended by D-070 (2026-10-22):** phone and address are removed. The profile is name and time zone only; `updateCompany` refuses `phone` and `address` (`INVALID_INPUT`). The phone and address details below are history.
 - **Callable:** `updateCompany`, class `write` (D-059), company-scoped with `manage_settings`, so managers only. Employees, removed members and non-members get the uniform `PERMISSION_DENIED`.
 - **Input:** `{ companyId, expectedVersion, changes }`, strict at both levels.
@@ -539,6 +598,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - `address` (`line1` ≤ 100, `line2?` ≤ 100, `city` ≤ 60, `region?` ≤ 60, `postalCode?` ≤ 12, ISO 3166 two-letter `country`).
 
   `null` clears `phone` or `address`. All text is NFKC-normalised, whitespace-collapsed and trimmed; control and format characters are refused. Since this change, the company name refuses them too, which also tightens `createCompany`.
+
 - **Not editable:** everything else, including ID, creation date, creator, plan, status, access mode, deletion, settings, version, counters, members and billing. Any unknown key is `INVALID_INPUT`.
 - **Not added:** `currency` and `businessType` (owner's decision; nothing in the MVP uses them).
 - **Concurrency and retries:**
@@ -550,6 +610,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Not built yet:** the settings screen (Phase 2 task 5).
 
 ### D-059 — The access-mode resolver is pulled forward from Phase 2 (owner, 2026-10-20)
+
 - **Resolver:** `resolveAccessMode(subscription, now)` in `packages/shared` implements the ARCHITECTURE §7.2 table. Anything a rule needs that is missing resolves to `read_only`. The webhook tolerance is a parameter (default 72 h) until Stripe brings its config value.
 - **Class policy:** `CLASS_ACCESS` implements §7.3.
 - **Wrapper:** the Phase 1 "account-only" step is replaced by `resolverEntitlement`.
@@ -561,6 +622,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Still Phase 2:** `getEntitlement`, plan limits, the `sweepTrials` scheduler and the trial banner.
 
 ### D-060 — Phase 1 task 9: rules `get()` cost measured on the emulator; acceptable (R-06) (2026-10-20)
+
 - **Billing basis** (Firestore pricing and rules docs, read 2026-10-20):
   - Rules are evaluated once per request; for a query, once per query, not per result.
   - Each dependent document is billed once per request, however often the rules reference it.
@@ -569,22 +631,24 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Structure (asserted by `tests/rules/rules-get-cost.test.ts`):** every `get`/`exists` call in `firestore.rules` targets one document: the caller's own `companies/{cid}/members/{uid}`. The three to four calls in `activeMember`/`activeManager` therefore cost at most **one dependent read per request**.
 - **Measured on the test Firestore emulator** (firebase-tools 15.34.0), from rules-coverage counters: member-document lookups per request.
 
-  | Request | Results | Member lookups |
-  |---|---|---|
-  | `users/{uid}` get, `memberships` list (self) | 1 | **0** |
-  | `companies/{cid}` get (employee); own `members/{uid}` get; `billing/subscription` get (manager) | 1 | **1** |
-  | `members` list (employee) | 3 / 50 | **1 / 1** |
-  | `auditLog` list (manager) | 1 / 50 | **1 / 1** |
-  | Denied: non-member, cross-tenant manager, employee reading billing | 0 | **1** |
-  | Denied: unverified email | 0 | **0** (short-circuits before the lookup) |
+  | Request                                                                                         | Results | Member lookups                           |
+  | ----------------------------------------------------------------------------------------------- | ------- | ---------------------------------------- |
+  | `users/{uid}` get, `memberships` list (self)                                                    | 1       | **0**                                    |
+  | `companies/{cid}` get (employee); own `members/{uid}` get; `billing/subscription` get (manager) | 1       | **1**                                    |
+  | `members` list (employee)                                                                       | 3 / 50  | **1 / 1**                                |
+  | `auditLog` list (manager)                                                                       | 1 / 50  | **1 / 1**                                |
+  | Denied: non-member, cross-tenant manager, employee reading billing                              | 0       | **1**                                    |
+  | Denied: unverified email                                                                        | 0       | **0** (short-circuits before the lookup) |
 
   The test writes the table to `coverage/rules/get-cost.json`, so it ships with the CI rules-coverage artifact.
+
 - **Billed reads per request, from those numbers and the billing basis:**
   - a company-scoped single-document get costs 2 (the document plus the member document);
   - a list of N results costs N + 1 (at least 1 + 1 when empty);
   - self paths add nothing.
 
   So the overhead is +100 % on single-document reads, about +2 % on a 50-row list, and constant per listener evaluation.
+
 - **Decision: acceptable for Phase 1 and the private beta.** No membership claim cache (D-004 stays). Revisit if per-document gets or listener re-evaluations dominate a hot screen, for example item detail in Phase 4 or stock listeners in Phase 5.
 - **Regression guard:** a rules change that adds a second dependent document fails the test, as does one that moves the email-verified check after the lookup or does a lookup per result. All three were mutation-checked.
 - **Only measurable after a cloud deploy** (on `pilotbin-dev`, via the usage dashboard or the Cloud Monitoring metric `firestore.googleapis.com/document/read_count`):
@@ -595,9 +659,11 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - rules-evaluation latency. Emulator latency is meaningless.
 
   The emulator does not bill and does not report reads.
+
 - **Related, not rules:** callables use the Admin SDK and are not subject to rules. Each company-scoped write callable reads the member and subscription documents twice: once in the wrapper and once in its transaction (D-059). That's 4 reads, plus the company document for `updateCompany`. This is derived from the code, not measured.
 
 ### D-061 — Plan tiers and member counting (owner, 2026-10-20)
+
 - **Tiers:** `plans/trial` (active) plus two **inactive placeholders**, `plans/starter` and `plans/business`, so plan lookups and overrides work across tiers before pricing exists (U-012).
   - **"Inactive"** means "not offered for new subscriptions". An existing subscription on an inactive plan keeps its limits.
   - The placeholder limits are not real prices or limits; they'll be confirmed with Stripe (Phase 11).
@@ -606,6 +672,7 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **`maxMembers` counts active members plus pending invites,** so a company can't over-invite.
 
 ### D-062 — Rate limits: Firestore counters with TTL, limits in config (owner, 2026-10-20)
+
 - **Mechanism:** the Phase 1 stub (D-037) is replaced in slice 2a by fixed-window counters in Firestore, one document per (key, window), with an `expiresAt` field and a Firestore TTL policy to delete old windows. Counting in each instance's memory would not add up across function instances.
 - **Limits** live in `platformConfig.rateLimits`. Starting values:
   - `writesPerMinutePerUser` 60;
@@ -613,10 +680,12 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   - `invitesPerDayPerCompany` 20.
 
   A request over a limit gets `RATE_LIMITED`.
+
 - **Seeded now** (slice 1), optional in the config schema until slice 2a reads them, then required.
 - **Built as D-066** (slice 2a); `rateLimits` is now required in the config schema.
 
 ### D-063 — Invitations (owner, 2026-10-20)
+
 - **Delivery:** by link only (no email provider yet, U-011). The manager copies the link.
 - **The link** carries a random 256-bit single-use token. Only its SHA-256 hash is stored (`invites.tokenHash`).
 - **Expiry:** 7 days (`platformConfig.inviteExpiryDays`).
@@ -626,15 +695,18 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
 - **Built as D-067** (slice 3).
 
 ### D-064 — Recent sign-in for sensitive member actions (owner, 2026-10-20)
+
 - **Rule:** the ID token's `auth_time` must be within **5 minutes** (`platformConfig.recentSignInMinutes`) for:
   - changing a member's role;
   - removing a member;
   - inviting a manager.
 
   Company deletion (Phase 8) follows the same rule.
+
 - **Otherwise** the call is refused with a code that tells the UI to ask the user to sign in again (added with the member callables).
 
 ### D-065 — Trial banner and `sweepTrials`; "employee policy" dropped (owner, 2026-10-20; confirmed 2026-10-22)
+
 - **Banner:** shown from **7 days** before `trialEndsAt` (`platformConfig.trialBannerDays`), and always while the company is read-only.
 - **`sweepTrials`:** a scheduled function running **hourly** in `northamerica-northeast2`. Cloud Scheduler supports that region ("Toronto, Ontario, Canada", Cloud Scheduler locations page, checked 2026-10-20). It only updates `status`/`accessMode` and emits events: access is already enforced without it (D-059).
 - **"Employee policy":** the plan mentions it twice:
@@ -644,7 +716,9 @@ Format: ID · Decision · Context · Alternatives · Trade-offs. "Stack deviatio
   Nothing in PRODUCT_SPEC, DATABASE_SCHEMA, ARCHITECTURE or SECURITY defines it. Employee permissions are fixed by the role matrix (PRODUCT_SPEC §2), and the only stock-related company setting is "allow negative stock" (FR-STK-05). **Dropped everywhere (owner, 2026-10-22, D-071):** from the settings page and from Phase 4 task 2. `adjustStock` applies the role matrix and the negative-stock rule only.
 
 ### D-066 — Rate limiting: design and failure handling (owner, 2026-10-20)
+
 Phase 2 slice 2a. Implements D-062 and supersedes the D-037 stub.
+
 - **Counters:** `rateLimits/{limit}:{subject}:{windowIndex}`, a top-level, server-only collection (rules deny all client access). Fields: `limit`, `subject`, `windowStart`, `count`, `expiresAt`.
 - **Windows:** fixed and UTC-aligned (`windowIndex = floor(now / windowMs)`): one minute, one hour, one UTC day. A burst at a window boundary can reach up to twice a limit across two windows; accepted.
 - **Keys:** only the verified uid (`u:<uid>`) or the verified company ID (`c:<companyId>`), both format-checked. Never anything the caller sent, never custom claims.
@@ -663,11 +737,13 @@ Phase 2 slice 2a. Implements D-062 and supersedes the D-037 stub.
 - **Client response:** `RATE_LIMITED` (`resource-exhausted`) with `details: { retryAfterSeconds }`, a whole number from 1 to 86,400: the seconds until the window ends. This is the only error that carries details; the wrapper drops details on every other code. The create-company form says "Too many attempts. Try again in N seconds/minutes."
 - **Cost on the hot path:** one counter read and one write per authenticated call. Config is cached for 60 s per function instance, so a limit change takes up to a minute to apply everywhere (no cache in the emulator, so tests can change limits).
 - **Indexes:** single-field index exemptions for every `rateLimits` field (no queries; avoids index writes and hot-spotting on sequential values).
-- **Cleanup:** a Firestore TTL policy on `rateLimits.expiresAt` (window end + 1 day). TTL deletes within about a day of expiry; an undeleted counter is harmless because a new window uses a new document. **The TTL policy is set per project in the console or with gcloud** (runbook); it is on the pre-launch checklist for production. *Since D-164, `firestore.indexes.json` also declares it.*
+- **Cleanup:** a Firestore TTL policy on `rateLimits.expiresAt` (window end + 1 day). TTL deletes within about a day of expiry; an undeleted counter is harmless because a new window uses a new document. **The TTL policy is set per project in the console or with gcloud** (runbook); it is on the pre-launch checklist for production. _Since D-164, `firestore.indexes.json` also declares it._
 - **Tests:** unit tests of the limiter (fake Firestore: contention, infrastructure, other errors, config, cache), the wrapper order, `createCompany` failing closed, the client message; emulator tests of the limits, shared budget, invalid and denied calls counting, a parallel burst, parallel creations, idempotent retries, the per-company quota and a missing config. Mutation-checked.
 
 ### D-067 — Members, invites and company settings: design (owner, 2026-10-20)
+
 Phase 2 slice 3 (tasks 3, 4 and 8). Backend and rules only; the `/invite/` page and the members and settings UI are the next slice (task 5).
+
 - **Callables and classes:**
   - `inviteMember`: `write`, manager (`manage_members`).
   - `revokeInvite`: **`account`**, manager.
@@ -679,6 +755,7 @@ Phase 2 slice 3 (tasks 3, 4 and 8). Backend and rules only; the `/invite/` page 
   - `getEntitlement`: `billing`, any member.
 
   `revokeInvite` and `removeMember` are `account` because they only reduce access, so a manager of a read-only or blocked company can still remove a member or kill a leaked link (ARCHITECTURE §12 updated).
+
 - **Invite document:** `companies/{cid}/invites/{inviteId}`.
   - **ID:** a random auto-ID.
   - **Token:** 256 random bits, base64url. Only its SHA-256 is stored; the token appears once, in the `inviteMember` response, and in the link's fragment (`/invite/#c=…&i=…&t=…`), which browsers never send to a server.
@@ -746,7 +823,9 @@ Phase 2 slice 3 (tasks 3, 4 and 8). Backend and rules only; the `/invite/` page 
 - **Deliberate exception (owner, 2026-10-20): the `meta/usage` backfill is not audited.** Operator scripts normally write `operatorAuditLog` and the company `auditLog` (IMPLEMENTATION_PLAN Phase 2 task 7). `scripts/operator/backfill-usage.mjs` doesn't: it is a one-off migration that only creates a derived counter (never overwrites one), and it changes no customer-visible state, access or entitlement. Any later script that changes counters, roles, plans or trials must be audited as usual.
 
 ### D-068 — Task 5 UI: invite page, members, settings, trial banner; slices 4a and 4b built (owner, 2026-10-21)
+
 The design note was approved with these answers. Slice 4a (the `/c` shell, members, invite page, journey 2 invite part) and slice 4b (the settings page, journey 2 settings part) are built.
+
 - **Answers:**
   1. The pending invite is kept in `sessionStorage` (this tab only).
   2. Acceptance is explicit (an **Accept invitation** button).
@@ -762,6 +841,7 @@ The design note was approved with these answers. Slice 4a (the `/c` shell, membe
   12. Managers see a collapsed list of former members.
 
   Additions: a **Not now** button on `/invite/` that forgets the invite; tests that no redirect loop is possible, and that a malformed or stale pending invite is cleared at all three redirect points.
+
 - **Invite link and token (client):**
   - **The link:** `<origin>/invite/#c=<companyId>&i=<inviteId>&t=<token>`. The token travels only in the fragment.
   - **On load,** `/invite/` validates the fragment, moves it into the tab's pending-invite store and removes it from the address bar and the history entry (`history.replaceState`), valid or not. It does the same on `hashchange`, when a second link is opened in a tab already on `/invite/`.
@@ -787,9 +867,7 @@ The design note was approved with these answers. Slice 4a (the `/c` shell, membe
   - **Validation:** in the browser with the shared schemas, on Save and when a field loses focus (except to a button: see finding 5). Units: 1–100, unique ignoring case, no control characters, and not starting with = + - @ after NFKC (so full-width look-alikes are refused too). Follow-up fields: whole numbers in the schema's ranges, named in the hints. An empty phone or an all-empty address clears it (**Clear address** empties the address fields; the phone has no separate Clear button).
   - **Time zone:** a native select of `Intl.supportedValuesOf('timeZone')`, or a fixed list of 30 zones when that is missing; UTC and the current zone are always included.
   - **Read-only:** every field disabled, no Save, a note; an edit made before the company turned read-only is never sent. Blocked: the suspended screen (the shell).
-- **Found while building slice 4b and fixed before review:**
-  4. **Horizontal scroll at 360 px.** Text inputs kept their intrinsic width (about 20 characters), so unit rows overflowed. Inputs are now `w-full min-w-0`; the settings journey asserts no sideways scroll.
-  5. **A swallowed click.** Leaving an invalid unit label for **Add unit** showed the error on blur, which pushed the button down between mousedown and mouseup, so the click was lost. A field's own check now skips blur when focus moves to a button (Save checks everything anyway).
+- **Found while building slice 4b and fixed before review:** 4. **Horizontal scroll at 360 px.** Text inputs kept their intrinsic width (about 20 characters), so unit rows overflowed. Inputs are now `w-full min-w-0`; the settings journey asserts no sideways scroll. 5. **A swallowed click.** Leaving an invalid unit label for **Add unit** showed the error on blur, which pushed the button down between mousedown and mouseup, so the click was lost. A field's own check now skips blur when focus moves to a button (Save checks everything anyway).
 - **New public config (optional):**
   - `NEXT_PUBLIC_APP_URL`: an origin only (http or https; no path, query or fragment).
   - `NEXT_PUBLIC_SUPPORT_EMAIL`: an email address.
@@ -797,7 +875,9 @@ The design note was approved with these answers. Slice 4a (the `/c` shell, membe
   Both are in `.env.example`.
 
 ### D-069 — `sweepTrials`, the operator scripts, and the activity page design (owner, 2026-10-21)
+
 The design note for Phase 2 tasks 7 and 6 was approved with these answers. Task 7 is built (not yet deployed); task 6 (the "Activity" page) follows as its own slice.
+
 - **Answers:**
   1. `sweepTrials` writes `trial.expired` events now. The future notification dispatcher must skip events older than **24 hours** (`EVENT_MAX_AGE_HOURS`), so a backlog never sends stale messages.
   2. Trial-ending reminders (T-7/T-3/T-1) are deferred to the notifications phase; the in-app banner covers them until then.
@@ -813,6 +893,7 @@ The design note for Phase 2 tasks 7 and 6 was approved with these answers. Task 
   12. Task 7 first, then task 6, as separate slices.
 
   Additions: when the scheduled function is deployed, confirm it doesn't ask for an App Engine app; and the trials cloud check stays guarded to `pilotbin-dev` and its own test company.
+
 - **`sweepTrials` (built):**
   - **Selection:** a scheduled function in `northamerica-northeast2`, with `maxInstances: 1` and a 540-second timeout. It queries collection group `billing` where `status == 'trialing'` and `trialEndsAt <= now`, ordered by `trialEndsAt` (a new collection-group index), 100 per page.
   - **Per company, one transaction:** it re-reads the subscription with a fresh `now` and skips anything no longer due.
@@ -850,13 +931,14 @@ The design note for Phase 2 tasks 7 and 6 was approved with these answers. Task 
     - A deadline reached while throttled reports `logs-throttled`; no qualifying line reports `no-ending-run-log` or `no-quiet-run-log`.
 - **Activity page (task 6, built 2026-10-21):**
   - **Where and who:** `/c/activity/`, labelled "Activity" in the company navigation for managers only. An employee who opens it gets "Only managers can see the activity log." and nothing is read. The rules (active managers only) are the real gate: an employee, a removed manager, a manager of another company, and anyone asking about a company that doesn't exist all get the same `permission-denied`.
-  - **Paging:** 25 entries at a time, ordered by `createdAt` descending then document ID descending. **Load older entries** starts after the last *document* of the previous page, so entries with equal timestamps never repeat or vanish (a cursor on the timestamp alone would skip them; tested and mutation-checked). **Refresh** reads the first page again; an older page that answers after a Refresh is ignored. One-time reads, no filters. The automatic single-field index on `createdAt` serves it.
+  - **Paging:** 25 entries at a time, ordered by `createdAt` descending then document ID descending. **Load older entries** starts after the last _document_ of the previous page, so entries with equal timestamps never repeat or vanish (a cursor on the timestamp alone would skip them; tested and mutation-checked). **Refresh** reads the first page again; an older page that answers after a Refresh is ignored. One-time reads, no filters. The automatic single-field index on `createdAt` serves it.
   - **Sentences:** one per action, from fields allowlisted per action. Never shown: `requestId`, `actorUid`, `targetId`, invite IDs, or unlisted metadata. Phone and address changes are named without values. An unknown action shows its server-written summary and who. Jobs and operators appear as "Pilotbin".
   - **Invitee emails:** looked up from the invites, which managers may read, for the created, replaced and revoked sentences. If an invite can't be read, the sentence says "invited someone", "revoked an invite" and so on.
   - **Malformed entries:** skipped and counted ("1 entry couldn't be shown").
 - **Emulator:** the Functions emulator doesn't fire schedules ("function ignored because the pubsub emulator does not exist"). The emulator suite drives the real service through the test-only `probeSweepTrials`.
 
 ### D-070 — Settings simplification: no phone or address, units off the settings page, follow-up in days (owner, 2026-10-22)
+
 - **Product changes (owner):**
   1. Phone and address are removed everywhere: settings page, `updateCompany` and its schema, the company document, and the Activity sentences. The profile is name and time zone. Amends D-058.
   2. The Units section is removed from the settings page, and `updateCompanySettings` no longer accepts `units`. New companies start with a short default list: each, pair, box, pack, case and roll (0 decimal places), kg (3) and litre (2), seeded as `platformConfig.defaultUnits`. The item form (Phase 3) shows the company's units plus "Other", which adds the typed unit to the company's list on the server (D-049). The label rules, decimal places per unit and the 100-unit cap stay. Existing companies keep their lists. Amends D-049.
@@ -878,6 +960,7 @@ The design note for Phase 2 tasks 7 and 6 was approved with these answers. Task 
   - The migration's own entry reads "Pilotbin moved follow-up timing to days, …".
 
 ### D-071 — Phase 2 closeout decisions (owner, 2026-10-22)
+
 1. An "Other" unit label that matches an existing unit ignoring case uses that unit, with its list precision as the default (resolves D-049).
 2. At the 100-unit cap, the item write is refused with a stable error and nothing is written (resolves D-049).
 3. Prefix-only search is accepted for the MVP (resolves U-009; D-013 stands).
@@ -885,7 +968,9 @@ The design note for Phase 2 tasks 7 and 6 was approved with these answers. Task 
 5. "Employee policy" is dropped everywhere: the settings page and Phase 4 task 2 (resolves D-065).
 
 ### D-072 — Phase 3 decisions: uniqueness, item limit, custom fields, photos (owner, 2026-10-22)
+
 The Phase 3 slice plan was approved in this order, with the UI split into list and detail, then create and edit.
+
 1. **Uniqueness:** archived item names, SKUs and category, supplier and location names still reserve their name. The error says an archived entry already uses it (`NAME_TAKEN_ARCHIVED`, `SKU_TAKEN_ARCHIVED`, as opposed to `NAME_TAKEN` and `SKU_TAKEN`).
 2. **`maxItems`** counts active items only, and restoring an item is refused at the limit.
 3. **Custom fields:**
@@ -895,6 +980,7 @@ The Phase 3 slice plan was approved in this order, with the UI split into list a
    - there is no hard delete.
 4. **Photos come last:** client-side re-encode (which strips location data), plus server validation of signature, type, size and dimensions. No new dependency unless the owner approves one later.
 5. **Supplier contact details never go into audit metadata,** only their field names.
+
 - **Slice 1 (built 2026-10-22):**
   - **Shared schemas:** strict schemas for categories, suppliers, locations, custom fields and items. Item names are not unique; SKUs are. Select options carry stable IDs, so an item stores the option ID and archived options still show.
   - **Keys and precision:** name and SKU keys (NFKC, whitespace collapsed, lower case), and the first version of the quantity precision helpers.
@@ -903,7 +989,9 @@ The Phase 3 slice plan was approved in this order, with the UI split into list a
   - **Emulator proof:** a test-only probe, removed in slice 2 now that real callables use the guards.
 
 ### D-073 — Reference data: callables, limits and the Catalog page (Phase 3 slice 2, 2026-10-22)
+
 Defaults chosen for slice 2 (FR-REF-01..04), building on D-072. None changes a documented decision.
+
 - **Four callables, one per action, for all three kinds:** `createReferenceEntry`, `updateReferenceEntry`, `archiveReferenceEntry`, `restoreReferenceEntry`. Each takes a `kind` (category, supplier, location). All are class `write`, company-scoped with `manage_catalog` (managers only), and in the operation manifest.
   - **Why not twelve:** one callable per action keeps the manifest, the test batteries and cold starts small; each kind accepts only its own fields.
 - **Create is idempotent:** the client sends a `requestId` (kept across retries of one submission). The entry ID is 20 letters and digits from SHA-256(company|uid|kind|requestId), so a retry returns the first entry (`created: false`) instead of `NAME_TAKEN`. The raw requestId is never the ID.
@@ -915,7 +1003,9 @@ Defaults chosen for slice 2 (FR-REF-01..04), building on D-072. None changes a d
 - **The Catalog page** (`/c/catalog/`, managers only in the navigation; an employee who opens it gets a notice): one tab each for categories, suppliers and locations. Add and edit happen in a dialog, archive asks first, and archived entries sit under a folded "Archived (n)". In a read-only company the lists show with every action off.
 
 ### D-074 — Custom fields: callables, limits and the management screen (Phase 3 slice 3, 2026-10-22)
+
 Defaults chosen for slice 3 (FR-INV-07), applying D-072 item 3. None changes a documented decision.
+
 - **Four callables:** `createCustomField`, `updateCustomField`, `archiveCustomField`, `restoreCustomField`. All are class `write`, company-scoped with `manage_catalog` (managers only), and in the operation manifest. Create is idempotent per `requestId` like D-073.
 - **The type is fixed:** `updateCustomField` has no `type` input, so asking to change it is `INVALID_INPUT`. It edits the label, "required for new items", and a choice list's options.
 - **Options:** the editor sends the whole list in display order. Each option has an 8-character ID the browser makes when the option is added, so a retried save is the same save and an item's stored value (the option ID) survives any rename. Every stored option must still be listed: removing one is `INVALID_INPUT`, and archiving is the only way to retire it. A new option starts active. Labels are unique ignoring case, archived options included.
@@ -930,7 +1020,9 @@ Defaults chosen for slice 3 (FR-INV-07), applying D-072 item 3. None changes a d
 - **The screen:** a fourth Catalog tab, "Custom fields". It has an add/edit dialog where the type is shown but disabled when editing, an option editor (saved options archive or restore; unsaved rows can be removed), an archive confirmation, and an "Archived (n)" list with Restore. At 25 active fields, Add is replaced by a note.
 
 ### D-075 — Item callables, the initial movement, units and item counts (owner-approved design, Phase 3 slice 4, 2026-10-22)
+
 The owner approved the slice 4 design note, confirmed its two choices, and added six requirements (marked ★).
+
 - **Callables:** `createItem`, `updateItem`, `archiveItem`, `restoreItem`. All are class `write`, company-scoped with `manage_catalog`, and in the manifest.
 - **★ Idempotent create:** the item ID is 20 letters and digits from SHA-256(company | acting user | "item" | requestId) (`core/derived-id.ts`). The same person's retry returns the first item. Another user's identical requestId names a different item, so it can neither collide with nor probe someone else's.
 - **The initial movement** (`stockMovements/init_{itemId}`), written in the item's transaction **even at quantity 0** (owner's choice): `{ itemId, itemName, unit, previousQuantity: 0, newQuantity, delta, source: { type: 'initial' }, performedBy, performedByName, requestId, createdAt }`.
@@ -955,6 +1047,7 @@ The owner approved the slice 4 design note, confirmed its two choices, and added
 - **Audit:** `item.created|updated|archived|restored`, with the item name and SKU, unit and starting quantity, `changedFields` (field names), `nameFrom`, `skuFrom`/`skuTo`, `unitFrom`/`unitTo` and `unitChangeConfirmed`. Never a description, a custom value, or anyone's name (tested).
 
 ### D-076 — Item list queries, indexes and the read-cost budget (Phase 3 slice 5, 2026-10-22)
+
 - **One place for every query shape:** `packages/shared/src/inventory/item-list.ts`.
   - A request is a status (active by default; archived only on request), an optional search, at most one facet (category, supplier or location), an optional low-stock filter (active items only), and a sort: name ↑, quantity ↑ (lowest first), or last updated ↓.
   - That's 48 shapes. The web's `itemQuery` turns a spec into a query on `companies/{cid}/items` only (never a collection group), so the existing members-read rule applies.
@@ -976,6 +1069,7 @@ The owner approved the slice 4 design note, confirmed its two choices, and added
 - **Rollout:** indexes are deployed first and must be built before rules, functions and the web (runbook §13).
 
 ### D-077 — Employees create items and categories (owner, 2026-10-22)
+
 - **Who may do what:**
   - **Every member** creates items and categories. Two new capabilities, `create_items` and `create_categories`, belong to both roles (PRODUCT_SPEC §2).
   - **Managers only:** editing items (`updateItem`), archiving and restoring items, renaming, archiving and restoring categories, and everything about suppliers, locations and custom fields.
@@ -991,7 +1085,9 @@ The owner approved the slice 4 design note, confirmed its two choices, and added
   - 8 mutations, all caught.
 
 ### D-078 — UI foundation: the Dusk direction (owner, 2026-10-22)
+
 The owner chose the Dusk direction (mock-ups `docs/design/dusk/B-desktop.dc.html` and `B-phone.dc.html`, Items screen). It supersedes the option A look (D-056) on every screen. Restyle only: no behaviour changes and no new features.
+
 - **Layout:**
   - A navy header with the logo tile (white, blue box), the name and the company, "Switch company" and the account.
   - One navigation element: a white bottom bar on phones that becomes a white sidebar from 1024 px. Each entry has an icon in a tinted rounded tile; the current one is blue.
@@ -1020,7 +1116,9 @@ The owner chose the Dusk direction (mock-ups `docs/design/dusk/B-desktop.dc.html
   - All 11 UI mutations were caught.
 
 ### D-079 — Items UI, part 6a: the list and an item's page (owner-approved design, 2026-10-22)
+
 The owner approved the slice 6 design note, its three confirmations, and four additions for 6a (marked ★).
+
 - **Navigation:** Items is the first entry and the page a company opens on (`COMPANY_HOME`, after sign-in, onboarding, the picker, creating a company and accepting an invite). **Superseded by D-117:** Home (the dashboard) is first and the landing page; Items second.
   - Managers: Items, Catalog, Activity, Members, Settings. Employees: Items, Members.
   - Items replaces the empty Dashboard placeholder in the five-entry phone bar; `/c/dashboard/` keeps its address with no link until Phase 5. The Items entry stays current on an item's pages.
@@ -1046,6 +1144,7 @@ The owner approved the slice 6 design note, its three confirmations, and four ad
   - an item's page: 1 read, plus the custom-field definitions (at most 100).
 
 ### D-080 — Items UI, part 6b: create and edit (owner-approved design, 2026-10-22)
+
 - **Add item (`/c/items/new/`, every member, D-077):**
   - **Sections:** Item (name, SKU, description), Where it belongs (category, supplier, location: active entries only), Stock (unit, decimals, starting quantity; minimum and reorder level for managers only), and the active custom fields.
   - **"New category…"** in the category picker opens a small dialog for any member. It creates the category, selects it, and adds it to the session's names without a read.
@@ -1064,6 +1163,7 @@ The owner approved the slice 6 design note, its three confirmations, and four ad
 - **No-black rule, gap closed (owner):** in code, a string that is just the word (`'black'`, `"black"`), a declaration (`"color: black"`) or a shorthand (`"1px solid black"`) now fails, while product text such as "Black ink 700 ml" passes. A string that is exactly "Black" is treated as a colour; a colour option named that would need another wording in code.
 
 ### D-081 — Phase 3 cloud rollout: the order, and the items cloud check (2026-10-22)
+
 - **Rollout order (runbook §13):**
   1. indexes;
   2. wait until `gcloud firestore indexes composite list` shows all 36 `READY`;
@@ -1072,6 +1172,7 @@ The owner approved the slice 6 design note, its three confirmations, and four ad
   5. the web app, run locally against `pilotbin-dev`.
 
   The runbook gives the "still building" (`index-building`) and "missing index" (`index-missing`) errors apart; a missing index is never created from the console link.
+
 - **Items cloud check:** `scripts/operator/dist/cloud-check-items.mjs`, bundled with the operator scripts so that it runs the app's own query shapes (`itemQuerySpecs`, all 48 of `allItemListShapes`).
   - **Guards, before any network call:** `pilotbin-dev` only; emulator variables, a key file or a malformed input refused; an interactive terminal required.
   - **Inputs:** the App Check debug token from the environment, and the password at a hidden prompt.
@@ -1083,6 +1184,7 @@ The owner approved the slice 6 design note, its three confirmations, and four ad
 - **Source-discipline tests:** output only through `say`, no raw strings returned as details, and every label in the allowlist.
 
 ### D-082 — The names copy follows Catalog changes, and refreshes after two minutes (bug fix, 2026-10-22)
+
 - **The bug:** the item screens read category, supplier and location names once per session (D-079). Entries added, renamed, archived or restored on the Catalog page didn't reach Add item's pickers or the list's Filter by until the next session.
 - **This device's changes:**
   - every Catalog create, rename, archive and restore, for all three kinds, updates the copy at once, with no read, as "New category…" already did;
@@ -1097,6 +1199,7 @@ The owner approved the slice 6 design note, its three confirmations, and four ad
 - **Archived entries leave Filter by,** as they already had in the item form's pickers. An archived entry stays only while it is the current choice (an old address), marked "(archived)". Renamed entries show their new name on every item screen.
 
 ### D-083 — Phase 4: stock adjustments, the low-stock event, History (owner-approved design, 2026-10-22)
+
 The owner approved the Phase 4 design note, answered all nine questions as recommended, and added four requirements (marked ★). 4a, the server side, is built. 4b (the item page) and 4c (History) follow after review; 4d (`correctMovement` and the integrity check) waits for its own design note.
 
 - **When an item is low or out of stock (★ 2):**
@@ -1124,6 +1227,7 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
       - With 25, GitHub's 2-core runner couldn't start the 25 function workers. They failed to load and the emulator job hit its 20-minute limit (2026-10-23).
       - 10 matches the other race suites.
     - **The 10 attempts are pinned** by a unit test against the in-memory Firestore (D-084).
+
 - **Counts that race a change (answer 1):** a count may send `expectedQuantity`, the quantity shown when counting began. If the quantity changed, the count is refused with `QUANTITY_CHANGED` (new code, HTTP `aborted`). Sent again without it ("Save anyway"), it goes through.
 - **Negative stock (FR-STK-05):**
   - **Off:** a result below 0 that is also lower than before is `NEGATIVE_STOCK_NOT_ALLOWED` (new code). Raising a quantity that is still negative is allowed.
@@ -1158,6 +1262,7 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
     - tenant isolation and the entitlement contract.
 
 ### D-084 — Phase 4b: the item page's stock buttons (owner's spec, 2026-10-22; the three buttons and the count-conflict flow replaced by D-087)
+
 - **Who and where:**
   - **Who:** every member, on an active item, in a company with full access.
   - **Archived items:** keep their existing archived notice and get no buttons.
@@ -1183,6 +1288,7 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
 - **Attempts pinned:** the in-memory Firestore now honours `maxAttempts`. A unit test pins `adjustStock` at 10: nine conflicts still land once, and ten give up. Reverting to 5, or not passing the option, is caught.
 
 ### D-085 — Phase 4c: an item's History (as designed in D-083, 2026-10-23)
+
 - **Where:** at the bottom of the item page. One timeline, newest first, with the date and time (company time zone) under each entry.
 - **Who sees what:**
   - **Managers:** the item's audit entries (`targetType: 'item'`, `targetId`) and its stock movements, the initial movement left out ("added the item" says it).
@@ -1203,6 +1309,7 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
 - **Indexes:** the two deployed with 4a. The emulator doesn't enforce indexes, so the cloud check's list queries are the real-index proof for items; History's queries are first proven on `pilotbin-dev` at rollout.
 
 ### D-086 — A note on a stock movement (owner, 2026-10-23; replaces D-025)
+
 - **The field:** a movement may carry one optional `note`: plain single-line text, 1–200 characters. Whitespace is tidied and control and formatting characters are refused (the shared `boundedTextSchema`). It is a new optional field in `stockMovementDocSchema` and in `adjustStock`'s input. The dialog shows a visible counter ("11/200") and leaves a blank note out.
 - **Where it lives:** on the movement only. It is never copied into an audit entry (adjustments write none), Activity, an event (the `item.low_stock` payload is unchanged), or a log line (the callable wrapper logs no request data).
 - **Who sees it:** everyone who can read movements: every member. History shows it under its entry ("Note: …"), as a text node, so markup is shown and never interpreted.
@@ -1217,6 +1324,7 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
 - **The AI guide's rule 15b,** PRODUCT_SPEC FR-STK-02, DATABASE_SCHEMA and ARCHITECTURE are updated.
 
 ### D-087 — One "Update" button on the item page (owner, 2026-10-23; replaces D-084's three buttons)
+
 - **The button:** one "Update" button replaces "Used", "Add stock" and "Set counted quantity".
 - **The dialog:** the same bottom sheet on phones and dialog from 640 px, with:
   - one **Quantity** field prefilled with the quantity now;
@@ -1229,16 +1337,19 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
   - **"Keep my total":** the count, sent without `expectedQuantity`.
 
   A confirmation (no difference) offers only "Keep my total". If the quantity now can't be read, the dialog says so and still offers "Keep my total". Both choices keep the request ID and the note.
+
 - **The recorded mode,** so the later "please confirm" requests can tell a confirmation from a change:
   - an Update save is `mode: 'set'`. A `set` movement with `delta` 0 is a confirmation; any other delta is a change made by entering the quantity;
   - "Apply my change" is `mode: 'delta'`.
 
   No new field is needed.
+
 - **The notice,** from the server's delta: "Used 2 box. Now 10 box.", "Added 3 box. Now 13 box.", "Confirmed 13 box.".
 - **History sentences** come from the recorded movement, whatever its mode: a lower quantity reads "used 1 box of “Tiramisu” (12 → 11)", a higher one "added 3 box to …", and an unchanged count "confirmed “Tiramisu”: 12 box". The note, if any, is under the entry.
 - **Unchanged on the server:** `adjustStock`'s change mode, and its tests.
 
 ### D-088 — The emulator suite runs in groups, each with fresh emulators (CI fix, 2026-10-23)
+
 - **The failure:** on GitHub (runs #39 and #40), the kernel killed the Firestore emulator (`SIGKILL`) and the emulator job died. Before that, functions failed to start ("Failed to load function").
 - **The cause, measured locally:**
   - The Functions emulator starts a Node worker, each loading the whole functions bundle, for every concurrent call that no idle worker can take, and never stops idle workers.
@@ -1253,6 +1364,7 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
 - **Follow-up (2026-11-12): tenant isolation runs in 3 parts.** CI runs #206 and #209 died in group 1 ("The operation was canceled", 11 s of silence first). Tenant isolation alone now calls 58 functions: **~65–77 workers, about 17.5 GB** measured locally, more than D-088's whole-suite peak. `scripts/run-emulator-suite.mjs` runs it three times, each with fresh emulators and `TENANT_ISOLATION_PART=i/3`; the file keeps the tests of its part, chosen by a hash of the operation's (or section's) name (`tests/support/parts.ts`), so no test moves when others are added. Every test runs exactly once; the coverage guard ("every company-scoped function is listed", on the full list) runs in every part, with a check that every name is in exactly one part. Unset, the whole file runs (a run by hand). **Measured:** peaks 6.8, 9.1 and 6.2 GB (26, 37 and 24 workers), 149 s in all against 115 s whole. The emulator job also prints the runner's memory, CPUs and image, memory after each group, and any out-of-memory kill.
 
 ### D-089 — The demotion race runs 5 rounds (owner, 2026-10-23)
+
 - **Why:** the members race "two managers demoting each other at once" ran 20 rounds, taking 77–92 s locally against a 120 s limit. It stalled once in the emulator (two calls held each other past the 60 s function limit), and the members tests after it then failed on stale sign-ins.
 - **Now:** 5 rounds, still two distinct managers each round. It takes 9.6–21.6 s locally (three runs).
 - **Mutation runs:**
@@ -1262,12 +1374,15 @@ The owner approved the Phase 4 design note, answered all nine questions as recom
 - **The production proof** stays the members cloud check's five real-cloud rounds (D-067, runbook §9).
 
 ### D-090 — Contended creates try 10 times, like adjustStock (owner, 2026-10-23)
+
 - **Why:** in a clean-clone run, the items race "ten parallel creates of one SKU" failed once. The emulator's "Transaction lock timeout" used up one call's 5 attempts (Firestore's default), and the caller got `INTERNAL` instead of `SKU_TAKEN`. That's the same failure `adjustStock` met in 4a (D-083).
 - **Now:** `createItem`, `createReferenceEntry` and `createCustomField` run through `runContendedTransaction` (`core/transactions.ts`), with `CONTENDED_MAX_ATTEMPTS = 10`. `adjustStock`'s figure is the same constant.
 - **Pinned:** each create's service test makes nine attempts conflict, and the tenth still writes once. With ten conflicts it gives up and writes nothing. Setting the figure back to 5, or taking the helper out of any one of the three, is caught.
 
 ### D-091 — Phase 4d part 1: correcting a stock change (owner-approved design, 2026-10-23)
+
 The owner accepted the seven recommendations, except that the correction note is **required**. The integrity check gets a revised design first.
+
 - **What a correction is:** a new movement that makes up the difference. History is never rewritten (FR-STK-07, D-008).
   - **The model:** the manager says what the change should have been (`intendedDelta`: "used 3" is −3, 0 undoes it; for the initial movement, the starting quantity it should have had).
   - **The correction's delta:** intended minus recorded, applied to the quantity **now**.
@@ -1291,7 +1406,9 @@ The owner accepted the seven recommendations, except that the correction note is
 - **Rollout:** a functions deploy. No new index, and the rules are unchanged.
 
 ### D-092 — Phase 4d part 2: the integrity check (owner-approved design, 2026-10-23)
+
 The owner approved the four decisions of the revised note and added four requirements (marked ★).
+
 - **What it compares:** each item's `quantity` with the server-side sum of its movements' `delta` (one aggregation query per item, `stockMovements where itemId == X`, `sum(delta)`). They match within half a step at the item's precision (`|q − sum| < 0.5 × 10^−precision`): every delta fits the precision, so a real difference is at least one step.
   - **New index:** `stockMovements (itemId ↑, delta ↑)`, for the sum. That makes 39 composite indexes.
   - ★ **No movements but a non-zero quantity** is a mismatch (the sum is 0). No movements and 0 is not.
@@ -1317,7 +1434,9 @@ The owner approved the four decisions of the revised note and added four require
 - **Cloud check:** the items check forces the job once on `pilotbin-dev` against a drift it seeds in its own company. It must report that item, nothing else there, and no failed company (runbook §13.5 line 13, §14). Line 12 checks corrections (D-091).
 
 ### D-093 — "Please confirm quantity" requests (owner-approved spec, 2026-10-23; fitted by D-109, D-110 and D-111; **built and rolled out to `pilotbin-dev`**, 2026-10-27)
+
 A manager asks the team to check the stock of chosen items, for example: "It's been a month since we updated the inventory of black inks. Please confirm quantity. Thanks!" The owner answered the spec's seven questions and made two design changes (marked ★). The feature is not started; photos (Phase 3 slice 7) come first.
+
 - **Who:** managers send and cancel (a new capability, `request_confirmations`). **All active members** receive it, managers included.
 - **The items:** chosen items, or a whole category or location, which is turned into its active items when sent (items added later are not included).
   - **One open request per item.** Items already in an open request are skipped, and the result reports how many ("3 items are already waiting for confirmation").
@@ -1349,6 +1468,7 @@ A manager asks the team to check the stock of chosen items, for example: "It's b
   - a per-user rate limit on sending.
 
   Read-only and blocked companies can neither send nor answer. The banner is hidden in read-only mode.
+
 - **The transaction write limit:** sending at the cap writes 200 items and 200 request items, plus the request, the audit entry and the event (about 404 writes). Cancelling writes up to 200 items, 200 request items, the request and the audit entry. Both are designed to stay under 500, Firestore's per-transaction write limit as documented. **Tests required:** a send and a cancel of exactly 200 items, on the emulator and in the cloud check, since the emulator may not enforce the limit exactly as production does. A 201st item is refused before anything is written.
 - **Audit and logs:**
   - **Audit:** `confirm_request.created` and `confirm_request.cancelled`, with the item count and scope, never the message.
@@ -1376,7 +1496,9 @@ A manager asks the team to check the stock of chosen items, for example: "It's b
   - deploy order for the strict item schema.
 
 ### D-094 — Item photos (Phase 3 slice 7; the owner's answers, 2026-10-24)
+
 The owner's answers to the photos design note, in one message replacing the earlier ones. They build on D-023 (upload intents) and D-072 (client re-encode, no new dependency). 7a (back end), 7b (the UI) and 7c (the photos cloud check) are built; the rollout is runbook §15.
+
 - **Who:** every active member, employees included (`manage_item_photos`), may add, replace and remove an item's photo, on active items, in companies with full access (class `write`). Outsiders and removed members are refused.
 - **What changes:**
   - **The item:** `updatedAt` and `updatedBy` change; `version` doesn't, so an open edit form stays valid.
@@ -1416,6 +1538,7 @@ The owner's answers to the photos design note, in one message replacing the earl
      - afterwards, deletes the staged files and the files of the photo it replaced.
 
      Any refusal is `PHOTO_INVALID` (a bad or missing file) or `UPLOAD_EXPIRED` (too late, or used for another photo). The reason is logged with the IDs, never returned.
+
   4. **`removeItemPhoto`** `{ companyId, itemId, requestId }`.
 - **The race guard (as proposed):**
   - every upload has its own folder (its intent ID), so no two uploads write the same file;
@@ -1519,11 +1642,12 @@ The owner's answers to the photos design note, in one message replacing the earl
 - **Not built:** the usage counter `meta/usage.storageBytes` is not maintained, since storage is bounded by `maxItems` × about 2.5 MB.
 
 ### D-095 — An App Check debug token for the dev server on a phone (owner, 2026-10-24)
+
 - **Why:** the photo checks on a real phone (runbook §15.6) use the cloud-dev server at the computer's LAN address. There, App Check can't get a token: the reCAPTCHA Enterprise key allows only `localhost`, and an IP address can't be added to it. Every App Check-protected call then fails.
 - **Decision:** a development-only App Check debug mode in `apps/web/lib/firebase/client.ts`. When `NEXT_PUBLIC_APP_CHECK_DEBUG_TOKEN` is set and the code runs under the dev server (`process.env.NODE_ENV === 'development'`), it sets `self.FIREBASE_APPCHECK_DEBUG_TOKEN` to that value before `initializeAppCheck`. Everything else is unchanged.
 - **Builds never contain it:** `next build` replaces `NODE_ENV` with `'production'`, so the whole block (and the inlined value) is dropped. The token is read nowhere else; `lib/env.ts` doesn't read it (a test pins that).
   - **Proof:** the E2E runner builds the static export **with a sentinel token set**, and refuses to run if the export holds the sentinel, any assignment to `FIREBASE_APPCHECK_DEBUG_TOKEN`, or the guard's messages.
-  - **What remains:** Firebase's own App Check SDK *reads* `self.FIREBASE_APPCHECK_DEBUG_TOKEN` in every build; nothing in a production build sets it.
+  - **What remains:** Firebase's own App Check SDK _reads_ `self.FIREBASE_APPCHECK_DEBUG_TOKEN` in every build; nothing in a production build sets it.
 - **Only `pilotbin-dev`, only cloud-dev mode:** `devAppCheckDebugToken` (`lib/firebase/setup.ts`) refuses a set token in emulator mode, for any project but `pilotbin-dev`, or if it isn't shaped like a debug token. The app fails closed with a setup error.
 - **A credential, kept out of the repo:** the value goes only in `apps/web/.env.cloud.local` (git-ignored; `pnpm dev:web:cloud` reads every declared variable from that file only). `.env.example` lists it, marked as a credential.
   - **Its life:** it is registered in the console (App Check → Apps → the web app → Manage debug tokens) for the phone test, and deleted there afterwards.
@@ -1538,6 +1662,7 @@ The owner's answers to the photos design note, in one message replacing the earl
   - **equivalent:** removing the emulator refusal, because emulator mode already requires a `demo-` project, which the project check refuses.
 
 ### D-096 — The member list is for managers only (owner, 2026-10-25)
+
 - **Why:** employees saw the whole team (names and roles), and could read every member document directly, emails included (the D-068 beta limitation, SECURITY §4).
 - **Decision:**
   - **Navigation:** Members is managers-only, in the desktop sidebar and on the phone bar (`managersOnly`, like Catalog, Activity and Settings). An employee's navigation is Items alone.
@@ -1562,6 +1687,7 @@ The owner's answers to the photos design note, in one message replacing the earl
   - **The cloud check's verdict, all caught:** no control; the other document or the list not checked; any refusal status accepted; an allowed read not failed; the manager's list not required.
 
 ### D-097 — An order link on items (owner, 2026-10-25)
+
 - **What:** an optional `orderLink` on an item: where to order it when it runs out, such as a shop's product page. The **Order link (optional)** field sits directly under Name on Add and Edit, with the hint "Where to order this when it runs out, such as the shop's page for it, like shop.example.com/item." (amended by D-114: until then it said "Starts with https://" and refused an address without it).
 - **Amended by D-114 (2026-10-27):** the forms now complete what a person types before checking and sending it (no scheme gets `https://`; `http://` becomes `https://`); every other rule below is unchanged, and the server still accepts only an `https://` address.
 - **One rule, shared** (`packages/shared/src/schemas/order-link.ts`), used by the form and enforced by `createItem` and `updateItem`:
@@ -1597,6 +1723,7 @@ The owner's answers to the photos design note, in one message replacing the earl
   - **Equivalent, not run:** the `protocol === 'https:'` check after parsing, which the raw `https://` check already guarantees.
 
 ### D-098 — Duplicate an item (owner, 2026-10-25)
+
 - **The menu:** each active row of the item list has a "⋯" button (`components/ui/menu-button.tsx`): 44 px, named "More actions for <item>", outside the row link (a button can't sit inside a link), so tapping the row still opens the item. It follows the WAI-ARIA menu button pattern: Enter, Space or Arrow Down opens on the first item, Arrow Up on the last; arrows wrap, Home and End jump; Escape closes and returns focus; Tab closes and moves on; a tap outside closes. One item: **Duplicate**, a link to `/c/items/new/?from=<id>`. Shown to every member, on active rows, while the company can write. The same component serves the item page's actions (slice D).
 - **The form:** Add item with `from` reads that item once, then pre-fills (`duplicateDraft`): the same category, supplier, location, unit and decimals, minimum, reorder level, custom values, description and order link; the name "Name (copy)", "(copy 2)", "(copy 3)"… (the first free one; a copy of a copy numbers from the same base; cut to 120 characters, the base shortened, never the suffix); no SKU, no photo, starting quantity 0. Focus goes to the name. A notice says it's a copy and that nothing is saved until Add item. The person's own edits are never overwritten.
 - **No new callable:** Add item saves through `createItem`, so the normal rules apply (item limit, active references, SKU uniqueness, D-077's stock levels).
@@ -1618,6 +1745,7 @@ The owner's answers to the photos design note, in one message replacing the earl
 - **A first mutation run was discarded:** it started before a test file's mock was updated, so its "killed" results could have come from that file failing on its own. Everything above is from the rerun.
 
 ### D-099 — The item page, redesigned (owner, 2026-10-25)
+
 - **Scope:** layout only, phone first; D-078 tokens; no pure black and no text darker than #1E2530 (journey 8 measures every text colour); every existing behaviour, message and live region kept.
 - **The top:** a header row with the photo as a thumbnail (88 px square on phones, 120 px from 1024 px; rounded; the 320 px thumbnail image; the placeholder when none) beside the name (large, wrapping anywhere), the SKU and the status chip. The photo never takes more room than that.
   - **The viewer:** the thumbnail is a button ("View the photo of …") that opens the full photo in a native modal dialog (`Dialog` gains `size="wide"`, up to 960 px): focus starts on Close, the page behind is inert, Escape or Close closes it, focus returns to the thumbnail. The image's alt text is the item's name; the thumbnail's image is decorative (the button carries the name).
@@ -1644,6 +1772,7 @@ The owner's answers to the photos design note, in one message replacing the earl
   - **Not mutation-checked:** the safe-area part of the bottom padding — a headless browser has no inset, so 7 rem and 8 rem + inset behave alike there; it is a by-hand check on an iPhone (runbook §19).
 
 ### D-100 — Organised item History (owner-approved design, 2026-10-25)
+
 - **Day headings:** entries are grouped by their day in the company's time zone: "Today", "Yesterday", then "Fri 23 Oct" this year or "23 Oct 2025" before it (`h3`s). "Load more" adds to the day it continues; the heading isn't repeated. Under a heading each entry shows its time ("14:05"). Day boundaries come from a new pure helper, `packages/shared/src/time/zoned.ts` (`zonedDayKey`, `zonedDayStart`, `zonedMonthStart`, `addDays`), exact across daylight-saving changes, including a zone whose change skips midnight.
 - **The stock line:** each stock row has a line under its sentence: "−3 → 12 box" (a real minus sign), "+5 → 17 box", "No change, 15 box", "Started at 12 box"; the note stays under it. The sentences lose their "(12 → 10)" part, which the line now carries; corrections keep their own wording ("…: used 3 box → used 2 box") with the line under them. The correction dialog shows the original's line too.
   - **Finding, recorded for D-101:** every Update is sent as a count (`mode: 'set'`, D-087), so `mode` doesn't say whether someone counted. The design's "Counted: …" label was dropped; changes read by their direction, as before.
@@ -1656,6 +1785,7 @@ The owner's answers to the photos design note, in one message replacing the earl
 - **Mutation-checked, 28, all caught in the end:** the plans (Stock changes including corrections, the Corrections filter dropped, Edits reading every action, Photos for employees, Only mine ignored on either source, the range end inclusive, employees offered Edits and Photos, the initial movement shown twice to managers); day groups (UTC days, no Yesterday, a repeated heading after Load more); changes made on the page ignoring the filter; the stock line (a hyphen for minus, the previous quantity shown); the view (a filter change not reloading, no announcement, Only mine with the wrong person, **Clear filters leaving the date range — survived at first; a test now clears a range**); Dates (an end before the start accepted, the To day excluded); chips without `aria-pressed`; the zone helper (one pass near midnight, a skipped midnight not stepped); the cloud check (the employee's audit read passing, a missing index ignored, a manager's refusal ignored, no tie-break by document ID).
 
 ### D-101 — Usage on the item page (owner-approved design, 2026-10-25)
+
 - **What it shows:** a Usage card between the stock card and Details, every member: **Used** (every decrease) and **Received** (every increase) for this month, last month and this year in the company's time zone, at the item's decimals. Under the table, always: "Earlier months can change when a correction is made." For an item older than its usage: "Usage counts changes from <date>", or "…from the next stock change." when none has happened since.
 - **The owner's answers:**
   - **Counts:** option 1 after the finding below: no "counted lower/higher" rows. Every Update is sent as a count (`mode: 'set'`, D-087), so `mode` can't tell a real count from a use or an add.
@@ -1671,6 +1801,7 @@ The owner's answers to the photos design note, in one message replacing the earl
 - **Mutation-checked, 26, all caught in the end:** a zero field left off (on a change, and on a correction) — the owner's check; the counted fields not zero; the starting quantity or imports counted; a decrease counted as received; a correction in its own month; a correction counting its full amount; a correction of an old movement counted; the repo accepting no usage; each of the three writers without usage; `usageFrom` not set on a change or on create, **or overwritten on every change (survived at first: a test now starts from an item that has it)**; the card asking for two sums only, an inclusive range end, no corrections note, a "from" note always, **totals not rounded to the item's decimals (survived at first; a test now pins it)**, no re-read after a change; last month in January not reaching the year before; the cloud check not checking the counted amounts or Received, and asking for one sum.
 
 ### D-102 — Employees don't leave a company themselves (owner, 2026-10-25)
+
 - **Decision:** employees have no "Leave company"; only managers remove members. The planned "Leave company" slice is dropped.
 - **The suspended-company screen:** its Leave button is removed (owner), for both roles. Managers there keep "Manage members"; everyone keeps "Switch company" in the header. FR-CO-01 says so.
 - **Tests:** the shell tests (no Leave for a manager, an employee, or an employee on the members address; `leaveCompany` never called); E2E journey 2 (no Leave on the suspended screen).
@@ -1684,6 +1815,7 @@ The owner's answers to the photos design note, in one message replacing the earl
 - **Mutation-checked (the server change), 6, all caught in the end:** the manifest back on `view_inventory` (the manifest test; on the emulator, the members test and the tenant-isolation suite's coverage guard and employee case); the matrix letting employees leave (the matrix test, the service test and the same emulator tests); no re-check in the transaction (the employee and demoted-manager service tests); the cloud-check verdict ignoring the status read back, or accepting any refusal; **the verdict passing a 200 while the document still read active (survived at first, as `response` instead of `writes-allowed`: a test now pins it)**.
 
 ### D-103 — Copy link works without the Clipboard API (owner, 2026-10-26)
+
 - **Problem (owner, on a phone over the dev server):** Copy link did nothing. `navigator.clipboard` exists only in a secure context, and `http://<LAN address>` isn't one; the fallback then said "Press Ctrl+C or ⌘C", which means nothing on a phone.
 - **Decision (owner):** after the Clipboard API, in order: `document.execCommand('copy')` on the link field, selected with `select()` and `setSelectionRange` (iOS Safari copies only that); then `navigator.share({ url })` where it exists; then a message. **Without the Clipboard API the copy command runs at once, inside the tap**, which Safari needs; a blocked Clipboard API still falls through to it.
 - **Messages** (one live region, `role="status"`): "Link copied."; "Link shared." (the share sheet completed); when nothing worked, the field is selected again with focus and the wording fits the device: a touch screen (`pointer: coarse`) gets "Touch and hold the link, then tap Copy.", a mouse or trackpad "Press Ctrl+C or ⌘C to copy the selected link." After a copy or share, focus returns to Copy link (the copy command had to move it to the field). A share counts as copied for Done (no "you haven't copied" question). A cancelled share is treated like a failure.
@@ -1693,6 +1825,7 @@ The owner's answers to the photos design note, in one message replacing the earl
 - **Mutation-checked, 13, all caught in the end:** no copy command; the share sheet before it **(survived at first: a test now has both available)**; no `setSelectionRange` **(survived at first: jsdom's `select()` selects everything, so a test now spies on the call)**; the copy command's result ignored; a blocked API giving up; a share reported as copied; a cancelled share counted; the desktop wording always; the wrong media query; focus not brought back; the field not re-selected when nothing worked **(survived at first: a test's share sheet now takes focus and the selection before it's cancelled)**; "Link copied." for a share; a share not counting for Done.
 
 ### D-104 — Verifying in another browser: say what to do (owner, 2026-10-26)
+
 - **Problem (owner):** an invited person's verification email went to spam; they copied its link into another browser, verified there, signed in, and landed on **Create company**. The pending invite is kept only in the first tab's `sessionStorage` (D-068), so no other browser or tab can continue to it.
 - **Reproduced first:** a unit test (verified with no pending invite in the tab → `/onboarding/`) and E2E journey 2 (sign up from the invite in one browser, verify, sign in from another → "Create your company").
 - **Decision (owner): messaging only.** Nothing about what is stored, or where, changes.
@@ -1705,6 +1838,7 @@ The owner's answers to the photos design note, in one message replacing the earl
 - **Production:** Firebase's default sender lands in spam: a custom sender domain is on the production checklist (runbook §10).
 
 ### D-105 — The header: the switcher only when useful, and an account menu (owner, 2026-10-26)
+
 - **The company name:** with one company, plain text under "Pilotbin", as before; with two or more, **the name is itself the switcher** (owner's choice of three): a link to `/companies/` with a chevron, named "<company>, switch company" for screen readers. The separate "Switch company" link is gone. While the person's company list is loading or can't be read, the plain name shows.
 - **The account menu** replaces the email and Sign out on the header (on the `/c` pages and on `/onboarding/` and `/companies/`): a 44 px button with the person's initials (and, from 640 px, their name), named "Account: <name>" (the email when there's no name). It is the existing menu button (D-098, WAI-ARIA menu pattern: Enter, Space or Arrow Down opens on the first item, the arrows, Home and End move, Escape closes and returns focus, Tab closes). It holds **My companies** (`/companies/`), **Create another company** (`/companies/?create=1`, which opens that section with focus on its heading) and **Sign out**. With no company yet, or while the list is unknown, only Sign out (the create form is then the page itself).
 - **The company list** (`/companies/`, `/onboarding/`) keeps every behaviour; only the header changes, plus `?create=1`.
@@ -1712,6 +1846,7 @@ The owner's answers to the photos design note, in one message replacing the earl
 - **Tests:** the shell (one company: plain name, no link; two: the name is the link; loading, unreadable and empty lists: plain name and only Sign out; the menu by keyboard); the account menu (initials, its name, items for zero, unknown and some companies, Sign out); `/companies/?create=1`; E2E journey 11 at 390 px (touch) and 1280 px, light and dark; journey 1 signs out through the menu.
 
 ### D-106 — Only managers create more companies (owner, 2026-10-26)
+
 - **Decision:** a person with **no** active membership may create their first company. A person who is a **manager** of at least one company may create more, up to `maxCompaniesPerUser`. A person whose active memberships are **all employee** ones may not.
 - **On the server:** `createCompany` reads the caller's active memberships inside its transaction and refuses an employee-only caller with `PERMISSION_DENIED`: uniform, nothing written, nothing said about their other companies. The retry of a company already created still succeeds (checked first, D-034).
 - **In the app:** "Create another company" is hidden in the account menu (D-105) and on the company list for an employee-only person; one who opens it anyway (`/companies/?create=1`) sees "Only managers can create a company."
@@ -1725,15 +1860,17 @@ The owner's answers to the photos design note, in one message replacing the earl
 - **Mutation-checked, 14, all caught:** the rule allowing employee-only people, refusing a first company, or counting any non-employee role as a manager; no check in the service; the check before the retry check; the check after the hourly counter (the refusal must come before it); removed memberships counted (the emulator test); a malformed mirror counted as a manager; the wrong refusal code; the menu or the company list offering it to employee-only people; no notice at `?create=1`; the refusal shown as the generic retry message; the cloud-check verdict ignoring a company made anyway.
 
 ### D-107 — No "invitations waiting for you", for now (owner, 2026-10-26)
+
 - **Decision:** no list of pending invitations matched on the verified email, and no joining without the link. The design note (D-104's follow-up) is recorded here and not built.
 - **Why:**
-  - **The link is a second proof.** Joining needs the link, which the manager sends over their own channel (Pilotbin sends no invite email), *and* the invited address, verified. Matching on the email alone would drop the first.
+  - **The link is a second proof.** Joining needs the link, which the manager sends over their own channel (Pilotbin sends no invite email), _and_ the invited address, verified. Matching on the email alone would drop the first.
   - **The danger is a mistyped address on a manager invite.** Today a wrong address is harmless without the link; with Join-by-email, whoever holds that address would become a manager.
   - **D-067 decision 7 stays:** "the page never shows the invited address, the token, or the company before acceptance (no preview)" (the wording in `features/invite/components/invite-view.tsx`; DECISIONS D-067 records it as "No invite preview in the MVP").
 - **D-104's messaging** (open the invite link again; keep the tab) and D-108 (the check-email page noticing verification itself) cover the case that prompted it.
 - **Revisit only if invitees keep getting stuck.** Then: Join-by-email for **employee** invites only; **manager invites always need the link**.
 
 ### D-108 — The check-email page notices verification itself (owner, 2026-10-26)
+
 - **Decision (owner):** the page re-checks when the tab becomes visible or gets focus, and every **10 s for the first 10 minutes**, and moves on by itself once the email is verified. **I've verified my email** stays.
 - **How:** `useVerificationWatch` (`features/auth/use-verification-watch.ts`).
   - Each look is `user.reload()` only (`reloadVerified`), not a new ID token, so repeating it is cheap. One look at a time; a look that fails (offline) counts as "not yet".
@@ -1746,7 +1883,9 @@ The owner's answers to the photos design note, in one message replacing the earl
 - **Mutation-checked, 16, all caught in the end:** no visibility or no focus listener; looking while hidden; polling forever; no one-at-a-time guard; no cleanup on leaving; a look in flight used after leaving; watching on after verification; the announcement region only appearing with its text; polling with a token refresh; always the invite wording; the old wording; the announcement timer not cleared; **looking every second, moving on without the 1.5 s, and watching an already-verified user (the three survived at first; tests now pin them)**.
 
 ### D-109 — D-093 fitted to what was built since; the owner's answers (owner, 2026-10-26)
+
 The D-093 design note (fitting "Please confirm quantity" to D-096–D-108) is approved with these answers. D-093 stands where this doesn't change it.
+
 - **(1) Usage: D-101 and D-093 agree.** A confirm answer's difference stays inside **Used** (a lower count) or **Received** (a higher one), as every Update save does (D-101's decision), **and** is also added to `usage.countedLower` or `usage.countedHigher`, the fields D-101 reserved for it. A confirming count (difference 0) adds nothing. The Usage card shows an extra **"of which counted"** row only for a period with counted differences. No new index (the aggregation already asks for all four sums). A correction of an answer follows D-101's correction rule for the counted fields too.
 - **(2) No Confirmations chip.** Answers appear under **Stock changes** in History, labelled "Confirmed 14 box" (no difference) or "Counted 11 box (was 14)".
 - **(3) Requests is a tab on Activity** (managers). Employees reach the open requests from the Items banner only.
@@ -1789,14 +1928,18 @@ The D-093 design note (fitting "Please confirm quantity" to D-096–D-108) is ap
 - **Slices:** (1) schemas, registry, rules, indexes (deployed first); (2) the callables and the `adjustStock` and `archiveItem` hooks, with the counted fields; (3) manager UI (Ask to confirm from Catalog rows and the item page; Requests on Activity); (4) member UI (the banner, the stock-card notice and Confirm, the dialog line, History labels); (5) the Usage "of which counted" row, a cloud-check line, the rollout.
 
 ### D-110 — Confirm requests: at most 100 open, counted by count() in the send transaction (owner, 2026-10-26)
+
 D-093 changes approved before slice 4 (the design note "Ask to confirm on item rows, and choosing the audience"). This entry is the cap; D-111 is the audience and the rest of the note.
+
 - **100 open requests per company**, up from 20 (D-109 (5)), because a request can now be sent from a single item's row (D-111). Still a fixed product limit, not a plan limit (D-109). `CONFIRM_LIMIT_REACHED` as before.
 - **Counted by the query, no counter document** (owner): the send transaction counts the company's open requests with a **`count()` aggregation inside the transaction** (owner: "if the Admin SDK supports it there, and fall back to the `select()` read if not; tell me which"). **Supported:** the Admin SDK's Firestore client (`@google-cloud/firestore` 9.3.1, as installed) has `Transaction.get(AggregateQuery)`, and the emulator runs it; the read-only probe of runbook §28 (item 4) runs one inside a read-only transaction on `pilotbin-dev` to confirm production accepts it before slice 2b ships. Cost: 1 read per send (up to 1,000 index entries), against up to 100 with `select()`. What it locks inside a read-write transaction (the matched requests, or only the index range) is to be measured in slice 2b with a concurrent answer, and written here.
 - **Built in slice 2b (2026-10-27):** `CONFIRM_REQUEST_MAX_OPEN` is 100 (pinned as a literal); `openRequestCount` is `where('status', '==', 'open').count()`, read with `tx.get` inside the send transaction (`count()` it is, not the `select()` fallback; the probe's item 4 ran it in a transaction on `pilotbin-dev`, owner, 2026-10-27).
   - **Measured on the emulator:** at 99 open, six managers sending at once make exactly one more (the other five `CONFIRM_LIMIT_REACHED`; three runs out of three), so the count is not raced past: the same race with the count read outside the transaction let four through (the mutation check below). The first version of this test raced two sends by one manager, whose calls ran one after the other, so it couldn't tell; five answers (each closing a request) and five new sends at once all succeed, with exactly five done and five open after. What production locks for an aggregation inside a read-write transaction is not documented and the emulator can't show it; the send already retries on contention (`CONTENDED_MAX_ATTEMPTS`), and the cloud check sends while nothing else runs. If real use shows retries, the counter document (option 2 of the note) is the next step.
 
 ### D-111 — Confirm requests: who is asked; Ask to confirm on item rows (owner, 2026-10-26)
+
 The design note is approved, with the owner's change: **the audience is on the request only, never on items.**
+
 - **The audience, on the request:** `audience` is `{ kind: 'everyone' }` or `{ kind: 'people', uids }` (1–20 active members of the company, any role, no repeats); `audienceKeys` is `['everyone']` or those uids, the one array the rules and a member's queries match on; no names (they would tell an employee who else was asked). The string `'everyone'` is refused as a uid.
 - **Items keep only `pendingConfirm` and `confirmRequestId`** (owner: not the note's `confirmAudienceKeys`). Every member reads items, so the audience would leak there; and one source of truth is simpler.
 - **What a member reads** (owner): the **banner** is the sum of `remaining` over open requests whose audience includes them, as two `sum()` aggregations (`audienceKeys array-contains 'everyone'`, and their uid); the **open-requests list** is the same two queries, newest first; the **item page** finds its request with two queries, the request's ID and the same audience constraint, so someone outside the audience gets an empty result, not a permission error. The audiences are disjoint (everyone, or people), so the two sums never count a request twice.
@@ -1848,7 +1991,9 @@ The design note is approved, with the owner's change: **the audience is on the r
   - **Mutation-checked, 10, all caught:** counted lines shown at 0; counted added to the totals; the wrong period; the wrong side; a period without one shown as 0; the hook dropping the counted sums; the corrections note gone; the verdict accepting the answer added on top of Used, an unchecked counted part, or an unanswered save.
 - **D-093 as built (2026-10-27), and rolled out to `pilotbin-dev` (owner, 2026-10-27):** `cloud-check-items` 25 of 25; the by-hand checks of runbook §30.1, §31.2 and §32.3 done. Commits: slice 1 `f27f016` and the `requestItems` rename `cbf25b3`; slice 2 `fe13b4b`, the broken-request follow-up `5c78564`, the CI timing fixes `92ef2e5`; slice 3 `f07a602`; D-110 and D-111: 2a `8303212`, 2b `a6c2a9e`, 3b `6d79190`; slice 4 `7fb76b0`; slice 5 `95b754e`; and along the way `2df2a44` (lint, D-112) and `8f93cca` (journey 12's read-only wait).
   - **Not measured, and why:** (1) **what `count()` locks inside the send transaction in production**: the emulator shows the cap isn't raced past (six managers at 99 open, exactly one through) and that answers and sends at once all succeed, but Firestore doesn't document aggregation locking and the emulator can't show production's; the send retries on contention. If real use shows retries or slow sends, the counter document (D-110 option 2) is next. (2) **How fresh the banner is**: aggregations aren't live, so the count is read when the page opens and again when it comes back into view; how long a member sees a stale count with the page left open, and what that costs in reads with many members, isn't measured. (3) The billed cost of the rules' read of a request item's request (R-06) on `pilotbin-dev`, as for the member document before it.
+
 ### D-112 — Lint one TypeScript project at a time (2026-10-27; CI's lint ran out of memory)
+
 - **What happened:** after 8303212, CI's "Typecheck, lint, unit tests, build" job failed in `pnpm -w lint`: `eslint .` died with "JavaScript heap out of memory" at about 2 GB. Reproduced locally with `--max-old-space-size=2048` (Node's default heap on this Mac is about 4.2 GB, which is why it passed here). Not caused by slice 2a: the slice 3 tree fails at 2 GB too and passes at 2.3 GB, so lint had grown up to the runner's limit.
 - **Why:** typed linting keeps a TypeScript program per project in memory, and one `eslint .` holds all four at once: about 3.4 GB peak resident. Alone (peak resident): `apps/web` 1.4 GB, `functions` 1.5 GB, `packages/shared` 0.8 GB, `tests` 1.2 GB.
 - **Decision:** `pnpm lint` runs `scripts/lint.mjs`: one ESLint process per TypeScript project, then one over everything else (`.` with each project ignored), each with a **2 GB heap, the runner's**, so a project that outgrows it fails locally first. All runs go even after one fails; any failure fails the lint. Every `tsconfig.json` in the repo must be in the list (checked before linting). Not done: a bigger heap in CI only, which would hide the growth again. Peak resident is now 1.6 GB (from 3.4 GB); the same 572 files are linted, none twice (compared from ESLint's JSON output).
@@ -1856,6 +2001,7 @@ The design note is approved, with the owner's change: **the audience is on the r
 - **Mutation-checked, 9, all caught:** a project left out of the list; the run over the rest missing, or not skipping the projects; a failure not counted; a killed run not counted; a bigger heap; `pnpm lint` back to `eslint .`; and, with the real `pnpm lint`, a lint error planted in `scripts/` (outside every project) and one in `apps/web`. The first two tries of the runner, before the plan was split out and tested, let the missing run and an uncounted failure pass silently.
 
 ### D-113 — The items check names what it leaves behind, and sweeps earlier leftovers (owner, 2026-10-27)
+
 - **Asked:** when the cleanup fails, name the company IDs and account emails left; the next run first sweeps leftovers of earlier failed runs, only things matching the check's own naming and age; dry-run wording first; no service-account keys.
 - **Built (`cloud-check-items` only):**
   - **Left behind:** after the cleanup line, a `FAIL` with its allowlisted detail as before, then one `LEFT BEHIND company <id>` / `LEFT BEHIND account <email>` line for each delete that failed.
@@ -1867,7 +2013,9 @@ The design note is approved, with the owner's change: **the audience is on the r
 - **Mutation-checked, 11, all caught in the end:** a company with a real person in it swept; any name starting "Cloud check" swept; new companies swept; new accounts swept; the other checks' accounts swept; members of another run accepted; the runner keeping every named company; a dry run deleting; only the first page of accounts read **(survived at first: the test's leftover account was on page one; it is now on page two)**; any extra argument accepted; a flag accepted twice.
 
 ### D-114 — Polish: order links without https://, a neutral focus ring, Show password, the item page header (owner, 2026-10-27)
+
 Web only; no functions, rules, indexes or data change.
+
 - **Order links (amends D-097):** the Add and Edit forms complete what a person types before checking and sending it (`completeOrderLink`, `packages/shared/src/schemas/order-link.ts`, exported for reuse): trimmed; no scheme (`shop.example.com/item`, `//shop.example.com`) gets `https://`; `http://` becomes `https://`. Any other scheme is left as typed, so the strict check still refuses it: one followed by `//` (`ftp://`, `ws://`), or a known non-web one (`javascript:`, `vbscript:`, `data:`, `blob:`, `file:`, `about:`, `mailto:`, `tel:`, `sms:`, `intent:`, `view-source:`). Anything else before a `:` is a host (`shop.example.com:8443`, and `user:pass@shop.example.com`, which then gets "Remove the username or password from the address."). Credentials, spaces and more than 500 characters stay refused with their own words; another scheme reads "Use a web address, like shop.example.com/item. Other kinds of links can't be used." The error for a missing `https://` is gone. **The server is unchanged and stays strict:** `orderLinkInputSchema` and `createItem`/`updateItem` accept only an `https://` address (a test pins that a bare domain and `http://` are still refused there). Editing: a link typed without its scheme that completes to the stored one is no change.
 - **The focus ring was the "red border":** text fields match `:focus-visible` on every focus (a tap or a click too), and the ring's outer colour was the burnt orange `#C2410C`, close to the error red `#B91C1C`, so a focused, valid field looked invalid. **Now neutral slate:** `#334155` (light; about 10:1 on white) and `#CBD5E1` (dark; about 13:1 on the page), on every control, with the inner ring in the page colour as before (the navy header keeps it visible). Tested: the outer ring alone is at least 3:1 on the page and both surfaces, and it is a low-saturation grey, never the danger colour. **Red only for an invalid field:** the field components draw red only through `aria-invalid`, always with the error text; forms set it only after a submit attempt (react-hook-form's default) or after the person leaves the field (the Catalog, Settings and custom-field dialogs). The browser's own `:user-invalid` glow is cleared (keeping the focus ring). No pure black and no text darker than `#1E2530` (existing tests).
 - **Show password:** `PasswordField` (`components/ui/password-field.tsx`) on sign-in, create account and "Confirm it's you": an icon button inside the field (44 px, `type="button"`), `aria-pressed`, labelled "Show password" or "Hide password". Masked by default; masked again when its form is submitted (before the submit handler) and when the page is hidden or left; the choice is stored nowhere. The input keeps its element, `name` and `autocomplete` (`current-password` / `new-password`), so password managers fill and save it as before. There is no change-password screen, and a reset's new password is typed on Firebase's hosted page (D-041), which the app can't change.
@@ -1875,9 +2023,12 @@ Web only; no functions, rules, indexes or data change.
 - **Beyond the spec:** (a) the browser `:user-invalid` reset; (b) the hint now gives an example ("like shop.example.com/item"); (c) the toggle also masks on `pagehide`; (d) the password field turns off spell-check, autocapitalisation and autocorrection, which matter once the text is visible; (e) every E2E lookup of the password field now matches its label exactly, since "Show password" also contains "password".
 - **Tests:** the shared completion (bare, `http://`, upper case, `//`, a port; every other scheme left as typed and refused; credentials, spaces, length; the server still strict); the form (completed before checking and sending; an edit typed without its scheme is no change); the focus ring (contrast alone, a neutral grey) and the `:user-invalid` reset; every field component (pristine not red, red only via `aria-invalid`, with its words); sign-in (a field focused and left is not red; after a submit it is, with words); `PasswordField` (masked first, the toggle, pressed and labelled, the same input, never submits, masked on submit, on hidden and on leaving, stored nowhere); the item page (one status under the name for an employee and a manager, Low and Out of stock; none in the stock card); "± Update" named "Update". E2E journey 14 (the ring's computed colour in both themes; invalid only after submit; Show password with a 44 px target, masked on submit; the header for both roles) and journey 3 (a bare domain saved as `https://`).
 - **Mutation-checked, 20: 19 caught in the end, 1 equivalent:** `http://` not upgraded; `javascript:` given `https://`; a bare domain not completed; the form sending, or checking, what was typed; the badge removed for employees; the badge back beside Update; the password stuck visible after submit, or while hidden; shown by default; no `aria-pressed`; the label never changing; the toggle submitting the form; the focus ring red again, or orange in dark; **red on a pristine field (validated on blur; survived at first: the test read the field before the asynchronous validation had run)**; **every field red (survived at first: nothing checked the field components' classes; a test now covers all four)**; the browser's red glow kept; the ± read out. **Equivalent:** removing the parsed-protocol check, because the raw `https://` prefix check already refuses the same addresses (two guards).
+- **Exception (owner, 2026-11-23):** the Items search field has no focus ring, neither around the pill nor the box inside it; focused, the pill turns white with a darker 1 px edge (`item-search.tsx`).
 
 ### D-115 — Custom fields on some items, and "Add custom field" on the item forms (owner, 2026-10-27)
+
 Amends D-072 item 3 and D-074 (FR-INV-07). Functions and web; **no rules, index or data change, nothing to migrate.**
+
 - **Where a field applies:** fields stay company-wide definitions that managers create. Each gets an optional `appliesTo`, `all` or `some`; **absent means `all`**, so every existing field behaves as before. A field shows on an item if it applies to all, or if the item has a value for it (`fieldShowsOn`, `packages/shared/src/schemas/inventory.ts`). Archived fields stay hidden as before (D-072).
 - **Required only with `all`:** `required: true` with `some` is refused by the input schemas, the stored-document schema and `updateCustomField` (`INVALID_INPUT`), on create and on an update that would combine them (including a change of only one of the two). Where a field applies is changed in **Catalog → Custom fields** (the spec said "Settings"; the screen is Catalog's Custom fields tab, which stays): an "On all items" switch; turning it off turns "Required for new items" off and disables it ("Only a field on all items can be required."); the list says "Only on items that have it".
 - **The item page:** the custom-field rows now follow Description (before Added). An empty field on all items reads "—" (screen readers: "Not filled in"); a `some` field without a value isn't shown. There is no button on the item page: adding fields happens in Add and Edit.
@@ -1890,7 +2041,9 @@ Amends D-072 item 3 and D-074 (FR-INV-07). Functions and web; **no rules, index 
 - **Mutation-checked, 24: 22 caught, 2 equivalent.** Caught: the button shown to employees; `some` fields shown on every item (the item page, and the form); required with `some` accepted (each of the three schemas, and the cloud verdict, and the server's update with its stored-document check); the existing-field list including fields already on the item; a double tap creating two fields (no guard; a new request ID per submit; the same ID across panels); absent `appliesTo` treated as `some` (item page and form); the box ticked by default; the panel not sending `appliesTo`; Catalog never sending a change of it; an empty `all` field hidden on the item page; no company-wide notice; the cloud verdict ignoring the second item; `appliesTo` not stored; **a copied value's field vanishing when cleared (survived at first: only a Duplicate copy reaches it; a test now does)**. **Equivalent:** the server's own required-with-`some` check alone (the stored-document schema refuses the same write in `toStored`: two guards), and Catalog's `toChanges` dropping `required` when moving to `some` (the switch already turns it off).
 
 ### D-116 — The dashboard's numbers, the inventory-check cards and the read budget (Phase 5 slice 1; owner, 2026-10-27)
+
 Phase 5, slice 1. Web and shared code, and the items cloud check (an operator script). **No functions, rules, index or data change, nothing deployed.** Amends D-079 (the Items list gains an Out of stock filter) and FR-DASH-01 (a deviation from the plan, below).
+
 - **Stock cards** on `/c/dashboard/` (every member), replacing the placeholder: **Active items**, **Low-stock items**, **Out-of-stock items**. Each is a `count()` aggregation (FR-DASH-04; no counter on any document) over exactly the filter of the Items list it opens (`ITEM_COUNTS` and `itemCountWhere` in `packages/shared/src/inventory/item-list.ts`), so a card and its list always agree: Active → All, Low → Low stock (`?show=low`), Out → Out of stock (`?show=out`). ★ **Low stock is the stored flag** (owner): an item at 0 that has a minimum is in both Low and Out; one at 0 without a minimum is only in Out. Archived items count nowhere.
 - ★ **The Items list's Out of stock filter** (owner; D-079 had none): "Out of stock" after "Low stock", for every member: active items at 0 or below, lowest first, with any one category, supplier or location. It is a range on `quantity`, so it has one order (the sort turns off, "Out of stock lists the lowest stock first.") and runs on the "Lowest stock first" indexes; **no new index** (52 list shapes, still 32 item indexes). It can't be searched without a new index: while a search is typed it is off and disabled, like the sort ("Out of stock is off while you search."), and comes back when the search is cleared. The request schema refuses out of stock with archived, with low stock, or with a search.
 - **Deviation from the Phase 5 plan:** no "pending low-stock reports" or "Ordered/overdue" cards. Their data arrives with Phase 6; they come then. The low-stock list with quick actions (FR-DASH-02) and recent activity (FR-DASH-03) are later slices.
@@ -1907,7 +2060,9 @@ Phase 5, slice 1. Web and shared code, and the items cloud check (an operator sc
 - **Mutation-checked, 31: all caught (one after a test was added).** A wrong filter for each card (active on archived, low on every active item, out below 0 instead of at or below; each caught by the unit tests and the emulator's fixture numbers); out of stock counted as low (the Low card reading the out count; the low count with the out filter); a card counting archived items (the status filter dropped); the same item counted twice in To confirm (the `everyone` key twice; a sum without its key; the sum added twice; the first key's sum counted twice); a card hidden or shown for the wrong role (Open requests for employees; Open requests hidden from managers; To confirm hidden from employees); the page issuing an extra query (an employee reading the open requests; a fourth count; the open list without its limit). Also: the first load announced; no re-read on return; Try again reading nothing; the Out card linking to Low; Out of stock applied during a search; the Out filter for managers only; overdue not said; the open count only of parsed requests; the cloud check's `<=`, its number value and its open-request filter. **Survived at first:** the open-requests card taking the latest due date instead of the soonest (the page tests replaced the reads); a test of `openRequests` itself now catches it.
 
 ### D-117 — Home first; the dashboard's low-stock list and recent activity (Phase 5 slice 2; owner, 2026-10-27)
+
 Phase 5, slice 2. Web, shared code and the items cloud check (an operator script). **No functions, rules, index or data change, nothing deployed.** Supersedes D-079's "Items first" (navigation and landing).
+
 - **Home first, and where a company opens, for every role:** a **Home** entry (the dashboard, `/c/dashboard/`) heads the navigation, and `COMPANY_HOME` is the dashboard: after sign-in, onboarding with one company, the company picker, creating a company and accepting an invite.
 - **The entries:** employees: Home, Items. Managers from 1024 px: Home, Items, Catalog, Activity, Members, Settings, inline in the sidebar. **Managers on phones:** Home, Items, Catalog, Activity and **More**; More opens a menu with Members and Settings. It is the existing `MenuButton` (D-098), so keyboard and screen-reader behaviour are its own: Enter, Space or Arrow Down opens it on the first item, Arrow Up on the last; arrows, Home and End move; Escape closes it and returns focus to More; Tab closes it; a tap outside closes it. Three small additions to `MenuButton`: `placement="above"` (the menu opens over the bar), `current` on a link item (`aria-current="page"`, tinted), and `fullLoad` (a plain link that loads the page, as the bar's own entries do, so Members and Settings read the entitlement the same way whichever way they're opened). **When Members or Settings is open,** More looks current (bold, its pill filled like a current tab's tile), its name is "More, Members open" (or Settings), and the menu marks that page. Every bar entry is at least 56 px tall; five fit 320 px; the bar never scrolls sideways.
 - **The low-stock list** (FR-DASH-02), under the stock cards, every member: the 10 lowest active items with `lowStock == true`, quantity ascending (`lowStockListSpec`: the Low stock list's own query in "Lowest stock first" order with limit 10, so its existing index). Each row opens the item page and shows the name, the quantity with its unit, the minimum, and **Out** at 0 or below. Beside it, **± Update** (named "Update <item>") opens the existing Update dialog (`UpdateStockDialog`, taken out of the item page's stock actions unchanged) for any member; in a read-only company it is disabled and described by "Your trial has ended, so stock changes are turned off. …". After a save the result is said in a status region ("Used 1 box. Now 3 box.") and the list, the stock counts and recent activity are read again (a few more reads, only after a change). **See all N** opens Items → Low stock, N being the Low-stock card's number. Empty: "Nothing is low right now." No "Report low stock" yet (Phase 6).
@@ -1921,7 +2076,9 @@ Phase 5, slice 2. Web, shared code and the items cloud check (an operator script
 - **Mutation-checked, 23: all caught (one after a test was added).** The low list not ordered, not limited, or including archived items (each caught by the shared test and by the emulator's fixture order); recent activity unlimited or oldest first (emulator); the Update action on in a read-only company (in the list, and from the page); activity read from outside the company; names read from the member list (a members listener: the budget test); More not marking the current page, its name not saying it, its look not showing it; Items still the landing page. Also: Home not first; Members and Settings inline on phones; See all in Activity for employees; no re-read after a save; See all N from the list's length; the actor taken from the uid; More's items navigating in-app instead of loading the page. **Survived at first:** "Out" shown only below 0 (no unit-test row at exactly 0; one was added).
 
 ### D-118 — A vibrant dashboard, the header's bell, coloured navigation (Phase 5 slice 3; owner, 2026-10-28)
+
 Phase 5, slice 3. **Web only: no functions, rules, index or data change, nothing deployed.**
+
 - **Dashboard accents:** every dashboard box has its own hue as tokens (`--color-box-{active,low,out,confirm,requests}-{bg,border,icon,fg}`, light and dark): a tinted background, a 2 px border in the hue and a decorative icon (`aria-hidden`; each card's name is still its number and words). Active items green, low stock amber, out of stock rose, items to confirm blue, open requests violet. The accent is the box's identity, so it stays at 0; the number and words carry the meaning. Red (rose) is used only for out of stock (and errors, as before). A box that can't be read keeps its accent, with "Couldn't load" and Try again.
 - **Small square stock cards** (owner's follow-up the same day: "1/2 smaller"): Active, Low and Out are `aspect-square`, **three in a row at every width**, at most 18rem across on phones (about 88 px each at 320–390 px) and 32rem from 1024 px (about 160 px each). Number, label and icon sized to fit; nothing overflows at 320 px (E2E-checked). This replaces the first draft of this slice (two on phones with the third wrapping), which the owner asked to halve. A card in its failed state may grow taller than square at 320 px (its Try again button is 44 px); it never overflows. **Fixed 2026-10-28 (GitHub Actions, Linux):** with the runner's wider fallback font (DejaVu Sans), "Out-of-stock items" took three lines and the phone card grew 2.3 px taller than wide; the square's phone padding and gap are now smaller (`px-2 py-1.5`, `gap-0.5`), and journey 16 checks the squares with a wide font at 390 and 320 px.
 - **Section headings** get an icon in their accent (Stock green, Low stock amber, Inventory check requests blue, Recent activity violet). The low-stock rows carry a chip, **Out** (rose) at 0 or below and **Low** (amber) above. Recent activity rows carry the change as a chip (+2 green, −3 amber, 0 blue); it repeats the from → to beside it, so it is `aria-hidden`.
@@ -1934,7 +2091,9 @@ Phase 5, slice 3. **Web only: no functions, rules, index or data change, nothing
 - **Not changed:** the cloud check (an operator script in `functions`, out of scope for a web-only slice). The managers' count uses the automatic single-field index on `status`, not a composite one.
 
 ### D-119 — Items polish 2: Delete in the row menu, unset details hidden, a lighter Add item (owner, 2026-10-28)
+
 **Web only: no functions, rules, index or data change, nothing deployed.** Amends D-115 (an empty "all items" custom field no longer shows "—") and D-094 (the photo chooser's look and place).
+
 - **Amended (D-154):** the action below is now **Archive item**, with archiving's words (its dialog "Archive “<name>”?", the done message "Archived “<name>”. Its history is kept, and a manager can restore it from Archived."). The text below is as built in D-119.
 - **Delete item** in each active row's "⋯" menu on Items, **managers only**, after Ask to confirm and Duplicate. It **archives** the item through the existing `archiveItem` (a delete in words, an archive in fact: FR-INV-08, no hard deletion). It asks first, in the existing confirmation dialog: "Delete “<name>”?", "This removes the item from your lists. Its history is kept, and a manager can restore it from Archived.", **Delete item** / Cancel. Cancel returns focus to the row's "⋯" (the dialog's opener). Done: "Deleted “<name>”. A manager can restore it from Archived.", the list is read again, and focus moves to that message (the row is gone). A refusal shows its reason (the item page's messages, now in `item-errors.ts`). In a read-only company it is shown off, with "Your trial has ended, so deleting items is turned off." Employees never see it. Archived rows: the menu never offered Restore, so nothing new there (Restore stays on the item page).
 - **The item page's Details leave out any unset field** (category, supplier, location, order link, minimum, reorder level, description, and custom fields, "all items" ones included, which **amends D-115's "—"**). "Not set" and the managers' "Low stock isn’t tracked" hint are gone with them (the Items row still says "No minimum"). Edit still shows every field.
@@ -1948,7 +2107,9 @@ Phase 5, slice 3. **Web only: no functions, rules, index or data change, nothing
 - **Tests:** web (Delete for managers only, off when read-only, the confirmation, Cancel's focus, the archive call and nothing else, the re-read, a refusal; unset details left out; the ×, Add field, focus, the device memory, blocked storage, required fields never removable, a removed field never sent, the asterisks, "(optional)" gone, Decimals gone on Add but kept on Edit and Duplicate; the tile first, square and a quarter; the "+ / −" icon; the dashboard and Items button and its read-only state; pure tests for the hidden-field rules); E2E journey 18 (all of it at 390 and 1280 px, light and dark, the archive checked in Firestore), and journeys 3, 7, 12, 14, 15 and 16 for the new menu entry, the hidden rows, the icon and exact labels.
 
 ### D-124 — Teal add buttons, a teal Items header icon, and the Stock counts as one compact row (owner, 2026-10-29)
+
 **Web only; committed with D-122 (owner, 2026-10-29); nothing deployed.**
+
 - **Every orange button is teal #0AC5B2** (new tokens `go`, `go-hover` #2DD4BF, `on-go` ink #1E2530: 7.1:1 and better, in the contrast test): the button variant once called `attention`, now `add` (Add unit, Add category/supplier/location, Invite, Create company, Add item on the form, the category dialog), the Add item button in the page header and the round + on phones, and Add item on an empty dashboard. **Orange stays** where it is not a button: the bell's count, the "items to confirm" banner, and the request notes on the item page (`attention` tokens, unchanged).
 - **The Items page-header icon is teal #0AC5B2** (owner: "the icon beside 'Items' on top of the page"; token `items-header-icon`), on Items, Add item, Edit item and To confirm. The sidebar's and bottom bar's Items tile keep their green. In light mode the teal icon is about 2:1 on its mint tile, below the 3:1 the other tiles meet; it is decorative (hidden, beside the heading's words), so WCAG 1.4.11 does not apply, and it is not in the contrast test.
 - **The dashboard's Stock counts (amends D-118, D-121):** no longer three tinted squares but **one compact row in a white card** (`bg-surface`, the card border), three cells divided by hairlines, side by side at every width, like the Low stock list's rows. Each cell: a small icon tile in its colour, the number in the page's ink, the words muted (under the number on a phone, beside it from 1024 px). Cells are 56 px on desktop and up to 82 px on a phone (two-line words), against 96 px and 160 px squares before. **Colours from the Inventory check family:** active blue (`confirm`), low indigo (new `box-indigo-*` tokens, light and dark, in the contrast and hue tests), out violet (`requests`). The Low and Out chips in the lists keep amber and rose. D-121's neutral ink (`box-ink`) and 60% edge are gone with the squares.
@@ -1957,7 +2118,9 @@ Phase 5, slice 3. **Web only: no functions, rules, index or data change, nothing
 - **Mutation checks (2026-10-29), caught by the unit tests:** the on-teal ink (contrast), a missing dark value for indigo, the `add` button variant's colour, the Items header icon, the Stock row's white card, the number's neutral ink, the 44 px cell height, and low stock's indigo accent. **Not caught by any unit test:** the header Add item button's teal (P5; journey 16 and the review shots show it, but nothing asserts its colour).
 
 ### D-123 — CI costs less per run, with the same checks (owner, 2026-10-29)
+
 **Workflow and docs only; no app code.** GitHub Actions was at 90% of the free 2,000 minutes a month.
+
 - **Docs-only changes skip CI.** `ci.yml` runs on pull requests and pushes to `main` only when something outside `docs/**` changes (`paths:` with `'**'`, `'!docs/**'`, then two files put back). **Not every `*.md` file is skipped, as first asked:** Prettier checks Markdown outside `docs/` (README.md, CLAUDE.md; `docs/` is in `.prettierignore`), and `tests/integration/emulator-isolation.test.ts` reads the ports tables in README.md, `docs/ENVIRONMENT_SETUP.md` and `docs/TEST_STRATEGY.md`. Skipping those would let a broken format or ports table reach `main` unchecked. **If a test ever reads another file under `docs/`, add it to both `paths:` lists.**
 - **The emulator suite and E2E share one job** (`emulators-e2e`). Both need the same checkout, pnpm install, Java 21, functions build and emulator JARs; one runner sets them up once, and the job is rounded up to a minute once instead of twice. E2E runs even if the emulator suite fails (`!cancelled()` and a successful install), so a run still reports both; the rules coverage is uploaded the same way, and the E2E screenshots when E2E fails. Timeout 50 minutes (30 + 20 before); 75 since 2026-11-10 (D-172). **Cost:** the two run one after the other, so the run takes longer from push to result. The checks job stays separate and in parallel: it is the quick signal.
 - **Not merged, and why:** the checks job builds the web app for production and E2E builds it for the test emulators, with different settings, so neither build can serve the other. Gating the emulator job on the checks (`needs:`) would save minutes only on failing runs and add the checks' time to every run.
@@ -1965,8 +2128,11 @@ Phase 5, slice 3. **Web only: no functions, rules, index or data change, nothing
 - **`actions/cache` (new action):** v5.1.0, pinned by full commit SHA `caa296126883cff596d87d8935842f9db880ef25` (committed 2026-06-26, four months old; tags `v5` and `v5.1.0` both point at it). From the `actions` organisation; runs on node24, like the other pinned actions; restores in the step and saves in the post step; needs no extra `permissions:` (it uses the job's runtime token). The only change since v5.0.5 is the `@actions/cache` 5.1.0 bump to handle read-only cache access.
 - **Kept:** `cancel-in-progress` (a newer run on the same branch cancels the older), every check on pushes to `main`, the actions' pins, `permissions: contents: read`, and both artifacts.
 - **Estimate and what to watch:** in the delivery report for this commit. If a pull request ever waits on "expected" checks that never start, a required status check is set on a docs-only change: make those checks not required or drop the filter for pull requests.
+
 ### D-122 — The item page's top: one white card, the stock beside the photo and name on desktop (owner, 2026-10-28)
+
 **Web only; committed with D-124 (owner, 2026-10-29); nothing deployed.** As in the owner's reference image, then redesigned the same day ("one section, white background, one 'In stock'"):
+
 - **One card** holds the item's top: the photo with its Photo menu and the name, SKU and status, then the stock (the quantity, Update, and "Where to order" when shown). It uses the page's card tokens (`bg-surface`: white in light mode, the card colour in dark; the card border and radius), so it matches Usage, Details and History.
 - **Desktop (1024 px and up):** one row, the photo and name on the left (5 parts) and the stock on the right (7 parts), centred, with a hairline between them. **Phones:** stacked, with the hairline across the card. The order in the page is the same at every width, so screen readers and the keyboard go through it as before.
 - **One "In stock":** the label above the quantity is gone; the status pill under the name says it (and says Low or Out when it is). The quantity stands alone, larger, with its unit in the muted ink; screen readers hear "Quantity:" before it. The stock part keeps its region name, "Stock".
@@ -1975,7 +2141,9 @@ Phase 5, slice 3. **Web only: no functions, rules, index or data change, nothing
 - **Mutation checks (2026-10-29):** neither the single "In stock" (the label coming back above the quantity) nor the white card around the top (its background and border removed) fails a unit or E2E test; they are checked by the journey 8 review shots and by hand only (runbook §46).
 
 ### D-121 — Before slice B: stock cards in neutral ink, answers for managers, Sign out only, out of stock counted once (owner, 2026-10-28)
+
 **Web and shared code only; no functions, rules, index or data change, nothing deployed.** The operator's REST helper learns the `>` filter for the items check (its line 5 runs the changed low count).
+
 - **Stock cards (amends D-118):** the Active, Low-stock and Out-of-stock cards show their number and words in a neutral ink (`--color-box-ink`, #444444 light, #E2E8F0 dark; 4.5:1 or better on every tint, checked) and their 2 px border at 60% opacity. The 60% border is decorative and no longer meets D-118's 3:1 for the stock cards: the number and words carry the meaning. The Inventory check request cards keep their full accent.
 - **What an answer did, in Activity → Requests (amends D-086):** each answered item says "Confirmed 12 each" (the count matched) or "Updated 10 → 12 each" (it changed), then who and when, and the person's note under it ("Note: …"), as plain text. It is read from the answer's stock movement: one `__name__ in […]` query on `stockMovements` per page of items, which every member may read. The note is still stored only on the movement and never copied. If the movements can't be read, the answer keeps its old words.
 - **The bell tells managers about new answers (owner's choice: a seen-mark on this device):**
@@ -1991,7 +2159,9 @@ Phase 5, slice 3. **Web only: no functions, rules, index or data change, nothing
 - **Tests:** contrast (the ink on each tint); the stock cards' classes; the Requests view's "Confirmed" / "Updated", the note as text, the fallback, and a read answered after the items arrive (a bug the E2E run found: the read was dropped on re-render); the bell's third kind, the first-time rule, the seen-mark clearing it, employees never counted, the read budget; the account menu; the counts' filters (shared, the REST body, emulator: low 1, out 3 from the fixtures); rules for the two new queries; E2E journeys 11 (header), 16 (counts, the list with Out, See all) and 17 (an answer with a note: the bell, the Requests line and note, cleared after looking).
 
 ### D-120 — Deactivating and reactivating a company (owner, 2026-10-28)
+
 The design note (`docs/design/company-deactivation.md`) is approved with every recommended answer (questions 1–11), and three additions: reactivating a company whose trial ended while it was deactivated returns it to the trial-ended read-only state; the read-only wording says "deactivated" while deactivated and "trial ended" after reactivation (with a test); reactivation is refused with a clear message while the operator has suspended the company. Built as two slices: **A, server (built, deployed 2026-10-28; the lifecycle check 8 of 8 on `pilotbin-dev`)** and **B, web (built, not deployed)**.
+
 - **Answers:** the status on the company document (+1 read per entitlement check); a plain confirm dialog, no typed name, no recent sign-in; employees may open a deactivated company by its address, read-only, and never see "Show deactivated companies"; the other managers learn from the banner, Activity and an event (notifications in Phase 9); no reason field; pending invites kept, acceptance refused while deactivated; the bell hidden while deactivated; a deactivated company still counts toward `maxCompaniesPerUser`; billing left to Phase 11 (Stripe); open confirm requests left open; the wording as written.
 - **The status (slice A):** `companies/{cid}.status` is `'active' | 'deactivated' | 'deletion_pending'`, with `deactivation: { by, byName?, at }` only while deactivated (removed on reactivation). The membership mirror gains `companyStatus: 'active' | 'deactivated'` (optional; missing means active, so no migration).
 - **The resolver:** `resolveCompanyAccess(companyStatus, subscription, now)` returns the access mode and `readOnlyReason` (`'deactivated' | 'trial' | 'billing'`, null unless read-only):
@@ -2001,6 +2171,7 @@ The design note (`docs/design/company-deactivation.md`) is approved with every r
   - otherwise the subscription decides, and a read-only company says `'trial'` (trialing past its end, or `trial_expired`) or `'billing'`.
 
   Reactivating therefore returns whatever the subscription now gives: a trial that ended meanwhile is read-only for `'trial'`. `assertEntitlement` and `getEntitlement` read the company document as well (one `getAll`-style parallel read); a missing or malformed company fails closed (`INTERNAL`). `getEntitlement` returns `readOnlyReason`, and `showTrialBanner` is false while deactivated (the page shows the deactivation instead).
+
 - **A new operation class, `lifecycle`:** allowed in `full` and `read_only`, never `blocked`. So a trial-ended company can be deactivated and reactivated, and an operator-suspended one can't (`ENTITLEMENT_BLOCKED`, which slice B words as "suspended by Pilotbin"). A new capability, `deactivate_company`, managers only.
 - **Callables:** `deactivateCompany` and `reactivateCompany`, input `{ companyId }`, result `{ status, changed }`.
   - **Checks:** the wrapper checks the capability and the class, and the service re-checks both inside its transaction.
@@ -2022,8 +2193,11 @@ The design note (`docs/design/company-deactivation.md`) is approved with every r
   - **Landing:** a deactivated company never opens by itself: one active plus deactivated ones opens the active one. An employee whose companies are all deactivated is told "Your company has been deactivated. Ask a manager if you need it back." The header's company switcher still counts every company, so the list stays reachable.
   - **The bell:** hidden while deactivated. **Activity:** "deactivated the company" and "reactivated the company".
   - **Tests:** the wording (deactivated, then trial ended after reactivating), the banner for both roles with Reactivate and a suspension refused, the trial banner standing aside, Settings' dialog and both actions, the company list, the landing, the bell hidden, Activity's words; E2E journey 19 at 390 and 1280 px, light and dark.
+
 ### D-144 — Phase 7 slice 4: preview and saved mappings, the server (owner, 2026-11-02)
+
 Server only, no screens (slice 6). Built from `docs/design/phase-7-import.md` §5–§6, §9–§13 and §16 (D-133, D-140, D-142, D-143).
+
 - **`runPreview({ companyId, jobId, requestId, config })`** (class `write`, `import_data`, 1 GiB and 120 s like `startParse`; `runPreviewPerHourPerUser`, failing closed without it). `config` is the sheet, the header row, the mapping and every option; **`quantityMode` is required by the input schema, with no default** (§17 Q2). The job must be at the Columns step (`needs_mapping`) or have a preview (`preview_ready`, to change options); otherwise `IMPORT_NOT_READY`.
   - **Like a parse:** a first transaction moves the job to `validating` (and counts the call); the sheet is read again with slice 2's reader, every row normalized with `normalizeImportRow` and classified with `classifyImportRows` (New, Updated, No change, Problem) outside it; a last transaction stores the result only if the job is still in that same preview (a cancel meanwhile stands). A refusal (the file, too many rows, a mapping outside the sheet) takes the job back to `needs_mapping` and is thrown; a retry of the request that made the current preview returns it and counts nothing; a preview that stopped midway runs again after 150 seconds.
   - **Nothing is written to items, references, costs or anything else of the company's** (tested by counting, in the unit and emulator tests).
@@ -2038,21 +2212,24 @@ Server only, no screens (slice 6). Built from `docs/design/phase-7-import.md` §
 - **No rules change:** slice 3's read rules cover the row documents and templates. Rules tests added: the saved-mappings list (managers only, not across companies).
 - **Read and write cost of a 5,000-row preview** (the lookups measured in `preview.test.ts` with Firestore's billing: a query is at least one read):
 
-  | File | Reads | Writes |
-  |---|---|---|
-  | 5,000 new rows with SKUs and one supplier | ~192: 10 in the first transaction, 171 lookups (167 SKU queries, the supplier and its count, the fields, the company), ~10 to list the row documents, 1 at the end | 105: 100 row documents, the job, the lock and the rate counter, the job and lock again at the end |
-  | 5,000 new rows matched by name | ~190 (169 lookups) | 105 |
-  | 5,000 rows all matching existing items, Unit cost mapped | ~10,024 (5,000 items, 5,000 costs) | 105 |
-  | the same without Unit cost mapped | ~5,024 | 105 |
-  | **Worst case** | about **2,600 + 3 × the company's items**: 334 item queries (every SKU unmatched, matching by name), 501 reference queries and up to 1,500 references found, 100 custom fields, every item returned by both queries and its cost read; **~17,600** with 5,000 items | up to ~2,000: documents close early at 700 KB, so very long rows can need ~1,000 documents, plus deleting an earlier preview's |
+  | File                                                     | Reads                                                                                                                                                                                                                                                               | Writes                                                                                                                         |
+  | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+  | 5,000 new rows with SKUs and one supplier                | ~192: 10 in the first transaction, 171 lookups (167 SKU queries, the supplier and its count, the fields, the company), ~10 to list the row documents, 1 at the end                                                                                                  | 105: 100 row documents, the job, the lock and the rate counter, the job and lock again at the end                              |
+  | 5,000 new rows matched by name                           | ~190 (169 lookups)                                                                                                                                                                                                                                                  | 105                                                                                                                            |
+  | 5,000 rows all matching existing items, Unit cost mapped | ~10,024 (5,000 items, 5,000 costs)                                                                                                                                                                                                                                  | 105                                                                                                                            |
+  | the same without Unit cost mapped                        | ~5,024                                                                                                                                                                                                                                                              | 105                                                                                                                            |
+  | **Worst case**                                           | about **2,600 + 3 × the company's items**: 334 item queries (every SKU unmatched, matching by name), 501 reference queries and up to 1,500 references found, 100 custom fields, every item returned by both queries and its cost read; **~17,600** with 5,000 items | up to ~2,000: documents close early at 700 KB, so very long rows can need ~1,000 documents, plus deleting an earlier preview's |
 
   A rerun costs the same, plus deleting the earlier documents. The report is a Storage write, not a Firestore one.
+
 - **Tests:** the preview's unit tests (20, in-memory Firestore and lookups: outcomes and row documents, no item written, `baseVersion`/`baseQuantity`, blank cells, the quantity modes, duplicates, archived matches and unit changes, the report and its 2 MB bound, 50 rows a document and the 700 KB close, reruns and retries, the plan's room, the decimal question, every refusal, a cancel during the preview, a stopped preview, and the three cost measurements); the templates' (8); `integration/imports.test.ts` now 76 (a preview over the wire against a real item, the report download and its read-only case, the template list through the rules, two saves at once for the last place, and the standard battery for all four callables); tenant isolation and the entitlement contract with the four callables; the rules' saved-mappings list; the shared schemas and the bounded report; the web's two new messages.
 - **Mutation checks: 14 of 14 caught.** From the note's §15: `set` defaulted on the server (1); a blank cell clearing a field (3); an employee previewing, saving or deleting a mapping (4); the report's neutralization removed (7); `baseVersion` not recorded (8); the first duplicate winning (14); a unit changed on an existing item, an archived match updated (15). Extras: the template limit and name uniqueness unchecked, a preview stored over a cancel, a retried preview counted and read again. Not this slice's: 2, 5, 6, 9–13, 16–18 (the commit, slice 5, or the reader, slice 2).
 - **Cloud check:** `cloud-check-imports` gains two lines after the parse (CLOUD_DEV_RUNBOOK §56.4): the preview (two New rows, the row document read by the manager through the rules, no item) and the mappings (saved, listed by the manager through the rules, refused to the employee, deleted). Nine lines in all.
 
 ### D-143 — Phase 7 slice 3: upload and parse, the server (owner, 2026-11-02)
+
 Server only: rules, schemas, three callables, config keys, a cloud check. No screens (slice 6). Built from `docs/design/phase-7-import.md` §4, §9–§11, §13 and §16 (D-133, D-140, D-142).
+
 - **Schemas (`packages/shared/src/schemas/imports.ts`):** `importJobs/{jobId}` with every status (`paused` included), the file, the sheet list, the config (`quantityMode` required, no default), `progress` as §10 (`nextDoc, docsTotal, applied, skipped, conflicts, failed, pausedReason?`), `errorCode`; `meta/importLock` (`{ jobId, until }`, server-only); `uploadIntents` is now a union by `kind`: `item_photo` as before, or `import_source` (`jobId`, `maxBytes` ≤ 5 MB, `contentType` fixed by the kind: the xlsx type or `text/csv`). `importTemplates` gets its schema and read rule now (the registry and the rules tests need one); slice 4 writes it.
 - **Where the previews live (a choice the note left open):** not on the job. Ten sheets × 20 rows × 50 cells of up to 2,001 characters can pass Firestore's 1 MiB, so each previewed sheet has its own document, `importJobs/{jobId}/rows/sheet_0001`…`sheet_0010` (the outcome prefixes of slice 4 stay free), with text trimmed to 150 characters for display. The job keeps the sheet list: name, estimated rows and columns, the detected header row (1-based), formula cells with no value, and whether it was previewed.
 - **Rules (tests first):** Firestore: `importJobs`, their `rows` and `importTemplates` read by active managers only; no client writes; collection-group reads denied by the default; the lock unreadable (`meta` stays `usage` only). Storage: `importFiles/{cid}/{jobId}/source`, `create` only, for an active **manager** (the membership read, which holds the role) with the intent at `uploadIntents/{jobId}`: kind `import_source`, made for this uid, unused, unexpired, size ≤ `maxBytes`, content type equal to the intent's. Two Firestore reads, as for photos. No reads, updates, deletes or lists of `importFiles/**` for anyone. SECURITY §6.1's `companies/{cid}/imports/…` becomes the top-level `importFiles/` (one lifecycle rule by prefix, as `staging/`, D-094).
@@ -2070,27 +2247,31 @@ Server only: rules, schemas, three callables, config keys, a cloud check. No scr
 - **Cloud check:** `cloud-check-imports` (CLOUD_DEV_RUNBOOK §55): a manager's xlsx parsed with its sheet listed and the intent used up; the employee refused by the callable and by Storage; a second job refused with the open one named; cancel deleting the source and freeing the lock; a zip bomb refused with `IMPORT_FILE_UNSAFE`, its file deleted. Its files are built at run time (`operator/import-fixtures.ts`, read by the real reader in its test).
 
 ### D-142 — Phase 7 slice 2: the import readers, and their three dependencies (owner, 2026-11-02)
+
 Functions only; nothing calls the readers yet (slice 3's callables will); no deploy.
+
 - **Dependencies (owner's yes on the slice 2 report):** devDependencies of `functions`, pinned exactly, **bundled into `lib/`** like zod, so the deployed `package.json` still lists only firebase-functions and firebase-admin. No install scripts anywhere (`allowBuilds` unchanged); no `minimumReleaseAgeExclude` written; pnpm's supply-chain check passed. The lockfile gained six packages:
 
-  | Package | Version (published) | Licence | Integrity (sha512) | Depends on |
-  |---|---|---|---|---|
-  | yauzl | 3.4.0 (2026-06-07) | MIT | `jIH9yLR9…cJuDw==` | pend 1.2.0 (MIT) |
-  | sax | 1.6.1 (2026-07-24) | BlueOak-1.0.0 | `42tBVwLW…Su64Q==` | — |
-  | papaparse | 5.7.0 (2026-08-24) | MIT | `qBGxg/7Q…/+6RA==` | — |
-  | @types/yauzl | 3.4.0 | MIT | `NRPn5w6h…KKBAw==` | @types/node (already there) |
-  | @types/papaparse | 5.5.2 | MIT | `gFnFp/JM…qWliA==` | @types/node (already there) |
-  | pend | 1.2.0 | MIT | `F3asv42U…cHXLg==` | — |
-
+  | Package          | Version (published) | Licence       | Integrity (sha512) | Depends on                  |
+  | ---------------- | ------------------- | ------------- | ------------------ | --------------------------- |
+  | yauzl            | 3.4.0 (2026-06-07)  | MIT           | `jIH9yLR9…cJuDw==` | pend 1.2.0 (MIT)            |
+  | sax              | 1.6.1 (2026-07-24)  | BlueOak-1.0.0 | `42tBVwLW…Su64Q==` | —                           |
+  | papaparse        | 5.7.0 (2026-08-24)  | MIT           | `qBGxg/7Q…/+6RA==` | —                           |
+  | @types/yauzl     | 3.4.0               | MIT           | `NRPn5w6h…KKBAw==` | @types/node (already there) |
+  | @types/papaparse | 5.5.2               | MIT           | `gFnFp/JM…qWliA==` | @types/node (already there) |
+  | pend             | 1.2.0               | MIT           | `F3asv42U…cHXLg==` | —                           |
   - **sax, not saxes:** saxes' repository is archived (last release 2021), which the guide rules out for parsing untrusted input. sax with `strictEntities` expands only the five XML entities and numeric references; nothing declared in a DTD, ever. A short local declaration (`reader/sax.d.ts`) types it; `@types/sax` describes an older version. exceljs is not used.
   - **Tarballs against their source:** each published tarball's files are byte-identical to the repository at its version's tag (yauzl `3.4.0`, sax `v1.6.1`, papaparse `5.7.0`, each tag at the tarball's `gitHead`). No repo licence policy exists; nothing blocks BlueOak-1.0.0 (permissive, OSI-approved).
+
 - **The reader's rules (the owner's answers):** workbook-level external relationships refuse the file, sheets' relationships are never read (their hyperlinks are fine); entries under 1 MB are exempt from the 100× ratio, the 100 MB total still applies; a cell keeps 2,001 characters and only a cell over 32,767 refuses the file; line breaks are kept (`\r\n` becomes `\n`); a sheet's size in the list is its declared dimension, unknown when absent. **The owner's three additions:** any XML part that isn't UTF-8 (another byte-order mark, UTF-16 without one, another declared encoding) is unsafe, and the DOCTYPE/ENTITY scan ignores case; an Excel error cell is its text (`#N/A`), never blank; formula cells with no stored value are counted in the result.
 - **What's built (`functions/src/features/imports/reader/`):** the file's kind by its bytes (ZIP, an old `.xls`, a password-protected xlsx); the ZIP checks before inflating (entries, names, method, encryption, total, ratio, local headers, overlap) and counted inflation; the XML layer (UTF-8, the scan across chunks, strict sax, depth 64); the xlsx reader (content types, package and workbook relationships, workbook, shared strings, date styles, the sheet streamed with an early stop); the CSV reader (UTF-8 only, no NUL, delimiter from 20 lines, 64 KB records, 50 columns, the row cap); the 60 s and 60 M-character budget. Refusals are `ImportReadError` with a refusal code and a reason.
 - **Tests:** 75 (valid xlsx and CSV; every hostile fixture refused with its own code and reason within 15 s, the big ones under 300 MB of heap). Fixtures are generated at test time by `reader/fixtures.testkit.ts` (TEST_STRATEGY §7 updated, and its "default is `set`" corrected to "no default").
 - **Mutation checks: 16 of 17 caught.** The owner's eight (ratio, DOCTYPE, overlap, entry cap, formula text, error cells, the 64 KB line cap, the shared-string index) are all caught. The survivor is the parser's own DOCTYPE refusal removed while the byte scan stays: the two are defence in depth, and the scan always refuses first. **Closed 2026-11-02:** `createXmlParser` (the sax layer of `parseXmlPart`) is exported, and a test feeds it a DOCTYPE directly, so removing that refusal now fails two tests (17 of 17).
 
 ### D-140 — Phase 7 slice 1: the import's shared foundations (owner, 2026-11-01)
+
 `packages/shared` only: no functions, rules, screens, config or dependencies. Built from `docs/design/phase-7-import.md` (D-133, with D-136's amendments).
+
 - **What's built (`packages/shared/src/import/`):** cells and parsing (numbers in both decimal styles, thousands only in the chosen style, decimals counted from what was typed so nothing is ever rounded; money through the shared helper; dates; yes/no; `decimalStyleOf`, which asks when a value reads both ways); header detection in the first 20 rows; the English synonym table; `suggestMapping` (a matching template wins); template signatures; row normalization; classification (New, Updated, No change, Problem) with the per-field diff and what each row would write; the problem report with formula neutralization; the row problems and their sentences.
 - **The refusal codes** (`IMPORT_FILE_TYPE` … `TEMPLATE_LIMIT_REACHED`) live in `packages/shared/src/errors/import-codes.ts` with their messages and the hard caps (`importCaps`: a plan only lowers 5 MB and 5,000 rows). They join the thrown `ErrorCode` list in slice 3: that list is mapped in functions and the web, which this slice doesn't touch.
 - **Choices the note left open, settled here:**
@@ -2104,13 +2285,17 @@ Functions only; nothing calls the readers yet (slice 3's callables will); no dep
 - **Tests:** 84 unit tests over synthetic fixtures (`import-fixtures.ts`); the words are checked for "conflict" and "error". **Mutation checks: 16 of 16 caught** (§15's 1, 3, 7, 14, 15, the float unit cost, and six more).
 
 ### D-139 — The item page on a phone: Details under Restock, Usage last; no line under Unit cost (owner, 2026-11-01)
+
 Web only; amends D-129's phone order and D-136 §5's Unit cost description.
+
 - **On a phone (below 1024 px):** the dark item card, then **Restock, Details, History, Usage** (was Restock, Usage, History, Details). The markup follows this order, so screen readers and keyboards read it as a phone shows it. From 1024 px nothing moves: History is the wide left column, and Restock, Usage and Details keep their places on the right (each has its own grid position).
 - **Unit cost** on Add and Edit item has no line under it (the note's "What you pay for one {unit}. Only managers can see it unless you let employees." is gone); screen readers still hear its currency.
 - **Boxed fields' focus ring:** Starting quantity, Minimum and Unit cost drew a second ring inside their box, over the "each" or "$" (the global `:focus-visible` rule is unlayered and beat the input's `outline-none`). The box now draws the one two-tone ring, and the input none.
 
 ### D-138 — Employees' switchable actions wait for the company's switches (owner, 2026-11-01)
+
 A follow-up to D-135, web only.
+
 - **The flaw it fixes:** until the company's switches loaded, the screens used the defaults, so an employee whose company had turned an action off saw it for a moment, and then it disappeared. Journey 23 caught this on a phone.
 - **The rule:** for an employee, "not loaded yet" (and "the company document can't be read") now means **off** for every switchable action. That covers Add item and Duplicate, Edit, Minimum, Add custom field, Receive delivery, the arriving question, and the unit-cost row once it exists. It lives in one place: `canDo` in `apps/web/features/company/employee-access.ts`.
 - **No "off" lines while loading either:** "Ask a manager to add items." and "A manager records deliveries…" wait until the switches are known (`switchesKnown`). Add item and Edit show their loading line instead of the "off" notice. The Update dialog's "not known" state asks nothing and says nothing.
@@ -2118,7 +2303,9 @@ A follow-up to D-135, web only.
 - **Tests:** a test of every capability while loading; each screen while loading, for an employee and for a manager; journey 23's wait is removed, so it checks at once again.
 
 ### D-137 — Polish: the arrival date only, "Reorder up to" off the screens, restock steps in History (owner, 2026-11-01)
+
 Web, tests and one approved index; no functions, rules or config.
+
 - **Arrival date only:** Mark as ordered and Change arrival date ask for a date; every display shows the date only, an older order's stored time included.
   - **No server change was needed:** without a time, `overdueFromMs` makes an order overdue at the next day's start in the company's zone, and the overdue counts and the bell read only `overdueFrom`.
   - **The same date again** in Change arrival date sends nothing, so it never removes an older order's time or counts as a change.
@@ -2134,7 +2321,9 @@ Web, tests and one approved index; no functions, rules or config.
 - **Mutation checks:** 13 of 13 caught. One survived at first (a restock step offered for correction): the test now renders a manager who can correct, beside a correctable change.
 
 ### D-136 — Unit cost, currency and usage analytics: the design approved (owner, 2026-11-01)
+
 The owner approved `docs/design/unit-cost-and-analytics.md`, with every recommendation in its §17 accepted. **Part A** (unit cost, currency, the sixth switch, "Reorder up to" removed) comes **before Phase 7 slice 1**; **Part B** (usage analytics) comes **after Phase 8**. Nothing is built yet.
+
 - **Unit cost:** optional, integer minor units, in a manager-only `itemCosts/{itemId}` with an append-only history (≤ 500 changes, `COST_HISTORY_FULL`); ≤ 1,000,000.00. Entered and changed by managers only (never switchable) through `createItem`/`updateItem` in the item's transaction. Audited without values (`item.cost_changed`: added, changed or removed).
 - **Duplicate (owner's addition):** copies the unit cost for managers only; an employee's copy has none.
 - **The sixth switch, "See item costs":** off by default, view only. Enforced by the first rule that reads a switch, whose default is pinned to `EMPLOYEE_SWITCH_DEFAULTS` by a test. +1 billed read per employee cost read.
@@ -2173,9 +2362,11 @@ The owner approved `docs/design/unit-cost-and-analytics.md`, with every recommen
   - **Rollout:** functions → restart the web (runbook §54). No rules, index or config.
 
 ### D-135 — Employee permission switches: the design approved (owner, 2026-10-31)
+
 The owner chose Option B: a few company-wide switches, which only managers see and change, apply to every employee of the company. The design is `docs/design/employee-permissions.md`. **Replaces D-131's fixed grants with switches that have the same defaults; amends D-077, D-097 (order link) and FR-PUR-04 as the slices land.**
 
 **Switches and defaults** (each equals today's behaviour, so no migration):
+
 1. **Add items:** On. Includes Duplicate.
 2. **Edit item details:** Off. A new power when on: name, SKU, description, order link, category, supplier, location and custom field values. Levels only with switch 3 too. Never the unit, quantity, archiving or photos (photos stay every member's, D-094).
 3. **Set low-stock levels:** On.
@@ -2185,6 +2376,7 @@ The owner chose Option B: a few company-wide switches, which only managers see a
 **Never switchable, manager-only:** archive and restore, members, settings, import and export, company profile and lifecycle, corrections, confirm requests, ordering and order cancels, Don't order, suppliers and locations, editing custom fields. **Always every member:** Update, Report low stock, Follow up, Withdraw report, photos.
 
 **Storage and checks:**
+
 - **Where:** optional `settings.employees` on the company document, written only by `updateCompanySettings` (managers, audited).
 - **One check:** a shared resolver (`resolveCapability`) decides every switchable action. `hasCapability` accepts only non-switchable capabilities.
 - **When:** the switch is applied after the company document is read in the pipeline, and again in every write transaction (`reverifyAccessInTransaction`).
@@ -2226,10 +2418,13 @@ The owner chose Option B: a few company-wide switches, which only managers see a
 **Owner's answers:** all 14 recommendations in the note's §16 accepted as written (switch 4 On; D-131 assumed not deployed, so slice 1 is its first deploy). There are no config changes at all, and no rate-limit key for `createCustomField`. Slices: 1 server and shared reader; 2 writer and Settings; 3 employee screens; 4 E2E and docs, about 9.5 days.
 
 ### D-134 — Required custom fields stay manager-only, enforced on the server (owner, 2026-10-31)
+
 D-131 let every member create custom fields from the item form, and the form always sends `required: false`. The server, however, accepted `required: true` from an employee, which would make a field required on every new item for the whole company. **Decision:** `createCustomField` refuses `required: true` from anyone but a manager (`PERMISSION_DENIED`, nothing written), whatever the custom-fields switch says (D-135). Implemented in slice 1 of D-135, with tests; there is no separate slice.
 
 ### D-133 — Phase 7, import: the design approved (owner, 2026-10-31)
+
 The owner approved `docs/design/phase-7-import.md`. Nothing is built yet; slice 1 has not started. Amends D-009's parser choice, and, as the slices land, FR-IMP-02, FR-IMP-07, SECURITY §6.1/§6.4 and ARCHITECTURE §6.3.
+
 - **Answers:** Q1–Q8 and Q10–Q18 accepted as recommended (the note's §17). In short:
   - **Caps:** hard ceilings of 5 MB and 5,000 rows in code, which a plan can only lower.
   - **Choices:** no quantity mode preselected (Import stays off until one is chosen); existing SKU matches default to Update (Skip and "treat as problems" offered); blank cells keep what's there; unknown categories, suppliers and locations are created and listed in the preview; unknown units are a problem.
@@ -2243,7 +2438,9 @@ The owner approved `docs/design/phase-7-import.md`. Nothing is built yet; slice 
   - at slice 5, enabling the Cloud Tasks API on `pilotbin-dev`.
 
 ### D-132 — The Items page in the Graphite & tangerine style (owner, 2026-10-30)
+
 The owner approved the Items mock-ups (phone and desktop, the Design canvas). Amends D-079's list layout and its one-tap sort, and D-078/D-127's item search in the shell header.
+
 - **Header:** a large "Items" title, with Restock (outlined pill) and Add item (tangerine; the floating + on phones) beside it.
 - **One toolbar:** the search, then Show (All, Low stock and Out of stock with honey and tangerine dots, Archived for managers), then **Filter by** and **Sort by as pill selects** (their names are hidden labels). One white card on desktop; stacked on a phone. The search moved out of the shell header into the toolbar, and the header slot is gone. While the sort is off (a search, or Out of stock) its select shows the order the list is really in and its note describes it.
 - **One white list card:** rows split by lines, each with a 52 px thumbnail (48 on desktop), the name, "category · SKU" on a phone, the status and restock chips, and the quantity and unit on the right. From 1024 px a table: Item, Category (a chip), **Stock** (quantity, unit, "· min N", and a decorative bar of the quantity against the minimum, honey when low, tangerine when out), Status, "⋯". The footer holds "N items shown" and Load more.
@@ -2251,13 +2448,17 @@ The owner approved the Items mock-ups (phone and desktop, the Design canvas). Am
 - No reads, writes, permissions, messages or URLs change.
 
 ### D-131 — Every member sets stock levels and adds custom fields on Add item (owner, 2026-10-30)
+
 The owner opened two manager-only parts of Add item to employees. **Amends D-077** (only managers set stock levels) **and D-115** (only managers get "Add custom field").
+
 - **Stock levels:** `configure_stock_levels` is now every member's. On Add item an employee sets the Minimum and Reorder up to; `createItem` stores them (no `STOCK_LEVELS_MANAGERS_ONLY` for a member; the code stays for an unknown role). A copy (D-098) keeps the source's levels for an employee too. **Changing an existing item's levels stays with managers**, because editing an item is `manage_catalog`.
 - **Custom fields:** a new capability `create_custom_fields` (every member) lets `createCustomField` run from the item form's "Add custom field"; it is in the operation manifest instead of `manage_catalog`. Editing, archiving and restoring fields, and Catalog → Custom fields, stay with managers. A field is a company-wide change, so an employee's new field shows for everyone at once, as a manager's does; the 25-active and 100-in-all limits still apply.
 - Tests: the permission matrix, `createItem` (unit and emulator), the callable × role battery (`createCustomField` no longer manager-only), and the web form tests.
 
 ### D-130 — Add item (and Edit) in the Graphite & tangerine style (owner, 2026-10-30)
+
 The owner approved the Add item mock-ups (phone and desktop, the Design canvas), after two rounds: SKU and Order link out of the top section, and no summary column. The item form is shared, so Edit gets the same look. Amends D-119's form layout (not its rules: still no "(optional)", the asterisk only on required fields, the × on removable fields, the photo first).
+
 - **The top is a dark card, as the item page's:** on Add item the photo tile (96 px on phones, 132 px on desktop; "Choose a photo" with a tangerine camera) beside a large white **Name** field, and "A clear photo helps everyone find it on the shelf." On the dark card Name's label is light and its asterisk tangerine; an error sits in a light box.
 - **Then, each heading over a white card:** **Stock** (Unit, then Starting quantity, Minimum, Reorder up to side by side from 640 px), **Where it belongs** (Category, Supplier, Location side by side), **More details** (SKU and Order link side by side, Description, the custom fields, "Add field" and "Add custom field").
 - **Cancel and Add item (Save on Edit) are pinned at the bottom** while the form scrolls: a full-width bar over the phone's tab bar; a floating rounded bar on desktop with "Name and unit are all you need to add it."
@@ -2267,7 +2468,9 @@ The owner approved the Add item mock-ups (phone and desktop, the Design canvas),
 - No reads, writes, validation or messages change.
 
 ### D-129 — The item page in the Graphite & tangerine style (owner, 2026-10-30)
+
 The owner approved the item page mock-ups (phone and desktop, the Design canvas "Pilotbin Dashboard Redesign"), with two changes: **no order button beside Update**, and **no SKU under the name**. Amends D-099, D-122 and D-097's "Where to order" button.
+
 - **The dark item card** (D-127's `hero` tokens), as Home's overview card: the photo (76 px on phones, 128 px on desktop) with the name and status beside it; then the stock, large, with its unit and, when set, "· minimum N" and a decorative bar of the quantity against the minimum; then **Update**, now tangerine (`attention`), the page's one bright action. Beside the photo and name on desktop, under them on a phone.
 - **No "Where to order" on the card** (owner): the order link stays in Details, as the host in a new tab. **The SKU is a row in Details** (first, when set), no longer under the name (owner).
 - **Managers' actions at the top right:** Edit and Ask to confirm as outlined pills (icons with their names for screen readers on a phone, labelled from 1024 px), and **Archive in "⋯"** (marked as the dangerous choice). Restore on an archived item; the read-only "Ask to confirm" stays off with why.
@@ -2275,7 +2478,9 @@ The owner approved the item page mock-ups (phone and desktop, the Design canvas 
 - No reads, writes, permissions or messages change.
 
 ### D-127 — Graphite & tangerine: a new look, the Block P logo, and a phone-first dashboard (owner, 2026-10-29)
+
 The owner chose the "Graphite & tangerine" direction from the dashboard mock-ups (phone first; clean and minimal mixed with soft and friendly; charcoal, grey, orange and yellow). **Replaces D-078's Dusk palette, D-118's hue per section and per dashboard box, and D-124's teal add buttons and teal Items header icon (add buttons are tangerine); amends D-116/D-118's dashboard layout, D-121's stock cards and D-124's compact Stock row (the counts now sit in the overview card). D-122's item page card and D-126's Restock screens keep their layout and take the new tokens.**
+
 - **Palette (tokens in `apps/web/app/globals.css`, both themes, checked by `theme-contrast.test.ts`):** a cool light-grey page (#F3F4F6), white cards, graphite text (#353C45, never darker than #1E2530) and graphite primary buttons with white text; **one accent, tangerine (#F26B1D, graphite text on it)**, for the most important action on a screen (Add item, Review) and the current page. Low stock is honey yellow, out of stock burnt tangerine; red is only for errors. The navy header token is gone: the header, sidebar and phone bar are white "chrome" (`--color-chrome`).
 - **Logo:** the owner's Block P mark (nine rounded blocks reading as a "P") as an SVG component (`components/ui/logo.tsx`), graphite on a tangerine tile in the header and on the sign-in screens, and as the favicon (`app/icon.svg`).
 - **Navigation:** every section shares one quiet grey icon; the current page's icon sits in a tangerine pill, with bold text, the edge bar and `aria-current` (never colour alone). The `--color-tile-<section>` and `--color-box-*` tokens are removed.
@@ -2284,7 +2489,9 @@ The owner chose the "Graphite & tangerine" direction from the dashboard mock-ups
 - **Mock-ups:** the Design canvas "Pilotbin Dashboard Redesign" (phone and desktop, Graphite & tangerine).
 
 ### D-125 — Phase 6, Restock: the design approved, and slice 1, the server foundations (owner, 2026-10-29)
+
 The design note `docs/design/phase-6-restock.md` is approved with the owner's answers and fixes (its §16). **Slice 1 is built, not deployed** (rollout: CLOUD_DEV_RUNBOOK §43).
+
 - **Names:** the Restock family (Report low stock, low-stock report, order, Follow up, Receive delivery, Mark as ordered, Don't order, Items → Restock). The count-check side keeps every word it has. The rule is one-way: Restock screens never say request, confirm or check.
 - **Follow-ups (amends FR-LOW-03 and D-028):** **any active member may follow up on any pending report.** The throttle is shared per report: the first after `minDaysBeforeFirst` from the report, each later one after `minDaysBetween` from the last follow-up by anyone, at most `maxPerRequest`. History and audit record who. Withdraw stays with the reporter or a manager. There is no `NOT_REPORTER` code.
 - **One open request per item: the item's `procurement.requestId` is the guard** (amends AI guide rule 15c and DATABASE_SCHEMA §3.12; no `uniq/openreq_*`). Every request transaction reads and writes the item, so two reports conflict on it. **A transaction abort is retryable with the same `requestId`:** the derived request ID, or the history entry's `opId`, makes the retry find what the first attempt did. A pointer to a request that isn't open never blocks a report or an archive (replaced, logged as a count).
@@ -2310,7 +2517,9 @@ The design note `docs/design/phase-6-restock.md` is approved with the owner's an
 - **Beyond the spec, to confirm:** (a) the error details above; (b) a pointer to a request that isn't open is replaced rather than refused; (c) a reason on a withdrawal is a manager's only (an employee who sends one is refused with `PERMISSION_DENIED`); (d) the cloud check moves its own report's `createdAt` two days back with the Admin SDK to reach a follow-up without waiting a day.
 
 ### D-126 — Restock, slice 3: the report screens (owner, 2026-10-29)
+
 Web only, from the design note's §11 and §12 and the owner's answers (D-125). **Built and approved, not deployed** (rollout: CLOUD_DEV_RUNBOOK §45). The dashboard's Restock section was removed and the low-stock rows' chips added in a follow-up commit (owner). No functions, rules, index or data change.
+
 - **Report low stock** (a sheet): how many to order (optional, prefilled with reorder-up-to minus the quantity when set and above 0), a note (optional, one line, a 200-character counter) with "Everyone in the company can read this.", and Report. One requestId per opened sheet, kept across retries. Opened from the item page's Restock card, each item row's "⋯" on Items (every member, beside Ask to confirm, Duplicate and Delete item), and a "⋯" beside Update on the dashboard's low-stock list. While a report is open, those menus offer Follow up instead (nothing while on order: the badge says it).
 - **A second report** is refused by the server (`REQUEST_ALREADY_OPEN`): the sheet closes, the place says "“X” already has a low-stock report." with **See the report** (the item page's Restock card), and re-reads its items.
 - **The Restock card** on the item page, under the stock card, for every member: nothing open (Report low stock, any active item); Reported (who and when, how many, the note, the follow-ups so far; Follow up for any member, off with "You can follow up from …" while too soon, gone with a sentence once all are used; Withdraw report for the reporter or a manager, after a confirmation); Ordered and Overdue (the date, the supplier, the quantities, read-only until slice 4). One read, only when the item points to a report. The follow-up limits come from the company document the shell already listens to (no read).
@@ -2323,7 +2532,9 @@ Web only, from the design note's §11 and §12 and the owner's answers (D-125). 
 - **Beyond the spec, accepted by the owner (2026-10-29, (a)–(f)):** (a) the bell's lines open Items until Items → Restock exists (slice 4); (b) Settings' follow-up section also says "low-stock reports" and "Follow-ups per report, at most" (the one-way rule, on a Restock setting); (c) on Items, every member now has a "⋯" on active rows (Report low stock), and in a read-only company it shows Report low stock off with why, where employees had no menu before; (d) Follow up from a menu calls the server straight away and, when too soon, says from when (no read); (e) the Ordered card says "Receiving a delivery comes in a later update; for now, add it with Update." until slice 4; (f) the dashboard has no restock counts, so the managers' bell reads its two on Home as well (+2 there).
 
 ### D-128 — Restock, slice 4: the manager and receiving screens (owner, 2026-10-30)
+
 Web only, from the design note's §10–§12 and §17 and the owner's slice 4 prompt. **Built, not deployed** (rollout: CLOUD_DEV_RUNBOOK §47). No functions, rules, index or data change: every query uses slice 1's indexes, and every call slice 1's or 2's callables.
+
 1. **Three answers (owner, 2026-10-30), where the prompt and the note differed:** the arrival date stays **required** (as the note, the schema and the deployed `markOrdered` have it; the time is optional); select mode orders **1–50** reports, and two or more make one order (as the callable does); the **Reported and On order tabs show counts**.
 2. **Items → Restock** (`/c/items/restock/?tab=reported|on-order|closed`), every member: three tabs as links (each has its own address), "Reported 4", "On order 3 · 1 overdue", "Closed"; 25 a page with Load more; empty, loading and failed states. Reached from a **Restock** link in the Items header, the bell, and each row's item name leads to its page's Restock card.
 3. **Reported**, newest first: who and when, how many they asked for, the note, the follow-ups. **Managers** get **Select to order**: a checkbox per report (at most 50) and a bar that stays at the top while the list scrolls, with "N selected", **Mark as ordered**, **Don't order** (one report at a time) and Done. Employees read "Managers mark reports as ordered." and get no select mode.
@@ -2343,10 +2554,12 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
 17. **Read cost** (DATABASE_SCHEMA §7.2): Items → Restock reads 3 `count()`s and one page of ≤ 25 (`RESTOCK_PAGE_QUERIES` = 4), the managers' bell −2 there; Load more 25. The Update dialog +1 on an item on order; the item card +1 for an order group; the Mark as ordered sheet from the list ≤ 50 (no. 5). Pinned by the bell budget test.
 18. **Words:** Restock screens never say request, confirm or check; the naming test now reads every slice 4 string and error too (it caught "Check your connection" in a first draft).
 19. **Not built:** orders aren't grouped on the On order tab (each line is its own row; the item card names the group's size); no "My reports" (as the note); no overdue job (Phase 9).
+
 - **Tests:** unit and component tests for the tabs, the counts, select mode (managers only, all lines in one call, a stale selection), On order's rows and "⋯" (managers only), Closed (no notes), the sheets (Mark as ordered: the date required and the range, the prefills, `kind: 'item'`; Receive: the prefill, the default, the 20th, 0, the delivery gone; Don't order, Cancel order), the Update dialog's question (not preselected, Save off, not asked for a decrease or an item not on order, Yes and No, the 20th, the order gone), the card (who gets which action, the group), Archive off on order, History and Activity sentences, the error words, the tab indexes, and the read budgets; E2E journey 21 (report → follow up → order → partial delivery → complete delivery, then a date change and a cancel, Activity, deactivated) at 390 and 1280 px, light and dark.
 - **Mutation checks (19, all caught by the unit tests):** an employee given Mark as ordered (the card, an unreported item) or select mode (the page); "Is this the order arriving?" preselecting No, Save on with nothing chosen, or asked on a decrease; the 20th receipt off by one, or still offering No; an employee given Change arrival date and Cancel order (the card, the On order "⋯"); On order sorted the wrong way; the bell reading its own counts on Items → Restock; Archive on while on order; 0 accepted before anything arrived; the Update delivery without `expectedQuantity`; a delivery made correctable; a Restock word saying "request"; Activity showing a reason. The server's own refusals (an employee's `markOrdered`, cancelling an order, the 20th receipt) are slice 2's, unchanged and tested there.
 
 ### D-141 — The web app moves from Vercel to Firebase Hosting (owner, 2026-11-01)
+
 - **Context:** the web app is a static export by design (D-010, D-042): no route handlers, Server Actions or middleware, and all server work (callables, schedulers, and later the Stripe webhook, ARCHITECTURE §7.4) runs in Cloud Functions. The host only serves files. Vercel's free plan forbids commercial use, so a paying product needs Pro (US$20 a month per member) to serve static files.
 - **Decision (owner):** serve `apps/web/out` from **Firebase Hosting** in each environment's own project (staging, prod; dev optional). **Replaces Vercel** in D-003 (the rule stands: the web host holds no privileged credential), D-019 (GitHub environments carry the web build's public config), D-042 (headers in `firebase.json`, not `vercel.json`) and Phase 0 task 8.
 - **Why:** no seat fee, and the no-cost allowance (10 GB stored, 360 MB a day) covers the expected traffic, since phone users load the Capacitor bundle; one project per environment for data, functions and web (one console, one bill, one IAM); Hosting serves Firebase Auth's `/__/auth/*` pages on the app's own domain, so `authDomain` can match the production domain (SECURITY §8); preview channels replace Vercel's PR previews.
@@ -2364,6 +2577,7 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
 - **Amended (D-149):** staging is not its own project: it is `pilotbin-dev`'s Hosting site, `https://staging.pilotbin.com`, so "staging's build going to prod" above is a `pilotbin-dev` build. The sandbox check above used a made-up `pilotbin-staging` export; that project does not exist.
 
 ### D-145 — Functions deploys: `functions/.npmrc` with `legacy-peer-deps` (owner, 2026-11-02)
+
 - **Context:** the first functions deploy to `pilotbin-prod` failed in Cloud Build: `npm error Cannot read properties of null (reading 'edgesOut')`. Cloud Build runs `npm install` on `functions/package.json`, with no lockfile (D-001), so peer dependencies are resolved against today's registry. npm 10 crashes resolving vitest 5's optional peer dependencies (`@vitest/browser-*` and others), even with `--omit=dev`. Reproduced in the sandbox with npm 10.9.9: the crash needs only `vitest` in devDependencies; without it, or with `legacy-peer-deps`, the install succeeds. `pilotbin-dev` deployed before, so a peer published since then is the likely trigger; it hits every project's next deploy, not only production.
 - **Decision:** `functions/.npmrc` sets `legacy-peer-deps=true`, and the deploy ignore list `**/.*` becomes `**/.!(npmrc)` (in `firebase.json` and `firebase.test.json`), so `.npmrc` is uploaded and every other dotfile (the emulators' `.secret.local`, any `.env`) still is not. `firebase-admin` and `firebase-functions` are listed explicitly, so skipping automatic peer installs changes nothing at run time. pnpm ignores the file.
 - **Tests:** `probe-exclusion.test.ts` now expects exactly `.npmrc`, `lib/index.js` and `package.json` to deploy, checks the setting, and its ignore helper handles `!(name)` as minimatch does (checked against firebase-tools' own matcher: `.npmrc` kept; `.secret.local`, `.env*`, `.npmrc.bak` ignored).
@@ -2371,6 +2585,7 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
 - **Alternatives:** moving the functions' dev dependencies out of `functions/package.json` (larger change to the workspace layout); deploying a generated `package.json` without devDependencies (changes D-032's checked file set more).
 
 ### D-146 — Bug batch 1: no Decimals on the item forms; no "No SKU" in the item list (owner, 2026-11-02)
+
 - **Screens only.** No change to stored data, the server, quantity display, stock arithmetic, restock, import or Activity text (`added the unit “crate” (0 decimals)` and "updated decimals" stay).
 - **Decimals (owner's option A): the unit decides.** The "Decimals" field is gone from Edit and Duplicate; Add item had none since D-119, and the item page's Details none since D-099. Picking a unit sets the item's precision to the unit's, as before.
   - **Edit is unchanged otherwise.** Managers can still change the unit: the precision follows it and is sent with it, and with recorded stock the confirmation stays ("Change the unit to “kg”? … Quantities won't be converted"). An employee's Edit still shows the unit as text ("Only managers change the unit."). The only thing gone is a precision change on its own, without a unit change.
@@ -2381,6 +2596,7 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
 - **Tests:** `duplicate.test.ts` and `item-create-duplicate.test.tsx` (litre at 2, not the hand-set 1, in the draft and in what is sent), `item-edit-view.test.tsx` (no Decimals for a manager; the unit-change confirmation sends the new unit's precision, unchanged), `item-create-fields.test.tsx` and `item-create-view.test.tsx` ("Decimal places" and its hint), `items-view.test.tsx` (the three line cases). The 8 changed tests failed before the change. E2E journey 18 at 390 px and 1280 px, light and dark: the list without "No SKU" (Paint's line "Inks" on the phone, hidden on desktop; none for Rag), Edit with no Decimals, "Decimal places" in "Other…", and a copy of a hand-set litre item saved at precision 2 with the original still at 1.
 
 ### D-147 — Production web builds come from one committed source and are checked value by value (owner, 2026-11-03)
+
 - **Incident:** a production web build was made by a hand-typed script holding `pilotbin-dev`'s API key, web app ID and reCAPTCHA site key next to `pilotbin-prod`'s project ID, auth domain and bucket. `check-hosting-build.mjs --project pilotbin-prod` passed, because it only looked for project ID text, and none of those three values contains a project ID. `app.pilotbin.com` failed with `appCheck/recaptcha-error` until it was rolled back.
 - **Decision (owner):**
   1. **`firebase/web-apps.json`** is the one source of a cloud project's public web config: project number, web app ID, App Check site key, auth domain, bucket, `appEnv`, and optional `appUrl` and `supportEmail`. These are public by design (they are in every page the site serves). **The API key is recorded only as its SHA-256 fingerprint** (`apiKeySha256`): GitHub secret scanning flags `AIza…` strings, and the build looks the key up anyway. Only `pilotbin-dev` and `pilotbin-prod` have entries; any project without one (staging today) is refused by name.
@@ -2397,6 +2613,7 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
 - **Where the values came from:** `pilotbin-prod`'s from the live site (`--live-only`, every value the owner gave matched, plus `supportEmail` `support@pilotbin.com`, which the live build sets) and its key fingerprint from the live bundle; `pilotbin-dev`'s from the owner's `apps/web/.env.cloud.local` (the key hashed, never shown), as dev has no hosted site. `--print-entry` against Firebase is the owner's to run (RELEASE_RUNBOOK §1.3). **Dev's site key is unverified** against dev's App Check registration: it is the key the dev server uses, nothing more.
 
 ### D-148 — Bug batch 2: no "N things need you" line on the dashboard (owner, 2026-11-03)
+
 - **Screen only (amends D-127).** The dark overview card no longer has its headline ("4 things need you", "1 thing needs you", "All caught up") or the headline's loading text ("Checking what needs you…"). The card keeps its heading row (the Today pill and the "Stock" heading that names the region) and the three counts, each still a `count()` link ("12 Active items") that loads, fails and retries on its own. **To do** beside it is unchanged, its empty message ("Nothing needs you right now.") too.
 - **Nothing else changes:** what the dashboard reads, its queries and counts (`DASHBOARD_QUERIES`), To do's rows and the bell. `needsYouText`, the two messages and `todoCount` (which only fed the headline) are deleted; no other screen, test helper or doc used them.
 - **Spacing:** on a phone the counts now sit 40 px under the heading row (the card's gap and the divider's padding, as before under the headline). From 1024 px the card used to stretch to To do's height with its counts pushed to the bottom (`justify-between`); without the headline that left an empty middle, so the card now keeps its own height (`lg:self-start`) and To do may run taller beside it.
@@ -2404,6 +2621,7 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
 - **Tests:** `dashboard-view.test.tsx`: the card's text is exactly its heading row and the three counts, it does not stretch on desktop, and no "need(s) you" or "caught up" text is on it while To do loads or with four, one or no To do rows, while the three counts and To do (its rows, or its empty message) stay. Both tests failed on the old card. E2E journey 16 at 390 and 1280 px, light and dark: the card's text with no items and with items, and the counts at most 48 px under the Today pill (failed on the old build, which still said "All caught up").
 
 ### D-149 — Staging is `pilotbin-dev`'s site, and every web change goes there first (owner, 2026-11-03)
+
 - **The setup (owner, done):** `https://staging.pilotbin.com` serves the web app from **`pilotbin-dev`**, with dev's data. A Namecheap CNAME `staging` → `pilotbin-dev.web.app`; the domain connected in Hosting and added to Auth's authorized domains; Google Cloud: the domain added to dev's browser API key and to the `pilotbin-dev-web` reCAPTCHA key; App Check needed no change. There is no `pilotbin-staging` project (amends D-019 and D-141); the stale `.firebaserc` alias `staging` that pointed at one is removed (owner).
 - **`firebase/web-apps.json`:** `pilotbin-dev`'s entry gains `appUrl` `https://staging.pilotbin.com` (it is in invite links). Nothing else changed: the live staging bundle (`--live-only`, a public read) holds the entry's app ID, API key (fingerprint `f638b2b3399a…`), site key, `authDomain` `pilotbin-dev.firebaseapp.com`, bucket and `appEnv` `dev`, and no support email; the owner's `--print-entry` for dev says `same` on every row.
 - **Staging first:** RELEASE_RUNBOOK §1 deploys every web change to staging (`build-web.mjs --project pilotbin-dev`, `--live https://staging.pilotbin.com` before and after, `firebase deploy --only hosting --project pilotbin-dev`, a phone check), and §2 (production) starts by confirming the same commit passed it. Rollback for both in §3. Always the project ID, never the aliases `dev`, `staging` or `prod`.
@@ -2418,6 +2636,7 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
 - **Tests:** `hosting-build.test.ts`: a staging build passes for `pilotbin-dev` and is refused for `pilotbin-prod`, a production build the reverse (each with its full list); a cloud-dev `appUrl`, no `appUrl`, production's `appUrl`, another `appEnv`, a support email the entry lacks, and a second `appUrl` each refused alone; `--live` origins (the target's three sites accepted; the other project's named; an unknown one and a project with no entry refused); the committed file (dev's `appUrl` staging, prod's `app.pilotbin.com`). `build-web.test.ts`: a `pilotbin-dev` build gets `https://staging.pilotbin.com` and no support email. Checked on the real live bundles: staging passes as `pilotbin-dev`, production as `pilotbin-prod`; each is refused as the other.
 
 ### D-150 — Bug batch 3 (part 1): "Ask to confirm" becomes "Stock count request" (owner, 2026-11-03)
+
 - **Screen only.** No route, callable, data field, audit action, event or error code changes (`sendConfirmRequest`, `confirmRequests`, `/c/items/confirm/`, `confirm_request.created` stay).
 - **Renamed, as one flow** (the label and title live in `CONFIRM_MESSAGES`, `features/confirm/confirm-messages.ts`, so every screen uses one string):
   - the button: **Stock count request**, on the Items row menu (managers), on an active item's page (the header pill, an icon with a hidden name on phones, labelled from 1024 px; and the read-only button, off, with why), and on a category's and a location's Catalog row menu;
@@ -2439,6 +2658,7 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
   - The 18 renamed component tests failed before the change, and the menu test and journey 12's row check before the width fix.
 
 ### D-151 — Permanently deleting an archived item: the design (approved, not built)
+
 - **Status: approved (owner, 2026-11-03), with all eight recommendations** (the note's §15): orders lose the item's report (an order left with one is deleted); stock count requests lose only its row; ended imports' rows are rewritten without it; its rows are found by a scan, no new index; not in a read-only company; Q6's rename done as D-154; the name matched ignoring case and spacing; 30 an hour per manager, failing closed. **Built after Phase 7 slice 5 (D-153)**, which provides the Cloud Tasks setup. Docs only: [design/item-deletion.md](design/item-deletion.md).
 - **The owner's decisions it follows (option B):**
   - deleting erases the item and all its history, leaving one Activity line (who, which item by name, when);
@@ -2454,6 +2674,7 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
 - **Open:** orders and stock count requests shared with other items (Q1, Q2); ended imports' rows (Q3); how to find its stock count rows (Q4: a scan, or a new field and collection-group index); read-only companies (Q5); renaming D-119's "Delete item" (which archives) to "Archive" (Q6); the name match (Q7); the rate limit (Q8).
 
 ### D-152 — Bug batch 4: "New supplier…" and "New location…" in the item form (owner, 2026-11-03)
+
 - **Screen only.** No functions, rules, index or data change: entries are made by the existing `createReferenceEntry`, which allows suppliers and locations to managers only (`manage_catalog`).
 - **How "New category…" works, unchanged (D-077):** `CategoryPicker` (`features/items/components/category-picker.tsx`) is the Category dropdown with a last option, "New category…" (value `__new__`), for **every member** (`create_categories`). Choosing it opens the picker's own small dialog (one name field); the dropdown is controlled, so it never shows `__new__`. Saved, the category is remembered in the session's names (`rememberReferenceName`, no read), added to the picker's own list, and selected.
 - **The two new options mirror it:** `ReferencePicker` (`features/items/components/reference-picker.tsx`) replaces the form's plain Supplier and Location dropdowns.
@@ -2475,7 +2696,9 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
   - **E2E journey 3** at both widths: Cancel (value and focus), save and select (the item's name kept), the same name in other letters refused, a location's dialog by keyboard alone (Escape cancels with focus back, typing and Enter saves), both in Firestore with the item pointing at them, the dialog in light and dark with axe, and an employee's dropdowns.
 
 ### D-153 — Phase 7, Import slice 5: the commit through Cloud Tasks, on the server (owner, 2026-11-03)
+
 **Server only, not deployed.** The design is D-133 §7–§9 ([design/phase-7-import.md](design/phase-7-import.md)), amended as below. Owner steps: CLOUD_DEV_RUNBOOK §62 (the Cloud Tasks API first; every function; 52 functions after it).
+
 - **The owner's answers:**
   1. **A running commit can be cancelled:** the next row document stops, what is written stays, and the answer and `import.cancelled` say how far it got. Amends §7 ("A running commit can't be cancelled").
   2. **Audit as the note says:** `import.started`, then `import.completed` or `import.paused`, and one `item.imported` per created or updated item (field names only).
@@ -2535,6 +2758,7 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
 - **Not done here:** the screens, the Activity sentences for `import.*` and `item.imported`, and the result screen (slice 6). A real 5,000-row run in the cloud is the owner's (§62.11).
 
 ### D-154 — Bug batch 5: "Delete item" is "Archive item" (owner, 2026-11-03)
+
 - **Screen only** (D-151's Q6, done before permanent deletion is built, so that "delete" means one thing). No callable, data, audit action or route changes: the action still calls `archiveItem`.
 - **Every place it appeared, and what it says now.** One set of words, `ARCHIVE_ITEM_MESSAGES` in `item-row.tsx`, shared by both screens:
   - **The Items row "⋯" menu** (managers, active items): **Archive item** (was Delete item). Off in a read-only company with "Your trial has ended, so archiving items is turned off." (was "deleting items").
@@ -2552,21 +2776,27 @@ Web only, from the design note's §10–§12 and §17 and the owner's slice 4 pr
   - The changed tests failed before the change.
 
 ### D-155 — Activity in the Graphite & tangerine style, with day headings; Home's Recent activity too (owner, 2026-11-03; numbered D-149 in PR #4, renumbered at the merge because our D-149 is staging)
+
 The owner approved the Activity mock-ups (phone and desktop, the Design canvas) and asked for the same day headings on Home's Recent activity. Amends D-069's log layout and D-117's Recent activity rows.
+
 - **Day headings:** entries are grouped by the company's calendar day under "TODAY", "YESTERDAY", then "MON 2 NOV" (History's labels, D-100, now shared in `lib/format/day-groups.ts`); each row shows only the time, as the heading gives the day. Each day's rows sit in one white card.
 - **Activity:** a large title with "What your team did, newest first"; Log and Requests as a two-way switch; Refresh as an icon beside the title on a phone and a labelled pill from 640 px. A row: the person's initials (a neutral mark for Pilotbin or no person), the sentence, the time, and a decorative tag for the kind of change: Report (tangerine), +N or Received for a delivery (green), Confirm (honey), Order, Item, Member, Settings, Catalog or Account (grey). The log never holds stock used or counted, so those have no amounts here; they stay on History and Home.
 - **Home's Recent activity:** the same day headings above its rows; each row's line ends with the time.
 - No reads, writes, permissions or messages change (one new line, the Activity intro).
 
 ### D-156 — The new Pilotbin logo, with no tile (owner, 2026-11-03)
+
 The owner supplied a new logo and asked for no orange background behind it. **Replaces D-127's Block P mark and its tangerine tile.**
+
 - **The mark:** five rounded blocks reading as a "P": three graphite squares down the left (#23262B), a grey block (#5E6164) and an orange block (#E27838) to their right. `LogoMark` in `components/ui/logo.tsx`, drawn straight on the chrome, 40 px tall, beside "Pilotbin" and the company (the header and the sign-in screens).
 - **Tokens:** `brand-mark`, `brand-mark-soft`, `brand-mark-accent`; in the dark theme the graphite and grey blocks turn light (#E8EAED, #9AA1AC) and the orange brightens (#F5843D), so the mark stays visible. Each passes 3:1 on the chrome in both themes (`theme-contrast.test.ts`). `brand-tile` and `brand-tile-fg` are gone.
 - **Favicon** (`app/icon.svg`): the same mark on a transparent background, with light blocks when the browser is in dark mode.
 - **Shapes amended by D-165** (2026-11-06): the grey and orange blocks each have one large curved corner.
 
 ### D-157 — Catalog in the Graphite & tangerine style (owner, 2026-11-03)
+
 The owner approved the Catalog mock-ups (phone and desktop, the Design canvas). Amends D-073/D-074's list layout and D-109's row actions; keeps D-150's "Stock count request" name.
+
 - **Header:** a large "Catalog" title with "The lists your items pick from"; the open list's Add button (tangerine: "Add category", "Add supplier", "Add custom field") beside it from 640 px, full width under the tabs on a phone. One button, placed through a header slot; a list shown on its own keeps it inline.
 - **Tabs:** Categories, Suppliers, Locations, Custom fields as a graphite switch (2 × 2 on a phone, one row from 640 px); still WAI-ARIA tabs with arrow keys, Home and End.
 - **Counts:** the open list shows how many active entries it has ("7 categories"). The mock-up's count on every tab was left out: it would need a live listener per list on every visit, where the page now reads only the open one.
@@ -2575,7 +2805,9 @@ The owner approved the Catalog mock-ups (phone and desktop, the Design canvas). 
 - No reads, writes, permissions or messages change.
 
 ### D-158 — Settings in the Graphite & tangerine style: four cards, one Save bar each (owner, 2026-11-03)
+
 The owner approved the Settings mock-ups (phone and desktop, the Design canvas). Amends D-068 §5's one card per section, D-120's Deactivate heading and D-135/D-136's card titles; the saving rules (base version, silent rebase, conflict choice) are unchanged.
+
 - **Header:** a large "Settings" title with "How <company> runs in Pilotbin". Jump links to the cards: a scrolling row of pills on a phone, a column beside the cards from 1024 px that stays in view.
 - **Four cards:** **Company** (name and time zone, `updateCompany`; currency, `updateCompanySettings`), **Stock and follow-ups** (the below-zero switch; the three follow-up limits, with "days" or "times" inside each box), **What employees can do** (the switches at each row's end; under them a grey panel with what everyone always can and what only managers can), **Company status** (one heading in both states; Deactivate as an outlined tangerine button; Reactivate unchanged).
 - **One bar per card:** "Unsaved changes" with Undo and Save while anything in it is edited; otherwise "All saved" (or "Saved.") and Save off. Save saves each edited part with its own callable and version; each part shows its own error or conflict choice, and its fields are off while it saves or waits for a choice. A part edited back to its saved value says "No changes to save." unless another part saved. No bar in a read-only company.
@@ -2584,7 +2816,9 @@ The owner approved the Settings mock-ups (phone and desktop, the Design canvas).
 - **Fixed (2026-11-03; CI was red on `ec1d889`):** a card's status line showed an earlier part's "Saved." while another part of the same card was saving, and kept showing it (or "All saved") while a part waited for a conflict choice. Journey 2's silent-rebase step read that stale "Saved." as the end of its save and counted calls too early ("expected 1 to be 2"). Now the line speaks only for the parts the latest Save sent: "Saving…" while they run, their "Saved." or "No changes to save." after, and nothing positive while a conflict waits. Behaviour is otherwise as before: each part's own callable and version, the silent rebase, partial failures (a failed part keeps its edits, shows its error, the line says "Unsaved changes" and Save retries only it), read-only and deactivated companies, employees' notice, and the audit entries. Tests: two in `settings-view.test.tsx` (both failed before the fix); journey 2 unchanged and passing; journey 19's "is deactivated." notice looked up exactly, since the Company status card's new line starts with the same words. Also found by the full run: `imports.test.ts` (D-144's "20 at most, names unique ignoring case") deleted the first saved mapping by ID, which was "Mapping 3" itself one time in twenty; it now deletes one by name that isn't.
 
 ### D-159 — Phase 7, Import slice 6: the screens (owner, 2026-11-04)
+
 The owner approved the design note [design/phase-7-import-screens.md](design/phase-7-import-screens.md) as summarised, with five answers: (1) two commits, **6a** Past imports and File → Preview, **6b** the commit onward with the server additions, a review after each; (2) built from the note's wireframes, with screenshots at 390 and 1280 px, light and dark, before each commit; (3) yes to all three server additions (final counts on the import, the report-download fix with a test that reproduces the bug first, an audit entry for a resume), all in 6b; (4) no file name in Activity; (5) the header buttons may wrap on a phone (the owner checks it in staging).
+
 - **6a built (the web, and one shared change: the duplicate problem's key and value, below; no reads, rules, indexes or callables change):**
   - **Items → Import** (`/c/items/import/`), managers only: an **Import** pill in the Items header beside Restock (a read-only company keeps it), **Import items**, and **Past imports** newest first, 25 a page, each with the file name, who, when, a status pill (dot and words) and the counts. An employee gets "Only managers can import." and nothing is read.
   - **One import** (`/c/items/import/job/?job=…`; the note said `?id=`, changed to match `?item=` and `?request=`, D-042): a listener on the job decides the step, so a reload, another tab or another manager lands on the same one. "Step n of 5", and the step's heading takes focus. A visible **Cancel import** before the commit (the owner's review: first built as a "⋯" menu holding only it), confirmed in a sheet; off with the reason under it in a read-only company.
@@ -2631,7 +2865,9 @@ The owner approved the design note [design/phase-7-import-screens.md](design/pha
   - **For slice 7:** `run-e2e.mjs` starts the emulators without Cloud Tasks, so journey 22's commit would pause; it needs `tasks` added, as the emulator suite has since D-153.
 
 ### D-160 — The marketing site, www.pilotbin.com (owner, 2026-11-04)
+
 The owner approved the design note [design/marketing-site.md](design/marketing-site.md) with its §9 answers, and the build after two screenshot reviews. Where the build differs from the note is its §10, every point accepted by the owner's approval of the screenshots. Built, not deployed: the owner's steps are RELEASE_RUNBOOK §7.0.
+
 - **The site (`apps/site`):** the owner's page, its CSS and script moved out so a strict CSP allows no inline script or style (its 35 inline styles became classes); built by esbuild into `apps/site/dist`; self-hosted fonts (OFL, licences beside them), so nothing leaves the visitor's browser until a form is sent; Firebase loads only on a form's first submit. The §6 wording ("coming soon", "planned", "early access", planned pricing), the consent lines by version, the head tags, `robots.txt`, `sitemap.xml`, and a share image rendered from the hero (`apps/site/scripts/render-og-image.mjs`).
 - **Hosting:** `firebase.site.json` (`pilotbin-prod-marketing`) and `firebase.site.dev.json` (`pilotbin-dev-marketing`, `noindex`), deployed with `--config`; the app's `firebase.json` is unchanged. `scripts/check-site-build.mjs` refuses an emulator build, another project's build, another key, an inline script or style, or Google Fonts. A cloud build reads its web app from `firebase/site-apps.json` (empty until the owner's entries) and checks the API key's fingerprint, as the app's build does.
 - **The forms:** `joinWaitlist` and `sendContactMessage`, the only public callables that write (the manifest test pins the public set). Limited-use App Check tokens (`consumeAppCheckToken`; a token seen before is refused). Strict input; a honeypot answered as a success with nothing written or counted; one success answer, new or repeated; the consent text looked up by version on the server; 5 an hour per address across both forms and 500 a day for the project, each failing closed without its `platformConfig.rateLimits` key; the kill switch `featureFlags.siteForms` (`SITE_FORMS_OFF`, a new error code). The address is the last `X-Forwarded-For` entry, the one Google's front end appends (`rawRequest.ip` under `trust proxy` is the first, which a caller can forge), kept only as an HMAC under `SITE_IP_SALT`. `siteWaitlist/{sha256(email)}` (one entry per address) and `siteContactMessages/{id}` (`deleteAt` 12 months on, a TTL policy), both denied to every client.
@@ -2641,44 +2877,58 @@ The owner approved the design note [design/marketing-site.md](design/marketing-s
 - **Tests:** shared (the inputs, consent texts, the new rate-limit subjects, the registry), functions (the service: every rule, the honeypot, the duplicate, `deleteAt`, the limits and switch failing closed, the IP never stored; the wrapper's limited-use tokens and the address; the export script), rules for both collections and every actor, the forms over the wire, the build checks, the site's page test (every hash link, no inline script, labels, consent under every form, no unqualified claim, no Google Fonts, the tags, the payloads against the server's schemas, the constants, the planned limits, the button and message), and E2E journey 25 (every view under the real CSP with no request off the machine, axe, the tables on a phone, both forms, the honeypot, the switch off, the review states).
 
 ### D-161 — The site's web app: `--print-entry` and RELEASE_RUNBOOK §7.0 step 1 (owner, 2026-11-05)
+
 Reading §7.0 step 1 for `pilotbin-dev` found four gaps; the owner approved the fixes.
+
 - **`node apps/site/scripts/build.mjs --project <id> --print-entry [--app <App ID>]`:** as `build-web.mjs --print-entry` does for the app, it looks the site's web app up with the owner's CLI login (`--app` until the project has an entry) and shows Firebase's project ID, project number, app ID, key fingerprint and bucket next to the entry's, plus the entry's App Check site key (not in Firebase's web config); for a project with no entry, a draft of its public values. It never prints the key, builds nothing, needs no commit or push (a cloud build still needs both), and exits 0 only when every row is `same`. It is step 1's proof, in place of a build that could only run after a push.
 - **Step 1, rewritten as a–e:** create the Hosting site (no step did); the web app; the reCAPTCHA Enterprise key with exact hosts, since a key takes no `*` (dev lists `pilotbin-dev-marketing.web.app` alone, as its preview channels send no forms; prod lists `www.pilotbin.com`, and §7.4 adds the preview channel's host after its first deploy, kept on later deploys); App Check; and the browser API key's referrers, which App Check's token exchange needs. The design note's two `--preview-*` lines say the same.
 - **The entries themselves** stay the owner's: each is its own commit, from the public values the owner gives.
 - **Tests:** the rows and the draft (every field, each difference, the key never in the output) and the script's refusals before any lookup.
 
 ### D-162 — The site-forms cloud check: counters by document ID, the 401 hint, the token-verifier role (owner, 2026-11-05)
+
 The owner's first full run of `cloud-check-site-forms` on `pilotbin-dev` passed 10 of 11, after granting `roles/firebaseappcheck.tokenVerifier` by hand.
+
 - **The failing check** ("a forged X-Forwarded-For counts on this address's own counter", `exception:forged-forwarded:grpc-9`) was the check's own query, `rateLimits` filtered on `limit`: every `rateLimits` field is exempt from indexing (D-066), so the cloud refuses it as `FAILED_PRECONDITION`; the emulator ignores indexes, so no test saw it. The check now reads the counters by document ID (`siteFormsPerHourPerIp:` up to `siteFormsPerHourPerIp;`); the exemptions stay. The forms never ran that query, in either project. A test refuses any cloud check that filters a collection on a field `firestore.indexes.json` leaves unindexed.
 - **The 401 hint:** a FAIL whose detail is `httpStatus=401` or `UNAUTHENTICATED` (in this check, always a valid token refused) prints a fixed `fix:` line naming the role. `failLine` takes a check's own fixes, keyed by the allowlisted detail.
 - **RELEASE_RUNBOOK §7.0 step 5:** once per project, grant `roles/firebaseappcheck.tokenVerifier` to the forms' runtime service account (consuming a limited-use token needs it), with its proof; SECURITY names the role.
 
 ### D-163 — Journey 18 waits for the read-only state before reading the row menu (2026-11-05)
+
 CI failed on `d8f00b9` in journey 18 (D-119): after "More actions for Glue", the "Archive item" menu item's `aria-disabled` read `null`. The test opened the menu straight after loading Items, but until `getEntitlement` answers, writes stay on (D-068), so the item is briefly enabled; a slower runner read it then. The test now waits for "Your trial has ended." (as journey 12 already does) and polls the attribute for `'true'` (up to 15 s), with no sleep. It still proves the same things: `aria-disabled="true"` and the reason. No product code changes.
+
 - **The other journeys:** of the immediate state reads (`getAttribute`, `isDisabled`, `isChecked`), every other one follows a wait for the state it reads (the read-only notice, a held `getEntitlement`, the element that exists only with its data, such as the bell, which renders only once its counts have arrived) or reads a static attribute. None changed.
 
 ### D-164 — TTL policies are declared in `firestore.indexes.json` (owner, 2026-11-06)
+
 The two TTL policies, `rateLimits.expiresAt` (D-066) and `siteContactMessages.deleteAt` (12 months), were set only by hand, and RELEASE_RUNBOOK §7.0 step 4 wrongly said `rateLimits.expiresAt` already had one in prod. The owner's `gcloud firestore fields ttls list` showed only `siteContactMessages/deleteAt` in both projects, though dev's `rateLimits` policy was recorded as Serving on 2026-10-20 (CLOUD_DEV_RUNBOOK §8). What removed it is not known; the installed CLI's code (below) does not.
+
 - **The file:** the `rateLimits` / `expiresAt` override gets `"ttl": true`, and a new `siteContactMessages` / `deleteAt` override has `"ttl": true` and `"indexes": []`. D-066's exemptions stay: every `rateLimits` field, and now `deleteAt`, which nothing queries (the site-forms code and cloud check filter `siteContactMessages` only on `email`).
 - **What the CLI does** (firebase-tools 15.34.0, `lib/firestore/api.js`, read 2026-11-06): `validateField` accepts an optional boolean `ttl` on a field override. On deploy, an override that differs from the project is patched with `indexConfig` and, when `ttl` is true, `ttlConfig: {}` (no update mask, so the TTL is turned on); one with no `ttl` is patched with `updateMask=indexConfig` and never changes the TTL; `ttl: false` turns it off. Field overrides in the project but not in the file, including any field with a TTL policy (the listing includes `ttlConfig:*`), are offered for deletion (default No; skipped when non-interactive without `--force`; deleted with `--force`), and a deletion clears the TTL. So before this change, a `--force` indexes deploy, or a Yes at that prompt, would have removed `siteContactMessages.deleteAt`'s policy.
 - **The checks:** a test pins both TTL overrides (and the `rateLimits` exemptions). RELEASE_RUNBOOK §7.0 step 4 turns both on in each project and proves them with `gcloud firestore indexes fields describe … ` (`ttlConfig.state: ACTIVE`), again after every `firestore:indexes` deploy; never `--force` on an indexes deploy.
 
 ### D-165 — The logo's curved blocks (owner, 2026-11-06)
+
 The owner chose a new version of D-156's mark (option A, "curved bowl"). **Amends D-156's shapes; its tokens, theme handling and favicon approach stay.**
+
 - **The mark:** the same five blocks on the same grid (three graphite squares down the left, the grey block top right, the orange block middle right, nothing bottom right); the grey block's top-right corner and the orange block's bottom-right corner are large curves (radius 11 of the 36 × 48 grid, 458 of the 1500 × 2000 viewBox), so together they read as the bowl of a "P". The other corners keep radius 3 (125).
 - **Colours** (sampled from the owner's PNG, transparent background): graphite #23262B, grey #5E6164, orange #E27937. The orange stays D-156's #E27838 everywhere (the site's #E27837 aligned to it): #E27937 is 2.99:1 on the white chrome, just under D-156's 3:1, and the two differ by one step of green. The site favicon's light blocks move to the sampled #23262B and #5E6164 (they were #232629 and #5F6265). The dark-theme colours are unchanged.
 - **Source:** `docs/design/pilotbin-logo.svg` (fixed colours; `pilotbin-logo.png` is rendered from it). The site's inline logos and `favicon.svg`, the app's `LogoMark` and `app/icon.svg` draw the same paths. `og-image.png` was re-rendered. The app's change is its own commit touching only `apps/web`, so it can ship to prod on its own (a release branch from the web prod runs), while main's web needs import functions prod doesn't have yet.
 - **No new raster icons:** neither app has an `.ico`, an apple-touch icon or a web manifest; none were added (SVG favicons only, as before).
 
 ### D-166 — The import commit accepts a new item's starting stock in every quantity mode (bug fix, 2026-11-06)
+
 The owner's staging import (new items only, quantity mode other than `set`) paused after every `importChunk` retry failed with `INTERNAL quantity_mode_mismatch`; nothing was written.
+
 - **Cause:** the preview writes a new item's quantity as its starting stock, `{ mode: 'set', to }`, in every mode (0 under `ignore`; D-159: "New items start with the file's quantity"). The commit's guard (`quantityOf` in `commit.ts`) required every row's mode to equal the job's, so any New row under `add` or `ignore` was refused. Units and unit costs play no part.
 - **Fix:** the guard checks what the preview makes for the row's outcome: a New row is `set` (0 under `ignore`); an update follows the job's mode and has no quantity under `ignore`. Anything else is still a server fault, now including an `add` write on a New row, which the old guard accepted.
 - **Why the tests missed it:** `commit.test.ts` builds row documents by hand and tested `add`/`ignore` only on updates; the integration test and `cloud-check-imports` commit under `set` only. New: commit tests for New rows under `add` and `ignore`, a classifier test pinning the New-row write in each mode, and an emulator test (real preview, real commit through Cloud Tasks) of the owner's file under `add` and `ignore`; the emulator test reproduced the staging error before the fix.
 - **A job paused by this:** Resume after the fixed functions are deployed; it restarts from the first unwritten row document.
 
 ### D-167 — Production releases of functions, rules, indexes and the import infrastructure (owner, 2026-11-07)
+
 RELEASE_RUNBOOK covered only the web app for production. Functions, rules and indexes followed CLOUD_DEV_RUNBOOK's slice steps, which are written for `pilotbin-dev`. `07caeb3` (imports, the site-forms functions, D-166) was released to `pilotbin-prod` on 2026-11-07 from a written plan, and that plan is now RELEASE_RUNBOOK §8.
+
 - **The order:** a read-only snapshot, then the prerequisites, rules, indexes (with the TTL check), every function, then the web app. The snapshot covers the functions diff, the rules diff, indexes and TTL, Cloud Tasks, IAM, secrets and the lifecycle, and dry runs of `rateLimits` and `defaultUnits`. The prerequisites are the Cloud Tasks API, Enqueuer and Service Account User by name, `importChunk`'s invoker, `SITE_IP_SALT`, `rateLimits`, and the lifecycle with a saved rollback file. The web app goes last, and its rollback comes before the functions'.
 - **`importChunk`'s invoker is granted and checked by hand:** dev's `importchunk` has `roles/run.invoker` for its compute account, and the binding survived full redeploys. Production's first deploy created it with no binding at all (`get-iam-policy` printed `null`), so Cloud Tasks' calls would have been refused. RELEASE_RUNBOOK §4's loop can't see that (it only looks for `allUsers`). §8.6 now checks the binding after every functions deploy.
 - **Config is compared with the seed every release:** `pilotbin-dev`'s `defaultUnits` was still the list from before D-070, which the first run of D-166's cloud-check lines exposed. Both `rateLimits` and `defaultUnits` are dry-run before each production release. Changing `defaultUnits` stays the owner's call, and it affects only new companies.
@@ -2692,7 +2942,9 @@ RELEASE_RUNBOOK covered only the web app for production. Functions, rules and in
   - RELEASE_RUNBOOK §7.0 step 5 says a full functions deploy needs `SITE_IP_SALT` first.
 
 ### D-168 — The marketing site: generic wording, `/privacy` and `/terms`, the privacy page and the sender (owner, 2026-11-08)
+
 The owner asked for the site to address any small or medium-sized business that uses supplies, not shops only, and for direct legal URLs and a privacy page that says only what the code does. Details are in [design/marketing-site.md](design/marketing-site.md) §10.12. Built, not deployed.
+
 - **Wording:** "small and medium-sized businesses" wherever the audience is named, in the page, the head tags and the form labels; "Who it's for" adds dental offices and clinics and restaurant kitchens, claiming only built features; make-to-order stays one group of examples. Product descriptions (a note with the job name, the sample dashboard, About's founder story) keep their words. The form field (`shopAnswer`) and the consent texts are unchanged, so nothing the forms send or store changes.
 - **URLs:** `/privacy` and `/terms` (with or without a trailing slash) are rewritten to `/index.html` in `firebase.site.json` and `firebase.site.dev.json`, and the script shows the view the path names; a hash still wins. The footer links to both on every view; the menu doesn't.
 - **Privacy, matched to the code:** the page covers the website and its forms, not the app; no internet address is stored in the database, and the cloud provider's request logs may record one for a limited time (no period is stated, since none is verified); counters are deleted within a few days (TTL at the window end plus a day, and Firestore's TTL deletion lags up to about a day); a repeated waitlist entry records when it was last sent and how many times; data is stored in Canada; "If we add any service provider that handles this data, we'll update this page." New: "Email from Pilotbin" (what we send, the sender and mailing address in every email, unsubscribe by reply or email within 10 business days at most, the consent record kept as long as we email). The "Template only" banner is removed from both legal pages (owner, 2026-11-08).
@@ -2700,7 +2952,9 @@ The owner asked for the site to address any small or medium-sized business that 
 - **Tests:** the site's page test (the paths, the footer and menu links, no "shop" in visible text, the privacy statements, the email section, no Toronto, the sender with and without a mailing address), the build test (both configs' rewrites), and journey 25's label.
 
 ### D-169 — The closed beta: a sign-up switch and an allowlist on `createCompany` (owner, 2026-11-08)
+
 Anyone could sign up on app.pilotbin.com and get a company with a 30-day trial; nothing was invite-only. The owner chose option C of the sign-up report: a switch plus an allowlist, so a few chosen customers get in during the private beta. Steps: RELEASE_RUNBOOK §9.
+
 - **The switch:** `featureFlags.companyCreation` on `platformConfig/global`. While it is not exactly `true`, `createCompany` refuses with a new code, `SIGN_UP_CLOSED` (`failed-precondition`), unless the caller's verified email is on the allowlist. Nothing is written when it refuses. The check sits after the retry check (a retry of a company already made still succeeds) and the employee-only refusal (D-106), and before the limits and the trial, so a refused caller learns nothing about either. When the switch is on, behaviour is unchanged. Invites (`acceptInvite`) never create a company, so invited people are unaffected, as are existing companies. An existing manager needs an entry too, to open another company while it is closed.
 - **The allowlist:** `betaAllowlist/{sha256 of the email key}`, keyed as `siteWaitlist` is (`siteEmailKey`, then SHA-256), holding `{ email, addedAt, addedBy }`. It is server-only: the rules deny every client read and write, with rules tests. `createCompany` reads the caller's entry in its transaction, one more read in its existing `getAll`. An entry stays after use, and removing it doesn't touch companies already made.
 - **The operator command:** `pnpm beta-access --project pilotbin-dev|pilotbin-prod --list | --add <email> [--apply] | --remove <email> [--apply]`, after `pnpm site-forms`:
@@ -2725,12 +2979,15 @@ Anyone could sign up on app.pilotbin.com and get a company with a 30-day trial; 
   - **E2E journey 26:** the message at 360 and 1280 px, then the same screen creating the company once listed, and an invited person joining while it is closed.
 
 ### D-170 — After verifying, the app waits for a token that says so (owner, 2026-11-08)
+
 On `pilotbin-prod`, a new account with no company got "Something went wrong" on every page after verifying its email. Its profile still said `emailVerified: false`, and the server logged nothing. Older accounts worked. The cause was in the web app, and it affects every project:
+
 - **What happened:** the check-email page's watch (D-108) calls `user.reload()`. That marks the account verified and fires `onIdTokenChanged`, but it **doesn't fetch a new ID token**. The auth provider took `user.emailVerified` as true, and the page moved to `/onboarding/`, which cancelled the timer that would have refreshed the token. Everything that followed sent the old token, which still said `email_verified: false`:
   - the rules refused the memberships listener (`isSelf` needs the token's claim), so `/onboarding/` showed `LoadErrorScreen`;
   - `ensureProfile` saw nothing to change and wrote nothing.
 
   The old token is saved in the browser, so reloading didn't help until Firebase refreshed it (up to an hour) or the user signed in again. Dev looked fine because its checks tap "I've verified my email", which fetches a token straight away; a phone that returns from the mail app triggers the watch instead.
+
 - **The fix (web app only; no function, rule or config change):**
   - **Verified means the token says so:** the auth provider sets `emailVerified` from the ID token's `email_verified` claim (`tokenEmailVerified`). If the account says verified but the token doesn't, the provider fetches a fresh token and the user stays unverified, on `/check-email/`, until it arrives. It does this at most **once per account and verification**: the guard resets on sign-out and once a token says verified. A token that still says unverified, or a failed refresh (offline), leaves the user on `/check-email/` with no loop and no error screen. An older event that resolves late never overrides a newer one.
   - **The check-email page:** after it notices the verification, it moves on only if the refresh worked. Otherwise it stays, with the watch and the button back.
@@ -2741,7 +2998,9 @@ On `pilotbin-prod`, a new account with no company got "Something went wrong" on 
   - **E2E journey 27:** verified in the emulator, then a focus event with no tap. The create form appears, survives a reload and creates the company, at 360 and 1280 px. It failed on the old code with `expected 'Something went wrong' to be 'Create your company'`.
 
 ### D-171 — The Terms and Privacy Policy cover the app, and every user agrees to them (owner, 2026-11-09)
+
 The app had no terms, and the site's pages covered only the site. The owner asked for both pages to cover the app, for agreement at sign-up, and for one screen that asks everyone else.
+
 - **The pages:** `/privacy` and `/terms` on www.pilotbin.com now cover the app as well, in plain language (Ontario, PIPEDA). Every statement was checked against the code and config; the session report lists each claim with its source. They promise nothing the product doesn't do: no account or company deletion button (email support@pilotbin.com), no billing, Excel export planned before launch, the beta "as is" with no SLA. The banner stays removed (D-168, owner, 2026-11-09). App matters give support@pilotbin.com; everything else stays hello@pilotbin.com (owner).
 - **The version:** `TERMS_VERSION` in `packages/shared` (the effective date, `2026-11-09`), shown as "Last updated" on both pages; a site test checks they match. Changing it asks everyone again.
 - **Recording it:** `ensureProfile` takes an optional `acceptTermsVersion`, accepted only as `TERMS_VERSION`, and writes `termsVersion` and `termsAcceptedAt` (server time) on `users/{uid}`. Agreeing again to the same version changes nothing; an older version on record is replaced. No new callable (still 54 functions), and the rules don't change: they already let a client write only `displayName`, `lastCompanyId`, `locale` and `updatedAt`, now with tests for both new fields.
@@ -2752,7 +3011,9 @@ The app had no terms, and the site's pages covered only the site. The owner aske
 - **Tests:** shared (the version, the input, the user document, the sign-up box); emulator integration (recorded, kept, replaced on a bump, older versions refused); rules (no client write of either field); web (the box, the links, the gate, the screen, the hook); site (statements and the version); **E2E journey 28** (the box, a Google-style account, a version bump, an invitee), and every journey now ticks the box or agrees through `agreedUser`.
 
 ### D-172 — CI: the slow suites nightly and on demand, the fast checks on every push (owner, 2026-11-09)
+
 **Workflow and docs only; no app code, no release script.** GitHub Actions averaged about $1.30 a day (about 162 billed Linux minutes at $0.008), nearly all `ci.yml`: about 3.75 runs a day of about 43 minutes, most of it the emulator suite and E2E (estimated from the steps; the repo's run history wasn't readable from here).
+
 - **Pushes to `main` run only the fast checks** (format, typecheck, lint, unit tests, build). `SLOW_ON_PUSH_TO_MAIN: 'false'` in `ci.yml` is the switch; `'true'` brings the slow job back on every push that changes a path in `SLOW_PATHS`.
 - **The slow job** (`emulators-e2e`, unchanged inside) runs:
   - **nightly** (06:37 UTC since 2026-11-16, off the hour so GitHub queues it less; was 07:00), only if `main` gained anything outside `docs/` since the last passing nightly run (the `nightly` job asks `gh` for that run's commit; none found, or a failed night, means it runs);
@@ -2769,7 +3030,9 @@ The app had no terms, and the site's pages covered only the site. The owner aske
 - **Amended 2026-11-13 (owner): a night skips what the commit already passed.** If the current `main` commit already has a manual (`workflow_dispatch`) or scheduled run whose job "Emulator suite, then E2E journeys" passed, the nightly job says `run=false`, and the night ends in seconds with no emulator suite or E2E. It checks the job, not the run, since a night that skipped the suites also ends "success". If GitHub can't be asked, or the job is renamed, nothing is found and the earlier rule decides (the suites run if anything outside `docs/` changed since the last passing night). Otherwise the nightly is unchanged. Checked locally with a fake `gh`: a commit that passed → skip; one whose only night skipped → the earlier rule.
 
 ### D-173 — Excel export: items and stock history, built on request, nothing stored (owner, 2026-11-09)
+
 The marketing site promised "Excel export before launch". The owner chose, from the plan: managers only; `.xlsx` only; the dialog asks for current items only or current items and stock history (a second sheet); build on request and store nothing (option A); a 70,000-change cap with the periods 30 days, 3 months, 12 months (the default) and all time; archived items behind a checkbox, off by default; notes included; no other lists (suppliers, categories, locations, requests, orders) for now; the company's name in the file name, cleaned. **Amends ARCHITECTURE §6.6, DATABASE_SCHEMA §3.18 and SECURITY §6.4 (signed URLs and a stored file, planned before, are not used).**
+
 - **`exportData`** (one callable; 54 → **55** functions; public like every callable, so §4's three `PRIVATE:` lines don't change). Managers only (`export_data`, already never switchable). Class `export`: works in `full`, `read_only` (trial ended, deactivated) and `blocked` (U-006). 1 GiB, 300 s, one request per instance; a 240 s budget for reading and building (`EXPORT_TIMEOUT`).
 - **The order:** a history period over 70,000 changes is refused first, from one `count()` (`EXPORT_HISTORY_TOO_LARGE`, with `{ historyRows }`, the only new error detail), before anything is counted or read; then `exportsPerHourPerUser` (10; fails closed without the key); then the reads (items, costs, fields, references, and the period's movements, pages of 1,000, outside transactions); then the build; a file over 10 MB is `EXPORT_TOO_LARGE`; last, one transaction re-checks access (role, status, entitlement `export`) and writes `export.created` (counts only: `history`, `includeArchived`, `itemRows`, `historyRows`, `bytes`), and only then is the file returned. Changes made while the export runs are out of the period (it ends when the export began); one committing late can't pass the cap, which is checked again while reading.
 - **The file:** `Pilotbin-<company>-<YYYY-MM-DD>.xlsx` (the name NFKC, tabs and line breaks to spaces, control and format characters removed, `/ \ : * ? " < > |` to spaces, spaces to dashes, at most 60 characters, "Company" if nothing is left). Sheet **Items**: Name, SKU, Quantity, Unit, Decimals, Min quantity, Unit cost (in the company's currency's format), Description, Order link, Category, Supplier, Location, each active custom field by label (option labels, Yes/No, dates), Status (only with archived items), Low stock, Last stock change. Sheet **Stock history** (when asked): Date and time (company zone), Item (name then), SKU (current), Change, Before, After, Unit, Type (Update, Delivery, Import, Starting stock, Correction, Confirmed), Note, By.
@@ -2782,7 +3045,9 @@ The marketing site promised "Excel export before launch". The owner chose, from 
 - **The legal wording** ("planned before launch" on the site, the Terms and the Privacy policy) changes in a separate release after this one (D-174).
 
 ### D-174 — The legal release: the operator, paid plans and the processors in the Terms and Privacy policy (owner, 2026-11-10)
+
 The number was reserved by D-173 for this release. Built, not deployed; the text goes to a lawyer before live payments. Details and the **Questions for a lawyer**: [design/legal-release.md](design/legal-release.md).
+
 - **The operator:** Sasan Baho, sole proprietor, Ontario, operating as Pilotbin; privacy@pilotbin.com. **The mailing address is one constant** (`OPERATOR_MAILING_ADDRESS`, "[PO BOX ADDRESS TO BE CONFIRMED]"), which the site now reads too (`site.config.mjs` reads the shared constants' source; a test pins it), so the privacy, terms and contact pages and the emails change together. Never a home address.
 - **`TERMS_VERSION` 2026-11-09 → 2026-11-10;** the pages' "Last updated" comes from it. Everyone agrees again (D-171's flow, unchanged).
 - **Privacy:** low-stock emails, export, billing data; Stripe, Resend, Twilio (planned) and processing outside Canada; backups (daily 14 days, weekly 98 days, point-in-time 7 days), logs 30 days; the import rows corrected (kept with the company; DATABASE_SCHEMA §10 said 30 days); deletion on request with the operator tools and what it keeps.
@@ -2790,7 +3055,9 @@ The number was reserved by D-173 for this release. Built, not deployed; the text
 - **Site:** "(arrives before launch)" removed from every export mention; the site test no longer requires export to be qualified (SMS and notifications still are). "Pricing is confirmed before launch" stays for billing slice 4.
 
 ### D-175 — integrityCheck twice a day, a heartbeat to alert on, and drift lines capped (owner, 2026-11-09)
+
 **Functions only (one function's schedule and its logging); no rules, index, config or other function change; still 55 functions and three private services.** This is option 1 of CLOUD_DEV_RUNBOOK §33.4, chosen 2026-10-27 and deferred to Phase 10: a missed-run alert needs a run every 12 hours, because Cloud Monitoring caps a metric-absence window at 23.5 hours.
+
 - **Schedule:** `15 3,15 * * *` in **America/Toronto** (was `15 3 * * *` UTC, D-092): 03:15 and 15:15 local, 12 hours apart, both clear of the 02:00–03:00 daylight-saving change (so neither is skipped or run twice). Region, 540 s, 256 MiB, one instance, no retries, no invoker (private) unchanged.
 - **Rotation:** by 12-hour UTC slot (`rangeForRun`), so the two runs of a day read different sevenths and every item is read within 3½ days (was a week). The two Toronto runs fall in different slots in summer and winter (tested). The 25-hour changed window stays, so one missed run loses no changed item.
 - **Heartbeat:** every completed run logs exactly one INFO line, **`integrityCheck completed`** (was `integrityCheck`), with `companies, itemsChecked, mismatchesFound, mismatchesConfirmed, mismatchesNotLogged, rotation, failed`. A run that throws logs none (`runIntegrityJob`). A run where a company couldn't be checked still completes and says `failed` > 0; the missed-run metric counts only `failed` = 0 (owner, 2026-10-23).
@@ -2800,7 +3067,9 @@ The number was reserved by D-173 for this release. Built, not deployed; the text
 - **Tests:** the schedule pin; the rotation per run (seven runs, seven ranges; both Toronto runs differ, summer and winter); the cap (50 lines and one count line; exactly 50, no count line); the heartbeat (once on a clean run, once on a run with drift and a failed company, none when the run throws); the handler wired to both; the log lines' exact shapes. Mutation checks in the session report.
 
 ### D-176 — Home page: minimal, graphic first, the words behind Read more (owner, 2026-11-10)
+
 **Marketing site home view only (`apps/site`); copy and design, no other page, form, consent text, meta, schema or sitemap change.**
+
 - **Hero:** the one headline (h1) is "Inventory management software for small and medium-sized businesses." (the line above the old headline is gone); the old headline and its paragraph are behind Read more, word for word, without the bold "Email alerts are on the roadmap; SMS alerts are planned for Premium." (owner, 2026-11-10; the sentence stays on the other pages, the FAQ and the plans). On desktop both hero columns start on the same line (the grid aligns to the top, not the bottom). In the hero's waitlist form the optional question and its textarea sit inside a collapsed "Add a note (optional)", still in the form and sent as before; email, button, founding offer, consent and "Free trial, no credit card." are unchanged, as is the waitlist band's form. On phones (≤ 720 px) the sample dashboard drops "Needs your attention" and "Material costs used". `<title>`, meta, schema and sitemap unchanged.
 - **Order:** hero; Catch it low (Low → Ordered → Received cards); Know what your materials really cost (sample bar chart, Monthly / Yearly, "On the roadmap"); Any business that runs on supplies (the ten types of Who it's for as tiles, with "Is Pilotbin right for you?" opening its two fit panels); Everything a manager needs (six icon tiles); Plans (Monthly / Yearly, **Yearly by default**); Common questions; the waitlist band.
 - **Removed from home:** "Point-of-sale systems track what you sell…" (with its three tiles) and "From the shelf to the reorder, in four steps."
@@ -2809,7 +3078,9 @@ The number was reserved by D-173 for this release. Built, not deployed; the text
 - **Checks:** the site build, format, lint and the site typecheck; by the owner's decision no test suite, emulator suite, E2E or CI run on demand for this change.
 
 ### D-177 — Deleting a company and deleting a user: operator tools first (owner, 2026-11-10)
+
 The design note `docs/design/deletion-tools.md` is approved with every recommendation in its §9 (Q1–Q14). **Q1 (names in history), Q2 (trial claims), Q3 (backups) and Q4 (logs) are pending legal review**; the recommendations stand until then. Q15 (keep tombstones and operator entries indefinitely) was not in the approval; its recommendation is the default.
+
 - **What it is:** two operator commands, `pnpm delete-company` and `pnpm delete-user` (site-forms style): a dry run of counts by default, `--apply` with a typed confirmation (`delete <first 8 characters of the ID>`, plus the project ID on prod), `--verify` that exits 0 only when nothing is left. One project by name; never another tenant; nothing deployed. Company deletion: a fence transaction (`deletion_pending`, idle imports cancelled, the creator's slot returned, the tombstone, the operator entry), then mirrors first, every subcollection, the audit log last, the company document, then its three Storage prefixes; resumable from the tombstone's phase. User deletion: removed and scrubbed in each company, site forms and allowlist deleted, then the Auth user, then the profile; refused for a last manager with other members.
 - **The answers:** keep uids and name snapshots in companies' history, always remove the email (Q1); keep trial claims 3 years (Q2); backups disclosed and re-deletion after a restore (Q3); logs age out (Q4); no grace for operator deletions (Q5); requests only from an active manager's email (company) or the account's own email (user), `--requester` prints yes/no (Q6); last manager refused while others are active, `--delete-sole-companies` otherwise (Q7); the creator's slot returned, never the trial (Q8); site forms and the allowlist deleted with the user (Q9); supplier contacts and free text go with the company, stay on a user's deletion (Q10); reason codes only (Q11); the company name never printed (Q12); the owner's own credentials, prod added deliberately in slice 6 (Q13); scans instead of a new index (Q14).
 - **Prod backups as they are (checked by the owner, 2026-11-10):** point-in-time recovery on (7 days); daily backup kept 14 days; **weekly backup (Sundays) kept 98 days**; database delete protection **off** (to be turned on). The design assumed 35 days or less: the 98-day weekly retention must either be shortened or disclosed in the privacy policy (pending legal review, with Q3).
@@ -2821,7 +3092,9 @@ The design note `docs/design/deletion-tools.md` is approved with every recommend
 - **Slice 5 (built, approved, not deployed):** `ensureProfile` and `createCompany` check the Auth account exists before they **create** a profile (one shared `accountExists` in `core/accounts.ts`), and refuse with the existing `UNAUTHENTICATED` (detail `account_deleted`), writing nothing; with an existing profile neither checks, so existing users see no change and normal responses are the same. In `createCompany` the check sits just before its writes, after every other refusal. Cost: one Auth Admin lookup per profile creation (once per new account), no Firestore read. **The web app's sign-out is deliberately not built (owner):** the Firebase SDK signs a deleted user out within the hour, and a sign-out on every `unauthenticated` error could sign out real users during an App Check failure; if ever added, it reacts only to `account_deleted`. Release: `roles/firebaseauth.viewer` for the functions' runtime account first (approved; CLOUD_DEV_RUNBOOK §68, RELEASE_RUNBOOK §13). Tests: unit (`ensure-profile.test.ts`; `create-company.test.ts`: deleted with no profile → refused, nothing written; live → created after one check; existing profile → no check) and emulator (`ensure-profile.test.ts`, `create-company.test.ts`: a deleted account's token creates no profile and no company).
 
 ### D-179 — QR labels and scanning with the phone's camera (owner, 2026-11-10)
+
 The design note `docs/design/qr-scanning.md` is approved with every default in its §13: Avery 5160 sheets plus a single 2 × 1 in label; names outside Latin-1 print as "?" for launch; `lean-qr` the one new dependency; after a scan, the item page with Update in view (nothing opens by itself); archived, unknown and other companies' items the same "not found"; the same on every plan. Slice 4 (a scanner inside the app) was built later (2026-11-12, below).
+
 - **Slice 1 (built):** `/i/?id=<itemId>` (`features/scan`). Signed in, it reads the person's own active companies' membership mirrors, then `companies/{cid}/items/{id}` in each (20 at a time; a refused read counts as not there) and opens the active one on its item page with `from=scan` (focus on the name). Every other case is one not-found screen with the person's email, "Switch account" and "Go to my companies". Signed out or unverified, the ID is kept in this tab's sessionStorage for an hour (`pendingItem`, like the pending invite) and `afterSignIn` returns to it after a pending invite; sign-out clears it except from that screen's "Switch account". No server change, no rule, no index.
 - **Slice 2 (built):** Items → Print labels (`/c/items/labels/`, managers; also "Print label" in an item's ⋯ menu when the company has full access). All active items, chosen ones (search, category, "Select all shown"; 200 rows on screen at a time) or the one item; 5160 sheets with "Start at label", or single labels. A PDF writer of our own (Helvetica, not embedded; deflate through `CompressionStream`), `lean-qr` 2.7.4 (level M; version 4 on production), the name in bold on 2 lines (3 on the narrow single label) and the SKU. 2,000 labels make 67 sheets of about 2.4 MB. A sample was rendered and its code read back by macOS's own QR detector.
 - **Slice 3:** the owner's print and phone check (CLOUD_DEV_RUNBOOK §69), these docs.
@@ -2830,7 +3103,9 @@ The design note `docs/design/qr-scanning.md` is approved with every default in i
 - **Slice 4 built (owner, 2026-11-12): the in-app scanner.** `/c/scan/` for every member (both roles have `view_inventory`; a blocked company gets the suspended screen as on every page). Entries: **Scan** in the navigation for every member (after Items; on phones a manager's **Catalog** moves into More so the bar keeps five; from 1024 px everything stays in the sidebar), and a Scan button on Items. The camera starts only on **Start camera** (`facingMode: environment`) and stops when a code is read, on Stop, when the page is hidden and when it is left. Reader: the browser's `BarcodeDetector` where it reads QR codes, else **`barcode-detector` 3.2.3** (ZXing-C++ as WebAssembly; with `zxing-wasm` 3.1.6, both owner-approved new dependencies), loaded only then; its reader `.wasm` (947 KB, 408 KB gzipped) is copied into the build as `/vendor/zxing_reader-<version>.wasm` by `apps/web/scripts/copy-scanner-wasm.ts` (before `next dev` and `next build`), never fetched from a CDN. Only our label shape on our own origins counts (anything else: "This QR code isn't a Pilotbin item label.", the text never shown); the item is read **in the current company only** (one read; the rules refuse another company's), and archived, missing or another company's item all say "This item was not found in this company." Camera refused, no camera, or a browser without the camera API or WebAssembly each get their own words, and every state offers **Type the item name instead** (Items with that search). `Permissions-Policy` for the app is now `camera=(self)` (`firebase.json`, `firebase.test.json`; the site's configs keep `camera=()`, pinned by `app/hosting-headers.test.ts`). The CSP has no `script-src`, so WebAssembly needs nothing; a later strict CSP must allow `'wasm-unsafe-eval'`. Tests: units for the code check, the camera errors, the reader choice and the `.wasm` path, the page with a fake camera and reader; E2E journey 32 (CI) with Chrome's fake camera playing a Y4M of a label made in the test (on the Linux runner, the WebAssembly reader); by hand on phones, CLOUD_DEV_RUNBOOK §69 step 9.
 
 ### D-178 — Paid subscriptions with Stripe, test mode first (owner, 2026-11-10)
+
 The design note `docs/design/stripe-billing.md` is approved with these answers: **USD stays, and Canadian customers pay the same numbers in CAD** (29/49/79 a month, 288/492/792 a year) through each Stripe price's CAD currency option, a deliberately lower effective price, not a conversion; members Starter 3, Ultra 7, Premium 15 (items 200 / 500 / 2,000; history limits stay "planned"); GST/HST collection is one config value, `featureFlags.stripeTax`, off; every other default in the note's §20. Slices 1–3 are built in **test mode only**: a live key is refused (slice 4 lifts that), slices 5 and 6 are not built.
+
 - **Slice 1 (built):** the catalogue is six prices found by **lookup key** (`starter_monthly` … `premium_yearly`), the same in test and live mode, so no price ID is copied anywhere (this replaces the note's `set-plan-stripe` and `plans/*.stripe`). Shared: the plan, interval and currency constants and the pure mapping from a fetched Stripe subscription; new optional subscription fields; `billingEvents` (90-day TTL) and `stripeCustomers`, server-only; five error codes; `billingSessionsPerHourPerUser`. Seed: the three plans offered; `seed-config --doc` replaces one document. Site: Ultra up to 7, Premium up to 15 members.
 - **Slice 2 (built):** `stripeWebhook`, public by design (signature on the raw body, POST only, at most 1 MB); each event is a signal, the subscription is fetched fresh and one transaction writes it, the access hint, a `system` audit entry and the event's record; an operator's suspension wins; duplicates, stale fetches, unknown customers, deleted companies and a second subscription are recorded and answered 200; 500 means retry. API version pinned to `2026-09-30.endive` (stripe 23.0.1).
 - **Slice 3 (built):** `createCheckoutSession`, `createPortalSession`, `getBillingPlans` (class `billing`, `manage_billing`, a recent sign-in for Checkout and the portal; `featureFlags.billingCheckout` off means `BILLING_UNAVAILABLE`); Checkout passes the chosen currency with Adaptive Pricing off, carries the rest of the trial when at least 2 days are left, holds the company for 30 minutes, and keeps a company that paid before in its currency (one per Stripe customer). Return addresses are each project's own app (pilotbin-dev: staging), never the request's. `/c/billing/` (managers): the plan and where it stands, the plan cards (USD/CAD, monthly/yearly) or Manage billing, "Payment received. Updating your plan…" until the webhook has written it. Settings links to it; the trial banner says "Choose a plan" to managers; deactivating a paid company says billing goes on. The site's pricing page has a USD/CAD toggle (CAD for an `en-CA` or `fr-CA` browser, no IP lookup) and its plan buttons go to sign-up with the plan, period and currency, which the app keeps for the billing page.
@@ -2842,7 +3117,9 @@ The design note `docs/design/stripe-billing.md` is approved with these answers: 
 - **Not built (later slices):** live mode (slice 4); a subscription-ended event; the note's original slice 6 (`billing-sync`, the webhook-outage runbook, the reconciliation report).
 
 ### D-180 — Email alerts (owner, 2026-11-10)
+
 The design note `docs/design/notifications.md` is approved with its §17 defaults: email only at launch, the two alerts (low or out of stock, reported low) to active managers, immediately, one email per item per person per 12 hours, on by default for managers (pending a lawyer's view on CASL), Resend Pro, SMS (Twilio, toll-free, link-only texts) built last and not in this work. **The footer's mailing address is one constant, `OPERATOR_MAILING_ADDRESS` = "[PO BOX ADDRESS TO BE CONFIRMED]"** (`packages/shared/src/constants/operator.ts`): a one-line edit, never a home address.
+
 - **E1 (built):** `dispatchNotifications`, a scheduled job every 5 minutes (one instance, no retries). Pending events of the last day fan out, in one transaction each, into `companies/{cid}/notificationDeliveries` for active managers who haven't turned alerts off (not the reporter); the delivery ID carries the item and a 12-hour window. Due deliveries are checked again (active manager, the verified address from `users/{uid}`, not bouncing, the dev allowlist, daily caps per person, company and project as `rateLimits.alertEmails…`), claimed, and sent through Resend's API over `fetch` with the delivery ID as the idempotency key; retries 1 m to 6 h, then failed; too late after 12 hours. The email is plain, escaped, dark-mode safe, with no images or tracking, and every footer has the unsubscribe link (an HMAC token under `NOTIFY_LINK_KEY`), Manage notifications and the sender's identification. Off until `platformConfig.notifications.enabled`. Deliveries have a 30-day TTL and are purged with the company.
 - **E2 (built):** `unsubscribeEmail` (public, App Check, the token is the proof) turns that person's emails for that company off at once and audits it; `/u/` needs no sign-in and names no account.
 - **E3 (built):** `updateNotificationSettings` (class `account`, `manage_settings`) and Settings → My notifications, with the address and whether it bounced.
@@ -2851,7 +3128,9 @@ The design note `docs/design/notifications.md` is approved with its §17 default
 - **Not built:** the daily digest (E5), emails to the reporter when ordered or received, RFC 8058 one-click unsubscribe (the link and `List-Unsubscribe` header are there), billing events for alerts.
 
 ### D-181 — Required custom fields on edits (owner, 2026-11-12)
+
 Amends D-074 ("required for new items") and D-119 (the asterisk). Shared rule, functions, web and import; **no data, rules or index change, nothing to migrate.**
+
 - **New items** must fill every active required field: the form, `createItem` and import (`ROW_REQUIRED_FIELD`, "<Field> is required for new items.") — unchanged.
 - **Edits:** a required field's stored value can't be removed: the form says "This field is required, so it can’t be left empty." by the field, and `updateItem` refuses it (`INVALID_INPUT`, nothing written). An item that never had a value (the field was made required later) is **not** forced to fill it: its other edits still save. Import updates never clear a value (a blank cell is left out), so they are never refused for it.
 - **Making an existing field required** writes nothing to items and blocks nothing; items get the value as people fill it in.
@@ -2859,7 +3138,9 @@ Amends D-074 ("required for new items") and D-119 (the asterisk). Shared rule, f
 - **The asterisk** shows on Add, and on Edit where the item already has a value. The Catalog switch stays "Required for new items"; its description now says a value once filled in can't be removed.
 
 ### D-182 — An Order link in alert emails (owner, 2026-11-12)
+
 Extends D-180 (the alert email) with D-097's order link. Functions and shared only; **no data, rules or index change.** Design: docs/design/alert-recipients.md, Part B.
+
 - **What:** when the item has an order link, the low-stock and reported-low emails show **Order from <domain>** beside **Open <item>**, in the HTML and as a line `Order from <domain>: <link>` in the plain text. No link, nothing extra.
 - **Which links:** only a value that is already exactly its stored, normalised `https://` form (`emailOrderLink`, `packages/shared/src/schemas/order-link.ts`); `http:`, other schemes, or anything not normalised is dropped, never repaired. The domain is `orderLinkHost` (no `www.`, punycode for an internationalised name), and it is part of the link text so a reader sees where it goes. The `href` is the stored link exactly, HTML-escaped; `rel="noreferrer"`.
 - **Read at send time:** the dispatcher reads the item in the send transaction (one read per email), so the link is the current one; a deleted item just has none. The event payload is unchanged.
@@ -2867,7 +3148,9 @@ Extends D-180 (the alert email) with D-097's order link. Functions and shared on
 - **SMS: unchanged** (owner). An order link would make a text up to 5 segments, risks carrier filtering on the toll-free number, and SECURITY §10 keeps texts to one link; the text's item link already leads to the order link.
 
 ### D-183 — Alert emails to people outside the company: planned, after the prod release (owner, 2026-11-12)
+
 Design: docs/design/alert-recipients.md, Part A. **Not built.** Managers would add up to a few outside email addresses that, once confirmed by a link, get the same low-stock and reported-low emails as managers, each with an unsubscribe link that needs no account.
+
 - **When:** after the prod release, once the member alerts have run cleanly in prod and DMARC is past `p=none`.
 - **Cap: 5 per company,** every status counted, the same on every plan.
 - **Reported-low emails to outside recipients leave out the reporter's name** ("Tiramisu was reported low at Bakery Co."): an employee's name doesn't go outside the company.
@@ -2875,7 +3158,9 @@ Design: docs/design/alert-recipients.md, Part A. **Not built.** Managers would a
 - **Open (lawyer):** CASL for the confirmation request (third-party referral) and the alerts; keeping a hash of an address that unsubscribed; the privacy policy (design §10).
 
 ### D-184 — Items on phones: the Filters sheet, the gear "Item tools", and Tools in the navigation (owner, 2026-11-12)
+
 Web only; **no data, rules, functions or URL change.** Below 1024 px:
+
 - **Header:** the title "Items" with two icon-only buttons beside it: **Scan** (D-179 §9) and a gear, **Item tools**, a menu of Restock, Import, Export and Print labels. Add item stays the round + above the bottom bar (or the read-only button with its reason).
 - **Toolbar:** the search with an icon-only **Filters** button in the same row. Show (All / Low stock / Out of stock / Archived), Filter by and Sort by move into a bottom sheet ("Filters", `placement="sheet"`) with **Clear all** and **Done**. A badge on the button counts what is set: Show other than All, a Filter by choice, and a sort other than Name while the sort applies; the search is not counted, and **Clear all** keeps it. Every change applies at once to the page address, as before: the same URLs, the same saved list state (`LIST_QUERY_KEY`).
 - **Desktop (from 1024 px): unchanged.** The same buttons and the same one-card toolbar; the code is shared (the controls are one component, `FilterControls`, inline there and in the sheet).
@@ -2884,7 +3169,9 @@ Web only; **no data, rules, functions or URL change.** Below 1024 px:
 - **Accessible names:** "Filters" (or "Filters, N active"), "Item tools", "Scan"; 48 px targets with the standard focus ring.
 
 ### D-185 — The scanner on phones starts the camera at once (owner, 2026-11-12)
+
 Amends D-179 §9 (slice 4). Web only.
+
 - **A phone** is a coarse (touch-first) pointer **and** the narrow layout: `(pointer: coarse) and (max-width: 1023.98px)` (`PHONE_SCAN_QUERY`), read once when the Scan page opens. Both, so a touch laptop, or a tablet wide enough for the sidebar, keeps today's page.
 - **On a phone:** opening Scan starts the camera (no Start camera). The view fills the width, with **Close** (back to the previous page, or Items without one). While the camera runs there is nothing else on the page. It stops as before: a code read, the page hidden, the page left; shown again after being hidden, it starts again by itself. If it can't start, the same messages as before, with **Try again** where a second try can help (refused: after allowing it in settings; "couldn't start", which is also a camera in use by another app), and a **Type the item name instead** link to Items, in those states only. After a read that opens nothing: **Scan again**.
 - **Elsewhere:** unchanged: Start camera, and the search by name below.
@@ -2892,7 +3179,9 @@ Amends D-179 §9 (slice 4). Web only.
 - **Tests:** unit tests for both modes, Close, each start failure and the hide-during-the-question case; E2E journey 32 runs its first case as a phone (Chrome with touch and a narrow screen: the camera starts by itself) and its second on a desktop (Start camera).
 
 ### D-186 — Legal: best-effort text without counsel until a trigger; no PO box; no marketing email yet (owner, 2026-11-13)
+
 Amends D-174 (the mailing address, the lawyer hold) and RELEASE_RUNBOOK §10.4. Answers part of U-005.
+
 - **No lawyer until a trigger:** 20 paying customers, the first enterprise customer (or a DPA, SLA or security-questionnaire request), the first customer in a regulated field, a breach or a privacy complaint, or a decision to target Quebec. Until then the pages are the owner's best-effort, conservative text. Every item for counsel, with the position the pages take, is in [design/legal-revisit-with-counsel.md](design/legal-revisit-with-counsel.md), including the liability cap, the indemnity, Quebec and the trial hashes. **The legal release no longer waits for a lawyer** (RELEASE_RUNBOOK §10.4).
 - **No PO box.** `OPERATOR_MAILING_ADDRESS` is gone. The address everywhere (privacy, terms and contact pages, the alert emails' footer) is one constant, `OPERATOR_ADDRESS` = "Ontario, Canada", replaced by a real mailing address when one exists. Never a home address. The site's `senderRegion` and `mailingAddress` values become one `operatorAddress`.
 - **No waitlist or launch marketing email** from any tool until a real mailing address replaces "Ontario, Canada" **and** the waitlist keeps its consent evidence: the first consent kept rather than overwritten by a repeat sign-up, and a suppression record on unsubscribe (legal-update-plan.md Part 4, D5).
@@ -2905,7 +3194,9 @@ Amends D-174 (the mailing address, the lawyer hold) and RELEASE_RUNBOOK §10.4. 
 - **Found and removed:** `docs/design/notifications.md` (from `5072dac`, 2026-11-10) held a street address for the operator. It is gone from the docs. **It stays in git history;** removing it from there needs a history rewrite and a force push (owner's call).
 
 ### D-187 — The Privacy policy and Terms redrafted (phase 2), not released (owner, 2026-11-13)
+
 From the review PDF (2026-11-13) and [design/legal-update-plan.md](design/legal-update-plan.md) Parts 1–3. Every statement is either verified (Part 1) or backed by a release prerequisite (Part 4, P1–P8). **`TERMS_VERSION` is unchanged;** the release commit sets it.
+
 - **Privacy:**
   - Added:
     - the Privacy Officer and PIPEDA by name;
@@ -2947,13 +3238,15 @@ From the review PDF (2026-11-13) and [design/legal-update-plan.md](design/legal-
   - **The site:** names Firebase Hosting (Google) before "loads nothing from Google or anyone else".
   - **Waitlist email:** no code path sends one.
   - `functions/src/core/privacy-guards.test.ts` pins the export, logging and email statements as source scans.
-- **Low-stock emails while prod's allowlist is on (owner, 2026-11-13, option A):** the page says managers *can* get them, that they're being turned on in stages and none are sent until they're on for the company, then the rest as before. True while `notifications.emailAllowlist` limits prod to `@pilotbin.com` and after it's lifted, so lifting it needs no new version.
+- **Low-stock emails while prod's allowlist is on (owner, 2026-11-13, option A):** the page says managers _can_ get them, that they're being turned on in stages and none are sent until they're on for the company, then the rest as before. True while `notifications.emailAllowlist` limits prod to `@pilotbin.com` and after it's lifted, so lifting it needs no new version.
 - **Our mailbox provider (owner, 2026-11-13):** hello@, support@ and privacy@ are hosted by Namecheap (Private Email). The privacy page names it in the provider list and where it explains replies to contact messages, and says it may store email outside Canada. Its server locations aren't verified (counsel list L24).
 - **The incident-response procedure** is drafted for the owner to adopt ([INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md), adopted in D-192); adopting it is release prerequisite P4.
 - **Tests:** the site's page tests pin the new statements, the removed ones, the address and the placeholder guard (prod refused; dev and the emulator allowed; a real name passes); the alert email's footer test pins the legal name and "Ontario, Canada", with no PO box.
 
 ### D-188 — Trial claims expire 3 years after the last trial (owner, 2026-11-13)
+
 Legal update item D1 (design/legal-update-plan.md Part 4); a release prerequisite (P2): the Privacy policy says trial records are deleted 3 years after the last trial, and until now nothing deleted them.
+
 - **`expiresAt`** on `trialClaims` = `lastClaimedAt` + 3 calendar years (UTC; 29 February → 1 March), written by `createCompany` with every claim, so a later trial moves it. `TRIAL_CLAIM_RETENTION_YEARS` and `trialClaimExpiresAtMs` in shared. The schema field is optional, so claims written before stay readable.
 - **A TTL policy** on `trialClaims.expiresAt` (the sixth; `firestore.indexes.json`). Firestore deletes expired documents typically within a day or so of `expiresAt`. A claim past its expiry but not yet deleted still counts.
 - **The backfill** `scripts/operator/backfill-trial-claims.mjs` (dry run by default, `--apply`): gives older claims `lastClaimedAt` + 3 years. It uses `firstClaimedAt` without a `lastClaimedAt`; with neither, it uses the run's time. It never touches a claim that has `expiresAt`. Each update is conditional on the document being unchanged since it was read. It prints counts only, never a claim ID.
@@ -2966,7 +3259,9 @@ Legal update item D1 (design/legal-update-plan.md Part 4); a release prerequisit
   - emulator, `backfill-trial-claims.test.ts`: the script agrees with shared; a dry run writes nothing and prints no ID; `--apply` sets older claims, leaves one already set, still expires a malformed one; a second run changes nothing; a cloud project is refused while pointed at the emulator.
 
 ### D-189 — The deletion tools in production (D-177 slice 6) (owner, 2026-11-13)
+
 Legal update item D2; a release prerequisite (P3): the Privacy policy says we delete on request. Amends D-177 (production refused) and Q13.
+
 - **`DELETION_PROJECTS` = `pilotbin-dev`, `pilotbin-prod`.** Every other project is refused before any network call, as before.
 - **A second confirmation in production:** `--apply` (company and user) first asks for the project's name typed out (`CONFIRM_BY_NAME_PROJECTS`, `confirmProject` in `guards.ts`), before the usual `delete <first 8>`. A wrong answer stops before the fence or any write. Dry runs and `--verify` never ask.
 - **Stripe:** the company tool calls Stripe only for a company with Stripe IDs; no production company has any (billing isn't open), so production's placeholder Stripe secret can't block a deletion.
@@ -2977,7 +3272,9 @@ Legal update item D2; a release prerequisite (P3): the Privacy policy says we de
 - **Tests:** guards (both projects only; `confirmProject` in production, dev and the emulator); company and user tools in production (a dry run asks nothing; a wrong name writes nothing; the right one goes on to the usual confirmation and the purge). A mutation that drops the production prompt fails the company tests.
 
 ### D-190 — How each person agreed to the Terms is recorded (owner, 2026-11-13)
+
 Legal update item D10 (the review's §10: record the version, the time and the method). Amends D-171.
+
 - **`ensureProfile`** takes an optional `acceptedVia: 'signup' | 'screen'` (`TERMS_ACCEPTANCE_METHODS`), accepted only together with `acceptTermsVersion`. It writes `termsAcceptedVia` on `users/{uid}` with `termsVersion` and `termsAcceptedAt`.
   - An agreement without a method (an app from before D-190) removes an earlier method, so the method on record always belongs to the version on record.
   - Agreeing again to the same version still changes nothing.
@@ -2991,7 +3288,9 @@ Legal update item D10 (the review's §10: record the version, the time and the m
   - rules: no client write.
 
 ### D-191 — The desktop sidebar: Tools as the last entry, opening to its tools (owner, 2026-11-13)
+
 Amends D-184 (Tools as a headed group before Members). Desktop only (from 1024 px); phones unchanged.
+
 - **Order:** Home, Items, Scan, Catalog, Activity, Members, Settings, then **Tools** last, each by role as before. An employee sees Home, Items, Scan and Tools, with Restock in it.
 - **Tools** is an entry like the others (a wrench icon in the same quiet pill, the label, and a chevron that turns when open). It is a `<button>` with `aria-expanded` and `aria-controls`, so Enter and Space toggle it natively. It opens a list under it with Restock, Import, Export (a button that opens its dialog) and Print labels. The "TOOLS" heading is gone.
 - **Open state:** closed by default. On a tool's own page it starts open, and is marked like a current entry (bold, tinted, the pill filled), so the current tool (which keeps its edge bar and `aria-current`) is visible. The shell keys it by the page, so every page starts in that state.
@@ -3001,7 +3300,9 @@ Amends D-184 (Tools as a headed group before Members). Desktop only (from 1024 p
   - E2E: the desktop navigation lists without the hidden tool links (journeys 2-activity, 2-invite, 3-items, 6, 16). Journey 16 opens Tools with Enter, checks the four tools, takes the review shots with it open, and closes it with Space.
 
 ### D-192 — The incident-response procedure adopted; the privacy-request procedure (owner, 2026-11-14)
+
 Release prerequisites P4 and P6 of the legal release (design/legal-update-plan.md 4.3).
+
 - **Adopted as written:** the incident and breach procedure drafted in D-187, now [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md). It covers severities, containment, the RROSH assessment, reporting to the OPC and telling people and companies, a 24-month breach record, and templates.
 - **[PRIVACY_REQUESTS.md](PRIVACY_REQUESTS.md):**
   - **Arrival and the reply:** requests come to privacy@ (or are forwarded there from support@ and hello@) and get a reply within 2 business days.
@@ -3012,7 +3313,9 @@ Release prerequisites P4 and P6 of the legal release (design/legal-update-plan.m
 - **Still to do:** a security@ mailbox and `/.well-known/security.txt` (D3), and the access-request export tool (D6b). Until then the incident procedure points reports to privacy@, and access requests are gathered by hand.
 
 ### D-193 — The legal release: the operator named, TERMS_VERSION 2026-11-14 (owner, 2026-11-14)
+
 The release commit of the legal update (D-186, D-187). Release prerequisites P1–P6 are now met (design/legal-update-plan.md 4.3). Amends D-174 (operator: "Sasan Baho, sole proprietor") and D-186 (the placeholder).
+
 - **The operator:**
   - **The corporation:** **1000750296 Ontario Incorporated** (Ontario Corporation Number 1000750296).
   - **The business name:** "Pilotbin", registered 2026-11-14 (transaction 3485435).
@@ -3026,7 +3329,9 @@ The release commit of the legal update (D-186, D-187). Release prerequisites P1�
 - **"How the app uses it"** now matches option A: "…emailing its managers when stock runs low (once those emails are on for the company)…", pinned by a site test.
 
 ### D-194 — Prod's weekly backup kept 28 days; the privacy page says so (owner, 2026-11-14)
+
 Amends D-177's recorded prod backup settings (weekly kept 98 days) and the Backups bullet of D-174 and D-187.
+
 - **Prod (`pilotbin-prod`, done and checked by the owner, 2026-11-14):**
   - the weekly schedule `4a2454ae` keeps backups **28 days** (`2419200s`; was 98);
   - the daily schedule `087c5446` is unchanged at 14 days (`1209600s`);
@@ -3038,7 +3343,9 @@ Amends D-177's recorded prod backup settings (weekly kept 98 days) and the Backu
 - **Docs updated:** PRIVACY_REQUESTS (what stays after deletion), RELEASE_RUNBOOK §15.2, the deletion-tools note, the legal-release note, the counsel list (L13) and the legal update plan.
 
 ### D-195 — Usage analytics v1: the managers' "Material costs" dashboard (owner, 2026-11-14)
+
 Amends D-136 Part B (design/unit-cost-and-analytics.md §10–§17) to a smaller first version, built on branch `analytics-v1`.
+
 - **The dashboard section "Material costs", for active managers only:**
   - the company's material cost per month, as a bar chart of the last 12 months, with a table of the same numbers;
   - a month picker, with "Total material costs" for the chosen month;
@@ -3106,7 +3413,9 @@ Amends D-136 Part B (design/unit-cost-and-analytics.md §10–§17) to a smaller
   - **Index:** the missing `sum()` index (58 in all), above.
 
 ### D-196 — The Billing page says when a scheduled plan change takes effect (owner, 2026-11-14)
+
 Builds what the billing design §10 planned ("Changes to Starter on 1 Feb"), after the owner saw on staging that a portal downgrade is scheduled in Stripe but the app showed nothing.
+
 - **Where it comes from:** the portal keeps a downgrade or a shorter interval as a **subscription schedule** (seen on staging: a phase from Premium yearly to Starter monthly on 2026-12-14). On each event the webhook already re-fetches the subscription; when it has a `schedule`, it now also fetches the schedule with `phases.items.price` expanded. The next phase after the current one gives the new price's lookup key and its start.
 - **Stored:** `billing/subscription.scheduledChange { planId, planInterval, at }`, optional, server-written only.
   - Removed when there's no schedule, when it's completed, released or canceled, when the next price isn't one of ours, when it keeps the same plan and interval, and when the subscription ends.
@@ -3118,6 +3427,7 @@ Builds what the billing design §10 planned ("Changes to Starter on 1 Feb"), aft
 - **Owner step:** add those five events to the webhook destination in Stripe (sandbox now; live at billing slice 4), CLOUD_DEV_RUNBOOK §70 step 12.
 
 ### D-197 — A YouTube video on the home page, under the headline (owner, 2026-11-16)
+
 - **Where:** the home hero, right under the headline, above the badge and Read more (the owner's screenshot). The video is `9cISZqmeRNk` on YouTube (`data-video-id` on `.hero-video` in `apps/site/src/index.html`; change the id in the three places there to swap videos).
 - **Click to play:** the page draws the cover itself (the logo, "See how Pilotbin works", a play button), so nothing loads from YouTube and no YouTube cookie is set until the visitor presses play. The click swaps the cover for the privacy-enhanced player (`www.youtube-nocookie.com/embed/…?autoplay=1&rel=0&playsinline=1`, `videos()` in `site.ts`). A "Watch on YouTube" link sits under it (a plain link, no request).
 - **Why not YouTube's thumbnail:** it would load from `i.ytimg.com` on every visit, which the site's rule "no request off the site before the visitor acts" (journey 25) refuses. A designed cover image can replace the drawn one later as a file in `apps/site/public` (`img-src 'self'` already allows it).
@@ -3125,13 +3435,17 @@ Builds what the billing design §10 planned ("Changes to Starter on 1 Feb"), aft
 - **Privacy page:** unchanged for now. YouTube receives the visitor's request only after they press play; the owner may want a line about it (open).
 
 ### D-198 — The webhook: an ending never fails on its price, and an old subscription's ending leaves the current one (owner, 2026-11-16)
+
 Amends D-178 (§8.4, §8.6 of `docs/design/stripe-billing.md`). Found on staging: two `customer.subscription.deleted` deliveries failed with `stripe_unknown_price` (subscriptions on prices whose lookup keys were removed in the plan restructure), so Stripe retried them for days and the subscriptions could never end in Firestore.
+
 - **An ended subscription** (canceled, unpaid, paused) on a price that isn't ours, or in a currency we don't sell, ends **on the plan we stored** (`planId`, `planInterval`, `currency`); `providerPriceId` records Stripe's price. With no paid plan stored, the event is recorded as `ignored` (nothing to end). A subscription that is still billing on a foreign price stays an error, as before, so Stripe retries.
 - **An older subscription's ending:** when `providerSubscriptionId` is set to another subscription, and the event's subscription is no longer billing (not active, trialing, past due or incomplete), the event is recorded as the new outcome **`old_subscription`** and nothing else is written. Before, such an ending overwrote the company's current subscription with "canceled" and made it read-only (the duplicate guard only looked at live subscriptions).
 - **No rules, index or web change.** Functions deploy only (`stripeWebhook`).
 
 ### D-199 — Live billing in production (billing slice 4) (owner, 2026-11-16)
+
 Amends D-178 ("test mode first"). The owner chose to take real payments before opening sign-ups.
+
 - **Keys by project:** `pilotbin-prod` accepts live Stripe keys only and refuses a test key (anyone could "pay" with a test card); every other project, `pilotbin-dev` (staging) and the emulator, accepts test keys only and refuses a live one. One rule, `stripeKeyProblem` (`functions/src/features/billing/stripe-version.ts`), for the functions (`validateStripeKey`, reading `GCLOUD_PROJECT`) and the operator tools (`stripeRest(project, key)`). The project's name must match exactly.
 - **Tax (owner):** registered for GST/HST; Stripe Tax on in production (`featureFlags.stripeTax: true`), prices tax-exclusive, so tax is added at Checkout. Staging keeps it off.
 - **Refunds (owner):** none. Cancel any time in Manage billing; the plan runs to the end of the paid period and doesn't renew. No refund for part of a period, except where the law requires one. Refunds made by hand in Stripe stay possible as a courtesy.
@@ -3140,7 +3454,9 @@ Amends D-178 ("test mode first"). The owner chose to take real payments before o
 - **Order:** RELEASE_RUNBOOK §16. Live Stripe set up; the functions; the webhook; the legal release; one real payment by the owner, refunded; then `billingCheckout: true`. Sign-ups open last (§9.4).
 
 ### D-200 — Premium covers up to 3 companies (owner, 2026-11-16)
+
 Design: [design/premium-companies.md](design/premium-companies.md) (approved and built the same day). Amends D-034 and D-057's per-person cap.
+
 - **One company per person** (`maxCompaniesPerUser` 1, seed and both projects by hand) unless the person is an **active manager of a Premium company** that is paid (active, or past due inside its grace), active, not suspended and not itself included elsewhere. That company's subscription then **includes up to 2 more** companies its managers create: 3 in all. The slots belong to the subscription, not to a person.
 - **An included company** has no trial and uses no trial claim. Its subscription is a server-kept **copy** of the Premium company's billing fields (`coveredBy`; the Premium one lists them in `covers`), so every access check, plan limit and rule works unchanged: full access and Premium's limits while Premium is paid.
 - **When Premium ends** (cancelled, unpaid, or changed to Ultra or Starter), the webhook makes the copies `canceled`: the included companies are read-only, data kept, export working. Premium again restores them. An included company may subscribe on its own once its copy has ended; it then leaves the list (its place is free). Checkout refuses one whose copy is still live (`ALREADY_SUBSCRIBED`).
@@ -3151,7 +3467,9 @@ Design: [design/premium-companies.md](design/premium-companies.md) (approved and
 - **Rollout:** functions before the web app (the web parses the subscription strictly, and the new fields appear only once the functions write them). No rules or index change. Then `maxCompaniesPerUser: 1` in each project (RELEASE_RUNBOOK §16.4).
 
 ### D-202 — Low-stock texts: the company's switch, chosen people, the item's name (owner, 2026-11-22)
+
 Builds on D-180 §12 (texts S1–S4, still behind `featureFlags.smsAlerts`, off). Design: [design/notifications.md](design/notifications.md) §24. **Reverses D-180 §12's "link-only texts" and SECURITY §10's "a link only, never an item's name"** (owner's decision: the name is readable on a locked phone).
+
 - **The text** names the item and what's left now, with no link: "Pilotbin: Red tape is low at Bakery Co. (2 rolls left). Reply STOP to stop."; "… is out of stock at …"; "… was reported low at … (2 rolls left)." (never who reported it). Names as typed (accents and other alphabets kept; such a text costs 2–3 segments), on one line without control or direction characters, the item's cut at 40 characters and the company's at 30 with "..."; a name that looks like a link (a scheme, "www.", or "word.tld") is "An item" (the company's, "your company"). The quantity and name are the item's when the text is sent; an archived or deleted item is not texted (`item_gone`).
 - **One text per item per person per day**, the company's calendar day (`sms_<uid>_item_<itemId>_<YYYY-MM-DD>`); emails keep their 12 hours. The caps stay (10 a day per person, 300 per 30 days per company, 1,000 a day overall).
 - **The company's switch** (`companies/{cid}.settings.smsAlerts`: `enabled`, `mode`, `recipients`, `updatedAt`, `updatedBy`; missing means off, for every company, existing ones included): Settings → Notifications → My notifications → Low-stock texts, managers (owner, 2026-11-22: one section; the company's switch first, turning it off saved at once, turning it on shows the manager's own mobile number, then who gets them, with Save; the field is "Mobile number", the hint says Canadian). **All managers** (each who added a number) or **Chosen people**: 1 or 2 active members of any role; only they are texted, other managers aren't. Uids only on the company document (every member reads it), never a name or number. `getSmsAlertSettings` (the team with a status each: getting texts, hasn't set up texts yet, turned texts off; never a number) and `updateSmsAlertSettings` (the whole choice at once; every chosen uid an active member of the company, else MEMBER_NOT_FOUND; audited `notifications.sms_company_updated` with the chosen names). Both class `account`, `manage_settings`: turning texts off or taking someone off works read-only; turning on, changing the mode while on or adding someone re-checks `write`, the switch and the plan. Removing a chosen member takes them off the list (their number stays with their account).
@@ -3163,7 +3481,9 @@ Builds on D-180 §12 (texts S1–S4, still behind `featureFlags.smsAlerts`, off)
 - **Open (lawyer):** employees getting texts at a manager's request; item names on lock screens; the privacy policy's wording when texts go live.
 
 ### D-203 — The Book page: a free call or visit, asked for on the site (owner, 2026-11-22)
+
 Design: [design/marketing-site.md](design/marketing-site.md) §14. A request, not a calendar: no third-party scheduler, nothing loaded before a form is sent.
+
 - **The page:** `pilotbin.com/#book`, "Book a call · Pilotbin". Linked from the home hero ("Book a free call", beside the waitlist form), Pricing (under the plans), Contact and the footer; not in the top menu. Free, for anyone.
 - **The form:** what it's about (Learn more about Pilotbin, or Help importing my inventory: then Manually or From a spreadsheet, and about how many items: under 100, 100–500, 500–2,000, over 2,000; a spreadsheet is never attached, "We'll ask for it by email."); how to meet (a 30-minute Zoom call, or in person, about an hour, GTA only: then the city from a list of 18, the address asked by email later); two or three preferred times, each a day and a part of the day (9–12, 12–3, 3–6), Monday to Saturday, tomorrow to 30 days on, Toronto time; name, email, business name, phone (optional), industry (9 choices), number of locations (1, 2–3, 4–10, more than 10), people who'll use the app, an estimate (1–5, 6–15, 16–50, more than 50), and a note (optional, 1,000 characters). The owner added industry, locations and team size, 2026-11-22.
 - **`requestBooking`:** public, class `account`, App Check limited-use, the same honeypot, switch (`featureFlags.siteForms`) and IP and project limits as the other two forms (shared counts). Strict input (`requestBookingInputSchema`), the day range checked again with the server clock (`bookingDateAllowed`, INVALID_INPUT). Stored at `siteBookingRequests/{auto ID}` with the consent text of `booking-2026-11-1`, `status: 'new'`, `deleteAt` 12 months on (TTL), server-only in the rules.
@@ -3174,53 +3494,56 @@ Design: [design/marketing-site.md](design/marketing-site.md) §14. A request, no
 - **Privacy (draft, for the owner's approval):** the page lists the Book form's fields, its 12 months, and that each request is emailed to us through Resend (US, 30 days). The privacy page's "Last updated" is `TERMS_VERSION`, unchanged here.
 
 ### D-204 — Settings and Members under the avatar; Tools on the phone bar (owner, 2026-11-23)
+
 Amends D-105, D-117, D-184 and D-191.
+
 - **The account menu:** the initials (and, from 640 px, the name) at the top right open a menu headed by the person's name and email (not items), then a manager's **Settings** and **Members**, **Catalog** on phones (below 1024 px), **Text alerts** when the company chose them (D-202), and **Sign out**, set apart by a line. A mouse resting on it opens it without moving focus, and leaving closes it after a moment (200 ms, so crossing to the menu doesn't); a click keeps it open; touch and the keyboard work as before (Enter, Space, the arrows, Escape). An employee's holds Sign out (and Text alerts). The company list's and onboarding's account menu is unchanged (no company pages).
 - **The navigation:** Members and Settings leave it at every width. Desktop: Home, Items, Scan, Catalog, Activity, then Tools (D-191), unchanged otherwise. Phones: "More" is gone; the bar's last entry is **Tools** (wrench icon), a menu above the bar with the item tools (Restock, Import, Export, Print labels; an employee's Restock only), named "Tools, Restock open" and marked like a current entry on a tool's page. A manager's bar: Home, Items, Scan, Activity, Tools.
 - **Catalog on phones (owner's choice of three: the account menu, the Tools menu, a link on Items):** the account menu, with Settings and Members, as set-up visited now and then. Which menu shows it follows the window's width (`useMinWidth(1024)`), so a resized window moves it.
-- **The menu's look (owner, 2026-11-23):** from 640 px the name is already beside the initials, so the menu's header says "Signed in as" and the email; on phones (initials only) it shows the name and the email. The header sits on the warm accent tint. Each item has its icon in a small tile (Settings, Members, Catalog: the sections' icons; Text alerts; Sign out), turning tangerine on hover, focus and the current page, and red on Sign out; the phone Tools menu shows the tools' icons the same way.
+- **The menu's look (owner, 2026-11-23):** from 640 px the name is already beside the initials, so the menu's header says "Signed in as" and the email; on phones (initials only) it shows the name and the email. No row or header colour (owner, the same day): each item has its icon in a small tile (Settings, Members, Catalog: the sections' icons; Text alerts; Sign out), and only the tile changes, tangerine on hover, focus and the current page (which is bold too), red on Sign out; the keyboard's focus also gets an outline; the phone Tools menu shows the tools' icons the same way.
 - **Unchanged:** the pages and the server decide who may open them (D-096); a blocked company's manager still reaches Members.
 
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
 
-| Topic | Caveat | Handling |
-|---|---|---|
-| Next.js App Router + Capacitor | Server features are incompatible with static packaging | D-010; Phase 0 spike |
-| Firestore + reporting | No joins/aggregations beyond count/sum/avg; no full-text | D-013; `count()` aggregations (no hot counters); exports for analysis |
-| Firestore location | Immutable | D-011 / U-001 |
-| Rules + multi-doc consistency | Rules can't enforce cross-document invariants well | D-002 (server write path) |
-| Cloud Functions in a pnpm workspace | Deploy friction | D-001 bundling |
-| Web host ↔ Firebase region latency | The host serves static UI (Firebase Hosting's CDN since D-141, Vercel before); data calls go browser → Firebase directly | Not on the critical path |
+| Topic                               | Caveat                                                                                                                   | Handling                                                              |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| Next.js App Router + Capacitor      | Server features are incompatible with static packaging                                                                   | D-010; Phase 0 spike                                                  |
+| Firestore + reporting               | No joins/aggregations beyond count/sum/avg; no full-text                                                                 | D-013; `count()` aggregations (no hot counters); exports for analysis |
+| Firestore location                  | Immutable                                                                                                                | D-011 / U-001                                                         |
+| Rules + multi-doc consistency       | Rules can't enforce cross-document invariants well                                                                       | D-002 (server write path)                                             |
+| Cloud Functions in a pnpm workspace | Deploy friction                                                                                                          | D-001 bundling                                                        |
+| Web host ↔ Firebase region latency  | The host serves static UI (Firebase Hosting's CDN since D-141, Vercel before); data calls go browser → Firebase directly | Not on the critical path                                              |
 
 ---
 
 ## 3. Questions that need the owner's answer (material to security, data, cost, or behavior)
 
-| ID | Question | Default used until answered | Why it matters |
-|---|---|---|---|
-| ~~U-001~~ | Firestore region | **Resolved: Toronto (`northamerica-northeast2`)** — owner, 2026-10-18 | Irreversible once created. |
-| ~~U-002~~ | Launch sequence | **Resolved:** private beta with manual trial extensions; public launch only after Stripe is built. No credit card for the trial; after expiry users keep read-only access and can export to Excel but cannot update data and must subscribe. | — |
-| ~~U-003~~ | Mobile packaging | **Resolved:** Capacitor with a static-export build (D-010 stands). | — |
-| ~~U-004~~ | Retention | **Resolved:** data is kept indefinitely; the manager can delete all data and the account (FR-LIFE-03). Legal erasure procedure remains under U-005. | — |
-| **U-005** | Privacy/legal review (PIPEDA, Quebec Law 25, terms/privacy policy, DPA) and where customer data may be processed (Stripe, email/SMS providers, AI). Includes trial claims (D-057): keyed email hashes kept after account deletion for abuse prevention, 3-year retention. | **D-186:** no lawyer until a trigger (design/legal-revisit-with-counsel.md); the owner's best-effort text meanwhile (D-187) | Required before public launch. |
-| **U-006** | Behavior for `suspended` companies (operator-set; full block vs read-only+export). | Blocked, but managers may still request export | Fairness vs abuse handling. |
-| ~~U-007~~ | Explicit company owner role | **Resolved (owner, 2026-10-18):** no separate owner; any manager can delete the company's data and account (re-auth + typed confirmation + cancellable grace). | — |
-| **U-008** | Offline stock adjustments in the shop floor (poor Wi-Fi)? | Online-only MVP | Large complexity jump if required. |
-| ~~U-009~~ | Is prefix-only search acceptable for MVP? | **Resolved (owner, 2026-10-22, D-071):** yes, prefix-only search for the MVP. | — |
-| ~~U-010~~ | Employee export / history visibility | **Resolved:** employees cannot export; employees can see all stock history. | — |
-| **U-011** | Email provider (Resend/Postmark/SendGrid/Firebase Extension) and SMS provider (Twilio etc.) for later phases; plan pricing and currency (CAD?). | Deferred | Cost, templates, deliverability. |
-| **U-012** | Pricing model shape (per company flat tiers by item/member limits?). | Configurable; seed `trial` + placeholder tiers | Drives plan limit data model. |
-| **U-013** | Arrival estimate granularity: date only, or date + time? | Date required, time optional (shown in company timezone) | UI and "overdue" semantics. |
-| **U-014** | Follow-up timing defaults and recipients. | ≥1 day after report, ≥1 day between follow-ups, max 5 (whole days since D-070), goes to all managers | Spam vs responsiveness. |
-| **U-015** | Company deletion grace period (or immediate deletion after confirmation). | 7 days, cancellable | Irreversible data loss vs convenience. |
-| **U-016** | Should receipts by employees need manager confirmation? Is partial receiving wanted? | No confirmation; partial receiving allowed | Stock accuracy vs speed. |
-| **U-017** | Who is notified when a manager changes an arrival estimate? | The reporter(s) of that request | Notification volume. |
+| ID        | Question                                                                                                                                                                                                                                                                  | Default used until answered                                                                                                                                                                                                                  | Why it matters                         |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| ~~U-001~~ | Firestore region                                                                                                                                                                                                                                                          | **Resolved: Toronto (`northamerica-northeast2`)** — owner, 2026-10-18                                                                                                                                                                        | Irreversible once created.             |
+| ~~U-002~~ | Launch sequence                                                                                                                                                                                                                                                           | **Resolved:** private beta with manual trial extensions; public launch only after Stripe is built. No credit card for the trial; after expiry users keep read-only access and can export to Excel but cannot update data and must subscribe. | —                                      |
+| ~~U-003~~ | Mobile packaging                                                                                                                                                                                                                                                          | **Resolved:** Capacitor with a static-export build (D-010 stands).                                                                                                                                                                           | —                                      |
+| ~~U-004~~ | Retention                                                                                                                                                                                                                                                                 | **Resolved:** data is kept indefinitely; the manager can delete all data and the account (FR-LIFE-03). Legal erasure procedure remains under U-005.                                                                                          | —                                      |
+| **U-005** | Privacy/legal review (PIPEDA, Quebec Law 25, terms/privacy policy, DPA) and where customer data may be processed (Stripe, email/SMS providers, AI). Includes trial claims (D-057): keyed email hashes kept after account deletion for abuse prevention, 3-year retention. | **D-186:** no lawyer until a trigger (design/legal-revisit-with-counsel.md); the owner's best-effort text meanwhile (D-187)                                                                                                                  | Required before public launch.         |
+| **U-006** | Behavior for `suspended` companies (operator-set; full block vs read-only+export).                                                                                                                                                                                        | Blocked, but managers may still request export                                                                                                                                                                                               | Fairness vs abuse handling.            |
+| ~~U-007~~ | Explicit company owner role                                                                                                                                                                                                                                               | **Resolved (owner, 2026-10-18):** no separate owner; any manager can delete the company's data and account (re-auth + typed confirmation + cancellable grace).                                                                               | —                                      |
+| **U-008** | Offline stock adjustments in the shop floor (poor Wi-Fi)?                                                                                                                                                                                                                 | Online-only MVP                                                                                                                                                                                                                              | Large complexity jump if required.     |
+| ~~U-009~~ | Is prefix-only search acceptable for MVP?                                                                                                                                                                                                                                 | **Resolved (owner, 2026-10-22, D-071):** yes, prefix-only search for the MVP.                                                                                                                                                                | —                                      |
+| ~~U-010~~ | Employee export / history visibility                                                                                                                                                                                                                                      | **Resolved:** employees cannot export; employees can see all stock history.                                                                                                                                                                  | —                                      |
+| **U-011** | Email provider (Resend/Postmark/SendGrid/Firebase Extension) and SMS provider (Twilio etc.) for later phases; plan pricing and currency (CAD?).                                                                                                                           | Deferred                                                                                                                                                                                                                                     | Cost, templates, deliverability.       |
+| **U-012** | Pricing model shape (per company flat tiers by item/member limits?).                                                                                                                                                                                                      | Configurable; seed `trial` + placeholder tiers                                                                                                                                                                                               | Drives plan limit data model.          |
+| **U-013** | Arrival estimate granularity: date only, or date + time?                                                                                                                                                                                                                  | Date required, time optional (shown in company timezone)                                                                                                                                                                                     | UI and "overdue" semantics.            |
+| **U-014** | Follow-up timing defaults and recipients.                                                                                                                                                                                                                                 | ≥1 day after report, ≥1 day between follow-ups, max 5 (whole days since D-070), goes to all managers                                                                                                                                         | Spam vs responsiveness.                |
+| **U-015** | Company deletion grace period (or immediate deletion after confirmation).                                                                                                                                                                                                 | 7 days, cancellable                                                                                                                                                                                                                          | Irreversible data loss vs convenience. |
+| **U-016** | Should receipts by employees need manager confirmation? Is partial receiving wanted?                                                                                                                                                                                      | No confirmation; partial receiving allowed                                                                                                                                                                                                   | Stock accuracy vs speed.               |
+| **U-017** | Who is notified when a manager changes an arrival estimate?                                                                                                                                                                                                               | The reporter(s) of that request                                                                                                                                                                                                              | Notification volume.                   |
 
 ---
 
 ## 4. Risks accepted for now
+
 - Single-region Firestore availability.
 - No offline support.
 - Rules `get()` cost: measured on the emulator, one dependent read per request (D-060); billed counts on `pilotbin-dev` still to confirm.
@@ -3230,7 +3553,9 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ---
 
 ## 5. Change log
+
 - **2026-11-22 — D-203 added:** the site's Book page asks for a free Zoom call or a GTA visit (learn more, or help importing), with two or three preferred times; `requestBooking` stores it 12 months and emails hello@.
+- **2026-11-23 — D-114 exception:** no focus ring on the Items search field; a white fill and a darker edge instead.
 - **2026-11-23 — D-204 added:** Settings and Members move to the account menu (name and email on top; opens on hover); phones get Tools instead of More, and Catalog moves to the account menu there.
 - **2026-11-23 — D-203 amended (cancelling):** cancelling is by email; `site-forms --cancel <request ID>` marks a booking request `cancelled`.
 - **2026-11-23 — D-203 amended:** the Book page asks one question at a time, two times instead of two or three, a spinner while sending and a thank-you panel; "What to expect" under the form.
