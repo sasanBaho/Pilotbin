@@ -287,9 +287,40 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
     }
     expect(await axeViolations(manager)).toEqual([]);
 
-    // Hold the entitlement read: the page renders first, and while the read is pending writes
-    // stay on (D-068; the server would still refuse them). Release it, then wait for the
-    // read-only state itself before checking what it turns off. No sleeps.
+    // A page opened from the frame (D-206): the shell reads the entitlement again, and while that
+    // read is pending the read-only state on show stays: writes never turn on in between.
+    let releaseReread: () => void = () => undefined;
+    const reread = new Promise<void>((resolve) => {
+      releaseReread = resolve;
+    });
+    let rereads = 0;
+    await manager.route('**/getEntitlement', async (route) => {
+      // The browser's CORS preflight goes through; the call itself is held.
+      if (route.request().method() !== 'POST') {
+        await route.continue();
+        return;
+      }
+      rereads += 1;
+      await reread;
+      await route.continue();
+    });
+    await openSection(manager, 'Members');
+    await manager.getByRole('heading', { level: 1, name: 'Members' }).waitFor();
+    await expect.poll(() => rereads).toBe(1);
+    expect(await manager.getByRole('button', { name: 'Create invite link' }).isDisabled()).toBe(
+      true,
+    );
+    const answered = manager.waitForResponse(
+      (response) =>
+        response.url().endsWith('/getEntitlement') && response.request().method() === 'POST',
+    );
+    releaseReread();
+    await answered;
+    await manager.unroute('**/getEntitlement');
+
+    // A page load (D-068): hold the entitlement read; the page renders first, and while the read
+    // is pending writes stay on (the server would still refuse them). Release it, then wait for
+    // the read-only state itself before checking what it turns off. No sleeps.
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => {
       release = resolve;
@@ -298,7 +329,7 @@ describe.each(Object.entries(VIEWPORTS))('journey 2 (settings) on %s', (name, vi
       await held;
       await route.continue();
     });
-    await openSection(manager, 'Members');
+    await manager.goto(`${site.url}/c/members/?company=${companyId}`);
     await manager.getByRole('heading', { level: 1, name: 'Members' }).waitFor();
     const createLink = manager.getByRole('button', { name: 'Create invite link' });
     expect(await createLink.isDisabled()).toBe(false);

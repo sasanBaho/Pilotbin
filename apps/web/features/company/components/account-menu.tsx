@@ -40,7 +40,7 @@ export function AccountMenu({
   user: Pick<User, 'displayName' | 'email'>;
   /** Text alerts (D-202), when the company chose this person to get its low-stock texts. */
   textAlertsHref?: string | undefined;
-  /** Company pages (D-204): plain links that load the page, as the navigation's own. */
+  /** Company pages (D-204), opened inside the running app like the navigation's own (D-206). */
   links?: readonly AccountLink[];
 }) {
   const router = useRouter();
@@ -81,7 +81,7 @@ export function AccountMenu({
         </>
       }
       actions={[
-        ...links.map((link) => ({ ...link, fullLoad: true })),
+        ...links,
         ...(textAlertsHref === undefined
           ? []
           : [{ label: 'Text alerts', href: textAlertsHref, icon: MessageSquareText }]),

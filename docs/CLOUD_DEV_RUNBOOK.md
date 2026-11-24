@@ -3683,3 +3683,38 @@ write the new documents only once the rules exist; Home reads them only once the
 
 **Production:** the same steps with `--project pilotbin-prod` in RELEASE_RUNBOOK's order (rules
 and indexes, functions, backfill with prod's typed confirmation, web app last).
+
+## 74. Tab switches inside the running app (D-206)
+
+What it changes: the navigation (bar, sidebar, Tools), the account menu's Settings, Members and
+Catalog, and the bell open their page inside the running app instead of loading the page again.
+**The web app only:** no functions, rules, index, secret or data change. `[P]` is a step for you
+(the owner).
+
+1. **[P] Staging:** RELEASE_RUNBOOK §1 (the build checks, deploy, and checks after).
+
+**The check on staging** (a manager of a company with a few items; Chrome on a desktop first)
+
+2. **No page load on a switch:** open Home. Open DevTools → **Network**, tick **Preserve log**,
+   clear the list, then click **Items** in the sidebar. **Proof:** Items shows at once, with the
+   sidebar and header still in place (no full-screen "Loading…"); the list has **no** request of
+   type `document`, nothing named `accounts:lookup` and no `ensureProfile`; one `getEntitlement`.
+   (Before D-206 each switch was a `document` load with `accounts:lookup` and `ensureProfile`.)
+3. **Every way in:** click through Home, Items, Scan, Catalog and Activity; Tools → Restock;
+   your initials → Settings, then Members; the browser's Back. **Proof:** each page shows in well
+   under a second, the current entry is marked, and the full-screen "Loading…" never shows.
+4. **Unsaved Settings:** in Settings change the company name, don't save, click **Home**.
+   **Proof:** "You have unsaved changes in Settings. Leave without saving them?" **Cancel**: still
+   Settings, the new name still typed. Click Home again and **OK**: Home.
+5. **On a phone** (Safari): the same through the bar, **Tools** and your initials. Then lock the
+   phone for a minute, come back and switch tabs. **Proof:** the page shows; if a page's own
+   loading text stays, it ends within about 10 seconds (the 2026-11-17 restart of a dead
+   connection), never the full-screen "Loading…".
+6. **Still a page load (expected):** opening the app, a reload, and another company from the
+   Premium menu show the full-screen "Loading…" briefly, as before.
+
+**If a switch is ever slow again:** keep DevTools open with Preserve log, reproduce it, sort the
+list by **Time** (slowest first) and send me a screenshot of it. Not a HAR file or copied headers:
+those can hold a sign-in token.
+
+7. **[P] Production:** RELEASE_RUNBOOK §2, then steps 2 to 5 on `app.pilotbin.com`.

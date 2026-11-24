@@ -13,11 +13,13 @@ export type CardState<T> =
  * into view, as the banner does (aggregations aren't live). A re-read keeps the number on show
  * until its answer arrives. A failure belongs to this card alone; `retry` reads it again. Only
  * the newest read's answer counts. Not `enabled` (a card the role doesn't show, or no signed-in
- * user yet): no read at all, and it stays loading.
+ * user yet): no read at all, and it stays loading. `rereadOn`: a value that, when it changes,
+ * reads again the same way (the shell's bell: a page opened from the frame, D-206).
  */
 export function useCardValue<T>(
   load: () => Promise<T>,
   enabled: boolean,
+  rereadOn: unknown = null,
 ): {
   state: CardState<T>;
   retry: () => void;
@@ -52,7 +54,7 @@ export function useCardValue<T>(
       latest.current += 1;
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [read]);
+  }, [read, rereadOn]);
 
   const retry = useCallback(() => {
     setState({ status: 'loading' });

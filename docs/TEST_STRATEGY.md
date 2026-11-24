@@ -367,6 +367,7 @@ Critical journeys (each runs on mobile and desktop viewports):
 9. Terms (journey 28, D-171): sign-up only with the box ticked, recording the agreement; an account without one (Google-style, invitee) gets the accept screen first and an invitee still joins; a version bump asks again.
 10. QR labels (journey 30, D-179): a signed-out employee opens a label's link, signs in and lands on the item with Update in view; another company's item, an archived one and a made-up ID show the same not-found; a manager downloads a one-page labels PDF.
 11. Billing after a failed payment (journey 31, D-178 slice 6, no Stripe: seeded states): the manager's past-due banner with the date leads to the billing page (status, usage against Starter's limits, Manage billing); the employee sees no banner; after the grace period both are read-only and the manager's link says to update the card.
+12. Tab switches (journey 36, D-206): with Firebase Auth's start-up check held 15 seconds (a stalled connection), the navigation, the account menu, Tools and Back open each page within 5 seconds in the same document, with no full-screen "Loading…" and one entitlement read per page opened from the frame (none on Back); a reload does wait for the check (the control); Settings with an unsaved edit still asks before a tab switch.
 
 Staging **smoke suite** (post-deploy): sign-in, create item, adjust stock, read history, sign out — using a dedicated test company; cleaned up by a job.
 

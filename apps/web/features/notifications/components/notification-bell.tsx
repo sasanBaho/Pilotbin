@@ -2,6 +2,7 @@
 
 import type { CompanyId } from '@pilotbin/shared';
 import { Bell } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
 import { Icon } from '../../../components/ui/icons';
@@ -75,17 +76,17 @@ export function NotificationBell({ companyId }: { companyId: CompanyId }) {
         {announcement}
       </p>
       {hidden ? null : entries.length === 1 && only !== undefined ? (
-        <a href={only.href} aria-label={bellLabel(entries)} className={FACE}>
+        // Like the navigation, inside the running app; the shell reads the counts again for the
+        // new page (D-206).
+        <Link href={only.href} aria-label={bellLabel(entries)} className={FACE}>
           {face}
-        </a>
+        </Link>
       ) : entries.length > 1 ? (
         <MenuButton
           label={bellLabel(entries)}
           actions={entries.map((entry) => ({
             label: entry.text,
             href: entry.href,
-            // Like the navigation: the page loads (and the shell reads the counts again).
-            fullLoad: true,
           }))}
           face={face}
           faceClassName={FACE}

@@ -48,10 +48,11 @@ export function useNotifications(): Notifications | null {
 }
 
 /**
- * What the bell counts (D-118), read once per page load by the shell and again when the page
- * comes back into view: the to-confirm sums for every member (the banner uses these, never
- * reading its own), and for managers one `count()` of the open requests (D-195: Home no longer
- * lists them, so the bell counts them on every page).
+ * What the bell counts (D-118), read by the shell when the company opens, again for each page
+ * opened from its navigation, menus and bell (`visit`, D-206: those used to be page loads that
+ * read them), and again when the page comes back into view: the to-confirm sums for every member
+ * (the banner uses these, never reading its own), and for managers one `count()` of the open
+ * requests (D-195: Home no longer lists them, so the bell counts them on every page).
  * Managers' restock lines (D-126): the pending reports' and the overdue orders' `count()`s, on
  * every page except Items → Restock (`restockFromPage`, D-128), whose tabs count them and report
  * them, so the bell follows every action there without a read of its own.
@@ -60,11 +61,13 @@ export function NotificationsProvider({
   companyId,
   role,
   restockFromPage,
+  visit = 0,
   children,
 }: {
   companyId: CompanyId;
   role: MemberRole;
   restockFromPage: boolean;
+  visit?: number;
   children: ReactNode;
 }) {
   const auth = useAuth();
@@ -73,10 +76,12 @@ export function NotificationsProvider({
   const toConfirm = useCardValue(
     useCallback(() => notificationsApi.itemsToConfirm(companyId, uid ?? ''), [companyId, uid]),
     uid !== null,
+    visit,
   );
   const counted = useCardValue(
     useCallback(() => notificationsApi.openRequestCount(companyId), [companyId]),
     isManager,
+    visit,
   );
   const openRequests = !isManager ? null : counted.state;
 
@@ -93,6 +98,7 @@ export function NotificationsProvider({
       return notificationsApi.requestAnswersCount(companyId, since);
     }, [companyId, uid]),
     isManager && uid !== null,
+    visit,
   );
   /** Looked at Requests: shown as 0 until the next read (which counts from now). */
   const [answersSeen, setAnswersSeen] = useState(false);
@@ -114,10 +120,12 @@ export function NotificationsProvider({
   const reports = useCardValue(
     useCallback(() => notificationsApi.restockCount(companyId, 'pending'), [companyId]),
     isManager && !restockFromPage,
+    visit,
   );
   const overdue = useCardValue(
     useCallback(() => notificationsApi.restockCount(companyId, 'overdue'), [companyId]),
     isManager && !restockFromPage,
+    visit,
   );
   const [restockShared, reportRestock] = useState<RestockShared>({
     pending: { status: 'loading' },

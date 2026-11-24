@@ -25,11 +25,14 @@ export const EntitlementContext = createContext<CompanyEntitlement>({
 });
 
 /**
- * One getEntitlement call per company load (D-068). A blocked company answers with
- * ENTITLEMENT_BLOCKED (billing class), which is the blocked state. UX only: the server decides
- * every write on its own.
+ * The company's entitlement (D-068): read when the company opens, and again whenever `visit`
+ * changes: the shell counts the pages opened from its navigation, menus and bell, which used to be
+ * page loads that read it (D-117, D-206). A re-read keeps what's on show until its answer
+ * arrives, and a failed one keeps the last answer: only a known state is shown. A blocked company
+ * answers with ENTITLEMENT_BLOCKED (billing class), which is the blocked state. UX only: the
+ * server decides every write on its own.
  */
-export function useEntitlementLoader(companyId: CompanyId): CompanyEntitlement {
+export function useEntitlementLoader(companyId: CompanyId, visit = 0): CompanyEntitlement {
   const [entitlement, setEntitlement] = useState<EntitlementState>({ state: 'loading' });
   const [generation, setGeneration] = useState(0);
   const refresh = useCallback(() => {
@@ -44,17 +47,20 @@ export function useEntitlementLoader(companyId: CompanyId): CompanyEntitlement {
       },
       (error: unknown) => {
         if (!live) return;
-        setEntitlement(
-          callableErrorCode(error) === 'ENTITLEMENT_BLOCKED'
-            ? { state: 'blocked' }
-            : { state: 'error' },
+        if (callableErrorCode(error) === 'ENTITLEMENT_BLOCKED') {
+          setEntitlement({ state: 'blocked' });
+          return;
+        }
+        // A re-read that fails (a dropped connection) keeps the last known answer.
+        setEntitlement((shown) =>
+          shown.state === 'ready' || shown.state === 'blocked' ? shown : { state: 'error' },
         );
       },
     );
     return () => {
       live = false;
     };
-  }, [companyId, generation]);
+  }, [companyId, generation, visit]);
 
   return { entitlement, refresh };
 }

@@ -17,8 +17,9 @@ import { Icon } from './icons';
 
 export type MenuAction =
   /**
-   * `current`: the page it opens is the one on show; `fullLoad`: a plain link that loads the page,
-   * like the navigation's own entries (the phone bar's More, D-117).
+   * `current`: the page it opens is the one on show. A link opens its page inside the running
+   * app (D-206); `fullLoad`: a plain link that loads the page instead (another company, or the
+   * company list).
    */
   (
     | { label: string; href: string; current?: boolean; fullLoad?: boolean }

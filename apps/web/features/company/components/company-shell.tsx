@@ -3,8 +3,9 @@
 import { isChosenForTexts } from '@pilotbin/shared';
 
 import { Wrench } from 'lucide-react';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
 
 import { LegalFooter } from '../../../components/legal-links';
 import { FormAlert } from '../../../components/ui/form-alert';
@@ -89,6 +90,7 @@ export function premiumCompanyMenu(
   if (companies === null || role !== 'manager' || entitlement.state !== 'ready') return undefined;
   if (entitlement.value.plan?.planId !== 'premium') return undefined;
   const active = companies.filter((company) => !company.deactivated);
+  // Another company opens with a page load of its own (D-206 keeps that for switching companies).
   const menu: MenuAction[] =
     active.length > 1
       ? active.map((company) => ({
@@ -111,6 +113,13 @@ export function premiumCompanyMenu(
  * shows the suspended screen instead of the page, except a manager's members page, where they
  * may still remove members, revoke invites and leave (D-067 decision 1); everyone may leave from
  * the suspended screen itself.
+ *
+ * The navigation, the Tools menu, the account menu and the bell open their pages inside the
+ * running app (D-206): this frame, the sign-in and the Firestore connection stay, so a tab switch
+ * never waits for a page load's sign-in check or new connection, nor shows the full-screen
+ * "Loading…". A page opened from here reads the entitlement and the bell again, as the page load
+ * it replaces did; links inside the pages still don't (they never were page loads), so a quick
+ * run of item pages spends none of the per-person call budget it shares with stock changes.
  */
 export function CompanyShell({ children }: { children: ReactNode }) {
   const { companyId, role } = useActiveCompany();
@@ -121,7 +130,18 @@ export function CompanyShell({ children }: { children: ReactNode }) {
   const memberships = useMemberships(user?.uid ?? null);
   const companies = memberships.state === 'ready' ? memberships.companies : null;
   const pathname = usePathname();
-  const entitlement = useEntitlementLoader(companyId);
+  // Pages opened from this frame's header and navigation (D-206): a plain click on one of their
+  // links. Not a new tab (a modifier key), nor a click Settings' unsaved-changes question stopped.
+  const [visit, setVisit] = useState(0);
+  const onFrameClick = (event: MouseEvent<HTMLElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    if (event.target instanceof Element && event.target.closest('a[href]') !== null) {
+      setVisit((n) => n + 1);
+    }
+  };
+  const entitlement = useEntitlementLoader(companyId, visit);
   const blocked = entitlement.entitlement.state === 'blocked';
   // Managers keep the members page while blocked; an employee gets the suspended screen there too.
   const onMembers = role === 'manager' && isCompanyPage(pathname, 'members');
@@ -150,13 +170,16 @@ export function CompanyShell({ children }: { children: ReactNode }) {
   const tools = itemTools(role);
   const toolCurrent = tools.find((tool) => isToolCurrent(pathname, tool));
   const [exporting, setExporting] = useState(false);
-  const [exported, setExported] = useState<string | null>(null);
+  // The saved file's note belongs to the page it was saved from: this frame outlives pages
+  // (D-206), so the note goes once another page shows, as a page load used to clear it.
+  const [exported, setExported] = useState<{ fileName: string; page: string | null } | null>(null);
+  if (exported !== null && exported.page !== pathname) setExported(null);
   const entry = ({ page, label, section, desktopOnly }: (typeof NAV)[number]) => {
     const current = isCurrent(pathname, page);
     return (
       // Catalog: in the sidebar only (on phones it's in the account menu, D-204).
       <li key={page} className={desktopOnly ? 'hidden lg:block' : 'min-w-0 flex-1 lg:flex-none'}>
-        <a
+        <Link
           href={companyHref(companyId, page)}
           aria-current={current ? 'page' : undefined}
           className={entryClass(current)}
@@ -169,7 +192,7 @@ export function CompanyShell({ children }: { children: ReactNode }) {
             className="h-8 w-13 rounded-full lg:size-9"
           />
           {label}
-        </a>
+        </Link>
       </li>
     );
   };
@@ -180,9 +203,13 @@ export function CompanyShell({ children }: { children: ReactNode }) {
         companyId={companyId}
         role={role}
         restockFromPage={isCompanyPage(pathname, 'restock')}
+        visit={visit}
       >
         <div className="flex min-h-screen flex-col">
-          <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border bg-chrome px-4 py-3 lg:px-7">
+          <header
+            onClickCapture={onFrameClick}
+            className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border bg-chrome px-4 py-3 lg:px-7"
+          >
             <BrandMark
               company={header.name}
               switchHref={companies !== null && companies.length > 1 ? ROUTES.companies : undefined}
@@ -228,6 +255,7 @@ export function CompanyShell({ children }: { children: ReactNode }) {
                 Items page's + button (z-20), so the Tools menu opens over it (D-204). */}
             <nav
               aria-label="Company"
+              onClickCapture={onFrameClick}
               className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-chrome px-1.5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:static lg:w-60 lg:flex-none lg:border-t-0 lg:border-r lg:px-3.5 lg:py-5"
             >
               <ul className="flex justify-around lg:flex-col lg:justify-start lg:gap-1">
@@ -278,8 +306,6 @@ export function CompanyShell({ children }: { children: ReactNode }) {
                               label: tool.label,
                               href: companyHref(companyId, tool.page),
                               current: isToolCurrent(pathname, tool),
-                              // Like the inline entries: the page loads (and reads the entitlement).
-                              fullLoad: true,
                             }
                           : {
                               icon: tool.icon,
@@ -296,8 +322,8 @@ export function CompanyShell({ children }: { children: ReactNode }) {
             </nav>
             {/* Phones: room under the last card for the fixed bar and the home indicator (D-099). */}
             <div className="min-w-0 flex-1 px-4 pt-6 pb-[calc(8rem+env(safe-area-inset-bottom))] lg:px-8 lg:pb-10">
-              {exported !== null ? (
-                <FormAlert tone="success">{EXPORT_TEXT.saved(exported)}</FormAlert>
+              {exported !== null && exported.page === pathname ? (
+                <FormAlert tone="success">{EXPORT_TEXT.saved(exported.fileName)}</FormAlert>
               ) : null}
               {blocked && !onMembers ? (
                 <BlockedScreen companyId={companyId} companyName={header.name} role={role} />
@@ -315,7 +341,7 @@ export function CompanyShell({ children }: { children: ReactNode }) {
               }}
               onSaved={(fileName) => {
                 setExporting(false);
-                setExported(fileName);
+                setExported({ fileName, page: pathname });
               }}
             />
           </div>

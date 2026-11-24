@@ -52,6 +52,9 @@ vi.mock('../../members/api/members-client', () => ({
 }));
 vi.mock('../../auth/api/auth-client', () => ({ signOutUser: vi.fn() }));
 vi.mock('../../../lib/env', () => ({ readPublicEnv: () => ({ supportEmail: undefined }) }));
+// The app is exported with trailingSlash (next.config.ts), where next/link keeps the slash: the
+// bell's links are checked as built (D-206: they are next/link links now).
+vi.stubEnv('__NEXT_TRAILING_SLASH', 'true');
 vi.mock('../queries/notification-queries', () => ({
   notificationsApi: {
     itemsToConfirm: state.toConfirm,

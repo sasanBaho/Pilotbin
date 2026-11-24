@@ -1,5 +1,5 @@
 import type { GetEntitlementResult } from '@pilotbin/shared';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -254,4 +254,35 @@ describe('the bell read budget (D-118)', () => {
     expect(fs.reads).toHaveLength(2 * BELL_QUERIES.manager);
     expect(fs.reads.every((r) => r.kind === 'sum' || r.kind === 'count')).toBe(true);
   });
+
+  it.each(['employee', 'manager'] as const)(
+    'as %s, a page opened from the frame (D-206): the bell’s queries once again; a link inside a page, none',
+    async (role) => {
+      const shell = () => (
+        <CompanyContext value={{ companyId: C, role }}>
+          <CompanyShell>
+            <main />
+          </CompanyShell>
+        </CompanyContext>
+      );
+      nav.pathname = '/c/items/';
+      const view = render(shell());
+      await settle();
+      expect(fs.reads).toHaveLength(BELL_QUERIES[role]);
+      // Another page by a link inside a page (an item from the list): never a page load, no read.
+      nav.pathname = '/c/items/item/';
+      view.rerender(shell());
+      await settle();
+      expect(fs.reads).toHaveLength(BELL_QUERIES[role]);
+      // A page opened from the navigation reads the bell once for it, as the page load did.
+      fireEvent.click(
+        within(screen.getByRole('navigation', { name: 'Company' })).getByRole('link', {
+          name: 'Home',
+        }),
+      );
+      await settle();
+      expect(fs.reads).toHaveLength(2 * BELL_QUERIES[role]);
+      expect(fs.reads.every((r) => r.kind === 'sum' || r.kind === 'count')).toBe(true);
+    },
+  );
 });

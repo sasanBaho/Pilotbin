@@ -10,6 +10,9 @@ const state = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: state.replace }) }));
 vi.mock('../../auth/api/auth-client', () => ({ signOutUser: state.signOut }));
 vi.mock('../../items/queries/reference-names', () => ({ clearReferenceNames: state.clear }));
+// The app is exported with trailingSlash (next.config.ts), where next/link keeps the slash: the
+// company pages' links are checked as built (D-206: they are next/link links now).
+vi.stubEnv('__NEXT_TRAILING_SLASH', 'true');
 
 import { AccountMenu, initialsOf } from './account-menu';
 

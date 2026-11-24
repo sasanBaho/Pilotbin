@@ -1,5 +1,5 @@
 import type { GetEntitlementResult } from '@pilotbin/shared';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../../test-support/axe';
@@ -64,6 +64,13 @@ vi.mock('../../notifications/queries/notification-queries', () => ({
 vi.mock('../../../lib/env', () => ({
   readPublicEnv: () => ({ supportEmail: state.supportEmail }),
 }));
+// The navigation's Export (D-184): the file is made by the server and saved by the browser.
+const exporting = vi.hoisted(() => ({ exportData: vi.fn() }));
+vi.mock('../../exports/api/exports-client', () => ({ exportData: exporting.exportData }));
+vi.mock('../../exports/save-export', () => ({ saveExport: vi.fn() }));
+// The app is exported with trailingSlash (next.config.ts), where next/link keeps the slash: the
+// navigation's links are checked as built (D-206: they are next/link links now).
+vi.stubEnv('__NEXT_TRAILING_SLASH', 'true');
 
 import { useCompanyEntitlement } from '../entitlement-context';
 import { CompanyShell } from './company-shell';
@@ -441,6 +448,35 @@ describe('company navigation (D-068 decision 11, D-117, D-204)', () => {
     await screen.findByText('entitlement: ready');
   });
 
+  it("Export's saved note shows on its page only, and is gone for good once another page shows (D-206)", async () => {
+    exporting.exportData.mockResolvedValue({ fileName: 'acme-signs.xlsx', contentBase64: '' });
+    const shell = () => (
+      <CompanyContext value={{ companyId: C, role: 'manager' }}>
+        <CompanyShell>
+          <Page />
+        </CompanyShell>
+      </CompanyContext>
+    );
+    const view = render(shell());
+    const toggle = toolsButton('sidebar');
+    fireEvent.click(toggle);
+    const list = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+    fireEvent.click(within(list as HTMLElement).getByRole('button', { name: 'Export' }));
+    const dialog = screen.getByRole('dialog', { name: 'Export to Excel' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Export' }));
+    await screen.findByText('Saved acme-signs.xlsx.');
+
+    // The frame stays while pages change under it (D-206): the note goes with its page…
+    state.pathname = '/c/items/';
+    view.rerender(shell());
+    expect(screen.queryByText('Saved acme-signs.xlsx.')).toBeNull();
+    // …and coming back doesn't bring it back.
+    state.pathname = '/c/dashboard/';
+    view.rerender(shell());
+    expect(screen.queryByText('Saved acme-signs.xlsx.')).toBeNull();
+    await screen.findByText('entitlement: ready');
+  });
+
   it.each([
     ['/c/items/restock/', 'Restock'],
     ['/c/items/import/', 'Import'],
@@ -486,7 +522,16 @@ describe('company navigation (D-068 decision 11, D-117, D-204)', () => {
   });
 });
 
-describe('entitlement (one read per company load)', () => {
+describe('entitlement (when the company opens, and again for each page, D-206)', () => {
+  /** The shell as the /c layout keeps it: the same frame, a new page under it. */
+  const shell = () => (
+    <CompanyContext value={{ companyId: C, role: 'manager' }}>
+      <CompanyShell>
+        <Page />
+      </CompanyShell>
+    </CompanyContext>
+  );
+
   it('reads it once, offers it to the page, and re-reads on refresh', async () => {
     renderShell();
     await screen.findByText('entitlement: ready');
@@ -504,6 +549,103 @@ describe('entitlement (one read per company load)', () => {
     await screen.findByText('entitlement: error');
     expect(trialStatuses()).toEqual([]);
     expect(screen.getByRole('heading', { name: 'Page body' })).toBeTruthy();
+  });
+
+  /** Opens a page from the frame (D-206): a click on the navigation's link, as a person would. */
+  const openFromFrame = (label: string, init: MouseEventInit = {}) => {
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Company' })).getByRole('link', {
+        name: label,
+      }),
+      init,
+    );
+  };
+
+  it('a page opened from the frame reads it again, keeping what is on show until the answer; a link inside a page reads nothing', async () => {
+    state.entitlement.mockResolvedValue(
+      result({ showTrialBanner: true, trialEndsAt: Date.now() + 3 * DAY }),
+    );
+    const view = render(shell());
+    expect((await findTrial()).textContent).toMatch(/^Free trial · /);
+    // Another page by a link inside a page (an item from the list): never a page load, no read.
+    state.pathname = '/c/items/item/';
+    view.rerender(shell());
+    expect(state.entitlement).toHaveBeenCalledTimes(1);
+
+    let answer: (value: GetEntitlementResult) => void = () => undefined;
+    state.entitlement.mockImplementationOnce(
+      () =>
+        new Promise<GetEntitlementResult>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    openFromFrame('Activity');
+    await waitFor(() => {
+      expect(state.entitlement).toHaveBeenCalledTimes(2);
+    });
+    // On its way: the page keeps the trial as it was, with no loading state in between.
+    expect(screen.getByText('entitlement: ready')).toBeTruthy();
+    expect((await findTrial()).textContent).toMatch(/^Free trial · /);
+
+    answer(
+      result({
+        accessMode: 'read_only',
+        subscriptionStatus: 'trial_expired',
+        showTrialBanner: true,
+      }),
+    );
+    await waitFor(async () => {
+      expect((await findTrial()).textContent).toMatch(/^Your trial has ended\./);
+    });
+  });
+
+  it('a page opened from the header counts too: Settings from the account menu (D-204)', async () => {
+    render(shell());
+    await screen.findByText('entitlement: ready');
+    fireEvent.click(
+      within(screen.getByRole('banner')).getByRole('button', { name: 'Account: Alice Manager' }),
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await waitFor(() => {
+      expect(state.entitlement).toHaveBeenCalledTimes(2);
+    });
+    // Opening the menu itself (a button, not a page) read nothing.
+    fireEvent.click(
+      within(screen.getByRole('banner')).getByRole('button', { name: 'Account: Alice Manager' }),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(state.entitlement).toHaveBeenCalledTimes(2);
+  });
+
+  it('a failed re-read keeps the last answer; blocked replaces it; a new tab (a modifier key) reads nothing', async () => {
+    render(shell());
+    await screen.findByText('entitlement: ready');
+
+    state.entitlement.mockRejectedValueOnce(new Error('network'));
+    openFromFrame('Items');
+    await waitFor(() => {
+      expect(state.entitlement).toHaveBeenCalledTimes(2);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByText('entitlement: ready')).toBeTruthy();
+
+    openFromFrame('Activity', { metaKey: true });
+    openFromFrame('Activity', { ctrlKey: true });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(state.entitlement).toHaveBeenCalledTimes(2);
+
+    state.entitlement.mockRejectedValueOnce(blocked());
+    openFromFrame('Activity');
+    expect(
+      await screen.findByRole('heading', { name: 'Access to Acme Signs is suspended' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Page body' })).toBeNull();
   });
 });
 

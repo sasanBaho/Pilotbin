@@ -1,5 +1,6 @@
 import type { CompanyId } from '@pilotbin/shared';
 import { ChevronDown, Wrench } from 'lucide-react';
+import Link from 'next/link';
 import { useId, useState } from 'react';
 
 import { Icon, SECTIONS } from '../../../components/ui/icons';
@@ -86,13 +87,14 @@ export function NavToolsGroup({
           return (
             <li key={tool.id}>
               {tool.page !== undefined ? (
-                <a
+                // Inside the running app, like the other entries (D-206).
+                <Link
                   href={companyHref(companyId, tool.page)}
                   aria-current={current ? 'page' : undefined}
                   className={entryClass(current)}
                 >
                   {face}
-                </a>
+                </Link>
               ) : (
                 <button
                   type="button"
