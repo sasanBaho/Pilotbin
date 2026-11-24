@@ -588,7 +588,9 @@ export function demos(scope: ParentNode = document) {
       holder.replaceChildren(frame);
       dialog.showModal();
     });
-    dialog.addEventListener('close', () => holder.replaceChildren());
+    dialog.addEventListener('close', () => {
+      holder.replaceChildren();
+    });
   }
 }
 
