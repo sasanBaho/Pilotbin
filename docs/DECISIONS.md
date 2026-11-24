@@ -3503,6 +3503,12 @@ Amends D-105, D-117, D-184 and D-191.
 - **The menu's look (owner, 2026-11-23):** from 640 px the name is already beside the initials, so the menu's header says "Signed in as" and the email; on phones (initials only) it shows the name and the email. No row or header colour (owner, the same day): each item has its icon in a small tile (Settings, Members, Catalog: the sections' icons; Text alerts; Sign out), and only the tile changes, tangerine on hover, focus and the current page (which is bold too), red on Sign out; the keyboard's focus also gets an outline; the phone Tools menu shows the tools' icons the same way.
 - **Unchanged:** the pages and the server decide who may open them (D-096); a blocked company's manager still reaches Members.
 
+### D-205 — Launch: the home page redesign and Start free trial everywhere (owner, 2026-11-24)
+- **Launch:** every "Get early access" / "Join the waitlist" button and the waitlist band at the bottom of each page is now "Start free trial", linking to `https://app.pilotbin.com/signup/` (pricing buttons keep `data-plan`, so `planLinks()` adds plan, period and currency). The header adds Log in (`https://app.pilotbin.com/`). The `#waitlist` view stays for old links but nothing links to it.
+- **Home (owner's design canvas "Pilotbin Home Redesign"):** phone first. Hero with one main action (Start free trial), the LAUNCH50 note, "30-day free trial" and "No credit card needed", a phone mock with an SMS alert and a Watch the demo button that opens the video in a dialog (privacy-enhanced player, loaded on click, `demos()` in `site.ts`). Then who it's for, the problem, features (no Read more), how it works, the 50% offer band, pricing (Monthly by default), Book a free call, FAQ, final Start free trial band, and a sticky Start free trial bar under 760 px.
+- **SEO:** title "Pilotbin · Inventory management software with low-stock alerts"; the description names inventory management software, email or SMS alerts and the 30-day trial.
+- **Not run:** tests, per the owner ("push to prod without test").
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -3554,6 +3560,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 
 ## 5. Change log
 
+- **2026-11-24 — D-205 added:** launch; the home page redesign and Start free trial (app sign-up) in place of every waitlist button.
 - **2026-11-22 — D-203 added:** the site's Book page asks for a free Zoom call or a GTA visit (learn more, or help importing), with two or three preferred times; `requestBooking` stores it 12 months and emails hello@.
 - **2026-11-23 — D-203 amended (home):** under the home video, help choosing a plan and Book a call; the Book page's radio rings are darker and thicker.
 - **2026-11-23 — D-114 exception:** no focus ring on the Items search field; a white fill and a darker edge instead.

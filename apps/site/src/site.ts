@@ -569,6 +569,30 @@ export function videos(scope: ParentNode = document) {
 }
 
 /**
+ * The home page's Watch the demo button: opens the video in a dialog with YouTube's privacy-enhanced
+ * player, loaded only on click; closing the dialog removes the player so the video stops.
+ */
+export function demos(scope: ParentNode = document) {
+  for (const button of scope.querySelectorAll<HTMLButtonElement>('button[data-demo]')) {
+    const id = button.dataset['demo'] ?? '';
+    const dialog = button.closest('section')?.querySelector<HTMLDialogElement>('dialog.hx-dialog');
+    const holder = dialog?.querySelector<HTMLElement>('.hx-dialog-frame');
+    if (!VIDEO_ID.test(id) || !dialog || !holder) continue;
+    button.addEventListener('click', () => {
+      const frame = document.createElement('iframe');
+      frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1`;
+      frame.title = 'Pilotbin demo video';
+      frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+      frame.allowFullscreen = true;
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      holder.replaceChildren(frame);
+      dialog.showModal();
+    });
+    dialog.addEventListener('close', () => holder.replaceChildren());
+  }
+}
+
+/**
  * The views with a path of their own, `/privacy` and `/terms`, so they can be typed and shared
  * (Hosting rewrites both to this page, firebase.site.json). Every other view is a hash.
  */
@@ -606,6 +630,7 @@ export function start() {
   planLinks();
   copyButtons();
   videos();
+  demos();
   bookingForms();
   document.addEventListener('submit', (event) => {
     if (!(event.target instanceof HTMLFormElement) || !event.target.matches('form[data-form]')) {
