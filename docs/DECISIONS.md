@@ -3507,7 +3507,8 @@ Amends D-105, D-117, D-184 and D-191.
 - **Launch:** every "Get early access" / "Join the waitlist" button and the waitlist band at the bottom of each page is now "Start free trial", linking to `https://app.pilotbin.com/signup/` (pricing buttons keep `data-plan`, so `planLinks()` adds plan, period and currency). The header adds Log in (`https://app.pilotbin.com/`). The `#waitlist` view stays for old links but nothing links to it.
 - **Home (owner's design canvas "Pilotbin Home Redesign"):** phone first. Hero with one main action (Start free trial), the LAUNCH50 note, "30-day free trial" and "No credit card needed", a phone mock with an SMS alert and a Watch the demo button that opens the video in a dialog (privacy-enhanced player, loaded on click, `demos()` in `site.ts`). Then who it's for, the problem, features (no Read more), how it works, the 50% offer band, pricing (Monthly by default), Book a free call, FAQ, final Start free trial band, and a sticky Start free trial bar under 760 px.
 - **SEO:** title "Pilotbin · Inventory management software with low-stock alerts"; the description names inventory management software, email or SMS alerts and the 30-day trial.
-- **Not run:** tests, per the owner ("push to prod without test").
+- **Tests:** the site's page tests now describe the new home (hero, plan buttons, menu with Log in, the demo dialog, three logos); the wording rules still hold (no "shops", no Toronto outside the privacy and Book pages, the email-alert sentence twice, a description of 153 characters).
+- **App sign-up:** `createCompany` is still the closed beta (D-169) until the owner sets `featureFlags.companyCreation` to `true` on prod's `platformConfig/global`; until then the trial buttons reach the app's invite-only message.
 
 ## 2. Stack review: where the required stack needs care (not rejected)
 

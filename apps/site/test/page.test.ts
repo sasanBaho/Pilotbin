@@ -69,8 +69,8 @@ const {
   planLinks,
   route,
   submit,
+  demos,
   torontoToday,
-  videos,
 } = await import('../src/site');
 
 /** The marketing site's page (docs/design/marketing-site.md §2, §5, §6). */
@@ -147,7 +147,7 @@ describe('the page', () => {
     expect(forms.map((f) => f.dataset['form']).sort()).toEqual([
       'booking',
       'contact',
-      ...Array<string>(9).fill('waitlist'),
+      'waitlist', // the old #waitlist view, kept for old links (D-205)
     ]);
     for (const form of forms) {
       const version = form.dataset['consent'] as SiteConsentVersion;
@@ -191,8 +191,8 @@ describe('the page', () => {
     );
     const visible = [text(document.body), ...head, ...titles, ...placeholders];
     for (const t of visible) expect(t).not.toMatch(/\bshops?\b|make-to-order shops/i);
-    expect(text(document.querySelector('[data-view="home"] .hero-copy .tag') as Element)).toBe(
-      'For owners & managers',
+    expect(text(document.querySelector('[data-view="home"] .hx-copy .lede') as Element)).toContain(
+      'small and medium-sized businesses',
     );
   });
 
@@ -233,7 +233,7 @@ describe('the page', () => {
   it('has the search and sharing tags (§7)', () => {
     const meta = (selector: string) =>
       document.head.querySelector(selector)?.getAttribute('content');
-    expect(document.title).toBe('Pilotbin · Inventory for small and medium-sized businesses');
+    expect(document.title).toBe('Pilotbin · Inventory management software with low-stock alerts');
     expect((meta('meta[name="description"]') ?? '').length).toBeLessThanOrEqual(155);
     expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
       'https://www.pilotbin.com/',
@@ -282,11 +282,13 @@ describe('owner’s changes (2026-11-04)', () => {
     for (const note of notes) expect(note).toBe(live);
   });
 
-  it('every waitlist button says Join the waitlist; the list promises a few emails', () => {
+  it('the old waitlist view still says Join the waitlist; every other button is Start free trial (D-205)', () => {
     const buttons = [
       ...document.querySelectorAll('form[data-form="waitlist"] button[type="submit"]'),
     ];
-    expect(buttons.length).toBe(9);
+    expect(buttons.length).toBe(1);
+    expect(HTML).not.toContain('href="#waitlist"');
+    expect(HTML).not.toContain('Get early access');
     for (const b of buttons) expect(text(b)).toBe('Join the waitlist');
     expect(HTML).not.toContain('Claim my spot');
     expect(HTML).toContain('A few emails: early access and launch. No spam.');
@@ -321,27 +323,31 @@ describe('owner’s changes (2026-11-06)', () => {
     expect(HTML).not.toMatch(/coming soon|public launch|opens to the public|January 2027/i);
   });
 
-  it('the hero’s headline says what the product is; the old headline is behind Read more (D-176)', () => {
-    const copy = document.querySelector('[data-view="home"] .hero-copy') as Element;
-    // The headline, the video, then (owner, 2026-11-23) help choosing a plan, then Read more.
+  it('the hero: one headline, one main action, the launch code and the trial (D-205)', () => {
+    const copy = document.querySelector('[data-view="home"] .hx-copy') as Element;
     expect([...copy.children].map((el) => `${el.tagName}.${el.className}`)).toEqual([
+      'A.hx-offer',
       'H1.',
-      'DIV.hero-video',
-      'DIV.hero-call',
-      'SPAN.tag',
-      'DETAILS.more hero-more',
+      'P.lede',
+      'DIV.hx-cta',
+      'UL.hx-ticks',
+      'P.hx-call',
     ]);
     expect(document.querySelectorAll('[data-view="home"] h1').length).toBe(1);
     expect(text(copy.querySelector('h1') as Element)).toBe(
-      'Inventory management software for small and medium-sized businesses.',
+      'Inventory management that warns you before you run out.',
     );
-    const more = copy.querySelector('details.more') as Element;
-    expect(text(more.querySelector('.more-body > :first-child') as Element)).toBe(
-      "Know what's on the shelf before the job starts.",
-    );
+    const main = copy.querySelector('.hx-cta a.btn') as HTMLAnchorElement;
+    expect(text(main)).toBe('Start free trial');
+    expect(main.getAttribute('href')).toBe('https://app.pilotbin.com/signup/');
+    expect(text(copy.querySelector('.hx-code') as Element)).toContain('LAUNCH50');
+    expect([...copy.querySelectorAll('.hx-ticks li')].map(text)).toEqual([
+      '30-day free trial',
+      'No credit card needed',
+    ]);
   });
 
-  it('every home plan card ends with Get early access, to the waitlist', () => {
+  it('every home plan card ends with Start free trial, to sign-up with its plan (D-205)', () => {
     const cards = [...document.querySelectorAll('[data-view="home"] .plan')];
     expect(cards.map((card) => text(card.querySelector('h3') as Element))).toEqual([
       'Starter',
@@ -350,8 +356,9 @@ describe('owner’s changes (2026-11-06)', () => {
     ]);
     for (const card of cards) {
       const last = card.lastElementChild as HTMLAnchorElement;
-      expect(text(last)).toBe('Get early access');
-      expect(last.getAttribute('href')).toBe('#waitlist');
+      expect(text(last)).toBe('Start free trial');
+      expect(last.getAttribute('href')).toMatch(/^https:\/\/app\.pilotbin\.com\/signup\/\?plan=/u);
+      expect(last.dataset['plan']).toBe(text(card.querySelector('h3') as Element).toLowerCase());
       expect(last.classList.contains('btn')).toBe(true);
     }
     expect(document.querySelector('[data-view="waitlist"]')).not.toBeNull();
@@ -366,7 +373,8 @@ describe('owner’s changes (2026-11-06)', () => {
       'Pricing',
       'FAQ',
       'Contact',
-      'Get early access',
+      'Log in',
+      'Start free trial',
     ]);
     expect(links[0]?.getAttribute('href')).toBe('/');
     const current = () =>
@@ -381,32 +389,35 @@ describe('owner’s changes (2026-11-06)', () => {
   });
 });
 
-describe('the home video (owner, 2026-11-16)', () => {
-  const box = () => document.querySelector<HTMLElement>('[data-view="home"] .hero-video');
+describe('the home demo video (owner, 2026-11-16; dialog since D-205)', () => {
+  const hero = () => document.querySelector<HTMLElement>('[data-view="home"] .hx-hero');
 
-  it('sits right under the headline, drawn by the page: nothing loads from YouTube yet', () => {
-    const video = box();
-    expect(video?.previousElementSibling?.tagName).toBe('H1');
-    expect(video?.querySelector('img, iframe')).toBeNull();
-    expect(video?.querySelector('.video-facade')?.getAttribute('aria-label')).toBe(
-      'Play the Pilotbin video',
-    );
-    expect(video?.querySelector('a.video-link')?.getAttribute('href')).toBe(
-      `https://www.youtube.com/watch?v=${video?.dataset['videoId'] ?? ''}`,
+  it('Watch the demo sits beside the phone, and nothing loads from YouTube yet', () => {
+    const button = hero()?.querySelector<HTMLButtonElement>('button[data-demo]');
+    expect(button?.dataset['demo']).toBe('9cISZqmeRNk');
+    expect(text(button as Element)).toContain('Watch the demo');
+    expect(hero()?.querySelector('iframe, img')).toBeNull();
+    expect(hero()?.querySelector('dialog a')?.getAttribute('href')).toBe(
+      'https://www.youtube.com/watch?v=9cISZqmeRNk',
     );
   });
 
-  it('a click swaps the cover for the privacy-enhanced player, which the CSP allows', () => {
+  it('a click opens the privacy-enhanced player in a dialog, which the CSP allows; closing removes it', () => {
     const scope = document.createElement('div');
-    scope.innerHTML = box()?.outerHTML ?? '';
-    videos(scope);
-    scope.querySelector<HTMLButtonElement>('.video-facade')?.click();
-    const frame = scope.querySelector('iframe');
+    scope.innerHTML = hero()?.outerHTML ?? '';
+    const dialog = scope.querySelector('dialog') as HTMLDialogElement;
+    dialog.showModal = () => {
+      dialog.setAttribute('open', '');
+    };
+    demos(scope);
+    scope.querySelector<HTMLButtonElement>('button[data-demo]')?.click();
+    const frame = dialog.querySelector('iframe');
     expect(frame?.getAttribute('src')).toBe(
       'https://www.youtube-nocookie.com/embed/9cISZqmeRNk?autoplay=1&rel=0&playsinline=1',
     );
-    expect(frame?.title).toBe('Pilotbin video');
-    expect(scope.querySelector('.video-facade')).toBeNull();
+    expect(dialog.hasAttribute('open')).toBe(true);
+    dialog.dispatchEvent(new Event('close'));
+    expect(dialog.querySelector('iframe')).toBeNull();
     for (const file of ['firebase.site.json', 'firebase.site.dev.json']) {
       const config = read(`../../../${file}`);
       expect(config).toContain('https://www.youtube-nocookie.com;');
@@ -416,9 +427,14 @@ describe('the home video (owner, 2026-11-16)', () => {
 
   it('ignores a malformed video id', () => {
     const scope = document.createElement('div');
-    scope.innerHTML = box()?.outerHTML.replace('9cISZqmeRNk', 'x"><script') ?? '';
-    videos(scope);
-    scope.querySelector<HTMLButtonElement>('.video-facade')?.click();
+    scope.innerHTML =
+      hero()?.outerHTML.replace('data-demo="9cISZqmeRNk"', 'data-demo="x&quot;&gt;"') ?? '';
+    const dialog = scope.querySelector('dialog') as HTMLDialogElement;
+    dialog.showModal = () => {
+      dialog.setAttribute('open', '');
+    };
+    demos(scope);
+    scope.querySelector<HTMLButtonElement>('button[data-demo]')?.click();
     expect(scope.querySelector('iframe')).toBeNull();
   });
 });
@@ -435,7 +451,7 @@ describe('the logo (owner, 2026-11-06)', () => {
 
   it('every logo on the page, and the favicon, is the same five-block mark', () => {
     const logos = [...document.querySelectorAll('svg.logo')];
-    expect(logos).toHaveLength(4); // header, home video cover, dashboard mock, footer
+    expect(logos).toHaveLength(3); // header, home phone mock, footer
     for (const svg of [...logos, favicon]) {
       // Three squares down the left; the grey and the orange block, each with one large curve.
       expect(shapes(svg)).toEqual(['rect', 'rect', 'rect', 'path', 'path']);
@@ -622,8 +638,8 @@ describe('the script', () => {
   });
 
   it('refuses an incomplete address before sending anything', () => {
-    const form = document.querySelector<HTMLInputElement>('#wl-hero')?.form;
-    if (!form) throw new Error('no hero form');
+    const form = document.querySelector<HTMLInputElement>('#wl-page')?.form;
+    if (!form) throw new Error('no waitlist form');
     (form.elements.namedItem('email') as HTMLInputElement).value = 'sam@example';
     expect(formPayload(form)).toEqual({ problem: 'email', focus: 'email' });
   });
@@ -847,7 +863,7 @@ describe('email alerts on the site (D-180 §16)', () => {
     expect(flat.split('Low-stock email alerts').length - 1).toBe(4);
     expect(
       flat.split('Managers get an email when an item runs low or someone reports it.').length - 1,
-    ).toBe(3);
+    ).toBe(2); // the home alerts tile and the features page (D-205)
     expect(flat).toContain('SMS alerts come with Ultra and Premium.');
     expect(flat).toContain('Each manager can turn these emails off.');
   });
@@ -1194,14 +1210,12 @@ describe('the Book page (D-203)', () => {
     expect(document.querySelector('footer.site-foot a[href="#book"]')).not.toBeNull();
   });
 
-  it('home: right after the video, help choosing a plan and Book a call (owner, 2026-11-23)', () => {
-    const video = document.querySelector('[data-view="home"] .hero-video');
-    const call = video?.nextElementSibling;
-    expect(call?.className).toBe('hero-call');
-    expect(call?.textContent.replace(/\s+/gu, ' ').trim()).toBe(
-      "Not sure which plan is right for your business? Book a free 30-minute call and we'll help you choose the monthly plan that fits. Book a call",
-    );
-    expect(call?.querySelector('a.btn')?.getAttribute('href')).toBe('#book');
+  it('home: help choosing a plan under the main action, and a Book a free call band (D-205)', () => {
+    const call = document.querySelector('[data-view="home"] .hx-call') as Element;
+    expect(text(call)).toBe('Not sure which plan fits? Book a free 30-minute call');
+    expect(call.querySelector('a')?.getAttribute('href')).toBe('#book');
+    const band = document.querySelector('[data-view="home"] .hx-call-band a.btn');
+    expect(band?.getAttribute('href')).toBe('#book');
   });
 
   it('offers exactly the answers the server accepts', () => {
