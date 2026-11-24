@@ -29,7 +29,7 @@ import {
   type SiteConsentVersion,
   TERMS_VERSION,
 } from '@pilotbin/shared';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   OPERATOR_PLACEHOLDER_MARK as SCRIPT_PLACEHOLDER_MARK,
@@ -1188,10 +1188,17 @@ describe('the Book page (D-203)', () => {
     set('note', '');
   };
 
+  // The whole page runs on this clock, sending too: the send step checks the dates against the
+  // time it sends (formPayload), so a test on the real clock fails once its dates have passed.
   beforeAll(() => {
+    vi.setSystemTime(NOW);
     location.hash = '#book';
     route();
     bookingForms(document, NOW);
+  });
+
+  afterAll(() => {
+    vi.useRealTimers();
   });
 
   it('has its view, its title and the consent version the server knows', () => {
