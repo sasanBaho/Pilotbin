@@ -127,6 +127,14 @@ describe('the page', () => {
     }
   });
 
+  // axe scrollable-region-focusable: on a phone the home's chip strip scrolls sideways (site.css).
+  it('the home’s chip strip, which scrolls sideways on a phone, is reachable and named', () => {
+    const strip = document.querySelector('.hx-chips');
+    expect(strip?.getAttribute('tabindex')).toBe('0');
+    const title = document.getElementById(strip?.getAttribute('aria-labelledby') ?? '');
+    expect(text(title as Element)).toBe('Built for businesses that run on supplies');
+  });
+
   it('every form field has a label (the honeypots aside, hidden from everyone)', () => {
     const fields = [...document.querySelectorAll('form input, form textarea, form select')];
     expect(fields.length).toBeGreaterThan(20);

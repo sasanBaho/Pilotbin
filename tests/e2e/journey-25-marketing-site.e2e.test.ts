@@ -275,10 +275,11 @@ describe('journey 25: the forms against the emulators', () => {
     await formsOn(true);
   });
 
-  it('the hero’s waitlist form: a refused address, then a success with the answer stored', async () => {
+  // D-205: the home has no waitlist form since the launch; the #waitlist view keeps it for old links.
+  it('the waitlist form: a refused address, then a success with the answer stored', async () => {
     const { page, context, blocked } = await open('phone', 'light');
     try {
-      await show(page, 'home');
+      await show(page, 'waitlist');
       const form = page.locator('.view:not([hidden]) form[data-form="waitlist"]').first();
       await form.getByLabel('Work email').fill('sam@example');
       await form.getByRole('button').click();
@@ -286,8 +287,6 @@ describe('journey 25: the forms against the emulators', () => {
         .poll(() => form.locator('.form-msg').textContent())
         .toBe('That email address looks incomplete. Check it and try again.');
       await form.getByLabel('Work email').fill('sam@example.com');
-      // D-176: the optional question sits in a collapsed "Add a note (optional)"; open it first.
-      await form.getByText('Add a note (optional)').click();
       await form.getByLabel(/What kind of business/).fill('Sign shop; vinyl by the foot');
       await form.getByRole('button').click();
       await expect
@@ -298,7 +297,7 @@ describe('journey 25: the forms against the emulators', () => {
         email: 'sam@example.com',
         shopAnswer: 'Sign shop; vinyl by the foot',
         consentVersion: 'waitlist-2026-11-1',
-        page: 'home',
+        page: 'waitlist',
       });
       expect(blocked).toEqual([]);
     } finally {
