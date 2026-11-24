@@ -617,7 +617,8 @@ describe('texts in the same pipeline (D-180 §12, slice S2; D-202)', () => {
     const [[path, delivery]] = textDeliveries() as [[string, Record<string, unknown>]];
     expect(path).toMatch(new RegExp(`/sms_alice_item_${ITEM}_${TODAY}$`));
     expect(delivery).toMatchObject({ channel: 'sms', status: 'sent' });
-    expect(JSON.stringify(delivery)).not.toContain('555');
+    // The number itself, not just "555", which a timestamp in the record can hold by chance.
+    expect(JSON.stringify(delivery)).not.toMatch(/416\D{0,2}555\D{0,2}012/);
     expect(JSON.stringify(delivery)).not.toContain('Tiramisu');
   });
 

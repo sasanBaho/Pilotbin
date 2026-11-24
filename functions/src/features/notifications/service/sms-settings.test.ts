@@ -276,7 +276,9 @@ describe('confirming: consent with its version and words (S1)', () => {
     });
     expect(audits()).toHaveLength(1);
     expect(audits()[0]).toMatchObject({ action: 'notifications.sms_enabled' });
-    expect(JSON.stringify(audits())).not.toContain('555');
+    // The number in any spelling, not just "555": the audit's createdAt seconds can hold that by
+    // chance (1795550349 failed a CI run, 2026-11-24).
+    expect(JSON.stringify(audits())).not.toMatch(/4165550123|416\D{0,2}555\D{0,2}0123/);
     expect(await getSmsStatus(alice, deps())).toMatchObject({
       phone: PHONE,
       pendingPhone: null,
