@@ -16,8 +16,8 @@
 // app (the entry's, or --app's for a project with no entry yet) next to the entry's, the API key
 // only as its fingerprint, and exits 0 only when every row is the same (RELEASE_RUNBOOK §7.0).
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 import { build } from 'esbuild';
 
@@ -27,6 +27,8 @@ import {
   emulatorConfig,
   entryProblems,
   inlineProblems,
+  parsePageSource,
+  separatePage,
   siteEntryDraft,
   siteEntryRows,
 } from '../../../scripts/lib/site-build.mjs';
@@ -174,6 +176,23 @@ for (const [from, to] of [
 const inline = inlineProblems(html);
 if (inline.length > 0) fail(['refusing the page:', ...inline]);
 writeFileSync(join(DIST, 'index.html'), html);
+
+// The separate pages (D-207): each its own HTML file, so search engines index it on its own URL.
+// /industries/print-shops is written as industries/print-shops.html (Hosting's cleanUrls), and a
+// path ending in / as that folder's index.html (/industries/).
+const PAGES = join(SITE, 'src/pages');
+for (const file of readdirSync(PAGES, { recursive: true }).filter((f) => f.endsWith('.html'))) {
+  const page = parsePageSource(fillPage(readFileSync(join(PAGES, file), 'utf8')), file);
+  const out = separatePage(html, page);
+  const problems = inlineProblems(out);
+  if (problems.length > 0) fail([`refusing ${file}:`, ...problems]);
+  const target = join(
+    DIST,
+    page.path.endsWith('/') ? `${page.path.slice(1)}index.html` : `${page.path.slice(1)}.html`,
+  );
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, out);
+}
 
 const commit = run('git', ['rev-parse', 'HEAD']).stdout.trim();
 writeFileSync(

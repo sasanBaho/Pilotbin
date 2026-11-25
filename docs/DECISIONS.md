@@ -3524,6 +3524,13 @@ Amends D-117 (the bar's plain links and `fullLoad`), D-118 (the bell's links) an
 - **Tests:** E2E journey 36 (390 and 1280 px): with the sign-in check held 15 seconds, Home → Items → Home → Activity → Settings (account menu) → Restock (Tools) → Catalog (desktop) and Back each show their page within 5 seconds in the same document, with no full-screen "Loading…", one entitlement read each from the frame and none for Back; the reload afterwards does make the sign-in check (the control); Settings with an unsaved edit asks, Cancel stays, OK opens Home. Before the change it failed at the first switch (15.5 s). Journey 2 (settings) now checks both sides of the entitlement read in a read-only company: Members opened from the account menu stays read-only while its re-read is held (D-206), and a page load still offers writes until its first read answers (D-068). Web: a page opened from the navigation or the account menu reads the entitlement again (what's on show stays; a failed re-read keeps it; blocked replaces it), opening the menu itself, a link inside a page and a modifier-key click read nothing; the bell's queries once again per page opened from the frame and none for a link inside a page; the Export note; the links checked as built (`trailingSlash`). Mutation-checked, 10 of 10 caught (each of the two click listeners, the modifier keys, the link test, the bell's and the entitlement's re-read trigger, keeping the last answer, the card's re-read, the Export note).
 - **Not covered here:** the cloud. The check on staging and production is CLOUD_DEV_RUNBOOK §74.
 
+### D-207 — Industry pages on their own URLs: the hub and print & sign shops (owner, 2026-11-24)
+- **Why:** the site is one page whose views are hashes, which search engines index as a single page. Industry pages must rank on their own, so each is its own HTML file with its own title, description, canonical URL and one `h1`.
+- **How:** a page is `apps/site/src/pages/<path>.html`: a `<!--page {path, title, description, crumb}-->` header and one `<main>`. The build (`parsePageSource`, `separatePage` in `scripts/lib/site-build.mjs`) wraps it in the built home page's head, header and footer, points their hash links at the home page (`/#pricing`), marks the menu's section current, and writes `dist/<path>.html` (Hosting's `cleanUrls`), or `<path>index.html` for a path ending in `/`. No inline scripts, so no JSON-LD; the FAQ is plain text.
+- **Pages:** `/industries/` (the hub) and `/industries/print-shops`. The menu's "Who it's for" becomes Industries (`/industries/`); the footer lists Industries and "Print & sign inventory"; the home page's Print & sign chip links to the page; both are in `sitemap.xml`. The `#use-cases` view stays, linked from the footer and the hub.
+- **Wording:** the industry pages may say "shop" (it is what people search for); the main page keeps its no-"shop" rule.
+- **Planned next (owner, 2026-11-24):** screen printing & embroidery, dental offices, dental labs, salons & spas, cleaning companies, bakeries; later woodworking, auto detailing, vet clinics, cafés, small manufacturers, and small labs once expiry-date alerts exist.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -3575,6 +3582,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 
 ## 5. Change log
 
+- **2026-11-24 — D-207 added:** industry pages on their own URLs, starting with the hub and print & sign shops.
 - **2026-11-24 — D-206 added:** a tab switch opens its page inside the running app (no page load, so no sign-in check, new connection or full-screen "Loading…"); the shell reads the entitlement and the bell again for each page opened from the navigation, its menus or the bell.
 - **2026-11-24 — D-205 added:** launch; the home page redesign and Start free trial (app sign-up) in place of every waitlist button.
 - **2026-11-22 — D-203 added:** the site's Book page asks for a free Zoom call or a GTA visit (learn more, or help importing), with two or three preferred times; `requestBooking` stores it 12 months and emails hello@.

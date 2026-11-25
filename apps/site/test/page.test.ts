@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import {
   BOOKING_DAYS_AHEAD,
@@ -35,7 +35,7 @@ import {
   OPERATOR_PLACEHOLDER_MARK as SCRIPT_PLACEHOLDER_MARK,
   operatorPlaceholderProblems,
 } from '../../../scripts/lib/operator-final.mjs';
-import { inlineProblems } from '../../../scripts/lib/site-build.mjs';
+import { inlineProblems, parsePageSource, separatePage } from '../../../scripts/lib/site-build.mjs';
 import {
   fillPage,
   OPERATOR_INFO,
@@ -377,7 +377,7 @@ describe('owner’s changes (2026-11-06)', () => {
     expect(links.map(text)).toEqual([
       'Home',
       'Features',
-      "Who it's for",
+      'Industries',
       'Pricing',
       'FAQ',
       'Contact',
@@ -1528,5 +1528,45 @@ describe('the Book page (D-203)', () => {
       'We couldn’t send that. Try again later, or email hello@pilotbin.com.',
     );
     expect(form().hidden).toBe(false);
+  });
+});
+
+describe('the separate pages: industries (D-207)', () => {
+  const files = readdirSync(`${process.cwd()}/src/pages`, {
+    recursive: true,
+  })
+    .map(String)
+    .filter((f) => f.endsWith('.html'));
+  const pages = files.map((f) => parsePageSource(read(`../src/pages/${f}`), f));
+  const sitemap = read('../public/sitemap.xml');
+
+  it('has the hub and the print-shop page, each in the sitemap', () => {
+    expect(pages.map((p) => p.path).sort()).toEqual(['/industries/', '/industries/print-shops']);
+    for (const page of pages) {
+      expect(sitemap, page.path).toContain(`<loc>https://www.pilotbin.com${page.path}</loc>`);
+    }
+  });
+
+  it('each page has its own title, description, canonical URL and one headline', () => {
+    for (const page of pages) {
+      expect(page.title.length, page.path).toBeLessThanOrEqual(60);
+      expect(page.description.length, page.path).toBeLessThanOrEqual(155);
+      const doc = new DOMParser().parseFromString(separatePage(SOURCE, page), 'text/html');
+      expect(doc.title).toBe(page.title);
+      expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+        `https://www.pilotbin.com${page.path}`,
+      );
+      expect(doc.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(
+        page.description,
+      );
+      expect(doc.querySelectorAll('h1')).toHaveLength(1);
+      expect(doc.querySelectorAll('.view')).toHaveLength(0);
+      expect(
+        doc.querySelector('#site-nav a[href="/industries/"]')?.getAttribute('aria-current'),
+      ).toBe('page');
+      // Links back to the home page's sections, never to a hash this page lacks.
+      expect(doc.querySelector('#site-nav a[href="/#pricing"]')).not.toBeNull();
+      expect(inlineProblems(separatePage(SOURCE, page))).toEqual([]);
+    }
   });
 });

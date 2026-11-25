@@ -45,3 +45,13 @@ export declare function distProblems(
   projects: readonly string[],
   siteApps: Record<string, SiteAppEntry>,
 ): string[];
+/** A separate page's source under apps/site/src/pages (D-207). */
+export interface PageSource {
+  path: string;
+  title: string;
+  description: string;
+  crumb: string;
+  main: string;
+}
+export declare function parsePageSource(source: string, file?: string): PageSource;
+export declare function separatePage(indexHtml: string, page: PageSource): string;

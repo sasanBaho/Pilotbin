@@ -170,3 +170,56 @@ export function distProblems(dist, target, projects, siteApps) {
   problems.push(...operatorPlaceholderProblems(text, target));
   return problems;
 }
+
+/** The site's public origin: canonical and sharing URLs of the separate pages. */
+const ORIGIN = 'https://www.pilotbin.com';
+
+/**
+ * A source page under apps/site/src/pages (D-207): a `<!--page {json}-->` header with its path,
+ * title, description and breadcrumb name, then one `<main>`. Throws on a malformed one.
+ */
+export function parsePageSource(source, file = 'page') {
+  const match = /^<!--page\s*(\{[\s\S]*?\})\s*-->\s*(<main\b[\s\S]*<\/main>)\s*$/u.exec(source);
+  if (match === null)
+    throw new Error(`${file}: expected a <!--page {...}--> header and one <main>`);
+  const meta = JSON.parse(match[1]);
+  for (const key of ['path', 'title', 'description', 'crumb']) {
+    if (typeof meta[key] !== 'string' || meta[key] === '') throw new Error(`${file}: no ${key}`);
+  }
+  if (!/^\/[a-z0-9/-]+$/u.test(meta.path)) throw new Error(`${file}: bad path ${meta.path}`);
+  return { ...meta, main: match[2] };
+}
+
+const escapeAttr = (value) =>
+  value.replace(/&/gu, '&amp;').replace(/"/gu, '&quot;').replace(/</gu, '&lt;');
+
+/**
+ * A separate page with its own URL, title and description (D-207): the built home page's head,
+ * header and footer around the page's `<main>`, its hash links pointed back at the home page.
+ */
+export function separatePage(indexHtml, page) {
+  const url = `${ORIGIN}${page.path}`;
+  const title = escapeAttr(page.title);
+  const description = escapeAttr(page.description);
+  let html = indexHtml
+    .replace(/<title>[\s\S]*?<\/title>/u, `<title>${title}</title>`)
+    .replace(
+      /(<meta\s+(?:name="description"|property="og:description"|name="twitter:description")\s+content=")[^"]*"/gu,
+      `$1${description}"`,
+    )
+    .replace(
+      /(<meta\s+(?:property="og:title"|name="twitter:title")\s+content=")[^"]*"/gu,
+      `$1${title}"`,
+    )
+    .replace(/(<link rel="canonical" href=")[^"]*"/u, `$1${url}"`)
+    .replace(/(<meta property="og:url" content=")[^"]*"/u, `$1${url}"`);
+  const start = html.indexOf('<div id="main">');
+  const end = html.indexOf('<footer class="site-foot">');
+  if (start === -1 || end === -1) throw new Error('the home page has no #main or footer');
+  const chrome = (part) =>
+    part.replace(/href="#home"/gu, 'href="/"').replace(/href="#(?!main")/gu, 'href="/#');
+  html = `${chrome(html.slice(0, start))}<div id="main">\n${page.main}\n    </div>\n    ${chrome(html.slice(end))}`;
+  // The menu marks the page's section as current.
+  const section = `/${page.path.split('/')[1] ?? ''}/`;
+  return html.replace(`<a href="${section}">`, `<a href="${section}" aria-current="page">`);
+}
