@@ -203,13 +203,19 @@ describe('the bell read budget (D-118)', () => {
     'as %s on Home: the dashboard reads its own, and the bell reads what it reads everywhere (D-195)',
     async (role) => {
       await load(role, '/c/dashboard/', <DashboardView />);
+      // D-208: the page's Incoming items, the On order count (status only; the bell's overdue
+      // count adds overdueFrom).
+      const incoming = (r: (typeof fs.reads)[number]) =>
+        r.path.endsWith('/purchaseRequests') &&
+        JSON.stringify(r.where) === JSON.stringify([['status', '==', 'ordered']]);
       const page = fs.reads.filter(
-        (r) => r.path.endsWith('/items') || r.path.endsWith('/stockMovements'),
+        (r) => r.path.endsWith('/items') || r.path.endsWith('/stockMovements') || incoming(r),
       );
+      expect(fs.reads.filter(incoming)).toHaveLength(1);
       expect(fs.reads.length - page.length).toBe(BELL_QUERIES[role]);
       expect(summed()).toHaveLength(2);
-      // Restock (D-126): the dashboard has none; a manager's bell reads its two, on Home too.
-      expect(restockCounted()).toHaveLength(role === 'manager' ? 2 : 0);
+      // Restock (D-126): a manager's bell reads its two on Home too, beside the page's own one.
+      expect(restockCounted()).toHaveLength(role === 'manager' ? 3 : 1);
       // Nothing of the open requests is listed on Home any more: the bell counts them.
       expect(
         fs.reads.filter((r) => r.kind === 'list' && r.path.endsWith('/confirmRequests')),

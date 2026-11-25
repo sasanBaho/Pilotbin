@@ -3534,6 +3534,15 @@ Amends D-117 (the bar's plain links and `fullLoad`), D-118 (the bell's links) an
 - **Pictures (owner, 2026-11-24):** each industry page has two drawn illustrations (SVG files in `apps/site/public/images/industries/`, 1200×800), one in its "Why…" section and one in "How it works"; the hub's cards show the first. They stand in for photos the owner will supply: a photo replaces one by its file name and the `src` extension. The image hosts are blocked in the build workspace, so AI-generated or stock photos have to come in as uploaded files. The owner's photos (2026-11-24) now replace the first picture on each page and the hub cards, cropped to 3:2 as WebP: `print-shops-colour-check`, `screen-printing-embroidery-hoop`, `dental-offices-operatory-photo`. The remaining drawings were removed at the owner's request (2026-11-24), so each page has one photo.
 - **Planned next (owner, 2026-11-24):** dental labs, salons & spas, cleaning companies, bakeries; later woodworking, auto detailing, vet clinics, cafés, small manufacturers, and small labs once expiry-date alerts exist.
 
+### D-208 — Incoming items: a fourth count on the dashboard's Stock card (owner, 2026-11-25)
+
+Amends D-116 and D-127 (three counts in the Stock card) and D-126 ("the dashboard has no restock counts"). Web only: no functions, rules, index or data change.
+
+- **What:** after Active, Low-stock and Out-of-stock items, "N Incoming items" (one: "1 Incoming item"): the items a manager has ordered and not yet received in full. It is Restock's On order count (`count()` on `purchaseRequests` `status=='ordered'`, the automatic `status` index; one open request per item, so one per item, including any order that is overdue), and it opens Restock's On order tab. Every member sees it, as every member has Restock (D-128). No dot beside it. It loads, fails, retries, re-reads and is announced like the other three.
+- **Layout:** two by two on a phone (under 640 px), four in a row from 640 px. A line between neighbours in a row, none at the start of a row.
+- **Cost:** one more `count()` per dashboard load, about 1 read: `DASHBOARD_QUERIES` 5 (employee) and 7 (manager), was 4 and 6.
+- **Tests:** web: the link and its address, the four counts and their grid, the read budget (one restock count, the On order one, for both roles). E2E journey 16: the card's text with Incoming items, two rows on a phone and one on desktop, two rows with a wide font at 390 and 320 px; journey 20: with a seeded order, an employee's card says "1 Incoming item" and opens the On order tab listing it.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -3586,6 +3595,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 ## 5. Change log
 
 - **2026-11-24 — D-207 added:** industry pages on their own URLs, starting with the hub and print & sign shops.
+- **2026-11-25 — D-208 added:** Incoming items, a fourth count on the dashboard's Stock card (the items on order), opening Restock's On order tab.
 - **2026-11-24 — D-206 added:** a tab switch opens its page inside the running app (no page load, so no sign-in check, new connection or full-screen "Loading…"); the shell reads the entitlement and the bell again for each page opened from the navigation, its menus or the bell.
 - **2026-11-24 — D-205 added:** launch; the home page redesign and Start free trial (app sign-up) in place of every waitlist button.
 - **2026-11-22 — D-203 added:** the site's Book page asks for a free Zoom call or a GTA visit (learn more, or help importing), with two or three preferred times; `requestBooking` stores it 12 months and emails hello@.

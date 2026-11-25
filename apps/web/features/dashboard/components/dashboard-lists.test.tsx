@@ -13,6 +13,7 @@ import type { RecentMovement } from '../queries/dashboard-queries';
  */
 const api = vi.hoisted(() => ({
   countItems: vi.fn<(companyId: string, kind: ItemCountKind) => Promise<number>>(),
+  countIncoming: vi.fn<(companyId: string) => Promise<number>>(),
   recentActivity: vi.fn<(companyId: string) => Promise<RecentMovement[]>>(),
 }));
 vi.mock('../queries/dashboard-queries', () => ({ dashboardApi: api }));
@@ -75,6 +76,7 @@ beforeEach(() => {
   api.countItems.mockImplementation((_c, kind) =>
     Promise.resolve({ active: 20, low: 14, out: 1 }[kind]),
   );
+  api.countIncoming.mockResolvedValue(0);
   api.recentActivity.mockResolvedValue([]);
 });
 

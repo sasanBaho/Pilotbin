@@ -268,6 +268,16 @@ describe.each(Object.entries(DEVICES))('journey 20 (restock, D-126) at %s', (nam
     expect(await employee.getByRole('list', { name: 'Low-stock items' }).count()).toBe(0);
     // The employee's bell has no restock line (and nothing else to do): no bell.
     expect(await bell(employee).count()).toBe(0);
+    // D-208: the Stock card counts what's on order (the seeded glue order; the report isn't)
+    // and opens Restock's On order tab.
+    const incoming = employee.getByRole('link', { name: '1 Incoming item', exact: true });
+    await tap(incoming);
+    await employee
+      .getByRole('list', { name: 'On order' })
+      .getByText('Glue sticks', { exact: false })
+      .first()
+      .waitFor();
+    expect(employee.url()).toContain('tab=on-order');
 
     // 4. A second report is refused and points to the first: the manager's list, loaded before
     //    the toner was reported, still offers Report low stock.

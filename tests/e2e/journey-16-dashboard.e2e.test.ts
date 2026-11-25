@@ -201,11 +201,11 @@ describe.each(Object.entries(DEVICES))(
         .getByText(/^No material costs in this period\./)
         .waitFor();
       // No To do and no Running low (D-195). The overview card has no "N things need you" or
-      // "All caught up" line (D-148): only its heading and the three counts.
+      // "All caught up" line (D-148): only its heading and the four counts (D-208).
       expect(await manager.getByRole('heading', { name: 'To do' }).count()).toBe(0);
       expect(await manager.getByRole('heading', { name: 'Running low' }).count()).toBe(0);
       expect(await stockText(manager)).toBe(
-        'Today Stock 0 Active items 0 Low-stock items 0 Out-of-stock items',
+        'Today Stock 0 Active items 0 Low-stock items 0 Out-of-stock items 0 Incoming items',
       );
       await checkAndShoot(manager, 'empty');
 
@@ -219,17 +219,25 @@ describe.each(Object.entries(DEVICES))(
       }
       expect(await manager.getByText('No items yet.').count()).toBe(0);
       expect(await height(active)).toBeGreaterThanOrEqual(44);
-      // The overview card (D-127): the three counts side by side at every width.
+      // The overview card (D-127, D-208): the four counts two by two on a phone, side by side
+      // on desktop.
       const boxes = await Promise.all(
-        ['4 Active items', '1 Low-stock item', '2 Out-of-stock items'].map(
+        ['4 Active items', '1 Low-stock item', '2 Out-of-stock items', '0 Incoming items'].map(
           async (label) =>
             (await card(manager, label).boundingBox()) ?? { x: 0, y: 0, width: 0, height: 1 },
         ),
       );
       for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(44);
-      expect(new Set(boxes.map((box) => Math.round(box.y))).size).toBe(1);
+      const rows = boxes.map((box) => Math.round(box.y));
+      if (name === 'phone') {
+        expect(rows[0]).toBe(rows[1]);
+        expect(rows[2]).toBe(rows[3]);
+        expect(rows[2]).toBeGreaterThan(rows[0] ?? 0);
+      } else {
+        expect(new Set(rows).size).toBe(1);
+      }
       expect(await stockText(manager)).toBe(
-        'Today Stock 4 Active items 1 Low-stock item 2 Out-of-stock items',
+        'Today Stock 4 Active items 1 Low-stock item 2 Out-of-stock items 0 Incoming items',
       );
       // No empty middle where the line was (D-148): the counts sit just under the heading row
       // (gap-6 and the divider's pt-4: 40 px), on the phone and on desktop.
@@ -274,7 +282,7 @@ describe.each(Object.entries(DEVICES))(
         }
         await reviewShot(manager, 'dashboard-manager-320-light');
         // A wide font (Verdana here; Linux CI has none and falls back to DejaVu Sans): the counts
-        // still sit side by side and nothing scrolls sideways at 390 and 320 px.
+        // still sit two by two (D-208) and nothing scrolls sideways at 390 and 320 px.
         const font = await manager.addStyleTag({
           content: 'html, body { font-family: Verdana, "DejaVu Sans", sans-serif !important; }',
         });
@@ -292,7 +300,7 @@ describe.each(Object.entries(DEVICES))(
             });
             expect(fits, `${String(width)} px`).toBe(true);
           }
-          expect(rows.size, `${String(width)} px`).toBe(1);
+          expect(rows.size, `${String(width)} px`).toBe(2);
         }
         await reviewShot(manager, 'dashboard-manager-wide-font-light');
         await font.evaluate((el) => {

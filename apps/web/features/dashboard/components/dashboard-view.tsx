@@ -28,7 +28,8 @@ export const ANNOUNCE_GATHER_MS = 400;
 
 /**
  * /c/dashboard/ (FR-DASH-01, D-116; laid out in D-195), every member, phone first. The stock box
- * (the active, low-stock and out-of-stock counts, each a `count()` and a link to that Items list)
+ * (the active, low-stock and out-of-stock counts, each a `count()` and a link to that Items list,
+ * and Incoming items, a link to Restock's On order tab, D-208)
  * and, for managers, Material costs and Top items by cost (D-195); Recent activity beside them.
  * Each part loads, fails and retries on its own; all read again when the page comes back into
  * view. D-195 took out To do and Running low: what they offered stays on Items, Restock and the
@@ -68,6 +69,10 @@ export function DashboardView() {
   const active = useItemCount(companyId, 'active');
   const low = useItemCount(companyId, 'low');
   const out = useItemCount(companyId, 'out');
+  const incoming = useCardValue(
+    useCallback(() => dashboardApi.countIncoming(companyId), [companyId]),
+    true,
+  );
   const recent = useCardValue(
     useCallback(() => dashboardApi.recentActivity(companyId), [companyId]),
     true,
@@ -122,7 +127,11 @@ export function DashboardView() {
           the order stock, Material costs, Top items, Recent activity. */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
         <div className="flex min-w-0 flex-col gap-6 lg:gap-5">
-          <OverviewCard companyId={companyId} counts={{ active, low, out }} announce={announce} />
+          <OverviewCard
+            companyId={companyId}
+            counts={{ active, low, out, incoming }}
+            announce={announce}
+          />
           {isManager && timeZone !== null && currency !== undefined ? (
             <CostCards
               companyId={companyId}

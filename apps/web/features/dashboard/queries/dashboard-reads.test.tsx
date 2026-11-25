@@ -181,10 +181,21 @@ describe('the dashboard read budget (D-116)', () => {
     expect(fs.reads.some((r) => r.path.endsWith('/confirmRequests'))).toBe(false);
   });
 
-  it('no restock counts on the dashboard (D-126): the bell reads its own', async () => {
-    await load('manager');
-    expect(fs.reads.filter((r) => r.path.endsWith('/purchaseRequests'))).toEqual([]);
-  });
+  // D-208 (amending D-126's "no restock counts"): one, Incoming items, the On order tab's count.
+  it.each(['employee', 'manager'] as const)(
+    'as %s: one restock count, the items on order (D-208)',
+    async (role) => {
+      await load(role);
+      expect(fs.reads.filter((r) => r.path.endsWith('/purchaseRequests'))).toEqual([
+        {
+          kind: 'count',
+          path: `companies/${C}/purchaseRequests`,
+          where: [['status', '==', 'ordered']],
+          limit: null,
+        },
+      ]);
+    },
+  );
 
   it.each(['employee', 'manager'] as const)(
     'as %s: recent activity, 10 at most, newest first (no low-stock list since D-195)',

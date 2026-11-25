@@ -9,6 +9,7 @@ import type { RecentMovement } from '../queries/dashboard-queries';
 
 const api = vi.hoisted(() => ({
   countItems: vi.fn<(companyId: string, kind: ItemCountKind) => Promise<number>>(),
+  countIncoming: vi.fn<(companyId: string) => Promise<number>>(),
   recentActivity: vi.fn<(companyId: string) => Promise<RecentMovement[]>>(),
 }));
 vi.mock('../queries/dashboard-queries', () => ({ dashboardApi: api }));
@@ -30,6 +31,8 @@ import { ANNOUNCE_GATHER_MS, DASHBOARD_MESSAGES, DashboardView } from './dashboa
 
 const C = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const COUNTS: Record<ItemCountKind, number> = { active: 12, low: 3, out: 1 };
+/** Items on order (D-208). */
+const INCOMING = 2;
 
 const entitlement = (accessMode: 'full' | 'read_only'): EntitlementState => ({
   state: 'ready',
@@ -83,6 +86,8 @@ beforeEach(() => {
     receiveDeliveries: true,
   };
   api.countItems.mockReset();
+  api.countIncoming.mockReset();
+  api.countIncoming.mockResolvedValue(INCOMING);
   api.recentActivity.mockReset();
   api.recentActivity.mockResolvedValue([]);
   api.countItems.mockImplementation((_c, kind) => Promise.resolve(COUNTS[kind]));
@@ -95,6 +100,9 @@ describe('the overview card: stock counts (FR-DASH-01, D-116, D-127)', () => {
     expect(href('12 Active items')).toBe(`/c/items?company=${C}`);
     expect(href('3 Low-stock items')).toBe(`/c/items?show=low&company=${C}`);
     expect(href('1 Out-of-stock item')).toBe(`/c/items?show=out&company=${C}`);
+    // D-208: what managers ordered, opening Restock's On order tab.
+    expect(href('2 Incoming items')).toBe(`/c/items/restock?tab=on-order&company=${C}`);
+    expect(api.countIncoming.mock.calls).toEqual([[C]]);
     // A 44 px target at least.
     expect(screen.getByRole('link', { name: '12 Active items' }).className).toMatch(/min-h-11/);
     expect(api.countItems.mock.calls.map(([, kind]) => kind).sort()).toEqual([
@@ -105,7 +113,7 @@ describe('the overview card: stock counts (FR-DASH-01, D-116, D-127)', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('the one dark card: its heading and three counts in a row, nothing else', async () => {
+  it('the one dark card: its heading and four counts, two by two on a phone (D-208), nothing else', async () => {
     renderView('manager');
     await settle();
     const stock = screen.getByRole('region', { name: 'Stock' });
@@ -114,11 +122,24 @@ describe('the overview card: stock counts (FR-DASH-01, D-116, D-127)', () => {
     expect(stock.className).toMatch(/\blg:self-start\b/);
     expect(stock.className).not.toMatch(/\bjustify-between\b/);
     const counts = within(stock).getAllByRole('link');
-    expect(counts).toHaveLength(3);
-    expect(within(stock).getByRole('list').className).toMatch(/\bgrid-cols-3\b/);
+    expect(counts).toHaveLength(4);
+    expect(within(stock).getByRole('list').className).toMatch(
+      /\bgrid-cols-2\b.*\bsm:grid-cols-4\b/,
+    );
+    // A line between neighbours in a row: the third count starts the phone's second row.
+    const cells = within(stock).getAllByRole('listitem');
+    expect(cells.map((cell) => /(^| )border-l( |$)/.test(cell.className))).toEqual([
+      false,
+      true,
+      false,
+      true,
+    ]);
+    expect(cells[2]?.className).toMatch(/\bsm:border-l\b/);
     // The heading row, then the counts: no headline between them (D-148).
     expect(Array.from(stock.children, (child) => child.tagName)).toEqual(['DIV', 'UL']);
-    expect(stock.textContent).toBe('TodayStock12 Active items3 Low-stock items1 Out-of-stock item');
+    expect(stock.textContent).toBe(
+      'TodayStock12 Active items3 Low-stock items1 Out-of-stock item2 Incoming items',
+    );
   });
 
   it('no "N things need you" line (D-148), and no To do or Running low (D-195)', async () => {
@@ -126,7 +147,7 @@ describe('the overview card: stock counts (FR-DASH-01, D-116, D-127)', () => {
     await settle();
     const stock = within(screen.getByRole('region', { name: 'Stock' }));
     expect(stock.queryByText(/needs? you|caught up/i)).toBeNull();
-    expect(stock.getAllByRole('link')).toHaveLength(3);
+    expect(stock.getAllByRole('link')).toHaveLength(4);
     expect(screen.queryByRole('heading', { name: 'To do' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Running low' })).toBeNull();
   });

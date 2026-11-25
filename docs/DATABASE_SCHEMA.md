@@ -499,6 +499,7 @@ One load of `/c/dashboard/` (D-116, D-117). The page reads again, at the same co
 | Active items | every member | `count()`, `items` `status=='active'` | 1 per 1,000 active items, at least 1 |
 | Low-stock items | every member | `count()`, `items` `status=='active'`, `lowStock==true`, `quantity>0` (D-121: out-of-stock items count only as out) | 1 per 1,000 low items, at least 1 |
 | Out-of-stock items | every member | `count()`, `items` `status=='active'`, `quantity<=0` | 1 per 1,000 out items, at least 1 |
+| Incoming items (D-208) | every member | `count()`, `purchaseRequests` `status=='ordered'` (Restock's On order count) | 1 per 1,000 orders, at least 1 |
 | Items to confirm | every member | two `sum(remaining)`, `confirmRequests` `audienceKeys` contains `'everyone'` / the uid, `status=='open'` | 2 (at most 100 open requests, so never more) |
 | Open requests | managers | one list, `confirmRequests` `status=='open'` order by `createdAt desc`, limit 100 | one per open request, at least 1; at most 100 |
 | Low-stock list | every member | one list, `items` `status=='active'`, `lowStock==true` order by `quantity`, limit 10 | one per item listed, at least 1; at most 10 |
@@ -506,7 +507,7 @@ One load of `/c/dashboard/` (D-116, D-117). The page reads again, at the same co
 | **The page** | employee | 7 queries | **7 to 25** for a company under 1,000 items |
 | | manager | 8 queries | **8 to 125** under 1,000 items (the open requests up to 100) |
 
-After a save from the low-stock list's ± Update, the list, the three counts and recent activity are read again (5 queries); a conflict in the dialog reads the item once. After a report or a follow-up from the list's "⋯" (D-126), the list is read again (1 query). The rows' restock chips come from the item documents (no read); the dashboard has no restock counts (owner, D-126).
+After a save from the low-stock list's ± Update, the list, the three counts and recent activity are read again (5 queries); a conflict in the dialog reads the item once. After a report or a follow-up from the list's "⋯" (D-126), the list is read again (1 query). The rows' restock chips come from the item documents (no read). The dashboard had no restock counts (owner, D-126) until D-208 added Incoming items, the On order count: one more query for every member (`DASHBOARD_QUERIES` 5 and 7 since D-208).
 
 Since D-118 the two to-confirm sums above are read by the shell (for the bell) and shared with the page, and the bell's open-requests number on Home is this list's: the bell adds **nothing** to Home's load for these, which stays 7 and 8 queries; a manager's bell adds its requests-with-new-answers count and its two restock counts (D-126) on Home as on any page.
 

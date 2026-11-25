@@ -26,6 +26,7 @@ const cost = vi.hoisted(() => ({
 vi.mock('../queries/cost-queries', () => ({ costApi: cost }));
 const api = vi.hoisted(() => ({
   countItems: vi.fn<(c: string, kind: ItemCountKind) => Promise<number>>(() => Promise.resolve(3)),
+  countIncoming: vi.fn<(c: string) => Promise<number>>(() => Promise.resolve(0)),
   recentActivity: vi.fn<(c: string) => Promise<RecentMovement[]>>(() => Promise.resolve([])),
 }));
 vi.mock('../queries/dashboard-queries', () => ({ dashboardApi: api }));

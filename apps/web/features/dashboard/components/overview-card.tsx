@@ -27,11 +27,45 @@ export const ITEM_CARDS: Record<
   out: { one: 'Out-of-stock item', many: 'Out-of-stock items', show: 'out', dot: 'bg-attention' },
 };
 
+/** The card's counts: the three item counts, then Incoming items (D-208). */
+export type StockCountKind = ItemCountKind | 'incoming';
+export const STOCK_COUNT_KINDS: readonly StockCountKind[] = ['active', 'low', 'out', 'incoming'];
+
+/** Incoming items (D-208): what managers have ordered, opening Restock's On order tab. */
+export const INCOMING_CARD = { one: 'Incoming item', many: 'Incoming items' } as const;
+
+/** A count's words, the page it opens and its dot. */
+function statCard(companyId: CompanyId, kind: StockCountKind) {
+  if (kind === 'incoming') {
+    return {
+      ...INCOMING_CARD,
+      dot: null,
+      href: companyHref(companyId, 'restock', { tab: 'on-order' }),
+    };
+  }
+  const card = ITEM_CARDS[kind];
+  return {
+    ...card,
+    href: companyHref(companyId, 'items', listParamsQuery({ ...DEFAULT_PARAMS, show: card.show })),
+  };
+}
+
+/**
+ * Each count's place in the grid: two by two on a phone, four in a row from 640 px (D-208). A
+ * line between neighbours in a row, none at the start of a row.
+ */
+const CELL_CLASSES = [
+  'pr-2',
+  'border-l border-hero-line px-3',
+  'pr-2 sm:border-l sm:border-hero-line sm:px-3',
+  'border-l border-hero-line px-3',
+] as const;
+
 /**
  * The overview card (D-127, carrying D-116's stock counts): the one dark block on the page. Its
  * heading row, then the active, low-stock and out-of-stock counts, each a `count()` and a link to
- * that Items list ("12 Active items"). Each count loads, fails and retries on its own. No
- * "N things need you" headline (D-148): To do beside it says what needs the person.
+ * that Items list ("12 Active items"), and Incoming items (D-208), a link to Restock's On order
+ * tab. Each count loads, fails and retries on its own. No "N things need you" headline (D-148).
  */
 export function OverviewCard({
   companyId,
@@ -39,7 +73,7 @@ export function OverviewCard({
   announce,
 }: {
   companyId: CompanyId;
-  counts: Record<ItemCountKind, ReturnType<typeof useCardValue<number>>>;
+  counts: Record<StockCountKind, ReturnType<typeof useCardValue<number>>>;
   announce: (message: string) => void;
 }) {
   return (
@@ -57,12 +91,9 @@ export function OverviewCard({
           Stock
         </h2>
       </div>
-      <ul className="grid grid-cols-3 border-t border-hero-line pt-4">
-        {(Object.keys(ITEM_CARDS) as ItemCountKind[]).map((kind, index) => (
-          <li
-            key={kind}
-            className={`min-w-0 ${index === 0 ? 'pr-2' : 'border-l border-hero-line px-3'}`}
-          >
+      <ul className="grid grid-cols-2 gap-y-4 border-t border-hero-line pt-4 sm:grid-cols-4">
+        {STOCK_COUNT_KINDS.map((kind, index) => (
+          <li key={kind} className={`min-w-0 ${CELL_CLASSES[index] ?? ''}`}>
             <StatLink
               companyId={companyId}
               kind={kind}
@@ -91,19 +122,15 @@ function StatLink({
   announce,
 }: {
   companyId: CompanyId;
-  kind: ItemCountKind;
+  kind: StockCountKind;
   state: CardState<number>;
   onRetry: () => void;
   announce: (message: string) => void;
 }) {
-  const card = ITEM_CARDS[kind];
+  const card = statCard(companyId, kind);
   const shown = state.status === 'ready' ? plural(state.value, card.one, card.many) : null;
   useAnnounceChange(shown === null ? null : `${shown.number} ${shown.words}`, announce);
-  const href = companyHref(
-    companyId,
-    'items',
-    listParamsQuery({ ...DEFAULT_PARAMS, show: card.show }),
-  );
+  const { href } = card;
   const dot =
     card.dot === null ? null : (
       <span aria-hidden="true" className={`size-2 flex-none rounded-full ${card.dot}`} />
