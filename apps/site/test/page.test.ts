@@ -1543,6 +1543,7 @@ describe('the separate pages: industries (D-207)', () => {
   it('has the hub and the print-shop page, each in the sitemap', () => {
     expect(pages.map((p) => p.path).sort()).toEqual([
       '/industries/',
+      '/industries/dental-offices',
       '/industries/print-shops',
       '/industries/screen-printing-embroidery',
     ]);

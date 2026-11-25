@@ -3850,3 +3850,13 @@ strong {
     transition: none;
   }
 }
+.ind-card h2 {
+  font-size: clamp(1.35rem, 1.1rem + 0.8vw, 1.6rem);
+  line-height: 1.15;
+}
+.ind-card {
+  grid-template-rows: auto auto 1fr auto;
+}
+.ind-card .link-arrow {
+  align-self: end;
+}

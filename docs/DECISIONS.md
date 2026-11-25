@@ -3530,7 +3530,8 @@ Amends D-117 (the bar's plain links and `fullLoad`), D-118 (the bell's links) an
 - **Pages:** `/industries/` (the hub) and `/industries/print-shops`. The menu's "Who it's for" becomes Industries (`/industries/`); the footer lists Industries and "Print & sign inventory"; the home page's Print & sign chip links to the page; both are in `sitemap.xml`. The `#use-cases` view stays, linked from the footer and the hub.
 - **Wording:** the industry pages may say "shop" (it is what people search for); the main page keeps its no-"shop" rule.
 - **Added (2026-11-24):** `/industries/screen-printing-embroidery` (blanks by size and colour, ink by the gallon, thread by the cone), linked from the hub, the footer, the home page's chips and the sitemap.
-- **Planned next (owner, 2026-11-24):** dental offices, dental labs, salons & spas, cleaning companies, bakeries; later woodworking, auto detailing, vet clinics, cafés, small manufacturers, and small labs once expiry-date alerts exist.
+- **Added (2026-11-24):** `/industries/dental-offices` (gloves, composite, anesthetic, impression and sterilization supplies). Its FAQ says Pilotbin stores no patient information, and that expiry dates and lot numbers go in custom fields with no expiry reminders yet. The home chip "Dental clinics" became "Dental offices".
+- **Planned next (owner, 2026-11-24):** dental labs, salons & spas, cleaning companies, bakeries; later woodworking, auto detailing, vet clinics, cafés, small manufacturers, and small labs once expiry-date alerts exist.
 
 ## 2. Stack review: where the required stack needs care (not rejected)
 
