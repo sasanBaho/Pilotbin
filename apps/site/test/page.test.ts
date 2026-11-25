@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
 import {
   BOOKING_DAYS_AHEAD,
@@ -377,7 +377,6 @@ describe('owner’s changes (2026-11-06)', () => {
     expect(links.map(text)).toEqual([
       'Home',
       'Features',
-      'Industries',
       'Pricing',
       'FAQ',
       'Contact',
@@ -1540,15 +1539,45 @@ describe('the separate pages: industries (D-207)', () => {
   const pages = files.map((f) => parsePageSource(read(`../src/pages/${f}`), f));
   const sitemap = read('../public/sitemap.xml');
 
-  it('has the hub and the print-shop page, each in the sitemap', () => {
+  it('has the hub and the industry pages, each in the sitemap, the footer and the hub', () => {
     expect(pages.map((p) => p.path).sort()).toEqual([
       '/industries/',
+      '/industries/bakeries',
+      '/industries/cleaning-companies',
+      '/industries/dental-labs',
       '/industries/dental-offices',
       '/industries/print-shops',
+      '/industries/salons-spas',
       '/industries/screen-printing-embroidery',
     ]);
+    const hub = read('../src/pages/industries.html');
     for (const page of pages) {
       expect(sitemap, page.path).toContain(`<loc>https://www.pilotbin.com${page.path}</loc>`);
+      expect(document.querySelector(`.site-foot a[href="${page.path}"]`), page.path).not.toBeNull();
+      if (page.path !== '/industries/') expect(hub, page.path).toContain(`href="${page.path}"`);
+    }
+  });
+
+  // 2026-11-25 (owner): Industries is in the footer only, not the header's menu.
+  it('the header menu has no Industries link; nothing in the menu is marked current', () => {
+    expect(document.querySelector('#site-nav a[href="/industries/"]')).toBeNull();
+    for (const page of pages) {
+      const doc = new DOMParser().parseFromString(separatePage(SOURCE, page), 'text/html');
+      expect(doc.querySelector('#site-nav a[href="/industries/"]'), page.path).toBeNull();
+      expect(
+        doc.querySelectorAll('[aria-current="page"]:not(.ind-crumbs *)'),
+        page.path,
+      ).toHaveLength(0);
+    }
+  });
+
+  // A page never ships pointing at a photo that isn't in public/ (photos arrive separately).
+  it('every image on the pages is in public/', () => {
+    for (const file of files) {
+      const html = read(`../src/pages/${file}`);
+      for (const [, src = ''] of html.matchAll(/<img[^>]*\ssrc="(\/[^"]+)"/gu)) {
+        expect(existsSync(`${process.cwd()}/public${src}`), `${file}: ${src}`).toBe(true);
+      }
     }
   });
 
@@ -1566,9 +1595,6 @@ describe('the separate pages: industries (D-207)', () => {
       );
       expect(doc.querySelectorAll('h1')).toHaveLength(1);
       expect(doc.querySelectorAll('.view')).toHaveLength(0);
-      expect(
-        doc.querySelector('#site-nav a[href="/industries/"]')?.getAttribute('aria-current'),
-      ).toBe('page');
       // Links back to the home page's sections, never to a hash this page lacks.
       expect(doc.querySelector('#site-nav a[href="/#pricing"]')).not.toBeNull();
       expect(inlineProblems(separatePage(SOURCE, page))).toEqual([]);

@@ -219,7 +219,10 @@ export function separatePage(indexHtml, page) {
   const chrome = (part) =>
     part.replace(/href="#home"/gu, 'href="/"').replace(/href="#(?!main")/gu, 'href="/#');
   html = `${chrome(html.slice(0, start))}<div id="main">\n${page.main}\n    </div>\n    ${chrome(html.slice(end))}`;
-  // The menu marks the page's section as current.
+  // The menu marks the page's section as current, when the menu has it (Industries is in the
+  // footer only since 2026-11-25): only inside the header's menu, never the footer's link.
   const section = `/${page.path.split('/')[1] ?? ''}/`;
-  return html.replace(`<a href="${section}">`, `<a href="${section}" aria-current="page">`);
+  return html.replace(/<nav class="nav" id="site-nav"[\s\S]*?<\/nav>/u, (menu) =>
+    menu.replace(`<a href="${section}">`, `<a href="${section}" aria-current="page">`),
+  );
 }
