@@ -3860,3 +3860,38 @@ strong {
 .ind-card .link-arrow {
   align-self: end;
 }
+/* Industry pictures: drawn illustrations for now; a photo replaces one by its file (D-207) */
+.ind-figure {
+  margin: 0 0 32px;
+}
+.ind-figure img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: var(--sunk);
+}
+@media (min-width: 960px) {
+  .ind-figure img {
+    aspect-ratio: 2 / 1;
+  }
+}
+.ind-card-img {
+  display: block;
+  width: calc(100% + 48px);
+  max-width: none;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  margin: -24px -24px 6px;
+  border-radius: var(--r-md) var(--r-md) 0 0;
+  border-bottom: 1px solid var(--line);
+}
+.ind-card {
+  overflow: hidden;
+  grid-template-rows: auto auto auto 1fr auto;
+}
