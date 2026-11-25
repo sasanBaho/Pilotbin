@@ -1541,7 +1541,11 @@ describe('the separate pages: industries (D-207)', () => {
   const sitemap = read('../public/sitemap.xml');
 
   it('has the hub and the print-shop page, each in the sitemap', () => {
-    expect(pages.map((p) => p.path).sort()).toEqual(['/industries/', '/industries/print-shops']);
+    expect(pages.map((p) => p.path).sort()).toEqual([
+      '/industries/',
+      '/industries/print-shops',
+      '/industries/screen-printing-embroidery',
+    ]);
     for (const page of pages) {
       expect(sitemap, page.path).toContain(`<loc>https://www.pilotbin.com${page.path}</loc>`);
     }

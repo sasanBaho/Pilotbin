@@ -3529,7 +3529,8 @@ Amends D-117 (the bar's plain links and `fullLoad`), D-118 (the bell's links) an
 - **How:** a page is `apps/site/src/pages/<path>.html`: a `<!--page {path, title, description, crumb}-->` header and one `<main>`. The build (`parsePageSource`, `separatePage` in `scripts/lib/site-build.mjs`) wraps it in the built home page's head, header and footer, points their hash links at the home page (`/#pricing`), marks the menu's section current, and writes `dist/<path>.html` (Hosting's `cleanUrls`), or `<path>index.html` for a path ending in `/`. No inline scripts, so no JSON-LD; the FAQ is plain text.
 - **Pages:** `/industries/` (the hub) and `/industries/print-shops`. The menu's "Who it's for" becomes Industries (`/industries/`); the footer lists Industries and "Print & sign inventory"; the home page's Print & sign chip links to the page; both are in `sitemap.xml`. The `#use-cases` view stays, linked from the footer and the hub.
 - **Wording:** the industry pages may say "shop" (it is what people search for); the main page keeps its no-"shop" rule.
-- **Planned next (owner, 2026-11-24):** screen printing & embroidery, dental offices, dental labs, salons & spas, cleaning companies, bakeries; later woodworking, auto detailing, vet clinics, cafés, small manufacturers, and small labs once expiry-date alerts exist.
+- **Added (2026-11-24):** `/industries/screen-printing-embroidery` (blanks by size and colour, ink by the gallon, thread by the cone), linked from the hub, the footer, the home page's chips and the sitemap.
+- **Planned next (owner, 2026-11-24):** dental offices, dental labs, salons & spas, cleaning companies, bakeries; later woodworking, auto detailing, vet clinics, cafés, small manufacturers, and small labs once expiry-date alerts exist.
 
 ## 2. Stack review: where the required stack needs care (not rejected)
 
