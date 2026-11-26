@@ -41,54 +41,55 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-describe('Allow analytics? (D-209)', () => {
-  it('asks once, at the foot of the screen, with the privacy policy; accessible', async () => {
-    const { container } = render(<AnalyticsConsent />);
+describe('Analytics (D-209): on by default, no question (owner, 2026-11-25)', () => {
+  it('asks nothing on its own, and analytics starts', () => {
+    render(<AnalyticsConsent />);
+    expect(question()).toBeNull();
+    expect(state.start).toHaveBeenCalled();
+  });
+
+  it('the account menu shows the choice; Turn off is remembered and stops analytics; accessible', async () => {
+    const { container } = render(
+      <>
+        <AccountMenu user={{ displayName: 'Pat', email: 'pat@example.com' }} />
+        <AnalyticsConsent />
+      </>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Account: / }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Analytics' }));
     const region = question();
     expect(region).not.toBeNull();
     expect(
       within(region as HTMLElement).getByRole('link', { name: /Privacy Policy/ }),
     ).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Allow' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'No thanks' })).toBeTruthy();
     await expectNoAxeViolations(container);
-  });
-
-  it('Allow is remembered and starts analytics; the question goes', async () => {
-    render(<AnalyticsConsent />);
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
-      await Promise.resolve();
-    });
-    expect(readChoice()).toBe('granted');
-    expect(window.localStorage.getItem(CONSENT_KEY)).toBe('granted');
-    expect(state.start).toHaveBeenCalled();
-    expect(question()).toBeNull();
-  });
-
-  it('No thanks is remembered and stops analytics', () => {
-    render(<AnalyticsConsent />);
-    fireEvent.click(screen.getByRole('button', { name: 'No thanks' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
     expect(readChoice()).toBe('denied');
+    expect(window.localStorage.getItem(CONSENT_KEY)).toBe('denied');
     expect(state.stop).toHaveBeenCalled();
     expect(question()).toBeNull();
   });
 
-  it('an answered question stays closed until the account menu asks again', () => {
-    window.localStorage.setItem(CONSENT_KEY, 'denied');
+  it('Keep on is remembered and starts analytics', async () => {
     render(
       <>
         <AccountMenu user={{ displayName: 'Pat', email: 'pat@example.com' }} />
         <AnalyticsConsent />
       </>,
     );
-    expect(question()).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /^Account: / }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Analytics' }));
-    expect(question()).not.toBeNull();
+    state.start.mockClear();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Keep on' }));
+      await Promise.resolve();
+    });
+    expect(readChoice()).toBe('granted');
+    expect(state.start).toHaveBeenCalled();
+    expect(question()).toBeNull();
   });
 
-  it('a build with no measurement ID never asks, and the menu has no Analytics', () => {
+  it('a build with no measurement ID: no menu item, nothing started', () => {
     state.configured = false;
     render(
       <>

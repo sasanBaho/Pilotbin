@@ -144,7 +144,7 @@ export function CompanyShell({ children }: { children: ReactNode }) {
   };
   const entitlement = useEntitlementLoader(companyId, visit);
   // Who is using the app, for Google Analytics' reports by role and plan (D-209): no name, email
-  // or company name. Nothing is sent unless the person allowed analytics.
+  // or company name. Nothing is sent once the person turned analytics off.
   const ready = entitlement.entitlement.state === 'ready' ? entitlement.entitlement.value : null;
   const planId = ready === null ? undefined : (ready.plan?.planId ?? 'unknown');
   const teamSize = ready?.plan?.usage.activeMembers ?? 0;

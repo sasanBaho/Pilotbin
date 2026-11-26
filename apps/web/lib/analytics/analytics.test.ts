@@ -40,21 +40,26 @@ afterEach(() => {
 });
 
 describe('Google Analytics for Firebase (D-209)', () => {
-  it('without Allow: nothing is loaded and nothing is sent', async () => {
+  it('turned off: nothing is loaded and nothing is sent', async () => {
+    window.localStorage.setItem(CONSENT_KEY, 'denied');
     await startAnalytics();
     track('item_created', {});
     expect(sdk.initializeAnalytics).not.toHaveBeenCalled();
     expect(sdk.logEvent).not.toHaveBeenCalled();
   });
 
-  it('a build with no measurement ID never starts, even after Allow', async () => {
+  it('on by default (no answer stored); a build with no measurement ID never starts', async () => {
+    await startAnalytics();
+    expect(sdk.initializeAnalytics).toHaveBeenCalledTimes(1);
+    resetAnalyticsForTests();
+    sdk.initializeAnalytics.mockClear();
     setup.analytics = null;
     window.localStorage.setItem(CONSENT_KEY, 'granted');
     await startAnalytics();
     expect(sdk.initializeAnalytics).not.toHaveBeenCalled();
   });
 
-  it('after Allow: no automatic page view; the person known by uid, role, plan and team size', async () => {
+  it('on: no automatic page view; the person known by uid, role, plan and team size', async () => {
     identify('uid-1', { role: 'manager', plan: 'ultra', team_size: 4 });
     window.localStorage.setItem(CONSENT_KEY, 'granted');
     await startAnalytics();
@@ -94,7 +99,7 @@ describe('Google Analytics for Firebase (D-209)', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('No thanks stops sending; Allow again starts it without a second initialize', async () => {
+  it('Turn off stops sending; Keep on starts it without a second initialize', async () => {
     window.localStorage.setItem(CONSENT_KEY, 'granted');
     await startAnalytics();
     stopAnalytics();

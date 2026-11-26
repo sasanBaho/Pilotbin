@@ -1,8 +1,8 @@
 /**
  * The site's script (the owner's page script, moved out of the HTML for the CSP): the menu, the
  * hash views, the pricing toggle, the copy button and the three forms (the Book page's since
- * D-203). Firebase is loaded only when a form is sent (./send); Google Analytics only after the
- * visitor allows it (./analytics, D-209).
+ * D-203). Firebase is loaded only when a form is sent (./send); Google Analytics on load, unless
+ * the visitor turned it off (./analytics, D-209).
  */
 import { analytics, track } from './analytics';
 import { SITE_CONFIG } from './config';
@@ -549,7 +549,7 @@ function copyButtons() {
 const VIDEO_ID = /^[\w-]{11}$/u;
 
 /**
- * The home page video: a thumbnail and a play button until clicked, then YouTube's privacy-enhanced
+ * An inline video (the dental offices page): a drawn cover and a play button until clicked, then YouTube's privacy-enhanced
  * player (youtube-nocookie.com), so nothing from YouTube loads or sets cookies before the visitor
  * asks for it. The CSP allows that frame and the thumbnail (firebase.site*.json).
  */

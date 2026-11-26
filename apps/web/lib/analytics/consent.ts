@@ -1,6 +1,6 @@
 /**
- * The person's answer to "Allow analytics?" (D-209), kept in this browser's storage, and the
- * account menu's request to ask again. Nothing here talks to Google.
+ * The person's analytics choice (D-209): Keep on or Turn off, kept in this browser's storage
+ * (none stored: on), and the account menu's request to show it. Nothing here talks to Google.
  */
 export type AnalyticsChoice = 'granted' | 'denied';
 
@@ -43,9 +43,9 @@ export function askAgain(): void {
   emit();
 }
 
-/** Whether the question shows: never answered, or asked again. */
+/** Whether the choice shows: only when the account menu asks (no question by default). */
 export function questionOpen(): boolean {
-  return asking || currentChoice() === undefined;
+  return asking;
 }
 
 export function subscribeConsent(listener: Listener): () => void {

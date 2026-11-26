@@ -43,8 +43,8 @@ D-160**. Separate from the app and the import work.
 - **Fonts, self-hosted** (owner, §9 Q1): Figtree, JetBrains Mono and Schibsted Grotesk as woff2
   files in `dist/fonts/`, only the weights the page uses. All three are under the SIL Open Font
   License, and their licence files go beside them. No visitor's IP address goes to Google Fonts;
-  the site makes no third-party request until a form is sent, or until the visitor allows Google
-  Analytics (D-209, production only).
+  apart from Google Analytics (D-209, production only, unless the visitor turns it off), the site
+  makes no third-party request until a form is sent.
 - **Tests:** a page test that checks:
   - every hash link has its view;
   - no inline script;
@@ -426,6 +426,9 @@ For the owner to accept or change:
     headline. The page draws the cover (logo, "See how Pilotbin works", play button); a click
     loads the privacy-enhanced player in its place, so YouTube gets no request before then. A
     "Watch on YouTube" link sits under it. `frame-src` allows `https://www.youtube-nocookie.com`.
+    - **Dental offices page (owner, 2026-11-25):** the same click-to-play block (video
+      `RllH7N1RS_A`) in its own section between the hero and "Why dental offices run out of
+      supplies".
 14. **The Book page (owner, 2026-11-22, D-203):** a third form, `#book`, asking for a free Zoom
     call (30 minutes) or an in-person visit in the GTA (about an hour), to learn about Pilotbin or
     to get help importing the inventory. The person gives two preferred times (Monday to

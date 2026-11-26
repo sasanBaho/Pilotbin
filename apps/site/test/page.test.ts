@@ -72,6 +72,7 @@ const {
   submit,
   demos,
   torontoToday,
+  videos,
 } = await import('../src/site');
 
 /** The marketing site's page (docs/design/marketing-site.md §2, §5, §6). */
@@ -719,8 +720,8 @@ describe('owner’s changes (2026-11-08)', () => {
       'which version of our Terms and this policy you agreed to, when, and how (at sign-up or in the app)',
       'items with their details, quantities, custom fields, unit costs and photos',
       'the spreadsheet files you import and their results',
-      // Analytics only if allowed (D-209); see its own block below.
-      'If you allow it, the app uses Google Analytics',
+      // Analytics, unless turned off (D-209); see its own block below.
+      'The app uses Google Analytics',
       "We don't send invitation emails",
       'northamerica-northeast2',
       'may store and process them outside Canada',
@@ -1575,6 +1576,32 @@ describe('the separate pages: industries (D-207)', () => {
     }
   });
 
+  // 2026-11-25 (owner): the dental offices video, right under the hero, click to play.
+  it('the dental offices page has its video between the hero and "Why dental offices run out"', () => {
+    const page = pages.find((p) => p.path === '/industries/dental-offices');
+    const doc = new DOMParser().parseFromString(
+      separatePage(SOURCE, page as (typeof pages)[number]),
+      'text/html',
+    );
+    const box = doc.querySelector<HTMLElement>('.hx-hero + .section .hero-video');
+    expect(box?.dataset['videoId']).toBe('RllH7N1RS_A');
+    expect(box?.closest('section')?.nextElementSibling?.querySelector('h2')?.textContent).toBe(
+      'Why dental offices run out of supplies',
+    );
+    expect(box?.querySelector('a')?.getAttribute('href')).toBe(
+      'https://www.youtube.com/watch?v=RllH7N1RS_A',
+    );
+    // Nothing from YouTube until the visitor presses play.
+    expect(doc.querySelector('iframe, img[src*="youtube"], img[src*="ytimg"]')).toBeNull();
+    const scope = document.createElement('div');
+    scope.append(document.importNode(box as HTMLElement, true));
+    videos(scope);
+    scope.querySelector<HTMLButtonElement>('.video-facade')?.click();
+    expect(scope.querySelector('iframe')?.getAttribute('src')).toBe(
+      'https://www.youtube-nocookie.com/embed/RllH7N1RS_A?autoplay=1&rel=0&playsinline=1',
+    );
+  });
+
   // A page never ships pointing at a photo that isn't in public/ (photos arrive separately).
   it('every image on the pages is in public/', () => {
     for (const file of files) {
@@ -1606,7 +1633,7 @@ describe('the separate pages: industries (D-207)', () => {
   });
 });
 
-describe('Google Analytics, only after the visitor allows it (D-209)', () => {
+describe('Google Analytics, on unless the visitor turns it off (D-209; no question, owner 2026-11-25)', () => {
   type GtagWindow = Window & { gtag?: unknown; dataLayer?: unknown[] };
   /** The data layer's entries (gtag pushes `arguments` objects) as plain arrays. */
   const layerOf = (): unknown[][] =>
@@ -1626,13 +1653,13 @@ describe('Google Analytics, only after the visitor allows it (D-209)', () => {
   beforeEach(reset);
   afterAll(reset);
 
-  it('the question: hidden in the page, a heading, Allow, No thanks and the privacy policy', () => {
+  it('the choice: hidden in the page, a heading, Keep on, Turn off and the privacy policy', () => {
     expect(bar().hidden).toBe(true);
-    expect(text(bar().querySelector('h2') as Element)).toBe('Allow analytics?');
+    expect(text(bar().querySelector('h2') as Element)).toBe('Analytics choices');
     expect(bar().querySelector('a[href="/privacy"]')).not.toBeNull();
     expect([...bar().querySelectorAll('button')].map((b) => text(b))).toEqual([
-      'Allow',
-      'No thanks',
+      'Keep on',
+      'Turn off',
     ]);
     expect(document.querySelector('.site-foot [data-analytics-choices]')).not.toBeNull();
   });
@@ -1647,17 +1674,11 @@ describe('Google Analytics, only after the visitor allows it (D-209)', () => {
     expect(gaScripts()).toEqual([]);
   });
 
-  it('asks first; Allow loads gtag.js with the ID and is remembered; events then go out', async () => {
+  it('no question: gtag.js loads with the ID on the first visit, and events go out', async () => {
     const { analytics, track } = await import('../src/analytics');
     const scope = document.createElement('div');
     analytics('G-TEST123', scope);
-    expect(bar().hidden).toBe(false);
-    expect(gaScripts()).toEqual([]);
-    track('generate_lead', { form: 'contact' });
-    expect((window as GtagWindow).dataLayer).toBeUndefined();
-    (bar().querySelector('[data-consent="granted"]') as HTMLButtonElement).click();
     expect(bar().hidden).toBe(true);
-    expect(window.localStorage.getItem('pilotbin.analytics')).toBe('granted');
     expect(gaScripts()).toEqual(['https://www.googletagmanager.com/gtag/js?id=G-TEST123']);
     track('generate_lead', { form: 'contact' });
     const layer = layerOf();
@@ -1665,15 +1686,21 @@ describe('Google Analytics, only after the visitor allows it (D-209)', () => {
     expect(layer).toContainEqual(['event', 'generate_lead', { form: 'contact' }]);
   });
 
-  it('No thanks loads nothing; a stored No is not asked again', async () => {
+  it('"Analytics choices" opens the choice; Turn off is remembered and the next visit loads nothing', async () => {
+    window.localStorage.setItem('pilotbin.analytics', 'denied');
     const { analytics } = await import('../src/analytics');
     analytics('G-TEST123', document.createElement('div'));
+    expect(gaScripts()).toEqual([]);
+    expect(bar().hidden).toBe(true);
+    const scope = document.createElement('div');
+    scope.innerHTML = '<button type="button" data-analytics-choices>Analytics choices</button>';
+    analytics('G-TEST123', scope);
+    (scope.querySelector('[data-analytics-choices]') as HTMLButtonElement).click();
+    expect(bar().hidden).toBe(false);
     (bar().querySelector('[data-consent="denied"]') as HTMLButtonElement).click();
     expect(window.localStorage.getItem('pilotbin.analytics')).toBe('denied');
-    expect(gaScripts()).toEqual([]);
-    bar().hidden = true;
-    analytics('G-TEST123', document.createElement('div'));
     expect(bar().hidden).toBe(true);
+    expect(gaScripts()).toEqual([]);
   });
 
   it('click_start_trial names where the link sits', async () => {
@@ -1691,7 +1718,6 @@ describe('Google Analytics, only after the visitor allows it (D-209)', () => {
   });
 
   it('a form that was sent counts as generate_lead, with the form only', async () => {
-    window.localStorage.setItem('pilotbin.analytics', 'granted');
     const { analytics } = await import('../src/analytics');
     analytics('G-TEST123', document.createElement('div'));
     location.hash = '#contact';
@@ -1720,8 +1746,9 @@ describe('Google Analytics, only after the visitor allows it (D-209)', () => {
     const privacy = text(document.querySelector('[data-view="privacy"]') as Element);
     expect(privacy).not.toContain('uses no analytics');
     expect(privacy).not.toContain('the app has no analytics');
-    expect(privacy).toContain('Only if you choose Allow, the site loads Google Analytics');
-    expect(privacy).toContain('Only if you choose Allow, the app uses Google Analytics');
+    expect(privacy).toContain('The site uses Google Analytics, which sets its own cookies');
+    expect(privacy).toContain('The app uses Google Analytics for Firebase');
+    expect(privacy).toContain('turn it off at any time under Analytics choices');
     expect(privacy).toContain('never sends your name, email address, company name');
   });
 });

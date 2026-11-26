@@ -19,16 +19,16 @@ import {
 } from '../../../lib/analytics/consent';
 
 export const CONSENT_TEXT = {
-  title: 'Allow analytics?',
-  body: "We'd like to use Google Analytics to see which features are used. It never gets your name, email, company name or item names. You can change your mind under Analytics in the account menu.",
-  allow: 'Allow',
-  decline: 'No thanks',
+  title: 'Analytics',
+  body: 'Pilotbin uses Google Analytics to see which features are used. It never gets your name, email, company name or item names.',
+  allow: 'Keep on',
+  decline: 'Turn off',
 } as const;
 
 /**
- * "Allow analytics?" (D-209) at the foot of every screen until answered, and again when the
- * account menu's Analytics asks. Allow starts Google Analytics for Firebase; No thanks stops it.
- * A build with no measurement ID (the emulators, dev) never shows it. Also reports each page view,
+ * Google Analytics for Firebase (D-209) is on unless the person turned it off: no question by
+ * default (owner, 2026-11-25). The account menu's Analytics shows this choice: Keep on, or Turn
+ * off, which stops it. A build with no measurement ID (the emulators, dev) has none of it. Also reports each page view,
  * by path only, once analytics is on.
  */
 export function AnalyticsConsent() {

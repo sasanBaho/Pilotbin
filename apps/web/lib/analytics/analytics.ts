@@ -11,8 +11,8 @@ import {
 } from './events';
 
 /**
- * Google Analytics for Firebase (D-209). Off unless the build has a measurement ID (cloud only)
- * and the person chose Allow; until then firebase/analytics is not even downloaded and every
+ * Google Analytics for Firebase (D-209). On when the build has a measurement ID (cloud only),
+ * unless the person turned it off; otherwise firebase/analytics is not even downloaded and every
  * call here does nothing. Page views are sent by hand with the path only (no query, no fragment),
  * so an invite or unsubscribe token can never reach Google.
  */
@@ -24,7 +24,7 @@ export interface AnalyticsUser {
   team_size: number;
 }
 
-/** Set while sending is on; `instance` stays after No thanks (Firebase allows one per app). */
+/** Set while sending is on; `instance` stays after Turn off (Firebase allows one per app). */
 let analytics: Analytics | null = null;
 let instance: Analytics | undefined;
 let starting: Promise<void> | undefined;
@@ -42,7 +42,7 @@ export function analyticsConfigured(): boolean {
 
 /** Starts Analytics if configured and allowed; safe to call again. */
 export function startAnalytics(): Promise<void> {
-  if (analytics !== null || currentChoice() !== 'granted' || !analyticsConfigured()) {
+  if (analytics !== null || currentChoice() === 'denied' || !analyticsConfigured()) {
     return Promise.resolve();
   }
   starting ??= (async () => {
@@ -61,7 +61,7 @@ export function startAnalytics(): Promise<void> {
   return starting;
 }
 
-/** Stops sending at once (the person chose No thanks after allowing). */
+/** Stops sending at once (the person chose Turn off). */
 export function stopAnalytics(): void {
   if (analytics !== null && sdk !== undefined) sdk.setAnalyticsCollectionEnabled(analytics, false);
   analytics = null;

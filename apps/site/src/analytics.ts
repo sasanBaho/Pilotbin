@@ -1,8 +1,8 @@
 /**
- * Google Analytics for the marketing site (D-209), only after the visitor allows it. Until then
- * the page loads nothing from Google: no gtag.js, no cookie, no request. The choice is kept in
- * this browser's storage; "Analytics choices" in the footer asks again. A build with no
- * measurement ID (dev, the emulators) has no analytics and never shows the question.
+ * Google Analytics for the marketing site (D-209): on for every visit (owner, 2026-11-25: no
+ * question), unless the visitor turned it off under "Analytics choices" in the footer, kept in
+ * this browser's storage; then the page loads nothing from Google. A build with no measurement ID
+ * (dev, the emulators) has no analytics and drops "Analytics choices".
  */
 export type AnalyticsChoice = 'granted' | 'denied';
 
@@ -120,8 +120,7 @@ export function analytics(id: string, scope: ParentNode = document) {
     });
   }
   const choice = storedChoice();
-  if (choice === 'granted') load(id);
-  else if (choice === undefined && el) el.hidden = false;
+  if (choice !== 'denied') load(id);
   scope.addEventListener('click', (event) => {
     const link = event.target instanceof Element ? event.target.closest(TRIAL_LINK) : null;
     if (link) track('click_start_trial', { location: trialLocation(link) });

@@ -3042,7 +3042,7 @@ strong {
   min-height: 40px;
 }
 
-/* The home page video, under the headline: a 16:9 thumbnail with a play button, then the player. */
+/* An inline video (.hero-video): a 16:9 drawn cover with a play button, then the player. */
 .hero-video {
   display: grid;
   gap: 8px;
@@ -3981,6 +3981,11 @@ strong {
 }
 .ind .hx-hero {
   padding-top: 20px;
+}
+/* An industry page's video, between the hero and the first section: click to play, as on home. */
+.ind-video {
+  max-width: 880px;
+  margin: 0 auto;
 }
 .ind-table {
   min-width: 520px;
