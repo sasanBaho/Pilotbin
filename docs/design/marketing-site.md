@@ -428,7 +428,10 @@ For the owner to accept or change:
     "Watch on YouTube" link sits under it. `frame-src` allows `https://www.youtube-nocookie.com`.
     - **Dental offices page (owner, 2026-11-25):** the same click-to-play block (video
       `RllH7N1RS_A`) in its own section between the hero and "Why dental offices run out of
-      supplies".
+      supplies". Its cover is the video's YouTube thumbnail, saved in the site
+      (`public/images/industries/dental-offices-video.webp`), so it still loads nothing from
+      YouTube before play and the CSP is unchanged. A new thumbnail on YouTube means replacing
+      that file.
 14. **The Book page (owner, 2026-11-22, D-203):** a third form, `#book`, asking for a free Zoom
     call (30 minutes) or an in-person visit in the GTA (about an hour), to learn about Pilotbin or
     to get help importing the inventory. The person gives two preferred times (Monday to

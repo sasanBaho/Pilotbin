@@ -1591,7 +1591,10 @@ describe('the separate pages: industries (D-207)', () => {
     expect(box?.querySelector('a')?.getAttribute('href')).toBe(
       'https://www.youtube.com/watch?v=RllH7N1RS_A',
     );
-    // Nothing from YouTube until the visitor presses play.
+    // The video's thumbnail, served by the site: nothing from YouTube until the visitor presses play.
+    expect(box?.querySelector('.video-facade img')?.getAttribute('src')).toBe(
+      '/images/industries/dental-offices-video.webp',
+    );
     expect(doc.querySelector('iframe, img[src*="youtube"], img[src*="ytimg"]')).toBeNull();
     const scope = document.createElement('div');
     scope.append(document.importNode(box as HTMLElement, true));

@@ -3067,7 +3067,15 @@ strong {
     0 0 0 1px var(--line),
     0 24px 48px -32px rgba(20, 24, 28, 0.55);
 }
-/* The cover: drawn by the page, so nothing loads from YouTube until the visitor presses play. */
+/* The cover: the video's thumbnail served from public/ (or one drawn by the page), so nothing
+   loads from YouTube until the visitor presses play. */
+.video-thumb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .video-cover {
   position: absolute;
   inset: 0;
