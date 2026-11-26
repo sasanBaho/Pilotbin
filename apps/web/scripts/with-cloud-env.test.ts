@@ -43,7 +43,11 @@ describe('cloud-dev launcher (D-053)', () => {
       'NEXT_PUBLIC_APP_CHECK_SITE_KEY=site-key',
       'NEXT_PUBLIC_APP_CHECK_SITE_KEY=',
     ],
-    ['a variable the app does not read', '# cloud-dev', 'NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID=G-1'],
+    [
+      'a variable the app does not read',
+      '# cloud-dev',
+      'NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=1',
+    ],
     ['a server-side variable', '# cloud-dev', 'GOOGLE_APPLICATION_CREDENTIALS=/key.json'],
     ['a malformed line', '# cloud-dev', 'NEXT_PUBLIC_APP_ENV dev'],
     ['a duplicate key', '# cloud-dev', 'NEXT_PUBLIC_APP_ENV=prod'],

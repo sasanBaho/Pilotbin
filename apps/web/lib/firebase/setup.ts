@@ -25,6 +25,8 @@ export interface FirebaseSetup {
   emulators: { host: string; ports: EmulatorPorts } | null;
   /** App Check: enforced in cloud, off in the emulator (D-039). */
   appCheck: { siteKey: string } | null;
+  /** Google Analytics (D-209): cloud mode with a measurement ID only; never in the emulator. */
+  analytics: { measurementId: string } | null;
 }
 
 export class FirebaseSetupError extends Error {
@@ -63,6 +65,7 @@ export function resolveFirebaseSetup(env: PublicEnv): FirebaseSetup {
         },
       },
       appCheck: null,
+      analytics: null,
     };
   }
 
@@ -85,6 +88,7 @@ export function resolveFirebaseSetup(env: PublicEnv): FirebaseSetup {
     functionsRegion: FUNCTIONS_REGION,
     emulators: null,
     appCheck: { siteKey: env.appCheckSiteKey },
+    analytics: env.measurementId === undefined ? null : { measurementId: env.measurementId },
   };
 }
 

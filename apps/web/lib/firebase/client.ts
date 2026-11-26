@@ -24,7 +24,13 @@ let clients: FirebaseClients | undefined;
 function getClients(): FirebaseClients {
   if (clients) return clients;
   const setup = resolveFirebaseSetup(readPublicEnv());
-  const app = getApps()[0] ?? initializeApp(setup.options);
+  const app =
+    getApps()[0] ??
+    initializeApp(
+      setup.analytics === null
+        ? setup.options
+        : { ...setup.options, measurementId: setup.analytics.measurementId },
+    );
   // Development only (D-095): `next dev` replaces NODE_ENV with 'development', `next build` with
   // 'production', so a build drops this whole block, the token's inlined value with it. Read
   // nowhere else (not in lib/env.ts), so no build ever holds the token.
@@ -45,6 +51,12 @@ function getClients(): FirebaseClients {
   }
   clients = { app, setup };
   return clients;
+}
+
+/** The app and how it connects, for Analytics (lib/analytics, D-209), which starts on consent. */
+export function getFirebaseApp(): { app: FirebaseApp; setup: FirebaseSetup } {
+  const { app, setup } = getClients();
+  return { app, setup };
 }
 
 export function getFirebaseAuth(): Auth {

@@ -1,8 +1,11 @@
 /**
  * The site's script (the owner's page script, moved out of the HTML for the CSP): the menu, the
  * hash views, the pricing toggle, the copy button and the three forms (the Book page's since
- * D-203). Firebase is loaded only when a form is sent (./send).
+ * D-203). Firebase is loaded only when a form is sent (./send); Google Analytics only after the
+ * visitor allows it (./analytics, D-209).
  */
+import { analytics, track } from './analytics';
+import { SITE_CONFIG } from './config';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/u;
 
@@ -203,6 +206,7 @@ export async function submit(form: HTMLFormElement): Promise<void> {
   try {
     const { send } = await import('./send');
     await send(CALLABLES[kind], payload.data);
+    track('generate_lead', { form: kind });
     if (kind === 'booking') {
       bookingDone(form, payload.data);
       return;
@@ -627,6 +631,7 @@ export function route() {
 }
 
 export function start() {
+  analytics(SITE_CONFIG.measurementId);
   menu();
   billing();
   planLinks();

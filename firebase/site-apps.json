@@ -11,6 +11,7 @@
     "appId": "1:517494891946:web:5f5cd4ae3bda5804baf7d3",
     "apiKeySha256": "ac070268cbebde0162ff29c634562a60b77303b436bcd9394e3ebb670249e59f",
     "appCheckSiteKey": "6Ldi1REuAAAAAIyEYmldkrNNf068L_D8hOKTaEI5",
-    "storageBucket": "pilotbin-prod.firebasestorage.app"
+    "storageBucket": "pilotbin-prod.firebasestorage.app",
+    "measurementId": "G-0HJ6FFRBJX"
   }
 }

@@ -10,6 +10,7 @@ import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { Icon } from '../../../components/ui/icons';
 import { TextField } from '../../../components/ui/text-field';
+import { track } from '../../../lib/analytics/analytics';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useActiveCompany } from '../../company/company-context';
 import { scanOrigin } from '../item-link';
@@ -61,6 +62,7 @@ export function ScannerView({ deps }: { deps?: ScannerDeps }) {
         probeItem,
         () => [...new Set([scanOrigin(), window.location.origin])],
         (itemId) => {
+          track('qr_scanned', {});
           router.push(companyHref(companyId, 'item', { item: itemId, from: 'scan' }));
         },
       ),

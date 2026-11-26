@@ -1918,6 +1918,62 @@ td.y {
   color: var(--ink);
   text-decoration: underline;
 }
+/* "Analytics choices" (D-209): a button that looks like the footer's links. */
+.link-button {
+  font: inherit;
+  color: var(--ink-2);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: start;
+}
+.link-button:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+/* The analytics question (D-209): fixed to the bottom until answered. */
+.consent {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 50;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -8px 24px rgb(0 0 0 / 12%);
+  padding-block: 16px;
+}
+.consent[hidden] {
+  display: none;
+}
+.consent-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+.consent-in > div:first-child {
+  flex: 1 1 320px;
+}
+.consent-title {
+  font-size: var(--step-0);
+  margin: 0 0 4px;
+}
+.consent p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.95rem;
+}
+.consent p a {
+  color: var(--tangerine-ink);
+}
+.consent-actions {
+  display: flex;
+  gap: 12px;
+}
+.consent-actions .btn {
+  min-height: 44px;
+}
 .foot-base {
   margin-top: 40px;
   padding-top: 20px;

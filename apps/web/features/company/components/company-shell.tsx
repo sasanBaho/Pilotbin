@@ -5,13 +5,14 @@ import { isChosenForTexts } from '@pilotbin/shared';
 import { Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 
 import { LegalFooter } from '../../../components/legal-links';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { Icon, SECTIONS, SectionTile, type Section } from '../../../components/ui/icons';
 import { MenuButton, type MenuAction } from '../../../components/ui/menu-button';
 import { BrandMark } from '../../../components/ui/page-frame';
+import { identify } from '../../../lib/analytics/analytics';
 import { ROUTES } from '../../../lib/routes/app-routes';
 import { useMinWidth } from '../../../lib/use-min-width';
 import {
@@ -142,6 +143,20 @@ export function CompanyShell({ children }: { children: ReactNode }) {
     }
   };
   const entitlement = useEntitlementLoader(companyId, visit);
+  // Who is using the app, for Google Analytics' reports by role and plan (D-209): no name, email
+  // or company name. Nothing is sent unless the person allowed analytics.
+  const ready = entitlement.entitlement.state === 'ready' ? entitlement.entitlement.value : null;
+  const planId = ready === null ? undefined : (ready.plan?.planId ?? 'unknown');
+  const teamSize = ready?.plan?.usage.activeMembers ?? 0;
+  const uid = user?.uid;
+  useEffect(() => {
+    if (uid === undefined || planId === undefined) return;
+    identify(uid, {
+      role: role === 'manager' ? 'manager' : 'employee',
+      plan: planId,
+      team_size: teamSize,
+    });
+  }, [uid, role, planId, teamSize]);
   const blocked = entitlement.entitlement.state === 'blocked';
   // Managers keep the members page while blocked; an employee gets the suspended screen there too.
   const onMembers = role === 'manager' && isCompanyPage(pathname, 'members');

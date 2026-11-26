@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { PageFrame } from '../../../components/ui/page-frame';
+import { track } from '../../../lib/analytics/analytics';
 import { companyHref } from '../../../lib/routes/company-href';
 import { ROUTES } from '../../../lib/routes/app-routes';
 import { signOutUser } from '../../auth/api/auth-client';
@@ -57,6 +58,8 @@ function ScanResolver({ itemId }: { itemId: string | null }) {
     // Answered: the pending item has done its job either way.
     clearPendingItem();
     if (result.state === 'found' && itemId !== null) {
+      // A label scanned with the phone's own camera app (D-179).
+      track('qr_scanned', {});
       router.replace(companyHref(result.companyId, 'item', { item: itemId, from: 'scan' }));
     }
   }, [result, itemId, router]);

@@ -3936,9 +3936,21 @@
                 <a href="https://policies.google.com/privacy">Google Privacy Policy</a> and
                 <a href="https://policies.google.com/terms">Terms of Service</a>. The site itself is
                 served by Firebase Hosting, a Google service, which receives each request (such as
-                your internet address and browser details). Beyond that, until you send a form, the
-                site loads nothing from Google or anyone else: its fonts are served from this site,
-                and it sets no cookies of its own and uses no analytics.
+                your internet address and browser details). Beyond that, until you send a form or
+                allow analytics, the site loads nothing from Google or anyone else: its fonts are
+                served from this site, and it sets no cookies of its own.
+              </p>
+              <h3>Google Analytics on this site</h3>
+              <p>
+                Only if you choose Allow, the site loads Google Analytics, which sets its own
+                cookies. It tells Google the pages you visit, when you click Start free trial, and
+                that you sent a form (never what you wrote in it), with your browser, device and
+                approximate location, under the
+                <a href="https://policies.google.com/privacy">Google Privacy Policy</a>. Google may
+                process this outside Canada. We use it to count visits and see which pages help.
+                Your answer is kept in your browser's storage, and you can change it at any time
+                under Analytics choices at the bottom of the page. If you choose No thanks, nothing
+                is loaded.
               </p>
               <h3>How we use it</h3>
               <p>
@@ -4029,8 +4041,9 @@
                 To run Pilotbin for you and your team: showing a company's data to its members, by
                 their role and the company's settings, keeping its history, emailing its managers
                 when stock runs low (once those emails are on for the company), and limiting abuse.
-                We don't sell personal information or use it for advertising, and the app has no
-                analytics. We don't send invitation emails: a manager shares the invite link
+                We don't sell personal information or use it for advertising. If you allow it, the
+                app uses Google Analytics to see which features are used (see "Analytics in the app"
+                below). We don't send invitation emails: a manager shares the invite link
                 themselves.
               </p>
               <h3>Low-stock emails</h3>
@@ -4147,7 +4160,21 @@
                 there to save you time: an invitation you've opened, until you accept it; your item
                 list's search and filters; the names of your company's categories, locations and
                 suppliers, for the open tab; and choices you haven't finished, such as an import's
-                settings. It sets no cookies of its own.
+                settings; and whether you allow analytics. It sets no cookies of its own; Google
+                Analytics, if you allow it, sets its own.
+              </p>
+              <h3>Analytics in the app</h3>
+              <p>
+                Only if you choose Allow, the app uses Google Analytics for Firebase. It tells
+                Google which features are used: for example, that you signed up, created an item,
+                updated stock (used or added), ran an import (with its number of rows) or started a
+                checkout (with the plan). Each event carries a random ID for your account, your role
+                (manager or employee), your company's plan and its number of members. It never sends
+                your name, email address, company name, item names or notes. Google also receives
+                your browser, device and approximate location, may process this outside Canada, and
+                keeps it under the
+                <a href="https://policies.google.com/privacy">Google Privacy Policy</a>. You can
+                change your answer at any time under Analytics in the account menu.
               </p>
               <h3>How long the app keeps it</h3>
               <ul>
@@ -4545,6 +4572,11 @@
             <ul>
               <li><a href="/privacy">Privacy</a></li>
               <li><a href="/terms">Terms</a></li>
+              <li>
+                <button type="button" class="link-button" data-analytics-choices>
+                  Analytics choices
+                </button>
+              </li>
             </ul>
           </div>
         </div>
@@ -4554,5 +4586,21 @@
         </div>
       </div>
     </footer>
+    <section class="consent" id="analytics-consent" aria-labelledby="consent-title" hidden>
+      <div class="wrap consent-in">
+        <div>
+          <h2 id="consent-title" class="consent-title">Allow analytics?</h2>
+          <p>
+            We'd like to use Google Analytics to count visits and see which pages help. It sets
+            cookies in your browser. You can change your mind under Analytics choices at the bottom
+            of any page. <a href="/privacy">Privacy policy</a>
+          </p>
+        </div>
+        <div class="consent-actions">
+          <button type="button" class="btn" data-consent="granted">Allow</button>
+          <button type="button" class="btn btn-ghost" data-consent="denied">No thanks</button>
+        </div>
+      </div>
+    </section>
   </body>
 </html>

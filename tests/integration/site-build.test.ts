@@ -59,6 +59,37 @@ describe('check-site-build', () => {
     expect(distProblems(dir, 'pilotbin-prod', PROJECTS, SITE_APPS)).toEqual([]);
   });
 
+  it("Analytics (D-209): a build holds its own measurement ID, never another project's", () => {
+    const apps = {
+      'pilotbin-dev': SITE_APPS['pilotbin-dev'],
+      'pilotbin-prod': { ...SITE_APPS['pilotbin-prod'], measurementId: 'G-PROD123' },
+    };
+    const prodBundle = `const c=${JSON.stringify(cloudConfig('pilotbin-prod', apps['pilotbin-prod'], apiKey('p')))};`;
+    expect(prodBundle).toContain('G-PROD123');
+    const prod = dist({ mode: 'cloud', projectId: 'pilotbin-prod' }, PAGE, prodBundle);
+    expect(distProblems(prod, 'pilotbin-prod', PROJECTS, apps)).toEqual([]);
+    const without = dist(
+      { mode: 'cloud', projectId: 'pilotbin-prod' },
+      PAGE,
+      bundle('pilotbin-prod', apiKey('p')),
+    );
+    expect(distProblems(without, 'pilotbin-prod', PROJECTS, apps)).toEqual([
+      "the build lacks pilotbin-prod's measurement ID",
+    ]);
+    const dev = dist(
+      { mode: 'cloud', projectId: 'pilotbin-dev' },
+      PAGE,
+      `${bundle('pilotbin-dev', apiKey('d'))}const g="G-PROD123";`,
+    );
+    expect(distProblems(dev, 'pilotbin-dev', PROJECTS, apps)).toEqual([
+      "the build holds pilotbin-prod's measurement ID",
+    ]);
+    expect(emulatorConfig('demo-pilotbin', 5001).measurementId).toBe('');
+    expect(
+      entryProblems('pilotbin-prod', { ...apps['pilotbin-prod'], measurementId: 'UA-1' }),
+    ).toEqual(["the entry's measurementId is not a GA4 measurement ID (G-…)"]);
+  });
+
   it('refuses an emulator build, and one for the other project', () => {
     const local = dist(
       { mode: 'emulator', projectId: 'demo-pilotbin' },
@@ -251,6 +282,10 @@ describe('the site’s own Hosting configs (marketing-site.md §3)', () => {
     expect(csp).not.toContain('unsafe-inline');
     expect(csp).toContain(`https://northamerica-northeast2-${project}.cloudfunctions.net`);
     expect(csp).not.toContain(project === 'pilotbin-dev' ? 'pilotbin-prod' : 'pilotbin-dev');
+    // Google Analytics, loaded only after the visitor allows it (D-209).
+    expect(csp).toMatch(/script-src [^;]*https:\/\/www\.googletagmanager\.com/);
+    expect(csp).toMatch(/connect-src [^;]*https:\/\/\*\.google-analytics\.com/);
+    expect(csp).toMatch(/img-src [^;]*https:\/\/\*\.google-analytics\.com/);
     expect(header(file, 'Strict-Transport-Security')).toMatch(/max-age=31536000/);
   });
 

@@ -9,6 +9,7 @@ export interface SdkConfig {
   apiKey?: string;
   authDomain?: string;
   messagingSenderId?: string;
+  measurementId?: string;
 }
 export declare function publicVarNames(envDts: string): string[];
 export declare function buildEnv(

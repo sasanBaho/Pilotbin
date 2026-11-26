@@ -29,7 +29,14 @@ const APP_ID = /(?<![0-9A-Za-z_:-])1:(\d+):web:[0-9a-f]+(?![0-9A-Za-z_-])/g;
 // A reCAPTCHA site key's shape. Minified code is full of such runs, so an unknown one is ignored.
 const SITE_KEY_LIKE = /6L[0-9A-Za-z_-]{38}/g;
 
-const CONFIG_FIELDS = ['authDomain', 'storageBucket', 'appEnv', 'appUrl', 'supportEmail'];
+const CONFIG_FIELDS = [
+  'authDomain',
+  'storageBucket',
+  'appEnv',
+  'appUrl',
+  'supportEmail',
+  'measurementId',
+];
 const unique = (values) => [...new Set(values)].sort();
 /** A readPublicEnv value as the bundle holds it (`appUrl:"…"`), each once; empty is none. */
 const configValues = (site, field) =>
@@ -166,7 +173,7 @@ const FIELDS = [
   'storageBucket',
   'appEnv',
 ];
-const OPTIONAL = ['appUrl', 'supportEmail'];
+const OPTIONAL = ['appUrl', 'supportEmail', 'measurementId'];
 const UNIQUE = ['projectNumber', 'appId', 'apiKeySha256', 'appCheckSiteKey'];
 
 /** What is wrong with firebase/web-apps.json, or []. `projects` is every ID in .firebaserc. */
@@ -206,6 +213,9 @@ export function webAppsProblems(webApps, projects) {
     }
     if ('appUrl' in app && !/^https:\/\/[^/]+$/.test(String(app.appUrl))) {
       say('appUrl is not an https origin');
+    }
+    if ('measurementId' in app && !/^G-[A-Z0-9]{4,20}$/.test(String(app.measurementId))) {
+      say('measurementId is not a GA4 measurement ID (G-…)');
     }
     for (const field of UNIQUE) {
       const other = seen.find((entry) => entry.app[field] === app[field]);

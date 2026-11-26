@@ -120,6 +120,25 @@ describe('the Firebase config lookup', () => {
     ]);
   });
 
+  it("Analytics (D-209): the entry's measurement ID, only when it is the web app's own", () => {
+    expect(buildEnv('pilotbin-prod', PROD, KEY, NAMES)['NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID']).toBe(
+      '',
+    );
+    const withId = { ...PROD, measurementId: 'G-ABC123' };
+    expect(
+      buildEnv('pilotbin-prod', withId, KEY, NAMES)['NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID'],
+    ).toBe('G-ABC123');
+    expect(
+      sdkConfigProblems({ ...SDK, measurementId: 'G-ABC123' }, 'pilotbin-prod', withId),
+    ).toEqual([]);
+    expect(sdkConfigProblems(SDK, 'pilotbin-prod', withId)).toEqual([
+      "Firebase says measurementId is (none), not the entry's G-ABC123",
+    ]);
+    expect(
+      sdkConfigProblems({ ...SDK, measurementId: 'G-OTHER1' }, 'pilotbin-prod', withId),
+    ).toEqual(["Firebase says measurementId is G-OTHER1, not the entry's G-ABC123"]);
+  });
+
   it("lists Firebase's values next to the entry's, with the key only as its fingerprint", () => {
     const rows = entryRows('pilotbin-prod', SDK, PROD);
     expect(rows).toContainEqual({

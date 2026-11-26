@@ -87,6 +87,14 @@ describe('resolveFirebaseSetup', () => {
     expect(setup.appCheck).toEqual({ siteKey: 'site-key' });
   });
 
+  it('Analytics (D-209): only in cloud mode with a measurement ID, never in the emulator', () => {
+    expect(resolveFirebaseSetup(cloudEnv).analytics).toBeNull();
+    expect(resolveFirebaseSetup({ ...cloudEnv, measurementId: 'G-ABC123' }).analytics).toEqual({
+      measurementId: 'G-ABC123',
+    });
+    expect(resolveFirebaseSetup({ ...localEnv, measurementId: 'G-ABC123' }).analytics).toBeNull();
+  });
+
   it('refuses the cloud without an App Check site key (fail closed)', () => {
     const withoutKey: PublicEnv = { ...cloudEnv };
     delete withoutKey.appCheckSiteKey;

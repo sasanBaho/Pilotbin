@@ -14,6 +14,7 @@ import {
 import {
   createUserWithEmailAndPassword,
   EmailAuthProvider,
+  getAdditionalUserInfo,
   GoogleAuthProvider,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
@@ -27,6 +28,7 @@ import {
 } from 'firebase/auth';
 import { httpsCallable } from 'firebase/functions';
 
+import { forgetUser, track } from '../../../lib/analytics/analytics';
 import { getFirebaseAuth, getFunctionsClient } from '../../../lib/firebase/client';
 import { ROUTES } from '../../../lib/routes/app-routes';
 import { clearPendingInvite } from '../../invite/pending-invite';
@@ -64,6 +66,7 @@ export async function signUpWithEmail(form: SignUpForm): Promise<User> {
   } finally {
     signUpInProgress = false;
   }
+  track('sign_up', { method: 'password' });
   // The email is what the user needs next, so it never waits on the profile. A failed
   // ensureProfile is retried by the AuthProvider on the next token event (and by createCompany);
   // then the agreement ticked here isn't recorded, and the accept screen asks once (D-171).
@@ -77,6 +80,7 @@ export async function signUpWithEmail(form: SignUpForm): Promise<User> {
 export async function signInWithEmail(form: SignInForm): Promise<User> {
   const { email, password } = signInFormSchema.parse(form);
   const { user } = await signInWithEmailAndPassword(getFirebaseAuth(), email, password);
+  track('login', { method: 'password' });
   return user;
 }
 
@@ -84,8 +88,12 @@ export async function signInWithEmail(form: SignInForm): Promise<User> {
 export async function signInWithGoogle(): Promise<User> {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  const { user } = await signInWithPopup(getFirebaseAuth(), provider);
-  return user;
+  const credential = await signInWithPopup(getFirebaseAuth(), provider);
+  // Google signs a new person up and a returning one in, through the same popup.
+  track(getAdditionalUserInfo(credential)?.isNewUser === true ? 'sign_up' : 'login', {
+    method: 'google',
+  });
+  return credential.user;
 }
 
 /**
@@ -98,6 +106,7 @@ export async function signOutUser(
   if (options.keepPendingInvite !== true) clearPendingInvite();
   // The scanned item (D-179) likewise, unless its not-found screen is switching account.
   if (options.keepPendingItem !== true) clearPendingItem();
+  forgetUser();
   await signOut(getFirebaseAuth());
 }
 

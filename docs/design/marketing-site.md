@@ -43,7 +43,8 @@ D-160**. Separate from the app and the import work.
 - **Fonts, self-hosted** (owner, §9 Q1): Figtree, JetBrains Mono and Schibsted Grotesk as woff2
   files in `dist/fonts/`, only the weights the page uses. All three are under the SIL Open Font
   License, and their licence files go beside them. No visitor's IP address goes to Google Fonts;
-  the site makes no third-party request until a form is sent.
+  the site makes no third-party request until a form is sent, or until the visitor allows Google
+  Analytics (D-209, production only).
 - **Tests:** a page test that checks:
   - every hash link has its view;
   - no inline script;

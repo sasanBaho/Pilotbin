@@ -9,6 +9,7 @@ import { Button } from '../../../components/ui/button';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { Icon } from '../../../components/ui/icons';
 import { TextField } from '../../../components/ui/text-field';
+import { track } from '../../../lib/analytics/analytics';
 import { companyHref } from '../../../lib/routes/company-href';
 import { saveFile } from '../../../lib/save-file';
 import { useActiveCompany } from '../../company/company-context';
@@ -125,6 +126,7 @@ export function LabelsView() {
       });
       const fileName = labelsFileName(new Date());
       saveFile(new Blob([pdf as BlobPart], { type: 'application/pdf' }), fileName);
+      track('labels_printed', { label_count: items.length });
       setStatus({ kind: 'saved', fileName });
     } catch {
       if (!controller.signal.aborted) setStatus({ kind: 'error', text: M.failed });

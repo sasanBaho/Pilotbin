@@ -22,6 +22,7 @@ export function buildEnv(projectId, entry, apiKey, names) {
     NEXT_PUBLIC_FIREBASE_PROJECT_ID: projectId,
     NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: entry.storageBucket,
     NEXT_PUBLIC_FIREBASE_APP_ID: entry.appId,
+    NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID: entry.measurementId ?? '',
     NEXT_PUBLIC_APP_CHECK_SITE_KEY: entry.appCheckSiteKey,
     NEXT_PUBLIC_APP_URL: entry.appUrl ?? '',
     NEXT_PUBLIC_SUPPORT_EMAIL: entry.supportEmail ?? '',
@@ -62,6 +63,12 @@ export function sdkConfigProblems(sdkConfig, projectId, entry) {
   if (sdkConfig.storageBucket !== entry.storageBucket) {
     problems.push(
       `Firebase says storageBucket is ${String(sdkConfig.storageBucket)}, not the entry's ${entry.storageBucket}`,
+    );
+  }
+  // Analytics (D-209): optional, but when the entry names an ID it must be this web app's own.
+  if (entry.measurementId !== undefined && sdkConfig.measurementId !== entry.measurementId) {
+    problems.push(
+      `Firebase says measurementId is ${String(sdkConfig.measurementId ?? '(none)')}, not the entry's ${entry.measurementId}`,
     );
   }
   const key = fingerprint(String(sdkConfig.apiKey));

@@ -429,6 +429,17 @@ The CSV is created only at the path given (never over an existing file), readabl
 
 **A booking cancelled by email (D-203, owner 2026-11-23):** the email to hello@ ends with "Request <ID>". `--cancel <that ID>` shows the request (the day it was sent, Zoom or visit, its status); with `--apply` and `cancel` typed, it's marked `cancelled` with the time. It's kept, and shown in the booking export's Status and Cancelled columns, until it's deleted 12 months after it was sent. To remove it now (a deletion request), use `--delete <email>`.
 
+### 7.9 Google Analytics (D-209, owner, once, in the GA4 console)
+
+The measurement IDs are in `firebase/site-apps.json` (the site, `G-0HJ6FFRBJX`) and `firebase/web-apps.json` (the app, `G-NGFKG6J8MY`), production only. Nothing is sent until a visitor chooses Allow.
+
+1. **The app's web stream** (Admin → Data streams → the app's stream → Enhanced measurement → Page views → Show advanced settings): turn off **Page changes based on browser history events**. The app sends its own page views with the path only; this setting would send the whole address (an invite's fragment included).
+2. **Both streams:** Admin → Data streams → Configure tag settings → **Redact data**: turn on email redaction, and query-parameter redaction for `token`, `oobCode` and `apiKey`. A second safeguard; the pages already send none.
+3. **Custom definitions** (Admin → Custom definitions): user-scoped `role`, `plan`, `team_size`; event-scoped `direction`, `location`, `form`, `method`, `row_count`, `item_count`, `label_count`, `interval`.
+4. **Key events:** `click_start_trial`, `generate_lead`, `trial_started`, `checkout_started` (and `purchase` once the Stripe webhook sends it).
+5. **Data filters** (Admin → Data filters): activate **Developer traffic**, and add your own address as **Internal traffic**, so your own visits don't count.
+6. **Try it:** on the production preview channel (§7.4) with the "Google Analytics Debugger" extension, Allow, then watch Admin → DebugView. Standard reports take 24–48 hours.
+
 ---
 
 ## 8. Functions, rules, indexes and the import infrastructure in production (`pilotbin-prod`)

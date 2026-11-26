@@ -10,6 +10,8 @@ export interface WebApp {
   appEnv: string;
   appUrl?: string;
   supportEmail?: string;
+  /** Google Analytics for Firebase (D-209); none: no analytics. */
+  measurementId?: string;
 }
 export type WebApps = Readonly<Record<string, WebApp>>;
 export declare function readSite(dir: string): string;

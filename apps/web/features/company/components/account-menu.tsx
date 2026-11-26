@@ -1,10 +1,12 @@
 'use client';
 
 import type { User } from 'firebase/auth';
-import { LogOut, MessageSquareText, type LucideIcon } from 'lucide-react';
+import { ChartColumn, LogOut, MessageSquareText, type LucideIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 import { MenuButton } from '../../../components/ui/menu-button';
+import { analyticsConfigured } from '../../../lib/analytics/analytics';
+import { askAgain } from '../../../lib/analytics/consent';
 import { ROUTES } from '../../../lib/routes/app-routes';
 import { signOutUser } from '../../auth/api/auth-client';
 import { clearReferenceNames } from '../../items/queries/reference-names';
@@ -29,8 +31,9 @@ export interface AccountLink {
  * The account menu on the chrome (D-105; D-204, owner 2026-11-23): the person's initials (and,
  * from 640 px, their name) open a menu headed by their name and email, then the company pages it
  * holds (a manager's Settings and Members, and Catalog on phones, D-204), **Text alerts** when the
- * company chose them for its low-stock texts (D-202), and **Sign out** (D-121). A mouse resting on
- * it opens it; a tap or click does too.
+ * company chose them for its low-stock texts (D-202), **Analytics** to change the analytics answer
+ * when the build has analytics (D-209), and **Sign out** (D-121). A mouse resting on it opens it;
+ * a tap or click does too.
  */
 export function AccountMenu({
   user,
@@ -85,6 +88,9 @@ export function AccountMenu({
         ...(textAlertsHref === undefined
           ? []
           : [{ label: 'Text alerts', href: textAlertsHref, icon: MessageSquareText }]),
+        ...(analyticsConfigured()
+          ? [{ label: 'Analytics', icon: ChartColumn, onSelect: askAgain }]
+          : []),
         {
           label: 'Sign out',
           icon: LogOut,

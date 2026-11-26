@@ -11,6 +11,7 @@ export interface SiteBuildConfig {
   appCheckSiteKey: string;
   region: string;
   functionsEmulator: string;
+  measurementId: string;
 }
 export interface SiteAppEntry {
   projectNumber: string;
@@ -18,6 +19,8 @@ export interface SiteAppEntry {
   apiKeySha256: string;
   appCheckSiteKey: string;
   storageBucket: string;
+  /** Google Analytics (D-209); none: no analytics. */
+  measurementId?: string;
 }
 export declare function cloudConfig(
   projectId: string,

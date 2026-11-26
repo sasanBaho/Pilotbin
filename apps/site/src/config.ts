@@ -12,6 +12,8 @@ export interface SiteConfig {
   region: string;
   /** host:port of the Functions emulator (emulator builds only). */
   functionsEmulator: string;
+  /** Google Analytics measurement ID (D-209), or '' for no analytics (dev, the emulators). */
+  measurementId: string;
 }
 
 declare const __SITE_CONFIG__: SiteConfig;

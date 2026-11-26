@@ -25,6 +25,8 @@ export function cloudConfig(projectId, entry, apiKey) {
     appCheckSiteKey: entry.appCheckSiteKey,
     region: FUNCTIONS_REGION,
     functionsEmulator: '',
+    // Google Analytics (D-209): the entry's, else none. Public, as the page sends it to Google.
+    measurementId: entry.measurementId ?? '',
   };
 }
 
@@ -39,6 +41,7 @@ export function emulatorConfig(projectId, functionsPort) {
     appCheckSiteKey: '',
     region: FUNCTIONS_REGION,
     functionsEmulator: `127.0.0.1:${String(functionsPort)}`,
+    measurementId: '',
   };
 }
 
@@ -56,6 +59,10 @@ export function entryProblems(projectId, entry) {
     if (typeof entry[field] !== 'string' || entry[field] === '') {
       problems.push(`the entry has no ${field}`);
     }
+  }
+  // Optional (D-209): a GA4 measurement ID, or none for no analytics.
+  if (entry.measurementId !== undefined && !/^G-[A-Z0-9]{4,20}$/u.test(entry.measurementId)) {
+    problems.push("the entry's measurementId is not a GA4 measurement ID (G-…)");
   }
   return problems;
 }
@@ -162,6 +169,21 @@ export function distProblems(dist, target, projects, siteApps) {
     const keys = [...new Set(text.match(/AIza[0-9A-Za-z_-]{35}/g) ?? [])];
     if (keys.length !== 1 || fingerprint(keys[0]) !== entry.apiKeySha256) {
       problems.push(`the build does not hold exactly ${target}'s API key`);
+    }
+    if (entry.measurementId !== undefined && !text.includes(entry.measurementId)) {
+      problems.push(`the build lacks ${target}'s measurement ID`);
+    }
+  }
+  // Another project's Analytics would count this site's visits there (D-209).
+  for (const [project, other] of Object.entries(siteApps)) {
+    const id = other?.measurementId;
+    if (
+      project !== target &&
+      id !== undefined &&
+      id !== entry?.measurementId &&
+      text.includes(id)
+    ) {
+      problems.push(`the build holds ${project}'s measurement ID`);
     }
   }
   if (/fonts\.(googleapis|gstatic)\.com/.test(text)) {

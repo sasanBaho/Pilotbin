@@ -51,6 +51,11 @@ const publicEnvSchema = z.strictObject({
       )
       .transform((value) => new URL(value).origin),
   ),
+  /**
+   * Google Analytics for Firebase (D-209): the web app's measurement ID. Unset: no analytics, and
+   * the app never asks. Used only in cloud mode, and only after the person allows it.
+   */
+  measurementId: optional(z.string().regex(/^G-[A-Z0-9]{4,20}$/)),
   /** Where the trial banner's "Contact us to extend" line points; hidden when unset (D-068). */
   supportEmail: optional(z.email()),
 });
@@ -86,6 +91,7 @@ export function readPublicEnv(): PublicEnv {
     },
     appCheckSiteKey: process.env.NEXT_PUBLIC_APP_CHECK_SITE_KEY,
     appUrl: process.env.NEXT_PUBLIC_APP_URL,
+    measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
     supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL,
   });
   if (!parsed.success) {

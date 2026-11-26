@@ -18,6 +18,7 @@
     "storageBucket": "pilotbin-prod.firebasestorage.app",
     "appEnv": "prod",
     "appUrl": "https://app.pilotbin.com",
+    "measurementId": "G-NGFKG6J8MY",
     "supportEmail": "support@pilotbin.com"
   }
 }

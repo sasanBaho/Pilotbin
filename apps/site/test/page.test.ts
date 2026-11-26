@@ -53,6 +53,7 @@ vi.stubGlobal('__SITE_CONFIG__', {
   appCheckSiteKey: '',
   region: 'northamerica-northeast2',
   functionsEmulator: '127.0.0.1:5001',
+  measurementId: '',
 });
 // The forms' network module: each test says how the send ends.
 const sent = vi.hoisted(() => ({ send: vi.fn() }));
@@ -428,7 +429,9 @@ describe('the home demo video (owner, 2026-11-16; dialog since D-205)', () => {
     for (const file of ['firebase.site.json', 'firebase.site.dev.json']) {
       const config = read(`../../../${file}`);
       expect(config).toContain('https://www.youtube-nocookie.com;');
-      expect(config).toContain("img-src 'self';");
+      // No YouTube image either: the cover is drawn by the page (Analytics' hosts only, D-209).
+      expect(config).toMatch(/img-src 'self'[^;]*;/);
+      expect(config).not.toMatch(/img-src[^;]*(youtube|ytimg)/);
     }
   });
 
@@ -716,12 +719,13 @@ describe('owner’s changes (2026-11-08)', () => {
       'which version of our Terms and this policy you agreed to, when, and how (at sign-up or in the app)',
       'items with their details, quantities, custom fields, unit costs and photos',
       'the spreadsheet files you import and their results',
-      'the app has no analytics',
+      // Analytics only if allowed (D-209); see its own block below.
+      'If you allow it, the app uses Google Analytics',
       "We don't send invitation emails",
       'northamerica-northeast2',
       'may store and process them outside Canada',
       'Firebase App Check with Google reCAPTCHA Enterprise',
-      'It sets no cookies of its own.',
+      'It sets no cookies of its own;',
       "they can't be changed or removed in the app, and are deleted when the company is deleted",
       "An upload that's never added to an item is deleted after 1 day.",
       'deleted 30 days after upload',
@@ -1599,5 +1603,125 @@ describe('the separate pages: industries (D-207)', () => {
       expect(doc.querySelector('#site-nav a[href="/#pricing"]')).not.toBeNull();
       expect(inlineProblems(separatePage(SOURCE, page))).toEqual([]);
     }
+  });
+});
+
+describe('Google Analytics, only after the visitor allows it (D-209)', () => {
+  type GtagWindow = Window & { gtag?: unknown; dataLayer?: unknown[] };
+  /** The data layer's entries (gtag pushes `arguments` objects) as plain arrays. */
+  const layerOf = (): unknown[][] =>
+    ((window as GtagWindow).dataLayer ?? []).map((args) => Array.from(args as ArrayLike<unknown>));
+  const bar = () => document.getElementById('analytics-consent') as HTMLElement;
+  const gaScripts = () =>
+    [...document.querySelectorAll<HTMLScriptElement>('script[src*="googletagmanager"]')].map(
+      (s) => s.src,
+    );
+  const reset = () => {
+    window.localStorage.clear();
+    bar().hidden = true;
+    delete (window as GtagWindow).gtag;
+    delete (window as GtagWindow).dataLayer;
+    for (const s of document.querySelectorAll('script[src*="googletagmanager"]')) s.remove();
+  };
+  beforeEach(reset);
+  afterAll(reset);
+
+  it('the question: hidden in the page, a heading, Allow, No thanks and the privacy policy', () => {
+    expect(bar().hidden).toBe(true);
+    expect(text(bar().querySelector('h2') as Element)).toBe('Allow analytics?');
+    expect(bar().querySelector('a[href="/privacy"]')).not.toBeNull();
+    expect([...bar().querySelectorAll('button')].map((b) => text(b))).toEqual([
+      'Allow',
+      'No thanks',
+    ]);
+    expect(document.querySelector('.site-foot [data-analytics-choices]')).not.toBeNull();
+  });
+
+  it('a build with no measurement ID loads nothing and drops "Analytics choices"', async () => {
+    const { analytics } = await import('../src/analytics');
+    const scope = document.createElement('div');
+    scope.innerHTML = document.querySelector('.site-foot')?.outerHTML ?? '';
+    analytics('', scope);
+    expect(scope.querySelector('[data-analytics-choices]')).toBeNull();
+    expect(bar().hidden).toBe(true);
+    expect(gaScripts()).toEqual([]);
+  });
+
+  it('asks first; Allow loads gtag.js with the ID and is remembered; events then go out', async () => {
+    const { analytics, track } = await import('../src/analytics');
+    const scope = document.createElement('div');
+    analytics('G-TEST123', scope);
+    expect(bar().hidden).toBe(false);
+    expect(gaScripts()).toEqual([]);
+    track('generate_lead', { form: 'contact' });
+    expect((window as GtagWindow).dataLayer).toBeUndefined();
+    (bar().querySelector('[data-consent="granted"]') as HTMLButtonElement).click();
+    expect(bar().hidden).toBe(true);
+    expect(window.localStorage.getItem('pilotbin.analytics')).toBe('granted');
+    expect(gaScripts()).toEqual(['https://www.googletagmanager.com/gtag/js?id=G-TEST123']);
+    track('generate_lead', { form: 'contact' });
+    const layer = layerOf();
+    expect(layer).toContainEqual(['config', 'G-TEST123']);
+    expect(layer).toContainEqual(['event', 'generate_lead', { form: 'contact' }]);
+  });
+
+  it('No thanks loads nothing; a stored No is not asked again', async () => {
+    const { analytics } = await import('../src/analytics');
+    analytics('G-TEST123', document.createElement('div'));
+    (bar().querySelector('[data-consent="denied"]') as HTMLButtonElement).click();
+    expect(window.localStorage.getItem('pilotbin.analytics')).toBe('denied');
+    expect(gaScripts()).toEqual([]);
+    bar().hidden = true;
+    analytics('G-TEST123', document.createElement('div'));
+    expect(bar().hidden).toBe(true);
+  });
+
+  it('click_start_trial names where the link sits', async () => {
+    const { trialLocation } = await import('../src/analytics');
+    const at = (selector: string) => document.querySelector(selector) as Element;
+    const trial = 'a[href^="https://app.pilotbin.com/signup"]';
+    expect(trialLocation(at(`header ${trial}`), '/')).toBe('header');
+    expect(trialLocation(at(`.hx-hero ${trial}`), '/')).toBe('hero');
+    expect(trialLocation(at(`a[href*="plan=ultra"]`), '/')).toBe('pricing');
+    expect(trialLocation(at(`.site-foot ${trial}`), '/')).toBe('footer');
+    const plain = document.createElement('a');
+    plain.href = 'https://app.pilotbin.com/signup/';
+    expect(trialLocation(plain, '/industries/print-shops')).toBe('print_shops_page');
+    expect(trialLocation(plain, '/industries/')).toBe('industries_page');
+  });
+
+  it('a form that was sent counts as generate_lead, with the form only', async () => {
+    window.localStorage.setItem('pilotbin.analytics', 'granted');
+    const { analytics } = await import('../src/analytics');
+    analytics('G-TEST123', document.createElement('div'));
+    location.hash = '#contact';
+    route();
+    const form = document.querySelector<HTMLFormElement>(
+      '.view:not([hidden]) form[data-form="contact"]',
+    ) as HTMLFormElement;
+    for (const [name, value] of [
+      ['name', 'Sam Lee'],
+      ['email', 'sam@example.com'],
+      ['message', 'Hello'],
+    ] as const) {
+      (form.elements.namedItem(name) as HTMLInputElement).value = value;
+    }
+    sent.send.mockResolvedValueOnce({ ok: true });
+    await submit(form);
+    const layer = JSON.stringify(layerOf());
+    expect(layer).toContain('["event","generate_lead",{"form":"contact"}]');
+    expect(layer).not.toContain('sam@example.com');
+    form.reset();
+    const done = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (done) done.disabled = false;
+  });
+
+  it('the privacy policy says so, for the site and the app', () => {
+    const privacy = text(document.querySelector('[data-view="privacy"]') as Element);
+    expect(privacy).not.toContain('uses no analytics');
+    expect(privacy).not.toContain('the app has no analytics');
+    expect(privacy).toContain('Only if you choose Allow, the site loads Google Analytics');
+    expect(privacy).toContain('Only if you choose Allow, the app uses Google Analytics');
+    expect(privacy).toContain('never sends your name, email address, company name');
   });
 });

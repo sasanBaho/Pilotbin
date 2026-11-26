@@ -75,7 +75,10 @@ const DEV_URL = 'https://staging.example.com';
 const PROD_URL = 'https://app.example.com';
 const DEV = entry('pilotbin-dev', '111111111111', 'aaaaaaaaaaaaaaaaaaaaaa', 'd', DEV_URL);
 const STAGING = entry('pilotbin-staging', '222222222222', 'bbbbbbbbbbbbbbbbbbbbbb', 's');
-const PROD = entry('pilotbin-prod', '333333333333', 'cccccccccccccccccccccc', 'p', PROD_URL);
+const PROD = {
+  ...entry('pilotbin-prod', '333333333333', 'cccccccccccccccccccccc', 'p', PROD_URL),
+  measurementId: 'G-NGFKG6J8MY',
+};
 const WEB_APPS: WebApps = {
   'pilotbin-dev': DEV,
   'pilotbin-staging': STAGING,
@@ -92,6 +95,7 @@ function built(
     appEnv?: string;
     appUrl?: string;
     supportEmail?: string;
+    measurementId?: string;
   } = {},
 ): string {
   const app = WEB_APPS[projectId];
@@ -104,7 +108,7 @@ function built(
   ].join(',');
   const key = over.siteKey ?? app?.appCheckSiteKey ?? '';
   const appUrl = over.appUrl ?? app?.appUrl ?? '';
-  const env = `appEnv:"${over.appEnv ?? app?.appEnv ?? 'local'}",appUrl:"${appUrl}",supportEmail:"${over.supportEmail ?? ''}"`;
+  const env = `appEnv:"${over.appEnv ?? app?.appEnv ?? 'local'}",appUrl:"${appUrl}",supportEmail:"${over.supportEmail ?? ''}",measurementId:"${over.measurementId ?? app?.measurementId ?? ''}"`;
   return `e.safeParse({${env},firebase:{${config}},appCheckSiteKey:"${key}"})`;
 }
 const check = (site: string, target: string) => siteProblems(site, target, PROJECTS, WEB_APPS);
@@ -132,6 +136,7 @@ describe('the Hosting predeploy check', () => {
       "the build's storageBucket is pilotbin-staging.firebasestorage.app, not pilotbin-prod's pilotbin-prod.firebasestorage.app",
       "the build's appEnv is staging, not pilotbin-prod's prod",
       `the build has no appUrl; pilotbin-prod's is ${PROD_URL}`,
+      "the build has no measurementId; pilotbin-prod's is G-NGFKG6J8MY",
     ]);
   });
 
@@ -266,6 +271,7 @@ describe('staging is pilotbin-dev: never deployed to production, or the reverse 
       "the build's storageBucket is pilotbin-dev.firebasestorage.app, not pilotbin-prod's pilotbin-prod.firebasestorage.app",
       "the build's appEnv is dev, not pilotbin-prod's prod",
       `the build's appUrl is ${DEV_URL}, not pilotbin-prod's ${PROD_URL}`,
+      "the build has no measurementId; pilotbin-prod's is G-NGFKG6J8MY",
     ]);
   });
 
@@ -283,6 +289,7 @@ describe('staging is pilotbin-dev: never deployed to production, or the reverse 
       "the build's storageBucket is pilotbin-prod.firebasestorage.app, not pilotbin-dev's pilotbin-dev.firebasestorage.app",
       "the build's appEnv is prod, not pilotbin-dev's dev",
       `the build's appUrl is ${PROD_URL}, not pilotbin-dev's ${DEV_URL}`,
+      "the build's measurementId is G-NGFKG6J8MY; pilotbin-dev's entry has none",
     ]);
   });
 
@@ -304,6 +311,13 @@ describe('staging is pilotbin-dev: never deployed to production, or the reverse 
     expect(
       check(built('pilotbin-dev', { supportEmail: 'help@example.com' }), 'pilotbin-dev'),
     ).toEqual(["the build's supportEmail is help@example.com; pilotbin-dev's entry has none"]);
+    // Analytics (D-209): prod's measurement ID in a dev build counts staging in production.
+    expect(check(built('pilotbin-dev', { measurementId: 'G-NGFKG6J8MY' }), 'pilotbin-dev')).toEqual(
+      ["the build's measurementId is G-NGFKG6J8MY; pilotbin-dev's entry has none"],
+    );
+    expect(check(built('pilotbin-prod', { measurementId: '' }), 'pilotbin-prod')).toEqual([
+      "the build has no measurementId; pilotbin-prod's is G-NGFKG6J8MY",
+    ]);
     expect(check(`${built('pilotbin-dev')};x({appUrl:"${PROD_URL}"})`, 'pilotbin-dev')).toEqual([
       `the build's appUrl is ${PROD_URL}, ${DEV_URL}, not pilotbin-dev's ${DEV_URL}`,
     ]);
@@ -425,6 +439,7 @@ describe('the same config as the live site (D-147)', () => {
       appEnv: 'prod',
       appUrl: PROD_URL,
       supportEmail: '(none)',
+      measurementId: 'G-NGFKG6J8MY',
     });
   });
 

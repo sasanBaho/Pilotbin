@@ -5,6 +5,7 @@ import type { DocumentSnapshot } from 'firebase/firestore';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 
+import { track } from '../../../lib/analytics/analytics';
 import { companyHref } from '../../../lib/routes/company-href';
 import { useAuth } from '../../auth/auth-provider';
 import {
@@ -107,6 +108,10 @@ export function CostCards({
     saveChoice(key, next);
   };
   const range = resolveRange(choice, today);
+  // Seen by a manager (D-209): once per visit to the page.
+  useEffect(() => {
+    track('analytics_viewed', {});
+  }, []);
   const view = useCardValue(
     useCallback(
       () => loadCosts(companyId, { from: range.from, to: range.to }),

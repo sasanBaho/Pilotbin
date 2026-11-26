@@ -6,6 +6,7 @@ import {
 } from '@pilotbin/shared';
 import { httpsCallable } from 'firebase/functions';
 
+import { track } from '../../../lib/analytics/analytics';
 import { getFunctionsClient } from '../../../lib/firebase/client';
 
 /** Used when the browser reports no (or an unknown) time zone; editable in settings later. */
@@ -33,5 +34,11 @@ export async function createCompany(input: {
   const payload = createCompanyInputSchema.parse(input);
   const callable = httpsCallable<typeof payload>(getFunctionsClient(), 'createCompany');
   const { data } = await callable(payload);
-  return createCompanyResultSchema.parse(data);
+  const result = createCompanyResultSchema.parse(data);
+  // Every new company starts on the trial plan (D-209 counts both; not on a retried request).
+  if (result.created) {
+    track('company_created', {});
+    track('trial_started', {});
+  }
+  return result;
 }
