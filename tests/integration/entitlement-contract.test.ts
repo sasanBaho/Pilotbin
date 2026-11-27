@@ -90,6 +90,7 @@ const INPUTS: Record<string, () => unknown> = {
   }),
   archiveCustomField: () => ({ companyId: COMPANY_A, id: 'contractEntry0000001' }),
   restoreCustomField: () => ({ companyId: COMPANY_A, id: 'contractEntry0000001' }),
+  deleteCustomField: () => ({ companyId: COMPANY_A, id: 'contractEntry0000001' }),
   createItem: () => ({
     companyId: COMPANY_A,
     requestId: crypto.randomUUID(),

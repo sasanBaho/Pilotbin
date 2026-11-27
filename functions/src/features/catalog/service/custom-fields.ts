@@ -24,7 +24,7 @@ import { writeAudit } from '../../../core/audit';
 import { reverifyAccessInTransaction, type CompanyContext } from '../../../core/company-context';
 import { deriveRequestDocId } from '../../../core/derived-id';
 import { AppError } from '../../../core/errors';
-import { customFieldRef, readCustomFields } from '../repo/custom-field-repo';
+import { customFieldRef, fieldInUse, readCustomFields } from '../repo/custom-field-repo';
 
 type CreateInput = z.output<typeof createCustomFieldInputSchema>;
 type UpdateInput = z.output<typeof updateCustomFieldInputSchema>;
@@ -289,6 +289,39 @@ export async function setCustomFieldStatus(
       targetType: 'custom_field',
       targetId: input.id,
       metadata: { label: doc.label },
+      requestId,
+    });
+    return { changed: true };
+  });
+}
+
+/**
+ * deleteCustomField (D-210): removes a field for good, only while no item, archived ones
+ * included, has a value for it (`FIELD_IN_USE` otherwise; the manager archives it instead). Item
+ * writes read the company's fields in their own transactions, so an item can't gain a value for
+ * the field while it is being deleted. Its label is free again afterwards.
+ */
+export async function deleteCustomField(
+  context: CompanyContext,
+  input: Target,
+  requestId: string,
+  deps: CustomFieldDeps = defaultDeps,
+): Promise<CustomFieldStatusResult> {
+  return db().runTransaction(async (tx) => {
+    await reverify(tx, context, deps);
+    const ref = customFieldRef(context, input.id);
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists) throw new AppError('ENTRY_NOT_FOUND');
+    const parsed = customFieldDocSchema.safeParse(snapshot.data());
+    if (!parsed.success) throw new AppError('INTERNAL', 'custom_field_unreadable');
+    if (await fieldInUse(tx, context, input.id)) throw new AppError('FIELD_IN_USE');
+    tx.delete(ref);
+    deps.writeAudit(tx, context, {
+      action: 'custom_field.deleted',
+      summary: 'Deleted a custom field',
+      targetType: 'custom_field',
+      targetId: input.id,
+      metadata: { label: parsed.data.label, type: parsed.data.type },
       requestId,
     });
     return { changed: true };

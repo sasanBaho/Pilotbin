@@ -145,6 +145,7 @@ function describeCustomField(verb: string, m: AuditEntryDoc['metadata']): string
   const the = label === undefined ? 'a custom field' : `the custom field “${label}”`;
   if (verb === 'archived') return `archived ${the}`;
   if (verb === 'restored') return `restored ${the}`;
+  if (verb === 'deleted') return `deleted ${the}`;
   if (verb === 'created') {
     const type = FIELD_TYPE_WORDS[str(m['type']) ?? ''];
     return type === undefined ? `added ${the}` : `added ${the} (${type})`;
@@ -327,7 +328,7 @@ function describeRestock(action: string, m: AuditEntryDoc['metadata']): string |
   }
 }
 
-const CUSTOM_FIELD_ACTION = /^custom_field\.(created|updated|archived|restored)$/;
+const CUSTOM_FIELD_ACTION = /^custom_field\.(created|updated|archived|restored|deleted)$/;
 
 /** The fields `item.imported` names (D-153: names only, never values). */
 const IMPORTED_FIELD_LABELS: Record<string, string> = {

@@ -116,7 +116,7 @@ export const updateCustomFieldResultSchema = z.strictObject({
 });
 export type UpdateCustomFieldResult = z.infer<typeof updateCustomFieldResultSchema>;
 
-/** archiveCustomField and restoreCustomField. Repeating either is a no-op. */
+/** archiveCustomField, restoreCustomField and deleteCustomField (D-210). */
 export const customFieldTargetSchema = z.strictObject({
   companyId: companyIdSchema,
   id: autoIdSchema,

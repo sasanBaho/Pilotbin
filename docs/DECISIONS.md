@@ -977,7 +977,7 @@ The Phase 3 slice plan was approved in this order, with the UI split into list a
    - a field's type is fixed after creation;
    - archiving a field keeps its values on items, and restoring it brings them back;
    - removing a select option means archiving it, so existing values still show;
-   - there is no hard delete.
+   - there is no hard delete. **Amended by D-210 (2026-11-27):** a field no item has a value for, archived items included, can be deleted.
 4. **Photos come last:** client-side re-encode (which strips location data), plus server validation of signature, type, size and dimensions. No new dependency unless the owner approves one later.
 5. **Supplier contact details never go into audit metadata,** only their field names.
 
@@ -3560,6 +3560,18 @@ Amends D-053 (`measurementId` was refused: "no Analytics"), marketing-site.md §
 - **Owner's setup in GA4** (RELEASE_RUNBOOK §7.9): turn off Enhanced measurement's "Page changes based on browser history events" on the app's stream (the app sends its own path-only page views); register the custom dimensions; mark the key events.
 - **Tests:** web: the event map (each callable, none for a running import or other calls, an invite carries the role and never the email), path-only locations, the setup (Analytics only in cloud mode with an ID), the choice (no question; on by default; the menu opens it; Keep on starts and Turn off stops, both remembered; accessible; nothing without an ID). Site: the choice and the footer button, nothing without an ID, gtag.js with the ID on the first visit, Turn off remembered and nothing loaded after, `click_start_trial`'s locations, `generate_lead` without the form's contents, the privacy text, the CSP. Integration: both builds' ID checks and the CSP hosts.
 
+### D-210 — Deleting an unused custom field; no launch discount on the site; no Log in in the site's menu (owner, 2026-11-27)
+
+- **Custom fields can be deleted** (owner: "Real delete, unused only"; amends D-072 item 3, "there is no hard delete"): `deleteCustomField` removes a field for good, only while no item, archived items included, has a value for it. Otherwise it's `FIELD_IN_USE` (a new code, `failed-precondition`), and the manager archives it instead.
+  - **Callable:** class `write`, company-scoped with `manage_catalog` (managers only), in the operation manifest; input `{ companyId, id }`, result `{ changed: true }`; an unknown ID is `ENTRY_NOT_FOUND`.
+  - **How:** in one transaction, the field is read, then one query (`items` where `custom.<fieldId> != null`, limit 1); the field document is deleted. Item writes read the company's fields in their own transactions, so an item can't gain a value for the field while it's being deleted. The label is free again afterwards; a new field always gets a new ID.
+  - **Audit:** `custom_field.deleted` with the label and type; the activity log says "deleted the custom field “Colour”".
+  - **Screen:** Catalog → Custom fields: Delete (red) in an active field's "⋯" menu, and a Delete button beside Restore on an archived one. Both ask first ("It's removed for good and can't be restored…"). A field in use gets "Some items have a value for “X”, so it can't be deleted. Archive it instead to hide it."
+  - **Known edge:** an import preview made before the delete still maps its column to the field; committing it writes values under the deleted field's ID. Nothing shows or exports them (only known fields are shown), and an item edit drops them.
+- **The site offers no launch discount** (owner): the 50% off / `LAUNCH50` wording is gone from every page: the hero badge and code line, the "pay half price" band, the end-of-page lines, the sticky bar (now "30-day free trial · No credit card needed"), the waitlist page's offer box and list item, and the industry pages. The first 10 companies' free help loading their list stays. The Stripe promotion code `LAUNCH50` is unchanged (owner's call in the Stripe Dashboard).
+- **The site's menu has no Log in** (owner): Home, Features, Pricing, FAQ, Contact and Start free trial.
+- **Tests:** functions: delete refused while an item (active or archived) has a value, deleted when none does, audited, label freed, unknown ID; the in-memory Firestore now knows `!=`, map paths and `empty`. Emulator: delete over the wire (in use, archived, then deleted; an employee refused), and `deleteCustomField` in the tenant-isolation and entitlement batteries. Web: Delete asks first and deletes; an archived field's Delete; the in-use message; none read-only; the activity sentence. Site: no discount wording on any page; the menu without Log in.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -3611,6 +3623,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 
 ## 5. Change log
 
+- **2026-11-27 — D-210 added; D-072 item 3 amended:** a custom field no item has a value for can be deleted (`deleteCustomField`, `FIELD_IN_USE`); the site drops the 50% launch offer and the menu's Log in.
 - **2026-11-25 — D-209 added; D-053 amended:** Google Analytics on the site and in the app (production only), on unless the person turns it off (no question); browser events; the Privacy policy draft awaits the owner's approval.
 - **2026-11-24 — D-207 added:** industry pages on their own URLs, starting with the hub and print & sign shops.
 - **2026-11-25 — D-207 extended:** dental labs, salons & spas, cleaning companies and bakeries pages; Industries in the footer only.

@@ -333,10 +333,9 @@ describe('owner’s changes (2026-11-06)', () => {
     expect(HTML).not.toMatch(/coming soon|public launch|opens to the public|January 2027/i);
   });
 
-  it('the hero: one headline, one main action, the launch code and the trial (D-205)', () => {
+  it('the hero: one headline, one main action and the trial (D-205; no launch code, 2026-11-27)', () => {
     const copy = document.querySelector('[data-view="home"] .hx-copy') as Element;
     expect([...copy.children].map((el) => `${el.tagName}.${el.className}`)).toEqual([
-      'A.hx-offer',
       'H1.',
       'P.lede',
       'DIV.hx-cta',
@@ -350,7 +349,7 @@ describe('owner’s changes (2026-11-06)', () => {
     const main = copy.querySelector('.hx-cta a.btn') as HTMLAnchorElement;
     expect(text(main)).toBe('Start free trial');
     expect(main.getAttribute('href')).toBe('https://app.pilotbin.com/signup/');
-    expect(text(copy.querySelector('.hx-code') as Element)).toContain('LAUNCH50');
+    expect(copy.querySelector('.hx-code')).toBeNull();
     expect([...copy.querySelectorAll('.hx-ticks li')].map(text)).toEqual([
       '30-day free trial',
       'No credit card needed',
@@ -374,7 +373,18 @@ describe('owner’s changes (2026-11-06)', () => {
     expect(document.querySelector('[data-view="waitlist"]')).not.toBeNull();
   });
 
-  it('Home is the first menu item, and is current on the home view only', () => {
+  // 2026-11-27 (owner): no 50% launch offer anywhere on the site, the industry pages included.
+  it('offers no launch discount on any page', () => {
+    const pages = readdirSync(`${process.cwd()}/src/pages`, { recursive: true })
+      .map(String)
+      .filter((f) => f.endsWith('.html'))
+      .map((f) => read(`../src/pages/${f}`));
+    for (const html of [SOURCE, ...pages]) {
+      expect(html).not.toMatch(/LAUNCH50|50% off|half price|50%<\/span>/iu);
+    }
+  });
+
+  it('Home is the first menu item (no Log in since 2026-11-27), and is current on the home view only', () => {
     const links = [...document.querySelectorAll('#site-nav a')];
     expect(links.map(text)).toEqual([
       'Home',
@@ -382,7 +392,6 @@ describe('owner’s changes (2026-11-06)', () => {
       'Pricing',
       'FAQ',
       'Contact',
-      'Log in',
       'Start free trial',
     ]);
     expect(links[0]?.getAttribute('href')).toBe('/');

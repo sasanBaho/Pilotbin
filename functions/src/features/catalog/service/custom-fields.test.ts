@@ -22,7 +22,12 @@ import { writeAudit } from '../../../core/audit';
 import type { CompanyContext } from '../../../core/company-context';
 import { deriveRequestDocId } from '../../../core/derived-id';
 import { AppError } from '../../../core/errors';
-import { createCustomField, setCustomFieldStatus, updateCustomField } from './custom-fields';
+import {
+  createCustomField,
+  deleteCustomField,
+  setCustomFieldStatus,
+  updateCustomField,
+} from './custom-fields';
 
 const CID = '0123456789abcdef0123456789abcdef';
 const NOW = new Date('2026-10-22T12:00:00Z');
@@ -355,6 +360,47 @@ describe('archive and restore', () => {
       );
     }
     expect(await code(setStatus('active'))).toBe('FIELD_LIMIT_REACHED');
+  });
+});
+
+describe('deleteCustomField (D-210): only a field no item has a value for', () => {
+  const remove = (id = ID) => deleteCustomField(context, { companyId: CID, id }, SERVER_REQ, deps);
+
+  it('refused while an item has a value for it; nothing written', async () => {
+    expect(await code(remove())).toBe('FIELD_IN_USE');
+    expect(stored()).toMatchObject({ label: 'Finish', status: 'active' });
+    expect(store.committed).toEqual([]);
+    itemUntouched();
+  });
+
+  it('refused while an archived item has a value, and while the field is archived', async () => {
+    store.docs.set(ITEM, { status: 'archived', custom: { [ID]: false } });
+    store.docs.set(`${base}/customFields/${ID}`, fieldDoc({ status: 'archived' }));
+    expect(await code(remove())).toBe('FIELD_IN_USE');
+    expect(stored()).toBeDefined();
+  });
+
+  it('deletes an unused field, active or archived, audits it, and frees its label', async () => {
+    store.docs.set(ITEM, { custom: { otherAAAAAAAAAAAAAA1: 'x' } });
+    expect(await remove()).toEqual({ changed: true });
+    expect(stored()).toBeUndefined();
+    expect(audits()).toEqual([
+      expect.objectContaining({
+        action: 'custom_field.deleted',
+        targetId: ID,
+        metadata: { label: 'Finish', type: 'select' },
+      }),
+    ]);
+    expect(store.docs.get(ITEM)).toEqual({ custom: { otherAAAAAAAAAAAAAA1: 'x' } });
+    expect(await code(create({ label: 'finish', type: 'text', required: false }))).toBe('ok');
+
+    store.docs.set(`${base}/customFields/${ID}`, fieldDoc({ status: 'archived' }));
+    expect(await remove()).toEqual({ changed: true });
+    expect(stored()).toBeUndefined();
+  });
+
+  it('an unknown ID is ENTRY_NOT_FOUND', async () => {
+    expect(await code(remove('unknownAAAAAAAAAAAA1'))).toBe('ENTRY_NOT_FOUND');
   });
 });
 

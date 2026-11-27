@@ -268,6 +268,12 @@ const REFERENCE_OPERATIONS: Operation[] = [
     payload: (companyId) => ({ companyId, id: UNKNOWN_ENTRY }),
     ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
   },
+  {
+    name: 'deleteCustomField',
+    managerOnly: true,
+    payload: (companyId) => ({ companyId, id: UNKNOWN_ENTRY }),
+    ok: () => failure(404, 'NOT_FOUND', 'ENTRY_NOT_FOUND'),
+  },
   // D-075. A fresh requestId every call (no SKU, so no clashes); the others name a missing item.
   {
     // Any member may create an item without stock levels (D-077).

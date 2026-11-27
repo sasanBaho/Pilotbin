@@ -388,6 +388,10 @@ describe('custom fields (D-074)', () => {
       entry('custom_field.restored', { label: 'Colour' }),
       'Alice Manager | restored the custom field “Colour”',
     ],
+    [
+      entry('custom_field.deleted', { label: 'Colour', type: 'text' }),
+      'Alice Manager | deleted the custom field “Colour”',
+    ],
     [entry('custom_field.updated', {}), 'Alice Manager | updated a custom field'],
   ])('%#', (e, sentence) => {
     expect(say(e)).toBe(sentence);

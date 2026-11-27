@@ -69,6 +69,7 @@ export function createCompanyFailure(error: unknown): CreateCompanyFailure {
     case 'ENTRY_NOT_FOUND':
     case 'ENTRY_LIMIT_REACHED':
     case 'FIELD_LIMIT_REACHED':
+    case 'FIELD_IN_USE':
     case 'ENTRY_ARCHIVED':
     case 'UNIT_LIMIT_REACHED':
     case 'UNIT_CHANGE_NEEDS_CONFIRMATION':

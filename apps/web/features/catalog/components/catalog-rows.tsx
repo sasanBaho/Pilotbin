@@ -180,6 +180,20 @@ export function RestoreButton({ name, onRestore }: { name: string; onRestore: ()
   );
 }
 
+/** Deletes an archived entry for good (custom fields, D-210); asks first. */
+export function DeleteButton({ name, onDelete }: { name: string; onDelete: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Delete ${name}`}
+      onClick={onDelete}
+      className="inline-flex min-h-11 items-center rounded-full border border-control-border bg-surface px-4 text-sm font-bold text-danger hover:bg-surface-sunken"
+    >
+      Delete
+    </button>
+  );
+}
+
 /** The folded archived list under a catalog list, in a dashed panel (D-157). */
 export function ArchivedSection({
   count,

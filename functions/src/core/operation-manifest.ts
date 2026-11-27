@@ -142,6 +142,12 @@ export const OPERATION_MANIFEST = {
     auth: 'required',
     company: { capability: 'manage_catalog' },
   },
+  /** Deletes a field no item has a value for, archived items included (D-210). */
+  deleteCustomField: {
+    operationClass: 'write',
+    auth: 'required',
+    company: { capability: 'manage_catalog' },
+  },
   /**
    * Item + initial movement + itemCount + SKU guard + "Other" unit, one transaction (D-075).
    * Managers, and employees while "Add items" is on (D-077, D-135); a minimum or reorder level

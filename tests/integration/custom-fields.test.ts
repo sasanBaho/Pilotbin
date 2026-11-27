@@ -202,6 +202,39 @@ describe('the four D-072 cases', () => {
   });
 });
 
+describe('deleting a field (D-210)', () => {
+  it('refused while an item has a value, even archived; deleted once no item has one', async () => {
+    const target = { id: colour };
+    const inUse = await asAlice('deleteCustomField', target);
+    expect(inUse.body.error?.message).toBe('FIELD_IN_USE');
+    await asAlice('archiveCustomField', target);
+    expect((await asAlice('deleteCustomField', target)).body.error?.message).toBe('FIELD_IN_USE');
+    await itemUnchanged();
+    expect((await fields()).map((f) => f.field.label).sort()).toEqual(['Colour', 'Finish']);
+
+    // Once no item holds a value for it, the field goes, and its label is free again.
+    await asAdmin(env, async (db) => {
+      const data = (await getDoc(doc(db, ITEM))).data() as Record<string, unknown>;
+      await setDoc(doc(db, ITEM), { ...data, custom: { [finish]: 'optGloss' } });
+    });
+    expect((await asAlice('deleteCustomField', target)).body.result).toEqual({ changed: true });
+    expect((await fields()).map((f) => f.field.label)).toEqual(['Finish']);
+    expect((await createField({ label: 'colour', type: 'text', required: false })).status).toBe(
+      200,
+    );
+  });
+
+  it('an employee cannot delete a field', async () => {
+    const res = await call(
+      'deleteCustomField',
+      { companyId: COMPANY_A, id: colour },
+      actors.bob.idToken,
+    );
+    expect(res.body.error?.message).toBe('PERMISSION_DENIED');
+    expect((await fields()).some((f) => f.id === colour)).toBe(true);
+  });
+});
+
 describe('the rest of the contract', () => {
   it('an employee adds an optional field, never a required one (D-131, D-134)', async () => {
     const asBob = (field: Record<string, unknown>) =>

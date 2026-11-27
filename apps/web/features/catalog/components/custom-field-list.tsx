@@ -6,7 +6,11 @@ import { useEffect, useRef, useState } from 'react';
 import { FormAlert } from '../../../components/ui/form-alert';
 import { ConfirmDialog, type ConfirmRequest } from '../../members/components/confirm-dialog';
 import { changesEntitlement } from '../../members/member-errors';
-import { archiveCustomField, restoreCustomField } from '../api/custom-fields-client';
+import {
+  archiveCustomField,
+  deleteCustomField,
+  restoreCustomField,
+} from '../api/custom-fields-client';
 import { CATALOG_MESSAGES, catalogActionMessage } from '../catalog-errors';
 import { fieldSummary } from '../field-form';
 import { useCustomFields } from '../queries/use-custom-fields';
@@ -15,6 +19,7 @@ import {
   ArchivedSection,
   CatalogList,
   CatalogRow,
+  DeleteButton,
   RestoreButton,
   RowActions,
 } from './catalog-rows';
@@ -24,7 +29,8 @@ type Notice = { tone: 'error' | 'success'; text: string };
 
 /**
  * Custom fields (FR-INV-07, D-072, D-074): add, edit and archive active fields; restore archived
- * ones. At most 25 active. Archiving keeps items' values; restoring shows them again.
+ * ones. At most 25 active. Archiving keeps items' values; restoring shows them again. Delete
+ * (D-210) removes a field for good, only while no item has a value for it.
  */
 export function CustomFieldList({
   companyId,
@@ -64,6 +70,17 @@ export function CustomFieldList({
       confirmLabel: 'Archive',
       busyLabel: 'Archiving…',
       run: () => act(entry, () => archiveCustomField(companyId, entry.id), `Archived “${label}”.`),
+    });
+  }
+
+  function askDelete(entry: FieldWithId) {
+    const { label } = entry.field;
+    setConfirm({
+      title: `Delete “${label}”?`,
+      body: "It's removed for good and can't be restored. Only a field that no item has a value for can be deleted; otherwise, archive it.",
+      confirmLabel: 'Delete',
+      busyLabel: 'Deleting…',
+      run: () => act(entry, () => deleteCustomField(companyId, entry.id), `Deleted “${label}”.`),
     });
   }
 
@@ -131,6 +148,13 @@ export function CustomFieldList({
                         askArchive(entry);
                       },
                     },
+                    {
+                      label: 'Delete',
+                      tone: 'danger',
+                      onSelect: () => {
+                        askDelete(entry);
+                      },
+                    },
                   ]}
                 />
               ) : null}
@@ -154,16 +178,24 @@ export function CustomFieldList({
               archived
             >
               {canWrite ? (
-                <RestoreButton
-                  name={entry.field.label}
-                  onRestore={() =>
-                    void act(
-                      entry,
-                      () => restoreCustomField(companyId, entry.id),
-                      `Restored “${entry.field.label}”.`,
-                    )
-                  }
-                />
+                <div className="flex flex-wrap gap-2">
+                  <RestoreButton
+                    name={entry.field.label}
+                    onRestore={() =>
+                      void act(
+                        entry,
+                        () => restoreCustomField(companyId, entry.id),
+                        `Restored “${entry.field.label}”.`,
+                      )
+                    }
+                  />
+                  <DeleteButton
+                    name={entry.field.label}
+                    onDelete={() => {
+                      askDelete(entry);
+                    }}
+                  />
+                </div>
               ) : null}
             </CatalogRow>
           ))}

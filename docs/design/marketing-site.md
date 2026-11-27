@@ -301,7 +301,8 @@ debug tokens aren't used there.
 2. **"Auto follow-up" and "Unlimited custom fields":** reworded to match the product, as
    "Follow-up reminders" and "Custom fields" (§6).
 3. **The founding offer:** kept, as "At launch, the first 10 companies to subscribe get 50% off
-   any plan for 12 months." (§6).
+   any plan for 12 months." (§6). **Removed 2026-11-27 (owner, D-210):** no discount on any
+   page; the first 10 companies' free help loading their list stays. The menu has no Log in.
 4. **Retention:**
    - waitlist entries until the person unsubscribes or asks for deletion;
    - contact messages 12 months;

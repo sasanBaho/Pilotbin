@@ -49,6 +49,8 @@ export const ERROR_CODES = [
   'ENTRY_LIMIT_REACHED',
   /** A company already has the most active custom fields (25, D-074). */
   'FIELD_LIMIT_REACHED',
+  /** A custom field some item (archived included) still has a value for can't be deleted (D-210). */
+  'FIELD_IN_USE',
   /** A category, supplier or location picked for an item is archived (D-075). */
   'ENTRY_ARCHIVED',
   /** "Other" would add a unit to a company that already has 100 (D-049, D-071). */

@@ -9,7 +9,7 @@
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 
 type Data = Record<string, unknown>;
-type Filter = { field: string; op: '==' | '<='; value: unknown };
+type Filter = { field: string; op: '==' | '<=' | '!='; value: unknown };
 
 export interface FakeStore {
   docs: Map<string, Data>;
@@ -88,10 +88,10 @@ export function fakeAdmin(store: FakeStore) {
     colPath: string;
     filters: Filter[];
     max: number | undefined;
-    where(field: string, op: '==' | '<=', value: unknown): Query;
+    where(field: string, op: '==' | '<=' | '!=', value: unknown): Query;
     limit(n: number): Query;
     count(): Aggregate;
-    get(): Promise<{ docs: Snapshot[]; size: number }>;
+    get(): Promise<{ docs: Snapshot[]; size: number; empty: boolean }>;
   }
   interface Aggregate {
     countOf: Query;
@@ -118,15 +118,24 @@ export function fakeAdmin(store: FakeStore) {
       .sort()
       .filter((p) =>
         q.filters.every(({ field, op, value }) => {
-          const actual = comparable(store.docs.get(p)?.[field]);
+          // A dotted field reads a map's entry (`custom.<fieldId>`), as Firestore does.
+          const raw = field
+            .split('.')
+            .reduce<unknown>(
+              (at, key) => (at as Record<string, unknown> | undefined)?.[key],
+              store.docs.get(p),
+            );
+          const actual = comparable(raw);
           const expected = comparable(value);
           if (op === '==') return actual === expected;
+          // Firestore's `!=` never matches a document without the field.
+          if (op === '!=') return raw !== undefined && actual !== expected;
           return (actual as number) <= (expected as number);
         }),
       )
       .slice(0, q.max ?? Number.MAX_SAFE_INTEGER)
       .map(snapshot);
-    return { docs, size: docs.length };
+    return { docs, size: docs.length, empty: docs.length === 0 };
   };
 
   const query = (colPath: string, filters: Filter[], max?: number): Query => ({

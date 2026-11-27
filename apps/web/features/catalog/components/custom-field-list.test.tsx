@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
     updateCustomField: vi.fn(),
     archiveCustomField: vi.fn(),
     restoreCustomField: vi.fn(),
+    deleteCustomField: vi.fn(),
   },
 }));
 
@@ -293,6 +294,41 @@ describe('archive and restore', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       'You can have up to 25 active custom fields. Archive one first.',
     );
+  });
+});
+
+describe('deleting a field (D-210)', () => {
+  it('Delete in the "⋯" menu asks first, says it is for good, then deletes', async () => {
+    state.api.deleteCustomField.mockResolvedValue({ changed: true });
+    renderList();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Width (cm)' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    expect(inDialog().getByRole('heading').textContent).toBe('Delete “Width (cm)”?');
+    expect(inDialog().getByText(/removed for good and can't be restored/)).toBeTruthy();
+    expect(state.api.deleteCustomField).not.toHaveBeenCalled();
+    await settle(() => {
+      fireEvent.click(inDialog().getByRole('button', { name: 'Delete' }));
+    });
+    expect(state.api.deleteCustomField).toHaveBeenCalledWith(C, WIDTH.id);
+    expect(screen.getByRole('status').textContent).toBe('Deleted “Width (cm)”.');
+  });
+
+  it('an archived field has Delete beside Restore; a field items use says to archive it', async () => {
+    state.api.deleteCustomField.mockRejectedValue(new Error('FIELD_IN_USE [400]'));
+    renderList();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Old code' }));
+    await settle(() => {
+      fireEvent.click(inDialog().getByRole('button', { name: 'Delete' }));
+    });
+    expect(state.api.deleteCustomField).toHaveBeenCalledWith(C, OLD.id);
+    expect(screen.getByRole('alert').textContent).toBe(
+      "Some items have a value for “Old code”, so it can't be deleted. Archive it instead to hide it.",
+    );
+  });
+
+  it('read-only: no Delete', () => {
+    renderList(false);
+    expect(screen.queryByRole('button', { name: 'Delete Old code' })).toBeNull();
   });
 });
 

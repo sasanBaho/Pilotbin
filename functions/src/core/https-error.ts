@@ -28,6 +28,7 @@ const HTTPS_CODE: Record<ErrorCode, FunctionsErrorCode> = {
   ENTRY_NOT_FOUND: 'not-found',
   ENTRY_LIMIT_REACHED: 'failed-precondition',
   FIELD_LIMIT_REACHED: 'failed-precondition',
+  FIELD_IN_USE: 'failed-precondition',
   ENTRY_ARCHIVED: 'failed-precondition',
   UNIT_LIMIT_REACHED: 'failed-precondition',
   UNIT_CHANGE_NEEDS_CONFIRMATION: 'failed-precondition',

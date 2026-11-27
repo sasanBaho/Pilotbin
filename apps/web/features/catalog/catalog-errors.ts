@@ -42,7 +42,7 @@ export const CATALOG_MESSAGES = {
 } as const;
 
 /**
- * The message for a failed add, edit, archive or restore (D-072, D-073, D-074). Never the code or
+ * The message for a failed add, edit, archive, restore or delete (D-072, D-073, D-074, D-210). Never the code or
  * the server's wording. `name` is the name the manager typed or acted on.
  */
 export function catalogActionMessage(
@@ -62,6 +62,8 @@ export function catalogActionMessage(
       return `You've reached the limit of ${String(noun.max)} ${noun.many}, archived ones included.`;
     case 'FIELD_LIMIT_REACHED':
       return `You can have up to ${String(MAX_ACTIVE_CUSTOM_FIELDS)} active custom fields. Archive one first.`;
+    case 'FIELD_IN_USE':
+      return `Some items have a value for “${name}”, so it can't be deleted. Archive it instead to hide it.`;
     case 'STALE_VERSION':
       return `Someone else changed this ${noun.one} while you were editing. Close this and try again.`;
     case 'PERMISSION_DENIED':

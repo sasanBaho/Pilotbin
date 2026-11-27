@@ -48,3 +48,10 @@ export const restoreCustomField = (companyId: CompanyId, id: string) =>
     companyId,
     id,
   });
+
+/** Only a field no item has a value for, archived items included (D-210). */
+export const deleteCustomField = (companyId: CompanyId, id: string) =>
+  invoke('deleteCustomField', customFieldTargetSchema, customFieldStatusResultSchema, {
+    companyId,
+    id,
+  });
