@@ -1584,12 +1584,12 @@ describe('the separate pages: industries (D-207)', () => {
       'text/html',
     );
     const box = doc.querySelector<HTMLElement>('.hx-hero + .section .hero-video');
-    expect(box?.dataset['videoId']).toBe('RllH7N1RS_A');
+    expect(box?.dataset['videoId']).toBe('-L9pY452CXE');
     expect(box?.closest('section')?.nextElementSibling?.querySelector('h2')?.textContent).toBe(
       'Why dental offices run out of supplies',
     );
     expect(box?.querySelector('a')?.getAttribute('href')).toBe(
-      'https://www.youtube.com/watch?v=RllH7N1RS_A',
+      'https://www.youtube.com/watch?v=-L9pY452CXE',
     );
     // The video's thumbnail, served by the site: nothing from YouTube until the visitor presses play.
     expect(box?.querySelector('.video-facade img')?.getAttribute('src')).toBe(
@@ -1601,7 +1601,7 @@ describe('the separate pages: industries (D-207)', () => {
     videos(scope);
     scope.querySelector<HTMLButtonElement>('.video-facade')?.click();
     expect(scope.querySelector('iframe')?.getAttribute('src')).toBe(
-      'https://www.youtube-nocookie.com/embed/RllH7N1RS_A?autoplay=1&rel=0&playsinline=1',
+      'https://www.youtube-nocookie.com/embed/-L9pY452CXE?autoplay=1&rel=0&playsinline=1',
     );
   });
 

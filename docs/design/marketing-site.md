@@ -427,7 +427,7 @@ For the owner to accept or change:
     loads the privacy-enhanced player in its place, so YouTube gets no request before then. A
     "Watch on YouTube" link sits under it. `frame-src` allows `https://www.youtube-nocookie.com`.
     - **Dental offices page (owner, 2026-11-25):** the same click-to-play block (video
-      `RllH7N1RS_A`) in its own section between the hero and "Why dental offices run out of
+      `-L9pY452CXE`) in its own section between the hero and "Why dental offices run out of
       supplies". Its cover is the video's YouTube thumbnail, saved in the site
       (`public/images/industries/dental-offices-video.webp`), so it still loads nothing from
       YouTube before play and the CSP is unchanged. A new thumbnail on YouTube means replacing
