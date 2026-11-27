@@ -440,11 +440,14 @@ body::before {
 .btn-ghost:hover {
   background: var(--sunk);
 }
-.band-dark .btn-ghost {
+/* Light text on dark: the dark bands and the demo video's dialog bar (its Close). */
+.band-dark .btn-ghost,
+.hx-dialog .btn-ghost {
   color: var(--on-graphite);
   border-color: color-mix(in srgb, var(--on-graphite) 30%, transparent);
 }
-.band-dark .btn-ghost:hover {
+.band-dark .btn-ghost:hover,
+.hx-dialog .btn-ghost:hover {
   background: color-mix(in srgb, var(--on-graphite) 10%, transparent);
 }
 .link-arrow {

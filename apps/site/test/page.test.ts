@@ -445,6 +445,14 @@ describe('the home demo video (owner, 2026-11-16; dialog since D-205)', () => {
     }
   });
 
+  // 2026-11-27 (owner): Close was dark text on the dark bar, visible only on hover.
+  it("the dialog's Close is light text on its dark bar", () => {
+    const css = read('../src/site.css');
+    expect(hero()?.querySelector('dialog .btn-ghost')?.textContent).toBe('Close');
+    expect(css).toMatch(/\.hx-dialog \.btn-ghost \{\s*color: var\(--on-graphite\);/u);
+    expect(css).toMatch(/\.hx-dialog \{[^}]*background: var\(--graphite\);/u);
+  });
+
   it('ignores a malformed video id', () => {
     const scope = document.createElement('div');
     scope.innerHTML =
