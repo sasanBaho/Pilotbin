@@ -639,13 +639,31 @@ export function route() {
 export function homeMotion(scope: ParentNode = document) {
   const toast = scope.querySelector('.pb-sms-toast');
   if (toast) {
+    // It waits for the page to load and for the phone to be on screen (on a phone the hero's
+    // phone is below the fold), then drops in a moment later so the visitor sees it arrive.
+    const phone = toast.parentElement ?? toast;
     const show = () => {
       window.setTimeout(() => {
         toast.classList.add('is-in');
-      }, 900);
+      }, 600);
     };
-    if (document.readyState === 'complete') show();
-    else window.addEventListener('load', show, { once: true });
+    const whenSeen = () => {
+      if (!('IntersectionObserver' in window)) {
+        show();
+        return;
+      }
+      const seen = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((entry) => entry.isIntersecting)) return;
+          seen.disconnect();
+          show();
+        },
+        { threshold: 0.5 },
+      );
+      seen.observe(phone);
+    };
+    if (document.readyState === 'complete') whenSeen();
+    else window.addEventListener('load', whenSeen, { once: true });
   }
   // Every other page (D-212) but Privacy and Terms: its sections after the top fade up the same way.
   const others = [
