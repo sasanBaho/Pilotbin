@@ -630,8 +630,44 @@ export function route() {
   window.scrollTo(0, 0);
 }
 
+/**
+ * The home page's motion (D-211): the SMS alert drops in shortly after the page loads, each
+ * section fades up the first time it scrolls into view, and the cost chart's bars grow. All of it
+ * is CSS transitions switched on by an `is-in` class; without IntersectionObserver everything is
+ * shown at once, and reduced motion is handled in the CSS.
+ */
+export function homeMotion(scope: ParentNode = document) {
+  const toast = scope.querySelector('.pb-sms-toast');
+  if (toast) {
+    const show = () => {
+      window.setTimeout(() => {
+        toast.classList.add('is-in');
+      }, 900);
+    };
+    if (document.readyState === 'complete') show();
+    else window.addEventListener('load', show, { once: true });
+  }
+  const targets = [...scope.querySelectorAll('.pb-rv, .pb-cost-chart')];
+  if (!('IntersectionObserver' in window)) {
+    for (const el of targets) el.classList.add('is-in');
+    return;
+  }
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add('is-in');
+        observer.unobserve(entry.target);
+      }
+    },
+    { threshold: 0.12 },
+  );
+  for (const el of targets) observer.observe(el);
+}
+
 export function start() {
   analytics(SITE_CONFIG.measurementId);
+  homeMotion();
   menu();
   billing();
   planLinks();

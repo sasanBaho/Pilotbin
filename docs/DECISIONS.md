@@ -3572,6 +3572,16 @@ Amends D-053 (`measurementId` was refused: "no Analytics"), marketing-site.md §
 - **The site's menu has no Log in** (owner): Home, Features, Pricing, FAQ, Contact and Start free trial.
 - **Tests:** functions: delete refused while an item (active or archived) has a value, deleted when none does, audited, label freed, unknown ID; the in-memory Firestore now knows `!=`, map paths and `empty`. Emulator: delete over the wire (in use, archived, then deleted; an employee refused), and `deleteCustomField` in the tenant-isolation and entitlement batteries. Web: Delete asks first and deletes; an archived field's Delete; the in-use message; none read-only; the activity sentence. Site: no discount wording on any page; the menu without Log in.
 
+### D-211 — The launch home page from the design canvas (owner, 2026-11-28)
+
+- **What:** the owner reviewed a redesign on a Design canvas (ideas from agendrix.com in Pilotbin's colours) and asked for it on the site "as it is": the home view's sections, the header and the footer are replaced; every other view and the industry pages keep their content and take the new header and footer.
+- **Home, in order:** dark hero (headline with a yellow highlighter, four uses, Start free trial, Watch the demo, a tilted phone with an SMS alert); the industry chips; three feature sections (alerts with a real app screenshot, ordering, costs with a chart); How it works; Why Pilotbin; Industries (four photo cards); a final band with Start free trial and Book a free call. The home has no plan cards; Pricing keeps them.
+- **Menu (amends D-210):** Features, Industries, Pricing, FAQ, Book a call, with Log in and Try it free beside it; Industries is current on the industry pages. Below 760px the menu links are hidden and only Log in and Try it free show, as on the canvas.
+- **Footer:** Product (Features, Pricing, Industries), Company (About, Contact us, Book a call, Start free trial, FAQ), Legal (Privacy, Terms, Analytics choices — kept for D-209).
+- **CSP:** the canvas used inline styles; each became a generated class (`s-…`, `!important` so it still wins as inline did), the canvas's classes took a `pb-` prefix, and everything is scoped to `.pb` (light only) in site.css. Motion (the SMS alert after load, sections fading up, the chart growing) is `homeMotion()` in site.ts with CSS transitions; reduced motion shows everything at once.
+- **Not taken from the canvas:** "Code LAUNCH50 for 50% off" (D-210: no discount on the site).
+- **Pictures:** `/images/home/`: the app screenshot and the dental patient are the owner's; the print rolls, stock room and stock-check photos are watermarked Unsplash+ previews the owner chose to use for now and will replace.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -3623,6 +3633,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 
 ## 5. Change log
 
+- **2026-11-28 — D-211 added; D-210 amended:** the launch home page from the design canvas, a new header (Industries, Book a call, Log in) and footer.
 - **2026-11-27 — D-210 added; D-072 item 3 amended:** a custom field no item has a value for can be deleted (`deleteCustomField`, `FIELD_IN_USE`); the site drops the 50% launch offer and the menu's Log in.
 - **2026-11-25 — D-209 added; D-053 amended:** Google Analytics on the site and in the app (production only), on unless the person turns it off (no question); browser events; the Privacy policy draft awaits the owner's approval.
 - **2026-11-24 — D-207 added:** industry pages on their own URLs, starting with the hub and print & sign shops.

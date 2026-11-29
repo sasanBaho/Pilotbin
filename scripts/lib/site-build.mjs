@@ -236,7 +236,7 @@ export function separatePage(indexHtml, page) {
     .replace(/(<link rel="canonical" href=")[^"]*"/u, `$1${url}"`)
     .replace(/(<meta property="og:url" content=")[^"]*"/u, `$1${url}"`);
   const start = html.indexOf('<div id="main">');
-  const end = html.indexOf('<footer class="site-foot">');
+  const end = html.search(/<footer[\s>]/u);
   if (start === -1 || end === -1) throw new Error('the home page has no #main or footer');
   const chrome = (part) =>
     part.replace(/href="#home"/gu, 'href="/"').replace(/href="#(?!main")/gu, 'href="/#');
@@ -244,7 +244,7 @@ export function separatePage(indexHtml, page) {
   // The menu marks the page's section as current, when the menu has it (Industries is in the
   // footer only since 2026-11-25): only inside the header's menu, never the footer's link.
   const section = `/${page.path.split('/')[1] ?? ''}/`;
-  return html.replace(/<nav class="nav" id="site-nav"[\s\S]*?<\/nav>/u, (menu) =>
-    menu.replace(`<a href="${section}">`, `<a href="${section}" aria-current="page">`),
+  return html.replace(/<nav id="site-nav"[\s\S]*?<\/nav>/u, (menu) =>
+    menu.replace(`href="${section}"`, `href="${section}" aria-current="page"`),
   );
 }

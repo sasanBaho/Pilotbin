@@ -72,7 +72,7 @@ export function trialLocation(link: Element, path = location.pathname): string {
   if (marked) return marked.dataset['trackLocation'] ?? 'page';
   if (link.closest('header')) return 'header';
   if (link.closest('footer')) return 'footer';
-  if (link.closest('.hx-hero')) return 'hero';
+  if (link.closest('.hx-hero, .pb-hero')) return 'hero';
   if ((link.getAttribute('href') ?? '').includes('plan=')) return 'pricing';
   const page = /^\/industries\/([a-z0-9-]+)/u.exec(path)?.[1];
   if (page) return `${page.replace(/-/gu, '_')}_page`;
@@ -103,7 +103,7 @@ export function analytics(id: string, scope: ParentNode = document) {
   measurementId = id;
   const choices = scope.querySelectorAll<HTMLElement>('[data-analytics-choices]');
   if (id === '') {
-    for (const el of choices) el.closest('li')?.remove();
+    for (const el of choices) (el.closest('li') ?? el).remove();
     return;
   }
   const el = bar();

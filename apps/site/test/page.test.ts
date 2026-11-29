@@ -102,7 +102,7 @@ describe('the page', () => {
     const links = [...document.querySelectorAll('a[href^="#"]')].map((a) =>
       (a.getAttribute('href') ?? '').slice(1),
     );
-    expect(links.length).toBeGreaterThan(40);
+    expect(links.length).toBeGreaterThan(30);
     for (const id of links) {
       expect(ids.has(id) || document.getElementById(id) !== null, `#${id}`).toBe(true);
     }
@@ -129,12 +129,12 @@ describe('the page', () => {
     }
   });
 
-  // axe scrollable-region-focusable: on a phone the home's chip strip scrolls sideways (site.css).
-  it('the home’s chip strip, which scrolls sideways on a phone, is reachable and named', () => {
-    const strip = document.querySelector('.hx-chips');
-    expect(strip?.getAttribute('tabindex')).toBe('0');
+  // The launch home (D-211): the industry chips wrap, so the list needs no scrolling or focus.
+  it('the home’s industry chips are a named list', () => {
+    const strip = document.querySelector('[data-view="home"] .pb-chips');
     const title = document.getElementById(strip?.getAttribute('aria-labelledby') ?? '');
     expect(text(title as Element)).toBe('Built for businesses that run on supplies');
+    expect(strip?.querySelectorAll('li').length).toBe(8);
   });
 
   it('every form field has a label (the honeypots aside, hidden from everyone)', () => {
@@ -201,8 +201,8 @@ describe('the page', () => {
     );
     const visible = [text(document.body), ...head, ...titles, ...placeholders];
     for (const t of visible) expect(t).not.toMatch(/\bshops?\b|make-to-order shops/i);
-    expect(text(document.querySelector('[data-view="home"] .hx-copy .lede') as Element)).toContain(
-      'small and medium-sized businesses',
+    expect(text(document.querySelector('[data-view="home"] .pb-hero-copy p') as Element)).toMatch(
+      /small and medium-sized businesses/iu,
     );
   });
 
@@ -263,18 +263,18 @@ describe('owner’s changes (2026-11-04)', () => {
   it('Ultra’s member limit is one constant', () => {
     expect(HTML).not.toContain('{{');
     expect(() => fillPage('{{nope}}')).toThrow(/unknown value/);
-    // Home, Pricing and Compare plans say the same.
-    expect(SOURCE.match(/\{\{ultraMembers\}\}/g)?.length).toBe(3);
-    expect(HTML.split(ULTRA_MEMBERS).length - 1).toBe(3);
+    // Pricing and Compare plans say the same (the home has no plan cards since D-211).
+    expect(SOURCE.match(/\{\{ultraMembers\}\}/g)?.length).toBe(2);
+    expect(HTML.split(ULTRA_MEMBERS).length - 1).toBe(2);
   });
 
   it('the plans’ member limits are the paid plans’ (D-178): Starter 3, Ultra 7, Premium 15', () => {
     expect(ULTRA_MEMBERS).toBe(`Up to ${String(SEED['plans/ultra']?.limits?.maxMembers)}`);
     const premium = `Up to ${String(SEED['plans/premium']?.limits?.maxMembers)}`;
-    expect(HTML.split(`<b>${premium}</b> team members`).length - 1).toBe(2);
+    expect(HTML.split(`<b>${premium}</b> team members`).length - 1).toBe(1);
     expect(HTML).toContain(`<td>${premium}</td>`);
     expect(SEED['plans/starter']?.limits?.maxMembers).toBe(3);
-    expect(HTML.split('<b>1–3</b> team members').length - 1).toBe(2);
+    expect(HTML.split('<b>1–3</b> team members').length - 1).toBe(1);
     expect(HTML).not.toContain('10+');
     expect(HTML).not.toContain('Up to 9');
   });
@@ -283,12 +283,12 @@ describe('owner’s changes (2026-11-04)', () => {
     const lines = [...document.querySelectorAll('.feat.limits li, .plans-table td:first-child')]
       .map(text)
       .filter((t) => /unique items|team members/i.test(t));
-    expect(lines.length).toBe(14);
+    expect(lines.length).toBe(8);
     for (const line of lines) expect(line, line).not.toMatch(/planned/i);
     const trial = SEED['plans/trial']?.limits;
     const live = `The free trial includes up to ${String(trial?.maxItems)} items and ${String(trial?.maxMembers)} team members.`;
     const notes = [...document.querySelectorAll('.trial-limits')].map(text);
-    expect(notes.length).toBe(4);
+    expect(notes.length).toBe(2);
     for (const note of notes) expect(note).toBe(live);
   });
 
@@ -333,42 +333,28 @@ describe('owner’s changes (2026-11-06)', () => {
     expect(HTML).not.toMatch(/coming soon|public launch|opens to the public|January 2027/i);
   });
 
-  it('the hero: one headline, one main action and the trial (D-205; no launch code, 2026-11-27)', () => {
-    const copy = document.querySelector('[data-view="home"] .hx-copy') as Element;
-    expect([...copy.children].map((el) => `${el.tagName}.${el.className}`)).toEqual([
-      'H1.',
-      'P.lede',
-      'DIV.hx-cta',
-      'UL.hx-ticks',
-      'P.hx-call',
-    ]);
+  it('the hero: one headline, Start free trial, Watch the demo and the trial note (D-211)', () => {
+    const copy = document.querySelector('[data-view="home"] .pb-hero-copy') as Element;
     expect(document.querySelectorAll('[data-view="home"] h1').length).toBe(1);
     expect(text(copy.querySelector('h1') as Element)).toBe(
       'Inventory management that warns you before you run out.',
     );
-    const main = copy.querySelector('.hx-cta a.btn') as HTMLAnchorElement;
+    const main = copy.querySelector('a.pb-pill-o') as HTMLAnchorElement;
     expect(text(main)).toBe('Start free trial');
     expect(main.getAttribute('href')).toBe('https://app.pilotbin.com/signup/');
-    expect(copy.querySelector('.hx-code')).toBeNull();
-    expect([...copy.querySelectorAll('.hx-ticks li')].map(text)).toEqual([
-      '30-day free trial',
-      'No credit card needed',
-    ]);
+    expect(text(copy.querySelector('button[data-demo]') as Element)).toBe('Watch the demo');
+    expect(text(copy)).toContain(
+      'No credit card needed. 30-day free trial. Real support from the founder.',
+    );
   });
 
-  it('every home plan card ends with Start free trial, to sign-up with its plan (D-205)', () => {
-    const cards = [...document.querySelectorAll('[data-view="home"] .plan')];
-    expect(cards.map((card) => text(card.querySelector('h3') as Element))).toEqual([
-      'Starter',
-      'Ultra',
-      'Premium',
-    ]);
-    for (const card of cards) {
-      const last = card.lastElementChild as HTMLAnchorElement;
-      expect(text(last)).toBe('Start free trial');
-      expect(last.getAttribute('href')).toMatch(/^https:\/\/app\.pilotbin\.com\/signup\/\?plan=/u);
-      expect(last.dataset['plan']).toBe(text(card.querySelector('h3') as Element).toLowerCase());
-      expect(last.classList.contains('btn')).toBe(true);
+  it('every Start free trial on the home page goes to sign-up (D-211)', () => {
+    const links = [...document.querySelectorAll('[data-view="home"] a')].filter((a) =>
+      /^(Start free trial|Try it free)$/u.test(text(a)),
+    );
+    expect(links.length).toBe(6);
+    for (const link of links) {
+      expect(link.getAttribute('href')).toBe('https://app.pilotbin.com/signup/');
     }
     expect(document.querySelector('[data-view="waitlist"]')).not.toBeNull();
   });
@@ -384,22 +370,19 @@ describe('owner’s changes (2026-11-06)', () => {
     }
   });
 
-  it('Home is the first menu item (no Log in since 2026-11-27), and is current on the home view only', () => {
+  it('the menu: Features, Industries, Pricing, FAQ and Book a call; Log in and Try it free beside it (D-211)', () => {
     const links = [...document.querySelectorAll('#site-nav a')];
-    expect(links.map(text)).toEqual([
-      'Home',
-      'Features',
-      'Pricing',
-      'FAQ',
-      'Contact',
-      'Start free trial',
-    ]);
-    expect(links[0]?.getAttribute('href')).toBe('/');
+    expect(links.map(text)).toEqual(['Features', 'Industries', 'Pricing', 'FAQ', 'Book a call']);
+    const header = document.querySelector('header') as Element;
+    expect(header.querySelector('a[href="https://app.pilotbin.com/"]')?.textContent).toBe('Log in');
+    expect(header.querySelector('a[href="https://app.pilotbin.com/signup/"]')?.textContent).toBe(
+      'Try it free',
+    );
     const current = () =>
       [...document.querySelectorAll('#site-nav a[aria-current="page"]')].map(text);
     location.hash = '';
     route();
-    expect(current()).toEqual(['Home']);
+    expect(current()).toEqual([]);
     location.hash = '#pricing';
     route();
     expect(current()).toEqual(['Pricing']);
@@ -408,9 +391,9 @@ describe('owner’s changes (2026-11-06)', () => {
 });
 
 describe('the home demo video (owner, 2026-11-16; dialog since D-205)', () => {
-  const hero = () => document.querySelector<HTMLElement>('[data-view="home"] .hx-hero');
+  const hero = () => document.querySelector<HTMLElement>('[data-view="home"] .pb-hero');
 
-  it('Watch the demo sits beside the phone, and nothing loads from YouTube yet', () => {
+  it('Watch the demo sits under the main action, and nothing loads from YouTube yet', () => {
     const button = hero()?.querySelector<HTMLButtonElement>('button[data-demo]');
     expect(button?.dataset['demo']).toBe('9cISZqmeRNk');
     expect(text(button as Element)).toContain('Watch the demo');
@@ -479,7 +462,7 @@ describe('the logo (owner, 2026-11-06)', () => {
 
   it('every logo on the page, and the favicon, is the same five-block mark', () => {
     const logos = [...document.querySelectorAll('svg.logo')];
-    expect(logos).toHaveLength(3); // header, home phone mock, footer
+    expect(logos).toHaveLength(2); // header and footer
     for (const svg of [...logos, favicon]) {
       // Three squares down the left; the grey and the orange block, each with one large curve.
       expect(shapes(svg)).toEqual(['rect', 'rect', 'rect', 'path', 'path']);
@@ -607,9 +590,9 @@ describe('the script', () => {
   });
 
   it('the footer links Privacy and Terms by their paths, under every view; the menu doesn’t', () => {
-    const footer = document.querySelector('footer.site-foot') as Element;
+    const footer = document.querySelector('footer') as Element;
     // One footer, outside the views, so every view shows it.
-    expect(document.querySelectorAll('footer.site-foot')).toHaveLength(1);
+    expect(document.querySelectorAll('footer')).toHaveLength(1);
     expect(footer.closest('.view')).toBeNull();
     const legal = [...footer.querySelectorAll('a')].filter((a) =>
       ['Privacy', 'Terms'].includes(text(a)),
@@ -812,9 +795,7 @@ describe('owner’s changes (2026-11-08)', () => {
       'run on Google Cloud (Firebase) in Toronto, Ontario, Canada (its northamerica-northeast2 region)',
     );
     expect(SENDER.address).toBe('Ontario, Canada');
-    expect(text(document.querySelector('footer.site-foot') as Element)).toContain(
-      'Made in Ontario, Canada.',
-    );
+    expect(text(document.querySelector('footer') as Element)).toContain('Made in Ontario, Canada.');
   });
 
   it('the sender shows on privacy and contact with the operator address (no PO box, D-186)', () => {
@@ -892,7 +873,7 @@ describe('email alerts on the site (D-180 §16)', () => {
     expect(flat.split('Low-stock email alerts').length - 1).toBe(4);
     expect(
       flat.split('Managers get an email when an item runs low or someone reports it.').length - 1,
-    ).toBe(2); // the home alerts tile and the features page (D-205)
+    ).toBe(1); // the features page (the home's alerts section says it its own way since D-211)
     expect(flat).toContain('SMS alerts come with Ultra and Premium.');
     expect(flat).toContain('Each manager can turn these emails off.');
   });
@@ -1243,15 +1224,13 @@ describe('the Book page (D-203)', () => {
         where,
       ).not.toBeNull();
     }
-    expect(document.querySelector('footer.site-foot a[href="#book"]')).not.toBeNull();
+    expect(document.querySelector('footer a[href="#book"]')).not.toBeNull();
   });
 
-  it('home: help choosing a plan under the main action, and a Book a free call band (D-205)', () => {
-    const call = document.querySelector('[data-view="home"] .hx-call') as Element;
-    expect(text(call)).toBe('Not sure which plan fits? Book a free 30-minute call');
-    expect(call.querySelector('a')?.getAttribute('href')).toBe('#book');
-    const band = document.querySelector('[data-view="home"] .hx-call-band a.btn');
-    expect(band?.getAttribute('href')).toBe('#book');
+  it('home: Book a free call beside Start free trial in the features and the final band (D-211)', () => {
+    const calls = [...document.querySelectorAll('[data-view="home"] a[href="#book"]')].map(text);
+    expect(calls.filter((t) => t === 'Book a free call').length).toBe(3);
+    expect(document.querySelector('#site-nav a[href="#book"]')?.textContent).toBe('Book a call');
   });
 
   it('offers exactly the answers the server accepts', () => {
@@ -1561,7 +1540,7 @@ describe('the separate pages: industries (D-207)', () => {
   const pages = files.map((f) => parsePageSource(read(`../src/pages/${f}`), f));
   const sitemap = read('../public/sitemap.xml');
 
-  it('has the hub and the industry pages, each in the sitemap, the footer and the hub', () => {
+  it('has the hub and the industry pages, each in the sitemap and the hub; the hub in the menu and footer', () => {
     expect(pages.map((p) => p.path).sort()).toEqual([
       '/industries/',
       '/industries/bakeries',
@@ -1575,21 +1554,22 @@ describe('the separate pages: industries (D-207)', () => {
     const hub = read('../src/pages/industries.html');
     for (const page of pages) {
       expect(sitemap, page.path).toContain(`<loc>https://www.pilotbin.com${page.path}</loc>`);
-      expect(document.querySelector(`.site-foot a[href="${page.path}"]`), page.path).not.toBeNull();
       if (page.path !== '/industries/') expect(hub, page.path).toContain(`href="${page.path}"`);
     }
+    expect(document.querySelector('footer a[href="/industries/"]')).not.toBeNull();
   });
 
-  // 2026-11-25 (owner): Industries is in the footer only, not the header's menu.
-  it('the header menu has no Industries link; nothing in the menu is marked current', () => {
-    expect(document.querySelector('#site-nav a[href="/industries/"]')).toBeNull();
+  // D-211 (owner, 2026-11-28): Industries is back in the menu, current on its pages.
+  it('the menu has Industries, marked current on the hub and the industry pages', () => {
+    expect(document.querySelector('#site-nav a[href="/industries/"]')).not.toBeNull();
     for (const page of pages) {
       const doc = new DOMParser().parseFromString(separatePage(SOURCE, page), 'text/html');
-      expect(doc.querySelector('#site-nav a[href="/industries/"]'), page.path).toBeNull();
       expect(
-        doc.querySelectorAll('[aria-current="page"]:not(.ind-crumbs *)'),
+        [...doc.querySelectorAll('#site-nav [aria-current="page"]')].map((a) =>
+          a.getAttribute('href'),
+        ),
         page.path,
-      ).toHaveLength(0);
+      ).toEqual(['/industries/']);
     }
   });
 
@@ -1681,13 +1661,13 @@ describe('Google Analytics, on unless the visitor turns it off (D-209; no questi
       'Keep on',
       'Turn off',
     ]);
-    expect(document.querySelector('.site-foot [data-analytics-choices]')).not.toBeNull();
+    expect(document.querySelector('footer [data-analytics-choices]')).not.toBeNull();
   });
 
   it('a build with no measurement ID loads nothing and drops "Analytics choices"', async () => {
     const { analytics } = await import('../src/analytics');
     const scope = document.createElement('div');
-    scope.innerHTML = document.querySelector('.site-foot')?.outerHTML ?? '';
+    scope.innerHTML = document.querySelector('footer')?.outerHTML ?? '';
     analytics('', scope);
     expect(scope.querySelector('[data-analytics-choices]')).toBeNull();
     expect(bar().hidden).toBe(true);
@@ -1728,9 +1708,9 @@ describe('Google Analytics, on unless the visitor turns it off (D-209; no questi
     const at = (selector: string) => document.querySelector(selector) as Element;
     const trial = 'a[href^="https://app.pilotbin.com/signup"]';
     expect(trialLocation(at(`header ${trial}`), '/')).toBe('header');
-    expect(trialLocation(at(`.hx-hero ${trial}`), '/')).toBe('hero');
+    expect(trialLocation(at(`.pb-hero ${trial}`), '/')).toBe('hero');
     expect(trialLocation(at(`a[href*="plan=ultra"]`), '/')).toBe('pricing');
-    expect(trialLocation(at(`.site-foot ${trial}`), '/')).toBe('footer');
+    expect(trialLocation(at(`footer ${trial}`), '/')).toBe('footer');
     const plain = document.createElement('a');
     plain.href = 'https://app.pilotbin.com/signup/';
     expect(trialLocation(plain, '/industries/print-shops')).toBe('print_shops_page');
