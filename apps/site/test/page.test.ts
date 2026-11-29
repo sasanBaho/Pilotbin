@@ -1661,13 +1661,13 @@ describe('Google Analytics, on unless the visitor turns it off (D-209; no questi
       'Keep on',
       'Turn off',
     ]);
-    expect(document.querySelector('footer [data-analytics-choices]')).not.toBeNull();
+    expect(document.querySelector('[data-view="privacy"] [data-analytics-choices]')).not.toBeNull();
   });
 
   it('a build with no measurement ID loads nothing and drops "Analytics choices"', async () => {
     const { analytics } = await import('../src/analytics');
     const scope = document.createElement('div');
-    scope.innerHTML = document.querySelector('footer')?.outerHTML ?? '';
+    scope.innerHTML = document.querySelector('[data-view="privacy"]')?.outerHTML ?? '';
     analytics('', scope);
     expect(scope.querySelector('[data-analytics-choices]')).toBeNull();
     expect(bar().hidden).toBe(true);
@@ -1748,7 +1748,7 @@ describe('Google Analytics, on unless the visitor turns it off (D-209; no questi
     expect(privacy).not.toContain('the app has no analytics');
     expect(privacy).toContain('The site uses Google Analytics, which sets its own cookies');
     expect(privacy).toContain('The app uses Google Analytics for Firebase');
-    expect(privacy).toContain('turn it off at any time under Analytics choices');
+    expect(privacy).toContain('turn it off at any time with Analytics choices just below');
     expect(privacy).toContain('never sends your name, email address, company name');
   });
 });

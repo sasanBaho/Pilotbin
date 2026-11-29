@@ -5353,26 +5353,13 @@ main.pb {
     right: 12px !important;
   }
 }
-.pb-foot .pb-foot-btn {
-  color: #d6d9dc;
-  font: inherit;
-  font-size: 15px;
-  text-align: left;
-  padding: 0;
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-.pb-foot .pb-foot-btn:hover {
-  color: #ffffff;
-}
 .s-cta-early {
   padding: 32px 0 0 !important;
 }
 
 /* ------------------------------------------------------------------
    Every other page in the home page's look (D-212): same content, the launch home's style.
-   Scoped to #main main:not(.pb) (every view but the home, and the separate pages).
+   Scoped to #main main:not(.pb, .legal) (every view but the home, and the separate pages).
    ------------------------------------------------------------------ */
 
 /* One light look everywhere, like the home page. */
@@ -5398,13 +5385,13 @@ main.pb {
     color-scheme: light;
   }
 }
-#main main:not(.pb) {
+#main main:not(.pb, .legal) {
   display: flow-root;
   background: #ffffff;
 }
 
 /* The page's top: the home hero's dark band, orange glow and curved bottom. */
-#main main:not(.pb) > :is(.page-head, .hero, .hx-hero):first-child {
+#main main:not(.pb, .legal) > :is(.page-head, .hero, .hx-hero):first-child {
   position: relative;
   overflow: hidden;
   color: #ffffff;
@@ -5417,47 +5404,54 @@ main.pb {
   border-radius: 0 0 50% 50% / 0 0 90px 90px;
 }
 #main
-  main:not(.pb)
+  main:not(.pb, .legal)
   > :is(.page-head, .hero, .hx-hero):first-child
   :is(h1, h2, h3):not(:is(.hx-visual, .hx-phone, .phone) *) {
   color: #ffffff;
 }
 #main
-  main:not(.pb)
+  main:not(.pb, .legal)
   > :is(.page-head, .hero, .hx-hero):first-child
   :is(.lede, p, li, .muted):not(:is(.hx-visual, .hx-phone, .phone) *) {
   color: #d6d9dc;
 }
-#main main:not(.pb) > :is(.page-head, .hero, .hx-hero):first-child :is(.crumbs, .ind-crumbs) {
+#main
+  main:not(.pb, .legal)
+  > :is(.page-head, .hero, .hx-hero):first-child
+  :is(.crumbs, .ind-crumbs) {
   color: #b9bec3;
 }
-#main main:not(.pb) > :is(.page-head, .hero, .hx-hero):first-child :is(.crumbs, .ind-crumbs) a {
+#main
+  main:not(.pb, .legal)
+  > :is(.page-head, .hero, .hx-hero):first-child
+  :is(.crumbs, .ind-crumbs)
+  a {
   color: #f1f2f3;
 }
 #main
-  main:not(.pb)
+  main:not(.pb, .legal)
   > :is(.page-head, .hero, .hx-hero):first-child
   a:not(.btn):not(:is(.hx-visual, .hx-phone, .phone) *) {
   color: #ffc83d;
 }
-#main main:not(.pb) > :is(.page-head, .hero, .hx-hero):first-child .tag {
+#main main:not(.pb, .legal) > :is(.page-head, .hero, .hx-hero):first-child .tag {
   background: rgba(255, 243, 207, 0.12);
   border-color: rgba(255, 200, 61, 0.35);
   color: #ffe39a;
 }
 #main
-  main:not(.pb)
+  main:not(.pb, .legal)
   > :is(.page-head, .hero, .hx-hero):first-child
   :is(.hx-ticks li, .hx-ticks li *) {
   color: #ffc83d;
 }
 /* The first section after the curved top gets room again. */
-#main main:not(.pb) > :is(.page-head, .hero, .hx-hero):first-child + .section {
+#main main:not(.pb, .legal) > :is(.page-head, .hero, .hx-hero):first-child + .section {
   padding-top: clamp(56px, 8vw, 96px);
 }
 
 /* Headings: emphasis is the home's yellow highlighter. */
-#main main:not(.pb) :is(h1, h2) em {
+#main main:not(.pb, .legal) :is(h1, h2) em {
   font-style: normal;
   color: #1e2530;
   background: linear-gradient(
@@ -5477,15 +5471,15 @@ main.pb {
 }
 
 /* Section heads: centred, with the home's orange label. */
-#main main:not(.pb) .section > .wrap > .head {
+#main main:not(.pb, .legal) .section > .wrap > .head {
   margin-inline: auto;
   text-align: center;
   justify-items: center;
 }
-#main main:not(.pb) .section > .wrap > .head .lede {
+#main main:not(.pb, .legal) .section > .wrap > .head .lede {
   margin-inline: auto;
 }
-#main main:not(.pb) .section .tag {
+#main main:not(.pb, .legal) .section .tag {
   background: none;
   border: 0;
   padding: 0;
@@ -5496,19 +5490,19 @@ main.pb {
   text-transform: none;
   color: #b04a08;
 }
-#main main:not(.pb) .section .tag::before {
+#main main:not(.pb, .legal) .section .tag::before {
   display: none;
 }
-#main main:not(.pb) .band-dark .tag {
+#main main:not(.pb, .legal) .band-dark .tag {
   color: #ffc83d;
 }
 
 /* Bands: the home's grey-to-white wash; the dark band is the home's rounded "Start today" card. */
-#main main:not(.pb) .band {
+#main main:not(.pb, .legal) .band {
   background: linear-gradient(#eceef0 0%, #ffffff 100%);
   border-block: 0;
 }
-#main main:not(.pb) .band-dark {
+#main main:not(.pb, .legal) .band-dark {
   margin: clamp(24px, 4vw, 48px) max(16px, calc((100% - 1180px) / 2)) clamp(56px, 8vw, 80px);
   border-radius: 32px;
   padding-block: clamp(48px, 6vw, 72px);
@@ -5517,39 +5511,41 @@ main.pb {
     radial-gradient(50% 100% at 100% 0%, rgba(255, 200, 61, 0.18) 0%, rgba(255, 200, 61, 0) 70%),
     #2e3338;
 }
-#main main:not(.pb) .band-dark + .section {
+#main main:not(.pb, .legal) .band-dark + .section {
   padding-top: 0;
 }
 
 /* Buttons: the home's pills. */
-#main main:not(.pb) .btn {
+#main main:not(.pb, .legal) .btn {
   min-height: 48px;
   padding-inline: 26px;
   border-radius: 999px;
 }
-#main main:not(.pb) .btn-ghost {
+#main main:not(.pb, .legal) .btn-ghost {
   background: #eceef0;
   color: #666b71;
   border: 1.5px solid #666b71;
 }
-#main main:not(.pb) .btn-ghost:hover {
+#main main:not(.pb, .legal) .btn-ghost:hover {
   background: #e2e5e8;
 }
-#main main:not(.pb) :is(.band-dark, .page-head, .hero, .hx-hero) .btn-ghost {
+#main main:not(.pb, .legal) :is(.band-dark, .page-head, .hero, .hx-hero) .btn-ghost {
   background: rgba(255, 255, 255, 0.12);
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.28);
 }
 
 /* Cards: rounder, white, with the home's soft shadow. */
-#main main:not(.pb) :is(.card, .plan, .ind-card, .flow-card, .faq details, .book-step, .form) {
+#main
+  main:not(.pb, .legal)
+  :is(.card, .plan, .ind-card, .flow-card, .faq details, .book-step, .form) {
   border-radius: 22px;
   background: #ffffff;
   box-shadow:
     0 12px 32px -16px rgba(34, 38, 43, 0.2),
     0 1px 3px rgba(34, 38, 43, 0.05);
 }
-#main main:not(.pb) .faq details {
+#main main:not(.pb, .legal) .faq details {
   border-radius: 16px;
 }
 
@@ -5574,15 +5570,15 @@ main.pb {
   }
 }
 /* The phone mock in an industry page's top keeps its own dark-on-light text. */
-#main main:not(.pb) > .hx-hero:first-child .hx-screen,
-#main main:not(.pb) > .hero:first-child .phone .screen {
+#main main:not(.pb, .legal) > .hx-hero:first-child .hx-screen,
+#main main:not(.pb, .legal) > .hero:first-child .phone .screen {
   color: #22262b;
 }
 /* The waitlist's note under its form, small and muted on the dark top. */
-#main main:not(.pb) > .hero:first-child p.consent {
+#main main:not(.pb, .legal) > .hero:first-child p.consent {
   font-size: 0.85rem;
   color: #b9bec3;
 }
-#main main:not(.pb) > .hero:first-child label.shop-q {
+#main main:not(.pb, .legal) > .hero:first-child label.shop-q {
   color: #d6d9dc;
 }

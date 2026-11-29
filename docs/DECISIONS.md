@@ -3591,6 +3591,8 @@ Amends D-053 (`measurementId` was refused: "no Analytics"), marketing-site.md §
 - **Buttons and cards:** pill buttons (ghost: grey with a dark-grey outline); cards, plans, FAQ items and forms are rounder, white, with a soft shadow.
 - **Light only:** the dark-mode colours are off on every page, like the home.
 - **Motion:** each section after a page's top fades up the first time it shows (`homeMotion()` adds `.pb-reveal`).
+- **Privacy and Terms keep their earlier design, with no motion** (owner, same day): their `<main class="legal">` is left out of the block and of the fade-ups; they take the new header and footer only.
+- **"Analytics choices" leaves the footer** (owner, same day): the button now sits on the privacy page, under the paragraph about Google Analytics ("turn it off at any time with Analytics choices just below"), so the D-209 off switch is still one click away.
 - **Fix found on the way:** the analytics bar's `.consent` rule also matched the forms' privacy notes (`p.consent`), which then sat fixed at the bottom of the screen on Contact and the waitlist; the bar's rules now name `section.consent`.
 
 ## 2. Stack review: where the required stack needs care (not rejected)
