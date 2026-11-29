@@ -1537,7 +1537,9 @@ describe('the separate pages: industries (D-207)', () => {
   })
     .map(String)
     .filter((f) => f.endsWith('.html'));
-  const pages = files.map((f) => parsePageSource(read(`../src/pages/${f}`), f));
+  const pages = files
+    .map((f) => parsePageSource(read(`../src/pages/${f}`), f))
+    .filter((p) => p.path.startsWith('/industries/'));
   const sitemap = read('../public/sitemap.xml');
 
   it('has the hub and the industry pages, each in the sitemap and the hub; the hub in the menu and footer', () => {
@@ -1750,5 +1752,31 @@ describe('Google Analytics, on unless the visitor turns it off (D-209; no questi
     expect(privacy).toContain('The app uses Google Analytics for Firebase');
     expect(privacy).toContain('turn it off at any time with Analytics choices just below');
     expect(privacy).toContain('never sends your name, email address, company name');
+  });
+});
+
+describe('Pilotbin vs Sortly (D-213)', () => {
+  const page = parsePageSource(
+    read('../src/pages/pilotbin-vs-sortly.html'),
+    'pilotbin-vs-sortly.html',
+  );
+  const doc = new DOMParser().parseFromString(separatePage(SOURCE, page), 'text/html');
+
+  it('is its own page, in the sitemap and the footer, with one headline and a short title', () => {
+    expect(page.path).toBe('/pilotbin-vs-sortly');
+    expect(read('../public/sitemap.xml')).toContain(
+      '<loc>https://www.pilotbin.com/pilotbin-vs-sortly</loc>',
+    );
+    expect(document.querySelector('footer a[href="/pilotbin-vs-sortly"]')).not.toBeNull();
+    expect(doc.querySelectorAll('h1').length).toBe(1);
+    expect(page.title.length).toBeLessThanOrEqual(60);
+    expect(page.description.length).toBeLessThanOrEqual(155);
+  });
+
+  it('dates its Sortly facts and says where Sortly fits better', () => {
+    const body = (doc.querySelector('main')?.textContent ?? '').replace(/\s+/gu, ' ');
+    expect(body).toContain('checked November 29, 2026');
+    expect(body).toContain('When Sortly may be the better fit');
+    expect(doc.querySelectorAll('.vs-them').length).toBeGreaterThan(0);
   });
 });

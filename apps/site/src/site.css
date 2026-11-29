@@ -5636,3 +5636,218 @@ main.pb {
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   }
 }
+
+/* Pilotbin vs Sortly (D-213): the comparison page. */
+.vs-hero-grid {
+  align-items: center;
+}
+.vs-photo {
+  position: relative;
+  margin: 0;
+}
+.vs-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 28px;
+  box-shadow: 0 40px 80px -24px rgba(0, 0, 0, 0.6);
+  transform: rotate(-1.5deg);
+}
+.vs-photo-card {
+  position: absolute;
+  left: -18px;
+  bottom: -22px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 300px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: #ffc83d;
+  color: #1e2530;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.3;
+  box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.45);
+  transform: rotate(2deg);
+}
+.vs-photo-num {
+  font-family: var(--f-display);
+  font-size: 1.9rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.vs-photo-num small {
+  font-size: 0.9rem;
+}
+#main main.vs > .hx-hero:first-child .vs-photo-card span {
+  color: #1e2530;
+}
+.vs-table {
+  max-width: 980px;
+  margin: 32px auto 0;
+  border: 0;
+  border-radius: 22px;
+  box-shadow:
+    0 12px 32px -16px rgba(34, 38, 43, 0.2),
+    0 1px 3px rgba(34, 38, 43, 0.05);
+}
+.vs-table thead th {
+  background: #2e3338;
+  color: #ffffff;
+}
+.vs-table thead th:nth-child(2) {
+  background: #e0691a;
+  color: #1e2530;
+}
+.vs-table tbody th {
+  font-family: var(--f-body);
+  font-weight: 700;
+}
+.vs-table tbody td:nth-child(2) {
+  background: #fff8ef;
+  font-weight: 600;
+}
+.vs-win,
+.vs-tie,
+.vs-them {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.vs-win {
+  background: #fde9db;
+  color: #8a3a06;
+}
+.vs-win::before {
+  content: '✓ ';
+}
+.vs-tie {
+  background: #eceef0;
+  color: #444a51;
+}
+.vs-them {
+  background: #e8eef9;
+  color: #2c4a7a;
+}
+.vs-prices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 24px;
+  max-width: 980px;
+  margin: 32px auto 0;
+}
+.vs-price {
+  padding: 28px;
+}
+.vs-price h3 {
+  margin: 0 0 16px;
+}
+.vs-price dl {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+.vs-price dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f4f5f6;
+}
+.vs-price dl div:first-child {
+  background: #fde9db;
+}
+.vs-price dt {
+  font-weight: 700;
+}
+.vs-price dd {
+  margin: 0;
+  text-align: right;
+}
+.vs-price dd b {
+  font-family: var(--f-display);
+  font-size: 1.3rem;
+}
+#main main.vs .vs-price-best {
+  outline: 2px solid #e0691a;
+}
+.vs-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: clamp(32px, 5vw, 64px);
+  align-items: center;
+}
+.vs-split-photo {
+  margin: 0;
+}
+.vs-split-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  object-position: 38% center;
+  border-radius: 28px;
+  box-shadow: 0 24px 60px -20px rgba(34, 38, 43, 0.35);
+}
+.vs-points {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 18px;
+}
+.vs-points li {
+  position: relative;
+  padding-left: 34px;
+  color: var(--ink-2);
+}
+.vs-points li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fde9db;
+  box-shadow: inset 0 0 0 6px #e0691a;
+}
+.vs-points b {
+  color: var(--ink);
+}
+.vs-fair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 20px;
+  margin-top: 32px;
+}
+.vs-fair .card {
+  padding: 24px;
+}
+.vs-fair h3 {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+}
+.vs-fair p {
+  margin: 0;
+}
+.vs-note {
+  max-width: 760px;
+  margin: 0 auto;
+  font-size: 0.85rem;
+  text-align: center;
+}
+@media (max-width: 760px) {
+  .vs-photo-card {
+    left: 8px;
+    bottom: -18px;
+  }
+}

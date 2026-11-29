@@ -3595,6 +3595,11 @@ Amends D-053 (`measurementId` was refused: "no Analytics"), marketing-site.md §
 - **"Analytics choices" leaves the footer** (owner, same day): the button now sits on the privacy page, under the paragraph about Google Analytics ("turn it off at any time with Analytics choices just below"), so the D-209 off switch is still one click away.
 - **Fix found on the way:** the analytics bar's `.consent` rule also matched the forms' privacy notes (`p.consent`), which then sat fixed at the bottom of the screen on Contact and the waitlist; the bar's rules now name `section.consent`.
 
+### D-213 — Pilotbin vs Sortly, a comparison page (owner, 2026-11-29)
+
+- **What:** `/pilotbin-vs-sortly` (`src/pages/pilotbin-vs-sortly.html`), modelled on Sortly's own comparison pages: dark hero with the owner's warehouse photo (Unsplash, Centre for Ageing Better) and a "$79/mo, 2,000 items, up to 15 people" card; an at-a-glance table and a feature table, each with a Verdict column; prices at 500 and 2,000 items, monthly and yearly; a photo section on what Pilotbin does for the team; "When Sortly may be the better fit"; questions about switching; the dark call-to-action band. In the sitemap and the footer's Product column.
+- **Facts:** Sortly's from sortly.com/pricing and its help centre (quantity alerts on Advanced and up, 14-day trial, 20% yearly discount after the first year), checked 2026-11-29, dated on the page with a not-affiliated note; Pilotbin's from the plans (`scripts/seed/config.json`: 3/7/15 members, 25 custom fields, SMS on Ultra and Premium) and the site. Where Sortly is ahead (more items, offline, QuickBooks and Amazon Business, several photos per item, 3 years of history, a free plan) the page says so. Re-check Sortly's prices before relying on the page for long.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -3646,6 +3651,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 
 ## 5. Change log
 
+- **2026-11-29 — D-213 added:** the Pilotbin vs Sortly comparison page.
 - **2026-11-28 — D-212 added:** every other page in the launch home's look (same content).
 - **2026-11-28 — D-211 added; D-210 amended:** the launch home page from the design canvas, a new header (Industries, Book a call, Log in) and footer.
 - **2026-11-27 — D-210 added; D-072 item 3 amended:** a custom field no item has a value for can be deleted (`deleteCustomField`, `FIELD_IN_USE`); the site drops the 50% launch offer and the menu's Log in.
