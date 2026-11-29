@@ -3582,6 +3582,17 @@ Amends D-053 (`measurementId` was refused: "no Analytics"), marketing-site.md §
 - **Not taken from the canvas:** "Code LAUNCH50 for 50% off" (D-210: no discount on the site).
 - **Pictures:** `/images/home/`: the app screenshot and the dental patient are the owner's; the print rolls, stock room and stock-check photos are watermarked Unsplash+ previews the owner chose to use for now and will replace.
 
+### D-212 — Every page in the launch home's look (owner, 2026-11-28)
+
+- **What** (owner: "same look, same content"): every view and the separate pages take the D-211 home's style; their text and sections are unchanged. All of it is one block at the end of site.css, scoped to `#main main:not(.pb)`.
+- **The top of each page** (`.page-head`, the waitlist `.hero`, the industry pages' `.hx-hero`): the home hero's dark band with the orange glow and curved bottom; white headings, light text, yellow links; phone mocks keep their own colours.
+- **Headings:** `<em>` in an `h1`/`h2` is the yellow highlighter. Section heads are centred, and `.tag` in a section is the home's orange label.
+- **Bands:** `.band` is the grey-to-white wash; `.band-dark` is the home's rounded dark "Start today" card.
+- **Buttons and cards:** pill buttons (ghost: grey with a dark-grey outline); cards, plans, FAQ items and forms are rounder, white, with a soft shadow.
+- **Light only:** the dark-mode colours are off on every page, like the home.
+- **Motion:** each section after a page's top fades up the first time it shows (`homeMotion()` adds `.pb-reveal`).
+- **Fix found on the way:** the analytics bar's `.consent` rule also matched the forms' privacy notes (`p.consent`), which then sat fixed at the bottom of the screen on Contact and the waitlist; the bar's rules now name `section.consent`.
+
 ## 2. Stack review: where the required stack needs care (not rejected)
 
 The required stack is **adopted as specified**. The following are caveats, not changes:
@@ -3633,6 +3644,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 
 ## 5. Change log
 
+- **2026-11-28 — D-212 added:** every other page in the launch home's look (same content).
 - **2026-11-28 — D-211 added; D-210 amended:** the launch home page from the design canvas, a new header (Industries, Book a call, Log in) and footer.
 - **2026-11-27 — D-210 added; D-072 item 3 amended:** a custom field no item has a value for can be deleted (`deleteCustomField`, `FIELD_IN_USE`); the site drops the 50% launch offer and the menu's Log in.
 - **2026-11-25 — D-209 added; D-053 amended:** Google Analytics on the site and in the app (production only), on unless the person turns it off (no question); browser events; the Privacy policy draft awaits the owner's approval.

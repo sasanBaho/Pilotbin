@@ -647,7 +647,10 @@ export function homeMotion(scope: ParentNode = document) {
     if (document.readyState === 'complete') show();
     else window.addEventListener('load', show, { once: true });
   }
-  const targets = [...scope.querySelectorAll('.pb-rv, .pb-cost-chart')];
+  // Every other page (D-212): its sections after the top fade up the same way.
+  const others = [...scope.querySelectorAll('#main main:not(.pb) > section:not(:first-child)')];
+  for (const el of others) el.classList.add('pb-reveal');
+  const targets = [...scope.querySelectorAll('.pb-rv, .pb-cost-chart'), ...others];
   if (!('IntersectionObserver' in window)) {
     for (const el of targets) el.classList.add('is-in');
     return;

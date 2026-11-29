@@ -1936,7 +1936,7 @@ td.y {
   text-decoration: underline;
 }
 /* The analytics question (D-209): fixed to the bottom until answered. */
-.consent {
+section.consent {
   position: fixed;
   inset: auto 0 0;
   z-index: 50;
@@ -1962,12 +1962,12 @@ td.y {
   font-size: var(--step-0);
   margin: 0 0 4px;
 }
-.consent p {
+section.consent p {
   margin: 0;
   color: var(--ink-2);
   font-size: 0.95rem;
 }
-.consent p a {
+section.consent p a {
   color: var(--tangerine-ink);
 }
 .consent-actions {
@@ -5368,4 +5368,221 @@ main.pb {
 }
 .s-cta-early {
   padding: 32px 0 0 !important;
+}
+
+/* ------------------------------------------------------------------
+   Every other page in the home page's look (D-212): same content, the launch home's style.
+   Scoped to #main main:not(.pb) (every view but the home, and the separate pages).
+   ------------------------------------------------------------------ */
+
+/* One light look everywhere, like the home page. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --paper: #f4f5f6;
+    --surface: #ffffff;
+    --sunk: #eceef0;
+    --ink: #22262b;
+    --ink-2: #565c63;
+    --ink-3: #666b71;
+    --line: #dfe2e5;
+    --graphite: #2e3338;
+    --on-graphite: #f1f2f3;
+    --tangerine: #e0691a;
+    --tangerine-ink: #b04a08;
+    --tangerine-soft: #fde9db;
+    --sun: #ffc83d;
+    --sun-soft: #fff3cf;
+    --sun-ink: #7a5600;
+    --ok: #1b7950;
+    --ok-soft: #ddf2e8;
+    color-scheme: light;
+  }
+}
+#main main:not(.pb) {
+  display: flow-root;
+  background: #ffffff;
+}
+
+/* The page's top: the home hero's dark band, orange glow and curved bottom. */
+#main main:not(.pb) > :is(.page-head, .hero, .hx-hero):first-child {
+  position: relative;
+  overflow: hidden;
+  color: #ffffff;
+  padding-top: clamp(40px, 6vw, 64px);
+  padding-bottom: clamp(72px, 9vw, 120px);
+  background:
+    radial-gradient(55% 75% at 100% 100%, rgba(224, 105, 26, 0.55) 0%, rgba(224, 105, 26, 0) 70%),
+    radial-gradient(40% 50% at 0% 0%, rgba(255, 200, 61, 0.1) 0%, rgba(255, 200, 61, 0) 70%),
+    #2e3338;
+  border-radius: 0 0 50% 50% / 0 0 90px 90px;
+}
+#main
+  main:not(.pb)
+  > :is(.page-head, .hero, .hx-hero):first-child
+  :is(h1, h2, h3):not(:is(.hx-visual, .hx-phone, .phone) *) {
+  color: #ffffff;
+}
+#main
+  main:not(.pb)
+  > :is(.page-head, .hero, .hx-hero):first-child
+  :is(.lede, p, li, .muted):not(:is(.hx-visual, .hx-phone, .phone) *) {
+  color: #d6d9dc;
+}
+#main main:not(.pb) > :is(.page-head, .hero, .hx-hero):first-child :is(.crumbs, .ind-crumbs) {
+  color: #b9bec3;
+}
+#main main:not(.pb) > :is(.page-head, .hero, .hx-hero):first-child :is(.crumbs, .ind-crumbs) a {
+  color: #f1f2f3;
+}
+#main
+  main:not(.pb)
+  > :is(.page-head, .hero, .hx-hero):first-child
+  a:not(.btn):not(:is(.hx-visual, .hx-phone, .phone) *) {
+  color: #ffc83d;
+}
+#main main:not(.pb) > :is(.page-head, .hero, .hx-hero):first-child .tag {
+  background: rgba(255, 243, 207, 0.12);
+  border-color: rgba(255, 200, 61, 0.35);
+  color: #ffe39a;
+}
+#main
+  main:not(.pb)
+  > :is(.page-head, .hero, .hx-hero):first-child
+  :is(.hx-ticks li, .hx-ticks li *) {
+  color: #ffc83d;
+}
+/* The first section after the curved top gets room again. */
+#main main:not(.pb) > :is(.page-head, .hero, .hx-hero):first-child + .section {
+  padding-top: clamp(56px, 8vw, 96px);
+}
+
+/* Headings: emphasis is the home's yellow highlighter. */
+#main main:not(.pb) :is(h1, h2) em {
+  font-style: normal;
+  color: #1e2530;
+  background: linear-gradient(
+      100deg,
+      rgba(255, 200, 61, 0) 0.6%,
+      #ffc83d 2.4%,
+      #ffd75e 50%,
+      #ffc83d 97.6%,
+      rgba(255, 200, 61, 0) 99.4%
+    )
+    0 58% / 100% 78% no-repeat;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  padding: 0 0.14em;
+  margin: 0 -0.06em;
+  border-radius: 0.12em 0.3em 0.16em 0.32em;
+}
+
+/* Section heads: centred, with the home's orange label. */
+#main main:not(.pb) .section > .wrap > .head {
+  margin-inline: auto;
+  text-align: center;
+  justify-items: center;
+}
+#main main:not(.pb) .section > .wrap > .head .lede {
+  margin-inline: auto;
+}
+#main main:not(.pb) .section .tag {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: var(--f-body);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+  color: #b04a08;
+}
+#main main:not(.pb) .section .tag::before {
+  display: none;
+}
+#main main:not(.pb) .band-dark .tag {
+  color: #ffc83d;
+}
+
+/* Bands: the home's grey-to-white wash; the dark band is the home's rounded "Start today" card. */
+#main main:not(.pb) .band {
+  background: linear-gradient(#eceef0 0%, #ffffff 100%);
+  border-block: 0;
+}
+#main main:not(.pb) .band-dark {
+  margin: clamp(24px, 4vw, 48px) max(16px, calc((100% - 1180px) / 2)) clamp(56px, 8vw, 80px);
+  border-radius: 32px;
+  padding-block: clamp(48px, 6vw, 72px);
+  background:
+    radial-gradient(60% 120% at 0% 100%, rgba(224, 105, 26, 0.5) 0%, rgba(224, 105, 26, 0) 70%),
+    radial-gradient(50% 100% at 100% 0%, rgba(255, 200, 61, 0.18) 0%, rgba(255, 200, 61, 0) 70%),
+    #2e3338;
+}
+#main main:not(.pb) .band-dark + .section {
+  padding-top: 0;
+}
+
+/* Buttons: the home's pills. */
+#main main:not(.pb) .btn {
+  min-height: 48px;
+  padding-inline: 26px;
+  border-radius: 999px;
+}
+#main main:not(.pb) .btn-ghost {
+  background: #eceef0;
+  color: #666b71;
+  border: 1.5px solid #666b71;
+}
+#main main:not(.pb) .btn-ghost:hover {
+  background: #e2e5e8;
+}
+#main main:not(.pb) :is(.band-dark, .page-head, .hero, .hx-hero) .btn-ghost {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+/* Cards: rounder, white, with the home's soft shadow. */
+#main main:not(.pb) :is(.card, .plan, .ind-card, .flow-card, .faq details, .book-step, .form) {
+  border-radius: 22px;
+  background: #ffffff;
+  box-shadow:
+    0 12px 32px -16px rgba(34, 38, 43, 0.2),
+    0 1px 3px rgba(34, 38, 43, 0.05);
+}
+#main main:not(.pb) .faq details {
+  border-radius: 16px;
+}
+
+/* Scroll motion like the home page: each section fades up the first time it shows (site.ts adds
+   the class, so a page without the script shows everything). */
+.pb-reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.7s ease,
+    transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.pb-reveal.is-in {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pb-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+/* The phone mock in an industry page's top keeps its own dark-on-light text. */
+#main main:not(.pb) > .hx-hero:first-child .hx-screen,
+#main main:not(.pb) > .hero:first-child .phone .screen {
+  color: #22262b;
+}
+/* The waitlist's note under its form, small and muted on the dark top. */
+#main main:not(.pb) > .hero:first-child p.consent {
+  font-size: 0.85rem;
+  color: #b9bec3;
+}
+#main main:not(.pb) > .hero:first-child label.shop-q {
+  color: #d6d9dc;
 }
