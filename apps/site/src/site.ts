@@ -447,18 +447,24 @@ export function bookingForms(scope: ParentNode = document, nowMs = Date.now()) {
 }
 
 function menu() {
-  const button = document.querySelector<HTMLButtonElement>('.menu-btn');
+  const button = document.querySelector<HTMLButtonElement>('.pb-burger, .menu-btn');
   const nav = document.getElementById('site-nav');
   if (!button || !nav) return;
+  // The phone menu (D-211): an icon button, so its name is its aria-label, not its text.
+  const icon = button.querySelector('svg') !== null;
+  const label = (open: boolean) => {
+    if (icon) button.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    else button.textContent = open ? 'Close' : 'Menu';
+  };
   const close = () => {
     nav.classList.remove('open');
     button.setAttribute('aria-expanded', 'false');
-    button.textContent = 'Menu';
+    label(false);
   };
   button.addEventListener('click', () => {
     const open = nav.classList.toggle('open');
     button.setAttribute('aria-expanded', open ? 'true' : 'false');
-    button.textContent = open ? 'Close' : 'Menu';
+    label(open);
   });
   nav.addEventListener('click', (event) => {
     if (event.target instanceof Element && event.target.closest('a')) close();

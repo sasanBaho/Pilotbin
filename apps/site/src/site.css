@@ -5582,3 +5582,57 @@ main.pb {
 #main main:not(.pb, .legal) > .hero:first-child label.shop-q {
   color: #d6d9dc;
 }
+
+/* The header on a phone (D-211): a menu button in place of Try it free; the menu drops down. */
+.pb .pb-burger {
+  display: none;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  cursor: pointer;
+  padding: 0;
+}
+.pb .pb-burger svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.pb .pb-burger .pb-burger-close,
+.pb .pb-burger[aria-expanded='true'] .pb-burger-open {
+  display: none;
+}
+.pb .pb-burger[aria-expanded='true'] .pb-burger-close {
+  display: inline;
+}
+@media (max-width: 760px) {
+  .pb .pb-try {
+    display: none !important;
+  }
+  .pb .pb-burger {
+    display: inline-flex;
+  }
+  .pb .pb-navlinks.open {
+    display: flex !important;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    gap: 0 !important;
+    padding: 8px 24px 20px;
+    background: #2e3338;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 16px 32px rgba(0, 0, 0, 0.3);
+  }
+  .pb .pb-navlinks.open a {
+    padding: 14px 0;
+    font-size: 17px !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+}
