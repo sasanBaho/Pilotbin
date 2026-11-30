@@ -3,6 +3,7 @@ import {
   itemQuerySpecs,
   MAX_ITEM_PAGES,
   mergeSearchPage,
+  nameMatchesSearch,
   type CompanyId,
   type ItemDoc,
   type ItemListRequest,
@@ -60,7 +61,9 @@ export function itemQuery(
 
 /**
  * The next page: one query for the list, two for a search (merged: name matches, then SKU
- * matches not yet shown). A branch that returned a short page is done. At most MAX_ITEM_PAGES
+ * matches not yet shown). A name match must hold the whole search at a word start (D-214): a
+ * search longer than the stored keys is looked up by its first characters. A branch that
+ * returned a short page is done. At most MAX_ITEM_PAGES
  * per screen; malformed documents are skipped.
  */
 export async function fetchItemPage(
@@ -93,7 +96,11 @@ export async function fetchItemPage(
   const merged =
     specs.length === 1 && specs[0]?.branch === 'list'
       ? { items: of('list'), seen: state.seen }
-      : mergeSearchPage(of('name'), of('sku'), state.seen);
+      : mergeSearchPage(
+          of('name').filter(({ item }) => nameMatchesSearch(item.nameLower, request.search)),
+          of('sku'),
+          state.seen,
+        );
   const pages = state.pages + 1;
   const more = pages < MAX_ITEM_PAGES && specs.some((spec) => cursors[spec.branch] !== 'done');
   return { items: merged.items, state: { cursors, seen: merged.seen, pages }, more };

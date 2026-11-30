@@ -92,6 +92,24 @@ describe('runQueryBody', () => {
       { field: { fieldPath: '__name__' }, direction: 'ASCENDING' },
     ]);
   });
+
+  it('a name search is array-contains on the word keys, in name order (D-214)', () => {
+    const [name] = spec({ search: 'Ink' });
+    const body = runQueryBody(name) as {
+      structuredQuery: { where: { compositeFilter: { filters: unknown[] } }; orderBy: unknown[] };
+    };
+    expect(body.structuredQuery.where.compositeFilter.filters[0]).toEqual({
+      fieldFilter: {
+        field: { fieldPath: 'nameWords' },
+        op: 'ARRAY_CONTAINS',
+        value: { stringValue: 'ink' },
+      },
+    });
+    expect(body.structuredQuery.orderBy).toEqual([
+      { field: { fieldPath: 'nameLower' }, direction: 'ASCENDING' },
+      { field: { fieldPath: '__name__' }, direction: 'ASCENDING' },
+    ]);
+  });
 });
 
 describe('readQueryResponse', () => {

@@ -183,6 +183,7 @@ Access: **R(manager)**; **W server only** — no rule or callable allows clients
 | Field | Type | Notes |
 |---|---|---|
 | `name`, `nameLower` | string | required, ≤120 |
+| `nameWords?` | string[] | the name's search keys (D-214): every prefix, ≤ 20 characters, of `nameLower` read from each word start (`nameWords()` in `packages/shared`), at most 2,400. Written with every name by `createItem`, `updateItem` and imports; absent on an item stored before D-214 until `pnpm backfill-search`. Never shown or audited; never changes `updatedAt` or `version` on its own. Queried only by the name search (`array-contains`, composite indexes); its single-field indexes are exempted |
 | `sku?`, `skuLower?` | string | unique per company via uniqueness guard; ≤64 |
 | `description?` | string | ≤2000 |
 | `orderLink?` | string | where to order it (D-097): an `https://` address in the URL parser's normalised form, ≤500, no spaces, no username or password. Any member sets it on a new item; managers change or clear it (`updateItem`). Never fetched by the server, and never copied into audit entries, events or logs (the audit says only `added`, `changed` or `removed`). Not queried, so no index |
@@ -384,7 +385,7 @@ Defined in `firebase/firestore.indexes.json`. All collection-scoped unless noted
 
 | Collection | Fields | Supports |
 |---|---|---|
-| `items` | **32 indexes, derived from the 52 list shapes (D-076; out of stock, D-116, adds four shapes and no index):** `status ↑` [, one of `categoryId` / `supplierId` / `locationId` ↑] [, `lowStock ↑`], then `nameLower ↑`, `skuLower ↑`, `quantity ↑` or `updatedAt ↓` | the item list, its facets, low-stock and out-of-stock filters, sorts and prefix search; the dashboard's counts (D-116); checked both ways against the shapes by `packages/shared/src/inventory/item-list.test.ts` |
+| `items` | **40 indexes, derived from the 52 list shapes (D-076; out of stock, D-116, adds four shapes and no index):** `status ↑` [, one of `categoryId` / `supplierId` / `locationId` ↑] [, `lowStock ↑`], then `nameLower ↑`, `skuLower ↑`, `quantity ↑` or `updatedAt ↓`; and for the name search (D-214) `nameWords` CONTAINS, then the same equalities and `nameLower ↑` | the item list, its facets, low-stock and out-of-stock filters, sorts and search; the dashboard's counts (D-116); checked both ways against the shapes by `packages/shared/src/inventory/item-list.test.ts` |
 | `stockMovements` | `itemId ↑, createdAt ↓` | item History (deployed with Phase 4a, D-083) |
 | `stockMovements` | `createdAt ↓` (single-field, auto) | recent activity |
 | `stockMovements` | `source.refId ↑, createdAt ↓` | movements of an import or delivery (request) |
@@ -440,7 +441,7 @@ Single-field index exemptions: disable indexing on large/free-text fields (`desc
 | Terms agreement (D-171) | listener on `users/{uid}` (one document), while a verified user has the app open | 1 read, then 1 per change; no index |
 | Item list (D-076) | `items` where `status == active|archived` [and one facet `==`] [and `lowStock == true`] order by `nameLower ↑` / `quantity ↑` / `updatedAt ↓`, `__name__`; limit 25 + `startAfter` | ≤ 25 reads a page, ≤ 8 pages (200 reads) a screen; one-time gets, no listener |
 | Out of stock list (D-116) | `items` where `status == active` [and one facet `==`] and `quantity <= 0` order by `quantity ↑`, `__name__`; limit 25 + `startAfter`; never with a search | as the item list; the "Lowest stock first" indexes (no new index) |
-| Name search | `items` where `status=='active'` and `nameLower >= q` and `nameLower <= q+''` order by `nameLower` | prefix only (D-013) |
+| Search (D-013, D-214) | name: `items` where `nameWords array-contains key(q)` and `status ==` [and one facet] [and `lowStock == true`] order by `nameLower ↑`, `__name__`; SKU: `skuLower >= q` and `< q + U+10FFFF` order by `skuLower ↑`, `__name__`; each limit 25 + `startAfter`, merged | the start of any word of the name, the start of the SKU; ≤ 50 reads a page. A search over 20 characters looks up its first 20 and the page keeps only whole matches |
 | SKU lookup | `items` where `skuLower == q` (or prefix) | exact first |
 | Copy names (Duplicate, D-098) | `items` where `nameLower >= "base (copy"` and `nameLower <= "base (copy" + U+10FFFF`, limit 100; active and archived | one-time, at most 100 reads per Duplicate; automatic single-field index on `nameLower` |
 | Low-stock list | the item list with `lowStock == true` (active only) | as the item list |

@@ -137,7 +137,7 @@ describe('the plain list', () => {
   });
 });
 
-describe('prefix search', () => {
+describe('search (D-013, D-214)', () => {
   beforeEach(async () => {
     await seedItems(env, COMPANY_A, [
       { id: itemId('a1'), name: 'Paint roller', sku: 'RL-9' },
@@ -149,6 +149,8 @@ describe('prefix search', () => {
       { id: itemId('a7'), name: 'a*b connector' },
       { id: itemId('a8'), name: 'ab connector' },
       { id: itemId('a9'), name: 'Painted sign', status: 'archived' },
+      { id: itemId('b1'), name: 'Exterior primer gray 1 L' },
+      { id: itemId('b2'), name: 'Exterior primer gray 2 L' },
     ]);
   });
 
@@ -156,6 +158,27 @@ describe('prefix search', () => {
     const found = names(await allPages(req({ search: '  PAINT ' })));
     // Name matches in key order (UTF-8 bytes: the emoji sorts last), then SKU-only matches.
     expect(found).toEqual(['Paint roller', 'Paint thinner', 'paint 🎨 set', 'Primer']);
+  });
+
+  it('the start of any word of the name, never the middle of one (D-214)', async () => {
+    expect(names(await allPages(req({ search: 'Roller' })))).toEqual(['Paint roller']);
+    expect(names(await allPages(req({ search: 'connector' })))).toEqual([
+      'a*b connector',
+      'ab connector',
+    ]);
+    // After punctuation a word starts too: "b" in "a*b", not in "ab".
+    expect(names(await allPages(req({ search: 'b conn' })))).toEqual(['a*b connector']);
+    expect(names(await allPages(req({ search: 'oller' })))).toEqual([]);
+  });
+
+  it('a search longer than the stored keys still matches all of it (D-214)', async () => {
+    expect(names(await allPages(req({ search: 'primer gray 2' })))).toEqual([
+      'Exterior primer gray 2 L',
+    ]);
+    // 24 characters: looked up by its first 20, both found, only "1 L" kept.
+    expect(names(await allPages(req({ search: 'Exterior primer gray 1 L' })))).toEqual([
+      'Exterior primer gray 1 L',
+    ]);
   });
 
   it('% and * are plain text', async () => {
@@ -168,7 +191,7 @@ describe('prefix search', () => {
     expect(names(await allPages(req({ search: 'painted', status: 'archived' })))).toEqual([
       'Painted sign',
     ]);
-    expect(names(await allPages(req({ search: '   ' })))).toHaveLength(8);
+    expect(names(await allPages(req({ search: '   ' })))).toHaveLength(10);
     const long = await fetchItemPage(bob, COMPANY_A, req({ search: 'p'.repeat(200) }), FIRST_PAGE);
     expect(long).toMatchObject({ items: [], more: false });
   });

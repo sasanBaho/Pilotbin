@@ -295,7 +295,7 @@ Phase 0 verifies `next build` with `output: 'export'` for the app subtree.
 | R-10 | Cold start latency on write callables | Medium | Same-region deployment, small bundles, optional `minInstances` for hot paths when justified by metrics |
 | R-11 | Vendor lock-in to Firebase | Low–Med | Accept; keep domain logic in `shared`, data-access behind repository modules, export always available |
 | R-12 | Legal/privacy: residency, DSR/erasure requests, manager-initiated deletion | Medium | U-005 before public launch; retention resolved (kept indefinitely, manager can delete); snapshots keep history without PII dependence |
-| R-13 | Search limitations (prefix only) | Low–Med | D-013; revisit with real feedback |
+| R-13 | Search limitations (the start of a word only, D-214; nothing inside a word) | Low | D-013, D-214; revisit with real feedback |
 | R-14 | Read-cost blowups from broad realtime listeners | Medium | Paginate, listener discipline, limit listener scope, query budgets in test strategy |
 | R-15 | Owner/operator account compromise | High | MFA on Google accounts, least-privilege IAM, short-lived credentials/WIF, operator scripts dry-run by default and audited; no in-product admin path |
 | R-16 | Public launch without billing (customers stranded at expiry) | High (business) | U-002; manual trial extension; billing phase gate |

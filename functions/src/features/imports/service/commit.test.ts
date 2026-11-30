@@ -25,6 +25,7 @@ import {
   ITEM_COST_HISTORY_MAX,
   itemCostHistoryId,
   nameKey,
+  nameWords,
   type Clock,
   type ImportChunkTask,
   type ImportPreviewRow,
@@ -456,6 +457,7 @@ describe('new items (§7)', () => {
     expect(id).toMatch(/^[A-Za-z0-9]{20}$/);
     expect(itemDoc(id ?? '')).toMatchObject({
       name: 'Cyan ink',
+      nameWords: nameWords('Cyan ink'),
       sku: 'INK-CY',
       quantity: 4,
       status: 'active',
@@ -792,6 +794,8 @@ describe('updates (§7): the conflict check, the quantity mode, blank cells', ()
     expect(itemDoc(INK)).toMatchObject({
       name: 'Black ink XL',
       nameLower: 'black ink xl',
+      // An import's rename writes the new name's search keys too (D-214).
+      nameWords: nameWords('Black ink XL'),
       sku: 'INK-BK',
       description: 'Kept as is',
       orderLink: 'https://shop.example.com/ink',

@@ -484,7 +484,8 @@ async function main(): Promise<void> {
         const names = outcome.docs.map((d) => d.name);
         if (JSON.stringify(names) !== JSON.stringify(expected)) return fixedDetail('wrong-results');
       }
-      // "pr": the name branch finds "Primer gray", the SKU branch "Beta brush" (PRM-7).
+      // "pr": the name branch finds "Alpha primer" (a later word, D-214) and "Primer gray",
+      // the SKU branch "Beta brush" (PRM-7).
       const branches = itemQuerySpecs(itemListRequestSchema.parse({ search: 'pr' }));
       const found: Array<Array<{ id: string; name: string }>> = [];
       for (const spec of branches) {
@@ -497,9 +498,10 @@ async function main(): Promise<void> {
       const merged = mergeSearchPage(byName, bySku, new Set()).items.map((d) => d.name);
       return (
         (branches.map((s) => s.branch).join() === 'name,sku' &&
-          byName.length === 1 &&
+          byName.length === 2 &&
           bySku.length === 1 &&
-          JSON.stringify(merged) === JSON.stringify(['Primer gray', 'Beta brush'])) ||
+          JSON.stringify(merged) ===
+            JSON.stringify(['Alpha primer', 'Primer gray', 'Beta brush'])) ||
         fixedDetail('wrong-results')
       );
     });

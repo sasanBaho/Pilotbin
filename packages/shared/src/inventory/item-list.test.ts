@@ -13,6 +13,8 @@ import {
   itemQuerySpecs,
   maxReadsPerPage,
   mergeSearchPage,
+  nameMatchesSearch,
+  nameWordKey,
   PREFIX_END,
   requiredIndex,
   searchPrefix,
@@ -77,10 +79,11 @@ describe('firestore.indexes.json matches the query shapes exactly (D-076)', () =
     expect(unused).toEqual([]);
   });
 
-  it('32 item indexes for 52 shapes (well under the 200-index limit)', () => {
+  it('40 item indexes for 52 shapes (well under the 200-index limit)', () => {
     // Out of stock (D-116) adds four shapes and no index: it runs on "Lowest stock first"'s.
+    // The word search (D-214) adds 8: no facet or one of three, with or without low stock.
     expect(allItemListShapes()).toHaveLength(52);
-    expect(needed.size).toBe(32);
+    expect(needed.size).toBe(40);
   });
 });
 
@@ -197,22 +200,60 @@ describe('the dashboard low-stock list (FR-DASH-02, D-117)', () => {
   });
 });
 
-describe('prefix search (D-013, D-076)', () => {
-  it('ignores case and spacing via the stored keys, on name and on SKU', () => {
+describe('search (D-013, D-076, D-214)', () => {
+  it('ignores case and spacing via the stored keys: any word of the name, the start of the SKU', () => {
     const specs = itemQuerySpecs(request({ search: '  Exterior   PRIMER ', sort: 'quantity' }));
     expect(specs.map((s) => s.branch)).toEqual(['name', 'sku']);
-    expect(specs[0]?.where.slice(1)).toEqual([
-      { field: 'nameLower', op: '>=', value: 'exterior primer' },
-      { field: 'nameLower', op: '<', value: `exterior primer${PREFIX_END}` },
+    expect(specs[0]?.where).toEqual([
+      { field: 'nameWords', op: 'array-contains', value: 'exterior primer' },
+      { field: 'status', op: '==', value: 'active' },
     ]);
-    // A search orders by its key; the chosen sort doesn't apply.
+    expect(specs[1]?.where.slice(1)).toEqual([
+      { field: 'skuLower', op: '>=', value: 'exterior primer' },
+      { field: 'skuLower', op: '<', value: `exterior primer${PREFIX_END}` },
+    ]);
+    // A search is in name order (the SKU query in SKU order); the chosen sort doesn't apply.
+    expect(specs[0]?.orderBy[0]).toEqual({ field: 'nameLower', direction: 'asc' });
     expect(specs[1]?.orderBy[0]).toEqual({ field: 'skuLower', direction: 'asc' });
+  });
+
+  it('the name query has the facet and low stock too; its index leads with the word keys', () => {
+    const [name] = itemQuerySpecs(
+      request({
+        search: 'ink',
+        facet: { field: 'locationId', id: 'locationAAAAAAAAAAA1' },
+        lowStockOnly: true,
+      }),
+    );
+    expect(name?.where.map((w) => w.field)).toEqual([
+      'nameWords',
+      'status',
+      'locationId',
+      'lowStock',
+    ]);
+    expect(name === undefined ? null : requiredIndex(name).fields).toEqual([
+      { fieldPath: 'nameWords', arrayConfig: 'CONTAINS' },
+      { fieldPath: 'status', order: 'ASCENDING' },
+      { fieldPath: 'locationId', order: 'ASCENDING' },
+      { fieldPath: 'lowStock', order: 'ASCENDING' },
+      { fieldPath: 'nameLower', order: 'ASCENDING' },
+    ]);
+  });
+
+  it('a search longer than the stored keys looks up its first 20 characters; the page checks the rest', () => {
+    expect(nameWordKey('blue ink')).toBe('blue ink');
+    expect(nameWordKey('exterior primer gray 1 l')).toBe('exterior primer gray');
+    // Never ends with a space, as no stored key does.
+    expect(nameWordKey('exterior primer gra y')).toBe('exterior primer gra');
+    expect(nameMatchesSearch('exterior primer gray 1 l', 'Primer GRAY 1')).toBe(true);
+    expect(nameMatchesSearch('exterior primer gray 2 l', 'primer gray 1')).toBe(false);
+    expect(nameMatchesSearch('anything', '  ')).toBe(true);
   });
 
   it('% * _ and quotes are plain text: Firestore has no pattern characters', () => {
     for (const text of ['50%', 'a*b', 'x_y', "it's", 'C:\\path']) {
       expect(searchPrefix(text).prefix).toBe(text.toLowerCase());
-      expect(itemQuerySpecs(request({ search: text }))[0]?.where[1]?.value).toBe(
+      expect(itemQuerySpecs(request({ search: text }))[0]?.where[0]?.value).toBe(
         text.toLowerCase(),
       );
     }

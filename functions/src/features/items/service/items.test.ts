@@ -15,7 +15,7 @@ vi.mock('../../../core/admin', async () => {
   return kit.fakeAdmin(store);
 });
 
-import { fixedClock } from '@pilotbin/shared';
+import { fixedClock, nameWords } from '@pilotbin/shared';
 import { Timestamp } from 'firebase-admin/firestore';
 
 import { writeAudit } from '../../../core/audit';
@@ -211,6 +211,7 @@ describe('createItem', () => {
     expect(item(id)).toMatchObject({
       name: 'Exterior primer',
       nameLower: 'exterior primer',
+      nameWords: nameWords('Exterior primer'),
       sku: 'PR-100',
       skuLower: 'pr-100',
       unit: 'litre',
@@ -377,10 +378,21 @@ describe('updateItem', () => {
     const write = store.committed.find((w) => w.path === `${base}/items/${id}`);
     expect(write?.op).toBe('update');
     expect(Object.keys(write?.data ?? {}).sort()).toEqual(
-      ['lowStock', 'minQuantity', 'name', 'nameLower', 'updatedAt', 'updatedBy', 'version'].sort(),
+      [
+        'lowStock',
+        'minQuantity',
+        'name',
+        'nameLower',
+        'nameWords',
+        'updatedAt',
+        'updatedBy',
+        'version',
+      ].sort(),
     );
+    // A rename writes the new name's search keys (D-214).
     expect(item(id)).toMatchObject({
       name: 'Primer',
+      nameWords: nameWords('Primer'),
       minQuantity: 2,
       lowStock: false,
       quantity: 3.25,

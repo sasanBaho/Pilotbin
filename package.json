@@ -25,6 +25,7 @@
     "delete-company": "pnpm --silent --filter @pilotbin/functions build:operator >/dev/null && node scripts/operator/dist/delete-company.mjs",
     "delete-user": "pnpm --silent --filter @pilotbin/functions build:operator >/dev/null && node scripts/operator/dist/delete-user.mjs",
     "backfill-analytics": "pnpm --silent --filter @pilotbin/functions build:operator >/dev/null && node scripts/operator/dist/backfill-analytics.mjs",
+    "backfill-search": "pnpm --silent --filter @pilotbin/functions build:operator >/dev/null && node scripts/operator/dist/backfill-search.mjs",
     "test:emulators": "node scripts/check-emulator-isolation.mjs && node scripts/write-emulator-secrets.mjs && pnpm build:functions && pnpm --filter @pilotbin/functions build:probe && pnpm --filter @pilotbin/functions build:operator && node scripts/run-emulator-suite.mjs"
   },
   "devDependencies": {

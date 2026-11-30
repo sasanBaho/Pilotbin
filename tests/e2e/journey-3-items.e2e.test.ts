@@ -223,6 +223,19 @@ describe.each(Object.entries(VIEWPORTS))('journey 3 (items 6a) on %s', (name, vi
     await list(page).getByRole('link').first().filter({ hasText: 'Cyan ink 700 ml' }).waitFor();
     expect(await list(page).getByRole('link').first().innerText()).toContain('Out of stock');
 
+    // A later word of a name is found too (D-214): "700" is in both inks' names, in no SKU.
+    await page.getByRole('searchbox', { name: 'Search items by name or SKU' }).fill('700');
+    await page.waitForURL((url) => url.searchParams.get('q') === '700');
+    await list(page)
+      .getByRole('link', { name: /Stock item/ })
+      .first()
+      .waitFor({ state: 'detached' });
+    await list(page).getByRole('link').nth(1).waitFor();
+    expect(await list(page).getByRole('link').allInnerTexts()).toEqual([
+      expect.stringContaining('Black ink 700 ml'),
+      expect.stringContaining('Cyan ink 700 ml'),
+    ]);
+
     // Search: name or SKU, the sort is off and the page says why.
     await page.getByRole('searchbox', { name: 'Search items by name or SKU' }).fill('ink-');
     await page.waitForURL((url) => url.searchParams.get('q') === 'ink-');

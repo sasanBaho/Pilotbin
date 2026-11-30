@@ -51,6 +51,51 @@ export function nameKey(value: string): string {
   return value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
+/**
+ * The longest search key stored for a name (D-214), in characters. A longer search looks up its
+ * first NAME_WORD_KEY_MAX characters and checks the rest against the name.
+ */
+export const NAME_WORD_KEY_MAX = 20;
+
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/**
+ * Where a name key's words begin (D-214): the start, and every letter or digit that follows
+ * anything else. "blue-ink (10 pk)" → "blue-ink (10 pk)", "ink (10 pk)", "10 pk)", "pk)".
+ */
+export function wordStarts(key: string): number[] {
+  const chars = Array.from(key);
+  const starts: number[] = [];
+  chars.forEach((char, i) => {
+    if (i === 0 || (WORD_CHAR.test(char) && !WORD_CHAR.test(chars[i - 1] ?? ''))) starts.push(i);
+  });
+  return starts;
+}
+
+/**
+ * An item's `nameWords` (D-214): every prefix, up to NAME_WORD_KEY_MAX characters, of the name
+ * key read from each word start, so a search for the start of any word finds the item with one
+ * `array-contains` query. "Blue ink" → b, bl, blu, blue, blue i, blue in, blue ink, i, in, ink.
+ * Counted in characters, never splitting one; none ends with a space (a search never does).
+ */
+export function nameWords(name: string): string[] {
+  const chars = Array.from(nameKey(name));
+  const words = new Set<string>();
+  for (const start of wordStarts(chars.join(''))) {
+    const end = Math.min(chars.length, start + NAME_WORD_KEY_MAX);
+    for (let i = start + 1; i <= end; i += 1) {
+      if (chars[i - 1] !== ' ') words.add(chars.slice(start, i).join(''));
+    }
+  }
+  return [...words];
+}
+
+/** Whether a name key has the search key at one of its word starts (D-214). */
+export function matchesWordStart(key: string, search: string): boolean {
+  const chars = Array.from(key);
+  return wordStarts(key).some((start) => chars.slice(start).join('').startsWith(search));
+}
+
 /** Category, supplier and location names: 1–80 characters of single-line text. */
 export const REFERENCE_NAME_MAX = 80;
 export const referenceNameSchema = boundedTextSchema(1, REFERENCE_NAME_MAX);
@@ -311,6 +356,15 @@ export const itemDocSchema = z
   .strictObject({
     name: boundedTextSchema(1, ITEM_NAME_MAX),
     nameLower: z.string(),
+    /**
+     * The name's word-start keys, for search (D-214): `nameWords(name)`, written with every name.
+     * Absent on an item stored before D-214 until the backfill writes it (it isn't found by name
+     * until then). Not checked against the name when read, so an item never drops out of a list.
+     */
+    nameWords: z
+      .array(z.string().min(1).max(NAME_WORD_KEY_MAX))
+      .max(ITEM_NAME_MAX * NAME_WORD_KEY_MAX)
+      .optional(),
     sku: boundedTextSchema(1, SKU_MAX).optional(),
     skuLower: z.string().optional(),
     description: multilineTextSchema(2000).optional(),

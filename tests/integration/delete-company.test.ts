@@ -14,6 +14,7 @@ import { COMPANY_A, COMPANY_B, createActors, seedTenants, type Actors } from '..
 import { clearAuth } from '../support/auth-emulator';
 import { seedConfig } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
+import { clearAllStorage } from '../support/storage';
 
 /**
  * delete-company --apply (D-177 slice 3) against the test emulators, in-process with a scripted
@@ -58,7 +59,7 @@ const set = (path: string, data: Record<string, unknown>) => db().doc(path).set(
 /** Company A with something in every kind of collection; B and its files alongside. */
 async function seedAll() {
   await env.clearFirestore();
-  await env.clearStorage();
+  await clearAllStorage(env);
   await seedConfig(env);
   await seedTenants(env, actors);
   const a = `companies/${COMPANY_A}`;

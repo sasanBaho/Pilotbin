@@ -23,6 +23,7 @@ export default defineConfig({
     'cloud-check-deletion': 'src/operator/cloud-check-deletion.ts',
     'delete-user': 'src/operator/delete-user-bin.ts',
     'backfill-analytics': 'src/operator/backfill-analytics-bin.ts',
+    'backfill-search': 'src/operator/backfill-search-bin.ts',
   },
   outDir: '../scripts/operator/dist',
   format: ['esm'],

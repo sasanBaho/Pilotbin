@@ -18,6 +18,7 @@ const OPS = {
   '>=': 'GREATER_THAN_OR_EQUAL',
   '<': 'LESS_THAN',
   '<=': 'LESS_THAN_OR_EQUAL',
+  'array-contains': 'ARRAY_CONTAINS',
 } as const;
 
 function value(v: string | boolean | number): Record<string, string | boolean | number> {

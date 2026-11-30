@@ -1,5 +1,5 @@
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { itemDocSchema, nameKey } from '@pilotbin/shared';
+import { itemDocSchema, nameKey, nameWords } from '@pilotbin/shared';
 import { doc, Timestamp, writeBatch } from 'firebase/firestore';
 
 /** A valid item document (itemDocSchema) with the fields a list test varies. */
@@ -20,6 +20,7 @@ export function itemDoc(fields: {
   return itemDocSchema.parse({
     name: fields.name,
     nameLower: nameKey(fields.name),
+    nameWords: nameWords(fields.name),
     ...(fields.sku === undefined ? {} : { sku: fields.sku, skuLower: nameKey(fields.sku) }),
     categoryId: fields.categoryId ?? null,
     supplierId: fields.supplierId ?? null,

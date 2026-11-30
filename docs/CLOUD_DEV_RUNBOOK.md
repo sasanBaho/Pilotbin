@@ -3718,3 +3718,63 @@ list by **Time** (slowest first) and send me a screenshot of it. Not a HAR file 
 those can hold a sign-in token.
 
 7. **[P] Production:** RELEASE_RUNBOOK §2, then steps 2 to 5 on `app.pilotbin.com`.
+
+## 75. Search by any word of the name, on `pilotbin-dev` (D-214)
+
+What it adds: `nameWords` on items (written by the functions with every name), eight composite
+indexes (58 → 66) and a field override, the `backfill-search` command, and the web app's search
+(the start of any word; no lost letters when typing fast). No new function (still 68), no rules
+change, no secret, no dependency. `[P]` is a step for you (the owner).
+
+**Order: indexes, then functions, then the backfill, then the web app.** The new search finds an
+item by name only once the indexes are **Enabled** and the item has `nameWords`; the web app goes
+last so the search never runs before both.
+
+1. **[P] Indexes:**
+   ```bash
+   pnpm exec firebase deploy --only firestore:indexes --project pilotbin-dev
+   gcloud firestore indexes composite list --project pilotbin-dev --format='value(state)' | sort | uniq -c
+   ```
+   **Proof:** the deploy completes; the count reaches `66 READY` (a few minutes; wait for it).
+   **Stop:** a prompt to delete indexes or field overrides: answer **N** and tell me what it lists
+   (RELEASE_RUNBOOK §7.0 step 4: never `--force`). Then RELEASE_RUNBOOK §7.0 step 4's TTL check.
+2. **[P] Functions, all of them** (answer **N** to any delete prompt):
+   ```bash
+   pnpm exec firebase deploy --only functions --project pilotbin-dev
+   pnpm exec firebase functions:list --project pilotbin-dev | grep -c northamerica-northeast2
+   ```
+   **Proof:** `check-operator-final: functions/lib is fine for pilotbin-dev`, `Deploy complete!`,
+   then `68`. Then RELEASE_RUNBOOK §4 (every callable is public).
+3. **[P] The backfill: a dry run, the write, a dry run again.**
+   ```bash
+   pnpm backfill-search --project pilotbin-dev
+   pnpm backfill-search --project pilotbin-dev --apply
+   pnpm backfill-search --project pilotbin-dev
+   ```
+   **Proof:** `Running as` your address; per company, counts only (items, writes, unchanged; never
+   a name). The last dry run says `would write 0`, `unreadable 0`, `changed meanwhile 0`.
+   **Stop:** `unreadable` above 0 (send me the line), or a refusal. `changed meanwhile` above 0
+   only means an item was renamed during the run: its rename wrote its own keys; run the dry run
+   again to see 0.
+4. **[P] The items check** (§54.3's setup):
+   ```bash
+   pnpm --filter @pilotbin/functions build:operator
+   node scripts/operator/dist/cloud-check-items.mjs --project pilotbin-dev
+   ```
+   **Proof:** every line `PASS`. The search line now expects "pr" to find **Alpha primer** (a later
+   word) and Primer gray by name, and Beta brush by SKU; the shapes line runs every search shape on
+   the new indexes. **A `FAIL` with `index`** means step 1's indexes aren't `READY` yet.
+5. **[P] The web app:** RELEASE_RUNBOOK §1 (the build checks, deploy, and checks after).
+
+**The check on staging** (a company with an item named like "Blue ink")
+
+6. **Any word:** on Items, type `ink`: **Blue ink** is listed. `blue i` finds it too; `nk` doesn't.
+   A SKU still matches from its start only.
+7. **Fast typing:** type `blue ink` quickly, pause in the middle once (after `blu`), then keep
+   typing. **Proof:** the field reads `blue ink`, and the list and the address follow it.
+8. **Back:** open the item, then **All items**: the search is still `blue ink`. Clear the field:
+   the whole list again.
+
+**Production:** the same steps with `--project pilotbin-prod` in RELEASE_RUNBOOK's order
+(indexes, functions and §4, the backfill with prod's typed confirmation, the items check is
+dev-only, web app last with RELEASE_RUNBOOK §2).

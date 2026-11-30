@@ -18,6 +18,7 @@ import { call, type CallResult } from '../support/callables';
 import { seedConfig } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
 import { RACE_TIMEOUT_MS } from '../support/timeouts';
+import { clearAllStorage } from '../support/storage';
 
 /**
  * Item photos over the wire (D-094): the real callables, real uploads to the Storage emulator
@@ -52,7 +53,7 @@ let itemId = '';
 
 beforeEach(async () => {
   await env.clearFirestore();
-  await env.clearStorage();
+  await clearAllStorage(env);
   await seedConfig(env);
   await seedTenants(env, actors);
   await seedSubscription(env, COMPANY_A);

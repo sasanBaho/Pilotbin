@@ -1,7 +1,7 @@
 'use client';
 
 import { Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Icon } from '../../../components/ui/icons';
 
@@ -21,12 +21,19 @@ export function ItemSearch({
   onSearch: (text: string) => void;
 }) {
   const [text, setText] = useState(value);
+  // What this field last reported. The address catches up to it a moment later, while the user
+  // may still be typing, so that echo must not reset the field (it dropped the letters typed
+  // since). Any other change (Back, a cleared filter) is taken as the new text.
+  const sent = useRef(value);
   useEffect(() => {
+    if (value === sent.current) return;
+    sent.current = value;
     setText(value);
   }, [value]);
   useEffect(() => {
     if (text === value) return;
     const timer = setTimeout(() => {
+      sent.current = text;
       onSearch(text);
     }, SEARCH_DELAY_MS);
     return () => {

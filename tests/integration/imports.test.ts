@@ -29,6 +29,7 @@ import { clearAuth, type TestUser } from '../support/auth-emulator';
 import { call, type CallResult } from '../support/callables';
 import { seedConfig, TEST_RATE_LIMITS } from '../support/config';
 import { assertProjectIsDemo, emulators, PROJECT_ID, readRepoFile } from '../support/emulators';
+import { clearAllStorage } from '../support/storage';
 
 /**
  * Import upload and parse over the wire (D-133 §4, §11; D-143): the real callables, real uploads
@@ -72,7 +73,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await env.clearFirestore();
-  await env.clearStorage();
+  await clearAllStorage(env);
   await seedConfig(env);
   await seedTenants(env, actors);
   await seedSubscription(env, COMPANY_A);

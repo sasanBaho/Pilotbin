@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
-import { ITEM_NAME_MAX, nameKey, SKU_MAX } from '../schemas/inventory';
+import {
+  ITEM_NAME_MAX,
+  matchesWordStart,
+  NAME_WORD_KEY_MAX,
+  nameKey,
+  SKU_MAX,
+} from '../schemas/inventory';
 
 /**
  * The item list (FR-INV-05, D-013, D-076): every query shape the UI can produce is defined here,
@@ -24,7 +30,10 @@ export type ItemFacet = (typeof ITEM_FACETS)[number];
 export const itemListRequestSchema = z
   .strictObject({
     status: z.enum(['active', 'archived']).default('active'),
-    /** Free text; matched as a prefix of the name or SKU, ignoring case (see searchPrefix). */
+    /**
+     * Free text, ignoring case (see searchPrefix): matched at the start of any word of the name
+     * (D-214), or at the start of the SKU.
+     */
     search: z.string().max(1000).default(''),
     facet: z
       .strictObject({ field: z.enum(ITEM_FACETS), id: z.string().regex(/^[A-Za-z0-9]{20}$/) })
@@ -67,7 +76,7 @@ export function searchPrefix(search: string): { prefix: string | null; tooLong: 
 
 export interface WhereClause {
   field: string;
-  op: '==' | '>' | '>=' | '<' | '<=';
+  op: '==' | '>' | '>=' | '<' | '<=' | 'array-contains';
   value: string | boolean | number;
 }
 export interface OrderClause {
@@ -90,10 +99,23 @@ const SORT_ORDER: Record<ItemSort, OrderClause> = {
 };
 
 /**
+ * The key a name search looks up in `nameWords` (D-214): the search itself, or its first
+ * NAME_WORD_KEY_MAX characters when longer (the rest is checked by nameMatchesSearch).
+ */
+export function nameWordKey(prefix: string): string {
+  const chars = Array.from(prefix);
+  return chars.length <= NAME_WORD_KEY_MAX
+    ? prefix
+    : chars.slice(0, NAME_WORD_KEY_MAX).join('').trimEnd();
+}
+
+/**
  * The queries for one page. The plain list is one query in the chosen sort. A search is two
- * prefix queries, on `nameLower` and on `skuLower` (skipped when the prefix is longer than any
- * SKU), each in its own key order, merged by mergeSearchPage; the chosen sort doesn't apply to
- * a search. A search too long to match anything is no query at all.
+ * queries, each in its own key order, merged by mergeSearchPage; the chosen sort doesn't apply
+ * to a search. The name query finds the search at the start of any word of the name (D-214:
+ * `nameWords` contains its key; in name order); the SKU query is a prefix range on `skuLower`
+ * (skipped when the prefix is longer than any SKU). A search too long to match anything is no
+ * query at all.
  */
 export function itemQuerySpecs(request: ItemListRequest): ItemQuerySpec[] {
   const equality: WhereClause[] = [{ field: 'status', op: '==', value: request.status }];
@@ -131,38 +153,50 @@ export function itemQuerySpecs(request: ItemListRequest): ItemQuerySpec[] {
       },
     ];
   }
-  const branch = (key: 'nameLower' | 'skuLower', name: 'name' | 'sku'): ItemQuerySpec => ({
-    branch: name,
-    where: [
-      ...equality,
-      { field: key, op: '>=', value: prefix },
-      { field: key, op: '<', value: `${prefix}${PREFIX_END}` },
-    ],
+  const name: ItemQuerySpec = {
+    branch: 'name',
+    where: [{ field: 'nameWords', op: 'array-contains', value: nameWordKey(prefix) }, ...equality],
     orderBy: [
-      { field: key, direction: 'asc' },
+      { field: 'nameLower', direction: 'asc' },
       { field: '__name__', direction: 'asc' },
     ],
     limit: ITEM_PAGE_SIZE,
-  });
-  return prefix.length > SKU_MAX
-    ? [branch('nameLower', 'name')]
-    : [branch('nameLower', 'name'), branch('skuLower', 'sku')];
+  };
+  const sku: ItemQuerySpec = {
+    branch: 'sku',
+    where: [
+      ...equality,
+      { field: 'skuLower', op: '>=', value: prefix },
+      { field: 'skuLower', op: '<', value: `${prefix}${PREFIX_END}` },
+    ],
+    orderBy: [
+      { field: 'skuLower', direction: 'asc' },
+      { field: '__name__', direction: 'asc' },
+    ],
+    limit: ITEM_PAGE_SIZE,
+  };
+  return prefix.length > SKU_MAX ? [name] : [name, sku];
 }
 
 /** A composite index as firestore.indexes.json writes it. */
 export interface CompositeIndex {
   collectionGroup: 'items';
   queryScope: 'COLLECTION';
-  fields: Array<{ fieldPath: string; order: 'ASCENDING' | 'DESCENDING' }>;
+  fields: Array<
+    | { fieldPath: string; order: 'ASCENDING' | 'DESCENDING' }
+    | { fieldPath: string; arrayConfig: 'CONTAINS' }
+  >;
 }
 
 /**
- * The composite index a spec needs: its equality fields, then its order fields. `__name__` is
+ * The composite index a spec needs: its array-contains field (D-214), its equality fields, then
+ * its order fields. `__name__` is
  * implied when it follows the last field's direction, and must be listed when it doesn't. Every
  * spec has the `status` equality and an order on another field, so every one needs a composite
  * index.
  */
 export function requiredIndex(spec: ItemQuerySpec): CompositeIndex {
+  const contains = spec.where.filter((w) => w.op === 'array-contains').map((w) => w.field);
   const equalities = spec.where.filter((w) => w.op === '==').map((w) => w.field);
   const fields = spec.orderBy.filter((o) => o.field !== '__name__');
   const tieBreak = spec.orderBy.find((o) => o.field === '__name__');
@@ -174,6 +208,7 @@ export function requiredIndex(spec: ItemQuerySpec): CompositeIndex {
     collectionGroup: 'items',
     queryScope: 'COLLECTION',
     fields: [
+      ...contains.map((fieldPath) => ({ fieldPath, arrayConfig: 'CONTAINS' as const })),
       ...equalities.map((fieldPath) => ({ fieldPath, order: 'ASCENDING' as const })),
       ...orders.map((o) => ({
         fieldPath: o.field,
@@ -227,6 +262,16 @@ export function allItemListShapes(): ItemListRequest[] {
 /** Reads one page costs at most: one per document, and at least one per query (D-076). */
 export function maxReadsPerPage(request: ItemListRequest): number {
   return itemQuerySpecs(request).length * ITEM_PAGE_SIZE;
+}
+
+/**
+ * Whether a name found by the name query matches the whole search (D-214): its key holds the
+ * search at a word start. Always so for a search of up to NAME_WORD_KEY_MAX characters; a longer
+ * one was looked up by its first characters only.
+ */
+export function nameMatchesSearch(nameLower: string, search: string): boolean {
+  const { prefix } = searchPrefix(search);
+  return prefix === null || matchesWordStart(nameLower, prefix);
 }
 
 /**

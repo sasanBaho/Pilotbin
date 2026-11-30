@@ -6,8 +6,11 @@ import {
   GUARD_ID_PATTERN,
   itemDocSchema,
   locationDocSchema,
+  matchesWordStart,
   multilineTextSchema,
+  NAME_WORD_KEY_MAX,
   nameKey,
+  nameWords,
   supplierDocSchema,
   uniqGuardDocSchema,
 } from './inventory';
@@ -37,6 +40,68 @@ describe('nameKey (D-072)', () => {
 
   it('two names that look the same share a key', () => {
     expect(nameKey('Back  Shelf')).toBe(nameKey('back shelf'));
+  });
+});
+
+describe('nameWords: the search keys of a name (D-214)', () => {
+  it('every prefix from each word start, so "ink" finds "Blue ink"', () => {
+    expect(nameWords('Blue ink')).toEqual([
+      'b',
+      'bl',
+      'blu',
+      'blue',
+      'blue i',
+      'blue in',
+      'blue ink',
+      'i',
+      'in',
+      'ink',
+    ]);
+  });
+
+  it('a word starts after any punctuation, with the same key as nameLower', () => {
+    const words = nameWords('  BLUE-Ink (10 pk) ');
+    for (const word of ['blue-ink', 'ink', 'ink (10', '10 pk', 'pk)']) {
+      expect(words).toContain(word);
+    }
+    expect(words).not.toContain('nk');
+    expect(words).not.toContain('(10');
+  });
+
+  it('none ends with a space, none is longer than 20 characters, none repeats', () => {
+    const words = nameWords('Exterior primer gray, 1 L can for the warehouse shelf');
+    expect(words.every((w) => !w.endsWith(' ') && Array.from(w).length <= NAME_WORD_KEY_MAX)).toBe(
+      true,
+    );
+    expect(words).toContain('exterior primer gray');
+    expect(new Set(words).size).toBe(words.length);
+    expect(nameWords('ink ink ink').filter((w) => w === 'ink')).toHaveLength(1);
+  });
+
+  it('counts characters, never splitting an emoji or an accent', () => {
+    const words = nameWords('🎨 Café paint');
+    expect(words).toContain('🎨');
+    expect(words).toContain('café');
+    // No lone surrogate: every key survives a UTF-8 round trip unchanged.
+    expect(words.every((w) => Buffer.from(w, 'utf8').toString('utf8') === w)).toBe(true);
+  });
+
+  it('a 120-character name stays well inside the stored field’s bound', () => {
+    const long = Array.from({ length: 60 }, (_, i) => String.fromCharCode(97 + (i % 26))).join(' ');
+    expect(long).toHaveLength(119);
+    const ok = itemDocSchema.safeParse({
+      ...item,
+      name: long,
+      nameLower: nameKey(long),
+      nameWords: nameWords(long),
+    });
+    expect(ok.success).toBe(true);
+  });
+
+  it('matchesWordStart: the search at the start of the name or of any word', () => {
+    expect(matchesWordStart('blue ink 700 ml', 'ink 7')).toBe(true);
+    expect(matchesWordStart('blue ink 700 ml', 'blue')).toBe(true);
+    expect(matchesWordStart('blue ink 700 ml', 'nk')).toBe(false);
   });
 });
 

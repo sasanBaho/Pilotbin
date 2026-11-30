@@ -20,6 +20,7 @@ import {
   itemDocSchema,
   locationDocSchema,
   nameKey,
+  nameWords,
   REFERENCE_KINDS,
   supplierDocSchema,
   usageOf,
@@ -832,6 +833,7 @@ async function decideNew(
   const parsed = itemDocSchema.safeParse({
     name,
     nameLower: nameKey(name),
+    nameWords: nameWords(name),
     ...(write.sku === undefined ? {} : { sku: write.sku, skuLower: nameKey(write.sku) }),
     ...(write.description === undefined ? {} : { description: write.description }),
     ...(write.orderLink === undefined ? {} : { orderLink: write.orderLink }),
@@ -949,7 +951,7 @@ async function decideUpdate(
     Object.assign(details, { [field]: value }, stored);
   };
   if (write.name !== undefined && write.name !== item.name) {
-    set('name', write.name, { nameLower: nameKey(write.name) });
+    set('name', write.name, { nameLower: nameKey(write.name), nameWords: nameWords(write.name) });
   }
   let commitSku: () => void = () => undefined;
   if (write.sku !== undefined && write.sku !== item.sku) {

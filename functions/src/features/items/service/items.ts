@@ -12,6 +12,7 @@ import {
   MAX_CUSTOM_FIELDS,
   MAX_UNITS,
   nameKey,
+  nameWords,
   sameCustomValue,
   supplierDocSchema,
   systemClock,
@@ -259,6 +260,7 @@ export async function createItem(
     const doc = toStoredItem({
       name: item.name,
       nameLower: nameKey(item.name),
+      nameWords: nameWords(item.name),
       ...(item.sku === undefined ? {} : { sku: item.sku, skuLower: nameKey(item.sku) }),
       ...(item.description === undefined ? {} : { description: item.description }),
       ...(item.orderLink === undefined ? {} : { orderLink: item.orderLink }),
@@ -493,6 +495,7 @@ export async function updateItem(
     const doc = toStoredItem({
       ...merged,
       nameLower: nameKey(merged['name'] as string),
+      nameWords: nameWords(merged['name'] as string),
       ...(sku === undefined ? {} : { skuLower: nameKey(sku) }),
       lowStock: lowStockOf(current.quantity, minQuantity),
       updatedAt: now,
@@ -510,7 +513,10 @@ export async function updateItem(
     for (const key of changed) {
       patch[key] = next[key] === undefined ? FieldValue.delete() : next[key];
     }
-    if ('name' in next) patch['nameLower'] = doc.nameLower;
+    if ('name' in next) {
+      patch['nameLower'] = doc.nameLower;
+      patch['nameWords'] = doc.nameWords;
+    }
     if ('sku' in next) patch['skuLower'] = doc.skuLower ?? FieldValue.delete();
 
     commitSku();
