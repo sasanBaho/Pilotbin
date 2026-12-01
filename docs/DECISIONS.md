@@ -3241,7 +3241,7 @@ From the review PDF (2026-11-13) and [design/legal-update-plan.md](design/legal-
   - **The site:** names Firebase Hosting (Google) before "loads nothing from Google or anyone else".
   - **Waitlist email:** no code path sends one.
   - `functions/src/core/privacy-guards.test.ts` pins the export, logging and email statements as source scans.
-- **Low-stock emails while prod's allowlist is on (owner, 2026-11-13, option A):** the page says managers _can_ get them, that they're being turned on in stages and none are sent until they're on for the company, then the rest as before. True while `notifications.emailAllowlist` limits prod to `@pilotbin.com` and after it's lifted, so lifting it needs no new version.
+- **Low-stock emails while prod's allowlist is on (owner, 2026-11-13, option A):** the page says managers _can_ get them, that they're being turned on in stages and none are sent until they're on for the company, then the rest as before. True while `notifications.emailAllowlist` limits prod to `@pilotbin.com` and after it's lifted, so lifting it needs no new version. **Lifted (owner, 2026-12-01):** the owner removed `emailAllowlist` from prod's `platformConfig/global.notifications`, after a test account's low-stock email was suppressed as `not_allowlisted`; every company's managers now get them.
 - **Our mailbox provider (owner, 2026-11-13):** hello@, support@ and privacy@ are hosted by Namecheap (Private Email). The privacy page names it in the provider list and where it explains replies to contact messages, and says it may store email outside Canada. Its server locations aren't verified (counsel list L24).
 - **The incident-response procedure** is drafted for the owner to adopt ([INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md), adopted in D-192); adopting it is release prerequisite P4.
 - **Tests:** the site's page tests pin the new statements, the removed ones, the address and the placeholder guard (prod refused; dev and the emulator allowed; a real name passes); the alert email's footer test pins the legal name and "Ontario, Canada", with no PO box.
@@ -3664,6 +3664,7 @@ The required stack is **adopted as specified**. The following are caveats, not c
 
 ## 5. Change log
 
+- **2026-12-01 — Prod's alert-email allowlist lifted (owner):** low-stock and "reported low" emails go to every company's managers in production.
 - **2026-11-30 — D-214 added; D-013 amended:** search finds the start of any word of an item's name (`nameWords`, 8 indexes, `pnpm backfill-search`); the search field no longer drops letters typed fast.
 - **2026-11-29 — D-213 added:** the Pilotbin vs Sortly comparison page.
 - **2026-11-28 — D-212 added:** every other page in the launch home's look (same content).
