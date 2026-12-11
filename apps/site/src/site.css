@@ -5149,6 +5149,23 @@ main.pb {
 .s-b9bd818 {
   padding: 96px 0 !important;
 }
+/* Get set up in an afternoon (owner, 2026-12-10): a wide warehouse photo under the heading. */
+.pb-setup-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+  margin-top: 40px;
+  border-radius: 20px;
+}
+@media (max-width: 640px) {
+  .pb-setup-photo {
+    aspect-ratio: 4 / 3;
+    margin-top: 28px;
+    border-radius: 14px;
+  }
+}
 .s-63fb4d5 {
   display: grid !important;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)) !important;
