@@ -4613,6 +4613,22 @@ main.pb {
   align-items: center !important;
   justify-content: center !important;
 }
+/* Watch the demo (owner, 2026-12-10): a soft ring pulses out of the play circle every few
+   seconds; none when the visitor asks for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .s-e528b7d {
+    animation: pb-demo-pulse 2.8s ease-out infinite;
+  }
+}
+@keyframes pb-demo-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(242, 107, 29, 0.45);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 10px rgba(242, 107, 29, 0);
+  }
+}
 .s-16a91a8 {
   margin: 0 !important;
   font-size: 14px !important;

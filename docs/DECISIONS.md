@@ -3431,7 +3431,7 @@ Builds what the billing design §10 planned ("Changes to Starter on 1 Feb"), aft
 
 ### D-197 — A YouTube video on the home page, under the headline (owner, 2026-11-16)
 
-- **Where:** the home hero, right under the headline, above the badge and Read more (the owner's screenshot). The video is `9cISZqmeRNk` on YouTube (`data-video-id` on `.hero-video` in `apps/site/src/index.html`; change the id in the three places there to swap videos).
+- **Where:** the home hero, right under the headline, above the badge and Read more (the owner's screenshot). The video is `p5PuothliEQ` on YouTube (`data-video-id` on `.hero-video` in `apps/site/src/index.html`; change the id in the two places there to swap videos; swapped to `p5PuothliEQ`, owner, 2026-12-10). The play circle pulses softly every few seconds (owner, 2026-12-10); not with reduced motion.
 - **Click to play:** the page draws the cover itself (the logo, "See how Pilotbin works", a play button), so nothing loads from YouTube and no YouTube cookie is set until the visitor presses play. The click swaps the cover for the privacy-enhanced player (`www.youtube-nocookie.com/embed/…?autoplay=1&rel=0&playsinline=1`, `videos()` in `site.ts`). A "Watch on YouTube" link sits under it (a plain link, no request).
 - **Why not YouTube's thumbnail:** it would load from `i.ytimg.com` on every visit, which the site's rule "no request off the site before the visitor acts" (journey 25) refuses. A designed cover image can replace the drawn one later as a file in `apps/site/public` (`img-src 'self'` already allows it).
 - **CSP:** `frame-src` adds `https://www.youtube-nocookie.com` in `firebase.site.json` and `firebase.site.dev.json`; nothing else changes. A page test checks both.

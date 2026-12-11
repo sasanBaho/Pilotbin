@@ -395,11 +395,11 @@ describe('the home demo video (owner, 2026-11-16; dialog since D-205)', () => {
 
   it('Watch the demo sits under the main action, and nothing loads from YouTube yet', () => {
     const button = hero()?.querySelector<HTMLButtonElement>('button[data-demo]');
-    expect(button?.dataset['demo']).toBe('9cISZqmeRNk');
+    expect(button?.dataset['demo']).toBe('p5PuothliEQ');
     expect(text(button as Element)).toContain('Watch the demo');
     expect(hero()?.querySelector('iframe, img')).toBeNull();
     expect(hero()?.querySelector('dialog a')?.getAttribute('href')).toBe(
-      'https://www.youtube.com/watch?v=9cISZqmeRNk',
+      'https://www.youtube.com/watch?v=p5PuothliEQ',
     );
   });
 
@@ -414,7 +414,7 @@ describe('the home demo video (owner, 2026-11-16; dialog since D-205)', () => {
     scope.querySelector<HTMLButtonElement>('button[data-demo]')?.click();
     const frame = dialog.querySelector('iframe');
     expect(frame?.getAttribute('src')).toBe(
-      'https://www.youtube-nocookie.com/embed/9cISZqmeRNk?autoplay=1&rel=0&playsinline=1',
+      'https://www.youtube-nocookie.com/embed/p5PuothliEQ?autoplay=1&rel=0&playsinline=1',
     );
     expect(dialog.hasAttribute('open')).toBe(true);
     dialog.dispatchEvent(new Event('close'));
@@ -439,7 +439,7 @@ describe('the home demo video (owner, 2026-11-16; dialog since D-205)', () => {
   it('ignores a malformed video id', () => {
     const scope = document.createElement('div');
     scope.innerHTML =
-      hero()?.outerHTML.replace('data-demo="9cISZqmeRNk"', 'data-demo="x&quot;&gt;"') ?? '';
+      hero()?.outerHTML.replace('data-demo="p5PuothliEQ"', 'data-demo="x&quot;&gt;"') ?? '';
     const dialog = scope.querySelector('dialog') as HTMLDialogElement;
     dialog.showModal = () => {
       dialog.setAttribute('open', '');
